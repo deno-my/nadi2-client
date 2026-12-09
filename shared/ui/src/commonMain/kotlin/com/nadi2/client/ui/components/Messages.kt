@@ -134,8 +134,8 @@ fun BubbleList(items: List<AnnotatedString>, ordered: Boolean = false, modifier:
 }
 
 /**
- * Light inline formatting for message text: `**bold**`, `` `code` `` and `[label](url)`. The
- * full Markdown renderer comes with the chat screen; this covers the components' previews.
+ * Light inline formatting for message text: `**bold**`, `` `code` `` and `[label](url)`. Blocks
+ * (lists, code, headings) are split by [com.nadi2.client.ui.MarkdownContent].
  */
 @Composable
 fun inlineMarkdown(source: String): AnnotatedString {

@@ -46,7 +46,15 @@ private fun serverFromEnvironment(): Nadi2Config {
     }
 }
 
+/**
+ * Opens [url] in the system browser, or with the `BROWSER` command when it is set (the usual
+ * convention for command-line tools; handy for running sign-in from a script).
+ */
 private fun openInBrowser(url: String): Boolean = runCatching {
+    System.getenv("BROWSER")?.takeIf { it.isNotBlank() }?.let { command ->
+        ProcessBuilder(command, url).inheritIO().start()
+        return true
+    }
     if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) return false
     Desktop.getDesktop().browse(URI(url))
     true

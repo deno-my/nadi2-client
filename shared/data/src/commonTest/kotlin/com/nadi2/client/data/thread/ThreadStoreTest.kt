@@ -1,0 +1,201 @@
+package com.nadi2.client.data.thread
+
+import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.api.Nadi2Json
+import com.nadi2.client.api.app.Nadi2AppApi
+import com.nadi2.client.api.app.ThreadsSubscribeEvent
+import com.nadi2.client.core.Nadi2Config
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** A made-up server for one chat, with the requests it saw and an event stream the test writes to. */
+class FakeThreadServer(private val scope: TestScope) {
+    val requests = mutableListOf<HttpRequestData>()
+    val bodies = mutableListOf<String>()
+    val routes = mutableMapOf<String, MockRequestHandleScope.(HttpRequestData) -> HttpResponseData>()
+    var stream: ByteChannel = ByteChannel()
+
+    val engine = MockEngine.create {
+        dispatcher = StandardTestDispatcher(scope.testScheduler)
+        addHandler { request ->
+            requests += request
+            (request.body as? OutgoingContent.ByteArrayContent)?.let { bodies += it.bytes().decodeToString() }
+            if (request.url.encodedPath == "/api/app/thread/events") {
+                return@addHandler respond(stream, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            }
+            routes[request.url.encodedPath]?.invoke(this, request)
+                ?: respond("""{"ok":true}""", HttpStatusCode.OK, JSON)
+        }
+    }
+
+    val api = Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine))
+
+    fun json(path: String, body: String, status: HttpStatusCode = HttpStatusCode.OK) {
+        routes[path] = { respond(body, status, JSON) }
+    }
+
+    suspend fun send(event: String) {
+        stream.writeStringUtf8("event: message\ndata: $event\n\n")
+        stream.flush()
+    }
+
+    fun paths(prefix: String) = requests.filter { it.url.encodedPath == prefix }
+
+    companion object {
+        val JSON = headersOf(HttpHeaders.ContentType, "application/json")
+
+        fun message(id: String, seq: Long, role: String, text: String, botId: String? = null) =
+            """{"id":"$id","threadId":"t1","seq":$seq,"role":"$role","blocks":[{"kind":"text","text":"$text"}],""" +
+                (botId?.let { "\"botId\":\"$it\"," } ?: "") + """"createdAt":"2026-12-09T10:0$seq:00.000Z"}"""
+
+        fun thread(messages: List<String>, cursor: Long = 10, olderCursor: Long? = null, extra: String = "") =
+            """{"threadId":"t1","cursor":$cursor,"olderCursor":${olderCursor ?: "null"},"messages":[${messages.joinToString(",")}]$extra}"""
+
+        fun event(seq: Long, type: String, payload: String, runId: String? = "r1") =
+            """{"id":"e$seq","spaceId":"s","threadId":"t1","botId":"b1","seq":$seq,"type":"$type",""" +
+                (runId?.let { "\"runId\":\"$it\"," } ?: "") + """"createdAt":"2026-12-09T10:10:00.000Z","payload":$payload}"""
+
+        fun decode(event: String): ThreadsSubscribeEvent = Nadi2Json.decodeFromString(ThreadsSubscribeEvent.serializer(), event)
+    }
+}
+
+class ThreadStoreTest {
+    private val target = ChatTarget(botId = "b1")
+
+    @Test
+    fun loadsTheNewestMessagesMarksReadAndFollowsFromTheCursor() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 0, "user", "Hi"), FakeThreadServer.message("m2", 1, "bot", "Hello", "b1")), cursor = 7))
+        val store = ThreadStore(server.api, target, backgroundScope)
+
+        store.start()
+        runCurrent()
+
+        val state = store.state.value
+        assertEquals(listOf("Hi", "Hello"), state.messages.map { it.plainText })
+        assertEquals(false, state.loading)
+        assertEquals(false, state.hasOlder)
+        assertTrue(state.live)
+        assertEquals("botId=b1", server.paths("/api/app/thread").single().url.encodedQuery)
+        assertEquals(1, server.paths("/api/app/thread/read").size)
+        assertEquals("""{"botId":"b1"}""", server.bodies.single())
+        assertEquals("botId=b1&cursor=7", server.paths("/api/app/thread/events").single().url.encodedQuery)
+        store.stop()
+    }
+
+    @Test
+    fun pagesBackToOlderMessages() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m3", 3, "user", "Third"), FakeThreadServer.message("m4", 4, "bot", "Fourth")), olderCursor = 3))
+        server.json("/api/app/thread/messages", """{"threadId":"t1","olderCursor":null,"messages":[${FakeThreadServer.message("m1", 1, "user", "First")},${FakeThreadServer.message("m2", 2, "bot", "Second")}]}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.load()
+        assertTrue(store.state.value.hasOlder)
+
+        store.loadOlder()
+
+        assertEquals(listOf("First", "Second", "Third", "Fourth"), store.state.value.messages.map { it.plainText })
+        assertEquals(false, store.state.value.hasOlder)
+        assertEquals("botId=b1&before=3", server.paths("/api/app/thread/messages").single().url.encodedQuery)
+        // Nothing older is left to ask for.
+        store.loadOlder()
+        assertEquals(1, server.paths("/api/app/thread/messages").size)
+    }
+
+    @Test
+    fun liveEventsAddAndUpdateMessages() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 0, "user", "Hi"))))
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.start()
+        runCurrent()
+
+        server.send(FakeThreadServer.event(11, "thread.message.created", """{"messageId":"m2","role":"bot","blocks":[{"kind":"text","text":"On it"}]}"""))
+        runCurrent()
+        server.send(FakeThreadServer.event(12, "thread.message.updated", """{"messageId":"m2","role":"bot","blocks":[{"kind":"text","text":"Done"}]}"""))
+        runCurrent()
+
+        val messages = store.state.value.messages
+        assertEquals(listOf("Hi", "Done"), messages.map { it.plainText })
+        assertEquals(MessageRole.BOT, messages[1].role)
+        assertEquals("b1", messages[1].botId)
+        assertEquals(1, messages[1].seq)
+        // A bot's new message marks the chat read again, once things settle.
+        val readsBefore = server.paths("/api/app/thread/read").size
+        advanceTimeBy(ThreadStore.READ_DEBOUNCE_MILLIS + 10)
+        runCurrent()
+        assertEquals(readsBefore + 1, server.paths("/api/app/thread/read").size)
+        store.stop()
+    }
+
+    @Test
+    fun aClearedChatEmpties() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 0, "user", "Hi"))))
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.load()
+        store.apply(FakeThreadServer.decode(FakeThreadServer.event(11, "thread.cleared", "{}", runId = null)))
+        assertEquals(emptyList(), store.state.value.messages)
+    }
+
+    @Test
+    fun openingOfflineShowsOfflineAndLoadsOnceBack() = runTest {
+        val server = FakeThreadServer(this)
+        var up = false
+        server.routes["/api/app/thread"] = {
+            if (!up) throw IllegalStateException("connection refused")
+            respond(FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 0, "user", "Hi"))), HttpStatusCode.OK, FakeThreadServer.JSON)
+        }
+        val store = ThreadStore(server.api, target, backgroundScope, retryMillis = 1_000)
+        store.start()
+        runCurrent()
+        assertTrue(store.state.value.unreachable)
+        assertTrue(store.state.value.offline)
+
+        up = true
+        advanceTimeBy(1_100)
+        runCurrent()
+        assertEquals(false, store.state.value.unreachable)
+        assertEquals(listOf("Hi"), store.state.value.messages.map { it.plainText })
+        store.stop()
+    }
+
+    @Test
+    fun aGroupChatKnowsItsMembers() = runTest {
+        val server = FakeThreadServer(this)
+        server.json(
+            "/api/app/thread",
+            FakeThreadServer.thread(emptyList(), extra = ""","groupId":"g1","members":[{"botId":"b1","name":"Writer","color":"#A97EFE"}]"""),
+        )
+        val store = ThreadStore(server.api, ChatTarget(groupId = "g1"), backgroundScope)
+        store.load()
+        assertEquals(listOf(ChatMember("b1", "Writer", "#A97EFE")), store.state.value.members)
+        assertEquals("groupId=g1", server.paths("/api/app/thread").single().url.encodedQuery)
+    }
+
+    @Test
+    fun theServersCopyReplacesAMessageBeingSent() {
+        val sending = ChatMessage("local-1", Long.MAX_VALUE, MessageRole.USER, listOf(MessagePart.Text("Hello")), null, delivery = Delivery.SENDING, clientNonce = "n1")
+        val server = ChatMessage("m5", 5, MessageRole.USER, listOf(MessagePart.Text("Hello")), null)
+        assertEquals(listOf(server), ThreadStore.upsert(listOf(sending), server))
+        assertEquals(listOf(server), ThreadStore.merge(listOf(server), listOf(sending), keepOlderThan = 5))
+    }
+}

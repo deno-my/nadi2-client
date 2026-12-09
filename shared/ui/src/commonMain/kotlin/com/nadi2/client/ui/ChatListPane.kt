@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.thread.ChatMember
+import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.ui.components.AvatarMember
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonSize
@@ -200,6 +202,19 @@ fun ChatListPane(
 data class ChatKey(val kind: ChatRow.Kind, val id: String)
 
 val ChatRow.key: ChatKey get() = ChatKey(kind, id)
+
+/** The chat a row opens. */
+val ChatRow.target: ChatTarget
+    get() = if (kind == ChatRow.Kind.BOT) ChatTarget(botId = id) else ChatTarget(groupId = id)
+
+/** The open chat's header, drawn as the row draws it. */
+fun ChatRow.header(): ChatHeader = ChatHeader(
+    title = name,
+    botColor = color,
+    group = kind == ChatRow.Kind.GROUP,
+    members = memberIds.mapIndexed { i, id -> ChatMember(id, memberNames.getOrNull(i).orEmpty(), memberColors.getOrNull(i).orEmpty()) },
+    avatar = { size -> ChatAvatar(this, size) },
+)
 
 /** A chat's avatar: the bot, or the group's members. */
 @Composable
