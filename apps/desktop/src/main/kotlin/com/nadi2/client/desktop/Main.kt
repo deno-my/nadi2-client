@@ -9,6 +9,7 @@ import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.KeyringSecureStore
 import com.nadi2.client.data.auth.LoopbackBrowserAuthLauncher
+import com.nadi2.client.data.prefs.JavaLocalPreferences
 import com.nadi2.client.ui.Nadi2App
 import com.nadi2.client.ui.Nadi2Environment
 import java.awt.Desktop
@@ -23,6 +24,7 @@ fun main() {
         // `./gradlew run`, and on every desktop system, with no URL scheme to register.
         browser = LoopbackBrowserAuthLauncher { url -> openInBrowser(url) },
         defaultConfig = serverFromEnvironment(),
+        preferences = JavaLocalPreferences(),
     )
 
     application {
