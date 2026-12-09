@@ -65,4 +65,10 @@ class ChatScreenTest {
         assertEquals("File", describe("", null, image = false))
         assertEquals("2 MB", formatSize(2 * 1024 * 1024))
     }
+
+    @Test
+    fun errorCardsSayWhatWentWrong() {
+        assertEquals("Could not reach the model" to "Check your connection, then try again.", failureCopy("Connection error."))
+        assertEquals("The reply did not finish" to "Out of credit.", failureCopy("Out of credit."))
+    }
 }

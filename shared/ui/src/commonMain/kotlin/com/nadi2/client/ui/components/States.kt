@@ -113,7 +113,8 @@ fun OfflineBanner(message: String, modifier: Modifier = Modifier, onRetry: (() -
 fun ErrorCard(
     title: String,
     message: String,
-    onRetry: () -> Unit,
+    /** Null leaves out Try again, for a failure that would fail the same way again. */
+    onRetry: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onDetails: (() -> Unit)? = null,
 ) {
@@ -134,7 +135,7 @@ fun ErrorCard(
             Text(message, color = colors.mutedForeground, style = type.caption)
             Spacer(Modifier.height(Nadi2Spacing.md))
             Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                Nadi2Button("Try again", onRetry, size = ButtonSize.SMALL, icon = Nadi2Icons.RefreshCw)
+                if (onRetry != null) Nadi2Button("Try again", onRetry, size = ButtonSize.SMALL, icon = Nadi2Icons.RefreshCw)
                 if (onDetails != null) Nadi2Button("Details", onDetails, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
             }
         }
