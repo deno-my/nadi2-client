@@ -85,6 +85,18 @@ Run it:
 ./gradlew :apps:desktop:run
 ```
 
+To look at the app without a server or an account, run the demo. It opens the real desktop app, signed in to an in-memory fake server with the same made-up bots and group as the screenshots. Nothing goes over the network. The demo and the fake server live in `apps/desktop/src/test`, so no build of the app contains them.
+
+```sh
+./gradlew :apps:desktop:runDemo
+```
+
+Render the screens offscreen to `apps/desktop/build/screenshots/` with the same data (no window needed):
+
+```sh
+./gradlew :apps:desktop:renderScreenshots
+```
+
 Build a standalone `Nadi2.app` without an installer:
 
 ```sh

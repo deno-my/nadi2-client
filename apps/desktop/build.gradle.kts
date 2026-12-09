@@ -11,11 +11,11 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.kotlinx.coroutines.swing)
 
-    // The screenshot harness in src/test. It is not part of the app.
+    // The screenshot harness and the demo run in src/test. They are not part of the app.
     testImplementation(libs.ktor.client.mock)
 }
 
-// src/test holds only the screenshot harness, which runs through renderScreenshots, not as a test.
+// src/test holds only the screenshot harness and the demo run (renderScreenshots, runDemo), no tests.
 tasks.test {
     failOnNoDiscoveredTests = false
 }
@@ -31,6 +31,16 @@ tasks.register<JavaExec>("renderScreenshots") {
     args(output.get().asFile.path)
     systemProperty("java.awt.headless", "true")
     outputs.dir(output)
+}
+
+// Opens the real desktop app with the screenshot harness's made-up data and in-memory server: no
+// network, no real account. Dev only: the entry point is in src/test, which no package includes.
+// Run: ./gradlew :apps:desktop:runDemo
+tasks.register<JavaExec>("runDemo") {
+    group = "application"
+    description = "Runs the desktop app on made-up data from an in-memory fake server (dev only)."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.nadi2.client.desktop.demo.DemoMainKt")
 }
 
 compose.desktop {
