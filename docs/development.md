@@ -41,7 +41,7 @@ The iOS app is a thin SwiftUI shell in `apps/ios/Nadi2.xcodeproj`. It hosts the 
 
 The first build step, "Compile Kotlin Framework", runs `./gradlew :shared:ui:embedAndSignAppleFrameworkForXcode` from the repository root. Xcode does not read your shell profile, so if that step cannot find Java, check that `/usr/libexec/java_home -v 21` prints a path.
 
-The app needs iOS 18.0 or newer (`IPHONEOS_DEPLOYMENT_TARGET = 18.0`). Debug builds use the bundle id `com.nadi2.app.dev` and release builds use `com.nadi2.app`.
+The app needs iOS 18.5 or newer (`IPHONEOS_DEPLOYMENT_TARGET = 18.5`). Debug builds use the bundle id `com.nadi2.app.dev` and release builds use `com.nadi2.app`.
 
 The project has no development team set. The simulator does not need one. To run on a physical device, choose your own team under Signing & Capabilities in Xcode, and do not commit that change.
 

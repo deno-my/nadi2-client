@@ -12,7 +12,7 @@ iOS and macOS are the primary targets and get attention first. The other platfor
 
 | Platform | Priority | Module | Status |
 | --- | --- | --- | --- |
-| iOS (18.0 or newer) | Primary | `apps/ios` (Xcode shell) + `shared/ui` framework | Early skeleton |
+| iOS (18.5 or newer) | Primary | `apps/ios` (Xcode shell) + `shared/ui` framework | Early skeleton |
 | macOS | Primary | `apps/desktop` | Early skeleton |
 | CLI (macOS, Linux, Windows) | Secondary | `apps/cli` | Early skeleton |
 | Android | Later | `apps/android` | Early skeleton |
