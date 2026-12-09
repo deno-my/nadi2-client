@@ -10,6 +10,27 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.kotlinx.coroutines.swing)
+
+    // The screenshot harness in src/test. It is not part of the app.
+    testImplementation(libs.ktor.client.mock)
+}
+
+// src/test holds only the screenshot harness, which runs through renderScreenshots, not as a test.
+tasks.test {
+    failOnNoDiscoveredTests = false
+}
+
+// Renders the shared screens offscreen with made-up data and writes PNGs to build/screenshots/.
+// Needs no window or display. Run: ./gradlew :apps:desktop:renderScreenshots
+tasks.register<JavaExec>("renderScreenshots") {
+    group = "verification"
+    description = "Renders the foundations screens offscreen to build/screenshots/ (not part of check)."
+    val output = layout.buildDirectory.dir("screenshots")
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.nadi2.client.desktop.screenshots.RenderScreenshotsKt")
+    args(output.get().asFile.path)
+    systemProperty("java.awt.headless", "true")
+    outputs.dir(output)
 }
 
 compose.desktop {
