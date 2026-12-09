@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -79,8 +81,17 @@ private const val PINNED_KEY = "pinned"
  * fills the screen under a top bar with the menu button and "Chats"; on a computer ([wide]) it is
  * the sidebar beside the open chat, with the new-chat button in the title bar.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatListPane(store: ChatListStore, openMenu: () -> Unit, wide: Boolean, onNewBot: () -> Unit = {}) {
+fun ChatListPane(
+    store: ChatListStore,
+    openMenu: () -> Unit,
+    wide: Boolean,
+    onNewBot: () -> Unit = {},
+    /** The open chat, highlighted in the wide layout. */
+    selected: ChatKey? = null,
+    onOpenChat: (ChatRow) -> Unit = {},
+) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -95,8 +106,9 @@ fun ChatListPane(store: ChatListStore, openMenu: () -> Unit, wide: Boolean, onNe
     val zone = remember { TimeZone.currentSystemDefault() }
     val query = search.text.toString()
     val groups = chatGroups(state.list, query)
-    val offline = !state.live && !state.loading && state.error == null
-    val empty = !state.loading && state.error == null && state.list.isEmpty
+    val offline = state.offline
+    val empty = state.empty
+    val retry: () -> Unit = { scope.launch { store.refresh(userInitiated = true) } }
 
     Column(Modifier.fillMaxSize().background(if (wide) colors.sidebar else colors.background)) {
         if (wide) {
@@ -113,7 +125,7 @@ fun ChatListPane(store: ChatListStore, openMenu: () -> Unit, wide: Boolean, onNe
                 center = { TopBarTitle("Chats") },
             )
             SearchField(search, Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.xs, bottom = Nadi2Spacing.sm))
-            if (offline) OfflineBanner("You are offline. New messages will show when you are back online.")
+            if (offline) OfflineBanner("You are offline. New messages will show when you are back online.", onRetry = retry)
         }
 
         if (empty && query.isBlank()) {
@@ -132,12 +144,20 @@ fun ChatListPane(store: ChatListStore, openMenu: () -> Unit, wide: Boolean, onNe
             return@Column
         }
 
+        PullToRefreshBox(
+            isRefreshing = state.refreshing,
+            onRefresh = retry,
+            modifier = Modifier.fillMaxSize(),
+        ) {
         LazyColumn(Modifier.fillMaxSize()) {
             state.error?.let { error ->
-                item { RetryLine(error.userText()) { scope.launch { store.refresh() } } }
+                item { RetryLine(error.userText(), retry) }
             }
             if (state.loading && state.list.sections.isEmpty()) item { Spinner() }
-            if (!state.loading && state.error == null && groups.isEmpty()) {
+            if (state.unreachable && state.list.sections.isEmpty()) {
+                item { RetryLine("Could not reach the server. Check your connection.", retry) }
+            }
+            if (state.loaded && state.error == null && !state.unreachable && groups.isEmpty()) {
                 item {
                     Text(
                         "No chats match \"${query.trim()}\".",
@@ -164,15 +184,22 @@ fun ChatListPane(store: ChatListStore, openMenu: () -> Unit, wide: Boolean, onNe
                             preview = row.preview,
                             time = row.updatedAt?.let { formatChatTime(it, now, zone) }.orEmpty(),
                             unread = row.unread,
-                            onClick = { /* Opening a chat comes with the chat screen. */ },
+                            selected = wide && selected == row.key,
+                            onClick = { onOpenChat(row) },
                         ) { ChatAvatar(row, Nadi2Theme.dimens.chatAvatar) }
                     }
                 }
             }
             item { Spacer(Modifier.height(Nadi2Spacing.xl)) }
         }
+        }
     }
 }
+
+/** Names one chat: a bot's (by bot id) or a group's (by group id). */
+data class ChatKey(val kind: ChatRow.Kind, val id: String)
+
+val ChatRow.key: ChatKey get() = ChatKey(kind, id)
 
 /** A chat's avatar: the bot, or the group's members. */
 @Composable

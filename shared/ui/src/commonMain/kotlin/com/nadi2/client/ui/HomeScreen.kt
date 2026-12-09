@@ -158,9 +158,9 @@ fun HomeScreen(
                         Box(Modifier.weight(1f).fillMaxHeight()) { chatPane() }
                     } else {
                         ChatPane(
-                            empty = !state.loading && state.error == null && state.list.isEmpty,
-                            offline = !state.live && !state.loading && state.error == null,
-                            onRetry = { scope.launch { store.refresh() } },
+                            empty = state.empty,
+                            offline = state.offline,
+                            onRetry = { scope.launch { store.refresh(userInitiated = true) } },
                         )
                     }
                 } else {
