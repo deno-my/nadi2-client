@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The screenshot harness renders every screen and component at iPhone and Mac size, light and dark, and can put each beside its design mockup.
 - A signed-in chat list: chats of every space under the space's name, pinned first, bots and groups mixed, with a menu behind the list and Sign out in Settings. Wide windows (Mac, iPad) show the list as a sidebar.
 - Opening a chat: its whole history, loaded a page at a time as you scroll up, with date lines, markdown (paragraphs, headings, lists, quotes, code blocks with copy), attachments as tiles with their kind and size, and pages and cards. Your messages take the bot's colour; in groups they are grey and each bot's reply carries its name. The chat follows new messages live and marks itself read. Phones show the chat full screen with a back button; wide windows show it beside the list, and the rail and menu open a bot's chat.
+- Chatting with a bot: your message shows at once and is sent with a client nonce; a reply streams in as the bot writes it, with a working ring on its avatar and what it is doing ("Thinking", "Writing", or the bot's own words). Stop ends the reply. A reply that fails shows an error card with Details, and Try again when the server marked it retryable. A message that could not be sent says why and offers Try again and Delete. On a computer Return sends and Shift+Return starts a new line.
+- The desktop demo (`./gradlew :apps:desktop:runDemo`) opens chats on made-up data and streams a canned reply, to see streaming without a model.
 - The server can be changed on the sign-in screen, or with `NADI2_SERVER` on the desktop and iOS, for example to a development server at `http://127.0.0.1:3100`.
 
 ### Changed

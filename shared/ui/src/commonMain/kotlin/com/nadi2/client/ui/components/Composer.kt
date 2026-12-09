@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,7 +49,8 @@ fun Composer(
     placeholder: String,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
-    onAttach: () -> Unit = {},
+    /** Null hides the attach button. */
+    onAttach: (() -> Unit)? = {},
     onDictate: (() -> Unit)? = {},
     streaming: Boolean = false,
     onStop: () -> Unit = {},
@@ -85,10 +88,14 @@ fun Composer(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Nadi2IconButton(
-                Nadi2Icons.Plus, "Attach", onAttach,
-                size = if (desktop) 32.dp else 36.dp, iconSize = if (desktop) 19.dp else 22.dp,
-            )
+            if (onAttach != null) {
+                Nadi2IconButton(
+                    Nadi2Icons.Plus, "Attach", onAttach,
+                    size = if (desktop) 32.dp else 36.dp, iconSize = if (desktop) 19.dp else 22.dp,
+                )
+            } else {
+                Spacer(Modifier.width(6.dp))
+            }
             PlainTextField(
                 state, placeholder, Nadi2Theme.type.body,
                 Modifier.weight(1f).heightIn(min = if (desktop) 32.dp else 36.dp).padding(horizontal = if (desktop) 4.dp else 2.dp, vertical = if (desktop) 6.dp else 7.dp),

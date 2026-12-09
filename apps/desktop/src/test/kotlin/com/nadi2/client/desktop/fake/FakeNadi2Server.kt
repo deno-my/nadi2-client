@@ -12,7 +12,23 @@ import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeStringUtf8
 import kotlinx.coroutines.runBlocking
+import io.ktor.http.content.OutgoingContent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -27,6 +43,10 @@ import kotlin.time.Duration.Companion.minutes
  *
  * [empty] serves an account with no chats yet. [offline] refuses the event stream, so the app
  * shows itself offline.
+ *
+ * Chats answer too: each starts with a short made-up exchange, and a message sent gets a canned
+ * reply streamed in small pieces over the chat's event stream (the way a real model's reply
+ * arrives), which Stop cuts short.
  */
 class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) {
     val spacesServed = AtomicInteger()
@@ -53,10 +73,41 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
         return session
     }
 
+    private val streams = ConcurrentHashMap<String, ByteChannel>()
+    private val seq = AtomicLong(100)
+    private val replies = ConcurrentHashMap<String, Job>()
+    private val replyScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private fun chatKey(botId: String?, groupId: String?) = groupId?.let { "g:$it" } ?: "b:$botId"
+
     fun engine() = MockEngine.create {
         addHandler { request ->
             val json = headersOf(HttpHeaders.ContentType, "application/json")
+            val query = request.url.parameters
             when (request.url.encodedPath) {
+                "/api/app/thread" -> respond(threadJson(query["botId"], query["groupId"]), HttpStatusCode.OK, json)
+                "/api/app/thread/messages" -> respond("""{"threadId":"t","olderCursor":null,"messages":[]}""", HttpStatusCode.OK, json)
+                "/api/app/thread/events" -> {
+                    val channel = ByteChannel()
+                    streams[chatKey(query["botId"], query["groupId"])] = channel
+                    respond(channel, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                }
+                "/api/app/thread/send" -> {
+                    val body = Json.parseToJsonElement(bodyText(request)).jsonObject
+                    val botId = body["botId"]?.jsonPrimitive?.contentOrNull
+                    val groupId = body["groupId"]?.jsonPrimitive?.contentOrNull
+                    val text = body["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val runId = "run-${seq.incrementAndGet()}"
+                    replies[chatKey(botId, groupId)] = replyScope.launch { streamReply(chatKey(botId, groupId), botId ?: FakeBots.TRAVEL, runId, text) }
+                    respond("""{"taskId":"task-$runId","runId":"$runId","seq":${seq.get()}}""", HttpStatusCode.OK, json)
+                }
+                "/api/app/thread/stop" -> {
+                    val body = Json.parseToJsonElement(bodyText(request)).jsonObject
+                    val key = chatKey(body["botId"]?.jsonPrimitive?.contentOrNull, body["groupId"]?.jsonPrimitive?.contentOrNull)
+                    replies.remove(key)?.cancel()
+                    respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                }
+                "/api/app/thread/read" -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 "/api/app/spaces" -> {
                     spacesServed.incrementAndGet()
                     respond(if (empty) emptySpacesJson() else spacesJson(), HttpStatusCode.OK, json)
@@ -81,7 +132,49 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
         }
     }
 
+    private fun bodyText(request: io.ktor.client.request.HttpRequestData): String =
+        (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString() ?: "{}"
+
+    /** The user's message, then the canned reply a few words at a time, as a model streams it. */
+    private suspend fun streamReply(key: String, botId: String, runId: String, text: String) {
+        suspend fun emit(type: String, payload: String) {
+            val channel = streams[key] ?: return
+            val n = seq.incrementAndGet()
+            val event = """{"id":"e$n","spaceId":"personal","threadId":"t","botId":"$botId","seq":$n,"type":"$type","runId":"$runId",""" +
+                """"createdAt":"${Clock.System.now()}","payload":$payload}"""
+            channel.writeStringUtf8("event: message\ndata: $event\n\n")
+            channel.flush()
+        }
+        var finished = false
+        try {
+            emit("thread.message.created", """{"seq":${seq.get() + 1},"role":"user","messageId":"m-$runId-u","blocks":[{"kind":"text","text":${JsonPrimitive(text)}}]}""")
+            emit("run.started", "{}")
+            emit("thread.progress", """{"text":"Thinking","activity":true}""")
+            delay(1_200)
+            emit("thread.progress", """{"text":"Looking up places in George Town","activity":true}""")
+            delay(1_200)
+            for (piece in CANNED_REPLY.split(Regex("(?<= )"))) {
+                emit("thread.progress", """{"delta":${JsonPrimitive(piece)},"streaming":true}""")
+                delay(90)
+            }
+            emit("thread.message.created", """{"role":"bot","messageId":"m-$runId-b","blocks":[{"kind":"text","text":${JsonPrimitive(CANNED_REPLY)}}]}""")
+            emit("run.completed", "{}")
+            finished = true
+        } finally {
+            if (!finished) withContext(NonCancellable) { emit("run.cancelled", "{}") }
+        }
+    }
+
     companion object {
+        private val CANNED_REPLY = """Here is a relaxed day in **George Town**:
+
+1. **08:30** breakfast at a kopitiam on Lebuh Chulia
+2. **10:00** street art walk along Armenian Street
+3. **12:30** lunch at the hawker centre near the jetty
+4. **16:00** tea and a slow walk on the Esplanade
+
+Book the ferry back before 18:00."""
+
         /** A made-up server address. The MockEngine answers for it; nothing resolves or connects. */
         val CONFIG = Nadi2Config("https://example.test")
         const val TOKEN = "fake-token-for-screenshots"
@@ -89,6 +182,21 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
 }
 
 // ---- made-up data ----
+
+/** A chat's opening exchange, so an opened chat has something to show. */
+private fun threadJson(botId: String?, groupId: String?): String {
+    val now = Clock.System.now()
+    fun message(id: String, seq: Int, role: String, text: String, ago: kotlin.time.Duration, bot: String? = null) =
+        """{"id":"$id","threadId":"t","seq":$seq,"role":"$role","blocks":[{"kind":"text","text":${JsonPrimitive(text)}}],""" +
+            (bot?.let { "\"botId\":\"$it\"," } ?: "") + """"createdAt":"${now - ago}"}"""
+    val bot = botId ?: FakeBots.TRAVEL
+    val messages = listOf(
+        message("m1", 1, "user", "Hi! Can you help me with a trip to Penang?", 2.hours),
+        message("m2", 2, "bot", "Of course. Tell me when you are going and who is coming, and I will plan the day.", 2.hours - 1.minutes, bot),
+    )
+    val target = if (groupId != null) "\"groupId\":\"$groupId\"" else "\"botId\":\"$bot\""
+    return """{"threadId":"t",$target,"cursor":2,"olderCursor":null,"messages":[${messages.joinToString(",")}]}"""
+}
 
 /**
  * The made-up account. The bot ids below are chosen so that each bot gets the same drawn body as

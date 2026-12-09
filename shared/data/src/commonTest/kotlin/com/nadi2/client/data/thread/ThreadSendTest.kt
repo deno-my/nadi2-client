@@ -1,0 +1,213 @@
+package com.nadi2.client.data.thread
+
+import com.nadi2.client.data.thread.FakeThreadServer.Companion.decode
+import com.nadi2.client.data.thread.FakeThreadServer.Companion.event
+import com.nadi2.client.data.thread.FakeThreadServer.Companion.message
+import com.nadi2.client.data.thread.FakeThreadServer.Companion.thread
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import io.ktor.utils.io.errors.IOException
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ThreadSendTest {
+    private val target = ChatTarget(botId = "b1")
+
+    private fun body(raw: String): JsonObject = Json.parseToJsonElement(raw).jsonObject
+
+    @Test
+    fun sendShowsTheMessageAtOnceAndTheServerCopyReplacesIt() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+
+        assertFalse(store.send("   "))
+        assertTrue(store.send(" Plan a day in Penang "))
+        val pending = store.state.value.messages.single()
+        assertEquals(Delivery.SENDING, pending.delivery)
+        assertEquals("Plan a day in Penang", pending.plainText)
+        runCurrent()
+
+        val sent = body(server.bodies.single())
+        assertEquals("b1", sent["botId"]!!.toString().trim('"'))
+        assertEquals("Plan a day in Penang", sent["text"]!!.toString().trim('"'))
+        assertEquals(pending.clientNonce, sent["clientNonce"]!!.toString().trim('"'))
+        assertEquals(32, pending.clientNonce!!.length)
+        // The reply is under way, so the composer offers Stop.
+        assertEquals(listOf("r1"), store.state.value.runs.map { it.runId })
+        assertTrue(store.state.value.working)
+
+        store.apply(decode(event(11, "thread.message.created", """{"seq":4,"role":"user","messageId":"m4","blocks":[{"kind":"text","text":"Plan a day in Penang"}]}""")))
+        val message = store.state.value.messages.single()
+        assertEquals("m4", message.id)
+        assertEquals(Delivery.SENT, message.delivery)
+    }
+
+    @Test
+    fun aMessageThatCouldNotBeSentCanBeSentAgainWithTheSameNonce() = runTest {
+        val server = FakeThreadServer(this)
+        var fail = true
+        server.routes["/api/app/thread/send"] = {
+            if (fail) throw IOException("offline") else respond("""{"taskId":"k1","runId":"r2","seq":5}""", HttpStatusCode.OK, FakeThreadServer.JSON)
+        }
+        val store = ThreadStore(server.api, target, backgroundScope)
+
+        store.send("Hello")
+        runCurrent()
+        val failed = store.state.value.messages.single()
+        assertEquals(Delivery.FAILED, failed.delivery)
+        assertEquals("Not sent. Check your connection.", failed.sendError)
+        assertFalse(store.state.value.working)
+
+        fail = false
+        store.resend(failed.id)
+        runCurrent()
+        assertEquals(Delivery.SENDING, store.state.value.messages.single().delivery)
+        assertEquals(failed.clientNonce, body(server.bodies.last())["clientNonce"]!!.toString().trim('"'))
+        assertEquals(listOf("r2"), store.state.value.runs.map { it.runId })
+
+        store.discard(failed.id) // only messages that failed can be deleted
+        assertEquals(1, store.state.value.messages.size)
+    }
+
+    @Test
+    fun aRefusedSendSaysWhy() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/send", """{"error":{"code":"BOT_NOT_FOUND","message":"This bot was deleted."}}""", HttpStatusCode.NotFound)
+        val store = ThreadStore(server.api, target, backgroundScope)
+
+        store.send("Hello")
+        runCurrent()
+
+        val failed = store.state.value.messages.single()
+        assertEquals(Delivery.FAILED, failed.delivery)
+        assertTrue(failed.sendError!!.isNotBlank())
+    }
+
+    @Test
+    fun repliesStreamInAndTheBotMessageReplacesThem() = runTest {
+        val server = FakeThreadServer(this)
+        val store = ThreadStore(server.api, target, backgroundScope)
+
+        store.apply(decode(event(1, "run.started", "{}")))
+        assertEquals(LiveRun("r1", "b1"), store.state.value.runs.single())
+
+        store.apply(decode(event(2, "thread.progress", """{"text":"Searching the web","activity":true}""")))
+        assertEquals("Searching the web", store.state.value.runs.single().activity)
+
+        store.apply(decode(event(3, "thread.progress", """{"delta":"Here is ","streaming":true}""")))
+        store.apply(decode(event(4, "thread.progress", """{"delta":"a plan","streaming":true}""")))
+        assertEquals("Here is a plan", store.state.value.runs.single().text)
+        assertNull(store.state.value.runs.single().activity)
+
+        store.apply(decode(event(5, "thread.progress", """{"text":"Here is a better plan","streaming":true}""")))
+        assertEquals("Here is a better plan", store.state.value.runs.single().text)
+
+        store.apply(decode(event(6, "thread.progress", """{"reset":true,"text":"Checking","activity":true}""")))
+        assertEquals(LiveRun("r1", "b1", text = "", activity = "Checking"), store.state.value.runs.single())
+
+        store.apply(decode(event(7, "thread.message.created", """{"role":"bot","messageId":"m9","blocks":[{"kind":"text","text":"Done"}]}""")))
+        assertEquals("Done", store.state.value.messages.single().plainText)
+        assertEquals("", store.state.value.runs.single().text)
+
+        store.apply(decode(event(8, "run.completed", "{}")))
+        assertFalse(store.state.value.working)
+    }
+
+    @Test
+    fun aFailedReplyShowsAnErrorAndTryAgainRunsItAgain() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/retry", """{"runId":"r2"}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.apply(decode(event(1, "run.started", "{}")))
+
+        store.apply(decode(event(2, "run.failed", """{"error":"Connection error.","retryable":true}""")))
+        assertEquals(listOf(RunFailure("r1", "b1", "Connection error.", retryable = true)), store.state.value.failures)
+        assertFalse(store.state.value.working)
+
+        store.retry("r1")
+        assertEquals("""{"botId":"b1","runId":"r1"}""", server.bodies.single())
+        assertTrue(store.state.value.failures.isEmpty())
+        assertEquals(listOf("r2"), store.state.value.runs.map { it.runId })
+    }
+
+    @Test
+    fun onlyAFailureTheServerMarkedRetryableOffersTryAgain() = runTest {
+        val store = ThreadStore(FakeThreadServer(this).api, target, backgroundScope)
+        store.apply(decode(event(2, "run.failed", """{"error":"Out of credit.","retryable":false}""", runId = "r1")))
+        store.apply(decode(event(3, "run.failed", """{"error":"Connection error."}""", runId = "r2")))
+        assertEquals(listOf(false, false), store.state.value.failures.map { it.retryable })
+    }
+
+    @Test
+    fun stopAsksTheServerAndTheCancelledRunEnds() = runTest {
+        val server = FakeThreadServer(this)
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.apply(decode(event(1, "run.started", "{}")))
+
+        store.stopReplies()
+        assertEquals("/api/app/thread/stop", server.requests.single().url.encodedPath)
+        assertEquals("""{"botId":"b1"}""", server.bodies.single())
+        assertTrue(store.state.value.stopping)
+
+        store.apply(decode(event(2, "run.cancelled", "{}")))
+        assertFalse(store.state.value.working)
+        assertFalse(store.state.value.stopping)
+        assertTrue(store.state.value.failures.isEmpty())
+    }
+
+    @Test
+    fun aStopThatFailsSaysSo() = runTest {
+        val server = FakeThreadServer(this)
+        server.routes["/api/app/thread/stop"] = { throw IOException("offline") }
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.apply(decode(event(1, "run.started", "{}")))
+
+        store.stopReplies()
+
+        assertFalse(store.state.value.stopping)
+        assertTrue(store.state.value.notice!!.startsWith("Could not stop"))
+        assertTrue(store.state.value.working)
+    }
+
+    @Test
+    fun aReplyThatEndsBeforeTheSendAnswerDoesNotStayWorking() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.apply(decode(event(1, "run.completed", "{}")))
+
+        store.send("Quick one")
+        runCurrent()
+
+        assertFalse(store.state.value.working)
+    }
+
+    @Test
+    fun theSnapshotRestoresRepliesUnderWayAndTheLastFailure() = runTest {
+        val server = FakeThreadServer(this)
+        fun run(id: String, status: String, extra: String = "") =
+            """{"id":"$id","botId":"b1","threadId":"t1","taskId":"k","status":"$status","trigger":"user","createdAt":"2026-12-09T10:00:00.000Z"$extra}"""
+        server.json(
+            "/api/app/thread",
+            thread(
+                listOf(message("m1", 1, "user", "Hi")),
+                extra = ""","run":${run("r7", "failed", ""","error":"Connection error.","retryable":true""")},"activeRuns":[${run("r8", "running")}]""",
+            ),
+        )
+        val store = ThreadStore(server.api, target, backgroundScope)
+
+        store.load()
+
+        assertEquals(listOf("r8"), store.state.value.runs.map { it.runId })
+        assertEquals(listOf("r7"), store.state.value.failures.map { it.runId })
+    }
+}

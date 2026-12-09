@@ -179,6 +179,16 @@ class ThreadStoreTest {
     }
 
     @Test
+    fun aChatIsNotOfflineWhileItsLiveConnectionIsStillOpening() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 0, "user", "Hi"))))
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.load()
+        assertEquals(false, store.state.value.live)
+        assertEquals(false, store.state.value.offline)
+    }
+
+    @Test
     fun aGroupChatKnowsItsMembers() = runTest {
         val server = FakeThreadServer(this)
         server.json(
