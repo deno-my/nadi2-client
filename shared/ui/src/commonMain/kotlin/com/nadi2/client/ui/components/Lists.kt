@@ -1,0 +1,190 @@
+package com.nadi2.client.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nadi2.client.ui.theme.Nadi2Radius
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
+
+/**
+ * A list heading such as "Pinned" or a space's name: muted, semibold on touch and medium on
+ * desktop, with an optional icon before it and a chevron after it for sections that fold.
+ */
+@Composable
+fun SectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    collapsible: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val style = if (desktop) {
+        Nadi2Theme.type.caption.copy(fontWeight = FontWeight.Medium)
+    } else {
+        Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.SemiBold)
+    }
+    val iconSize = if (desktop) 12.dp else 14.dp
+    Row(
+        modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(
+                start = if (desktop) 20.dp else Nadi2Spacing.lg,
+                end = if (desktop) 20.dp else Nadi2Spacing.lg,
+                top = if (desktop) 14.dp else Nadi2Spacing.lg,
+                bottom = 6.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (icon != null) Nadi2Icon(icon, iconSize, colors.mutedForeground)
+        Text(title, color = colors.mutedForeground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (collapsible) Nadi2Icon(com.nadi2.client.ui.icons.Nadi2Icons.ChevronDown, iconSize, colors.faintForeground)
+    }
+}
+
+/**
+ * One chat in a list: avatar, name, the time on the right, and the last message below. An
+ * unread chat shows a blue dot after the time and its last message in full colour. On desktop
+ * the row is an inset pill that takes the selected fill when [selected].
+ */
+@Composable
+fun ChatRowItem(
+    name: String,
+    preview: String,
+    time: String,
+    unread: Boolean,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    onClick: () -> Unit = {},
+    avatar: @Composable () -> Unit,
+) {
+    val colors = Nadi2Theme.colors
+    val dimens = Nadi2Theme.dimens
+    val type = Nadi2Theme.type
+    val desktop = Nadi2Theme.isDesktop
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val fill = when {
+        selected -> colors.sidebarAccent
+        hovered && desktop -> colors.accent
+        else -> Color.Transparent
+    }
+    val showUnread = unread && !selected
+    val nameStyle = if (desktop) type.body.copy(fontWeight = FontWeight.Medium) else type.body.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+    val timeStyle = if (desktop) type.footnote else type.caption
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = dimens.chatRowInset)
+            .clip(RoundedCornerShape(if (desktop) Nadi2Radius.row else 0.dp))
+            .background(fill)
+            .hoverable(interaction)
+            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(dimens.chatRowPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        avatar()
+        Spacer(Modifier.width(dimens.chatRowGap))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f), color = colors.foreground, style = nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (time.isNotEmpty()) {
+                    Spacer(Modifier.width(Nadi2Spacing.sm))
+                    Text(time, color = colors.faintForeground, style = timeStyle, maxLines = 1, softWrap = false)
+                }
+                if (showUnread) {
+                    Spacer(Modifier.width(Nadi2Spacing.sm))
+                    UnreadDot()
+                }
+            }
+            if (!desktop) Spacer(Modifier.height(Nadi2Spacing.xxs))
+            Text(
+                preview,
+                color = if (showUnread) colors.foreground else colors.mutedForeground,
+                style = type.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** The unread dot: 8 points, the one blue in the inbox. */
+@Composable
+fun UnreadDot(modifier: Modifier = Modifier) {
+    Box(modifier.size(8.dp).clip(CircleShape).background(Nadi2Theme.colors.unread))
+}
+
+/**
+ * A row of a menu or drawer: a leading slot, a title and an optional subtitle. [selected] and
+ * hover take the accent fill.
+ */
+@Composable
+fun MenuRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    selected: Boolean = false,
+    titleColor: Color = Nadi2Theme.colors.foreground,
+    onClick: () -> Unit = {},
+    leading: (@Composable () -> Unit)? = null,
+) {
+    val colors = Nadi2Theme.colors
+    val type = Nadi2Theme.type
+    val desktop = Nadi2Theme.isDesktop
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = Nadi2Spacing.sm)
+            .clip(RoundedCornerShape(Nadi2Radius.row))
+            .background(if (selected || hovered) colors.accent else Color.Transparent)
+            .hoverable(interaction)
+            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Nadi2Spacing.md, vertical = Nadi2Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
+    ) {
+        leading?.invoke()
+        Column(Modifier.weight(1f)) {
+            val titleStyle = if (desktop) type.body.copy(fontWeight = FontWeight.Medium) else type.body.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+            Text(title, color = titleColor, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) {
+                Text(subtitle, color = colors.mutedForeground, style = type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}

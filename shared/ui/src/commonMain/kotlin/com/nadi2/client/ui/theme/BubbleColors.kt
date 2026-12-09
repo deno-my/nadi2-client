@@ -1,0 +1,95 @@
+package com.nadi2.client.ui.theme
+
+import androidx.compose.ui.graphics.Color
+import kotlin.math.atan2
+import kotlin.math.cbrt
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** A bubble's fill and the colour of the text on it. */
+data class BubbleColors(val background: Color, val foreground: Color)
+
+/** How much contrast white text needs on a bot-coloured bubble: enough, while staying close to the avatar. */
+const val BUBBLE_TEXT_CONTRAST: Double = 3.0
+
+/**
+ * Your own bubble. In a bot's chat it wears that bot's colour under white text, deepened (in
+ * OKLCH, so it keeps its hue) only as far as 3:1 contrast, the same rule the other Nadi2 apps
+ * follow. In a group chat, or for a bot with no usable colour, it is the neutral [Nadi2Colors.chatUser].
+ */
+fun userBubbleColors(colors: Nadi2Colors, botColor: String?, group: Boolean): BubbleColors {
+    val neutral = BubbleColors(colors.chatUser, colors.chatUserForeground)
+    if (group || botColor == null) return neutral
+    val body = runCatching { tokenColor(botColor) }.getOrNull() ?: return neutral
+    if (contrastRatio(body, Color.White) < 1.2) return neutral // A white bot keeps the neutral bubble.
+    return BubbleColors(deepenForWhiteText(body), Color.White)
+}
+
+/** Darkens [color] in OKLCH, a step of 0.01 lightness at a time, until white text reaches 3:1. */
+fun deepenForWhiteText(color: Color): Color {
+    var current = color.opaqueRgb()
+    val (lightness, chroma, hue) = toOklch(current)
+    var l = lightness
+    while (contrastRatio(current, Color.White) < BUBBLE_TEXT_CONTRAST && l > 0) {
+        l -= 0.01
+        current = fromOklch(l, chroma, hue)
+    }
+    return current
+}
+
+/** WCAG contrast ratio between two opaque colours. */
+fun contrastRatio(a: Color, b: Color): Double {
+    val la = relativeLuminance(a)
+    val lb = relativeLuminance(b)
+    return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
+}
+
+private fun relativeLuminance(c: Color): Double {
+    fun channel(v: Float): Double {
+        val s = (v * 255).roundToInt() / 255.0
+        return if (s <= 0.03928) s / 12.92 else ((s + 0.055) / 1.055).pow(2.4)
+    }
+    return 0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue)
+}
+
+private fun Color.opaqueRgb(): Color =
+    Color((red * 255).roundToInt(), (green * 255).roundToInt(), (blue * 255).roundToInt())
+
+private fun toOklch(c: Color): Triple<Double, Double, Double> {
+    fun linear(v: Float): Double {
+        val s = (v * 255).roundToInt() / 255.0
+        return if (s <= 0.04045) s / 12.92 else ((s + 0.055) / 1.055).pow(2.4)
+    }
+    val r = linear(c.red)
+    val g = linear(c.green)
+    val b = linear(c.blue)
+    val l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    val m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    val s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    val lightness = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s
+    val a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s
+    val bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+    return Triple(lightness, hypot(a, bb), atan2(bb, a))
+}
+
+private fun fromOklch(lightness: Double, chroma: Double, hue: Double): Color {
+    val a = chroma * cos(hue)
+    val b = chroma * sin(hue)
+    val l = (lightness + 0.3963377774 * a + 0.2158037573 * b).pow(3)
+    val m = (lightness - 0.1055613458 * a - 0.0638541728 * b).pow(3)
+    val s = (lightness - 0.0894841775 * a - 1.291485548 * b).pow(3)
+    val linear = listOf(
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+    )
+    val srgb = linear.map { value ->
+        val v = value.coerceIn(0.0, 1.0)
+        val e = if (v <= 0.0031308) v * 12.92 else 1.055 * v.pow(1 / 2.4) - 0.055
+        (e * 255).roundToInt()
+    }
+    return Color(srgb[0], srgb[1], srgb[2])
+}

@@ -12,12 +12,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An App API client generated at build time from a pinned copy of the OpenAPI description (`shared/api/openapi/app-api.json`). Every request sends `x-nadi2-client-build`.
 - Live updates over the thread and notification event streams, with reconnect and backoff.
 - Light and dark themes with the colours, type scale, sizes and radii of the Nadi2 design tokens.
+- A design system: one merged colour set for phones and computers in light and dark, the Inter typeface, Lucide icons, the bots' drawn avatars, and components for chat rows, section headers, search, message bubbles, code blocks, tool and page cards, the composer, sheets and dialogs, settings sections, buttons, switches, segmented controls, and empty and offline states. Your messages take the bot's colour in its chat and a neutral grey in group chats.
+- On macOS the window keeps its traffic lights over a transparent title bar.
+- The screenshot harness renders every screen and component at iPhone and Mac size, light and dark, and can put each beside its design mockup.
 - A signed-in chat list: chats of every space under the space's name, pinned first, bots and groups mixed, with a menu behind the list and Sign out in Settings. Wide windows (Mac, iPad) show the list as a sidebar.
 - The server can be changed on the sign-in screen, or with `NADI2_SERVER` on the desktop and iOS, for example to a development server at `http://127.0.0.1:3100`.
 
 ### Changed
 
 - The black and white home screen is replaced by the sign-in screen and the chat list.
+- The sign-in, chat list, menu and settings screens are restyled with the design system. Chat times 2 to 6 days old show the full weekday, `Monday`.
 
 - Kotlin Multiplatform project skeleton with shared modules `core`, `api`, `data` and `ui`.
 - App shells for iOS, macOS, Windows and Linux desktop, the CLI, Android and the web (experimental).
