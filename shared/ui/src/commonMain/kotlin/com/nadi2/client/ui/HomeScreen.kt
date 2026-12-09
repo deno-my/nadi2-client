@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -68,6 +69,8 @@ import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
+import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmDialog
@@ -140,6 +143,16 @@ fun HomeScreen(
     }
     val state by store.state.collectAsState()
     var destination by remember { mutableStateOf(initialDestination) }
+    var openChat by remember { mutableStateOf<ChatRow?>(null) }
+    // The open chat as the list now has it, so a rename or new colour shows at once.
+    val open = openChat?.let { o -> state.list.sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.key == o.key } } ?: o }
+    val openBot: (String) -> Unit = { botId ->
+        state.list.sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.kind == ChatRow.Kind.BOT && it.id == botId } }?.let { openChat = it }
+        destination = Destination.CHATS
+    }
+    val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
+        OpenChat(session, signedIn, row, wide, onBack = { openChat = null })
+    }
     var confirmSignOut by remember { mutableStateOf(false) }
     val account = Account(me?.name, me?.email, signedIn.config.host)
     val settings: @Composable () -> Unit = {
@@ -149,12 +162,16 @@ fun HomeScreen(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth >= TwoPaneMinWidth) {
             Row(Modifier.fillMaxSize()) {
-                Rail(state.list, destination, account) { destination = it }
+                Rail(state.list, destination, account, selectedBot = open?.takeIf { it.kind == ChatRow.Kind.BOT }?.id, onOpenBot = openBot) { destination = it }
                 VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
                 if (destination == Destination.CHATS) {
-                    Box(Modifier.width(SidebarWidth).fillMaxHeight()) { ChatListPane(store, openMenu = {}, wide = true) }
+                    Box(Modifier.width(SidebarWidth).fillMaxHeight()) {
+                        ChatListPane(store, openMenu = {}, wide = true, selected = open?.key, onOpenChat = { openChat = it })
+                    }
                     VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
-                    if (chatPane != null) {
+                    if (open != null) {
+                        Box(Modifier.weight(1f).fillMaxHeight()) { chat(open, true) }
+                    } else if (chatPane != null) {
                         Box(Modifier.weight(1f).fillMaxHeight()) { chatPane() }
                     } else {
                         ChatPane(
@@ -172,9 +189,16 @@ fun HomeScreen(
             ModalNavigationDrawer(
                 drawerState = drawer,
                 scrimColor = Nadi2Theme.colors.overlay,
-                gesturesEnabled = destination == Destination.CHATS,
+                gesturesEnabled = destination == Destination.CHATS && open == null,
                 drawerContent = {
-                    PhoneMenu(state.list, account) {
+                    PhoneMenu(
+                        state.list,
+                        account,
+                        onOpenBot = {
+                            openBot(it)
+                            scope.launch { drawer.close() }
+                        },
+                    ) {
                         destination = it
                         scope.launch { drawer.close() }
                     }
@@ -182,7 +206,11 @@ fun HomeScreen(
             ) {
                 Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background).safeDrawingPadding()) {
                     when (destination) {
-                        Destination.CHATS -> ChatListPane(store, openMenu = { scope.launch { drawer.open() } }, wide = false)
+                        Destination.CHATS -> if (open != null) {
+                            chat(open, false)
+                        } else {
+                            ChatListPane(store, openMenu = { scope.launch { drawer.open() } }, wide = false, onOpenChat = { openChat = it })
+                        }
                         Destination.SETTINGS -> settings()
                     }
                 }
@@ -206,6 +234,22 @@ fun HomeScreen(
     }
 }
 
+/** One open chat: its store lives while the chat is shown and follows the chat live. */
+@Composable
+private fun OpenChat(session: SessionManager, signedIn: SessionState.SignedIn, row: ChatRow, wide: Boolean, onBack: () -> Unit) {
+    key(row.key) {
+        val scope = rememberCoroutineScope()
+        val store = remember {
+            ThreadStore(session.appApi(), row.target, scope, onSessionRefused = { session.onSessionRefused(signedIn.token) })
+        }
+        DisposableEffect(store) {
+            store.start()
+            onDispose { store.stop() }
+        }
+        ChatScreen(store, row.header(), wide, onBack)
+    }
+}
+
 /** Who is signed in, as far as the app knows yet. */
 data class Account(val name: String?, val email: String?, val server: String) {
     val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: email ?: server
@@ -213,7 +257,7 @@ data class Account(val name: String?, val email: String?, val server: String) {
 
 /** The phone's side menu: the account, the bots, New bot, and Settings at the bottom. */
 @Composable
-private fun PhoneMenu(list: ChatList, account: Account, onSelect: (Destination) -> Unit) {
+private fun PhoneMenu(list: ChatList, account: Account, onOpenBot: (String) -> Unit, onSelect: (Destination) -> Unit) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     Row(Modifier.width(MenuWidth).fillMaxHeight().background(colors.dialog)) {
@@ -237,8 +281,7 @@ private fun PhoneMenu(list: ChatList, account: Account, onSelect: (Destination) 
             )
             LazyColumn(Modifier.weight(1f)) {
                 items(list.bots, key = { "bot-${it.id}" }) { bot ->
-                    // Opening a bot's chat comes with the chat screen.
-                    MenuRow(bot.name, onClick = { onSelect(Destination.CHATS) }) { BotAvatar(bot.color, bot.id, 36.dp) }
+                    MenuRow(bot.name, onClick = { onOpenBot(bot.id) }) { BotAvatar(bot.color, bot.id, 36.dp) }
                 }
                 item {
                     MenuRow("New bot", Modifier.padding(top = Nadi2Spacing.xxs), onClick = { /* New bot comes with its own step. */ }) { NewBotTile(36.dp) }
@@ -290,7 +333,14 @@ private fun NewBotTile(size: Dp, square: Boolean = false) {
  * account. The top keeps clear of the window's traffic lights.
  */
 @Composable
-private fun Rail(list: ChatList, destination: Destination, account: Account, onSelect: (Destination) -> Unit) {
+private fun Rail(
+    list: ChatList,
+    destination: Destination,
+    account: Account,
+    selectedBot: String?,
+    onOpenBot: (String) -> Unit,
+    onSelect: (Destination) -> Unit,
+) {
     val colors = Nadi2Theme.colors
     Column(
         Modifier.width(RailWidth).fillMaxHeight().background(colors.sidebar),
@@ -307,8 +357,9 @@ private fun Rail(list: ChatList, destination: Destination, account: Account, onS
             }
             HorizontalDivider(Modifier.width(28.dp).padding(vertical = 6.dp), thickness = Nadi2Layout.hairline, color = colors.border)
             list.bots.forEach { bot ->
-                // Opening a bot's chat comes with the chat screen.
-                RailButton(bot.name, selected = false, onClick = { onSelect(Destination.CHATS) }) { BotAvatar(bot.color, bot.id, 32.dp) }
+                RailButton(bot.name, selected = destination == Destination.CHATS && bot.id == selectedBot, onClick = { onOpenBot(bot.id) }) {
+                    BotAvatar(bot.color, bot.id, 32.dp)
+                }
             }
             RailButton("New bot", selected = false, onClick = {}) { NewBotTile(44.dp, square = true) }
         }

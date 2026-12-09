@@ -1,0 +1,368 @@
+package com.nadi2.client.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.thread.ChatMember
+import com.nadi2.client.data.thread.ChatMessage
+import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.data.thread.MessageRole
+import com.nadi2.client.data.thread.ThreadState
+import com.nadi2.client.data.thread.ThreadStore
+import com.nadi2.client.ui.components.BotAvatar
+import com.nadi2.client.ui.components.BotBubble
+import com.nadi2.client.ui.components.DateSeparator
+import com.nadi2.client.ui.components.MessageSlot
+import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.OfflineBanner
+import com.nadi2.client.ui.components.PageCard
+import com.nadi2.client.ui.components.PaneHeader
+import com.nadi2.client.ui.components.TopBar
+import com.nadi2.client.ui.components.UserBubble
+import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Radius
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.userBubbleColors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+/** What the open chat is, as the chat list knows it: its name and how to draw it. */
+data class ChatHeader(
+    val title: String,
+    /** The bot's colour; null for a group. */
+    val botColor: String?,
+    val group: Boolean,
+    /** Members the chat list knows, used until the chat itself names them. */
+    val members: List<ChatMember> = emptyList(),
+    val avatar: @Composable (Dp) -> Unit,
+)
+
+/** One row of the transcript: a day and time line, or a message. */
+sealed interface ChatItem {
+    val key: String
+
+    data class Separator(override val key: String, val text: String) : ChatItem
+
+    /** [showAuthor]: the first of a run of messages by one bot in a group chat, which names it. */
+    data class Message(override val key: String, val message: ChatMessage, val showAuthor: Boolean) : ChatItem
+}
+
+/**
+ * Lays the messages out as the transcript shows them, oldest first: a day and time line before
+ * the first message and wherever an hour or more passed (or the day changed), and in group chats
+ * the bot's name at the start of each run of its messages.
+ */
+fun chatItems(messages: List<ChatMessage>, now: Instant, zone: TimeZone, group: Boolean): List<ChatItem> {
+    val items = ArrayList<ChatItem>(messages.size + 4)
+    var previous: ChatMessage? = null
+    var lastTime: Instant? = null
+    for (message in messages) {
+        val time = message.createdAt
+        val newDay = time != null && (lastTime == null || time - lastTime >= SEPARATOR_GAP || !sameDay(time, lastTime, zone))
+        if (newDay) items += ChatItem.Separator("sep-${message.id}", formatDateSeparator(time!!, now, zone))
+        val showAuthor = group && message.role == MessageRole.BOT &&
+            (newDay || previous == null || previous.role != MessageRole.BOT || previous.botId != message.botId)
+        items += ChatItem.Message("msg-${message.clientNonce ?: message.id}", message, showAuthor)
+        previous = message
+        if (time != null) lastTime = time
+    }
+    return items
+}
+
+private val SEPARATOR_GAP = 60.minutes
+
+private fun sameDay(a: Instant, b: Instant, zone: TimeZone): Boolean = a.toLocalDateTime(zone).date == b.toLocalDateTime(zone).date
+
+/**
+ * An open chat: its header, the transcript (newest at the bottom; scrolling up loads older
+ * messages), and the offline banner. On a phone it fills the screen with a back button; in the
+ * wide layout it is the pane beside the chat list, with the transcript centred to 720 points.
+ */
+@Composable
+fun ChatScreen(
+    store: ThreadStore,
+    header: ChatHeader,
+    wide: Boolean,
+    onBack: () -> Unit,
+    bottomBar: @Composable ColumnScope.(ThreadState) -> Unit = {},
+) {
+    val colors = Nadi2Theme.colors
+    val state by store.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    val now by produceState(Clock.System.now()) {
+        while (true) {
+            delay(60_000)
+            value = Clock.System.now()
+        }
+    }
+    val zone = remember { TimeZone.currentSystemDefault() }
+    val items = remember(state.messages, now, header.group) { chatItems(state.messages, now, zone, header.group) }
+    val members = remember(state.members, header.members) { (header.members + state.members).associateBy { it.botId } }
+    val listState = rememberLazyListState()
+    val retry: () -> Unit = { scope.launch { store.load() } }
+
+    LoadOlderWhenAtTop(listState, store, state)
+    // A new message at the bottom scrolls into view when the reader was already at the bottom.
+    LaunchedEffect(items.lastOrNull()?.key) {
+        if (listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
+    }
+
+    Column(Modifier.fillMaxSize().background(colors.background)) {
+        if (wide) {
+            PaneHeader {
+                header.avatar(26.dp)
+                Text(header.title, color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } else {
+            TopBar(
+                hairline = true,
+                leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, "Back", onBack, iconSize = 26.dp) },
+                center = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                        header.avatar(28.dp)
+                        Text(header.title, color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                },
+            )
+        }
+        if (state.offline) {
+            OfflineBanner(
+                if (state.messages.isEmpty() && state.unreachable) "You are offline. This chat will load when you are back online." else "You are offline. New messages will show when you are back online.",
+                onRetry = retry,
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            val side = if (wide) 32.dp else 20.dp
+            when {
+                state.loading && state.messages.isEmpty() -> Spinner()
+                state.error != null && state.messages.isEmpty() -> RetryLine(state.error!!.userText(), retry)
+                state.messages.isEmpty() && !state.unreachable -> Text(
+                    "Say hello to ${header.title}.",
+                    Modifier.fillMaxWidth().padding(top = 120.dp),
+                    color = colors.faintForeground,
+                    style = Nadi2Theme.type.secondary,
+                    textAlign = TextAlign.Center,
+                )
+                else -> LazyColumn(
+                    Modifier.fillMaxSize(),
+                    state = listState,
+                    reverseLayout = true,
+                    contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(Nadi2Theme.dimens.messageGap),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    items(items.asReversed(), key = { it.key }) { item ->
+                        Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) {
+                            when (item) {
+                                is ChatItem.Separator -> DateSeparator(item.text)
+                                is ChatItem.Message -> MessageRow(item, header, members)
+                            }
+                        }
+                    }
+                    if (state.loadingOlder) item(key = "older") { Spinner() }
+                }
+            }
+        }
+        bottomBar(state)
+    }
+}
+
+@Composable
+private fun LoadOlderWhenAtTop(listState: LazyListState, store: ThreadStore, state: ThreadState) {
+    val atTop by remember(listState) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
+        }
+    }
+    LaunchedEffect(listState, state.hasOlder) {
+        snapshotFlow { atTop }.distinctUntilChanged().filter { it && state.hasOlder }.collect { store.loadOlder() }
+    }
+}
+
+/** One message on its side, with its attachments. */
+@Composable
+private fun MessageRow(item: ChatItem.Message, header: ChatHeader, members: Map<String, ChatMember>) {
+    val message = item.message
+    when (message.role) {
+        MessageRole.USER -> UserMessage(message, header)
+        MessageRole.BOT -> BotMessage(message, header, members[message.botId], item.showAuthor)
+        MessageRole.SYSTEM -> Text(
+            message.plainText,
+            Modifier.fillMaxWidth().padding(vertical = Nadi2Spacing.xs),
+            color = Nadi2Theme.colors.faintForeground,
+            style = Nadi2Theme.type.caption,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+internal fun UserMessage(message: ChatMessage, header: ChatHeader) {
+    val bubble = userBubbleColors(Nadi2Theme.colors, header.botColor, header.group)
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Attachments(message.parts, Alignment.CenterEnd)
+        val text = message.plainText
+        if (text.isNotBlank()) UserBubble(text, bubble)
+    }
+}
+
+@Composable
+private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMember?, showAuthor: Boolean) {
+    val colors = Nadi2Theme.colors
+    val inGroup = header.group
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (inGroup && showAuthor) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                BotAvatar(member?.color, message.botId ?: message.id, 24.dp)
+                Text(
+                    member?.name?.takeIf { it.isNotBlank() } ?: message.authorName ?: "Bot",
+                    color = colors.mutedForeground,
+                    style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                )
+            }
+        }
+        BotParts(message.parts, Modifier.padding(start = if (inGroup) 32.dp else 0.dp))
+    }
+}
+
+/** A bot's message parts: text, notices and tables in the bubble; pages and attachments under it. */
+@Composable
+internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, trailing: @Composable ColumnScope.() -> Unit = {}) {
+    val inBubble = parts.filter { it is MessagePart.Text || it is MessagePart.Notice || it is MessagePart.Card }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (inBubble.isNotEmpty()) {
+            BotBubble {
+                for (part in inBubble) {
+                    when (part) {
+                        is MessagePart.Text -> MarkdownContent(part.text)
+                        is MessagePart.Notice -> Text(part.text, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
+                        is MessagePart.Card -> CardTable(part)
+                        else -> Unit
+                    }
+                }
+                trailing()
+            }
+        }
+        for (part in parts) if (part is MessagePart.Page) PageCard(part.title)
+        Attachments(parts, Alignment.CenterStart)
+    }
+}
+
+@Composable
+private fun CardTable(card: MessagePart.Card) {
+    val colors = Nadi2Theme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xxs)) {
+        for ((k, v) in card.lines) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
+                Text(k, color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+                Text(v, color = colors.foreground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.Medium))
+            }
+        }
+    }
+}
+
+/** Images and files of a message, as tiles on its side. */
+@Composable
+private fun Attachments(parts: List<MessagePart>, alignment: Alignment) {
+    for (part in parts) {
+        when (part) {
+            is MessagePart.Image -> MessageSlot(0.8f, alignment) { AttachmentTile(part.name, describe(part.mimeType, null, image = true), image = true) }
+            is MessagePart.File -> MessageSlot(0.8f, alignment) { AttachmentTile(part.name, describe(part.mimeType, part.size, image = false), image = false) }
+            else -> Unit
+        }
+    }
+}
+
+/**
+ * An attachment: an icon tile, the name, and its kind and size. The App API does not serve the
+ * files themselves yet, so images show as tiles too.
+ */
+@Composable
+fun AttachmentTile(name: String, detail: String, image: Boolean, modifier: Modifier = Modifier) {
+    val colors = Nadi2Theme.colors
+    val shape = RoundedCornerShape(Nadi2Radius.card)
+    Row(
+        modifier.clip(shape).background(colors.card).hairline(colors.border, shape).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
+    ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(colors.muted), contentAlignment = Alignment.Center) {
+            Nadi2Icon(if (image) Nadi2Icons.Image else Nadi2Icons.FileText, 18.dp, colors.mutedForeground)
+        }
+        Column(Modifier.widthIn(max = 240.dp)) {
+            Text(name, color = colors.foreground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1)
+        }
+        Spacer(Modifier.width(2.dp))
+    }
+}
+
+/** "PNG image", "PDF · 20 KB": the kind from the MIME type, and the size when known. */
+fun describe(mimeType: String, size: Long?, image: Boolean): String {
+    val subtype = mimeType.substringAfter('/', "").substringBefore(';').substringAfterLast('.').substringAfterLast('+')
+    val kind = when {
+        image -> if (subtype.isBlank()) "Image" else "${subtype.uppercase()} image"
+        subtype.isBlank() -> "File"
+        subtype == "plain" -> "Text"
+        else -> subtype.uppercase()
+    }
+    return if (size == null) kind else "$kind · ${formatSize(size)}"
+}
+
+/** Bytes as people read them: `820 B`, `20 KB`, `1.4 MB`. */
+fun formatSize(bytes: Long): String = when {
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> "${(bytes + 512) / 1024} KB"
+    else -> {
+        val tenths = (bytes * 10 + 512 * 1024) / (1024 * 1024)
+        if (tenths % 10 == 0L) "${tenths / 10} MB" else "${tenths / 10}.${tenths % 10} MB"
+    }
+}

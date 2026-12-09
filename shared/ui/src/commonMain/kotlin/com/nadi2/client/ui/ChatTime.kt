@@ -31,6 +31,24 @@ fun formatChatTime(time: Instant, now: Instant, zone: TimeZone): String {
     }
 }
 
+/**
+ * The line above a run of messages in a chat: the day and the time, such as `Today 10:02`,
+ * `Yesterday 18:20`, `Monday 09:41`, `30 Nov 09:41`, or `30 Dec 2025 09:41` in another year.
+ */
+fun formatDateSeparator(time: Instant, now: Instant, zone: TimeZone): String {
+    val local = time.toLocalDateTime(zone)
+    val today = now.toLocalDateTime(zone).date
+    val date = local.date
+    val clock = "${pad(local.hour)}:${pad(local.minute)}"
+    val day = when (date.daysUntil(today)) {
+        0 -> "Today"
+        1 -> "Yesterday"
+        in 2..6 -> weekday(date.dayOfWeek)
+        else -> if (date.year == today.year) "${date.day} ${month(date.month)}" else "${date.day} ${month(date.month)} ${date.year}"
+    }
+    return "$day $clock"
+}
+
 private fun pad(n: Int) = n.toString().padStart(2, '0')
 
 private fun weekday(day: DayOfWeek) = when (day) {

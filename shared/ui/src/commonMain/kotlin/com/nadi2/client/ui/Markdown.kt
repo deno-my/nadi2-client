@@ -1,0 +1,155 @@
+package com.nadi2.client.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.nadi2.client.ui.components.BubbleList
+import com.nadi2.client.ui.components.BubbleText
+import com.nadi2.client.ui.components.CodeBlock
+import com.nadi2.client.ui.components.inlineMarkdown
+import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
+
+/** One block of a Markdown message. Inline formatting inside stays as Markdown for [inlineMarkdown]. */
+sealed interface MdBlock {
+    data class Paragraph(val text: String) : MdBlock
+    data class Heading(val level: Int, val text: String) : MdBlock
+    data class Bullets(val items: List<String>) : MdBlock
+    data class Numbered(val items: List<String>) : MdBlock
+    data class Code(val language: String, val code: String) : MdBlock
+    data class Quote(val text: String) : MdBlock
+    data object Rule : MdBlock
+}
+
+private val HEADING = Regex("^(#{1,6})\\s+(.*?)\\s*#*\\s*$")
+private val BULLET = Regex("^\\s{0,3}[-*+]\\s+(.*)$")
+private val NUMBERED = Regex("^\\s{0,3}\\d{1,9}[.)]\\s+(.*)$")
+private val FENCE = Regex("^\\s{0,3}(```+|~~~+)\\s*([\\w+#.-]*).*$")
+private val RULE = Regex("^\\s{0,3}([-*_])(\\s*\\1){2,}\\s*$")
+private val QUOTE = Regex("^\\s{0,3}>\\s?(.*)$")
+
+/**
+ * Splits message Markdown into blocks: paragraphs, headings, bulleted and numbered lists, fenced
+ * code, quotes and rules. Lines of one paragraph keep their line breaks. A fence left open runs to
+ * the end, which is how a reply still being written looks.
+ */
+fun parseMarkdown(source: String): List<MdBlock> {
+    val lines = source.replace("\r\n", "\n").split('\n')
+    val blocks = mutableListOf<MdBlock>()
+    val paragraph = mutableListOf<String>()
+    var i = 0
+
+    fun flushParagraph() {
+        if (paragraph.isNotEmpty()) blocks += MdBlock.Paragraph(paragraph.joinToString("\n"))
+        paragraph.clear()
+    }
+
+    while (i < lines.size) {
+        val line = lines[i]
+        val fence = FENCE.matchEntire(line)
+        when {
+            fence != null -> {
+                flushParagraph()
+                val marker = fence.groupValues[1]
+                val code = mutableListOf<String>()
+                i++
+                while (i < lines.size && !lines[i].trimStart().startsWith(marker)) code += lines[i++]
+                blocks += MdBlock.Code(fence.groupValues[2], code.joinToString("\n"))
+            }
+            line.isBlank() -> flushParagraph()
+            RULE.matches(line) -> {
+                flushParagraph()
+                blocks += MdBlock.Rule
+            }
+            HEADING.matches(line) -> {
+                flushParagraph()
+                val m = HEADING.matchEntire(line)!!
+                blocks += MdBlock.Heading(m.groupValues[1].length, m.groupValues[2])
+            }
+            BULLET.matches(line) || NUMBERED.matches(line) -> {
+                flushParagraph()
+                val ordered = NUMBERED.matches(line)
+                val pattern = if (ordered) NUMBERED else BULLET
+                val items = mutableListOf<String>()
+                while (i < lines.size) {
+                    val item = pattern.matchEntire(lines[i])
+                    when {
+                        item != null -> items += item.groupValues[1]
+                        // An indented line continues the item above it.
+                        lines[i].startsWith("  ") && lines[i].isNotBlank() && items.isNotEmpty() ->
+                            items[items.lastIndex] = items.last() + "\n" + lines[i].trim()
+                        else -> break
+                    }
+                    i++
+                }
+                blocks += if (ordered) MdBlock.Numbered(items) else MdBlock.Bullets(items)
+                continue
+            }
+            QUOTE.matches(line) -> {
+                flushParagraph()
+                val quoted = mutableListOf<String>()
+                while (i < lines.size) {
+                    val q = QUOTE.matchEntire(lines[i]) ?: break
+                    quoted += q.groupValues[1]
+                    i++
+                }
+                blocks += MdBlock.Quote(quoted.joinToString("\n"))
+                continue
+            }
+            else -> paragraph += line.trimEnd()
+        }
+        i++
+    }
+    flushParagraph()
+    return blocks
+}
+
+/** A message's Markdown, laid out with the bubble components. Code blocks copy to the clipboard. */
+@Suppress("DEPRECATION") // LocalClipboard needs a platform ClipEntry; the text clipboard works on every target.
+@Composable
+fun MarkdownContent(source: String) {
+    val blocks = remember(source) { parseMarkdown(source) }
+    val clipboard = LocalClipboardManager.current
+    val colors = Nadi2Theme.colors
+    val type = Nadi2Theme.type
+    for (block in blocks) {
+        when (block) {
+            is MdBlock.Paragraph -> BubbleText(inlineMarkdown(block.text))
+            is MdBlock.Heading -> Text(
+                inlineMarkdown(block.text),
+                color = colors.foreground,
+                style = (if (block.level <= 2) type.cardTitle else type.body).copy(fontWeight = FontWeight.SemiBold),
+            )
+            is MdBlock.Bullets -> BubbleList(block.items.map { inlineMarkdown(it) })
+            is MdBlock.Numbered -> BubbleList(block.items.map { inlineMarkdown(it) }, ordered = true)
+            is MdBlock.Code -> CodeBlock(block.code, block.language.ifBlank { "text" }, onCopy = { clipboard.setText(AnnotatedString(block.code)) })
+            is MdBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(colors.border))
+                Column(Modifier.fillMaxWidth()) {
+                    Text(inlineMarkdown(block.text), color = colors.mutedForeground, style = type.body)
+                }
+            }
+            MdBlock.Rule -> HorizontalDivider(Modifier.padding(vertical = Nadi2Spacing.xs), thickness = Nadi2Layout.hairline, color = colors.border)
+        }
+    }
+}
