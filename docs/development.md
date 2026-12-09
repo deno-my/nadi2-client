@@ -169,6 +169,16 @@ Build a static production bundle into `apps/web/build/dist/wasmJs/productionExec
 ./gradlew :apps:web:wasmJsBrowserDistribution
 ```
 
+## Running against a local Nadi2 server
+
+Every app starts on `https://nadi2.com`. To use a Nadi2 server on your machine instead (usually `http://127.0.0.1:3100`):
+
+- In any app, choose **Change** next to the server on the sign-in screen, then **This computer**. From the Android emulator, type `http://10.0.2.2:3100`.
+- Desktop: `NADI2_SERVER=http://127.0.0.1:3100 ./gradlew :apps:desktop:run`.
+- iOS: set the environment variable `NADI2_SERVER` in the `Nadi2` scheme (Product > Scheme > Edit Scheme > Run > Arguments). Do not commit that change.
+
+The server must have the App API switched on. Browser sign-in needs the `nadi2://` link to come back to the app, which works on iOS, Android and the packaged macOS app (`createDistributable`), not with `./gradlew :apps:desktop:run`. There, sign in with an email code; `-Dnadi2.browserSignIn=true` shows the browser buttons anyway.
+
 ## Tests
 
 Shared code is tested in `commonTest`. The quickest check runs those tests on the JVM, plus the CLI tests:
@@ -188,6 +198,8 @@ Run every test on every target available on your machine:
 ```sh
 ./gradlew allTests
 ```
+
+`./gradlew check` runs those tests and the Android lint checks.
 
 ## Continuous integration
 
