@@ -181,20 +181,26 @@ private fun ChatRowView(row: ChatRow, time: String) {
         Spacer(Modifier.width(Nadi2Spacing.md))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    row.name,
-                    Modifier.weight(1f, fill = false),
-                    color = colors.foreground,
-                    style = Nadi2Type.secondary.toTextStyle().copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (row.pinned) {
-                    Spacer(Modifier.width(Nadi2Spacing.xs))
-                    PinGlyph(colors.faintForeground)
+                // The name and pin take all the width the time leaves, so the time always ends at
+                // the row's right edge and the name only truncates when it truly runs out of room.
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        row.name,
+                        Modifier.weight(1f, fill = false),
+                        color = colors.foreground,
+                        style = Nadi2Type.secondary.toTextStyle().copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (row.pinned) {
+                        Spacer(Modifier.width(Nadi2Spacing.xs))
+                        PinGlyph(colors.faintForeground)
+                    }
                 }
-                Spacer(Modifier.weight(1f, fill = true).width(Nadi2Spacing.sm))
-                Text(time, color = colors.faintForeground, style = Nadi2Type.footnote.toTextStyle(), maxLines = 1)
+                if (time.isNotEmpty()) {
+                    Spacer(Modifier.width(Nadi2Spacing.sm))
+                    Text(time, color = colors.faintForeground, style = Nadi2Type.footnote.toTextStyle(), maxLines = 1, softWrap = false)
+                }
             }
             Spacer(Modifier.height(Nadi2Spacing.xxs))
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -41,4 +41,53 @@ class ChatTimeTest {
         // 23:30 UTC on the 8th is already the 9th in Kuala Lumpur.
         assertEquals("07:30", at("2026-12-08T23:30:00Z"))
     }
+
+    @Test
+    fun weekdaysCoverTheLastSixDaysOnly() {
+        // Six days before Wednesday the 9th is Thursday the 3rd; the 2nd is seven days back.
+        assertEquals("Thu", at("2026-12-02T16:00:00Z")) // 00:00 on the 3rd in Kuala Lumpur
+        assertEquals("2 Dec", at("2026-12-02T15:59:00Z")) // 23:59 on the 2nd
+        assertEquals("Fri", at("2026-12-04T04:00:00Z"))
+        assertEquals("Sat", at("2026-12-05T04:00:00Z"))
+        assertEquals("Sun", at("2026-12-06T04:00:00Z"))
+    }
+
+    @Test
+    fun midnightSplitsTodayFromYesterday() {
+        assertEquals("00:00", at("2026-12-08T16:00:00Z"))
+        assertEquals("Yesterday", at("2026-12-07T16:00:00Z")) // 00:00 on the 8th
+        assertEquals("Mon", at("2026-12-07T15:59:00Z")) // 23:59 on the 7th
+    }
+
+    @Test
+    fun theYearIsAddedOnlyForEarlierYears() {
+        assertEquals("1 Jan", at("2026-01-01T04:00:00Z"))
+        assertEquals("31 Dec 2025", at("2025-12-31T04:00:00Z"))
+    }
+
+    @Test
+    fun weekdaysAndYesterdayCrossTheNewYear() {
+        // Saturday 2 January 2027, 12:00 in Kuala Lumpur.
+        val newYear = Instant.parse("2027-01-02T04:00:00Z")
+        assertEquals("Yesterday", formatChatTime(Instant.parse("2027-01-01T04:00:00Z"), newYear, zone))
+        assertEquals("Thu", formatChatTime(Instant.parse("2026-12-31T04:00:00Z"), newYear, zone))
+        assertEquals("Sun", formatChatTime(Instant.parse("2026-12-27T04:00:00Z"), newYear, zone))
+        assertEquals("26 Dec 2026", formatChatTime(Instant.parse("2026-12-26T04:00:00Z"), newYear, zone))
+    }
+
+    @Test
+    fun theSameMomentFollowsTheTimeZone() {
+        val newYork = TimeZone.of("America/New_York")
+        // 03:00 UTC on the 9th is 11:00 on the 9th in Kuala Lumpur but 22:00 on the 8th in New York,
+        // where "now" (05:00 on the 9th) makes it yesterday.
+        val time = Instant.parse("2026-12-09T03:00:00Z")
+        assertEquals("11:00", formatChatTime(time, now, zone))
+        assertEquals("Yesterday", formatChatTime(time, now, newYork))
+    }
+
+    @Test
+    fun aTimeAheadOfTheClockDoesNotBecomeAWeekday() {
+        assertEquals("19:30", at("2026-12-09T11:30:00Z"))
+        assertEquals("10 Dec", at("2026-12-10T04:00:00Z"))
+    }
 }
