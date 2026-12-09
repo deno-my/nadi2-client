@@ -1,25 +1,31 @@
 package com.nadi2.client.ui
 
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.minus
+import kotlinx.datetime.daysUntil
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
 
 /**
- * The time on the right of a chat row: `16:40` today, `Yesterday`, a weekday name such as `Mon`
- * within the last week, `3 Dec` this year, and `3 Dec 2025` before that.
+ * The time on the right of a chat row, the one date rule for the whole app:
+ * - today: the time, `16:40` (24-hour);
+ * - yesterday: `Yesterday`;
+ * - 2 to 6 days ago: the weekday, `Mon`;
+ * - older: the date, `30 Nov`, with the year added when it is not this year, `30 Dec 2025`.
+ *
+ * Days are calendar days in [zone], not 24-hour spans. A time later than [now] (clock skew) shows
+ * as the time when it is still today and as the date otherwise.
  */
 fun formatChatTime(time: Instant, now: Instant, zone: TimeZone): String {
     val local = time.toLocalDateTime(zone)
     val today = now.toLocalDateTime(zone).date
     val date = local.date
+    val daysAgo = date.daysUntil(today)
     return when {
-        date == today -> "${pad(local.hour)}:${pad(local.minute)}"
-        date == today.minus(1, DateTimeUnit.DAY) -> "Yesterday"
-        date > today.minus(7, DateTimeUnit.DAY) && date < today -> weekday(date.dayOfWeek)
+        daysAgo == 0 -> "${pad(local.hour)}:${pad(local.minute)}"
+        daysAgo == 1 -> "Yesterday"
+        daysAgo in 2..6 -> weekday(date.dayOfWeek)
         date.year == today.year -> "${date.day} ${month(date.month)}"
         else -> "${date.day} ${month(date.month)} ${date.year}"
     }
