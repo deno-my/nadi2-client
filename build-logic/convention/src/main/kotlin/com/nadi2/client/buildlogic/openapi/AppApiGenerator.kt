@@ -75,6 +75,9 @@ class AppApiGenerator(specFile: File, private val packageName: String) {
             for ((method, raw) in methods.toSortedMap()) {
                 if (method !in setOf("get", "post", "put", "patch", "delete")) continue
                 val op = raw as Map<String, Any?>
+                // A route with no 200 answer, such as the sign-in redirect, is opened in a
+                // browser rather than called, so it gets no function.
+                if ((op["responses"] as Map<String, Any?>)["200"] == null) continue
                 val operationId = op["operationId"] as String
                 val baseName = pascalCase(operationId)
                 val classes = mutableListOf<KotlinClass>()

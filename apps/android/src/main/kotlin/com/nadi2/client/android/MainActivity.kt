@@ -26,10 +26,10 @@ class MainActivity : ComponentActivity() {
         deliverLink(intent)
     }
 
-    /** The browser returns from sign-in to `nadi2://sign-in`, which opens this activity again. */
+    /** The browser returns from sign-in to `nadi2app://auth/callback`, which opens this activity again. */
     private fun deliverLink(intent: Intent?) {
         val link = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return
-        if (link.startsWith("nadi2:", ignoreCase = true)) AppEnvironment.inbox.deliver(link)
+        if (link.startsWith("nadi2app:", ignoreCase = true)) AppEnvironment.inbox.deliver(link)
     }
 }
 

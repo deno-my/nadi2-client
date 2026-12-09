@@ -1,12 +1,12 @@
 package com.nadi2.client.data.auth
 
 import com.nadi2.client.api.AppApiTransport
-import com.nadi2.client.api.AuthCapabilities
 import com.nadi2.client.api.Nadi2AuthApi
 import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.Pkce
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +29,7 @@ sealed interface SessionState {
 }
 
 /**
- * Signs the person in and out, and keeps the session token in [tokens].
+ * Signs the person in and out, and keeps the app token in [tokens].
  *
  * @param engine Pass a MockEngine in tests. Defaults to the platform engine.
  */
@@ -86,40 +86,31 @@ class SessionManager(
         return Nadi2Result.Success(config)
     }
 
-    /** The sign-in options the current server offers. */
-    suspend fun signInOptions(): Nadi2Result<AuthCapabilities> = withAuth { it.capabilities() }
-
     /**
-     * Signs in through the system browser with [providerId], one of
-     * [AuthCapabilities.browserProviders]. Returns a failure when sign-in was cancelled or refused.
+     * Signs in through the system browser: opens the Nadi2 sign-in page with a fresh PKCE
+     * challenge, reads the one-time code from the return link, and trades it for an app token,
+     * which is kept in the secure store. Returns a failure when sign-in was cancelled or refused.
      */
-    suspend fun signInWithBrowser(providerId: String): Nadi2Result<Unit> {
-        val start = withAuth { it.startBrowserSignIn(providerId) }
-        val url = when (start) {
-            is Nadi2Result.Failure -> return start
-            is Nadi2Result.Success -> start.value
-        }
-        val callback = browser.authenticate(url, Nadi2AuthApi.CALLBACK_SCHEME)
-            ?: return Nadi2Result.Failure(Nadi2Error.Unexpected("Sign-in was cancelled."))
-        return when (val token = Nadi2AuthApi.tokenFromCallback(callback)) {
-            is Nadi2Result.Failure -> token
-            is Nadi2Result.Success -> completeSignIn(token.value)
+    suspend fun signInWithBrowser(): Nadi2Result<Unit> {
+        val config = config
+        val pkce = Pkce.create()
+        return withAuth(config) { auth ->
+            val callback = browser.authenticate { redirectUri -> auth.authorizeUrl(pkce, redirectUri) }
+                ?: return@withAuth Nadi2Result.Failure(Nadi2Error.Unexpected("Sign-in was cancelled."))
+            val code = when (val read = Nadi2AuthApi.codeFromCallback(callback.url, callback.redirectUri, pkce.state)) {
+                is Nadi2Result.Failure -> return@withAuth read
+                is Nadi2Result.Success -> read.value
+            }
+            when (val token = auth.exchange(code, pkce, callback.redirectUri)) {
+                is Nadi2Result.Failure -> token
+                is Nadi2Result.Success -> completeSignIn(config, token.value.token)
+            }
         }
     }
 
-    /** Emails a sign-in code to [email]. */
-    suspend fun sendSignInCode(email: String): Nadi2Result<Unit> = withAuth { it.sendSignInCode(email) }
-
-    /** Signs in with the code from the email. */
-    suspend fun signInWithCode(email: String, code: String): Nadi2Result<Unit> =
-        when (val token = withAuth { it.signInWithCode(email, code) }) {
-            is Nadi2Result.Failure -> token
-            is Nadi2Result.Success -> completeSignIn(token.value)
-        }
-
     /**
-     * Ends the session on the server when it answers within a few seconds, then forgets the token
-     * on this device whatever the answer, so signing out always works offline.
+     * Ends the app token on the server when it answers within a few seconds, then forgets the
+     * token on this device whatever the answer, so signing out always works offline.
      */
     suspend fun signOut() {
         val signedIn = state.value as? SessionState.SignedIn ?: return
@@ -150,8 +141,7 @@ class SessionManager(
         )
     }
 
-    private suspend fun completeSignIn(token: String): Nadi2Result<Unit> {
-        val config = config
+    private suspend fun completeSignIn(config: Nadi2Config, token: String): Nadi2Result<Unit> {
         val saved = try {
             tokens.saveToken(config, token)
             tokens.saveLastServer(config)
@@ -162,7 +152,7 @@ class SessionManager(
             false
         }
         if (!saved) {
-            // A session nobody can find again should not stay open on the server.
+            // A token nobody can find again should not stay valid on the server.
             withTimeoutOrNull(SIGN_OUT_TIMEOUT_MILLIS) { withAuth(config) { it.signOut(token) } }
             return Nadi2Result.Failure(Nadi2Error.Unexpected("Could not save your sign-in on this device. Try again."))
         }

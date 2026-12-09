@@ -16,12 +16,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Browser sign-in returns here. The current Nadi2 Android app claims the same link. -->
+            <!-- Browser sign-in returns here: a scheme of this app's own, apart from the older app's nadi2://. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="nadi2" android:host="sign-in" />
+                <data android:scheme="nadi2app" android:host="auth" android:path="/callback" />
             </intent-filter>
         </activity>
     </application>

@@ -3,7 +3,9 @@ package com.nadi2.client.data
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.Pkce
 import com.nadi2.client.data.auth.BrowserAuthLauncher
+import com.nadi2.client.data.auth.BrowserCallback
 import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.SecureStore
 import com.nadi2.client.data.auth.SessionManager
@@ -13,7 +15,8 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.encodeURLParameter
+import io.ktor.http.Url
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -22,11 +25,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SessionManagerTest {
     private val config = Nadi2Config("https://example.test")
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
     private val signOutCalls = mutableListOf<String?>()
+    private val exchanges = mutableListOf<String>()
 
     private var engine: io.ktor.client.engine.HttpClientEngine? = null
 
@@ -34,24 +39,30 @@ class SessionManagerTest {
     private fun TestScope.mockEngine() = MockEngine.create {
         dispatcher = StandardTestDispatcher(testScheduler)
         addHandler { request ->
-        when (request.url.encodedPath) {
-            "/api/auth/sign-in/social" -> respond("""{"url":"https://idp.example/authorize?state=s1"}""", HttpStatusCode.OK, json)
-            "/api/auth/sign-out" -> {
-                signOutCalls += request.headers[HttpHeaders.Authorization]
-                respond("""{"success":true}""", HttpStatusCode.OK, json)
+            when (request.url.encodedPath) {
+                "/api/app/auth/token" -> {
+                    exchanges += (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+                    respond("""{"token":"app-token","tokenType":"Bearer","expiresAt":"2027-01-08T00:00:00.000Z"}""", HttpStatusCode.OK, json)
+                }
+                "/api/app/auth/sign-out" -> {
+                    signOutCalls += request.headers[HttpHeaders.Authorization]
+                    respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                }
+                else -> respond("", HttpStatusCode.NotFound)
             }
-            "/api/auth/sign-in/email-otp" -> respond("{}", HttpStatusCode.OK, headersOf("set-auth-token", "code-token"))
-            else -> respond("", HttpStatusCode.NotFound)
-        }
         }
     }.also { engine = it }
 
-    private fun callbackWith(token: String) =
-        "nadi2://sign-in?cookie=" + "better-auth.session_token=$token; Path=/".encodeURLParameter()
+    /** A browser that approves at once: it returns to the return link with a code and the page's state. */
+    private val approvingBrowser = BrowserAuthLauncher { authorize ->
+        val redirect = "nadi2app://auth/callback"
+        val state = Url(authorize(redirect)).parameters["state"]
+        BrowserCallback(redirect, "$redirect?code=the-code&state=$state")
+    }
 
     private fun TestScope.manager(
         store: SecureStore = InMemorySecureStore(),
-        browser: BrowserAuthLauncher = BrowserAuthLauncher { _, _ -> callbackWith("browser-token") },
+        browser: BrowserAuthLauncher = approvingBrowser,
     ) = SessionManager(SessionTokenStore(store), browser, config, engine ?: mockEngine())
 
     @Test
@@ -63,42 +74,51 @@ class SessionManagerTest {
     }
 
     @Test
-    fun browserSignInStoresTheToken() = runTest {
+    fun browserSignInExchangesTheCodeAndStoresTheToken() = runTest {
         val store = InMemorySecureStore()
-        var opened: String? = null
-        val manager = manager(store) { url, scheme ->
-            opened = url
-            assertEquals("nadi2", scheme)
-            callbackWith("browser-token")
+        var opened: Url? = null
+        val manager = manager(store) { authorize ->
+            val redirect = "http://127.0.0.1:4000/callback"
+            opened = Url(authorize(redirect))
+            BrowserCallback(redirect, "$redirect?code=the-code&state=${opened!!.parameters["state"]}")
         }
         manager.restore()
 
-        assertEquals(Nadi2Result.Success(Unit), manager.signInWithBrowser("google"))
+        assertEquals(Nadi2Result.Success(Unit), manager.signInWithBrowser())
 
-        assertEquals(SessionState.SignedIn(config, "browser-token"), manager.state.value)
-        assertEquals("browser-token", SessionTokenStore(store).token(config))
-        assertEquals(true, opened!!.startsWith("https://example.test/api/auth/expo-authorization-proxy?authorizationURL="))
+        assertEquals(SessionState.SignedIn(config, "app-token"), manager.state.value)
+        assertEquals("app-token", SessionTokenStore(store).token(config))
+        val page = opened!!
+        assertEquals("/api/app/auth/authorize", page.encodedPath)
+        assertEquals("S256", page.parameters["code_challenge_method"])
+        assertEquals("http://127.0.0.1:4000/callback", page.parameters["redirect_uri"])
+        // The verifier sent in the exchange is the one whose challenge the page got.
+        val verifier = Regex("\"codeVerifier\":\"([^\"]+)\"").find(exchanges.single())!!.groupValues[1]
+        assertEquals(Pkce.challengeFor(verifier), page.parameters["code_challenge"])
+        assertTrue(exchanges.single().contains("\"redirectUri\":\"http://127.0.0.1:4000/callback\""))
 
         // A new launch finds the session again.
-        val again = SessionManager(SessionTokenStore(store), { _, _ -> null }, config, mockEngine())
+        val again = SessionManager(SessionTokenStore(store), { null }, config, mockEngine())
         again.restore()
-        assertEquals(SessionState.SignedIn(config, "browser-token"), again.state.value)
+        assertEquals(SessionState.SignedIn(config, "app-token"), again.state.value)
     }
 
     @Test
     fun cancelledBrowserSignInStaysSignedOut() = runTest {
-        val manager = manager(browser = { _, _ -> null })
+        val manager = manager(browser = { null })
         manager.restore()
-        assertIs<Nadi2Result.Failure>(manager.signInWithBrowser("google"))
+        assertIs<Nadi2Result.Failure>(manager.signInWithBrowser())
         assertIs<SessionState.SignedOut>(manager.state.value)
+        assertEquals(emptyList(), exchanges)
     }
 
     @Test
-    fun emailCodeSignInStoresTheToken() = runTest {
-        val manager = manager()
+    fun aReturnFromAnotherAttemptIsNotExchanged() = runTest {
+        val manager = manager(browser = { BrowserCallback("nadi2app://auth/callback", "nadi2app://auth/callback?code=c&state=forged") })
         manager.restore()
-        assertEquals(Nadi2Result.Success(Unit), manager.signInWithCode("a@example.test", "123456"))
-        assertEquals(SessionState.SignedIn(config, "code-token"), manager.state.value)
+        assertIs<Nadi2Result.Failure>(manager.signInWithBrowser())
+        assertIs<SessionState.SignedOut>(manager.state.value)
+        assertEquals(emptyList(), exchanges)
     }
 
     @Test
@@ -106,25 +126,25 @@ class SessionManagerTest {
         val store = InMemorySecureStore()
         val manager = manager(store)
         manager.restore()
-        manager.signInWithBrowser("google")
+        manager.signInWithBrowser()
 
         manager.signOut()
 
         assertEquals(SessionState.SignedOut(config), manager.state.value)
         assertNull(SessionTokenStore(store).token(config))
-        assertEquals(listOf<String?>("Bearer browser-token"), signOutCalls)
+        assertEquals(listOf<String?>("Bearer app-token"), signOutCalls)
     }
 
     @Test
     fun aRefusedSessionIsForgottenOnlyIfItIsCurrent() = runTest {
         val manager = manager()
         manager.restore()
-        manager.signInWithBrowser("google")
+        manager.signInWithBrowser()
 
         manager.onSessionRefused("old-token")
         assertIs<SessionState.SignedIn>(manager.state.value)
 
-        manager.onSessionRefused("browser-token")
+        manager.onSessionRefused("app-token")
         assertIs<SessionState.SignedOut>(manager.state.value)
         assertEquals(emptyList(), signOutCalls)
     }
@@ -139,11 +159,11 @@ class SessionManagerTest {
         val manager = manager(broken)
         manager.restore()
 
-        val result = manager.signInWithBrowser("google")
+        val result = manager.signInWithBrowser()
 
         assertIs<Nadi2Error.Unexpected>((result as Nadi2Result.Failure).error)
         assertIs<SessionState.SignedOut>(manager.state.value)
-        assertEquals(listOf<String?>("Bearer browser-token"), signOutCalls)
+        assertEquals(listOf<String?>("Bearer app-token"), signOutCalls)
     }
 
     @Test
@@ -154,7 +174,7 @@ class SessionManagerTest {
         assertEquals(Nadi2Config.DEV_BASE_URL, manager.config.baseUrl)
         assertIs<Nadi2Result.Failure>(manager.setServer("http://example.com"))
 
-        manager.signInWithBrowser("google")
+        manager.signInWithBrowser()
         assertIs<Nadi2Result.Failure>(manager.setServer("https://example.test"))
     }
 

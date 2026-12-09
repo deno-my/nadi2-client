@@ -50,9 +50,9 @@ The engine is chosen through an `expect`/`actual` function, and tests pass a Kto
 
 What the UI talks to:
 
-- `SessionManager`: signs in (browser or email code) and out, and exposes the `SessionState`.
+- `SessionManager`: signs in through the browser (PKCE, app token) and out, and exposes the `SessionState`.
 - `SecureStore`, with `KeychainSecureStore` (iOS), `AndroidKeystoreSecureStore` (Android), `KeyringSecureStore` (desktop JVM) and `InMemorySecureStore` (tests, web, and the desktop fallback). `SessionTokenStore` keeps one token per server on top of it.
-- `BrowserAuthLauncher`: `WebAuthSessionLauncher` on iOS, and `DeepLinkBrowserAuthLauncher` where the browser returns through the `nadi2://` scheme (Android, packaged macOS app).
+- `BrowserAuthLauncher`: picks the platform's return link and opens the browser. `WebAuthSessionLauncher` on iOS and `DeepLinkBrowserAuthLauncher` on Android return to `nadi2app://auth/callback`; `LoopbackBrowserAuthLauncher` on the desktop listens on a loopback port.
 - `ChatListStore`: the chat list from `GET /spaces`, reloaded when the notification stream signals a change.
 - `SettingsRepository`, the earlier in-memory settings holder.
 
@@ -84,9 +84,9 @@ Keep platform code out of `commonMain` where possible. When a platform API is ne
 | Shell | How it starts the shared UI |
 | --- | --- |
 | iOS | Xcode project `apps/ios/Nadi2.xcodeproj`. A build phase runs Gradle to produce `Nadi2UI.framework`, and SwiftUI hosts `MainViewController()` in a `UIViewControllerRepresentable`. The Keychain store and the sign-in sheet are set up in Kotlin. |
-| macOS, Windows, Linux | `apps/desktop` sets up the OS keyring, the browser and the `nadi2://` link handler, then opens a Compose `Window` that renders `Nadi2App(environment)`. |
+| macOS, Windows, Linux | `apps/desktop` sets up the OS keyring and the loopback browser sign-in, then opens a Compose `Window` that renders `Nadi2App(environment)`. |
 | CLI | `apps/cli` has no UI. It reads the same `Nadi2Config` and `AppInfo`. |
-| Android | `MainActivity` sets up the Keystore store and passes `nadi2://sign-in` links to the sign-in flow, then calls `setContent { Nadi2App(environment) }`. |
+| Android | `MainActivity` sets up the Keystore store and passes `nadi2app://auth/callback` links to the sign-in flow, then calls `setContent { Nadi2App(environment) }`. |
 | Web | `apps/web` renders `Nadi2App()` into the page with `ComposeViewport`. Experimental. |
 
 ## Targets

@@ -16,11 +16,11 @@ iOS and macOS are the primary targets and get attention first. The other platfor
 | macOS | Primary | `apps/desktop` | Foundations |
 | CLI (macOS, Linux, Windows) | Secondary | `apps/cli` | Early skeleton |
 | Android | Later | `apps/android` | Foundations |
-| Windows | Later | `apps/desktop` | Foundations (email code sign-in only) |
-| Linux | Later | `apps/desktop` | Foundations (email code sign-in only) |
+| Windows | Later | `apps/desktop` | Foundations |
+| Linux | Later | `apps/desktop` | Foundations |
 | Web (Wasm) | Later | `apps/web` | Experimental skeleton |
 
-"Foundations" means the app signs in, keeps the session token in the platform's secure storage, and shows the signed-in chat list of every space, kept current over the live event stream. Chats do not open yet, and the menu's other places are placeholders. Browser sign-in returns to the app through `nadi2://`, which Windows and Linux builds do not register yet; they sign in with a code sent by email.
+"Foundations" means the app signs in, keeps the session token in the platform's secure storage, and shows the signed-in chat list of every space, kept current over the live event stream. Chats do not open yet, and the menu's other places are placeholders. Sign-in goes through the system browser and returns an app token that works only on the App API.
 
 "Early skeleton" means the app builds and shows a single screen. There are no real features yet.
 

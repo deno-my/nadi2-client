@@ -191,7 +191,7 @@ Every app starts on `https://nadi2.com`. To use a Nadi2 server on your machine i
 - Desktop: `NADI2_SERVER=http://127.0.0.1:3100 ./gradlew :apps:desktop:run`.
 - iOS: set the environment variable `NADI2_SERVER` in the `Nadi2` scheme (Product > Scheme > Edit Scheme > Run > Arguments). Do not commit that change.
 
-The server must have the App API switched on. Browser sign-in needs the `nadi2://` link to come back to the app, which works on iOS, Android and the packaged macOS app (`createDistributable`), not with `./gradlew :apps:desktop:run`. There, sign in with an email code; `-Dnadi2.browserSignIn=true` shows the browser buttons anyway.
+The server must have the App API switched on (`NADI2_APP_API_ENABLED=true`). Browser sign-in works the same in `./gradlew :apps:desktop:run` and the packaged app: the desktop listens on a loopback port for the browser's return. On iOS and Android the browser returns to `nadi2app://auth/callback`.
 
 ## Tests
 
