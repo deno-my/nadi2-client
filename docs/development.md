@@ -53,14 +53,16 @@ Build only the Kotlin framework for the simulator:
 ./gradlew :shared:ui:linkDebugFrameworkIosSimulatorArm64
 ```
 
-Build the whole app for the simulator without code signing:
+Build the whole app for the simulator, signed to run locally (no team needed):
 
 ```sh
 cd apps/ios
 xcodebuild -project Nadi2.xcodeproj -scheme Nadi2 -configuration Debug \
   -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
+  -derivedDataPath build/DerivedData CODE_SIGN_IDENTITY=- build
 ```
+
+Keep the signing. A build made with `CODE_SIGNING_ALLOWED=NO` has no entitlements, so the simulator Keychain refuses to store the sign-in and the app shows "Could not save your sign-in on this device". CI builds that way because it only checks that the app compiles.
 
 Install and start it on a simulator that is already running (open the Simulator app first):
 
