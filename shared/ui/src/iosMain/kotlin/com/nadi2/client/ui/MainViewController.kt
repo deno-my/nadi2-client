@@ -1,7 +1,24 @@
 package com.nadi2.client.ui
 
 import androidx.compose.ui.window.ComposeUIViewController
+import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.auth.KeychainSecureStore
+import com.nadi2.client.data.auth.WebAuthSessionLauncher
+import platform.Foundation.NSProcessInfo
 import platform.UIKit.UIViewController
 
+/**
+ * One environment for the app's lifetime. The server defaults to nadi2.com; set `NADI2_SERVER` in
+ * the Xcode scheme's environment to start with another one, such as http://127.0.0.1:3100.
+ */
+private val environment: Nadi2Environment by lazy {
+    val server = NSProcessInfo.processInfo.environment["NADI2_SERVER"] as? String
+    Nadi2Environment(
+        secureStore = KeychainSecureStore(),
+        browser = WebAuthSessionLauncher(),
+        defaultConfig = server?.let { runCatching { Nadi2Config.fromUserInput(it) }.getOrNull() } ?: Nadi2Config(),
+    )
+}
+
 /** Entry point for the SwiftUI shell in apps/ios. */
-fun MainViewController(): UIViewController = ComposeUIViewController { Nadi2App() }
+fun MainViewController(): UIViewController = ComposeUIViewController { Nadi2App(environment) }
