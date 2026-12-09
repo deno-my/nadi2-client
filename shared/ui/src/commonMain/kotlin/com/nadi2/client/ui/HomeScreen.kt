@@ -81,6 +81,12 @@ val TwoPaneMinWidth = 700.dp
 val SidebarWidth = 280.dp
 
 /**
+ * How much of the chat list stays on screen while the phone menu is open: enough of the avatars,
+ * names and top bar to read as the same list pushed aside, not as a second list of bots.
+ */
+val MenuPeekWidth = 120.dp
+
+/**
  * The signed-in home: the chat list, with the menu behind it. On a phone the list fills the
  * screen and slides aside to show the menu; on a wide window the list is a 280dp sidebar next to
  * the chat pane, which stays empty until chats open in a later version.
@@ -119,7 +125,7 @@ fun HomeScreen(session: SessionManager, signedIn: SessionState.SignedIn) {
                 list = state.list,
                 destination = destination,
                 onDestination = { destination = it },
-                menuWidth = (maxWidth * 0.8f).coerceAtMost(320.dp),
+                menuWidth = (maxWidth - MenuPeekWidth).coerceIn(220.dp, 320.dp),
             ) { openMenu -> Foreground(destination, state.list, store, openMenu, signOut, signedIn, wide = false) }
         }
     }
@@ -187,8 +193,15 @@ private fun MenuShell(
         ) {
             foreground { settle(offset.targetValue < widthPx / 2) }
             if (offset.value > 0f) {
-                // While the menu shows, a tap on the pane closes it instead of opening a chat.
-                Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { settle(false) })
+                // While the menu shows, the pane is dimmed so it reads as the list set aside, and a
+                // tap on it closes the menu instead of opening a chat.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = (offset.value / widthPx).coerceIn(0f, 1f) }
+                        .background(colors.overlay)
+                        .clickable(interactionSource = null, indication = null) { settle(false) },
+                )
             }
         }
     }

@@ -45,14 +45,19 @@ class Nadi2Environment(
 /** The whole app as one composable, so each platform shell stays a few lines long. */
 @Composable
 fun Nadi2App(environment: Nadi2Environment = remember { Nadi2Environment.inMemory() }) {
-    val session = environment.session
+    Nadi2App(environment.session, environment.browserSignInAvailable)
+}
+
+/** The whole app on a given session: sign-in while signed out, the home screen once signed in. */
+@Composable
+fun Nadi2App(session: SessionManager, browserSignInAvailable: Boolean) {
     LaunchedEffect(session) { session.restore() }
     Nadi2Theme {
         val state by session.state.collectAsState()
         Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
             when (val s = state) {
                 SessionState.Loading -> Unit
-                is SessionState.SignedOut -> SignInScreen(session, s.config, environment.browserSignInAvailable)
+                is SessionState.SignedOut -> SignInScreen(session, s.config, browserSignInAvailable)
                 is SessionState.SignedIn -> HomeScreen(session, s)
             }
         }
