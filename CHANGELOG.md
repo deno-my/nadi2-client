@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The chat list refreshes with a pull on phones. When the server cannot be reached it keeps the last list and shows the offline banner with Try now, loads again when the live connection is back, and tells a failed load (Try again) apart from being offline. Rows open their chat.
 - Sign-in now uses the App API's browser sign-in with PKCE and keeps an app token that works only on the App API: iOS and Android return to `nadi2app://auth/callback`, the desktop to a loopback port, so `./gradlew :apps:desktop:run`, Windows and Linux sign in through the browser too. Sign-out ends the token on the server. The email-code sign-in and the `nadi2://` URL scheme are removed.
 - Requests send `x-nadi2-client-build` as `ios-native/…`, `android-native/…`, `desktop-native/…` or `web/…` with the UTC build time, the form the server parses.
 - The App API client is generated from the newer description, which adds the sign-in routes.

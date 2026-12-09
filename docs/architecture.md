@@ -53,7 +53,7 @@ What the UI talks to:
 - `SessionManager`: signs in through the browser (PKCE, app token) and out, and exposes the `SessionState`.
 - `SecureStore`, with `KeychainSecureStore` (iOS), `AndroidKeystoreSecureStore` (Android), `KeyringSecureStore` (desktop JVM) and `InMemorySecureStore` (tests, web, and the desktop fallback). `SessionTokenStore` keeps one token per server on top of it.
 - `BrowserAuthLauncher`: picks the platform's return link and opens the browser. `WebAuthSessionLauncher` on iOS and `DeepLinkBrowserAuthLauncher` on Android return to `nadi2app://auth/callback`; `LoopbackBrowserAuthLauncher` on the desktop listens on a loopback port.
-- `ChatListStore`: the chat list from `GET /spaces`, reloaded when the notification stream signals a change.
+- `ChatListStore`: the chat list from `GET /spaces`, reloaded when the notification stream signals a change (`roster`, `runs`, `alert`, `pins`, `organizations`) and after each reconnect. Its state tells loading, refreshing (pull to refresh), unreachable (offline, last list kept), a failed load and an empty account apart.
 - `SettingsRepository`, the earlier in-memory settings holder.
 
 ### shared/ui
