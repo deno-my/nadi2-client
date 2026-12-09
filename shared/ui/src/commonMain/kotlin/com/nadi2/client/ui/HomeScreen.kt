@@ -1,5 +1,18 @@
 package com.nadi2.client.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.prefs.LocalPreferences
+import com.nadi2.client.ui.theme.Nadi2Motion
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -102,9 +115,6 @@ enum class Destination(val title: String) {
     SETTINGS("Settings"),
 }
 
-/** Wider than this, the app shows the rail and the chat list beside the chat pane (Mac, iPad, desktop). */
-val TwoPaneMinWidth = 700.dp
-
 /** Width of the rail of bots at the far left of the wide layout. */
 val RailWidth = 68.dp
 
@@ -129,6 +139,8 @@ fun HomeScreen(
     initialDestination: Destination = Destination.CHATS,
     /** What the wide layout shows beside the chat list; the empty pane when null. The chat screen plugs in here. */
     chatPane: (@Composable () -> Unit)? = null,
+    /** Where the wide layout's open or collapsed chat list is remembered between launches. */
+    preferences: LocalPreferences = remember { InMemoryLocalPreferences() },
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(signedIn) {
@@ -141,7 +153,9 @@ fun HomeScreen(
     val me by produceState<MeResponse?>(null, signedIn) {
         value = (session.appApi().me() as? Nadi2Result.Success)?.value
     }
-    val state by store.state.collectAsState()
+    val state by store.state.collectAsStateWithLifecycle()
+    val sidebar = viewModel { SidebarViewModel(preferences) }
+    val sidebarState by sidebar.state.collectAsStateWithLifecycle()
     var destination by remember { mutableStateOf(initialDestination) }
     var openChat by remember { mutableStateOf<ChatRow?>(null) }
     // The open chat as the list now has it, so a rename or new colour shows at once.
@@ -151,7 +165,11 @@ fun HomeScreen(
         destination = Destination.CHATS
     }
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
-        OpenChat(session, signedIn, row, wide, onBack = { openChat = null })
+        OpenChat(
+            session, signedIn, row, wide,
+            onBack = { openChat = null },
+            onShowList = if (wide && !sidebarState.listOpen) sidebar::toggleList else null,
+        )
     }
     var confirmSignOut by remember { mutableStateOf(false) }
     val account = Account(me?.name, me?.email, signedIn.config.host)
@@ -160,15 +178,31 @@ fun HomeScreen(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= TwoPaneMinWidth) {
+        if (WindowWidthClass.of(maxWidth) == WindowWidthClass.EXPANDED) {
             Row(Modifier.fillMaxSize()) {
-                Rail(state.list, destination, account, selectedBot = open?.takeIf { it.kind == ChatRow.Kind.BOT }?.id, onOpenBot = openBot) { destination = it }
+                Rail(
+                    state.list,
+                    destination,
+                    account,
+                    showBots = sidebarState.railShowsBots,
+                    selectedBot = open?.takeIf { it.kind == ChatRow.Kind.BOT }?.id,
+                    onOpenBot = openBot,
+                    onNewBot = {},
+                ) { destination = it }
                 VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
                 if (destination == Destination.CHATS) {
-                    Box(Modifier.width(SidebarWidth).fillMaxHeight()) {
-                        ChatListPane(store, openMenu = {}, wide = true, selected = open?.key, onOpenChat = { openChat = it })
+                    AnimatedVisibility(
+                        visible = sidebarState.listOpen,
+                        enter = expandHorizontally(tween(Nadi2Motion.PANEL_MS), expandFrom = Alignment.Start) + fadeIn(tween(Nadi2Motion.PANEL_MS)),
+                        exit = shrinkHorizontally(tween(Nadi2Motion.PANEL_MS), shrinkTowards = Alignment.Start) + fadeOut(tween(Nadi2Motion.PANEL_MS)),
+                    ) {
+                        Row(Modifier.fillMaxHeight()) {
+                            Box(Modifier.width(SidebarWidth).fillMaxHeight()) {
+                                ChatListPane(store, openMenu = {}, wide = true, selected = open?.key, onOpenChat = { openChat = it }, onHideList = sidebar::toggleList)
+                            }
+                            VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
+                        }
                     }
-                    VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
                     if (open != null) {
                         Box(Modifier.weight(1f).fillMaxHeight()) { chat(open, true) }
                     } else if (chatPane != null) {
@@ -178,6 +212,7 @@ fun HomeScreen(
                             empty = state.empty,
                             offline = state.offline,
                             onRetry = { scope.launch { store.refresh(userInitiated = true) } },
+                            onShowList = if (sidebarState.listOpen) null else sidebar::toggleList,
                         )
                     }
                 } else {
@@ -236,7 +271,14 @@ fun HomeScreen(
 
 /** One open chat: its store lives while the chat is shown and follows the chat live. */
 @Composable
-private fun OpenChat(session: SessionManager, signedIn: SessionState.SignedIn, row: ChatRow, wide: Boolean, onBack: () -> Unit) {
+private fun OpenChat(
+    session: SessionManager,
+    signedIn: SessionState.SignedIn,
+    row: ChatRow,
+    wide: Boolean,
+    onBack: () -> Unit,
+    onShowList: (() -> Unit)?,
+) {
     key(row.key) {
         val scope = rememberCoroutineScope()
         val store = remember {
@@ -246,7 +288,7 @@ private fun OpenChat(session: SessionManager, signedIn: SessionState.SignedIn, r
             store.start()
             onDispose { store.stop() }
         }
-        ChatScreen(store, row.header(), wide, onBack)
+        ChatScreen(store, row.header(), wide, onBack, onShowList = onShowList)
     }
 }
 
@@ -329,16 +371,19 @@ private fun NewBotTile(size: Dp, square: Boolean = false) {
 }
 
 /**
- * The wide layout's rail: Chats, then each bot, New bot, and at the bottom Settings and the
- * account. The top keeps clear of the window's traffic lights.
+ * The wide layout's rail: Chats, then (only while the chat list is collapsed, since the list
+ * already shows them) each bot and New bot, and at the bottom Settings and the account. The top
+ * keeps clear of the window's traffic lights.
  */
 @Composable
 private fun Rail(
     list: ChatList,
     destination: Destination,
     account: Account,
+    showBots: Boolean,
     selectedBot: String?,
     onOpenBot: (String) -> Unit,
+    onNewBot: () -> Unit,
     onSelect: (Destination) -> Unit,
 ) {
     val colors = Nadi2Theme.colors
@@ -356,12 +401,22 @@ private fun Rail(
                 Nadi2Icon(Nadi2Icons.MessageSquare, 20.dp, colors.foreground)
             }
             HorizontalDivider(Modifier.width(28.dp).padding(vertical = 6.dp), thickness = Nadi2Layout.hairline, color = colors.border)
-            list.bots.forEach { bot ->
-                RailButton(bot.name, selected = destination == Destination.CHATS && bot.id == selectedBot, onClick = { onOpenBot(bot.id) }) {
-                    BotAvatar(bot.color, bot.id, 32.dp)
+            AnimatedVisibility(
+                visible = showBots,
+                enter = expandVertically(tween(Nadi2Motion.PANEL_MS), expandFrom = Alignment.Top) + fadeIn(tween(Nadi2Motion.PANEL_MS)),
+                exit = shrinkVertically(tween(Nadi2Motion.PANEL_MS), shrinkTowards = Alignment.Top) + fadeOut(tween(Nadi2Motion.PANEL_MS)),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    list.bots.forEach { bot ->
+                        key(bot.id) {
+                            RailButton(bot.name, selected = destination == Destination.CHATS && bot.id == selectedBot, onClick = { onOpenBot(bot.id) }) {
+                                BotAvatar(bot.color, bot.id, 32.dp)
+                            }
+                        }
+                    }
+                    RailButton("New bot", selected = false, onClick = onNewBot) { NewBotTile(44.dp, square = true) }
                 }
             }
-            RailButton("New bot", selected = false, onClick = {}) { NewBotTile(44.dp, square = true) }
         }
         RailButton("Settings", selected = destination == Destination.SETTINGS, onClick = { onSelect(Destination.SETTINGS) }) {
             Nadi2Icon(Nadi2Icons.Settings, 20.dp, if (destination == Destination.SETTINGS) colors.foreground else colors.mutedForeground)
@@ -397,10 +452,14 @@ private fun RailButton(label: String, selected: Boolean, onClick: () -> Unit, co
 
 /** The wide layout's chat pane while no chat is open: offline notice, or what to do next. */
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onShowList: (() -> Unit)?) {
     val colors = Nadi2Theme.colors
     Column(Modifier.weight(1f).fillMaxHeight().background(colors.background)) {
-        LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {}
+        if (onShowList != null) {
+            PaneHeader(hairline = false, startInset = -Nadi2Spacing.sm) { SidebarToggleButton(listOpen = false, onClick = onShowList) }
+        } else {
+            LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {}
+        }
         if (offline) OfflineBanner("You are offline. Messages you send will go out when you are back online.", onRetry = onRetry)
         Box(Modifier.fillMaxSize().padding(bottom = Nadi2Layout.topBarHeight), contentAlignment = Alignment.Center) {
             if (empty) {

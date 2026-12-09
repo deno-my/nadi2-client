@@ -1,7 +1,9 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -93,6 +95,8 @@ fun ChatListPane(
     /** The open chat, highlighted in the wide layout. */
     selected: ChatKey? = null,
     onOpenChat: (ChatRow) -> Unit = {},
+    /** Wide layout: collapses the list so the chat takes its place. */
+    onHideList: (() -> Unit)? = null,
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -115,7 +119,12 @@ fun ChatListPane(
     Column(Modifier.fillMaxSize().background(if (wide) colors.sidebar else colors.background)) {
         if (wide) {
             LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {
-                Box(Modifier.fillMaxSize().padding(horizontal = Nadi2Spacing.md), contentAlignment = Alignment.CenterEnd) {
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = Nadi2Spacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (onHideList != null) SidebarToggleButton(listOpen = true, onClick = onHideList)
                     Nadi2IconButton(Nadi2Icons.SquarePen, "New chat", { /* New chat comes with the chat screen. */ }, tint = colors.mutedForeground, square = true)
                 }
             }
@@ -196,6 +205,22 @@ fun ChatListPane(
         }
         }
     }
+}
+
+/**
+ * The wide layout's sidebar button: above the chat list it hides the list; in the chat's header,
+ * once the list is hidden, it brings the list back.
+ */
+@Composable
+fun SidebarToggleButton(listOpen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Nadi2IconButton(
+        Nadi2Icons.PanelLeft,
+        if (listOpen) "Hide chat list" else "Show chat list",
+        onClick,
+        modifier,
+        tint = Nadi2Theme.colors.mutedForeground,
+        square = true,
+    )
 }
 
 /** Names one chat: a bot's (by bot id) or a group's (by group id). */

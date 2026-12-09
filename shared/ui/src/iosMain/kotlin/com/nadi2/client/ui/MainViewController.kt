@@ -4,6 +4,7 @@ import androidx.compose.ui.window.ComposeUIViewController
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.auth.KeychainSecureStore
 import com.nadi2.client.data.auth.WebAuthSessionLauncher
+import com.nadi2.client.data.prefs.UserDefaultsLocalPreferences
 import platform.Foundation.NSProcessInfo
 import platform.UIKit.UIViewController
 
@@ -17,6 +18,7 @@ private val environment: Nadi2Environment by lazy {
         secureStore = KeychainSecureStore(),
         browser = WebAuthSessionLauncher(),
         defaultConfig = server?.let { runCatching { Nadi2Config.fromUserInput(it) }.getOrNull() } ?: Nadi2Config(),
+        preferences = UserDefaultsLocalPreferences(),
     )
 }
 

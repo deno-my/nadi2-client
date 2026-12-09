@@ -19,6 +19,8 @@ import com.nadi2.client.data.auth.SecureStore
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
+import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.ui.theme.Appearance
 import com.nadi2.client.ui.theme.Nadi2Theme
 
@@ -32,6 +34,8 @@ class Nadi2Environment(
     defaultConfig: Nadi2Config = Nadi2Config(),
     /** False where the platform cannot run browser sign-in yet (the web build); the sign-in screen then says so. */
     val browserSignInAvailable: Boolean = true,
+    /** Small choices kept between launches, such as whether the Mac chat list is open. */
+    val preferences: LocalPreferences = InMemoryLocalPreferences(),
 ) {
     val session: SessionManager = SessionManager(SessionTokenStore(secureStore), browser, defaultConfig)
 
@@ -49,12 +53,16 @@ class Nadi2Environment(
 /** The whole app as one composable, so each platform shell stays a few lines long. */
 @Composable
 fun Nadi2App(environment: Nadi2Environment = remember { Nadi2Environment.inMemory() }) {
-    Nadi2App(environment.session, environment.browserSignInAvailable)
+    Nadi2App(environment.session, environment.browserSignInAvailable, environment.preferences)
 }
 
 /** The whole app on a given session: sign-in while signed out, the home screen once signed in. */
 @Composable
-fun Nadi2App(session: SessionManager, browserSignInAvailable: Boolean) {
+fun Nadi2App(
+    session: SessionManager,
+    browserSignInAvailable: Boolean,
+    preferences: LocalPreferences = remember { InMemoryLocalPreferences() },
+) {
     LaunchedEffect(session) { session.restore() }
     // Kept for this run of the app only; saving it between runs comes with the settings store.
     var appearance by remember { mutableStateOf(Appearance.SYSTEM) }
@@ -64,7 +72,7 @@ fun Nadi2App(session: SessionManager, browserSignInAvailable: Boolean) {
             when (val s = state) {
                 SessionState.Loading -> Unit
                 is SessionState.SignedOut -> SignInScreen(session, s.config, browserSignInAvailable)
-                is SessionState.SignedIn -> HomeScreen(session, s, appearance, onAppearanceChange = { appearance = it })
+                is SessionState.SignedIn -> HomeScreen(session, s, appearance, onAppearanceChange = { appearance = it }, preferences = preferences)
             }
         }
     }

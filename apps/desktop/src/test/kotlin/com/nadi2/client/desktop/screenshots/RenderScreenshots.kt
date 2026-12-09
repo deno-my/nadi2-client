@@ -35,6 +35,8 @@ import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.HomeScreen
+import com.nadi2.client.ui.SidebarViewModel
+import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.ui.SignInScreen
 import com.nadi2.client.ui.components.DialogScrim
 import com.nadi2.client.ui.components.LocalWindowChrome
@@ -96,6 +98,7 @@ fun main(args: Array<String>) {
                     DialogScrim(onDismiss = {}) { SignOutConfirm() }
                 }
             }
+            if (!phone) shot("sidebar-collapsed", ready = loaded) { Home(listOpen = false) }
             shot("empty", ready = loaded, setup = { server.empty = true }) { Home() }
             shot("offline", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home() }
 
@@ -176,10 +179,11 @@ private enum class Bot(val id: String, val title: String, val color: String) {
 }
 
 @Composable
-private fun Home(destination: Destination = Destination.CHATS, chatPane: (@Composable () -> Unit)? = null) {
+private fun Home(destination: Destination = Destination.CHATS, listOpen: Boolean = true, chatPane: (@Composable () -> Unit)? = null) {
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
-    HomeScreen(session, signedIn, initialDestination = destination, chatPane = chatPane)
+    val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_LIST_OPEN to listOpen)) }
+    HomeScreen(session, signedIn, initialDestination = destination, chatPane = chatPane, preferences = preferences)
 }
 
 /** A chat specimen: the whole phone screen, or the Mac home with the specimen in its chat pane. */

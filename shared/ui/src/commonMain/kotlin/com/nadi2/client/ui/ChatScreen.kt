@@ -161,6 +161,8 @@ fun ChatScreen(
     wide: Boolean,
     onBack: () -> Unit,
     composerText: TextFieldState = rememberTextFieldState(),
+    /** Wide layout with the chat list hidden: the header's button that brings the list back. */
+    onShowList: (() -> Unit)? = null,
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -193,7 +195,8 @@ fun ChatScreen(
 
     Column(Modifier.fillMaxSize().background(colors.background)) {
         if (wide) {
-            PaneHeader {
+            PaneHeader(startInset = if (onShowList != null) -Nadi2Spacing.sm else 0.dp) {
+                if (onShowList != null) SidebarToggleButton(listOpen = false, onClick = onShowList)
                 header.avatar(26.dp)
                 Text(header.title, color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
