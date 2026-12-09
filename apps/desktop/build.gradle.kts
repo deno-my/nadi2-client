@@ -31,6 +31,23 @@ compose.desktop {
                 // Local and CI builds default to the dev id so they sit beside the installed app.
                 // A release build passes -Pnadi2.macBundleId=com.nadi2.desktop. See docs/releasing.md.
                 bundleID = providers.gradleProperty("nadi2.macBundleId").getOrElse("com.nadi2.desktop.dev")
+                // Browser sign-in comes back to the app through nadi2://sign-in. The current Nadi2 Mac
+                // app registers the same scheme; with both installed, macOS picks one of them.
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>CFBundleURLTypes</key>
+                        <array>
+                            <dict>
+                                <key>CFBundleURLName</key>
+                                <string>Nadi2 sign-in</string>
+                                <key>CFBundleURLSchemes</key>
+                                <array>
+                                    <string>nadi2</string>
+                                </array>
+                            </dict>
+                        </array>
+                    """.trimIndent()
+                }
             }
             // Signing and notarization are not configured here. See docs/releasing.md.
         }
