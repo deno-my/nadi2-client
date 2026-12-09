@@ -1,0 +1,50 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+.kotlin/
+
+# Local configuration and secrets
+local.properties
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+
+# Kotlin / JVM
+*.class
+*.log
+hs_err_pid*
+
+# Android
+*.apk
+*.aab
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcuserstate
+*.xccheckout
+*.moved-aside
+apps/ios/build/
+
+# Kotlin/JS and Wasm
+node_modules/
+kotlin-js-store/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.fleet/
+*.swp
+
+# macOS
+.DS_Store
