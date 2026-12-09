@@ -11,41 +11,25 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.app.Nadi2AppApi
-import com.nadi2.client.core.Nadi2Config
-import com.nadi2.client.data.auth.InMemorySecureStore
-import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
-import com.nadi2.client.data.auth.SessionTokenStore
 import com.nadi2.client.data.chats.ChatListStore
+import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.ui.ChatListPane
 import com.nadi2.client.ui.HomeScreen
 import com.nadi2.client.ui.SignInScreen
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respond
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.headersOf
-import io.ktor.utils.io.ByteChannel
-import io.ktor.utils.io.writeStringUtf8
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.minutes
 
 /**
- * Renders the shared screens offscreen and writes PNGs. Everything runs against a fake in-memory
- * server (a Ktor MockEngine), so no network and no real account is involved. Test scope only.
+ * Renders the shared screens offscreen and writes PNGs. Everything runs against [FakeNadi2Server], an
+ * in-memory server on a Ktor MockEngine, so no network and no real account is involved. Test scope only.
  *
  * Usage: `./gradlew :apps:desktop:renderScreenshots`, or run main with the output folder as argument.
  */
@@ -56,7 +40,7 @@ fun main(args: Array<String>) {
 
     // 1. Sign-in, light, phone.
     render(out, "signin-light.png", 390, 844, density, dark = false, ready = { server.capabilitiesServed.get() > 0 }) {
-        val session = restoredSession(signedIn = false)
+        val session = server.session(signedIn = false)
         SignInScreen(session, session.config, browserSignInAvailable = true)
     }
 
@@ -64,7 +48,7 @@ fun main(args: Array<String>) {
     for (dark in listOf(false, true)) {
         val name = if (dark) "chatlist-phone-dark.png" else "chatlist-phone-light.png"
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val store = ChatListStore(Nadi2AppApi(AppApiTransport(FAKE_CONFIG, { FAKE_TOKEN }, engine = server.engine())), scope)
+        val store = ChatListStore(Nadi2AppApi(AppApiTransport(FakeNadi2Server.CONFIG, { FakeNadi2Server.TOKEN }, engine = server.engine())), scope)
         store.start()
         render(out, name, 390, 844, density, dark = dark, ready = { server.live.get() > 0 && server.spacesServed.get() > 0 }) {
             ChatListPane(store, openMenu = {}, wide = false)
@@ -95,31 +79,14 @@ fun main(args: Array<String>) {
     println("Wrote screenshots to ${out.absolutePath}")
 }
 
-private val FAKE_CONFIG = Nadi2Config("https://example.test")
-private const val FAKE_TOKEN = "fake-token-for-screenshots"
-
 /** The fake server of the run. Each shot resets its counters before it renders. */
-private val server = FakeServer()
+private val server = FakeNadi2Server()
 
 @androidx.compose.runtime.Composable
 private fun HomeContent() {
-    val session = androidx.compose.runtime.remember { restoredSession(signedIn = true) }
+    val session = androidx.compose.runtime.remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
     HomeScreen(session, signedIn)
-}
-
-/** A session manager on the fake server, either signed in with a made-up token or signed out. */
-private fun restoredSession(signedIn: Boolean): SessionManager {
-    val tokens = SessionTokenStore(InMemorySecureStore())
-    val session = SessionManager(tokens, browser = { _, _ -> null }, defaultConfig = FAKE_CONFIG, engine = server.engine())
-    runBlocking {
-        if (signedIn) {
-            tokens.saveToken(FAKE_CONFIG, FAKE_TOKEN)
-            tokens.saveLastServer(FAKE_CONFIG)
-        }
-        session.restore()
-    }
-    return session
 }
 
 private fun render(
@@ -181,79 +148,4 @@ private fun ImageComposeScene.click(at: Offset) {
     render(clock)
     sendPointerEvent(PointerEventType.Release, at)
     render(clock)
-}
-
-/** In-memory stand-in for the Nadi2 server: sign-in options, the spaces list and an open event stream. */
-private class FakeServer {
-    val capabilitiesServed = AtomicInteger()
-    val spacesServed = AtomicInteger()
-    val live = AtomicInteger()
-
-    fun reset() {
-        capabilitiesServed.set(0)
-        spacesServed.set(0)
-        live.set(0)
-    }
-
-    fun engine() = MockEngine.create {
-        addHandler { request ->
-            val json = headersOf(HttpHeaders.ContentType, "application/json")
-            when (request.url.encodedPath) {
-                "/api/auth/capabilities" -> {
-                    capabilitiesServed.incrementAndGet()
-                    respond(
-                        """{"providers":[{"id":"google","name":"Google"},{"id":"apple","name":"Apple"}],"passwordAuth":false,"emailCode":true}""",
-                        HttpStatusCode.OK,
-                        json,
-                    )
-                }
-                "/api/app/spaces" -> {
-                    spacesServed.incrementAndGet()
-                    respond(spacesJson(), HttpStatusCode.OK, json)
-                }
-                "/api/app/notifications/events" -> {
-                    // An event stream that stays open, so the list shows as live (no "Reconnecting…").
-                    val channel = ByteChannel()
-                    channel.writeStringUtf8("data: {\"type\":\"heartbeat\"}\n\n")
-                    channel.flush()
-                    live.incrementAndGet()
-                    respond(
-                        channel,
-                        HttpStatusCode.OK,
-                        headersOf(HttpHeaders.ContentType, "text/event-stream"),
-                    )
-                }
-                else -> respond("", HttpStatusCode.NotFound)
-            }
-        }
-    }
-}
-
-// ---- made-up data ----
-
-private fun spacesJson(): String {
-    val now = Clock.System.now()
-    fun at(ago: kotlin.time.Duration) = (now - ago).toString()
-
-    fun bot(id: String, name: String, color: String, preview: String, ago: kotlin.time.Duration, pinned: Boolean = false, unread: Boolean = false) =
-        """{"id":"$id","spaceId":"home","name":"$name","title":"","color":"$color","notifyOnFinish":false,"pinned":$pinned,
-            "sectionId":null,"unread":$unread,"parentBotId":null,"preview":"$preview","status":"idle","updatedAt":"${at(ago)}"}"""
-
-    fun member(id: String, name: String, color: String) = """{"botId":"$id","name":"$name","color":"$color"}"""
-
-    val bots = listOf(
-        bot("nadi", "Nadi", "#3EC5A8", "Morning! Here is your plan for today.", 12.minutes, pinned = true, unread = true),
-        bot("writer", "Writer", "#F5A03C", "Draft two of the newsletter is ready.", 1.hours + 5.minutes, pinned = true),
-        bot("travel", "Travel planner", "#5B8DEF", "Trains to Penang leave at 08:30 and 10:15.", 5.hours, unread = true),
-        bot("researcher", "Researcher", "#B46BE0", "Found three papers on battery recycling.", 1.days + 2.hours),
-        bot("fitness", "Fitness coach", "#E5626A", "Nice run. Rest day tomorrow?", 2.days + 3.hours),
-        bot("recipes", "Recipe helper", "#6FBF5C", "Swap the cream for coconut milk.", 3.days + 1.hours),
-        bot("budget", "Budget", "#E0B43C", "You are 12% under budget this month.", 9.days),
-    )
-    val family = """{"id":"family","spaceId":"home","name":"Family","pinned":false,"sectionId":null,
-        "members":[${member("nadi", "Nadi", "#3EC5A8")},${member("travel", "Travel planner", "#5B8DEF")},${member("recipes", "Recipe helper", "#6FBF5C")}],
-        "preview":"Dinner at seven on Saturday?","unread":false,"updatedAt":"${at(26.hours)}"}"""
-    val home = """{"id":"home","name":"Home","isDefault":true,"hasContent":true,"bots":[${bots.joinToString(",")}],
-        "groups":[$family],"externalConversations":[],"botSections":[]}"""
-    return """{"current":{"id":"home","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[$home]}"""
 }
