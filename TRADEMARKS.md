@@ -17,4 +17,4 @@ The source code in this repository is licensed under the [Apache License 2.0](LI
 
 ## Questions
 
-If you are unsure whether a use is allowed, open an issue at <https://github.com/suhz/nadi2-client/issues> and ask before you publish.
+If you are unsure whether a use is allowed, open an issue at <https://github.com/deno-my/nadi2-client/issues> and ask before you publish.

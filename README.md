@@ -31,7 +31,7 @@ The iOS and Android release application id is `com.nadi2.app`. Debug and develop
 You need JDK 21. For iOS and macOS work you also need a Mac with Xcode.
 
 ```sh
-git clone https://github.com/suhz/nadi2-client.git
+git clone https://github.com/deno-my/nadi2-client.git
 cd nadi2-client
 
 # Run the shared tests and the CLI tests

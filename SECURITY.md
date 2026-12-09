@@ -6,7 +6,7 @@ Please report security problems privately. Do not open a public issue, pull requ
 
 Use GitHub private vulnerability reporting:
 
-<https://github.com/suhz/nadi2-client/security/advisories/new>
+<https://github.com/deno-my/nadi2-client/security/advisories/new>
 
 Include as much as you can:
 
