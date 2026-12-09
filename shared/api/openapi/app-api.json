@@ -11,6 +11,11 @@
   ],
   "components": {
     "securitySchemes": {
+      "appToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An app token from `POST /auth/token`, after the browser sign-in. It works only on this API. Native apps use this one."
+      },
       "session": {
         "type": "http",
         "scheme": "bearer",
@@ -37,7 +42,7 @@
         "name": "x-nadi2-client-build",
         "in": "header",
         "required": false,
-        "description": "The client and its build, such as `mobile/20261209120000`.",
+        "description": "The client and its build: `<kind>/<YYYYMMDDHHMMSS>`, such as `ios-native/20261209120000`. Kinds: `desktop-native`, `ios-native`, `android-native`, `web` and `mobile`.",
         "schema": {
           "type": "string"
         }
@@ -87,6 +92,9 @@
   },
   "security": [
     {
+      "appToken": []
+    },
+    {
       "session": []
     },
     {
@@ -95,6 +103,275 @@
   ],
   "openapi": "3.1.1",
   "paths": {
+    "/auth/authorize": {
+      "get": {
+        "operationId": "auth.authorize",
+        "summary": "Open the sign-in page",
+        "description": "Open in the system browser. Redirects to the Nadi2 sign-in page, which signs the person in if needed, asks them to approve the app, then returns to `redirect_uri` with `code` and `state`, or with `error=access_denied` and `state`. `redirect_uri` is `nadi2app://auth/callback` or `http://127.0.0.1:<port>/callback`.",
+        "tags": [
+          "Sign-in"
+        ],
+        "parameters": [
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "const": "S256"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "OK",
+            "headers": {
+              "location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "required": true
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": []
+      }
+    },
+    "/auth/token": {
+      "post": {
+        "operationId": "auth.token",
+        "summary": "Exchange a sign-in code for an app token",
+        "description": "Spends the one-time `code` from the sign-in return link. `codeVerifier` is the secret whose base64url SHA-256 was sent as `code_challenge`, and `redirectUri` the same return link. A code works once and for about a minute; a failed exchange spends it too (`INVALID_SIGN_IN_CODE`). Send the token as `Authorization: Bearer`; it works only on this API, and lapses after 30 days without use.",
+        "tags": [
+          "Sign-in"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "codeVerifier": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9._~-]{43,128}$"
+                  },
+                  "redirectUri": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "code",
+                  "codeVerifier",
+                  "redirectUri"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "tokenType": {
+                      "const": "Bearer"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "token",
+                    "tokenType",
+                    "expiresAt"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ]
+      }
+    },
+    "/auth/session": {
+      "get": {
+        "operationId": "auth.session",
+        "summary": "Who the request signs in as",
+        "description": "The account and space a request acts as. `expiresAt` is when an app token lapses unless used again; null for a session. A signed-out, lapsed or unknown token answers 401.",
+        "tags": [
+          "Sign-in"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "userId": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "spaceId": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "email",
+                    "spaceId",
+                    "expiresAt"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ]
+      }
+    },
+    "/auth/sign-out": {
+      "post": {
+        "operationId": "auth.signOut",
+        "summary": "Sign the app out",
+        "description": "Ends the app token the request came with; every later request with it answers 401.",
+        "tags": [
+          "Sign-in"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ]
+      }
+    },
     "/me": {
       "get": {
         "operationId": "me",
@@ -3473,6 +3750,9 @@
                                   "properties": {
                                     "kind": {
                                       "const": "delivery"
+                                    },
+                                    "signedWebhook": {
+                                      "const": true
                                     }
                                   },
                                   "required": [
@@ -7373,6 +7653,9 @@
                                   "properties": {
                                     "kind": {
                                       "const": "delivery"
+                                    },
+                                    "signedWebhook": {
+                                      "const": true
                                     }
                                   },
                                   "required": [
@@ -10975,6 +11258,9 @@
                                   "properties": {
                                     "kind": {
                                       "const": "delivery"
+                                    },
+                                    "signedWebhook": {
+                                      "const": true
                                     }
                                   },
                                   "required": [
@@ -13090,6 +13376,7 @@
     "/thread/events": {
       "get": {
         "operationId": "threads.subscribe",
+        "description": "The chat's events after `cursor` (a `seq`; -1 for none yet), then live ones as they happen. Each `message` event's `data` is one event: its `seq` orders it, and `type` says what happened. `thread.message.*` and `thread.cleared` change the messages: read `/thread/messages` again, or apply the event. `run.*` says a turn started, waits for input or ended. `thread.progress`, `thread.ask`, `thread.choice` and the computer and tool events show a running turn's work. `bot.*` and `group.*` change the bot or group: read it again. `heartbeat` keeps the connection open. A type the app does not know can be ignored.",
         "tags": [
           "Threads"
         ],
@@ -13549,6 +13836,7 @@
     "/notifications/events": {
       "get": {
         "operationId": "notifications.subscribe",
+        "description": "Alerts and change signals for the signed-in account in this space. A signal carries no content: it names what to read again. `alert` carries `alert`, a chat that finished, failed, needs help or asks to take over a computer. `roster` means the chat list may have changed (bots, groups, sections, spaces, or read and snoozed state): read `/spaces`, `/bots`, `/groups` and `/bot-sections`. New messages arrive on each chat's `/thread/events` instead. `preferences` and `deploymentModel` mean read `/me` and `/models`. `organizations` means read `/organizations`. `heartbeat` keeps the connection open. Every other type names data this API does not serve and can be ignored. The stream opens with a `roster` signal, so a reconnect catches up.",
         "tags": [
           "Threads"
         ],

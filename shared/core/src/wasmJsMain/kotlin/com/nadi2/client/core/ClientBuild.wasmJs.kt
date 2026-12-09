@@ -1,3 +1,3 @@
 package com.nadi2.client.core
 
-actual fun currentPlatformName(): String = "web"
+actual fun currentClientKind(): String = "web"

@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Sign-in now uses the App API's browser sign-in with PKCE and keeps an app token that works only on the App API: iOS and Android return to `nadi2app://auth/callback`, the desktop to a loopback port, so `./gradlew :apps:desktop:run`, Windows and Linux sign in through the browser too. Sign-out ends the token on the server. The email-code sign-in and the `nadi2://` URL scheme are removed.
+- Requests send `x-nadi2-client-build` as `ios-native/…`, `android-native/…`, `desktop-native/…` or `web/…` with the UTC build time, the form the server parses.
+- The App API client is generated from the newer description, which adds the sign-in routes.
 - The black and white home screen is replaced by the sign-in screen and the chat list.
 - The sign-in, chat list, menu and settings screens are restyled with the design system. Chat times 2 to 6 days old show the full weekday, `Monday`.
 

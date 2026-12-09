@@ -1,3 +1,3 @@
 package com.nadi2.client.core
 
-actual fun currentPlatformName(): String = "ios"
+actual fun currentClientKind(): String = "ios-native"

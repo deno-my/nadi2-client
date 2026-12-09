@@ -6,14 +6,14 @@ import kotlin.test.assertTrue
 
 class ClientBuildTest {
     @Test
-    fun headerNamesPlatformVersionAndBuild() {
-        assertEquals("ios/1.2.3+20261209120000", ClientBuild.headerValue("ios", "1.2.3", "20261209120000"))
+    fun headerNamesKindAndBuild() {
+        assertEquals("ios-native/20261209120000", ClientBuild.headerValue("ios-native", "20261209120000"))
     }
 
     @Test
-    fun defaultHeaderUsesTheGeneratedBuildId() {
+    fun defaultHeaderIsAKindTheServerParses() {
         val value = ClientBuild.headerValue()
-        assertTrue(Regex("[a-z]+/${Regex.escape(AppInfo.VERSION)}\\+\\d{14}").matches(value), value)
+        assertTrue(Regex("(ios-native|android-native|desktop-native|web)/\\d{14}").matches(value), value)
     }
 
     @Test

@@ -16,18 +16,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +42,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.nadi2.client.api.AuthCapabilities
 import com.nadi2.client.core.AppInfo
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
@@ -66,10 +63,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Sign-in: the sky, the brand, and one button per browser sign-in the server offers ("Continue in
- * browser" when there is one). A code sent by email is offered as a second way in where the server
- * allows it, or as the only way where this build cannot open the browser. The server can be
- * changed from the note at the bottom, for example to a development server.
+ * Sign-in: the sky, the brand, and "Continue in browser", which signs in on the Nadi2 website and
+ * returns to the app with an app token. The server can be changed from the note at the bottom, for
+ * example to a development server.
  *
  * On a phone the brand sits in the sky and the sign-in at the bottom; on a computer both sit on
  * one card in the middle of the window.
@@ -78,7 +74,7 @@ import kotlinx.coroutines.launch
 fun SignInScreen(session: SessionManager, config: Nadi2Config, browserSignInAvailable: Boolean) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
-    val state = rememberSignInState(session, config)
+    val state = rememberSignInState(config)
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
         if (desktop) {
@@ -153,30 +149,16 @@ fun SignInScreen(session: SessionManager, config: Nadi2Config, browserSignInAvai
 
 /** What the sign-in screen remembers while it is shown. */
 private class SignInState(val config: Nadi2Config) {
-    var options by mutableStateOf<Nadi2Result<AuthCapabilities>?>(null)
     var busy by mutableStateOf<Job?>(null)
-    var busyLabel by mutableStateOf("")
     var error by mutableStateOf<String?>(null)
-    var codeSent by mutableStateOf(false)
-    var showEmail by mutableStateOf(false)
     var editingServer by mutableStateOf(false)
-    var reload by mutableStateOf(0)
-    val email = TextFieldState()
-    val code = TextFieldState()
     val server = TextFieldState(config.baseUrl)
 }
 
 @Composable
-private fun rememberSignInState(session: SessionManager, config: Nadi2Config): SignInState {
-    val state = remember(config) { SignInState(config) }
-    LaunchedEffect(config, state.reload) {
-        state.options = null
-        state.options = session.signInOptions()
-    }
-    return state
-}
+private fun rememberSignInState(config: Nadi2Config): SignInState = remember(config) { SignInState(config) }
 
-/** The buttons, the email-code form, progress and errors, and the server note. */
+/** The browser button, progress and errors, and the server note. */
 @Composable
 private fun ColumnScope.SignInActions(state: SignInState, session: SessionManager, config: Nadi2Config, browserSignInAvailable: Boolean) {
     val colors = Nadi2Theme.colors
@@ -186,71 +168,36 @@ private fun ColumnScope.SignInActions(state: SignInState, session: SessionManage
     val buttonHeight = if (desktop) 44.dp else null
     val waiting = state.busy != null
 
-    fun run(label: String, block: suspend () -> Nadi2Result<*>) {
-        state.error = null
-        state.busyLabel = label
-        state.busy = scope.launch {
-            val result = block()
-            if (result is Nadi2Result.Failure) state.error = result.error.message
-            state.busy = null
-        }
-    }
-
-    when (val o = state.options) {
-        null -> CircularProgressIndicator(Modifier.size(28.dp), color = colors.mutedForeground, strokeWidth = 2.dp)
-        is Nadi2Result.Failure -> {
-            Text(
-                "Could not reach ${config.host}. ${o.error.message}",
-                color = colors.destructive,
-                style = type.caption,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(Nadi2Spacing.md))
-            Nadi2Button("Try again", { state.reload++ }, Modifier.fillMaxWidth(), variant = ButtonVariant.SECONDARY, icon = Nadi2Icons.RefreshCw, height = buttonHeight)
-        }
-        is Nadi2Result.Success -> {
-            val providers = if (browserSignInAvailable) o.value.browserProviders else emptyList()
-            val emailCode = o.value.emailCode == true
-            providers.forEachIndexed { index, provider ->
-                if (index > 0) Spacer(Modifier.height(Nadi2Spacing.sm))
-                Nadi2Button(
-                    if (providers.size == 1) "Continue in browser" else "Continue with ${provider.name}",
-                    { run("Finish signing in in your browser…") { session.signInWithBrowser(provider.id) } },
-                    Modifier.fillMaxWidth(),
-                    variant = if (index == 0) ButtonVariant.PRIMARY else ButtonVariant.SECONDARY,
-                    icon = Nadi2Icons.Globe,
-                    enabled = !waiting,
-                    height = buttonHeight,
-                )
-            }
-            if (emailCode) {
-                if (providers.isEmpty() || state.showEmail) {
-                    if (providers.isNotEmpty()) OrDivider()
-                    EmailCodeForm(state, session, ::run, buttonHeight)
-                } else {
-                    Spacer(Modifier.height(Nadi2Spacing.sm))
-                    Nadi2Button(
-                        "Use an email code instead", { state.showEmail = true }, Modifier.fillMaxWidth(),
-                        variant = ButtonVariant.GHOST, size = ButtonSize.SMALL, enabled = !waiting,
-                    )
+    if (browserSignInAvailable) {
+        Nadi2Button(
+            "Continue in browser",
+            {
+                state.error = null
+                state.busy = scope.launch {
+                    val result = session.signInWithBrowser()
+                    if (result is Nadi2Result.Failure) state.error = result.error.userText()
+                    state.busy = null
                 }
-            }
-            if (providers.isEmpty() && !emailCode) {
-                Text(
-                    "This server offers no sign-in this app supports yet.",
-                    color = colors.mutedForeground,
-                    style = type.caption,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
+            },
+            Modifier.fillMaxWidth(),
+            icon = Nadi2Icons.Globe,
+            enabled = !waiting,
+            height = buttonHeight,
+        )
+    } else {
+        Text(
+            "Signing in is not available in this build yet. Use the ${AppInfo.NAME} app for your phone or computer.",
+            color = colors.mutedForeground,
+            style = type.caption,
+            textAlign = TextAlign.Center,
+        )
     }
 
     if (waiting) {
         Spacer(Modifier.height(Nadi2Spacing.md))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
             CircularProgressIndicator(Modifier.size(16.dp), color = colors.mutedForeground, strokeWidth = 2.dp)
-            Text(state.busyLabel, color = colors.mutedForeground, style = type.caption)
+            Text("Finish signing in in your browser…", color = colors.mutedForeground, style = type.caption)
             Nadi2Button("Cancel", { state.busy?.cancel(); state.busy = null }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
         }
     }
@@ -264,55 +211,6 @@ private fun ColumnScope.SignInActions(state: SignInState, session: SessionManage
         ServerNote(config, enabled = !waiting) { state.editingServer = true }
     } else {
         ServerEditor(state, session)
-    }
-}
-
-@Composable
-private fun EmailCodeForm(
-    state: SignInState,
-    session: SessionManager,
-    run: (String, suspend () -> Nadi2Result<*>) -> Unit,
-    buttonHeight: androidx.compose.ui.unit.Dp?,
-) {
-    val waiting = state.busy != null
-    val email = state.email.text.toString()
-    Nadi2TextField(
-        state.email, "Email",
-        enabled = !waiting && !state.codeSent,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-    )
-    Spacer(Modifier.height(Nadi2Spacing.sm))
-    if (!state.codeSent) {
-        Nadi2Button(
-            "Email me a sign-in code",
-            { run("Sending the code…") { session.sendSignInCode(email).also { if (it is Nadi2Result.Success) state.codeSent = true } } },
-            Modifier.fillMaxWidth(),
-            variant = ButtonVariant.SECONDARY,
-            icon = Nadi2Icons.Mail,
-            enabled = !waiting && email.contains('@'),
-            height = buttonHeight,
-        )
-    } else {
-        Nadi2TextField(state.code, "Code from the email", enabled = !waiting, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-        Spacer(Modifier.height(Nadi2Spacing.sm))
-        val code = state.code.text.toString().filter(Char::isLetterOrDigit).take(12)
-        Nadi2Button(
-            "Sign in",
-            { run("Signing in…") { session.signInWithCode(email, code) } },
-            Modifier.fillMaxWidth(),
-            enabled = !waiting && code.length >= 4,
-            height = buttonHeight,
-        )
-        Nadi2Button(
-            "Use another email",
-            {
-                state.codeSent = false
-                state.code.setTextAndPlaceCursorAtEnd("")
-            },
-            variant = ButtonVariant.GHOST,
-            size = ButtonSize.SMALL,
-            enabled = !waiting,
-        )
     }
 }
 
@@ -353,16 +251,6 @@ private fun ServerEditor(state: SignInState, session: SessionManager) {
             },
             size = ButtonSize.SMALL,
         )
-    }
-}
-
-@Composable
-private fun OrDivider() {
-    val colors = Nadi2Theme.colors
-    Row(Modifier.fillMaxWidth().padding(vertical = Nadi2Spacing.md), verticalAlignment = Alignment.CenterVertically) {
-        HorizontalDivider(Modifier.weight(1f), color = colors.border)
-        Text("or", Modifier.padding(horizontal = Nadi2Spacing.md), color = colors.faintForeground, style = Nadi2Theme.type.caption)
-        HorizontalDivider(Modifier.weight(1f), color = colors.border)
     }
 }
 

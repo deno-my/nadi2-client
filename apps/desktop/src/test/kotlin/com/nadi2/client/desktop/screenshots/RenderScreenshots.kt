@@ -77,7 +77,7 @@ fun main(args: Array<String>) {
                 add(Shot(screen, device, dark, ready, setup, interact, content = content))
             val phone = device == Device.IPHONE
 
-            shot("signin", ready = { server.capabilitiesServed.get() > 0 }) {
+            shot("signin") {
                 val session = remember { server.session(signedIn = false) }
                 SignInScreen(session, session.config, browserSignInAvailable = true)
             }

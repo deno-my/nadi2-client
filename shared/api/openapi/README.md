@@ -16,7 +16,7 @@ curl -fsS https://nadi2.com/api/app/openapi.json -o shared/api/openapi/app-api.j
 ./gradlew :shared:api:generateAppApi :shared:api:jvmTest
 ```
 
-A development server on your machine serves it at `http://127.0.0.1:3100/api/app/openapi.json`.
+A development server on your machine serves it at `http://127.0.0.1:3100/api/app/openapi.json`. Routes without a JSON `200` answer, such as the browser sign-in redirect `GET /auth/authorize`, get no generated function.
 
 Review the diff before committing. New routes and fields are safe; a removed or renamed field shows
 up as a compile error in the code that used it.

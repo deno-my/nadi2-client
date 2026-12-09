@@ -2,6 +2,7 @@
 
 package com.nadi2.client.data.auth
 
+import com.nadi2.client.api.Nadi2AuthApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -17,15 +18,17 @@ import platform.darwin.NSObject
 import kotlin.coroutines.resume
 
 /**
- * Browser sign-in on iOS with `ASWebAuthenticationSession`, the system sign-in sheet. It hands the
- * callback URL straight back, so the app needs no URL scheme registered for sign-in.
+ * Browser sign-in on iOS with `ASWebAuthenticationSession`, the system sign-in sheet. It returns to
+ * `nadi2app://auth/callback` and hands that link straight back, so the app needs no URL scheme
+ * registered for sign-in.
  */
 class WebAuthSessionLauncher : BrowserAuthLauncher {
-    override suspend fun authenticate(url: String, callbackScheme: String): String? = withContext(Dispatchers.Main) {
-        val target = NSURL.URLWithString(url) ?: return@withContext null
+    override suspend fun authenticate(authorizeUrl: (redirectUri: String) -> String): BrowserCallback? = withContext(Dispatchers.Main) {
+        val redirectUri = Nadi2AuthApi.APP_REDIRECT_URI
+        val target = NSURL.URLWithString(authorizeUrl(redirectUri)) ?: return@withContext null
         val anchor = PresentationAnchor()
-        suspendCancellableCoroutine { continuation ->
-            val session = ASWebAuthenticationSession(uRL = target, callbackURLScheme = callbackScheme) { callback, _ ->
+        val url: String? = suspendCancellableCoroutine { continuation ->
+            val session = ASWebAuthenticationSession(uRL = target, callbackURLScheme = Nadi2AuthApi.APP_CALLBACK_SCHEME) { callback, _ ->
                 if (continuation.isActive) continuation.resume(callback?.absoluteString)
             }
             session.presentationContextProvider = anchor
@@ -34,6 +37,7 @@ class WebAuthSessionLauncher : BrowserAuthLauncher {
             continuation.invokeOnCancellation { session.cancel() }
             if (!session.start() && continuation.isActive) continuation.resume(null)
         }
+        url?.let { BrowserCallback(redirectUri, it) }
     }
 
     private class PresentationAnchor : NSObject(), ASWebAuthenticationPresentationContextProvidingProtocol {
