@@ -1,0 +1,202 @@
+package com.nadi2.client.api
+
+import com.nadi2.client.api.app.ApiError
+import com.nadi2.client.core.ClientBuild
+import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.Nadi2Result
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.header
+import io.ktor.client.request.prepareRequest
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import io.ktor.http.takeFrom
+import io.ktor.utils.io.readLine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.SerializationStrategy
+
+/** A failure inside a [Flow] from the App API, carrying the error to show. */
+class AppApiException(val error: Nadi2Error) : Exception(error.message)
+
+/** One item of a single event-stream connection: [Open] once the server accepts it, then each event. */
+sealed interface SseItem<out T> {
+    data object Open : SseItem<Nothing>
+
+    data class Event<out T>(val value: T) : SseItem<T>
+}
+
+/**
+ * Sends App API requests for the generated [com.nadi2.client.api.app.Nadi2AppApi].
+ *
+ * Every request carries the session token as `Authorization: Bearer`, the client build in
+ * `x-nadi2-client-build` and, when [spaceId] gives one, the space in `x-nadi2-space-id`.
+ *
+ * @param token Read on every request, so signing in or out takes effect at once. Never logged.
+ * @param idleTimeoutMillis An event stream that sends nothing for this long counts as dropped. The
+ * server sends a heartbeat every 20 seconds.
+ */
+class AppApiTransport(
+    val config: Nadi2Config,
+    private val token: () -> String?,
+    private val spaceId: () -> String? = { null },
+    private val clientBuild: String = ClientBuild.headerValue(),
+    engine: HttpClientEngine? = null,
+    private val idleTimeoutMillis: Long = DEFAULT_IDLE_TIMEOUT_MILLIS,
+) {
+    private val client: HttpClient = HttpClient(engine ?: defaultHttpClientEngine()) {
+        expectSuccess = false
+    }
+
+    /** Sends a GET request and decodes the JSON answer. */
+    suspend fun <T> get(
+        path: String,
+        query: List<Pair<String, String?>>,
+        deserializer: DeserializationStrategy<T>,
+    ): Nadi2Result<T> = call(deserializer) {
+        method = HttpMethod.Get
+        target(path, query)
+    }
+
+    /** Sends a request with a JSON body and decodes the JSON answer. */
+    suspend fun <B, T> send(
+        method: String,
+        path: String,
+        query: List<Pair<String, String?>>,
+        body: B,
+        bodySerializer: SerializationStrategy<B>,
+        deserializer: DeserializationStrategy<T>,
+    ): Nadi2Result<T> = call(deserializer) {
+        this.method = HttpMethod.parse(method)
+        target(path, query)
+        contentType(ContentType.Application.Json)
+        setBody(Nadi2Json.encodeToString(bodySerializer, body))
+    }
+
+    /**
+     * Opens one event-stream connection and decodes the `data` of each `message` event. The flow
+     * ends when the server sends `done` or closes the stream, and fails with [AppApiException] on
+     * a refused request, an `error` event or a silent connection.
+     */
+    fun <T> events(
+        path: String,
+        query: List<Pair<String, String?>>,
+        deserializer: DeserializationStrategy<T>,
+    ): Flow<SseItem<T>> = channelFlow {
+        try {
+            client.prepareRequest {
+                method = HttpMethod.Get
+                target(path, query)
+                header(HttpHeaders.Accept, "text/event-stream")
+                header(HttpHeaders.CacheControl, "no-cache")
+            }.execute { response ->
+                if (!response.status.isSuccess()) throw AppApiException(errorFor(response))
+                send(SseItem.Open)
+                val channel = response.bodyAsChannel()
+                val parser = SseParser()
+                while (true) {
+                    val line = try {
+                        withTimeout(idleTimeoutMillis) { channel.readLine() }
+                    } catch (e: TimeoutCancellationException) {
+                        throw AppApiException(Nadi2Error.Network("The live connection went quiet."))
+                    } ?: break
+                    val event = parser.feed(line) ?: continue
+                    when (event.event) {
+                        "message" -> send(SseItem.Event(decode(deserializer, event.data)))
+                        "done" -> break
+                        "error" -> throw AppApiException(streamError(event.data))
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AppApiException) {
+            throw e
+        } catch (e: Exception) {
+            throw AppApiException(Nadi2Error.Network(e.message ?: "Network error"))
+        }
+    }
+
+    fun close() = client.close()
+
+    private fun HttpRequestBuilder.target(path: String, query: List<Pair<String, String?>>) {
+        url {
+            takeFrom(config.appApiUrl.trimEnd('/') + path)
+            for ((name, value) in query) if (value != null) parameters.append(name, value)
+        }
+        header(ClientBuild.HEADER, clientBuild)
+        token()?.takeIf { it.isNotBlank() }?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+        spaceId()?.takeIf { it.isNotBlank() }?.let { header(SPACE_HEADER, it) }
+    }
+
+    private suspend fun <T> call(
+        deserializer: DeserializationStrategy<T>,
+        build: HttpRequestBuilder.() -> Unit,
+    ): Nadi2Result<T> = try {
+        val response = client.request(build)
+        if (response.status.isSuccess()) {
+            Nadi2Result.Success(decode(deserializer, response.bodyAsText()))
+        } else {
+            Nadi2Result.Failure(errorFor(response))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: AppApiException) {
+        Nadi2Result.Failure(e.error)
+    } catch (e: Exception) {
+        Nadi2Result.Failure(Nadi2Error.Network(e.message ?: e::class.simpleName ?: "Network error"))
+    }
+
+    private fun <T> decode(deserializer: DeserializationStrategy<T>, text: String): T = try {
+        Nadi2Json.decodeFromString(deserializer, text)
+    } catch (e: SerializationException) {
+        throw AppApiException(Nadi2Error.Unexpected("The server sent an answer this app cannot read."))
+    } catch (e: IllegalArgumentException) {
+        throw AppApiException(Nadi2Error.Unexpected("The server sent an answer this app cannot read."))
+    }
+
+    companion object {
+        const val SPACE_HEADER: String = "x-nadi2-space-id"
+        const val DEFAULT_IDLE_TIMEOUT_MILLIS: Long = 45_000
+
+        internal suspend fun errorFor(response: HttpResponse): Nadi2Error {
+            val body = runCatching { response.bodyAsText() }.getOrNull()
+            val apiError = body?.let { runCatching { Nadi2Json.decodeFromString(ApiError.serializer(), it) }.getOrNull() }
+            return when (response.status) {
+                HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden ->
+                    apiError?.let { Nadi2Error.Unauthorized(it.message) } ?: Nadi2Error.Unauthorized()
+                else -> Nadi2Error.Http(
+                    status = response.status.value,
+                    message = apiError?.message ?: response.status.description,
+                    code = apiError?.code,
+                )
+            }
+        }
+
+        private fun streamError(data: String): Nadi2Error {
+            val apiError = runCatching { Nadi2Json.decodeFromString(ApiError.serializer(), data) }.getOrNull()
+                ?: return Nadi2Error.Unexpected("The live connection failed.")
+            return if (apiError.status == 401L || apiError.status == 403L) {
+                Nadi2Error.Unauthorized(apiError.message)
+            } else {
+                Nadi2Error.Http(apiError.status.toInt(), apiError.message, apiError.code)
+            }
+        }
+    }
+}

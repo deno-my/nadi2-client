@@ -1,6 +1,7 @@
 plugins {
     id("nadi2.kmp.library")
     id("nadi2.kotlin.serialization")
+    id("nadi2.app-api")
 }
 
 kotlin {
