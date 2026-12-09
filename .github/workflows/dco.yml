@@ -1,0 +1,50 @@
+name: DCO
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # This job name is meant to be a required status check.
+  dco:
+    name: dco
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Check that every commit is signed off by its author
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          failed=0
+          commits=$(git rev-list --no-merges "${BASE_SHA}..${HEAD_SHA}")
+          if [ -z "$commits" ]; then
+            echo "No commits to check."
+            exit 0
+          fi
+          for sha in $commits; do
+            author_email=$(git log -1 --format='%ae' "$sha")
+            subject=$(git log -1 --format='%s' "$sha")
+            signoffs=$(git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$sha")
+            if printf '%s\n' "$signoffs" | grep -qiF "<${author_email}>"; then
+              echo "OK      ${sha:0:12} ${subject}"
+            else
+              echo "::error::Commit ${sha:0:12} (\"${subject}\") has no Signed-off-by trailer matching its author email <${author_email}>."
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo
+            echo "Sign off your commits with 'git commit -s'. To fix existing commits on your branch run:"
+            echo "  git rebase --signoff ${BASE_SHA}"
+            echo "and push the branch again with --force-with-lease. See CONTRIBUTING.md."
+            exit 1
+          fi

@@ -1,0 +1,4 @@
+# Code owners are asked to review pull requests that touch matching files.
+# This is a starting point: adjust it as the team grows, for example by adding
+# per-platform owners for apps/ios or apps/android.
+* @suhz
