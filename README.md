@@ -24,7 +24,7 @@ iOS and macOS are the primary targets and get attention first. The other platfor
 
 The web client runs on Kotlin/Wasm, which is still experimental. Expect breaking changes and gaps in browser support.
 
-The release application id and store ID is `com.nadi2.app`. Debug and development builds use `com.nadi2.app.dev`, so they install next to the release app. Kotlin packages use the root `com.nadi2.client`.
+The iOS and Android release application id is `com.nadi2.app`. Debug and development builds use `com.nadi2.app.dev`, so they install next to the release app. The Mac app ships from our website and uses `com.nadi2.desktop`, the same ID as the current Nadi2 Mac app, so it can replace it. Mac development builds use `com.nadi2.desktop.dev`, so they sit beside the installed app. Kotlin packages use the root `com.nadi2.client`.
 
 ## Quick start
 

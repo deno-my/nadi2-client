@@ -25,6 +25,39 @@ class Nadi2ConfigTest {
     }
 
     @Test
+    fun acceptsHttps() {
+        assertEquals("https://example.test", Nadi2Config("https://example.test").baseUrl)
+    }
+
+    @Test
+    fun trimsTrailingSlashFromUserInput() {
+        assertEquals("https://example.test", Nadi2Config.fromUserInput("https://example.test/").baseUrl)
+    }
+
+    @Test
+    fun rejectsPlainHttpToARemoteHost() {
+        assertFailsWith<IllegalArgumentException> { Nadi2Config("http://example.com") }
+        assertFailsWith<IllegalArgumentException> { Nadi2Config.fromUserInput("http://example.com/") }
+        assertFailsWith<IllegalArgumentException> { Nadi2Config("http://localhost.example.com") }
+        assertFailsWith<IllegalArgumentException> { Nadi2Config("http://localhost@example.com") }
+    }
+
+    @Test
+    fun allowsPlainHttpForLocalDevelopment() {
+        assertEquals("http://localhost:8787", Nadi2Config("http://localhost:8787").baseUrl)
+        assertEquals("http://127.0.0.1", Nadi2Config("http://127.0.0.1").baseUrl)
+        assertEquals("http://10.0.2.2:8787", Nadi2Config("http://10.0.2.2:8787").baseUrl)
+    }
+
+    @Test
+    fun rejectsJunkInput() {
+        assertFailsWith<IllegalArgumentException> { Nadi2Config("") }
+        assertFailsWith<IllegalArgumentException> { Nadi2Config("not a url") }
+        assertFailsWith<IllegalArgumentException> { Nadi2Config("ftp://example.com") }
+        assertFailsWith<IllegalArgumentException> { Nadi2Config("https://") }
+    }
+
+    @Test
     fun resultMapKeepsFailures() {
         val failure: Nadi2Result<Int> = Nadi2Result.Failure(Nadi2Error.Network("offline"))
         assertNull(failure.map { it + 1 }.getOrNull())

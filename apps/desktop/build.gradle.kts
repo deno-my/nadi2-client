@@ -27,7 +27,10 @@ compose.desktop {
             licenseFile.set(rootProject.file("LICENSE"))
 
             macOS {
-                bundleID = "com.nadi2.app"
+                // The Compose desktop plugin has one bundle id per build, not one per build type.
+                // Local and CI builds default to the dev id so they sit beside the installed app.
+                // A release build passes -Pnadi2.macBundleId=com.nadi2.desktop. See docs/releasing.md.
+                bundleID = providers.gradleProperty("nadi2.macBundleId").getOrElse("com.nadi2.desktop.dev")
             }
             // Signing and notarization are not configured here. See docs/releasing.md.
         }

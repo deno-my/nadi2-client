@@ -98,6 +98,8 @@ Build a `.dmg` installer:
 ./gradlew :apps:desktop:packageDmg
 ```
 
+These builds use the bundle id `com.nadi2.desktop.dev`, so they sit beside an installed Nadi2 Mac app. The released Mac app uses `com.nadi2.desktop`, which a maintainer sets for release builds with `-Pnadi2.macBundleId=com.nadi2.desktop` (see [releasing.md](releasing.md)). Do not commit that setting.
+
 These builds are not signed or notarized, so macOS may warn when you open them. Official signed builds are described in [releasing.md](releasing.md).
 
 ## CLI
@@ -197,5 +199,7 @@ Run every test on every target available on your machine:
 | `jvm-android-web` | Ubuntu | Shared and CLI tests, Android debug build, desktop compile, Wasm compile |
 
 `.github/workflows/dco.yml` runs the `dco` job, which checks that every commit in a pull request is signed off.
+
+GitHub Actions are pinned to full commit SHAs, each followed by a version comment such as `# v7.0.1`. When you update an action, change the SHA and the version comment together.
 
 The job names `apple`, `jvm-android-web` and `dco` are meant to be required status checks in the `main` branch protection rules. If you rename a job, update the branch protection settings too.

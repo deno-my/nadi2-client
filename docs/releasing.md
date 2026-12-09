@@ -25,7 +25,15 @@ Official signed builds and store releases are made only by maintainers, through 
 
 These release workflows are not in the repository yet. They will be added when the first platform is ready to ship, starting with iOS and macOS.
 
-The store ID is `com.nadi2.app`. Debug and development builds use `com.nadi2.app.dev`.
+The iOS and Android store ID is `com.nadi2.app`. Debug and development builds use `com.nadi2.app.dev`.
+
+The Mac app ships from our website, not a store. It uses `com.nadi2.desktop`, the same ID as the current Nadi2 Mac app, so it can replace it. Development builds use `com.nadi2.desktop.dev`, so they sit beside the installed app.
+
+The Compose desktop plugin has no separate debug bundle id, so `apps/desktop/build.gradle.kts` defaults to `com.nadi2.desktop.dev`. A release build sets the Gradle property `nadi2.macBundleId`:
+
+```sh
+./gradlew :apps:desktop:packageDmg -Pnadi2.macBundleId=com.nadi2.desktop
+```
 
 ## Release process (planned)
 
