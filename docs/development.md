@@ -1,0 +1,199 @@
+# Development
+
+This page explains how to set up your machine and build each app. iOS and macOS are the primary platforms, so the Mac and Xcode path comes first.
+
+All commands run from the repository root unless a step says otherwise. Use the Gradle wrapper (`./gradlew`, or `gradlew.bat` on Windows). You do not need to install Gradle.
+
+## Tools
+
+| Tool | Version | Needed for |
+| --- | --- | --- |
+| JDK | 21 (Temurin recommended) | Everything |
+| Xcode | 27 or newer, with the iOS simulator runtime | iOS (macOS only) |
+| Android SDK | Platform 37.2 and build tools 36 or newer | Android, and any full `./gradlew build` |
+| Android Studio or IntelliJ IDEA | Current stable | Optional, for editing Kotlin |
+
+Gradle, Kotlin, the Kotlin/Native toolchain and Node.js for the web build are downloaded automatically on first use. The first build takes several minutes.
+
+### Point Gradle at the Android SDK
+
+Gradle needs to know where the Android SDK is, even if you only work on iOS or macOS, because the shared modules also build for Android. Either set the `ANDROID_HOME` environment variable, or create a `local.properties` file in the repository root:
+
+```properties
+sdk.dir=/path/to/your/Android/sdk
+```
+
+`local.properties` is ignored by git. Never commit it.
+
+### JDK vendor on macOS
+
+Use a JDK such as Temurin or Corretto. The Compose desktop packaging tasks (`createDistributable`, `packageDmg` and similar) refuse to run on the Homebrew build of OpenJDK. If you use Homebrew's JDK anyway, add `-Pcompose.desktop.packaging.checkJdkVendor=false` to those commands, at your own risk. Do not commit that setting.
+
+## iOS (primary)
+
+The iOS app is a thin SwiftUI shell in `apps/ios/Nadi2.xcodeproj`. It hosts the shared Compose UI from the Kotlin framework `Nadi2UI`, which `shared/ui` builds.
+
+### In Xcode
+
+1. Open `apps/ios/Nadi2.xcodeproj`.
+2. Choose the `Nadi2` scheme and an iPhone simulator.
+3. Press Run.
+
+The first build step, "Compile Kotlin Framework", runs `./gradlew :shared:ui:embedAndSignAppleFrameworkForXcode` from the repository root. Xcode does not read your shell profile, so if that step cannot find Java, check that `/usr/libexec/java_home -v 21` prints a path.
+
+The project has no development team set. The simulator does not need one. To run on a physical device, choose your own team under Signing & Capabilities in Xcode, and do not commit that change.
+
+### From the command line
+
+Build only the Kotlin framework for the simulator:
+
+```sh
+./gradlew :shared:ui:linkDebugFrameworkIosSimulatorArm64
+```
+
+Build the whole app for the simulator without code signing:
+
+```sh
+cd apps/ios
+xcodebuild -project Nadi2.xcodeproj -scheme Nadi2 -configuration Debug \
+  -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
+```
+
+Install and start it on a simulator that is already running (open the Simulator app first):
+
+```sh
+xcrun simctl install booted build/DerivedData/Build/Products/Debug-iphonesimulator/Nadi2.app
+xcrun simctl launch booted com.nadi2.client
+```
+
+Only Apple silicon simulators are supported. The Intel simulator target is not built because Compose Multiplatform no longer supports it.
+
+### Project file
+
+The Xcode project is a small hand-written `project.pbxproj`. If you change settings in Xcode, check the diff before committing and leave out personal settings such as your team ID. Files under `xcuserdata/` are ignored.
+
+## macOS desktop (primary)
+
+The desktop app in `apps/desktop` is a Compose Desktop app on the JVM. The same code runs on macOS, Windows and Linux.
+
+Run it:
+
+```sh
+./gradlew :apps:desktop:run
+```
+
+Build a standalone `Nadi2.app` without an installer:
+
+```sh
+./gradlew :apps:desktop:createDistributable
+open apps/desktop/build/compose/binaries/main/app/Nadi2.app
+```
+
+Build a `.dmg` installer:
+
+```sh
+./gradlew :apps:desktop:packageDmg
+```
+
+These builds are not signed or notarized, so macOS may warn when you open them. Official signed builds are described in [releasing.md](releasing.md).
+
+## CLI
+
+The `nadi2` command-line app lives in `apps/cli` and runs on any JVM.
+
+```sh
+./gradlew :apps:cli:run --args="--version"
+./gradlew :apps:cli:run --args="--server https://nadi2.com"
+./gradlew :apps:cli:run --args="--help"
+```
+
+Install a local launcher script and run it directly:
+
+```sh
+./gradlew :apps:cli:installDist
+apps/cli/build/install/nadi2/bin/nadi2 --version
+```
+
+## Android
+
+The Android app in `apps/android` uses application id `com.nadi2.client`, minimum SDK 26 and target SDK 37.
+
+Build a debug APK:
+
+```sh
+./gradlew :apps:android:assembleDebug
+```
+
+The APK is written to `apps/android/build/outputs/apk/debug/`. Install it on a running emulator or a connected device with:
+
+```sh
+./gradlew :apps:android:installDebug
+```
+
+You can also open the repository in Android Studio and run the `apps.android` configuration.
+
+## Windows and Linux desktop
+
+Use the same desktop commands as for macOS:
+
+```sh
+./gradlew :apps:desktop:run
+./gradlew :apps:desktop:createDistributable
+```
+
+Installers can only be built on their own operating system:
+
+```sh
+./gradlew :apps:desktop:packageMsi   # on Windows
+./gradlew :apps:desktop:packageDeb   # on Linux
+```
+
+## Web (experimental)
+
+The web app in `apps/web` runs on Kotlin/Wasm in browsers with WebAssembly garbage collection support (current Chrome, Firefox and Safari). It is experimental.
+
+Start a development server, which opens the app in your browser:
+
+```sh
+./gradlew :apps:web:wasmJsBrowserDevelopmentRun
+```
+
+Build a static production bundle into `apps/web/build/dist/wasmJs/productionExecutable/`:
+
+```sh
+./gradlew :apps:web:wasmJsBrowserDistribution
+```
+
+## Tests
+
+Shared code is tested in `commonTest`. The quickest check runs those tests on the JVM, plus the CLI tests:
+
+```sh
+./gradlew :shared:core:jvmTest :shared:api:jvmTest :shared:data:jvmTest :shared:ui:jvmTest :apps:cli:test
+```
+
+Run the shared tests on the iOS simulator (macOS only):
+
+```sh
+./gradlew :shared:core:iosSimulatorArm64Test :shared:api:iosSimulatorArm64Test :shared:data:iosSimulatorArm64Test :shared:ui:iosSimulatorArm64Test
+```
+
+Run every test on every target available on your machine:
+
+```sh
+./gradlew allTests
+```
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`:
+
+| Job | Runner | What it checks |
+| --- | --- | --- |
+| `apple` | macOS | iOS simulator framework link, the Xcode shell built for the simulator without signing, and the macOS desktop app (compile and `createDistributable`) |
+| `jvm-android-web` | Ubuntu | Shared and CLI tests, Android debug build, desktop compile, Wasm compile |
+
+`.github/workflows/dco.yml` runs the `dco` job, which checks that every commit in a pull request is signed off.
+
+The job names `apple`, `jvm-android-web` and `dco` are meant to be required status checks in the `main` branch protection rules. If you rename a job, update the branch protection settings too.

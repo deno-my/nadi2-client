@@ -2,14 +2,66 @@
 
 Open-source client apps for [Nadi2](https://nadi2.com), built with Kotlin Multiplatform and Compose Multiplatform.
 
-The goal is one public monorepo for the Android, iOS, desktop and command-line clients. They all talk to the Nadi2 backend API. The backend itself is private and is not part of this repository.
-
-## Status
-
-Early. This repository was just created and there is nothing to run yet. A project skeleton, contributor docs and CI are coming in the first pull request.
+This is one public monorepo for the Nadi2 apps on iOS, macOS, Android, Windows, Linux, the web and the command line. All of them talk to the Nadi2 backend API. The backend is private and is not part of this repository.
 
 The existing Nadi2 apps keep working as they do today. This project will replace them platform by platform once it is stable.
 
+## Platforms and status
+
+iOS and macOS are the primary targets and get attention first. The other platforms build from the same shared code and follow later.
+
+| Platform | Priority | Module | Status |
+| --- | --- | --- | --- |
+| iOS | Primary | `apps/ios` (Xcode shell) + `shared/ui` framework | Early skeleton |
+| macOS | Primary | `apps/desktop` | Early skeleton |
+| CLI (macOS, Linux, Windows) | Secondary | `apps/cli` | Early skeleton |
+| Android | Later | `apps/android` | Early skeleton |
+| Windows | Later | `apps/desktop` | Early skeleton |
+| Linux | Later | `apps/desktop` | Early skeleton |
+| Web (Wasm) | Later | `apps/web` | Experimental skeleton |
+
+"Early skeleton" means the app builds and shows a single home screen. There are no real features yet.
+
+The web client runs on Kotlin/Wasm, which is still experimental. Expect breaking changes and gaps in browser support.
+
+The package and application id is `com.nadi2.client`. App store listings and store IDs are not decided yet.
+
+## Quick start
+
+You need JDK 21. For iOS and macOS work you also need a Mac with Xcode.
+
+```sh
+git clone https://github.com/suhz/nadi2-client.git
+cd nadi2-client
+
+# Run the shared tests and the CLI tests
+./gradlew :shared:core:jvmTest :shared:api:jvmTest :shared:data:jvmTest :shared:ui:jvmTest :apps:cli:test
+
+# Run the desktop app (macOS, Windows, Linux)
+./gradlew :apps:desktop:run
+
+# Run the CLI
+./gradlew :apps:cli:run --args="--version"
+```
+
+To run the iOS app, open `apps/ios/Nadi2.xcodeproj` in Xcode and run the `Nadi2` scheme on a simulator. The full set of commands for every platform is in [docs/development.md](docs/development.md).
+
+## Documentation
+
+- [Development setup](docs/development.md): tools, and how to build and run each app
+- [Architecture](docs/architecture.md): modules and how they depend on each other
+- [API](docs/api.md): how the apps talk to the Nadi2 API
+- [Releasing](docs/releasing.md): how official builds are made
+- [Changelog](CHANGELOG.md)
+
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Every commit must be signed off under the [Developer Certificate of Origin](https://developercertificate.org/) (`git commit -s`).
+
+Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately as described in [SECURITY.md](SECURITY.md), never in a public issue. Project roles and decisions are described in [GOVERNANCE.md](GOVERNANCE.md).
+
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE). The Nadi2 name and logo are not covered by that license.
+Copyright 2026 Denomy. Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
+
+The Nadi2 name and logo are not covered by that license. See [TRADEMARKS.md](TRADEMARKS.md).
