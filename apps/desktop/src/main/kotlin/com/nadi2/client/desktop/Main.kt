@@ -39,9 +39,10 @@ fun main(args: Array<String>) {
         Window(
             onCloseRequest = ::exitApplication,
             title = AppInfo.NAME,
-            state = rememberWindowState(width = 1000.dp, height = 680.dp),
+            state = rememberWindowState(width = 1280.dp, height = 800.dp),
         ) {
-            Nadi2App(environment)
+            window.minimumSize = java.awt.Dimension(720, 480)
+            NativeWindowChrome { Nadi2App(environment) }
         }
     }
 }

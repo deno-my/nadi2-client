@@ -1,12 +1,11 @@
 package com.nadi2.client.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,82 +16,117 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nadi2.client.api.app.MeResponse
+import com.nadi2.client.core.AppInfo
+import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
+import com.nadi2.client.ui.components.BotAvatar
+import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.ConfirmDialog
+import com.nadi2.client.ui.components.EmptyState
+import com.nadi2.client.ui.components.LocalWindowChrome
+import com.nadi2.client.ui.components.MenuRow
+import com.nadi2.client.ui.components.Nadi2Button
+import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.OfflineBanner
+import com.nadi2.client.ui.components.PaneHeader
+import com.nadi2.client.ui.components.PersonAvatar
+import com.nadi2.client.ui.components.Segment
+import com.nadi2.client.ui.components.SegmentedControl
+import com.nadi2.client.ui.components.SettingsSection
+import com.nadi2.client.ui.components.SettingsTrailing
+import com.nadi2.client.ui.components.TopBar
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.theme.Appearance
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.theme.Nadi2Type
-import com.nadi2.client.ui.theme.botColor
-import com.nadi2.client.ui.theme.toTextStyle
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
-/** The places the menu leads to. Only Chats and Settings have content in this first version. */
+/** The places the menu leads to in this first version. */
 enum class Destination(val title: String) {
     CHATS("Chats"),
-    PAGES("Pages"),
-    ROUTINES("Routines"),
-    MEETINGS("Meetings"),
-    COMPUTERS("Computers"),
     SETTINGS("Settings"),
 }
 
-/** Wider than this, the list sits in a sidebar beside the open chat (Mac, iPad, desktop). */
+/** Wider than this, the app shows the rail and the chat list beside the chat pane (Mac, iPad, desktop). */
 val TwoPaneMinWidth = 700.dp
 
-/** Width of the list sidebar in the two-pane layout. */
-val SidebarWidth = 280.dp
+/** Width of the rail of bots at the far left of the wide layout. */
+val RailWidth = 68.dp
+
+/** Width of the chat list sidebar in the wide layout. */
+val SidebarWidth = 300.dp
+
+/** Width of the phone's side menu. */
+val MenuWidth = 300.dp
 
 /**
- * How much of the chat list stays on screen while the phone menu is open: enough of the avatars,
- * names and top bar to read as the same list pushed aside, not as a second list of bots.
- */
-val MenuPeekWidth = 120.dp
-
-/**
- * The signed-in home: the chat list, with the menu behind it. On a phone the list fills the
- * screen and slides aside to show the menu; on a wide window the list is a 280dp sidebar next to
- * the chat pane, which stays empty until chats open in a later version.
+ * The signed-in home. On a phone the chat list fills the screen and the side menu (account,
+ * bots, new bot, settings) slides in over it. On a wide window a rail of bots sits at the far
+ * left, the chat list beside it, and the chat pane fills the rest; the pane stays empty until
+ * chats open in a later version.
  */
 @Composable
-fun HomeScreen(session: SessionManager, signedIn: SessionState.SignedIn) {
+fun HomeScreen(
+    session: SessionManager,
+    signedIn: SessionState.SignedIn,
+    appearance: Appearance = Appearance.SYSTEM,
+    onAppearanceChange: (Appearance) -> Unit = {},
+    initialDestination: Destination = Destination.CHATS,
+    /** What the wide layout shows beside the chat list; the empty pane when null. The chat screen plugs in here. */
+    chatPane: (@Composable () -> Unit)? = null,
+) {
     val scope = rememberCoroutineScope()
     val store = remember(signedIn) {
         ChatListStore(session.appApi(), scope, onSessionRefused = { session.onSessionRefused(signedIn.token) })
@@ -101,246 +135,311 @@ fun HomeScreen(session: SessionManager, signedIn: SessionState.SignedIn) {
         store.start()
         onDispose { store.stop() }
     }
+    val me by produceState<MeResponse?>(null, signedIn) {
+        value = (session.appApi().me() as? Nadi2Result.Success)?.value
+    }
     val state by store.state.collectAsState()
-    var destination by remember { mutableStateOf(Destination.CHATS) }
-    val signOut: () -> Unit = { scope.launch { session.signOut() } }
+    var destination by remember { mutableStateOf(initialDestination) }
+    var confirmSignOut by remember { mutableStateOf(false) }
+    val account = Account(me?.name, me?.email, signedIn.config.host)
+    val settings: @Composable () -> Unit = {
+        SettingsPane(account, appearance, onAppearanceChange, onSignOut = { confirmSignOut = true }, onBack = { destination = Destination.CHATS })
+    }
 
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-        val wide = maxWidth >= TwoPaneMinWidth
-        if (wide) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= TwoPaneMinWidth) {
             Row(Modifier.fillMaxSize()) {
-                Box(Modifier.width(SidebarWidth).fillMaxHeight()) {
-                    MenuShell(
-                        list = state.list,
-                        destination = destination,
-                        onDestination = { destination = it },
-                        menuWidth = SidebarWidth - 40.dp,
-                    ) { openMenu -> Foreground(destination, state.list, store, openMenu, signOut, signedIn, wide = true) }
+                Rail(state.list, destination, account) { destination = it }
+                VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
+                if (destination == Destination.CHATS) {
+                    Box(Modifier.width(SidebarWidth).fillMaxHeight()) { ChatListPane(store, openMenu = {}, wide = true) }
+                    VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
+                    if (chatPane != null) {
+                        Box(Modifier.weight(1f).fillMaxHeight()) { chatPane() }
+                    } else {
+                        ChatPane(
+                            empty = !state.loading && state.error == null && state.list.isEmpty,
+                            offline = !state.live && !state.loading && state.error == null,
+                            onRetry = { scope.launch { store.refresh() } },
+                        )
+                    }
+                } else {
+                    Box(Modifier.weight(1f).fillMaxHeight()) { settings() }
                 }
-                VerticalDivider(color = Nadi2Theme.colors.sidebarBorder)
-                EmptyPane(destination)
             }
         } else {
-            MenuShell(
-                list = state.list,
-                destination = destination,
-                onDestination = { destination = it },
-                menuWidth = (maxWidth - MenuPeekWidth).coerceIn(220.dp, 320.dp),
-            ) { openMenu -> Foreground(destination, state.list, store, openMenu, signOut, signedIn, wide = false) }
+            val drawer = rememberDrawerState(DrawerValue.Closed)
+            ModalNavigationDrawer(
+                drawerState = drawer,
+                scrimColor = Nadi2Theme.colors.overlay,
+                gesturesEnabled = destination == Destination.CHATS,
+                drawerContent = {
+                    PhoneMenu(state.list, account) {
+                        destination = it
+                        scope.launch { drawer.close() }
+                    }
+                },
+            ) {
+                Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background).safeDrawingPadding()) {
+                    when (destination) {
+                        Destination.CHATS -> ChatListPane(store, openMenu = { scope.launch { drawer.open() } }, wide = false)
+                        Destination.SETTINGS -> settings()
+                    }
+                }
+            }
         }
+    }
+
+    if (confirmSignOut) {
+        val desktop = Nadi2Theme.isDesktop
+        ConfirmDialog(
+            title = "Sign out?",
+            message = "You will need to sign in again to see your chats on this ${if (desktop) "computer" else "device"}.",
+            confirmLabel = "Sign out",
+            destructive = true,
+            onConfirm = {
+                confirmSignOut = false
+                scope.launch { session.signOut() }
+            },
+            onDismiss = { confirmSignOut = false },
+        )
     }
 }
 
+/** Who is signed in, as far as the app knows yet. */
+data class Account(val name: String?, val email: String?, val server: String) {
+    val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: email ?: server
+}
+
+/** The phone's side menu: the account, the bots, New bot, and Settings at the bottom. */
 @Composable
-private fun Foreground(
-    destination: Destination,
-    list: ChatList,
-    store: ChatListStore,
-    openMenu: () -> Unit,
-    signOut: () -> Unit,
-    signedIn: SessionState.SignedIn,
-    wide: Boolean,
-) {
-    when (destination) {
-        Destination.CHATS -> ChatListPane(store, openMenu, wide)
-        Destination.SETTINGS -> SettingsPane(signedIn, openMenu, signOut)
-        else -> PlaceholderPane(destination.title, openMenu)
+private fun PhoneMenu(list: ChatList, account: Account, onSelect: (Destination) -> Unit) {
+    val colors = Nadi2Theme.colors
+    val type = Nadi2Theme.type
+    Row(Modifier.width(MenuWidth).fillMaxHeight().background(colors.dialog)) {
+        Column(Modifier.weight(1f).fillMaxHeight().safeDrawingPadding()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = Nadi2Spacing.lg, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
+            ) {
+                PersonAvatar(account.displayName, 40.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(account.displayName, color = colors.foreground, style = type.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(account.email ?: account.server, color = colors.mutedForeground, style = type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Text(
+                "Bots",
+                Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
+                color = colors.mutedForeground,
+                style = type.secondary.copy(fontWeight = FontWeight.SemiBold),
+            )
+            LazyColumn(Modifier.weight(1f)) {
+                items(list.bots, key = { "bot-${it.id}" }) { bot ->
+                    // Opening a bot's chat comes with the chat screen.
+                    MenuRow(bot.name, onClick = { onSelect(Destination.CHATS) }) { BotAvatar(bot.color, bot.id, 36.dp) }
+                }
+                item {
+                    MenuRow("New bot", Modifier.padding(top = Nadi2Spacing.xxs), onClick = { /* New bot comes with its own step. */ }) { NewBotTile(36.dp) }
+                }
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = Nadi2Layout.hairline, color = colors.border)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { onSelect(Destination.SETTINGS) }
+                    .padding(start = 22.dp, end = 22.dp, top = Nadi2Spacing.lg, bottom = Nadi2Spacing.lg),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Nadi2Icon(Nadi2Icons.Settings, 22.dp, colors.mutedForeground)
+                Text("Settings", color = colors.foreground, style = type.body)
+            }
+        }
+        VerticalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
+    }
+}
+
+/** "New bot": a plus in a dashed circle (touch) or dashed rounded square (the rail). */
+@Composable
+private fun NewBotTile(size: Dp, square: Boolean = false) {
+    val colors = Nadi2Theme.colors
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size)) {
+            val stroke = 1.dp.toPx()
+            val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
+            if (square) {
+                drawRoundRect(
+                    colors.input,
+                    topLeft = Offset(stroke / 2, stroke / 2),
+                    size = Size(this.size.width - stroke, this.size.height - stroke),
+                    cornerRadius = CornerRadius(Nadi2Radius.row.toPx()),
+                    style = Stroke(stroke, pathEffect = dash),
+                )
+            } else {
+                drawCircle(colors.input, radius = this.size.minDimension / 2 - stroke / 2, style = Stroke(stroke, pathEffect = dash))
+            }
+        }
+        Nadi2Icon(Nadi2Icons.Plus, 18.dp, colors.foreground)
     }
 }
 
 /**
- * The menu behind the foreground pane. The ☰ button or a swipe to the right slides the pane over
- * to show the menu; a tap on the pane or a swipe back closes it.
+ * The wide layout's rail: Chats, then each bot, New bot, and at the bottom Settings and the
+ * account. The top keeps clear of the window's traffic lights.
  */
 @Composable
-private fun MenuShell(
-    list: ChatList,
-    destination: Destination,
-    onDestination: (Destination) -> Unit,
-    menuWidth: androidx.compose.ui.unit.Dp,
-    foreground: @Composable (openMenu: () -> Unit) -> Unit,
-) {
+private fun Rail(list: ChatList, destination: Destination, account: Account, onSelect: (Destination) -> Unit) {
     val colors = Nadi2Theme.colors
-    val scope = rememberCoroutineScope()
-    val widthPx = with(LocalDensity.current) { menuWidth.toPx() }
-    val offset = remember { Animatable(0f) }
-    fun settle(open: Boolean) = scope.launch { offset.animateTo(if (open) widthPx else 0f, tween(220)) }
-    val dragState = rememberDraggableState { delta ->
-        scope.launch { offset.snapTo((offset.value + delta).coerceIn(0f, widthPx)) }
+    Column(
+        Modifier.width(RailWidth).fillMaxHeight().background(colors.sidebar),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {}
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            RailButton("Chats", selected = destination == Destination.CHATS, onClick = { onSelect(Destination.CHATS) }) {
+                Nadi2Icon(Nadi2Icons.MessageSquare, 20.dp, colors.foreground)
+            }
+            HorizontalDivider(Modifier.width(28.dp).padding(vertical = 6.dp), thickness = Nadi2Layout.hairline, color = colors.border)
+            list.bots.forEach { bot ->
+                // Opening a bot's chat comes with the chat screen.
+                RailButton(bot.name, selected = false, onClick = { onSelect(Destination.CHATS) }) { BotAvatar(bot.color, bot.id, 32.dp) }
+            }
+            RailButton("New bot", selected = false, onClick = {}) { NewBotTile(44.dp, square = true) }
+        }
+        RailButton("Settings", selected = destination == Destination.SETTINGS, onClick = { onSelect(Destination.SETTINGS) }) {
+            Nadi2Icon(Nadi2Icons.Settings, 20.dp, if (destination == Destination.SETTINGS) colors.foreground else colors.mutedForeground)
+        }
+        Spacer(Modifier.height(6.dp))
+        RailButton(account.displayName, selected = false, onClick = { onSelect(Destination.SETTINGS) }) { PersonAvatar(account.displayName, 30.dp) }
+        Spacer(Modifier.height(Nadi2Spacing.md))
     }
+}
 
-    Box(Modifier.fillMaxSize().background(colors.sidebar)) {
-        Menu(
-            list = list,
-            destination = destination,
-            onSelect = {
-                onDestination(it)
-                settle(false)
-            },
-            modifier = Modifier.width(menuWidth).fillMaxHeight(),
-        )
+@Composable
+private fun RailButton(label: String, selected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val colors = Nadi2Theme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Box(Modifier.width(RailWidth).height(44.dp)) {
+        if (selected) {
+            Box(Modifier.offset(y = 12.dp).size(3.dp, 20.dp).clip(RoundedCornerShape(2.dp)).background(colors.foreground))
+        }
         Box(
             Modifier
-                .fillMaxSize()
-                .offset { IntOffset(offset.value.roundToInt(), 0) }
-                .graphicsLayer { shadowElevation = if (offset.value > 0f) 12f else 0f }
-                .background(colors.background)
-                .draggable(
-                    state = dragState,
-                    orientation = Orientation.Horizontal,
-                    onDragStopped = { velocity -> settle(velocity > 400f || (velocity > -400f && offset.value > widthPx / 2)) },
-                ),
-        ) {
-            foreground { settle(offset.targetValue < widthPx / 2) }
-            if (offset.value > 0f) {
-                // While the menu shows, the pane is dimmed so it reads as the list set aside, and a
-                // tap on it closes the menu instead of opening a chat.
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = (offset.value / widthPx).coerceIn(0f, 1f) }
-                        .background(colors.overlay)
-                        .clickable(interactionSource = null, indication = null) { settle(false) },
-                )
-            }
-        }
+                .align(Alignment.Center)
+                .size(44.dp)
+                .clip(RoundedCornerShape(Nadi2Radius.row))
+                .background(if (selected) colors.sidebarAccent else if (hovered) colors.accent else Color.Transparent)
+                .hoverable(interaction)
+                .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { content() }
     }
 }
 
+/** The wide layout's chat pane while no chat is open: offline notice, or what to do next. */
 @Composable
-private fun Menu(list: ChatList, destination: Destination, onSelect: (Destination) -> Unit, modifier: Modifier) {
+private fun androidx.compose.foundation.layout.RowScope.ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit) {
     val colors = Nadi2Theme.colors
-    Column(modifier.padding(vertical = Nadi2Spacing.md)) {
-        LazyColumn(Modifier.weight(1f)) {
-            val main = listOf(Destination.CHATS, Destination.PAGES, Destination.ROUTINES, Destination.MEETINGS, Destination.COMPUTERS)
-            items(main) { item -> MenuItem(item.title, selected = item == destination) { onSelect(item) } }
-            item {
-                Text(
-                    "Bots",
-                    Modifier.padding(start = Nadi2Spacing.lg, top = Nadi2Spacing.xl, bottom = Nadi2Spacing.xs),
-                    color = colors.faintForeground,
-                    style = Nadi2Type.footnote.toTextStyle().copy(fontWeight = FontWeight.SemiBold),
-                )
+    Column(Modifier.weight(1f).fillMaxHeight().background(colors.background)) {
+        LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {}
+        if (offline) OfflineBanner("You are offline. Messages you send will go out when you are back online.", onRetry = onRetry)
+        Box(Modifier.fillMaxSize().padding(bottom = Nadi2Layout.topBarHeight), contentAlignment = Alignment.Center) {
+            if (empty) {
+                EmptyState("No chats yet", "Start a chat with a bot and it will show up here.", actionLabel = "New bot")
+            } else {
+                Text("Choose a chat", color = colors.faintForeground, style = Nadi2Theme.type.secondary, textAlign = TextAlign.Center)
             }
-            items(list.bots, key = { "bot-${it.id}" }) { bot ->
-                MenuItem(bot.name, selected = false, leading = { BotAvatar(bot.color, bot.id, 22.dp) }) {
-                    // Opening a bot's chat comes with the chat screen.
-                    onSelect(Destination.CHATS)
-                }
-            }
-            item { MenuItem("New bot", selected = false, muted = true) { } }
         }
-        MenuItem(Destination.SETTINGS.title, selected = destination == Destination.SETTINGS) { onSelect(Destination.SETTINGS) }
     }
 }
 
+/**
+ * Settings, style A: one list of sections (Account, Appearance, Sign out, version). A pushed page
+ * with a large title on a phone; on a computer a centred column under a pane header.
+ */
 @Composable
-private fun MenuItem(
-    title: String,
-    selected: Boolean,
-    muted: Boolean = false,
-    leading: (@Composable () -> Unit)? = null,
-    onClick: () -> Unit,
+private fun SettingsPane(
+    account: Account,
+    appearance: Appearance,
+    onAppearanceChange: (Appearance) -> Unit,
+    onSignOut: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val colors = Nadi2Theme.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Nadi2Spacing.sm)
-            .clip(RoundedCornerShape(Nadi2Radius.inset))
-            .background(if (selected) colors.sidebarAccent else colors.sidebar)
-            .clickable(onClick = onClick)
-            .heightIn(min = Nadi2Layout.touchTarget)
-            .padding(horizontal = Nadi2Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
-    ) {
-        leading?.invoke()
+    val desktop = Nadi2Theme.isDesktop
+    val content: @Composable () -> Unit = {
+        SettingsSection("Account") {
+            row(
+                title = account.displayName,
+                subtitle = account.email,
+                leading = { PersonAvatar(account.displayName, if (desktop) 40.dp else 44.dp) },
+            )
+            row(title = "Server", trailing = SettingsTrailing.Value(account.server))
+        }
+        SettingsSection("Appearance") {
+            custom { AppearanceRow(appearance, onAppearanceChange) }
+        }
+        Nadi2Button(
+            "Sign out", onSignOut,
+            if (desktop) Modifier else Modifier.fillMaxWidth(),
+            variant = ButtonVariant.SECONDARY,
+            icon = Nadi2Icons.LogOut,
+        )
         Text(
-            title,
-            color = if (muted) colors.mutedForeground else colors.sidebarForeground,
-            style = Nadi2Type.body.toTextStyle().copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            "${AppInfo.NAME} ${AppInfo.VERSION}",
+            Modifier.fillMaxWidth(),
+            color = colors.faintForeground,
+            style = Nadi2Theme.type.footnote,
+            textAlign = if (desktop) TextAlign.Start else TextAlign.Center,
         )
     }
-}
-
-/** The bar at the top of a pane: ☰ on the left, the title, and an optional action on the right. */
-@Composable
-internal fun TopBar(title: String, onMenu: () -> Unit, action: (@Composable () -> Unit)? = null) {
-    val colors = Nadi2Theme.colors
-    Box(Modifier.fillMaxWidth().height(Nadi2Layout.touchTarget + Nadi2Spacing.sm).padding(horizontal = Nadi2Spacing.xs)) {
-        Box(
-            Modifier.align(Alignment.CenterStart).size(Nadi2Layout.touchTarget).clip(CircleShape).clickable(onClick = onMenu),
-            contentAlignment = Alignment.Center,
-        ) { MenuGlyph(colors.foreground) }
-        Text(
-            title,
-            Modifier.align(Alignment.Center),
-            color = colors.foreground,
-            style = Nadi2Type.headline.toTextStyle(),
-        )
-        if (action != null) Box(Modifier.align(Alignment.CenterEnd)) { action() }
-    }
-}
-
-@Composable
-private fun PlaceholderPane(title: String, openMenu: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    Column(Modifier.fillMaxSize()) {
-        TopBar(title, openMenu)
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("$title is coming in a later version.", color = colors.mutedForeground, style = Nadi2Type.secondary.toTextStyle())
+    if (desktop) {
+        Column(Modifier.fillMaxSize().background(colors.background)) {
+            PaneHeader { Text("Settings", color = colors.foreground, style = Nadi2Theme.type.cardTitle) }
+            Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.xxl, vertical = 28.dp), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = Nadi2Layout.settingsMaxWidth).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(28.dp)) { content() }
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxSize().background(colors.background)) {
+            TopBar(leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, "Back", onBack, iconSize = 26.dp) })
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Text("Settings", Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, bottom = Nadi2Spacing.sm), color = colors.foreground, style = Nadi2Theme.type.largeTitle)
+                Column(Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = 6.dp, bottom = Nadi2Spacing.xl), verticalArrangement = Arrangement.spacedBy(22.dp)) { content() }
+            }
         }
     }
 }
 
 @Composable
-private fun SettingsPane(signedIn: SessionState.SignedIn, openMenu: () -> Unit, signOut: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    Column(Modifier.fillMaxSize()) {
-        TopBar(Destination.SETTINGS.title, openMenu)
-        Column(Modifier.padding(Nadi2Spacing.lg)) {
-            Text("Server", color = colors.faintForeground, style = Nadi2Type.footnote.toTextStyle())
-            Spacer(Modifier.height(Nadi2Spacing.xs))
-            Text(signedIn.config.baseUrl, color = colors.foreground, style = Nadi2Type.secondary.toTextStyle())
-            Spacer(Modifier.height(Nadi2Spacing.xl))
-            Button(
-                onClick = signOut,
-                modifier = Modifier.fillMaxWidth().heightIn(min = Nadi2Layout.controlHeightXl),
-                shape = RoundedCornerShape(Nadi2Radius.card),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.card, contentColor = colors.destructive),
-            ) { Text("Sign out", style = Nadi2Type.cardTitle.toTextStyle()) }
+private fun AppearanceRow(appearance: Appearance, onChange: (Appearance) -> Unit) {
+    val segments = listOf(
+        Segment(Appearance.SYSTEM, "System", Nadi2Icons.Monitor),
+        Segment(Appearance.LIGHT, "Light", Nadi2Icons.Sun),
+        Segment(Appearance.DARK, "Dark", Nadi2Icons.Moon),
+    )
+    val label: @Composable () -> Unit = { Text("Theme", color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.body) }
+    if (Nadi2Theme.isDesktop) {
+        Row(
+            Modifier.fillMaxWidth().height(Nadi2Theme.dimens.settingsRowHeight).padding(horizontal = Nadi2Spacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) { label() }
+            SegmentedControl(segments, appearance, onChange, Modifier.width(300.dp))
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg, vertical = 10.dp)) {
+            label()
+            Spacer(Modifier.height(Nadi2Spacing.sm))
+            SegmentedControl(segments, appearance, onChange, Modifier.fillMaxWidth())
         }
     }
 }
-
-@Composable
-private fun EmptyPane(destination: Destination) {
-    val colors = Nadi2Theme.colors
-    Box(Modifier.fillMaxSize().background(colors.background), contentAlignment = Alignment.Center) {
-        if (destination == Destination.CHATS) {
-            Text("Choose a chat", color = colors.faintForeground, style = Nadi2Type.secondary.toTextStyle())
-        }
-    }
-}
-
-/** Retry line shown when the list could not load. */
-@Composable
-internal fun RetryLine(message: String, onRetry: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    Column(Modifier.fillMaxWidth().padding(Nadi2Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(message, color = colors.destructive, style = Nadi2Type.caption.toTextStyle())
-        TextButton(onClick = onRetry) { Text("Try again") }
-    }
-}
-
-@Composable
-internal fun Spinner() {
-    Box(Modifier.fillMaxWidth().padding(Nadi2Spacing.xl), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.size(24.dp), color = Nadi2Theme.colors.mutedForeground, strokeWidth = 2.dp)
-    }
-}
-
-internal fun avatarColor(color: String?, key: String) = botColor(color, key)

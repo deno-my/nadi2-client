@@ -58,7 +58,7 @@ What the UI talks to:
 
 ### shared/ui
 
-Compose Multiplatform code: the `Nadi2Theme` (light and dark, with the colours, type scale, sizes and radii of the Nadi2 design tokens), the sign-in screen and the home screen (chat list, menu, settings). `Nadi2App(environment)` is the single entry composable that every shell calls; the shell passes a `Nadi2Environment` with its secure store and browser launcher. On a window at least 700dp wide the chat list becomes a 280dp sidebar beside the chat pane. For iOS this module also builds the static framework `Nadi2UI`, which exposes `MainViewController()`.
+Compose Multiplatform code: the `Nadi2Theme` (light and dark, with the colours, type scale, sizes, radii and elevation of the Nadi2 design tokens, one set for touch and one for desktop), the reusable components in `ui.components` and the icons in `ui.icons` (see [design-system.md](design-system.md)), the sign-in screen and the home screen (chat list, menu, settings). `Nadi2App(environment)` is the single entry composable that every shell calls; the shell passes a `Nadi2Environment` with its secure store and browser launcher. On a window at least 700dp wide the chat list becomes a 300dp sidebar beside the chat pane, with a 68dp rail of bots at the far left. On macOS the window keeps its traffic lights over a transparent title bar, and the app draws under it. For iOS this module also builds the static framework `Nadi2UI`, which exposes `MainViewController()`.
 
 ## Dependency direction
 

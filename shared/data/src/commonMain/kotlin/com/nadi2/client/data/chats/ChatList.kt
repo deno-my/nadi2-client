@@ -15,6 +15,8 @@ data class ChatRow(
     val color: String?,
     /** For groups: the members' colours, for the avatar. */
     val memberColors: List<String>,
+    /** For groups: the members' bot ids, in the order of [memberColors]; they pick each member's drawn body. */
+    val memberIds: List<String> = emptyList(),
     val pinned: Boolean,
     val unread: Boolean,
 ) {
@@ -65,6 +67,7 @@ data class ChatList(val sections: List<ChatSection>, val bots: List<BotEntry>) {
                         updatedAt = parseInstant(group.updatedAt),
                         color = null,
                         memberColors = group.members.map { it.color },
+                        memberIds = group.members.map { it.botId },
                         pinned = group.pinned,
                         unread = group.unread,
                     )

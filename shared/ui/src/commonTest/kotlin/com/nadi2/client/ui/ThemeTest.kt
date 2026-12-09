@@ -25,10 +25,14 @@ class ThemeTest {
 
     @Test
     fun themesUseTheTokenValues() {
-        assertEquals(tokenColor("#FCFCFC"), LightColors.background)
-        assertEquals(Color.Black, LightColors.foreground)
+        // The merged iPhone and Mac set: see docs/design-system.md.
+        assertEquals(tokenColor("#FFFFFF"), LightColors.background)
+        assertEquals(tokenColor("#111214"), LightColors.foreground)
         assertEquals(tokenColor("#141414"), DarkColors.background)
-        assertEquals(Color.White, DarkColors.foreground)
+        assertEquals(tokenColor("#F2F3F5"), DarkColors.foreground)
+        assertEquals(tokenColor("#7676801F"), LightColors.secondary)
+        assertEquals(tokenColor("#EBEDF1"), LightColors.chatUser)
+        assertEquals(tokenColor("#5C5C5C"), DarkColors.chatUser)
         assertEquals(tokenColor("#006CEB"), LightColors.unread)
         assertEquals(LightColors.unread, DarkColors.unread)
         assertEquals(tokenColor("#3DDC97"), Nadi2Brand.accent)

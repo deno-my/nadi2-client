@@ -91,11 +91,13 @@ To look at the app without a server or an account, run the demo. It opens the re
 ./gradlew :apps:desktop:runDemo
 ```
 
-Render the screens offscreen to `apps/desktop/build/screenshots/` with the same data (no window needed):
+Render the screens and the design-system components offscreen to `apps/desktop/build/screenshots/` with the same data (no window needed). Each shot is drawn at the design mockups' sizes, an iPhone (390 by 844 points) and a Mac window (1280 by 800), in light and dark, at 2x:
 
 ```sh
 ./gradlew :apps:desktop:renderScreenshots
 ```
+
+`-Pnadi2.only=chatlist-mac` renders only the shots whose file name starts with that text. `-Pnadi2.mockups=<folder>` compares with a folder of mockup PNGs named the same way (`chatlist-iphone-light.png`): each comparison, mockup on the left and render on the right, goes to `compare/`. The chat, composer and new-bot shots are built from the components until those screens exist; `components-*.png` shows every component on one sheet. See [design-system.md](design-system.md).
 
 Build a standalone `Nadi2.app` without an installer:
 

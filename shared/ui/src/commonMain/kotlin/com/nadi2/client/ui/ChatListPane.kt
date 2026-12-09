@@ -1,71 +1,91 @@
 package com.nadi2.client.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
-import com.nadi2.client.ui.theme.Nadi2Brand
-import com.nadi2.client.ui.theme.Nadi2Radius
+import com.nadi2.client.ui.components.AvatarMember
+import com.nadi2.client.ui.components.BotAvatar
+import com.nadi2.client.ui.components.ButtonSize
+import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.ChatRowItem
+import com.nadi2.client.ui.components.EmptyState
+import com.nadi2.client.ui.components.GroupAvatar
+import com.nadi2.client.ui.components.LocalWindowChrome
+import com.nadi2.client.ui.components.Nadi2Button
+import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.OfflineBanner
+import com.nadi2.client.ui.components.SearchField
+import com.nadi2.client.ui.components.SectionHeader
+import com.nadi2.client.ui.components.TopBar
+import com.nadi2.client.ui.components.TopBarTitle
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.theme.Nadi2Type
-import com.nadi2.client.ui.theme.botColor
-import com.nadi2.client.ui.theme.toTextStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
 
-/** Avatar size of a chat row. */
-val ChatAvatarSize = 38.dp
+/** One heading of the chat list and the chats under it. */
+data class ChatGroup(
+    /** "pinned", or the space's id. */
+    val key: String,
+    val title: String,
+    val pinned: Boolean,
+    val rows: List<ChatRow>,
+)
 
-/** The "Chats" pane: top bar, search, then the chats of each space under its name. */
+/**
+ * Groups the chat list as the list shows it: every pinned chat first under "Pinned", then each
+ * space's other chats under the space's name. Only chats whose name or last message contains
+ * [query] are kept, and headings left with no chats are dropped.
+ */
+fun chatGroups(list: ChatList, query: String = ""): List<ChatGroup> {
+    val needle = query.trim()
+    fun matches(row: ChatRow) = needle.isEmpty() || row.name.contains(needle, ignoreCase = true) || row.preview.contains(needle, ignoreCase = true)
+    val pinned = list.sections.flatMap { s -> s.rows.filter { it.pinned && matches(it) } }
+    val spaces = list.sections.map { s -> ChatGroup(s.spaceId, s.title, pinned = false, rows = s.rows.filter { !it.pinned && matches(it) }) }
+    return (listOf(ChatGroup(PINNED_KEY, "Pinned", pinned = true, rows = pinned)) + spaces).filter { it.rows.isNotEmpty() }
+}
+
+private const val PINNED_KEY = "pinned"
+
+/**
+ * The chats: search, then the pinned chats and each space's chats under its name. On a phone it
+ * fills the screen under a top bar with the menu button and "Chats"; on a computer ([wide]) it is
+ * the sidebar beside the open chat, with the new-chat button in the title bar.
+ */
 @Composable
-fun ChatListPane(store: ChatListStore, openMenu: () -> Unit, wide: Boolean) {
+fun ChatListPane(store: ChatListStore, openMenu: () -> Unit, wide: Boolean, onNewBot: () -> Unit = {}) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
     val search = rememberTextFieldState()
-    val query = search.text.toString()
+    val collapsed = remember { mutableStateListOf<String>() }
     val now by produceState(Clock.System.now()) {
         while (true) {
             delay(60_000)
@@ -73,50 +93,80 @@ fun ChatListPane(store: ChatListStore, openMenu: () -> Unit, wide: Boolean) {
         }
     }
     val zone = remember { TimeZone.currentSystemDefault() }
+    val query = search.text.toString()
+    val groups = chatGroups(state.list, query)
+    val offline = !state.live && !state.loading && state.error == null
+    val empty = !state.loading && state.error == null && state.list.isEmpty
 
     Column(Modifier.fillMaxSize().background(if (wide) colors.sidebar else colors.background)) {
-        TopBar("Chats", openMenu) {
-            Box(
-                Modifier.size(44.dp).clip(CircleShape).clickable { /* New chat comes with the chat screen. */ },
-                contentAlignment = Alignment.Center,
-            ) { ComposeGlyph(colors.foreground) }
-        }
-        SearchField(search)
-        if (!state.live && !state.loading && state.error == null) {
-            Text(
-                "Reconnecting…",
-                Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg, vertical = Nadi2Spacing.xs),
-                color = colors.faintForeground,
-                style = Nadi2Type.footnote.toTextStyle(),
+        if (wide) {
+            LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {
+                Box(Modifier.fillMaxSize().padding(horizontal = Nadi2Spacing.md), contentAlignment = Alignment.CenterEnd) {
+                    Nadi2IconButton(Nadi2Icons.SquarePen, "New chat", { /* New chat comes with the chat screen. */ }, tint = colors.mutedForeground, square = true)
+                }
+            }
+            SearchField(search, Modifier.padding(start = Nadi2Spacing.md, end = Nadi2Spacing.md, bottom = 6.dp))
+        } else {
+            TopBar(
+                leading = { Nadi2IconButton(Nadi2Icons.Menu, "Menu", openMenu) },
+                trailing = { Nadi2IconButton(Nadi2Icons.SquarePen, "New chat", { /* New chat comes with the chat screen. */ }, iconSize = 21.dp) },
+                center = { TopBarTitle("Chats") },
             )
+            SearchField(search, Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.xs, bottom = Nadi2Spacing.sm))
+            if (offline) OfflineBanner("You are offline. New messages will show when you are back online.")
         }
 
-        val needle = query.trim()
-        val sections = state.list.sections.map { section ->
-            section to section.rows.filter {
-                needle.isEmpty() || it.name.contains(needle, ignoreCase = true) || it.preview.contains(needle, ignoreCase = true)
+        if (empty && query.isBlank()) {
+            if (wide) {
+                Text("No chats yet", Modifier.padding(horizontal = 20.dp, vertical = Nadi2Spacing.xl), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+            } else {
+                Box(Modifier.fillMaxSize().padding(top = 150.dp), contentAlignment = Alignment.TopCenter) {
+                    EmptyState(
+                        "No chats yet",
+                        "Start a chat with a bot and it will show up here.",
+                        actionLabel = "New bot",
+                        onAction = onNewBot,
+                    )
+                }
             }
-        }.filter { (_, rows) -> rows.isNotEmpty() }
+            return@Column
+        }
 
         LazyColumn(Modifier.fillMaxSize()) {
             state.error?.let { error ->
                 item { RetryLine(error.userText()) { scope.launch { store.refresh() } } }
             }
             if (state.loading && state.list.sections.isEmpty()) item { Spinner() }
-            if (!state.loading && state.error == null && sections.isEmpty()) {
+            if (!state.loading && state.error == null && groups.isEmpty()) {
                 item {
                     Text(
-                        if (needle.isEmpty()) "No chats yet." else "No chats match \"$needle\".",
+                        "No chats match \"${query.trim()}\".",
                         Modifier.fillMaxWidth().padding(Nadi2Spacing.xl),
                         color = colors.mutedForeground,
-                        style = Nadi2Type.secondary.toTextStyle(),
+                        style = Nadi2Theme.type.secondary,
                     )
                 }
             }
-            sections.forEach { (section, rows) ->
-                item(key = "space-${section.spaceId}") { SpaceHeading(section.title) }
-                items(rows, key = { "${section.spaceId}-${it.kind}-${it.id}" }) { row ->
-                    ChatRowView(row, row.updatedAt?.let { formatChatTime(it, now, zone) }.orEmpty())
+            groups.forEach { group ->
+                val folded = group.key in collapsed
+                item(key = "group-${group.key}") {
+                    SectionHeader(
+                        group.title,
+                        icon = if (group.pinned) Nadi2Icons.Pin else null,
+                        collapsible = !group.pinned,
+                        onClick = if (group.pinned) null else ({ if (folded) collapsed.remove(group.key) else collapsed.add(group.key) }),
+                    )
+                }
+                if (!folded) {
+                    items(group.rows, key = { "${group.key}-${it.kind}-${it.id}" }) { row ->
+                        ChatRowItem(
+                            name = row.name,
+                            preview = row.preview,
+                            time = row.updatedAt?.let { formatChatTime(it, now, zone) }.orEmpty(),
+                            unread = row.unread,
+                            onClick = { /* Opening a chat comes with the chat screen. */ },
+                        ) { ChatAvatar(row, Nadi2Theme.dimens.chatAvatar) }
+                    }
                 }
             }
             item { Spacer(Modifier.height(Nadi2Spacing.xl)) }
@@ -124,132 +174,31 @@ fun ChatListPane(store: ChatListStore, openMenu: () -> Unit, wide: Boolean) {
     }
 }
 
+/** A chat's avatar: the bot, or the group's members. */
 @Composable
-private fun SearchField(state: TextFieldState) {
-    val colors = Nadi2Theme.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Nadi2Spacing.lg, vertical = Nadi2Spacing.xs)
-            .clip(RoundedCornerShape(Nadi2Radius.row))
-            .background(colors.secondary)
-            .heightIn(min = 36.dp)
-            .padding(horizontal = Nadi2Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
-    ) {
-        SearchGlyph(colors.faintForeground)
-        Box(Modifier.weight(1f)) {
-            if (state.text.isEmpty()) Text("Search", color = colors.faintForeground, style = Nadi2Type.body.toTextStyle())
-            BasicTextField(
-                state = state,
-                lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = Nadi2Type.body.toTextStyle().copy(color = colors.foreground),
-                cursorBrush = SolidColor(colors.foreground),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+fun ChatAvatar(row: ChatRow, size: androidx.compose.ui.unit.Dp) {
+    when (row.kind) {
+        ChatRow.Kind.BOT -> BotAvatar(row.color, row.id, size)
+        ChatRow.Kind.GROUP -> GroupAvatar(
+            row.memberColors.mapIndexed { i, c -> AvatarMember(row.memberIds.getOrNull(i) ?: "${row.id}-$i", c) },
+            size,
+        )
+    }
+}
+
+/** Retry line shown when the list could not load. */
+@Composable
+internal fun RetryLine(message: String, onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(Nadi2Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(message, color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.caption)
+        Spacer(Modifier.height(Nadi2Spacing.sm))
+        Nadi2Button("Try again", onRetry, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, icon = Nadi2Icons.RefreshCw)
     }
 }
 
 @Composable
-private fun SpaceHeading(title: String) {
-    Text(
-        title,
-        Modifier.fillMaxWidth().padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.lg, bottom = Nadi2Spacing.xs),
-        color = Nadi2Theme.colors.faintForeground,
-        style = Nadi2Type.footnote.toTextStyle().copy(fontWeight = FontWeight.SemiBold),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
-@Composable
-private fun ChatRowView(row: ChatRow, time: String) {
-    val colors = Nadi2Theme.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { /* Opening a chat comes with the chat screen. */ }
-            .padding(horizontal = Nadi2Spacing.lg, vertical = Nadi2Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        when (row.kind) {
-            ChatRow.Kind.BOT -> BotAvatar(row.color, row.id, ChatAvatarSize)
-            ChatRow.Kind.GROUP -> GroupAvatar(row.memberColors, ChatAvatarSize)
-        }
-        Spacer(Modifier.width(Nadi2Spacing.md))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // The name and pin take all the width the time leaves, so the time always ends at
-                // the row's right edge and the name only truncates when it truly runs out of room.
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        row.name,
-                        Modifier.weight(1f, fill = false),
-                        color = colors.foreground,
-                        style = Nadi2Type.secondary.toTextStyle().copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (row.pinned) {
-                        Spacer(Modifier.width(Nadi2Spacing.xs))
-                        PinGlyph(colors.faintForeground)
-                    }
-                }
-                if (time.isNotEmpty()) {
-                    Spacer(Modifier.width(Nadi2Spacing.sm))
-                    Text(time, color = colors.faintForeground, style = Nadi2Type.footnote.toTextStyle(), maxLines = 1, softWrap = false)
-                }
-            }
-            Spacer(Modifier.height(Nadi2Spacing.xxs))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    row.preview,
-                    Modifier.weight(1f),
-                    color = colors.mutedForeground,
-                    style = Nadi2Type.caption.toTextStyle(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (row.unread) {
-                    Spacer(Modifier.width(Nadi2Spacing.sm))
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(colors.unread))
-                }
-            }
-        }
-    }
-}
-
-/** A bot: a round body in its colour with two eyes, like the bots in the other Nadi2 apps. */
-@Composable
-fun BotAvatar(color: String?, key: String, size: Dp) {
-    val body = botColor(color, key)
-    Canvas(Modifier.size(size)) {
-        drawCircle(body)
-        val eyeW = this.size.width * 0.11f
-        val eyeH = this.size.height * 0.26f
-        val gap = this.size.width * 0.12f
-        val top = (this.size.height - eyeH) / 2
-        listOf(this.size.width / 2 - gap - eyeW / 2, this.size.width / 2 + gap - eyeW / 2).forEach { x ->
-            drawRoundRect(Nadi2Brand.botEye, Offset(x, top), Size(eyeW, eyeH), CornerRadius(eyeW / 2))
-        }
-    }
-}
-
-/** A group: a rounded square holding up to four members' colours. */
-@Composable
-fun GroupAvatar(memberColors: List<String>, size: Dp) {
-    val colors = Nadi2Theme.colors
-    val members = memberColors.take(4).mapIndexed { i, c -> botColor(c, i.toString()) }
-    Canvas(Modifier.size(size).clip(RoundedCornerShape(Nadi2Radius.inset)).background(colors.card)) {
-        val cell = this.size.width / 2
-        val r = cell * 0.32f
-        val centers = listOf(Offset(cell * 0.5f, cell * 0.5f), Offset(cell * 1.5f, cell * 0.5f), Offset(cell * 0.5f, cell * 1.5f), Offset(cell * 1.5f, cell * 1.5f))
-        if (members.isEmpty()) {
-            drawCircle(colors.faintForeground, r, Offset(this.size.width / 2, this.size.height / 2))
-        } else {
-            members.forEachIndexed { i, c -> drawCircle(c, r, centers[i]) }
-        }
+internal fun Spinner() {
+    Box(Modifier.fillMaxWidth().padding(Nadi2Spacing.xl), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(Modifier.padding(2.dp), color = Nadi2Theme.colors.mutedForeground, strokeWidth = 2.dp)
     }
 }
