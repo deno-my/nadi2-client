@@ -23,20 +23,37 @@ The base URL is configurable through `Nadi2Config`, so the apps can point at ano
 
 The API accepts two kinds of credentials.
 
-**Session token (graphical apps).** The apps sign in and keep the session token the server returns.
-They send it as `Authorization: Bearer <token>`. Two ways to sign in are implemented:
+**App token (graphical apps).** The apps sign in through the system browser and keep an *app token*,
+which works only on the App API (`/api/app`). They send it as `Authorization: Bearer <token>`. The
+flow is OAuth's authorization code flow with PKCE (`S256`), served by the App API's `/auth` routes:
 
-- **Browser sign-in.** The same flow the Nadi2 mobile app uses to get a token for a native app:
-  1. `POST /api/auth/sign-in/social` with `{"provider", "callbackURL": "nadi2://sign-in", "errorCallbackURL", "disableRedirect": true}`, the header `Origin: nadi2://` and `x-skip-oauth-proxy: true`. The answer holds the provider's sign-in URL; a `Set-Cookie` holds the OAuth state.
-  2. The app opens `/api/auth/expo-authorization-proxy?authorizationURL=...&oauthState=...` in the system browser: `ASWebAuthenticationSession` on iOS, the default browser elsewhere.
-  3. After sign-in the server sends the browser to `nadi2://sign-in?cookie=...`. The session token is the `better-auth.session_token` value in that cookie string.
+1. The app makes a fresh code verifier (32 secure random bytes, base64url) and a `state`, and
+   opens `GET /api/app/auth/authorize?code_challenge=…&code_challenge_method=S256&redirect_uri=…&state=…`
+   in the system browser. The person signs in on the Nadi2 website if needed and confirms the app.
+2. The browser returns to the app's return link with `code` and `state`, or with
+   `error=access_denied` when the person cancels. The app checks that the link is its own and the
+   `state` is the one it sent.
+3. `POST /api/app/auth/token` with `{ code, codeVerifier, redirectUri }` returns
+   `{ token, tokenType: "Bearer", expiresAt }`. A code works once, for about a minute.
 
-  The providers to offer come from `GET /api/auth/capabilities` (`providers`, or `sso` on older servers, which signs in with provider `oidc`). On Android and the packaged macOS app, `nadi2://sign-in` comes back through the registered URL scheme. `./gradlew :apps:desktop:run`, Windows and Linux do not register the scheme yet, so they offer only the email code.
-- **Email code.** `POST /api/auth/email-otp/send-verification-otp` and then `POST /api/auth/sign-in/email-otp`. The token comes in the `set-auth-token` response header. This needs no browser, so it works on every platform.
+The return links:
 
-Signing out calls `POST /api/auth/sign-out` with the token and then forgets the token on the device, even when the server cannot be reached.
+| Platform | Return link | How it comes back |
+| --- | --- | --- |
+| iOS | `nadi2app://auth/callback` | `ASWebAuthenticationSession` hands it back; nothing to register |
+| Android | `nadi2app://auth/callback` | The intent filter on `MainActivity` |
+| macOS, Windows, Linux | `http://127.0.0.1:<port>/callback` | `LoopbackBrowserAuthLauncher` listens on a free loopback port for one sign-in (RFC 8252) |
+| Web (Wasm) | none yet | Sign-in is not offered |
 
-The sign-in routes are not part of the App API description, so `Nadi2AuthApi` is written by hand.
+`nadi2app://` is a scheme of its own, so it never opens the older Nadi2 apps' `nadi2://` links.
+
+The token lapses 30 days after it was last used. Signing out calls `POST /api/app/auth/sign-out`,
+which ends the token on the server, and then forgets it on the device, even when the server cannot
+be reached (the call waits at most 5 seconds). A `401` from any App API route or stream means the
+token was signed out elsewhere or lapsed: the app forgets it and shows sign-in.
+`GET /api/app/auth/session` says who a token signs in as.
+
+These routes are in the App API description, so `Nadi2AuthApi` calls the generated client.
 
 **API keys (CLI and scripts).** A signed-in user can create API keys on nadi2.com under **Settings > General > API keys**. A key is sent the same way, as `Authorization: Bearer <key>`, to the REST API. In code, `Nadi2Api.setApiKey(key)` sets the key, and the HTTP client adds the header to every request.
 
@@ -54,10 +71,11 @@ Rules for handling credentials:
 
 ## Client builds
 
-Every request sends `x-nadi2-client-build: <platform>/<version>+<build>`, for example
-`ios/0.1.0+20261209120000`. The platform is `ios`, `android`, `macos`, `windows`, `linux` or `web`,
-the version is `AppInfo.VERSION`, and the build is the UTC time of the last commit
-(`BuildInfo.BUILD_ID`, set by Gradle; a release build passes `-Pnadi2.buildId=YYYYMMDDHHMMSS`).
+Every request sends `x-nadi2-client-build: <kind>/<build>`, for example
+`ios-native/20261209120000`, the form the server parses. The kind is `ios-native`, `android-native`,
+`desktop-native` (macOS, Windows and Linux) or `web` (the Wasm build), and the build is the UTC time
+of the last commit (`BuildInfo.BUILD_ID`, set by Gradle; a release build passes
+`-Pnadi2.buildId=YYYYMMDDHHMMSS`). A minimum build can then apply to these apps.
 The server logs the header and refuses no build today.
 
 ## Generated App API client

@@ -30,7 +30,7 @@ class Nadi2Environment(
     secureStore: SecureStore,
     browser: BrowserAuthLauncher,
     defaultConfig: Nadi2Config = Nadi2Config(),
-    /** False where the platform cannot run browser sign-in yet; the sign-in screen then offers email codes only. */
+    /** False where the platform cannot run browser sign-in yet (the web build); the sign-in screen then says so. */
     val browserSignInAvailable: Boolean = true,
 ) {
     val session: SessionManager = SessionManager(SessionTokenStore(secureStore), browser, defaultConfig)
@@ -39,7 +39,7 @@ class Nadi2Environment(
         /** Keeps the session in memory only and has no browser sign-in. For the web build and previews. */
         fun inMemory(config: Nadi2Config = Nadi2Config()) = Nadi2Environment(
             secureStore = InMemorySecureStore(),
-            browser = { _, _ -> null },
+            browser = { null },
             defaultConfig = config,
             browserSignInAvailable = false,
         )

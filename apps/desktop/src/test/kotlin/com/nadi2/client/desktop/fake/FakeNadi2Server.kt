@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * In-memory stand-in for the Nadi2 server: sign-in options, the account, the spaces list with
+ * In-memory stand-in for the Nadi2 server: the account, the spaces list with
  * made-up bots and groups (the same chats the design mockups show), and an open event stream. It
  * runs on a Ktor MockEngine, so nothing goes over the network and no real account is used. Shared
  * by the screenshot harness and the demo run; both live in the desktop app's test source set and
@@ -29,13 +29,11 @@ import kotlin.time.Duration.Companion.minutes
  * shows itself offline.
  */
 class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) {
-    val capabilitiesServed = AtomicInteger()
     val spacesServed = AtomicInteger()
     val live = AtomicInteger()
     val eventsAsked = AtomicInteger()
 
     fun reset() {
-        capabilitiesServed.set(0)
         spacesServed.set(0)
         live.set(0)
         eventsAsked.set(0)
@@ -44,7 +42,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
     /** A session manager on this server, either signed in with the made-up token or signed out. */
     fun session(signedIn: Boolean): SessionManager {
         val tokens = SessionTokenStore(InMemorySecureStore())
-        val session = SessionManager(tokens, browser = { _, _ -> null }, defaultConfig = CONFIG, engine = engine())
+        val session = SessionManager(tokens, browser = { null }, defaultConfig = CONFIG, engine = engine())
         runBlocking {
             if (signedIn) {
                 tokens.saveToken(CONFIG, TOKEN)
@@ -59,14 +57,6 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
         addHandler { request ->
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             when (request.url.encodedPath) {
-                "/api/auth/capabilities" -> {
-                    capabilitiesServed.incrementAndGet()
-                    respond(
-                        """{"providers":[{"id":"nadi2","name":"Nadi2"}],"passwordAuth":false,"emailCode":true}""",
-                        HttpStatusCode.OK,
-                        json,
-                    )
-                }
                 "/api/app/spaces" -> {
                     spacesServed.incrementAndGet()
                     respond(if (empty) emptySpacesJson() else spacesJson(), HttpStatusCode.OK, json)
