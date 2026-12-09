@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.nadi2.client.data.auth.AndroidKeystoreSecureStore
+import com.nadi2.client.data.prefs.SharedPreferencesLocalPreferences
 import com.nadi2.client.data.auth.DeepLinkBrowserAuthLauncher
 import com.nadi2.client.data.auth.DeepLinkInbox
 import com.nadi2.client.ui.Nadi2App
@@ -44,6 +45,7 @@ private object AppEnvironment {
         environment ?: Nadi2Environment(
             secureStore = AndroidKeystoreSecureStore(context),
             browser = DeepLinkBrowserAuthLauncher(inbox) { url -> openInBrowser(context, url) },
+            preferences = SharedPreferencesLocalPreferences(context),
         ).also { environment = it }
     }
 
