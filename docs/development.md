@@ -188,7 +188,7 @@ Build a static production bundle into `apps/web/build/dist/wasmJs/productionExec
 Every app starts on `https://nadi2.com`. To use a Nadi2 server on your machine instead (usually `http://127.0.0.1:3100`):
 
 - In any app, choose **Change** next to the server on the sign-in screen, then **This computer**. From the Android emulator, type `http://10.0.2.2:3100`.
-- Desktop: `NADI2_SERVER=http://127.0.0.1:3100 ./gradlew :apps:desktop:run`.
+- Desktop: `NADI2_SERVER=http://127.0.0.1:3100 ./gradlew :apps:desktop:run`. Sign-in opens the system browser, or runs the command in `BROWSER` with the address when that is set.
 - iOS: set the environment variable `NADI2_SERVER` in the `Nadi2` scheme (Product > Scheme > Edit Scheme > Run > Arguments). Do not commit that change.
 
 The server must have the App API switched on (`NADI2_APP_API_ENABLED=true`). Browser sign-in works the same in `./gradlew :apps:desktop:run` and the packaged app: the desktop listens on a loopback port for the browser's return. On iOS and Android the browser returns to `nadi2app://auth/callback`.

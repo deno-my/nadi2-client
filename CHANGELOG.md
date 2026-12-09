@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On macOS the window keeps its traffic lights over a transparent title bar.
 - The screenshot harness renders every screen and component at iPhone and Mac size, light and dark, and can put each beside its design mockup.
 - A signed-in chat list: chats of every space under the space's name, pinned first, bots and groups mixed, with a menu behind the list and Sign out in Settings. Wide windows (Mac, iPad) show the list as a sidebar.
+- Opening a chat: its whole history, loaded a page at a time as you scroll up, with date lines, markdown (paragraphs, headings, lists, quotes, code blocks with copy), attachments as tiles with their kind and size, and pages and cards. Your messages take the bot's colour; in groups they are grey and each bot's reply carries its name. The chat follows new messages live and marks itself read. Phones show the chat full screen with a back button; wide windows show it beside the list, and the rail and menu open a bot's chat.
 - The server can be changed on the sign-in screen, or with `NADI2_SERVER` on the desktop and iOS, for example to a development server at `http://127.0.0.1:3100`.
 
 ### Changed
