@@ -19,11 +19,26 @@ import kotlinx.coroutines.sync.withLock
 /** What the chat list screen shows. */
 data class ChatListState(
     val list: ChatList = ChatList.EMPTY,
+    /** True until the first answer (or failure) of `GET /spaces`. */
     val loading: Boolean = true,
+    /** True while a refresh the person asked for (pull to refresh) is running. */
+    val refreshing: Boolean = false,
+    /** The last load failed for a reason other than the connection; shown with Try again. */
     val error: Nadi2Error? = null,
+    /** The server could not be reached on the last load; the list shown is the last one loaded. */
+    val unreachable: Boolean = false,
     /** False while the live connection is down; the list may be out of date. */
     val live: Boolean = false,
-)
+) {
+    /** Loaded at least once, so the list (possibly empty) can be shown. */
+    val loaded: Boolean get() = !loading || list.sections.isNotEmpty()
+
+    /** Offline: the server cannot be reached, or the live connection dropped after the list loaded. */
+    val offline: Boolean get() = unreachable || (!live && !loading && error == null)
+
+    /** The account has no chats at all (not just none matching a search). */
+    val empty: Boolean get() = !loading && error == null && !unreachable && list.isEmpty
+}
 
 /**
  * Loads the chat list from `GET /spaces` and keeps it current: it listens to the account's
@@ -44,16 +59,27 @@ class ChatListStore(
 
     val state: StateFlow<ChatListState> = mutableState.asStateFlow()
 
-    /** Loads the list once. */
-    suspend fun refresh() = loadLock.withLock {
-        mutableState.update { it.copy(loading = true) }
+    /**
+     * Loads the list once. [userInitiated] marks a refresh the person asked for, so the screen
+     * shows its pull-to-refresh spinner. When the server cannot be reached the last list stays
+     * and the state says [ChatListState.unreachable].
+     */
+    suspend fun refresh(userInitiated: Boolean = false) = loadLock.withLock {
+        if (userInitiated) mutableState.update { it.copy(refreshing = true) }
         when (val result = api.spacesList()) {
             is Nadi2Result.Success -> mutableState.update {
-                it.copy(list = ChatList.from(result.value), loading = false, error = null)
+                it.copy(list = ChatList.from(result.value), loading = false, refreshing = false, error = null, unreachable = false)
             }
             is Nadi2Result.Failure -> {
-                mutableState.update { it.copy(loading = false, error = result.error) }
-                if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
+                val error = result.error
+                mutableState.update {
+                    if (error is Nadi2Error.Network) {
+                        it.copy(loading = false, refreshing = false, unreachable = true)
+                    } else {
+                        it.copy(loading = false, refreshing = false, error = error, unreachable = false)
+                    }
+                }
+                if (error is Nadi2Error.Unauthorized) onSessionRefused()
             }
         }
     }
@@ -69,7 +95,8 @@ class ChatListStore(
                 when (update) {
                     LiveUpdate.Connected -> {
                         mutableState.update { it.copy(live = true) }
-                        if (connectedBefore) launch { refresh() }
+                        // Back online: catch up on what was missed, or load for the first time.
+                        if (connectedBefore || state.value.unreachable) launch { refresh() }
                         connectedBefore = true
                     }
                     is LiveUpdate.Event -> if (update.value.type in LIST_CHANGES) {
@@ -96,7 +123,11 @@ class ChatListStore(
     }
 
     private companion object {
-        /** Notification types that can change names, order, previews or unread marks. */
+        /**
+         * Notification types that can change names, order, previews or unread marks: `roster`
+         * (bots, groups, spaces; a chat read, unread or snoozed), `runs` and `alert` (a turn
+         * started or ended, so the preview changed), `pins` and `organizations`.
+         */
         val LIST_CHANGES = setOf("roster", "runs", "alert", "pins", "organizations")
     }
 }
