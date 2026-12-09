@@ -67,6 +67,7 @@ class ChatListTest {
         assertEquals(listOf("Pinned Bot", "Customer Care", "Launch team", "Chief of Staff"), rows.map { it.name })
         assertEquals(ChatRow.Kind.GROUP, rows[2].kind)
         assertEquals(listOf("#F5A03C"), rows[2].memberColors)
+        assertEquals(listOf("b1"), rows[2].memberIds)
         assertEquals("daily plan sent, Oakridge brief", rows[3].preview)
         // Helper bots started by another bot stay out of the list and the menu.
         assertEquals(listOf("Chief of Staff", "Customer Care", "Pinned Bot"), list.bots.map { it.name })

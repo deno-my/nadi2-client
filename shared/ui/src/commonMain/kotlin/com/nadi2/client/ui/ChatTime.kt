@@ -11,7 +11,7 @@ import kotlin.time.Instant
  * The time on the right of a chat row, the one date rule for the whole app:
  * - today: the time, `16:40` (24-hour);
  * - yesterday: `Yesterday`;
- * - 2 to 6 days ago: the weekday, `Mon`;
+ * - 2 to 6 days ago: the weekday in full, `Monday`;
  * - older: the date, `30 Nov`, with the year added when it is not this year, `30 Dec 2025`.
  *
  * Days are calendar days in [zone], not 24-hour spans. A time later than [now] (clock skew) shows
@@ -34,13 +34,13 @@ fun formatChatTime(time: Instant, now: Instant, zone: TimeZone): String {
 private fun pad(n: Int) = n.toString().padStart(2, '0')
 
 private fun weekday(day: DayOfWeek) = when (day) {
-    DayOfWeek.MONDAY -> "Mon"
-    DayOfWeek.TUESDAY -> "Tue"
-    DayOfWeek.WEDNESDAY -> "Wed"
-    DayOfWeek.THURSDAY -> "Thu"
-    DayOfWeek.FRIDAY -> "Fri"
-    DayOfWeek.SATURDAY -> "Sat"
-    DayOfWeek.SUNDAY -> "Sun"
+    DayOfWeek.MONDAY -> "Monday"
+    DayOfWeek.TUESDAY -> "Tuesday"
+    DayOfWeek.WEDNESDAY -> "Wednesday"
+    DayOfWeek.THURSDAY -> "Thursday"
+    DayOfWeek.FRIDAY -> "Friday"
+    DayOfWeek.SATURDAY -> "Saturday"
+    DayOfWeek.SUNDAY -> "Sunday"
 }
 
 private fun month(m: Month) = when (m) {

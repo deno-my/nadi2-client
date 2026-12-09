@@ -4,6 +4,13 @@ plugins {
 }
 
 kotlin {
+    // Compose resources (the bundled font) are packed as Android resources on Android.
+    android {
+        androidResources {
+            enable = true
+        }
+    }
+
     // The iOS app in apps/ios links this module as a static framework named Nadi2UI.
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
         target.binaries.framework {
@@ -20,9 +27,17 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
+            implementation(libs.compose.components.resources)
             implementation(libs.kotlinx.datetime)
         }
     }
+}
+
+// The bundled Inter font lives in src/commonMain/composeResources and is read through the generated
+// `Res` class in com.nadi2.client.ui.resources.
+compose.resources {
+    packageOfResClass = "com.nadi2.client.ui.resources"
+    publicResClass = false
 }
 
 // Compose for the web needs a browser (Skiko loads browser APIs), so the Node.js test run cannot

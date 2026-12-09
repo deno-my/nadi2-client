@@ -26,8 +26,8 @@ class ChatTimeTest {
 
     @Test
     fun thisWeekShowsTheWeekday() {
-        assertEquals("Mon", at("2026-12-07T04:00:00Z"))
-        assertEquals("Thu", at("2026-12-03T04:00:00Z"))
+        assertEquals("Monday", at("2026-12-07T04:00:00Z"))
+        assertEquals("Thursday", at("2026-12-03T04:00:00Z"))
     }
 
     @Test
@@ -45,18 +45,18 @@ class ChatTimeTest {
     @Test
     fun weekdaysCoverTheLastSixDaysOnly() {
         // Six days before Wednesday the 9th is Thursday the 3rd; the 2nd is seven days back.
-        assertEquals("Thu", at("2026-12-02T16:00:00Z")) // 00:00 on the 3rd in Kuala Lumpur
+        assertEquals("Thursday", at("2026-12-02T16:00:00Z")) // 00:00 on the 3rd in Kuala Lumpur
         assertEquals("2 Dec", at("2026-12-02T15:59:00Z")) // 23:59 on the 2nd
-        assertEquals("Fri", at("2026-12-04T04:00:00Z"))
-        assertEquals("Sat", at("2026-12-05T04:00:00Z"))
-        assertEquals("Sun", at("2026-12-06T04:00:00Z"))
+        assertEquals("Friday", at("2026-12-04T04:00:00Z"))
+        assertEquals("Saturday", at("2026-12-05T04:00:00Z"))
+        assertEquals("Sunday", at("2026-12-06T04:00:00Z"))
     }
 
     @Test
     fun midnightSplitsTodayFromYesterday() {
         assertEquals("00:00", at("2026-12-08T16:00:00Z"))
         assertEquals("Yesterday", at("2026-12-07T16:00:00Z")) // 00:00 on the 8th
-        assertEquals("Mon", at("2026-12-07T15:59:00Z")) // 23:59 on the 7th
+        assertEquals("Monday", at("2026-12-07T15:59:00Z")) // 23:59 on the 7th
     }
 
     @Test
@@ -70,8 +70,8 @@ class ChatTimeTest {
         // Saturday 2 January 2027, 12:00 in Kuala Lumpur.
         val newYear = Instant.parse("2027-01-02T04:00:00Z")
         assertEquals("Yesterday", formatChatTime(Instant.parse("2027-01-01T04:00:00Z"), newYear, zone))
-        assertEquals("Thu", formatChatTime(Instant.parse("2026-12-31T04:00:00Z"), newYear, zone))
-        assertEquals("Sun", formatChatTime(Instant.parse("2026-12-27T04:00:00Z"), newYear, zone))
+        assertEquals("Thursday", formatChatTime(Instant.parse("2026-12-31T04:00:00Z"), newYear, zone))
+        assertEquals("Sunday", formatChatTime(Instant.parse("2026-12-27T04:00:00Z"), newYear, zone))
         assertEquals("26 Dec 2026", formatChatTime(Instant.parse("2026-12-26T04:00:00Z"), newYear, zone))
     }
 

@@ -2,105 +2,106 @@ package com.nadi2.client.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /*
  * Design values from the Nadi2 design tokens (the `ui-tokens` package the other Nadi2 apps use),
- * copied as values. The native apps follow the mobile palette, which follows the iOS system
- * design. Colours are written exactly as the tokens give them, `#RRGGBB` or `#RRGGBBAA`, and
- * parsed by [tokenColor], so they can be compared with the source line by line.
+ * copied as values. The other apps keep two palettes, one for the phone app and one for the web
+ * and desktop app. This client draws one merged palette on every platform: for each token it takes
+ * whichever of the two values suits both (docs/design-system.md lists the choice and the reason for
+ * each). Colours are written exactly as the tokens give them, `#RRGGBB` or `#RRGGBBAA`, and parsed
+ * by [tokenColor], so they can be compared with the source line by line.
  */
 
 /** The semantic palette: the same slot means the same thing in both themes. */
 data class Nadi2Colors(
     val background: Color,
-    /** Modals: a step lighter than the page. */
+    /** Modals, sheets and the phone menu: a step lighter than the page in dark mode. */
     val dialog: Color,
     val foreground: Color,
+    /** Filled groups (settings lists, banners, error cards). */
     val card: Color,
     val cardForeground: Color,
+    /** Menus and popovers. */
+    val popover: Color,
+    /** The composer's fill and its hairline. */
+    val glassFill: Color,
+    val glassStroke: Color,
     val primary: Color,
     val primaryForeground: Color,
+    /** A pointer over a primary button. */
+    val primaryHover: Color,
+    /** A primary button that cannot be pressed. */
+    val primaryDisabled: Color,
     val secondary: Color,
     val secondaryForeground: Color,
+    /** Your own messages in a group chat; in a bot's chat they take the bot's colour. */
+    val chatUser: Color,
+    val chatUserForeground: Color,
+    /** The bot's message bubble, tracks and inset tiles. */
     val muted: Color,
     val mutedForeground: Color,
     /** Tertiary text: placeholders, timestamps. */
     val faintForeground: Color,
+    /** Hover, pressed and the highlighted menu item. */
     val accent: Color,
     val accentForeground: Color,
+    /** Destructive text. */
     val destructive: Color,
+    /** Destructive buttons. */
     val destructiveFill: Color,
     val destructiveForeground: Color,
     val border: Color,
+    /** Field outlines, the off track of a switch, the sheet handle. */
     val input: Color,
     val ring: Color,
     val sidebar: Color,
     val sidebarForeground: Color,
     val sidebarBorder: Color,
+    /** The selected row of a sidebar or rail. */
     val sidebarAccent: Color,
     val sidebarAccentForeground: Color,
     val link: Color,
     val success: Color,
     val warning: Color,
+    /** The ring around a bot that is working, and the "Writing" sparkle. */
+    val statusWorking: Color,
     /** Unread dot: the one blue in the inbox. */
     val unread: Color,
     /** Working dot on a busy bot's avatar: the one green. */
     val workingDot: Color,
+    /** The scrim behind menus, sheets and dialogs. */
     val overlay: Color,
+    /** A saved page's icon tile: fill, edge and the lines drawn on its preview. */
+    val pageTile: Color,
+    val pageTileEdge: Color,
+    val pageTileLine: Color,
+    /** The top of the sky behind sign-in; it fades into [background]. */
+    val skyTop: Color,
     val isDark: Boolean,
 )
 
-val DarkColors = Nadi2Colors(
-    background = tokenColor("#141414"),
-    dialog = tokenColor("#1E1E1E"),
-    foreground = tokenColor("#FFFFFF"),
-    card = tokenColor("#202020"),
-    cardForeground = tokenColor("#FFFFFF"),
-    primary = tokenColor("#FFFFFF"),
-    primaryForeground = tokenColor("#000000"),
-    secondary = tokenColor("#7676803D"),
-    secondaryForeground = tokenColor("#FFFFFF"),
-    muted = tokenColor("#202020"),
-    mutedForeground = tokenColor("#EBEBF599"),
-    faintForeground = tokenColor("#EBEBF573"),
-    accent = tokenColor("#78788052"),
-    accentForeground = tokenColor("#FFFFFF"),
-    destructive = tokenColor("#FF9592"),
-    destructiveFill = tokenColor("#E5484D"),
-    destructiveForeground = tokenColor("#FFFFFF"),
-    border = tokenColor("#FCFCFC14"),
-    input = tokenColor("#54545899"),
-    ring = tokenColor("#3B82F6"),
-    sidebar = tokenColor("#1E1E1E"),
-    sidebarForeground = tokenColor("#FFFFFF"),
-    sidebarBorder = tokenColor("#FCFCFC14"),
-    sidebarAccent = tokenColor("#2B2B2E"),
-    sidebarAccentForeground = tokenColor("#FFFFFF"),
-    link = tokenColor("#459FFE"),
-    success = tokenColor("#3FA266"),
-    warning = tokenColor("#DB941E"),
-    unread = tokenColor("#006CEB"),
-    workingDot = tokenColor("#3FA266"),
-    overlay = tokenColor("rgba(0, 0, 0, 0.28)"),
-    isDark = true,
-)
-
 val LightColors = Nadi2Colors(
-    background = tokenColor("#FCFCFC"),
+    background = tokenColor("#FFFFFF"),
     dialog = tokenColor("#FFFFFF"),
-    foreground = tokenColor("#000000"),
+    foreground = tokenColor("#111214"),
     card = tokenColor("#EFEFEF"),
-    cardForeground = tokenColor("#000000"),
-    primary = tokenColor("#000000"),
+    cardForeground = tokenColor("#111214"),
+    popover = tokenColor("#FFFFFF"),
+    glassFill = tokenColor("#FFFFFF"),
+    glassStroke = tokenColor("#14141416"),
+    primary = tokenColor("#111214"),
     primaryForeground = tokenColor("#FFFFFF"),
+    primaryHover = tokenColor("#2A2C32"),
+    primaryDisabled = tokenColor("#11121426"),
     secondary = tokenColor("#7676801F"),
-    secondaryForeground = tokenColor("#000000"),
+    secondaryForeground = tokenColor("#111214"),
+    chatUser = tokenColor("#EBEDF1"),
+    chatUserForeground = tokenColor("#111214"),
     muted = tokenColor("#F2F2F1"),
-    mutedForeground = tokenColor("#3C3C43B3"),
-    faintForeground = tokenColor("#3C3C4394"),
+    mutedForeground = tokenColor("#5C616A"),
+    faintForeground = tokenColor("#7C818A"),
     accent = tokenColor("#78788029"),
-    accentForeground = tokenColor("#000000"),
+    accentForeground = tokenColor("#111214"),
     destructive = tokenColor("#CE2C31"),
     destructiveFill = tokenColor("#E5484D"),
     destructiveForeground = tokenColor("#FFFFFF"),
@@ -108,50 +109,119 @@ val LightColors = Nadi2Colors(
     input = tokenColor("#3C3C434A"),
     ring = tokenColor("#6C6C70"),
     sidebar = tokenColor("#F7F7F7"),
-    sidebarForeground = tokenColor("#000000"),
+    sidebarForeground = tokenColor("#111214"),
     sidebarBorder = tokenColor("#14141414"),
-    sidebarAccent = tokenColor("#FFFFFF"),
-    sidebarAccentForeground = tokenColor("#000000"),
+    sidebarAccent = tokenColor("#1112140F"),
+    sidebarAccentForeground = tokenColor("#111214"),
     link = tokenColor("#0C64C1"),
     success = tokenColor("#007041"),
     warning = tokenColor("#885A07"),
+    statusWorking = tokenColor("#0C64C1"),
     unread = tokenColor("#006CEB"),
     workingDot = tokenColor("#3FA266"),
     overlay = tokenColor("rgba(0, 0, 0, 0.19)"),
+    pageTile = tokenColor("#ECECEE"),
+    pageTileEdge = tokenColor("#DADADD"),
+    pageTileLine = tokenColor("#A1A1A6"),
+    skyTop = tokenColor("#A9D2F5"),
     isDark = false,
+)
+
+val DarkColors = Nadi2Colors(
+    background = tokenColor("#141414"),
+    dialog = tokenColor("#1E1E1E"),
+    foreground = tokenColor("#F2F3F5"),
+    card = tokenColor("#202020"),
+    cardForeground = tokenColor("#F2F3F5"),
+    popover = tokenColor("#202020"),
+    glassFill = tokenColor("#2C2C2E"),
+    glassStroke = tokenColor("#FCFCFC26"),
+    primary = tokenColor("#F2F3F5"),
+    primaryForeground = tokenColor("#111214"),
+    primaryHover = tokenColor("#D6D8DD"),
+    primaryDisabled = tokenColor("#F2F3F521"),
+    secondary = tokenColor("#7676803D"),
+    secondaryForeground = tokenColor("#F2F3F5"),
+    chatUser = tokenColor("#5C5C5C"),
+    chatUserForeground = tokenColor("#FFFFFF"),
+    muted = tokenColor("#202020"),
+    mutedForeground = tokenColor("#A4A8B0"),
+    faintForeground = tokenColor("#7C808A"),
+    accent = tokenColor("#78788052"),
+    accentForeground = tokenColor("#F2F3F5"),
+    destructive = tokenColor("#FF9592"),
+    destructiveFill = tokenColor("#E5484D"),
+    destructiveForeground = tokenColor("#FFFFFF"),
+    border = tokenColor("#FCFCFC14"),
+    input = tokenColor("#54545899"),
+    ring = tokenColor("#3B82F6"),
+    sidebar = tokenColor("#1E1E1E"),
+    sidebarForeground = tokenColor("#F2F3F5"),
+    sidebarBorder = tokenColor("#FCFCFC14"),
+    sidebarAccent = tokenColor("#2B2B2E"),
+    sidebarAccentForeground = tokenColor("#F2F3F5"),
+    link = tokenColor("#459FFE"),
+    success = tokenColor("#3FA266"),
+    warning = tokenColor("#DB941E"),
+    statusWorking = tokenColor("#459FFE"),
+    unread = tokenColor("#006CEB"),
+    workingDot = tokenColor("#3FA266"),
+    overlay = tokenColor("rgba(0, 0, 0, 0.28)"),
+    pageTile = tokenColor("#343434"),
+    pageTileEdge = tokenColor("#414141"),
+    pageTileLine = tokenColor("#626262"),
+    skyTop = tokenColor("#0E1233"),
+    isDark = true,
 )
 
 /** Brand colours, the same in both themes. */
 object Nadi2Brand {
-    /** The one brand accent. */
+    /** The one brand accent: the ring around the logo tile in dark mode. */
     val accent: Color = tokenColor("#3DDC97")
 
-    /** Brand ink: text or icons drawn on an [accent] fill. */
+    /** Brand ink: the logo tile, and text or icons drawn on an [accent] fill. */
     val ink: Color = tokenColor("#0B0B0F")
 
     /** The ink of a drawn bot's eyes, on every body colour and in both themes. */
     val botEye: Color = tokenColor("#101014")
 
-    /** Bot body colours, for bots that name none. */
+    /** Bot body colours, for bots that name none. The only hues in the app's chrome. */
     val botColors: List<Color> = listOf("#3EC5A8", "#F5A03C", "#6A6BF5", "#9B5CF6", "#3B82F6", "#F2622A", "#D9508A")
         .map(::tokenColor)
+
+    /** The bars on a saved page's preview. */
+    val pageIconBars: List<Color> = listOf("#489D61", "#E7712E", "#BC3B3D", "#3E82F3").map(::tokenColor)
 }
 
-/** One text style of the type scale: size and line height in points, and weight. */
-data class Nadi2TextStyle(val fontSize: Float, val lineHeight: Float, val fontWeight: Int = 400)
+/** The sky drawn behind sign-in: night in dark mode, day in light mode. */
+object Nadi2Sky {
+    val star: Color = tokenColor("#E8EEFF")
+    val moon: Color = tokenColor("#F6F0D8")
+    val sun: Color = tokenColor("#FFC93D")
+    val sunGlow: Color = tokenColor("#FFC23D73")
+    val cloud: Color = tokenColor("#FFFFFF")
 
-/** The native type scale on the system font, in points. iOS body text is 17/22. */
-object Nadi2Type {
-    val title = Nadi2TextStyle(22f, 26f, 600)
-    val headline = Nadi2TextStyle(19f, 23f, 600)
-    val cardTitle = Nadi2TextStyle(17f, 22f, 500)
-    val body = Nadi2TextStyle(17f, 22f)
-    val secondary = Nadi2TextStyle(15f, 19f)
-    val caption = Nadi2TextStyle(14f, 18f)
-    val footnote = Nadi2TextStyle(12f, 16f)
+    /** How far down the screen the sky has faded into the page, as a share of the height. */
+    const val FADE_END: Float = 0.78f
+}
 
-    /** Text grows with the system text size until body text reaches 23pt. */
-    const val MAX_FONT_SCALE: Float = 23f / 17f
+/** Corner radii by what they round. A pill or circle rounds by half its height instead. */
+object Nadi2Radius {
+    val mark = 6.dp
+    val control = 8.dp
+    val inset = 10.dp
+    val row = 12.dp
+    val card = 14.dp
+
+    /** A settings group on a phone, and the large dialogs on a computer. */
+    val group = 16.dp
+    val bubble = 18.dp
+    val dialog = 20.dp
+    val composer = 22.dp
+
+    /** A saved page's card. */
+    val pageCard = 24.dp
+    val sheet = 28.dp
 }
 
 /** Sizes in points that every client draws with. */
@@ -167,24 +237,21 @@ object Nadi2Layout {
 
     val rowHeight = 52.dp
     val rowHeightCompact = 40.dp
+
+    /** The bar at the top of a screen or pane; on a Mac it is the unified title bar's height. */
+    val topBarHeight = 52.dp
+
+    /** Lines between and around surfaces. Separation is surface colour and this hairline, not shadow. */
+    val hairline = 1.dp
+
+    /** The settings column never grows wider than this. */
+    val settingsMaxWidth = 672.dp
+
+    /** The transcript and composer never grow wider than this. */
+    val threadMaxWidth = 720.dp
 }
 
-/** Corner radii by what they round. A pill or circle rounds by half its height instead. */
-object Nadi2Radius {
-    val mark = 6.dp
-    val control = 8.dp
-    val inset = 10.dp
-    val row = 12.dp
-    val card = 14.dp
-    val bubble = 18.dp
-    val composer = 22.dp
-    val sheet = 28.dp
-}
-
-/**
- * Spacing steps. The design tokens have no spacing scale yet, so these are a 4-point grid chosen
- * for this client, not values from the tokens.
- */
+/** Spacing steps on the 4-point grid the tokens use. */
 object Nadi2Spacing {
     val xxs = 2.dp
     val xs = 4.dp
@@ -195,8 +262,12 @@ object Nadi2Spacing {
     val xxl = 32.dp
 }
 
-internal val Nadi2TextStyle.sizeSp get() = fontSize.sp
-internal val Nadi2TextStyle.lineHeightSp get() = lineHeight.sp
+/** Motion durations in milliseconds; everything eases out. */
+object Nadi2Motion {
+    const val DIALOG_MS: Int = 100
+    const val COLOR_MS: Int = 150
+    const val PANEL_MS: Int = 200
+}
 
 /**
  * Parses a token colour: `#RGB`, `#RRGGBB`, `#RRGGBBAA` (alpha last, as in CSS) or
@@ -207,7 +278,7 @@ fun tokenColor(value: String): Color {
     if (v.startsWith("rgba(", ignoreCase = true) && v.endsWith(")")) {
         val parts = v.substring(5, v.length - 1).split(',').map { it.trim() }
         require(parts.size == 4) { "bad colour $value" }
-        return Color(parts[0].toInt(), parts[1].toInt(), parts[2].toInt(), (parts[3].toFloat() * 255).roundToIntCompat())
+        return Color(parts[0].toInt(), parts[1].toInt(), parts[2].toInt(), kotlin.math.round(parts[3].toFloat() * 255).toInt())
     }
     require(v.startsWith('#')) { "bad colour $value" }
     val hex = v.substring(1)
@@ -225,8 +296,6 @@ fun tokenColor(value: String): Color {
         alpha = (n and 0xFF).toInt(),
     )
 }
-
-private fun Float.roundToIntCompat(): Int = kotlin.math.round(this).toInt()
 
 /** A bot's body colour from the colour the server sends, or one of the brand colours by name. */
 fun botColor(color: String?, fallbackKey: String): Color =

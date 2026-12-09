@@ -5,6 +5,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.nadi2.client.core.AppInfo
+import com.nadi2.client.desktop.NativeWindowChrome
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.ui.Nadi2App
 
@@ -24,10 +25,10 @@ fun main() {
         Window(
             onCloseRequest = ::exitApplication,
             title = "${AppInfo.NAME} (demo data)",
-            state = rememberWindowState(width = 1000.dp, height = 680.dp),
+            state = rememberWindowState(width = 1280.dp, height = 800.dp),
         ) {
             // Signing out shows the sign-in screen with the fake server's sign-in options.
-            Nadi2App(session, browserSignInAvailable = false)
+            NativeWindowChrome { Nadi2App(session, browserSignInAvailable = false) }
         }
     }
 }
