@@ -12,7 +12,7 @@ iOS and macOS are the primary targets and get attention first. The other platfor
 
 | Platform | Priority | Module | Status |
 | --- | --- | --- | --- |
-| iOS | Primary | `apps/ios` (Xcode shell) + `shared/ui` framework | Early skeleton |
+| iOS (18.0 or newer) | Primary | `apps/ios` (Xcode shell) + `shared/ui` framework | Early skeleton |
 | macOS | Primary | `apps/desktop` | Early skeleton |
 | CLI (macOS, Linux, Windows) | Secondary | `apps/cli` | Early skeleton |
 | Android | Later | `apps/android` | Early skeleton |
@@ -24,7 +24,7 @@ iOS and macOS are the primary targets and get attention first. The other platfor
 
 The web client runs on Kotlin/Wasm, which is still experimental. Expect breaking changes and gaps in browser support.
 
-The package and application id is `com.nadi2.client`. App store listings and store IDs are not decided yet.
+The release application id and store ID is `com.nadi2.app`. Debug and development builds use `com.nadi2.app.dev`, so they install next to the release app. Kotlin packages use the root `com.nadi2.client`.
 
 ## Quick start
 

@@ -41,6 +41,8 @@ The iOS app is a thin SwiftUI shell in `apps/ios/Nadi2.xcodeproj`. It hosts the 
 
 The first build step, "Compile Kotlin Framework", runs `./gradlew :shared:ui:embedAndSignAppleFrameworkForXcode` from the repository root. Xcode does not read your shell profile, so if that step cannot find Java, check that `/usr/libexec/java_home -v 21` prints a path.
 
+The app needs iOS 18.0 or newer (`IPHONEOS_DEPLOYMENT_TARGET = 18.0`). Debug builds use the bundle id `com.nadi2.app.dev` and release builds use `com.nadi2.app`.
+
 The project has no development team set. The simulator does not need one. To run on a physical device, choose your own team under Signing & Capabilities in Xcode, and do not commit that change.
 
 ### From the command line
@@ -64,7 +66,7 @@ Install and start it on a simulator that is already running (open the Simulator 
 
 ```sh
 xcrun simctl install booted build/DerivedData/Build/Products/Debug-iphonesimulator/Nadi2.app
-xcrun simctl launch booted com.nadi2.client
+xcrun simctl launch booted com.nadi2.app.dev
 ```
 
 Only Apple silicon simulators are supported. The Intel simulator target is not built because Compose Multiplatform no longer supports it.
@@ -117,7 +119,7 @@ apps/cli/build/install/nadi2/bin/nadi2 --version
 
 ## Android
 
-The Android app in `apps/android` uses application id `com.nadi2.client`, minimum SDK 26 and target SDK 37.
+The Android app in `apps/android` uses application id `com.nadi2.app` (`com.nadi2.app.dev` for debug builds), minimum SDK 26 and target SDK 37.
 
 Build a debug APK:
 

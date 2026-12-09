@@ -27,7 +27,7 @@ compose.desktop {
             licenseFile.set(rootProject.file("LICENSE"))
 
             macOS {
-                bundleID = "com.nadi2.client"
+                bundleID = "com.nadi2.app"
             }
             // Signing and notarization are not configured here. See docs/releasing.md.
         }

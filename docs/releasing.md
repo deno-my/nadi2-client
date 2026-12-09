@@ -25,7 +25,7 @@ Official signed builds and store releases are made only by maintainers, through 
 
 These release workflows are not in the repository yet. They will be added when the first platform is ready to ship, starting with iOS and macOS.
 
-Store listings and store IDs are not decided yet. The application id `com.nadi2.client` is used for development builds.
+The store ID is `com.nadi2.app`. Debug and development builds use `com.nadi2.app.dev`.
 
 ## Release process (planned)
 

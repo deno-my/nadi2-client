@@ -11,7 +11,7 @@ The source code in this repository is licensed under the [Apache License 2.0](LI
 ## What you cannot do
 
 - Publish a fork, or any app built from this code, under the Nadi2 name or with the Nadi2 logo. If you distribute a modified version, rename it and replace the icons and branding.
-- Use the `com.nadi2.client` application id, or another id that suggests an official Nadi2 app, for an app you distribute.
+- Use the `com.nadi2.app` application id, or another id that suggests an official Nadi2 app, for an app you distribute.
 - Suggest that Denomy endorses, sponsors or supports your fork, product or service when it does not.
 - Use the Nadi2 name or logo in a way that could confuse people about who made an app.
 
