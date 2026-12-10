@@ -70,7 +70,7 @@ Radii: 6 marks, 8 controls, 10 insets, 12 rows, 14 cards, 16 grouped settings, 1
 
 ## The computer's window
 
-The window is `rail` grey (`#EDEDED` / `#0F0F0F`). The second sidebar, the page and the inspector are panels on it: `background` colour, 12 radius, no outline, 8 apart and 8 from the window's edges (`Modifier.panel()`, `Nadi2Radius.panel`, `Nadi2Layout.panelGap`). No lines part them. The strip across the top is 44 tall (`WindowStrip`) and the icon bar 52 wide, icons only, each named in a tooltip.
+The window is `rail` grey (`#EDEDED` / `#0F0F0F`). Bots and Settings are each one split panel on it (`SplitPanel`): the left pane (the chat list, or the Settings sections), a 1 point line in `paneDivider` (`#EAEAEC` / `#262628`), and the right pane (the chat, or the section's page). The line can be dragged to resize the left pane from 220 to 420 points, never past 45% of the window; a double-click puts back the default (300 for the chat list, 220 for the sections), and Bots and Settings each remember their width. Collapsing the chat list leaves the right pane filling the panel. Panels (the split panel, a Coming soon page, the inspector) are `background` colour, 12 radius, no outline, 8 apart and 8 from the window's right and bottom edges (`Modifier.panel()`, `Nadi2Radius.panel`, `Nadi2Layout.panelGap`). The strip across the top is 44 tall (`WindowStrip`) and the icon bar 52 wide, icons only, each named in a tooltip.
 
 ## Avatars
 

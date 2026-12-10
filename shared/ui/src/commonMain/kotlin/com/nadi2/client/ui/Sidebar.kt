@@ -26,10 +26,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -47,7 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -74,10 +71,10 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 /** Width of the computer's left icon bar, under the window's top strip. */
 val RailWidth = 52.dp
 
-/** Width of the second sidebar while it shows the chat list. */
+/** The chat list's default width, beside the chat in the Bots split panel. */
 val SidebarWidth = 300.dp
 
-/** Width of the second sidebar while it shows the Settings sections. */
+/** The Settings sections' default width, beside the page in the Settings split panel. */
 val SectionsSidebarWidth = 220.dp
 
 /** The space above a panel's large title (Bots, Settings, a section's name). */
@@ -106,7 +103,7 @@ val RailBottomItems: List<RailItem> = listOf(
 val Destination.railIcon: ImageVector
     get() = (RailTopItems + RailBottomItems).first { it.destination == this }.icon
 
-/** The width of the second sidebar for [destination], or zero when it has none. */
+/** The default width of the second sidebar (the split panel's left pane) for [destination], or zero when it has none. */
 fun secondSidebarWidth(destination: Destination): Dp = when (destination) {
     Destination.CHATS -> SidebarWidth
     Destination.SETTINGS -> SectionsSidebarWidth
@@ -239,18 +236,6 @@ private fun RailTooltip(text: String, content: @Composable () -> Unit) {
         state = rememberTooltipState(),
         content = content,
     )
-}
-
-/**
- * The second sidebar, a panel beside the icon bar: [width] wide plus the gap to the page's panel
- * when [shown] is 1, gone at 0, and cut (not squeezed) in between, as it collapses or expands.
- */
-@Composable
-fun SecondSidebar(shown: Float, width: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    if (shown <= 0f) return
-    Box(modifier.width((width + Nadi2Layout.panelGap) * shown).fillMaxHeight().clipToBounds()) {
-        Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(width).fillMaxHeight().panel()) { content() }
-    }
 }
 
 /** Puts a tooltip just past the anchor's end edge, centred on it, as macOS does beside an icon. */

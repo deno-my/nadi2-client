@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- On a Mac, Bots and Settings are each one rounded panel: the chat list and the chat (or the sections and the page) are parted by a thin line instead of a gap. Drag the line to make the list wider or narrower, double-click it to go back to the default; Bots and Settings each remember their width.
 - The Mac window is more compact: a strip across the top holds the sidebar button, the open chat's name and the profile button; the icon bar under it is narrower, with icons only and a tooltip for each; the chat list, the chat and the bot profile are rounded panels on a grey window with no lines between them. Settings clears the strip to a close button and shows the section's name as a large title.
 
 - The chat list refreshes with a pull on phones. When the server cannot be reached it keeps the last list and shows the offline banner with Try now, loads again when the live connection is back, and tells a failed load (Try again) apart from being offline. Rows open their chat.
