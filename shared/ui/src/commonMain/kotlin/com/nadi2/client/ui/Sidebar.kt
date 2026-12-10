@@ -1,5 +1,11 @@
 package com.nadi2.client.ui
 
+import org.jetbrains.compose.resources.stringResource
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.settings_title
+import com.nadi2.client.ui.resources.settings_open
+import com.nadi2.client.ui.resources.home_new_bot
+import com.nadi2.client.ui.resources.home_unread
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -135,7 +141,7 @@ private fun SidebarSettingsRow(selected: Boolean, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
     ) {
         Nadi2Icon(Nadi2Icons.Settings, 18.dp, if (selected) colors.foreground else colors.mutedForeground)
-        Text("Settings", color = colors.foreground, style = Nadi2Theme.type.body)
+        Text(stringResource(Res.string.settings_title), color = colors.foreground, style = Nadi2Theme.type.body)
     }
 }
 
@@ -152,7 +158,7 @@ private fun SidebarAccountRow(account: Account, onClick: () -> Unit) {
             .clip(RoundedCornerShape(Nadi2Radius.row))
             .background(if (hovered) colors.accent else Color.Transparent)
             .hoverable(interaction)
-            .clickable(interaction, indication = null, role = Role.Button, onClickLabel = "Open settings", onClick = onClick)
+            .clickable(interaction, indication = null, role = Role.Button, onClickLabel = stringResource(Res.string.settings_open), onClick = onClick)
             .padding(horizontal = Nadi2Spacing.sm, vertical = Nadi2Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
@@ -192,7 +198,7 @@ private fun CollapsedSidebar(
             }
             items(icons.others, key = { "chat-${it.kind}-${it.id}" }) { row -> ChatIcon(row, selected == row.key, onOpenChat) }
             item(key = "new-bot") {
-                SidebarIcon("New bot", selected = false, onClick = onNewBot) {
+                SidebarIcon(stringResource(Res.string.home_new_bot), selected = false, onClick = onNewBot) {
                     Box(
                         Modifier.size(32.dp).border(Nadi2Layout.hairline, colors.input, RoundedCornerShape(Nadi2Radius.row)),
                         contentAlignment = Alignment.Center,
@@ -200,7 +206,7 @@ private fun CollapsedSidebar(
                 }
             }
         }
-        SidebarIcon("Settings", selected = settingsSelected, onClick = onSettings) {
+        SidebarIcon(stringResource(Res.string.settings_title), selected = settingsSelected, onClick = onSettings) {
             Nadi2Icon(Nadi2Icons.Settings, 20.dp, if (settingsSelected) colors.foreground else colors.mutedForeground)
         }
         Spacer(Modifier.height(6.dp))
@@ -226,6 +232,7 @@ private fun SidebarIcon(label: String, selected: Boolean, unread: Boolean = fals
     val hovered by interaction.collectIsHoveredAsState()
     val gap = with(LocalDensity.current) { Nadi2Spacing.xs.roundToPx() }
     val position = remember(gap) { EndOfAnchor(gap) }
+    val unreadLabel = stringResource(Res.string.home_unread)
     TooltipBox(
         positionProvider = position,
         tooltip = { PlainTooltip(containerColor = colors.foreground, contentColor = colors.background) { Text(label, style = Nadi2Theme.type.caption) } },
@@ -246,7 +253,7 @@ private fun SidebarIcon(label: String, selected: Boolean, unread: Boolean = fals
                     .semantics {
                         contentDescription = label
                         this.selected = selected
-                        if (unread) stateDescription = "Unread"
+                        if (unread) stateDescription = unreadLabel
                     },
                 contentAlignment = Alignment.Center,
             ) {

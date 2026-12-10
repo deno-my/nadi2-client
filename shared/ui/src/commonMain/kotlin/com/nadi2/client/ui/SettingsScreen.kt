@@ -1,0 +1,213 @@
+package com.nadi2.client.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nadi2.client.core.AppInfo
+import com.nadi2.client.data.settings.AppLanguage
+import com.nadi2.client.data.settings.Appearance
+import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.ConfirmDialog
+import com.nadi2.client.ui.components.Nadi2Button
+import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.PaneHeader
+import com.nadi2.client.ui.components.PersonAvatar
+import com.nadi2.client.ui.components.Segment
+import com.nadi2.client.ui.components.SegmentedControl
+import com.nadi2.client.ui.components.SettingsSection
+import com.nadi2.client.ui.components.TopBar
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.settings_account
+import com.nadi2.client.ui.resources.settings_appearance
+import com.nadi2.client.ui.resources.settings_language
+import com.nadi2.client.ui.resources.settings_language_footer
+import com.nadi2.client.ui.resources.settings_sign_out
+import com.nadi2.client.ui.resources.settings_sign_out_confirm_computer
+import com.nadi2.client.ui.resources.settings_sign_out_confirm_device
+import com.nadi2.client.ui.resources.settings_sign_out_confirm_title
+import com.nadi2.client.ui.resources.settings_signing_out
+import com.nadi2.client.ui.resources.settings_theme
+import com.nadi2.client.ui.resources.settings_theme_dark
+import com.nadi2.client.ui.resources.settings_theme_light
+import com.nadi2.client.ui.resources.settings_theme_system
+import com.nadi2.client.ui.resources.settings_title
+import com.nadi2.client.ui.resources.settings_version
+import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
+import org.jetbrains.compose.resources.stringResource
+
+/** Settings for the signed-in session, from its [viewModel]; [onBack] leaves the phone's page. */
+@Composable
+fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    SettingsContent(
+        state,
+        onAppearanceChange = viewModel::setAppearance,
+        onLanguageChange = viewModel::setLanguage,
+        onSignOut = viewModel::requestSignOut,
+        onBack = onBack,
+        modifier = modifier,
+    )
+    if (state.confirmingSignOut) {
+        ConfirmDialog(
+            title = stringResource(Res.string.settings_sign_out_confirm_title),
+            message = stringResource(
+                if (Nadi2Theme.isDesktop) Res.string.settings_sign_out_confirm_computer else Res.string.settings_sign_out_confirm_device,
+            ),
+            confirmLabel = stringResource(Res.string.settings_sign_out),
+            destructive = true,
+            onConfirm = viewModel::confirmSignOut,
+            onDismiss = viewModel::cancelSignOut,
+        )
+    }
+}
+
+/**
+ * Settings, style A: one list of sections (Account, Appearance, Language), then Sign out and the
+ * version. A pushed page with a large title on a phone; on a computer a centred column under a
+ * pane header.
+ */
+@Composable
+fun SettingsContent(
+    state: SettingsUiState,
+    onAppearanceChange: (Appearance) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onSignOut: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val title = stringResource(Res.string.settings_title)
+    val sections: @Composable () -> Unit = {
+        SettingsSections(state, onAppearanceChange, onLanguageChange, onSignOut)
+    }
+    if (desktop) {
+        Column(modifier.fillMaxSize().background(colors.background)) {
+            PaneHeader { Text(title, Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle) }
+            Box(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.xxl, vertical = 28.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Column(Modifier.widthIn(max = Nadi2Layout.settingsMaxWidth).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(28.dp)) { sections() }
+            }
+        }
+    } else {
+        Column(modifier.fillMaxSize().background(colors.background)) {
+            TopBar(leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) })
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Text(
+                    title,
+                    Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, bottom = Nadi2Spacing.sm).semantics { heading() },
+                    color = colors.foreground,
+                    style = Nadi2Theme.type.largeTitle,
+                )
+                Column(
+                    Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = 6.dp, bottom = Nadi2Spacing.xl),
+                    verticalArrangement = Arrangement.spacedBy(22.dp),
+                ) { sections() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSections(
+    state: SettingsUiState,
+    onAppearanceChange: (Appearance) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onSignOut: () -> Unit,
+) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val account = state.account
+    SettingsSection(stringResource(Res.string.settings_account)) {
+        row(
+            title = account.displayName,
+            subtitle = account.email?.takeIf { it != account.displayName },
+            leading = { PersonAvatar(account.displayName, if (desktop) 40.dp else 44.dp) },
+        )
+    }
+    SettingsSection(stringResource(Res.string.settings_appearance)) {
+        custom { AppearanceRow(state.appearance, onAppearanceChange) }
+    }
+    SettingsSection(stringResource(Res.string.settings_language), footer = stringResource(Res.string.settings_language_footer)) {
+        state.languages.forEach { language ->
+            choice(language.nativeName, selected = language == state.language, onSelect = { onLanguageChange(language) })
+        }
+    }
+    Nadi2Button(
+        stringResource(if (state.signingOut) Res.string.settings_signing_out else Res.string.settings_sign_out),
+        onSignOut,
+        if (desktop) Modifier else Modifier.fillMaxWidth(),
+        variant = ButtonVariant.SECONDARY,
+        icon = Nadi2Icons.LogOut,
+        enabled = !state.signingOut,
+    )
+    Text(
+        stringResource(Res.string.settings_version, AppInfo.NAME, AppInfo.VERSION),
+        Modifier.fillMaxWidth(),
+        color = colors.faintForeground,
+        style = Nadi2Theme.type.footnote,
+        textAlign = if (desktop) TextAlign.Start else TextAlign.Center,
+    )
+}
+
+/**
+ * A language's name in that language, so a person can find their own whatever the app is in
+ * now. Not a string resource for that reason.
+ */
+val AppLanguage.nativeName: String
+    get() = when (this) {
+        AppLanguage.ENGLISH -> "English"
+        AppLanguage.MALAY -> "Bahasa Melayu"
+    }
+
+@Composable
+private fun AppearanceRow(appearance: Appearance, onChange: (Appearance) -> Unit) {
+    val segments = listOf(
+        Segment(Appearance.SYSTEM, stringResource(Res.string.settings_theme_system), Nadi2Icons.Monitor),
+        Segment(Appearance.LIGHT, stringResource(Res.string.settings_theme_light), Nadi2Icons.Sun),
+        Segment(Appearance.DARK, stringResource(Res.string.settings_theme_dark), Nadi2Icons.Moon),
+    )
+    val label: @Composable () -> Unit = { Text(stringResource(Res.string.settings_theme), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.body) }
+    if (Nadi2Theme.isDesktop) {
+        Row(
+            Modifier.fillMaxWidth().height(Nadi2Theme.dimens.settingsRowHeight).padding(horizontal = Nadi2Spacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) { label() }
+            SegmentedControl(segments, appearance, onChange, Modifier.width(Nadi2Layout.themeControlWidth))
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg, vertical = 10.dp)) {
+            label()
+            Spacer(Modifier.height(Nadi2Spacing.sm))
+            SegmentedControl(segments, appearance, onChange, Modifier.fillMaxWidth())
+        }
+    }
+}

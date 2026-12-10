@@ -29,6 +29,11 @@ class ChatGroupsTest {
     }
 
     @Test
+    fun pinnedHeadingTakesTheGivenTitle() {
+        assertEquals(listOf("Disemat", "Personal", "Work"), chatGroups(list, pinnedTitle = "Disemat").map { it.title })
+    }
+
+    @Test
     fun searchMatchesNameOrPreviewAndDropsEmptyGroups() {
         assertEquals(listOf("b"), chatGroups(list, "THANK").flatMap { g -> g.rows.map { it.id } })
         assertEquals(listOf("Work"), chatGroups(list, " res ").map { it.title })

@@ -84,12 +84,61 @@ import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.botColor
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.bot_profile_title
+import com.nadi2.client.ui.resources.bot_load_failed
+import com.nadi2.client.ui.resources.bot_message
+import com.nadi2.client.ui.resources.bot_edit
+import com.nadi2.client.ui.resources.bot_model
+import com.nadi2.client.ui.resources.bot_model_default
+import com.nadi2.client.ui.resources.bot_model_account_default
+import com.nadi2.client.ui.resources.bot_instructions
+import com.nadi2.client.ui.resources.bot_instructions_empty
+import com.nadi2.client.ui.resources.bot_edit_instructions
+import com.nadi2.client.ui.resources.bot_apps
+import com.nadi2.client.ui.resources.bot_apps_connect
+import com.nadi2.client.ui.resources.bot_apps_connect_detail
+import com.nadi2.client.ui.resources.bot_notifications
+import com.nadi2.client.ui.resources.bot_edit_title
+import com.nadi2.client.ui.resources.bot_save
+import com.nadi2.client.ui.resources.bot_new_title
+import com.nadi2.client.ui.resources.bot_create
+import com.nadi2.client.ui.resources.bot_busy
+import com.nadi2.client.ui.resources.bot_name
+import com.nadi2.client.ui.resources.bot_colour
+import com.nadi2.client.ui.resources.bot_colour_teal
+import com.nadi2.client.ui.resources.bot_colour_amber
+import com.nadi2.client.ui.resources.bot_colour_indigo
+import com.nadi2.client.ui.resources.bot_colour_violet
+import com.nadi2.client.ui.resources.bot_colour_blue
+import com.nadi2.client.ui.resources.bot_colour_orange
+import com.nadi2.client.ui.resources.bot_colour_pink
+import com.nadi2.client.ui.resources.bot_colour_current
+import com.nadi2.client.ui.resources.bot_look
+import com.nadi2.client.ui.resources.bot_what_it_does
+import com.nadi2.client.ui.resources.bot_what_it_does_placeholder
+import com.nadi2.client.ui.resources.bot_instructions_placeholder
+import com.nadi2.client.ui.resources.bot_search_models
+import com.nadi2.client.ui.resources.bot_models_none
+import com.nadi2.client.ui.resources.bot_models_no_match
+import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.common_cancel
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 
 /** Width of the bot profile inspector at the right of the wide layout. */
 val InspectorWidth = 340.dp
 
 /** The names a screen reader gives the New bot colours, in the order of [Nadi2Brand.botColorValues]. */
-private val ColorNames = listOf("Teal", "Amber", "Indigo", "Violet", "Blue", "Orange", "Pink")
+private val ColorNames: List<StringResource> = listOf(
+    Res.string.bot_colour_teal,
+    Res.string.bot_colour_amber,
+    Res.string.bot_colour_indigo,
+    Res.string.bot_colour_violet,
+    Res.string.bot_colour_blue,
+    Res.string.bot_colour_orange,
+    Res.string.bot_colour_pink,
+)
 
 /**
  * The bot profile, wired to its [BotProfileViewModel]: the inspector at the right of the wide
@@ -124,8 +173,8 @@ fun BotProfilePane(
     )
     state.editing?.let { form ->
         BotFormHost(
-            title = "Edit bot",
-            confirmLabel = "Save",
+            title = stringResource(Res.string.bot_edit_title),
+            confirmLabel = stringResource(Res.string.bot_save),
             form = form,
             avatarId = botId,
             onColor = viewModel::setEditColor,
@@ -159,15 +208,15 @@ fun BotProfileContent(
     Column(modifier.fillMaxSize().background(colors.background)) {
         if (wide) {
             PaneHeader(actions = { CloseButton(onClose) }) {
-                Text("Bot profile", Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle)
+                Text(stringResource(Res.string.bot_profile_title), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle)
             }
         } else {
-            TopBar(leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, "Back", onClose, iconSize = 26.dp) })
+            TopBar(leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onClose, iconSize = 26.dp) })
         }
         val profile = state.profile
         when {
             profile == null && state.loading -> Spinner()
-            profile == null -> RetryLine(state.error ?: "Could not load this bot.", onRetry)
+            profile == null -> RetryLine(state.error?.text() ?: stringResource(Res.string.bot_load_failed), onRetry)
             else -> Column(
                 Modifier
                     .fillMaxSize()
@@ -178,44 +227,49 @@ fun BotProfileContent(
                 ProfileHead(profile, wide, onMessage, onEdit)
                 AnimatedVisibility(state.notice != null, enter = fadeIn(tween(Nadi2Motion.COLOR_MS)), exit = fadeOut(tween(Nadi2Motion.COLOR_MS))) {
                     Text(
-                        state.notice.orEmpty(),
+                        state.notice?.text().orEmpty(),
                         Modifier.fillMaxWidth().padding(bottom = Nadi2Spacing.md),
                         color = colors.destructive,
                         style = Nadi2Theme.type.caption,
                         textAlign = TextAlign.Center,
                     )
                 }
+                // The section rows are built outside composition, so their words are read here.
+                val modelTitle = state.modelLabel ?: stringResource(Res.string.bot_model_account_default)
+                val appsTitle = stringResource(Res.string.bot_apps_connect)
+                val appsDetail = stringResource(Res.string.bot_apps_connect_detail)
+                val notificationsTitle = stringResource(Res.string.bot_notifications)
                 Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                    ProfileSection("Model") {
+                    ProfileSection(stringResource(Res.string.bot_model)) {
                         SettingsSection(null) {
                             row(
-                                title = state.modelLabel,
+                                title = modelTitle,
                                 icon = Nadi2Icons.Cpu,
                                 trailing = SettingsTrailing.Custom {
-                                    if (state.modelIsDefault) Text("Default", color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+                                    if (state.modelIsDefault) Text(stringResource(Res.string.bot_model_default), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
                                     Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
                                 },
                                 onClick = onChooseModel,
                             )
                         }
                     }
-                    ProfileSection("Instructions") {
+                    ProfileSection(stringResource(Res.string.bot_instructions)) {
                         SettingsSection(null) {
                             custom { InstructionsRow(profile.instructions, onEdit) }
                         }
                     }
-                    ProfileSection("Apps") {
+                    ProfileSection(stringResource(Res.string.bot_apps)) {
                         SettingsSection(null) {
                             row(
-                                title = "Connect apps on the web",
+                                title = appsTitle,
                                 icon = Nadi2Icons.Plug,
-                                subtitle = "Email, calendar and other apps for this bot are set up in the web app for now.",
+                                subtitle = appsDetail,
                             )
                         }
                     }
                     SettingsSection(null) {
                         row(
-                            title = "Notifications",
+                            title = notificationsTitle,
                             icon = Nadi2Icons.Bell,
                             trailing = SettingsTrailing.Switch(profile.notifyOnFinish, onNotifications),
                         )
@@ -251,8 +305,8 @@ private fun ProfileHead(profile: BotProfile, wide: Boolean, onMessage: () -> Uni
         Spacer(Modifier.height(Nadi2Spacing.lg))
         Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
             val size = if (wide) ButtonSize.DEFAULT else ButtonSize.SMALL
-            Nadi2Button("Message", onMessage, variant = ButtonVariant.SECONDARY, size = size, icon = Nadi2Icons.MessageSquare)
-            Nadi2Button("Edit", onEdit, variant = ButtonVariant.SECONDARY, size = size, icon = Nadi2Icons.Pencil)
+            Nadi2Button(stringResource(Res.string.bot_message), onMessage, variant = ButtonVariant.SECONDARY, size = size, icon = Nadi2Icons.MessageSquare)
+            Nadi2Button(stringResource(Res.string.bot_edit), onEdit, variant = ButtonVariant.SECONDARY, size = size, icon = Nadi2Icons.Pencil)
         }
     }
 }
@@ -279,12 +333,12 @@ private fun InstructionsRow(instructions: String, onEdit: () -> Unit) {
         verticalAlignment = Alignment.Top,
     ) {
         Text(
-            instructions.ifBlank { "No instructions yet. Tell the bot how to work, for example the tone to write in." },
+            instructions.ifBlank { stringResource(Res.string.bot_instructions_empty) },
             Modifier.weight(1f).padding(vertical = 10.dp),
             color = if (instructions.isBlank()) colors.mutedForeground else colors.foreground,
             style = Nadi2Theme.type.body,
         )
-        Nadi2IconButton(Nadi2Icons.Pencil, "Edit instructions", onEdit, tint = colors.mutedForeground, iconSize = 17.dp)
+        Nadi2IconButton(Nadi2Icons.Pencil, stringResource(Res.string.bot_edit_instructions), onEdit, tint = colors.mutedForeground, iconSize = 17.dp)
     }
 }
 
@@ -303,8 +357,8 @@ fun NewBotFlow(repository: BotRepository, onDismiss: () -> Unit, onCreated: (Bot
         }
     }
     BotFormHost(
-        title = "New bot",
-        confirmLabel = "Create",
+        title = stringResource(Res.string.bot_new_title),
+        confirmLabel = stringResource(Res.string.bot_create),
         form = state.form,
         avatarId = null,
         onColor = viewModel::setColor,
@@ -358,15 +412,15 @@ fun BotFormCard(
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             FormAvatar(form, avatarId)
-            Nadi2TextField(form.name, "Name")
+            Nadi2TextField(form.name, stringResource(Res.string.bot_name))
             BotFormChoices(form, avatarId, onColor, onLook)
             FormFields(form)
             FormError(form.error)
         }
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
-            Nadi2Button("Cancel", onDismiss, variant = ButtonVariant.SECONDARY)
-            Nadi2Button(if (form.busy) "$confirmLabel…" else confirmLabel, onConfirm, enabled = form.canSubmit)
+            Nadi2Button(stringResource(Res.string.common_cancel), onDismiss, variant = ButtonVariant.SECONDARY)
+            Nadi2Button(if (form.busy) stringResource(Res.string.bot_busy, confirmLabel) else confirmLabel, onConfirm, enabled = form.canSubmit)
         }
     }
 }
@@ -389,14 +443,14 @@ fun BotFormSheetContent(
         // The sheet is nearly full height, so the action sits at its bottom edge, as in the mockup.
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             FormAvatar(form, avatarId)
-            Nadi2TextField(form.name, "Name", textStyle = Nadi2Theme.type.title.copy(textAlign = TextAlign.Center))
+            Nadi2TextField(form.name, stringResource(Res.string.bot_name), textStyle = Nadi2Theme.type.title.copy(textAlign = TextAlign.Center))
             BotFormChoices(form, avatarId, onColor, onLook)
             FormFields(form)
         }
         // Outside the scroll, so a failed save is read next to the button, not below the fold.
         Box(Modifier.padding(horizontal = 20.dp)) { FormError(form.error) }
         Nadi2Button(
-            if (form.busy) "$confirmLabel…" else confirmLabel,
+            if (form.busy) stringResource(Res.string.bot_busy, confirmLabel) else confirmLabel,
             onConfirm,
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = Nadi2Spacing.lg, bottom = Nadi2Spacing.lg),
             enabled = form.canSubmit,
@@ -417,21 +471,21 @@ private fun FormAvatar(form: BotForm, avatarId: String?) {
 @Composable
 private fun BotFormChoices(form: BotForm, avatarId: String?, onColor: (String) -> Unit, onLook: (Int) -> Unit) {
     val palette = form.colors
-    FormLabel("Colour")
+    FormLabel(stringResource(Res.string.bot_colour))
     // Wraps when a bot's own colour joins the seven, so no swatch is cut off on a phone.
     FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(if (Nadi2Theme.isDesktop) Nadi2Spacing.sm else 2.dp)) {
         palette.forEach { value ->
             val index = Nadi2Brand.botColorValues.indexOfFirst { it.equals(value, ignoreCase = true) }
             ColorSwatch(
                 color = botColor(value, value),
-                name = ColorNames.getOrNull(index) ?: "Current colour",
+                name = stringResource(ColorNames.getOrNull(index) ?: Res.string.bot_colour_current),
                 selected = value.equals(form.color, ignoreCase = true),
                 onClick = { onColor(value) },
             )
         }
     }
     if (avatarId == null && form.look != null) {
-        FormLabel("Look")
+        FormLabel(stringResource(Res.string.bot_look))
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
             AvatarLooks.forEachIndexed { index, look ->
                 LookTile(look, form.color, selected = index == form.look, onClick = { onLook(index) })
@@ -442,11 +496,11 @@ private fun BotFormChoices(form: BotForm, avatarId: String?, onColor: (String) -
 
 @Composable
 private fun FormFields(form: BotForm) {
-    FormLabel("What it does")
-    Nadi2TextField(form.description, "Plans meals for the week and makes a shopping list", singleLine = false, minHeight = 72.dp)
+    FormLabel(stringResource(Res.string.bot_what_it_does))
+    Nadi2TextField(form.description, stringResource(Res.string.bot_what_it_does_placeholder), singleLine = false, minHeight = 72.dp)
     form.instructions?.let { instructions ->
-        FormLabel("Instructions")
-        Nadi2TextField(instructions, "How the bot should work, for example the tone to write in", singleLine = false, minHeight = 120.dp)
+        FormLabel(stringResource(Res.string.bot_instructions))
+        Nadi2TextField(instructions, stringResource(Res.string.bot_instructions_placeholder), singleLine = false, minHeight = 120.dp)
     }
 }
 
@@ -461,9 +515,9 @@ private fun FormLabel(text: String) {
 }
 
 @Composable
-private fun FormError(error: String?) {
+private fun FormError(error: BotMessage?) {
     AnimatedVisibility(error != null, enter = fadeIn(tween(Nadi2Motion.COLOR_MS)), exit = fadeOut(tween(Nadi2Motion.COLOR_MS))) {
-        Text(error.orEmpty(), Modifier.padding(top = Nadi2Spacing.md), color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.caption)
+        Text(error?.text().orEmpty(), Modifier.padding(top = Nadi2Spacing.md), color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.caption)
     }
 }
 
@@ -491,6 +545,7 @@ private fun ColorSwatch(color: Color, name: String, selected: Boolean, onClick: 
 @Composable
 private fun LookTile(look: AvatarLook, color: String, selected: Boolean, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
+    val label = stringResource(look.label)
     val fill by animateColorAsState(if (selected) colors.secondary else Color.Transparent, tween(Nadi2Motion.COLOR_MS))
     Box(
         Modifier
@@ -498,7 +553,7 @@ private fun LookTile(look: AvatarLook, color: String, selected: Boolean, onClick
             .clip(RoundedCornerShape(Nadi2Radius.card))
             .background(fill)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = look.label },
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         BotAvatar(color, look.previewId, 36.dp)
@@ -513,7 +568,7 @@ private fun ModelPickerHost(catalog: ModelCatalog, profile: BotProfile?, onChoos
         Nadi2Dialog(onDismiss) {
             DialogSurface(width = 420.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Model", Modifier.weight(1f).semantics { heading() }, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.headline)
+                    Text(stringResource(Res.string.bot_model), Modifier.weight(1f).semantics { heading() }, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.headline)
                     CloseButton(onDismiss)
                 }
                 Spacer(Modifier.height(Nadi2Spacing.md))
@@ -522,7 +577,7 @@ private fun ModelPickerHost(catalog: ModelCatalog, profile: BotProfile?, onChoos
         }
     } else {
         Nadi2BottomSheet(onDismiss) {
-            SheetHeader("Model", onDismiss)
+            SheetHeader(stringResource(Res.string.bot_model), onDismiss)
             ModelList(catalog, profile, onChoose, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(bottom = Nadi2Spacing.xl).heightIn(max = ModelListMaxHeight))
         }
     }
@@ -549,7 +604,7 @@ fun ModelList(catalog: ModelCatalog, profile: BotProfile?, onChoose: (ModelChang
     val shape = RoundedCornerShape(if (desktop) Nadi2Radius.card else Nadi2Radius.group)
     Column(modifier) {
         if (catalog.models.size > MODEL_SEARCH_FROM) {
-            SearchField(query, Modifier.fillMaxWidth().padding(bottom = Nadi2Spacing.sm), placeholder = "Search models")
+            SearchField(query, Modifier.fillMaxWidth().padding(bottom = Nadi2Spacing.sm), placeholder = stringResource(Res.string.bot_search_models))
         }
         LazyColumn(
             Modifier
@@ -560,7 +615,7 @@ fun ModelList(catalog: ModelCatalog, profile: BotProfile?, onChoose: (ModelChang
             if (!searching) {
                 item(key = "default") {
                     ModelRow(
-                        title = "Account default",
+                        title = stringResource(Res.string.bot_model_account_default),
                         subtitle = catalog.default?.label,
                         chosen = profile?.followsDefaultModel == true,
                         first = true,
@@ -580,7 +635,7 @@ fun ModelList(catalog: ModelCatalog, profile: BotProfile?, onChoose: (ModelChang
             if (shown.isEmpty()) {
                 item(key = "none") {
                     Text(
-                        if (catalog.models.isEmpty()) "No models to choose from on this server." else "No models match.",
+                        stringResource(if (catalog.models.isEmpty()) Res.string.bot_models_none else Res.string.bot_models_no_match),
                         Modifier.padding(Nadi2Spacing.lg),
                         color = colors.mutedForeground,
                         style = Nadi2Theme.type.secondary,
@@ -614,4 +669,11 @@ private fun ModelRow(title: String, subtitle: String?, chosen: Boolean, first: B
             if (chosen) Nadi2Icon(Nadi2Icons.Check, 18.dp, colors.link)
         }
     }
+}
+
+/** The words for a [BotMessage]: the app's own for a known case, the server's as it came. */
+@Composable
+private fun BotMessage.text(): String = when (this) {
+    is BotMessage.Known -> stringResource(text)
+    is BotMessage.Server -> text
 }

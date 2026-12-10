@@ -28,6 +28,14 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.chat_attach
+import com.nadi2.client.ui.resources.chat_dictate
+import com.nadi2.client.ui.resources.chat_remove_attachment
+import com.nadi2.client.ui.resources.chat_send
+import com.nadi2.client.ui.resources.chat_stop
+import com.nadi2.client.ui.resources.chat_uploading
+import org.jetbrains.compose.resources.stringResource
 
 /** A file waiting in the composer. */
 data class ComposerAttachment(
@@ -72,7 +80,7 @@ fun Composer(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Nadi2Icon(Nadi2Icons.RefreshCw, 13.dp, colors.mutedForeground)
-                        Text("Uploading", color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+                        Text(stringResource(Res.string.chat_uploading), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
                     }
                 }
             }
@@ -90,7 +98,7 @@ fun Composer(
         ) {
             if (onAttach != null) {
                 Nadi2IconButton(
-                    Nadi2Icons.Plus, "Attach", onAttach,
+                    Nadi2Icons.Plus, stringResource(Res.string.chat_attach), onAttach,
                     size = if (desktop) 32.dp else 36.dp, iconSize = if (desktop) 19.dp else 22.dp,
                 )
             } else {
@@ -102,16 +110,16 @@ fun Composer(
                 singleLine = false,
             )
             if (streaming) {
-                SendButton(Nadi2Icons.Square, "Stop", onStop, iconSize = 18.dp, filledIcon = true)
+                SendButton(Nadi2Icons.Square, stringResource(Res.string.chat_stop), onStop, iconSize = 18.dp, filledIcon = true)
             } else {
                 if (onDictate != null) {
                     Nadi2IconButton(
-                        Nadi2Icons.Mic, "Dictate", onDictate, tint = colors.mutedForeground,
+                        Nadi2Icons.Mic, stringResource(Res.string.chat_dictate), onDictate, tint = colors.mutedForeground,
                         size = if (desktop) 32.dp else 34.dp, iconSize = if (desktop) 17.dp else 19.dp,
                     )
                 }
                 SendButton(
-                    Nadi2Icons.ArrowUp, "Send", onSend,
+                    Nadi2Icons.ArrowUp, stringResource(Res.string.chat_send), onSend,
                     enabled = state.text.isNotBlank() || attachments.isNotEmpty(),
                     iconSize = if (desktop) 17.dp else 18.dp,
                 )
@@ -143,7 +151,7 @@ fun AttachmentChip(attachment: ComposerAttachment, onRemove: () -> Unit, modifie
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Nadi2IconButton(Nadi2Icons.X, "Remove ${attachment.name}", onRemove, tint = colors.mutedForeground, iconSize = 14.dp, size = 20.dp)
+        Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.chat_remove_attachment, attachment.name), onRemove, tint = colors.mutedForeground, iconSize = 14.dp, size = 20.dp)
     }
 }
 

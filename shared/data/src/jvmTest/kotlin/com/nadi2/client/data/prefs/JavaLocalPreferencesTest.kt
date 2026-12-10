@@ -26,4 +26,11 @@ class JavaLocalPreferencesTest {
         JavaLocalPreferences(node).setBoolean("sidebar.listOpen", true)
         assertEquals(true, JavaLocalPreferences(node).boolean("sidebar.listOpen"))
     }
+
+    @Test
+    fun stringSurvivesANewInstance() {
+        assertNull(JavaLocalPreferences(node).string("settings.language"))
+        JavaLocalPreferences(node).setString("settings.language", "ms")
+        assertEquals("ms", JavaLocalPreferences(node).string("settings.language"))
+    }
 }

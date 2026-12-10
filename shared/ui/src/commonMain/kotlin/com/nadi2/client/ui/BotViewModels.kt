@@ -24,6 +24,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.bot_error_network
+import com.nadi2.client.ui.resources.bot_error_no_route
+import com.nadi2.client.ui.resources.bot_look_cloud
+import com.nadi2.client.ui.resources.bot_look_drop
+import com.nadi2.client.ui.resources.bot_look_flower
+import com.nadi2.client.ui.resources.bot_look_round
 
 /** What the bot profile shows. */
 @Immutable
@@ -32,9 +40,9 @@ data class BotProfileUiState(
     val profile: BotProfile? = null,
     val catalog: ModelCatalog = ModelCatalog.EMPTY,
     /** The profile could not be loaded; shown with Try again. */
-    val error: String? = null,
+    val error: BotMessage? = null,
     /** A change could not be saved; shown above the sections. */
-    val notice: String? = null,
+    val notice: BotMessage? = null,
     val saving: Boolean = false,
     /** The model list is open. */
     val choosingModel: Boolean = false,
@@ -43,11 +51,14 @@ data class BotProfileUiState(
     /** Counts saved changes, so the app can reload the chat list after each. */
     val savedChanges: Int = 0,
 ) {
-    /** The name of the model the bot runs on: its own, or the account's default. */
-    val modelLabel: String
+    /**
+     * The name of the model the bot runs on: its own, or the account's default. Null when the bot
+     * follows a default the server has not named; the screen then says Account default.
+     */
+    val modelLabel: String?
         get() {
             val profile = profile ?: return ""
-            if (profile.followsDefaultModel) return catalog.default?.label ?: "Account default"
+            if (profile.followsDefaultModel) return catalog.default?.label
             return catalog.find(profile.modelProvider, profile.modelId)?.label ?: profile.modelId.orEmpty()
         }
 
@@ -68,7 +79,7 @@ class BotForm private constructor(
     /** The look's index in [AvatarLooks]; null when editing, since a bot's body comes from its id. */
     val look: Int?,
     val busy: Boolean,
-    val error: String?,
+    val error: BotMessage?,
     /** The colours on offer, fixed when the form opens: the palette, led by the bot's own colour if it is not in it. */
     val colors: List<String>,
 ) {
@@ -83,7 +94,7 @@ class BotForm private constructor(
     val canSubmit: Boolean get() = !busy && name.text.isNotBlank()
 
     /** The same text fields (and what is typed in them) with other choices. */
-    fun copy(color: String = this.color, look: Int? = this.look, busy: Boolean = this.busy, error: String? = this.error): BotForm =
+    fun copy(color: String = this.color, look: Int? = this.look, busy: Boolean = this.busy, error: BotMessage? = this.error): BotForm =
         BotForm(name, description, instructions, color, look, busy, error, colors)
 
     private companion object {
@@ -93,29 +104,45 @@ class BotForm private constructor(
     }
 }
 
+/**
+ * What the bot screens say about a failure: a known case worded by the app, or the server's own
+ * message, shown as it came.
+ */
+@Immutable
+sealed interface BotMessage {
+    data class Known(val text: StringResource) : BotMessage
+
+    data class Server(val text: String) : BotMessage
+}
+
 /** One of the body shapes the New bot form offers, and an id that draws it for the preview. */
 @Immutable
-data class AvatarLook(val label: String, val family: Int) {
+data class AvatarLook(val label: StringResource, val family: Int) {
     /** An id whose seed picks [family], so the preview draws the shape the server will give the bot. */
     val previewId: String = (0..10_000).asSequence().map { "look-$it" }.first { avatarFamily(avatarSeed(it)) == family }
 }
 
 /** Cloud, round, drop and flower: the looks of the approved New bot mockup. */
 val AvatarLooks: List<AvatarLook> = listOf(
-    AvatarLook("Cloud", 0),
-    AvatarLook("Round", 2),
-    AvatarLook("Drop", 1),
-    AvatarLook("Flower", 3),
+    AvatarLook(Res.string.bot_look_cloud, 0),
+    AvatarLook(Res.string.bot_look_round, 2),
+    AvatarLook(Res.string.bot_look_drop, 1),
+    AvatarLook(Res.string.bot_look_flower, 3),
 )
 
 /** The look the New bot form starts with. */
 const val DEFAULT_LOOK: Int = 3
 
 /** What a failed save says. */
-internal fun Nadi2Error.botWriteText(): String = when {
-    isMissingRoute -> "This server cannot change bots from the app yet. Use the web app for now."
-    this is Nadi2Error.Network -> "Could not reach the server. Check your connection."
-    else -> message
+internal fun Nadi2Error.botWriteText(): BotMessage = when {
+    isMissingRoute -> BotMessage.Known(Res.string.bot_error_no_route)
+    else -> botLoadText()
+}
+
+/** What a failed load says. */
+internal fun Nadi2Error.botLoadText(): BotMessage = when (this) {
+    is Nadi2Error.Network -> BotMessage.Known(Res.string.bot_error_network)
+    else -> BotMessage.Server(message)
 }
 
 /**
@@ -146,7 +173,7 @@ class BotProfileViewModel(
             when (val result = repository.profile(botId)) {
                 is Nadi2Result.Success -> mutableState.update { it.copy(loading = false, profile = result.value) }
                 is Nadi2Result.Failure -> mutableState.update {
-                    it.copy(loading = false, error = if (result.error is Nadi2Error.Network) "Could not reach the server. Check your connection." else result.error.message)
+                    it.copy(loading = false, error = result.error.botLoadText())
                 }
             }
         }

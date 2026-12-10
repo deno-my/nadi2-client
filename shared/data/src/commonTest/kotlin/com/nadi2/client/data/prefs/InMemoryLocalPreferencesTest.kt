@@ -17,4 +17,14 @@ class InMemoryLocalPreferencesTest {
     fun startsFromInitialValues() {
         assertEquals(false, InMemoryLocalPreferences(mapOf("a" to false)).boolean("a"))
     }
+
+    @Test
+    fun keepsStringsApartFromBooleans() {
+        val prefs = InMemoryLocalPreferences()
+        prefs.setString("a", "dark")
+        assertEquals("dark", prefs.string("a"))
+        assertNull(prefs.boolean("a"))
+        prefs.setBoolean("b", true)
+        assertNull(prefs.string("b"))
+    }
 }
