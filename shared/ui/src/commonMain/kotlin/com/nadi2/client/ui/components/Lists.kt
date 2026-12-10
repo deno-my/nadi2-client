@@ -98,7 +98,7 @@ fun ChatRowItem(
     val hovered by interaction.collectIsHoveredAsState()
     val fill = when {
         selected -> colors.sidebarAccent
-        hovered && desktop -> colors.accent
+        hovered && desktop -> colors.sidebarHover
         else -> Color.Transparent
     }
     val showUnread = unread && !selected

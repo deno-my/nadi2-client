@@ -88,7 +88,7 @@ fun <T> SegmentedControl(
             val on = segment.value == selected
             val shape = RoundedCornerShape(Nadi2Radius.mark)
             val fill by animateColorAsState(
-                if (!on) Color.Transparent else if (colors.isDark) colors.input else colors.background,
+                if (!on) Color.Transparent else if (colors.isDark) colors.input else colors.primaryForeground,
                 tween(Nadi2Motion.COLOR_MS),
             )
             Row(
