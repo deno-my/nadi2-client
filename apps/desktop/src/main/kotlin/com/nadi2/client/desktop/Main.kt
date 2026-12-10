@@ -31,6 +31,8 @@ import java.awt.Desktop
 import java.net.URI
 
 fun main() {
+    // The tray icon is drawn as a shape; macOS then colours it to suit a light or dark menu bar.
+    System.setProperty("apple.awt.enableTemplateImages", "true")
     val commands = AppCommands()
     // Focused while any window of the app is the active one; notifications wait for the background.
     val appActive = MutableStateFlow(true)
