@@ -129,6 +129,11 @@ class AppApiClientTest {
             .me()
         assertEquals(Nadi2Error.Unauthorized("Sign in"), (unauthorized as Nadi2Result.Failure).error)
 
+        // A 403 refuses one thing; it must not end the session.
+        val forbidden = api { respond("""{"code":"FORBIDDEN","status":403,"message":"Not yours"}""", HttpStatusCode.Forbidden, json) }
+            .me()
+        assertEquals(Nadi2Error.Http(403, "Not yours", "FORBIDDEN"), (forbidden as Nadi2Result.Failure).error)
+
         val badRequest = api { respond("""{"code":"BAD_REQUEST","status":400,"message":"Input is not valid"}""", HttpStatusCode.BadRequest, json) }
             .me()
         assertEquals(Nadi2Error.Http(400, "Input is not valid", "BAD_REQUEST"), (badRequest as Nadi2Result.Failure).error)

@@ -112,8 +112,9 @@ class Nadi2AuthApi(
                 return Nadi2Result.Failure(Nadi2Error.Unexpected("Sign-in came back from a different attempt. Try again."))
             }
             query["error"]?.let { error ->
+                // Not Unauthorized: that reads as "your sign-in has ended", which a refusal in the browser is not.
                 val text = if (error == "access_denied") "Sign-in was cancelled." else "Sign-in did not finish ($error)."
-                return Nadi2Result.Failure(Nadi2Error.Unauthorized(text))
+                return Nadi2Result.Failure(Nadi2Error.Unexpected(text))
             }
             val code = query["code"]
             return if (code.isNullOrEmpty()) {

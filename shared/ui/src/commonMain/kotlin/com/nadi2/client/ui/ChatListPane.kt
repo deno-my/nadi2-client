@@ -161,6 +161,13 @@ fun ChatListPane(
     val toggleRead: (ChatRow) -> Unit = { row ->
         scope.launch { markFailed = store.setUnread(row, !row.unread) is Nadi2Result.Failure }
     }
+    // The notice that a read or unread change failed goes away by itself.
+    LaunchedEffect(markFailed) {
+        if (markFailed) {
+            delay(MARK_FAILED_NOTICE_MS)
+            markFailed = false
+        }
+    }
     LaunchedEffect(focusSearch) {
         if (focusSearch > 0) runCatching { searchFocus.requestFocus() }
     }
@@ -372,3 +379,6 @@ fun SwipeToMarkRead(unread: Boolean, onToggle: () -> Unit, modifier: Modifier = 
         Box(Modifier.background(colors.background)) { content() }
     }
 }
+
+/** How long the notice that marking a chat read or unread failed stays up. */
+private const val MARK_FAILED_NOTICE_MS = 4_000L
