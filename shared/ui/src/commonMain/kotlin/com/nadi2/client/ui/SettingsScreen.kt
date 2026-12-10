@@ -15,7 +15,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -90,9 +89,13 @@ import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
 
-/** Settings for the signed-in session, from its [viewModel]; [onBack] leaves Settings on a phone. */
+/**
+ * Settings for the signed-in session, from its [viewModel]; [onBack] leaves Settings on a phone.
+ * On a computer this is the chosen section's page; the sections are [SettingsSectionsSidebar],
+ * beside it, and [onShowSidebar] (while that sidebar is collapsed) brings them back.
+ */
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier, onShowSidebar: (() -> Unit)? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     SettingsContent(
         state,
@@ -103,6 +106,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: M
         onSignOut = viewModel::requestSignOut,
         onBack = onBack,
         modifier = modifier,
+        onShowSidebar = onShowSidebar,
     )
     if (state.confirmingSignOut) {
         ConfirmDialog(
@@ -119,8 +123,9 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: M
 }
 
 /**
- * Settings as a list of sections, each with its own page. On a computer the sections are a
- * second sidebar and the chosen one opens at its right. On a phone the sections list is a pushed
+ * Settings as a list of sections, each with its own page. On a computer this is the chosen
+ * section's page; its sections are a second sidebar ([SettingsSectionsSidebar]) at its left,
+ * which [onShowSidebar] shows again once collapsed. On a phone the sections list is a pushed
  * page with a large title and the account on top; a section opens as the next page, and its
  * back button returns to the list.
  */
@@ -134,6 +139,7 @@ fun SettingsContent(
     onSignOut: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onShowSidebar: (() -> Unit)? = null,
 ) {
     val page: @Composable (SettingsPage) -> Unit = { shown ->
         when (shown) {
@@ -141,7 +147,7 @@ fun SettingsContent(
         }
     }
     if (Nadi2Theme.isDesktop) {
-        DesktopSettings(state, onOpenPage, modifier, page)
+        DesktopSettingsPage(state.shownPage, onShowSidebar, modifier, page)
     } else {
         val open = state.openPage
         if (open == null) {
@@ -152,37 +158,45 @@ fun SettingsContent(
     }
 }
 
-/** Width of the computer's sections sidebar. */
-private val SectionsSidebarWidth = 220.dp
-
 @Composable
-private fun DesktopSettings(state: SettingsUiState, onOpenPage: (SettingsPage) -> Unit, modifier: Modifier, page: @Composable (SettingsPage) -> Unit) {
+private fun DesktopSettingsPage(shown: SettingsPage, onShowSidebar: (() -> Unit)?, modifier: Modifier, page: @Composable (SettingsPage) -> Unit) {
     val colors = Nadi2Theme.colors
-    val shown = state.shownPage
-    Row(modifier.fillMaxSize().background(colors.background)) {
-        SettingsSectionsSidebar(state.pages, shown, onOpenPage, Modifier.width(SectionsSidebarWidth))
-        VerticalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            PaneHeader { Text(stringResource(shown.title), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle) }
-            Box(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.xxl, vertical = 28.dp),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                Column(Modifier.widthIn(max = Nadi2Layout.settingsMaxWidth).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(28.dp)) { page(shown) }
-            }
+    Column(modifier.fillMaxSize().background(colors.background)) {
+        PaneHeader(startInset = if (onShowSidebar != null) -Nadi2Spacing.sm else 0.dp) {
+            if (onShowSidebar != null) SidebarToggleButton(listOpen = false, onClick = onShowSidebar)
+            Text(stringResource(shown.title), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle)
+        }
+        Box(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.xxl, vertical = 28.dp),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(Modifier.widthIn(max = Nadi2Layout.settingsMaxWidth).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(28.dp)) { page(shown) }
         }
     }
 }
 
-/** The computer's second sidebar: "Settings" over the sections, the shown one filled. */
+/**
+ * The computer's second sidebar while Settings is chosen: "Settings" over the sections, the shown
+ * one filled. [onHide] collapses it.
+ */
 @Composable
-fun SettingsSectionsSidebar(pages: List<SettingsPage>, selected: SettingsPage, onSelect: (SettingsPage) -> Unit, modifier: Modifier = Modifier) {
+fun SettingsSectionsSidebar(
+    pages: List<SettingsPage>,
+    selected: SettingsPage,
+    onSelect: (SettingsPage) -> Unit,
+    modifier: Modifier = Modifier,
+    onHide: (() -> Unit)? = null,
+) {
     val colors = Nadi2Theme.colors
     val sectionsLabel = stringResource(Res.string.settings_sections)
     Column(modifier.fillMaxHeight().background(colors.sidebar)) {
         LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {
-            Box(Modifier.fillMaxSize().padding(horizontal = Nadi2Spacing.lg), contentAlignment = Alignment.CenterStart) {
-                Text(stringResource(Res.string.settings_title), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle)
+            Row(
+                Modifier.fillMaxSize().padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(Res.string.settings_title), Modifier.weight(1f).semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle)
+                if (onHide != null) SidebarToggleButton(listOpen = true, onClick = onHide)
             }
         }
         LazyColumn(

@@ -1,9 +1,6 @@
 package com.nadi2.client.ui
 
-import com.nadi2.client.data.chats.BotEntry
-import com.nadi2.client.data.chats.ChatList
-import com.nadi2.client.data.chats.ChatRow
-import com.nadi2.client.data.chats.ChatSection
+import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
 import kotlin.test.Test
@@ -66,26 +63,28 @@ class SidebarViewModelTest {
     }
 }
 
-class SidebarIconsTest {
-    private fun row(id: String, kind: ChatRow.Kind = ChatRow.Kind.BOT, pinned: Boolean = false) =
-        ChatRow(id, kind, id, preview = "", updatedAt = null, color = null, memberColors = emptyList(), pinned = pinned, unread = false)
-
+class AppRailTest {
     @Test
-    fun pinnedChatsComeFirstThenEveryOtherChatInListOrder() {
-        val list = ChatList(
-            sections = listOf(
-                ChatSection("personal", "Personal", isCurrent = true, rows = listOf(row("travel", pinned = true), row("writer"), row("family", ChatRow.Kind.GROUP))),
-                ChatSection("work", "Work", isCurrent = false, rows = listOf(row("nadi", pinned = true), row("launch", ChatRow.Kind.GROUP))),
-            ),
-            bots = listOf(BotEntry("writer", "Writer", null)),
-        )
-        val icons = sidebarIcons(list)
-        assertEquals(listOf("travel", "nadi"), icons.pinned.map { it.id })
-        assertEquals(listOf("writer", "family", "launch"), icons.others.map { it.id }, "groups stay where the list has them")
+    fun botsArtifactsAndUsageOnTopConnectAndSettingsAtTheBottom() {
+        assertEquals(listOf(Destination.CHATS, Destination.ARTIFACTS, Destination.USAGE), RailTopItems.map { it.destination })
+        assertEquals(listOf(Destination.CONNECT, Destination.SETTINGS), RailBottomItems.map { it.destination })
     }
 
     @Test
-    fun anEmptyListHasNoIcons() {
-        assertEquals(SidebarIcons(emptyList(), emptyList()), sidebarIcons(ChatList.EMPTY))
+    fun onlyBotsAndSettingsHaveASecondSidebar() {
+        assertEquals(setOf(Destination.CHATS, Destination.SETTINGS), Destination.entries.filter { it.hasSecondSidebar }.toSet())
+        Destination.entries.forEach { assertEquals(it.hasSecondSidebar, secondSidebarWidth(it) > 0.dp, it.name) }
+    }
+
+    @Test
+    fun artifactsUsageAndConnectAreComingSoon() {
+        assertEquals(setOf(Destination.ARTIFACTS, Destination.USAGE, Destination.CONNECT), Destination.entries.filter { it.comingSoon }.toSet())
+    }
+
+    @Test
+    fun everyPlaceIsInTheBarOnce() {
+        val all = (RailTopItems + RailBottomItems).map { it.destination }
+        assertEquals(Destination.entries.toSet(), all.toSet())
+        assertEquals(all.size, all.toSet().size)
     }
 }

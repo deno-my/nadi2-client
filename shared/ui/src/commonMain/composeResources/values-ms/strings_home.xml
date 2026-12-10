@@ -22,4 +22,10 @@
     <string name="home_try_again">Cuba lagi</string>
     <string name="home_try_now">Cuba sekarang</string>
     <string name="home_details">Butiran</string>
+    <string name="rail_artifacts">Artifak</string>
+    <string name="rail_usage">Penggunaan</string>
+    <string name="rail_connect">Sambung</string>
+    <string name="rail_label">Bahagian utama</string>
+    <string name="coming_soon_title">Akan datang</string>
+    <string name="coming_soon_body">%1$s belum sedia lagi. Ia akan tiba dalam kemas kini.</string>
 </resources>
