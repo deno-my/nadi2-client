@@ -4,12 +4,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.notify.AppNotifications
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.app_loading
+import com.nadi2.client.ui.components.BrandMark
+import org.jetbrains.compose.resources.stringResource
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.auth.BrowserAuthLauncher
 import com.nadi2.client.data.auth.InMemorySecureStore
@@ -34,6 +44,10 @@ class Nadi2Environment(
     val browserSignInAvailable: Boolean = true,
     /** Small choices kept between launches, such as whether the Mac chat list is open. */
     val preferences: LocalPreferences = InMemoryLocalPreferences(),
+    /** System notifications for chat news while the app is in the background. */
+    val notifications: AppNotifications = AppNotifications.None,
+    /** Menu commands, shortcuts and clicked notifications from the platform shell. */
+    val commands: AppCommands = AppCommands(),
 ) {
     val session: SessionManager = SessionManager(SessionTokenStore(secureStore), browser, defaultConfig)
 
@@ -53,8 +67,20 @@ class Nadi2Environment(
 
 /** The whole app as one composable, so each platform shell stays a few lines long. */
 @Composable
-fun Nadi2App(environment: Nadi2Environment = remember { Nadi2Environment.inMemory() }) {
-    Nadi2App(environment.session, environment.browserSignInAvailable, environment.preferences, environment.settings)
+fun Nadi2App(
+    environment: Nadi2Environment = remember { Nadi2Environment.inMemory() },
+    /** Where a desktop shell draws its menu bar, in the app's language. */
+    menu: @Composable (AppMenuLabels) -> Unit = {},
+) {
+    Nadi2App(
+        environment.session,
+        environment.browserSignInAvailable,
+        environment.preferences,
+        environment.settings,
+        environment.notifications,
+        environment.commands,
+        menu,
+    )
 }
 
 /** The whole app on a given session: sign-in while signed out, the home screen once signed in. */
@@ -64,19 +90,37 @@ fun Nadi2App(
     browserSignInAvailable: Boolean,
     preferences: LocalPreferences = remember { InMemoryLocalPreferences() },
     settings: AppSettingsStore = remember(preferences) { AppSettingsStore(preferences, systemLanguageTag()) },
+    notifications: AppNotifications = AppNotifications.None,
+    commands: AppCommands = remember { AppCommands() },
+    menu: @Composable (AppMenuLabels) -> Unit = {},
 ) {
     LaunchedEffect(session) { session.restore() }
     val chosen by settings.settings.collectAsStateWithLifecycle()
     ProvideAppLanguage(chosen.language.tag) {
+        menu(appMenuLabels())
         Nadi2Theme(darkTheme = chosen.appearance.isDark(isSystemInDarkTheme())) {
             val state by session.state.collectAsStateWithLifecycle()
             Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                 when (val s = state) {
-                    SessionState.Loading -> Unit
+                    SessionState.Loading -> StartingUp()
                     is SessionState.SignedOut -> SignInScreen(session, s.config, browserSignInAvailable)
-                    is SessionState.SignedIn -> HomeScreen(session, s, settings, preferences = preferences)
+                    is SessionState.SignedIn -> HomeScreen(session, s, settings, preferences = preferences, notifications = notifications, commands = commands)
                 }
             }
         }
+    }
+}
+
+/**
+ * While the saved sign-in is read at start-up: the brand mark in the middle, named for screen
+ * readers, so the app never opens on an empty screen. On the iPhone it continues the launch
+ * screen, which shows the same mark on the same background.
+ */
+@Composable
+private fun StartingUp(modifier: Modifier = Modifier) {
+    val label = stringResource(Res.string.app_loading)
+    // Centred in the safe area, as the iPhone launch screen centres the same mark, so the hand-over does not move it.
+    Box(modifier.fillMaxSize().safeDrawingPadding().semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        BrandMark(if (Nadi2Theme.isDesktop) 52.dp else 72.dp)
     }
 }

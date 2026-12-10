@@ -8,6 +8,13 @@ import com.nadi2.client.core.Nadi2Result
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import com.nadi2.client.api.app.ThreadsMarkReadRequest
+import com.nadi2.client.api.app.ThreadsMarkUnreadRequest
+import com.nadi2.client.data.notify.ChatAlert
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,10 +61,39 @@ class ChatListStore(
     private val refreshDebounceMillis: Long = 300,
 ) {
     private val mutableState = MutableStateFlow(ChatListState())
+    private val mutableAlerts = MutableSharedFlow<ChatAlert>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val loadLock = Mutex()
     private var watchJob: Job? = null
 
     val state: StateFlow<ChatListState> = mutableState.asStateFlow()
+
+    /** The server's chat alerts (a bot replied, failed or needs help) as they arrive, for system notifications. */
+    val alerts: SharedFlow<ChatAlert> = mutableAlerts.asSharedFlow()
+
+    /**
+     * Marks a chat read or unread at once, then on the server (`POST /thread/read` or
+     * `/thread/unread`). When the server refuses, the mark goes back and the failure is returned.
+     */
+    suspend fun setUnread(row: ChatRow, unread: Boolean): Nadi2Result<Unit> {
+        fun mark(value: Boolean) = mutableState.update { s -> s.copy(list = s.list.withUnread(row.kind, row.id, value)) }
+        val before = state.value.list.sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.kind == row.kind && it.id == row.id } }?.unread ?: row.unread
+        mark(unread)
+        val botId = row.id.takeIf { row.kind == ChatRow.Kind.BOT }
+        val groupId = row.id.takeIf { row.kind == ChatRow.Kind.GROUP }
+        val result = if (unread) {
+            api.threadsMarkUnread(ThreadsMarkUnreadRequest(botId = botId, groupId = groupId))
+        } else {
+            api.threadsMarkRead(ThreadsMarkReadRequest(botId = botId, groupId = groupId))
+        }
+        return when (result) {
+            is Nadi2Result.Success -> Nadi2Result.Success(Unit)
+            is Nadi2Result.Failure -> {
+                mark(before)
+                if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
+                result
+            }
+        }
+    }
 
     /**
      * Loads the list once. [userInitiated] marks a refresh the person asked for, so the screen
@@ -100,6 +136,11 @@ class ChatListStore(
                         connectedBefore = true
                     }
                     is LiveUpdate.Event -> if (update.value.type in LIST_CHANGES) {
+                        update.value.alert?.let { alert ->
+                            ChatAlert.kindOf(alert.kind)?.let { kind ->
+                                mutableAlerts.tryEmit(ChatAlert(kind, alert.title, alert.body, alert.botId, alert.groupId))
+                            }
+                        }
                         // Bursts of signals become one load.
                         pending?.cancel()
                         pending = launch {
