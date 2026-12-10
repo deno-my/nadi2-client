@@ -15,6 +15,12 @@ class UserDefaultsLocalPreferences(
         defaults.setBool(value, PREFIX + key)
     }
 
+    override fun string(key: String): String? = defaults.stringForKey(PREFIX + key)
+
+    override fun setString(key: String, value: String) {
+        defaults.setObject(value, PREFIX + key)
+    }
+
     private companion object {
         const val PREFIX = "nadi2."
     }

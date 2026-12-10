@@ -1,5 +1,20 @@
 package com.nadi2.client.ui
 
+import org.jetbrains.compose.resources.stringResource
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.home_pinned
+import com.nadi2.client.ui.resources.home_new_chat
+import com.nadi2.client.ui.resources.home_menu
+import com.nadi2.client.ui.resources.home_chats
+import com.nadi2.client.ui.resources.home_offline_list
+import com.nadi2.client.ui.resources.home_no_chats
+import com.nadi2.client.ui.resources.home_no_chats_body
+import com.nadi2.client.ui.resources.home_new_bot
+import com.nadi2.client.ui.resources.home_unreachable
+import com.nadi2.client.ui.resources.home_no_match
+import com.nadi2.client.ui.resources.home_collapse_sidebar
+import com.nadi2.client.ui.resources.home_expand_sidebar
+import com.nadi2.client.ui.resources.home_try_again
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,14 +83,15 @@ data class ChatGroup(
 /**
  * Groups the chat list as the list shows it: every pinned chat first under "Pinned", then each
  * space's other chats under the space's name. Only chats whose name or last message contains
- * [query] are kept, and headings left with no chats are dropped.
+ * [query] are kept, and headings left with no chats are dropped. [pinnedTitle] is the pinned heading
+ * in the app's language.
  */
-fun chatGroups(list: ChatList, query: String = ""): List<ChatGroup> {
+fun chatGroups(list: ChatList, query: String = "", pinnedTitle: String = "Pinned"): List<ChatGroup> {
     val needle = query.trim()
     fun matches(row: ChatRow) = needle.isEmpty() || row.name.contains(needle, ignoreCase = true) || row.preview.contains(needle, ignoreCase = true)
     val pinned = list.sections.flatMap { s -> s.rows.filter { it.pinned && matches(it) } }
     val spaces = list.sections.map { s -> ChatGroup(s.spaceId, s.title, pinned = false, rows = s.rows.filter { !it.pinned && matches(it) }) }
-    return (listOf(ChatGroup(PINNED_KEY, "Pinned", pinned = true, rows = pinned)) + spaces).filter { it.rows.isNotEmpty() }
+    return (listOf(ChatGroup(PINNED_KEY, pinnedTitle, pinned = true, rows = pinned)) + spaces).filter { it.rows.isNotEmpty() }
 }
 
 private const val PINNED_KEY = "pinned"
@@ -110,8 +126,9 @@ fun ChatListPane(
         }
     }
     val zone = remember { TimeZone.currentSystemDefault() }
+    val timeLabels = chatTimeLabels()
     val query = search.text.toString()
-    val groups = chatGroups(state.list, query)
+    val groups = chatGroups(state.list, query, stringResource(Res.string.home_pinned))
     val offline = state.offline
     val empty = state.empty
     val retry: () -> Unit = { scope.launch { store.refresh(userInitiated = true) } }
@@ -125,29 +142,29 @@ fun ChatListPane(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (onHideList != null) SidebarToggleButton(listOpen = true, onClick = onHideList)
-                    Nadi2IconButton(Nadi2Icons.SquarePen, "New chat", { /* New chat comes with the chat screen. */ }, tint = colors.mutedForeground, square = true)
+                    Nadi2IconButton(Nadi2Icons.SquarePen, stringResource(Res.string.home_new_chat), { /* New chat comes with the chat screen. */ }, tint = colors.mutedForeground, square = true)
                 }
             }
             SearchField(search, Modifier.padding(start = Nadi2Spacing.md, end = Nadi2Spacing.md, bottom = 6.dp))
         } else {
             TopBar(
-                leading = { Nadi2IconButton(Nadi2Icons.Menu, "Menu", openMenu) },
-                trailing = { Nadi2IconButton(Nadi2Icons.SquarePen, "New chat", { /* New chat comes with the chat screen. */ }, iconSize = 21.dp) },
-                center = { TopBarTitle("Chats") },
+                leading = { Nadi2IconButton(Nadi2Icons.Menu, stringResource(Res.string.home_menu), openMenu) },
+                trailing = { Nadi2IconButton(Nadi2Icons.SquarePen, stringResource(Res.string.home_new_chat), { /* New chat comes with the chat screen. */ }, iconSize = 21.dp) },
+                center = { TopBarTitle(stringResource(Res.string.home_chats)) },
             )
             SearchField(search, Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.xs, bottom = Nadi2Spacing.sm))
-            if (offline) OfflineBanner("You are offline. New messages will show when you are back online.", onRetry = retry)
+            if (offline) OfflineBanner(stringResource(Res.string.home_offline_list), onRetry = retry)
         }
 
         if (empty && query.isBlank()) {
             if (wide) {
-                Text("No chats yet", Modifier.padding(horizontal = 20.dp, vertical = Nadi2Spacing.xl), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+                Text(stringResource(Res.string.home_no_chats), Modifier.padding(horizontal = 20.dp, vertical = Nadi2Spacing.xl), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
             } else {
                 Box(Modifier.fillMaxSize().padding(top = 150.dp), contentAlignment = Alignment.TopCenter) {
                     EmptyState(
-                        "No chats yet",
-                        "Start a chat with a bot and it will show up here.",
-                        actionLabel = "New bot",
+                        stringResource(Res.string.home_no_chats),
+                        stringResource(Res.string.home_no_chats_body),
+                        actionLabel = stringResource(Res.string.home_new_bot),
                         onAction = onNewBot,
                     )
                 }
@@ -166,12 +183,12 @@ fun ChatListPane(
             }
             if (state.loading && state.list.sections.isEmpty()) item { Spinner() }
             if (state.unreachable && state.list.sections.isEmpty()) {
-                item { RetryLine("Could not reach the server. Check your connection.", retry) }
+                item { RetryLine(stringResource(Res.string.home_unreachable), retry) }
             }
             if (state.loaded && state.error == null && !state.unreachable && groups.isEmpty()) {
                 item {
                     Text(
-                        "No chats match \"${query.trim()}\".",
+                        stringResource(Res.string.home_no_match, query.trim()),
                         Modifier.fillMaxWidth().padding(Nadi2Spacing.xl),
                         color = colors.mutedForeground,
                         style = Nadi2Theme.type.secondary,
@@ -193,7 +210,7 @@ fun ChatListPane(
                         ChatRowItem(
                             name = row.name,
                             preview = row.preview,
-                            time = row.updatedAt?.let { formatChatTime(it, now, zone) }.orEmpty(),
+                            time = row.updatedAt?.let { formatChatTime(it, now, zone, timeLabels) }.orEmpty(),
                             unread = row.unread,
                             selected = wide && selected == row.key,
                             onClick = { onOpenChat(row) },
@@ -215,7 +232,7 @@ fun ChatListPane(
 fun SidebarToggleButton(listOpen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Nadi2IconButton(
         Nadi2Icons.PanelLeft,
-        if (listOpen) "Collapse sidebar" else "Expand sidebar",
+        stringResource(if (listOpen) Res.string.home_collapse_sidebar else Res.string.home_expand_sidebar),
         onClick,
         modifier,
         tint = Nadi2Theme.colors.mutedForeground,
@@ -259,7 +276,7 @@ internal fun RetryLine(message: String, onRetry: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(Nadi2Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(message, color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.caption)
         Spacer(Modifier.height(Nadi2Spacing.sm))
-        Nadi2Button("Try again", onRetry, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, icon = Nadi2Icons.RefreshCw)
+        Nadi2Button(stringResource(Res.string.home_try_again), onRetry, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, icon = Nadi2Icons.RefreshCw)
     }
 }
 

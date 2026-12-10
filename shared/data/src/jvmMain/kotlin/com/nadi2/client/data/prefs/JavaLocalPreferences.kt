@@ -17,6 +17,13 @@ class JavaLocalPreferences(
         runCatching { node.flush() }
     }
 
+    override fun string(key: String): String? = node.get(key, null)
+
+    override fun setString(key: String, value: String) {
+        node.put(key, value)
+        runCatching { node.flush() }
+    }
+
     companion object {
         const val DEFAULT_NODE: String = "com/nadi2/client"
     }

@@ -1,8 +1,11 @@
 package com.nadi2.client.ui.components
 
+import org.jetbrains.compose.resources.stringResource
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.common_cancel
+import com.nadi2.client.ui.resources.common_close
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,10 +28,10 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,7 +65,7 @@ fun SheetHeader(title: String, onCancel: () -> Unit, modifier: Modifier = Modifi
             color = Nadi2Theme.colors.foreground,
             style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.SemiBold),
         )
-        Nadi2Button("Cancel", onCancel, Modifier.align(Alignment.CenterStart), variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+        Nadi2Button(stringResource(Res.string.common_cancel), onCancel, Modifier.align(Alignment.CenterStart), variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, content = action)
     }
 }
@@ -147,12 +150,15 @@ fun DialogScrim(onDismiss: () -> Unit, drawScrim: Boolean = true, content: @Comp
         Modifier
             .fillMaxSize()
             .then(if (drawScrim) Modifier.background(colors.overlay) else Modifier)
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
+            // A tap outside the card dismisses. Plain tap handling rather than `clickable`, so
+            // neither the scrim nor the card becomes a screen-sized, unnamed button to assistive
+            // technology, in front of the dialog's own buttons. Escape or Back still dismisses.
+            .pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
             .padding(horizontal = 36.dp),
         contentAlignment = Alignment.Center,
     ) {
         // Taps on the card itself must not reach the scrim.
-        Box(Modifier.clickable(remember { MutableInteractionSource() }, indication = null) {}) { content() }
+        Box(Modifier.pointerInput(Unit) { detectTapGestures { } }) { content() }
     }
 }
 
@@ -178,7 +184,7 @@ fun ConfirmContent(
         Spacer(Modifier.height(if (desktop) 20.dp else 22.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
             Nadi2Button(
-                "Cancel", onDismiss,
+                stringResource(Res.string.common_cancel), onDismiss,
                 variant = if (desktop) ButtonVariant.SECONDARY else ButtonVariant.GHOST,
                 height = if (desktop) null else 40.dp,
             )
@@ -208,5 +214,5 @@ fun ConfirmDialog(
 /** The close button of a desktop dialog or inspector. */
 @Composable
 fun CloseButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Nadi2IconButton(Nadi2Icons.X, "Close", onClick, modifier, tint = Nadi2Theme.colors.mutedForeground, iconSize = 17.dp, size = Nadi2Layout.controlHeight, square = true)
+    Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.common_close), onClick, modifier, tint = Nadi2Theme.colors.mutedForeground, iconSize = 17.dp, size = Nadi2Layout.controlHeight, square = true)
 }

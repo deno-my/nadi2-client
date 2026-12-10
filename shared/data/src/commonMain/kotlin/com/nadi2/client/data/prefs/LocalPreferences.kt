@@ -12,15 +12,25 @@ interface LocalPreferences {
     fun boolean(key: String): Boolean?
 
     fun setBoolean(key: String, value: Boolean)
+
+    fun string(key: String): String?
+
+    fun setString(key: String, value: String)
 }
 
 /** Keeps preferences for this run only. Used by tests, previews and the web build. */
-class InMemoryLocalPreferences(initial: Map<String, Boolean> = emptyMap()) : LocalPreferences {
-    private val values = initial.toMutableMap()
+class InMemoryLocalPreferences(initial: Map<String, Any> = emptyMap()) : LocalPreferences {
+    private val values: MutableMap<String, Any> = initial.toMutableMap()
 
-    override fun boolean(key: String): Boolean? = values[key]
+    override fun boolean(key: String): Boolean? = values[key] as? Boolean
 
     override fun setBoolean(key: String, value: Boolean) {
+        values[key] = value
+    }
+
+    override fun string(key: String): String? = values[key] as? String
+
+    override fun setString(key: String, value: String) {
         values[key] = value
     }
 }

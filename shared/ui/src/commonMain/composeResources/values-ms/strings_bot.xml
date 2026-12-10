@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Profil bot, Bot baharu, Sunting bot dan senarai model. -->
+<resources>
+    <string name="bot_profile_title">Profil bot</string>
+    <string name="bot_load_failed">Tidak dapat memuatkan bot ini.</string>
+    <string name="bot_error_network">Tidak dapat menghubungi pelayan. Semak sambungan anda.</string>
+    <string name="bot_error_no_route">Pelayan ini belum boleh menukar bot dari aplikasi. Gunakan aplikasi web buat masa ini.</string>
+    <string name="bot_message">Mesej</string>
+    <string name="bot_edit">Sunting</string>
+    <string name="bot_model">Model</string>
+    <string name="bot_model_default">Lalai</string>
+    <string name="bot_model_account_default">Lalai akaun</string>
+    <string name="bot_instructions">Arahan</string>
+    <string name="bot_instructions_empty">Belum ada arahan. Beritahu bot cara bekerja, contohnya nada penulisan.</string>
+    <string name="bot_edit_instructions">Sunting arahan</string>
+    <string name="bot_apps">Aplikasi</string>
+    <string name="bot_apps_connect">Sambungkan aplikasi di web</string>
+    <string name="bot_apps_connect_detail">E-mel, kalendar dan aplikasi lain untuk bot ini disediakan dalam aplikasi web buat masa ini.</string>
+    <string name="bot_notifications">Pemberitahuan</string>
+    <string name="bot_edit_title">Sunting bot</string>
+    <string name="bot_save">Simpan</string>
+    <string name="bot_new_title">Bot baharu</string>
+    <string name="bot_create">Cipta</string>
+    <string name="bot_busy">%1$s…</string>
+    <string name="bot_name">Nama</string>
+    <string name="bot_colour">Warna</string>
+    <string name="bot_colour_teal">Hijau kebiruan</string>
+    <string name="bot_colour_amber">Ambar</string>
+    <string name="bot_colour_indigo">Indigo</string>
+    <string name="bot_colour_violet">Ungu</string>
+    <string name="bot_colour_blue">Biru</string>
+    <string name="bot_colour_orange">Jingga</string>
+    <string name="bot_colour_pink">Merah jambu</string>
+    <string name="bot_colour_current">Warna semasa</string>
+    <string name="bot_look">Rupa</string>
+    <string name="bot_look_cloud">Awan</string>
+    <string name="bot_look_round">Bulat</string>
+    <string name="bot_look_drop">Titisan</string>
+    <string name="bot_look_flower">Bunga</string>
+    <string name="bot_what_it_does">Apa yang ia lakukan</string>
+    <string name="bot_what_it_does_placeholder">Merancang hidangan untuk minggu ini dan membuat senarai belian</string>
+    <string name="bot_instructions_placeholder">Cara bot patut bekerja, contohnya nada penulisan</string>
+    <string name="bot_search_models">Cari model</string>
+    <string name="bot_models_none">Tiada model untuk dipilih pada pelayan ini.</string>
+    <string name="bot_models_no_match">Tiada model yang sepadan.</string>
+</resources>

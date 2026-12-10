@@ -51,6 +51,13 @@ import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.chat_copy_code
+import com.nadi2.client.ui.resources.chat_page
+import com.nadi2.client.ui.resources.chat_tool_done
+import com.nadi2.client.ui.resources.chat_tool_failed
+import com.nadi2.client.ui.resources.chat_writing
+import org.jetbrains.compose.resources.stringResource
 
 /** The quiet line that names the day and time above a run of messages, such as "Today 09:30". */
 @Composable
@@ -201,7 +208,7 @@ fun CodeBlock(code: String, language: String, onCopy: () -> Unit, modifier: Modi
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(language, Modifier.weight(1f), color = colors.mutedForeground, style = type.mono.copy(fontSize = 11.sp, lineHeight = 16.sp))
-            Nadi2IconButton(Nadi2Icons.Copy, "Copy code", onCopy, tint = colors.mutedForeground, iconSize = 14.dp, size = Nadi2Layout.controlHeightSm, square = true)
+            Nadi2IconButton(Nadi2Icons.Copy, stringResource(Res.string.chat_copy_code), onCopy, tint = colors.mutedForeground, iconSize = 14.dp, size = Nadi2Layout.controlHeightSm, square = true)
         }
         HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
         Text(
@@ -287,8 +294,8 @@ fun ToolCard(
         }
         Spacer(Modifier.width(Nadi2Spacing.xxs))
         when (status) {
-            ToolStatus.DONE -> Nadi2Icon(Nadi2Icons.CircleCheck, 16.dp, colors.success, contentDescription = "Done")
-            ToolStatus.FAILED -> Nadi2Icon(Nadi2Icons.CircleAlert, 16.dp, colors.destructive, contentDescription = "Failed")
+            ToolStatus.DONE -> Nadi2Icon(Nadi2Icons.CircleCheck, 16.dp, colors.success, contentDescription = stringResource(Res.string.chat_tool_done))
+            ToolStatus.FAILED -> Nadi2Icon(Nadi2Icons.CircleAlert, 16.dp, colors.destructive, contentDescription = stringResource(Res.string.chat_tool_failed))
             ToolStatus.RUNNING -> CircularProgressIndicator(Modifier.size(14.dp), color = colors.statusWorking, strokeWidth = 1.75.dp)
         }
         Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
@@ -300,7 +307,7 @@ fun ToolCard(
  * title and kind. 270 points wide on touch, 320 on desktop.
  */
 @Composable
-fun PageCard(title: String, modifier: Modifier = Modifier, kind: String = "Page", onClick: () -> Unit = {}) {
+fun PageCard(title: String, modifier: Modifier = Modifier, kind: String = stringResource(Res.string.chat_page), onClick: () -> Unit = {}) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     val shape = RoundedCornerShape(Nadi2Radius.pageCard)
@@ -347,7 +354,7 @@ fun PageCard(title: String, modifier: Modifier = Modifier, kind: String = "Page"
 
 /** The line under a reply that is still being written: a sparkle in the working colour and "Writing". */
 @Composable
-fun WorkingLabel(text: String = "Writing", modifier: Modifier = Modifier) {
+fun WorkingLabel(text: String = stringResource(Res.string.chat_writing), modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
         Nadi2Icon(Nadi2Icons.Sparkles, 15.dp, colors.statusWorking)

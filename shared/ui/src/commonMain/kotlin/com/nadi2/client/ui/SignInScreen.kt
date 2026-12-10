@@ -59,8 +59,25 @@ import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.common_cancel
+import com.nadi2.client.ui.resources.signin_continue_in_browser
+import com.nadi2.client.ui.resources.signin_error_network
+import com.nadi2.client.ui.resources.signin_server_address
+import com.nadi2.client.ui.resources.signin_server_change
+import com.nadi2.client.ui.resources.signin_server_default
+import com.nadi2.client.ui.resources.signin_server_note
+import com.nadi2.client.ui.resources.signin_server_save
+import com.nadi2.client.ui.resources.signin_server_this_computer
+import com.nadi2.client.ui.resources.signin_subtitle_desktop
+import com.nadi2.client.ui.resources.signin_subtitle_mobile
+import com.nadi2.client.ui.resources.signin_tagline
+import com.nadi2.client.ui.resources.signin_title
+import com.nadi2.client.ui.resources.signin_unavailable
+import com.nadi2.client.ui.resources.signin_waiting
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * Sign-in: the sky, the brand, and "Continue in browser", which signs in on the Nadi2 website and
@@ -96,13 +113,13 @@ fun SignInScreen(session: SessionManager, config: Nadi2Config, browserSignInAvai
                 BrandMark(52.dp)
                 Spacer(Modifier.height(Nadi2Spacing.lg))
                 Text(
-                    "Sign in to ${AppInfo.NAME}",
+                    stringResource(Res.string.signin_title, AppInfo.NAME),
                     color = colors.foreground,
                     style = Nadi2Theme.type.title.copy(fontSize = 24.sp, lineHeight = 30.sp),
                 )
                 Spacer(Modifier.height(Nadi2Spacing.lg))
                 Text(
-                    "You will finish signing in on the ${AppInfo.NAME} website, then come back to the app.",
+                    stringResource(Res.string.signin_subtitle_desktop, AppInfo.NAME),
                     color = colors.mutedForeground,
                     style = Nadi2Theme.type.body,
                     textAlign = TextAlign.Center,
@@ -125,16 +142,16 @@ fun SignInScreen(session: SessionManager, config: Nadi2Config, browserSignInAvai
                 Spacer(Modifier.height(Nadi2Spacing.md))
                 Text(AppInfo.NAME, color = colors.foreground, style = Nadi2Theme.type.largeTitle)
                 Spacer(Modifier.height(Nadi2Spacing.md))
-                Text("Your AI assistant", color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+                Text(stringResource(Res.string.signin_tagline), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
                 Spacer(Modifier.weight(1f).heightIn(min = Nadi2Spacing.xxl))
                 Text(
-                    "Sign in to ${AppInfo.NAME}",
+                    stringResource(Res.string.signin_title, AppInfo.NAME),
                     color = colors.foreground,
                     style = Nadi2Theme.type.title.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium),
                 )
                 Spacer(Modifier.height(Nadi2Spacing.sm))
                 Text(
-                    "You will finish signing in on the ${AppInfo.NAME} website, then come back here.",
+                    stringResource(Res.string.signin_subtitle_mobile, AppInfo.NAME),
                     color = colors.mutedForeground,
                     style = Nadi2Theme.type.secondary,
                     textAlign = TextAlign.Center,
@@ -150,7 +167,7 @@ fun SignInScreen(session: SessionManager, config: Nadi2Config, browserSignInAvai
 /** What the sign-in screen remembers while it is shown. */
 private class SignInState(val config: Nadi2Config) {
     var busy by mutableStateOf<Job?>(null)
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<Nadi2Error?>(null)
     var editingServer by mutableStateOf(false)
     val server = TextFieldState(config.baseUrl)
 }
@@ -170,12 +187,12 @@ private fun ColumnScope.SignInActions(state: SignInState, session: SessionManage
 
     if (browserSignInAvailable) {
         Nadi2Button(
-            "Continue in browser",
+            stringResource(Res.string.signin_continue_in_browser),
             {
                 state.error = null
                 state.busy = scope.launch {
                     val result = session.signInWithBrowser()
-                    if (result is Nadi2Result.Failure) state.error = result.error.userText()
+                    if (result is Nadi2Result.Failure) state.error = result.error
                     state.busy = null
                 }
             },
@@ -186,7 +203,7 @@ private fun ColumnScope.SignInActions(state: SignInState, session: SessionManage
         )
     } else {
         Text(
-            "Signing in is not available in this build yet. Use the ${AppInfo.NAME} app for your phone or computer.",
+            stringResource(Res.string.signin_unavailable, AppInfo.NAME),
             color = colors.mutedForeground,
             style = type.caption,
             textAlign = TextAlign.Center,
@@ -197,13 +214,13 @@ private fun ColumnScope.SignInActions(state: SignInState, session: SessionManage
         Spacer(Modifier.height(Nadi2Spacing.md))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
             CircularProgressIndicator(Modifier.size(16.dp), color = colors.mutedForeground, strokeWidth = 2.dp)
-            Text("Finish signing in in your browser…", color = colors.mutedForeground, style = type.caption)
-            Nadi2Button("Cancel", { state.busy?.cancel(); state.busy = null }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+            Text(stringResource(Res.string.signin_waiting), color = colors.mutedForeground, style = type.caption)
+            Nadi2Button(stringResource(Res.string.common_cancel), { state.busy?.cancel(); state.busy = null }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
         }
     }
     state.error?.let {
         Spacer(Modifier.height(Nadi2Spacing.md))
-        Text(it, color = colors.destructive, style = type.caption, textAlign = TextAlign.Center)
+        Text(it.userText(), color = colors.destructive, style = type.caption, textAlign = TextAlign.Center)
     }
 
     Spacer(Modifier.height(18.dp))
@@ -220,9 +237,9 @@ private fun ServerNote(config: Nadi2Config, enabled: Boolean, onChange: () -> Un
     val colors = Nadi2Theme.colors
     val style = Nadi2Theme.type.footnote
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Server: ${config.host} ", color = colors.faintForeground, style = style)
+        Text(stringResource(Res.string.signin_server_note, config.host) + " ", color = colors.faintForeground, style = style)
         Text(
-            "Change",
+            stringResource(Res.string.signin_server_change),
             Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onChange),
             color = colors.mutedForeground,
             style = style.copy(textDecoration = TextDecoration.Underline),
@@ -233,19 +250,19 @@ private fun ServerNote(config: Nadi2Config, enabled: Boolean, onChange: () -> Un
 @Composable
 private fun ServerEditor(state: SignInState, session: SessionManager) {
     val scope = rememberCoroutineScope()
-    Nadi2TextField(state.server, "Server address", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+    Nadi2TextField(state.server, stringResource(Res.string.signin_server_address), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
     Spacer(Modifier.height(Nadi2Spacing.sm))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
-        Nadi2Button("Default", { state.server.setTextAndPlaceCursorAtEnd(Nadi2Config.DEFAULT_BASE_URL) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
-        Nadi2Button("This computer", { state.server.setTextAndPlaceCursorAtEnd(Nadi2Config.DEV_BASE_URL) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+        Nadi2Button(stringResource(Res.string.signin_server_default), { state.server.setTextAndPlaceCursorAtEnd(Nadi2Config.DEFAULT_BASE_URL) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+        Nadi2Button(stringResource(Res.string.signin_server_this_computer), { state.server.setTextAndPlaceCursorAtEnd(Nadi2Config.DEV_BASE_URL) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
         Spacer(Modifier.weight(1f))
         Nadi2Button(
-            "Save",
+            stringResource(Res.string.signin_server_save),
             {
                 scope.launch {
                     when (val r = session.setServer(state.server.text.toString())) {
                         is Nadi2Result.Success -> state.editingServer = false
-                        is Nadi2Result.Failure -> state.error = r.error.message
+                        is Nadi2Result.Failure -> state.error = r.error
                     }
                 }
             },
@@ -258,8 +275,12 @@ private fun ServerEditor(state: SignInState, session: SessionManager) {
 internal val Nadi2Config.host: String
     get() = baseUrl.substringAfter("://").trimEnd('/')
 
-/** Shown for an error the person cannot act on beyond retrying. */
+/**
+ * Shown for an error the person cannot act on beyond retrying: a lost connection in the app's
+ * language, anything else as the server or data layer worded it.
+ */
+@Composable
 internal fun Nadi2Error.userText(): String = when (this) {
-    is Nadi2Error.Network -> "Could not reach the server. Check your connection."
+    is Nadi2Error.Network -> stringResource(Res.string.signin_error_network)
     else -> message
 }

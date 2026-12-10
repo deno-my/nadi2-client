@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home: chat list, sidebar, phone menu, and the shared components. Malay is in values-ms. -->
+<resources>
+    <string name="home_chats">Chats</string>
+    <string name="home_menu">Menu</string>
+    <string name="home_new_chat">New chat</string>
+    <string name="home_new_bot">New bot</string>
+    <string name="home_bots">Bots</string>
+    <string name="home_pinned">Pinned</string>
+    <string name="home_search">Search</string>
+    <string name="home_no_chats">No chats yet</string>
+    <string name="home_no_chats_body">Start a chat with a bot and it will show up here.</string>
+    <string name="home_no_match">No chats match "%1$s".</string>
+    <string name="home_choose_chat">Choose a chat</string>
+    <string name="home_offline_list">You are offline. New messages will show when you are back online.</string>
+    <string name="home_offline_pane">You are offline. Messages you send will go out when you are back online.</string>
+    <string name="home_unreachable">Could not reach the server. Check your connection.</string>
+    <string name="home_collapse_sidebar">Collapse sidebar</string>
+    <string name="home_expand_sidebar">Expand sidebar</string>
+    <string name="home_unread">Unread</string>
+    <string name="home_try_again">Try again</string>
+    <string name="home_try_now">Try now</string>
+    <string name="home_details">Details</string>
+</resources>

@@ -83,6 +83,30 @@ import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.userBubbleColors
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.chat_attachment_file
+import com.nadi2.client.ui.resources.chat_attachment_image
+import com.nadi2.client.ui.resources.chat_attachment_image_typed
+import com.nadi2.client.ui.resources.chat_attachment_text
+import com.nadi2.client.ui.resources.chat_bot_fallback_name
+import com.nadi2.client.ui.resources.chat_bot_profile
+import com.nadi2.client.ui.resources.chat_composer_placeholder
+import com.nadi2.client.ui.resources.chat_delete
+import com.nadi2.client.ui.resources.chat_failure_stopped_text
+import com.nadi2.client.ui.resources.chat_failure_stopped_title
+import com.nadi2.client.ui.resources.chat_failure_unfinished_title
+import com.nadi2.client.ui.resources.chat_failure_unreachable_text
+import com.nadi2.client.ui.resources.chat_failure_unreachable_title
+import com.nadi2.client.ui.resources.chat_not_sent
+import com.nadi2.client.ui.resources.chat_offline
+import com.nadi2.client.ui.resources.chat_offline_empty
+import com.nadi2.client.ui.resources.chat_open_bot_profile
+import com.nadi2.client.ui.resources.chat_say_hello
+import com.nadi2.client.ui.resources.chat_sending
+import com.nadi2.client.ui.resources.chat_thinking
+import com.nadi2.client.ui.resources.chat_try_again
+import com.nadi2.client.ui.resources.chat_writing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -92,6 +116,8 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 
 /** What the open chat is, as the chat list knows it: its name and how to draw it. */
 data class ChatHeader(
@@ -119,14 +145,20 @@ sealed interface ChatItem {
  * the first message and wherever an hour or more passed (or the day changed), and in group chats
  * the bot's name at the start of each run of its messages.
  */
-fun chatItems(messages: List<ChatMessage>, now: Instant, zone: TimeZone, group: Boolean): List<ChatItem> {
+fun chatItems(
+    messages: List<ChatMessage>,
+    now: Instant,
+    zone: TimeZone,
+    group: Boolean,
+    labels: ChatTimeLabels = ChatTimeLabels(),
+): List<ChatItem> {
     val items = ArrayList<ChatItem>(messages.size + 4)
     var previous: ChatMessage? = null
     var lastTime: Instant? = null
     for (message in messages) {
         val time = message.createdAt
         val newDay = time != null && (lastTime == null || time - lastTime >= SEPARATOR_GAP || !sameDay(time, lastTime, zone))
-        if (newDay) items += ChatItem.Separator("sep-${message.id}", formatDateSeparator(time!!, now, zone))
+        if (newDay) items += ChatItem.Separator("sep-${message.id}", formatDateSeparator(time!!, now, zone, labels))
         val showAuthor = group && message.role == MessageRole.BOT &&
             (newDay || previous == null || previous.role != MessageRole.BOT || previous.botId != message.botId)
         items += ChatItem.Message("msg-${message.clientNonce ?: message.id}", message, showAuthor)
@@ -138,14 +170,20 @@ fun chatItems(messages: List<ChatMessage>, now: Instant, zone: TimeZone, group: 
 
 private val SEPARATOR_GAP = 60.minutes
 
-/** What an error card says for a failed reply: a title and a line, from the server's error text. */
-fun failureCopy(error: String): Pair<String, String> {
+/**
+ * What an error card says for a failed reply: a title, and a line of our own, or null when the
+ * card shows the server's error text as it is.
+ */
+data class FailureCopy(val title: StringResource, val text: StringResource?)
+
+/** Picks the [FailureCopy] for the server's error text. */
+fun failureCopy(error: String): FailureCopy {
     val lower = error.lowercase()
     return when {
         "connection" in lower || "unreachable" in lower || "timed out" in lower || "timeout" in lower ->
-            "Could not reach the model" to "Check your connection, then try again."
-        "cancel" in lower || "stopped" in lower -> "Reply stopped" to "You can ask again, or try again."
-        else -> "The reply did not finish" to error
+            FailureCopy(Res.string.chat_failure_unreachable_title, Res.string.chat_failure_unreachable_text)
+        "cancel" in lower || "stopped" in lower -> FailureCopy(Res.string.chat_failure_stopped_title, Res.string.chat_failure_stopped_text)
+        else -> FailureCopy(Res.string.chat_failure_unfinished_title, null)
     }
 }
 
@@ -178,7 +216,8 @@ fun ChatScreen(
         }
     }
     val zone = remember { TimeZone.currentSystemDefault() }
-    val items = remember(state.messages, now, header.group) { chatItems(state.messages, now, zone, header.group) }
+    val timeLabels = chatTimeLabels()
+    val items = remember(state.messages, now, header.group, timeLabels) { chatItems(state.messages, now, zone, header.group, timeLabels) }
     val members = remember(state.members, header.members) { (header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
     val retry: () -> Unit = { scope.launch { store.load() } }
@@ -203,7 +242,7 @@ fun ChatScreen(
                 startInset = if (onShowList != null) -Nadi2Spacing.sm else 0.dp,
                 actions = {
                     if (onOpenProfile != null) {
-                        Nadi2IconButton(Nadi2Icons.PanelRight, "Bot profile", onOpenProfile, tint = colors.mutedForeground, square = true)
+                        Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), onOpenProfile, tint = colors.mutedForeground, square = true)
                     }
                 },
             ) {
@@ -213,13 +252,13 @@ fun ChatScreen(
         } else {
             TopBar(
                 hairline = true,
-                leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, "Back", onBack, iconSize = 26.dp) },
+                leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) },
                 center = { ChatTitle(header, 28.dp, onOpenProfile) },
             )
         }
         if (state.offline) {
             OfflineBanner(
-                if (state.messages.isEmpty() && state.unreachable) "You are offline. This chat will load when you are back online." else "You are offline. New messages will show when you are back online.",
+                stringResource(if (state.messages.isEmpty() && state.unreachable) Res.string.chat_offline_empty else Res.string.chat_offline),
                 onRetry = retry,
             )
         }
@@ -229,7 +268,7 @@ fun ChatScreen(
                 state.loading && state.messages.isEmpty() -> Spinner()
                 state.error != null && state.messages.isEmpty() -> RetryLine(state.error!!.userText(), retry)
                 state.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> Text(
-                    "Say hello to ${header.title}.",
+                    stringResource(Res.string.chat_say_hello, header.title),
                     Modifier.fillMaxWidth().padding(top = 120.dp),
                     color = colors.faintForeground,
                     style = Nadi2Theme.type.secondary,
@@ -248,7 +287,9 @@ fun ChatScreen(
                         Box(width) { LiveReply(run, header, members) }
                     }
                     items(state.failures.asReversed(), key = { "fail-${it.runId}" }) { failure ->
-                        val (title, text) = failureCopy(failure.message)
+                        val copy = failureCopy(failure.message)
+                        val title = stringResource(copy.title)
+                        val text = copy.text?.let { stringResource(it) } ?: failure.message
                         var details by remember { mutableStateOf(false) }
                         Column(width, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             ErrorCard(
@@ -284,7 +325,7 @@ fun ChatScreen(
             }
             Composer(
                 composerText,
-                placeholder = "Message ${header.title}",
+                placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
                 onSend = send,
                 modifier = Modifier
                     .widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)
@@ -312,7 +353,7 @@ private fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() -> 
     Row(
         Modifier
             .clip(RoundedCornerShape(Nadi2Radius.control))
-            .then(if (onOpenProfile != null) Modifier.clickable(onClickLabel = "Open bot profile", role = Role.Button, onClick = onOpenProfile) else Modifier)
+            .then(if (onOpenProfile != null) Modifier.clickable(onClickLabel = stringResource(Res.string.chat_open_bot_profile), role = Role.Button, onClick = onOpenProfile) else Modifier)
             .padding(horizontal = Nadi2Spacing.xs, vertical = Nadi2Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
@@ -338,9 +379,9 @@ private fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, Cha
             }
             if (run.text.isNotBlank()) {
                 BotBubble { MarkdownContent(run.text) }
-                WorkingLabel(run.activity ?: "Writing")
+                WorkingLabel(run.activity ?: stringResource(Res.string.chat_writing))
             } else {
-                WorkingLabel(run.activity ?: "Thinking", Modifier.padding(top = 6.dp))
+                WorkingLabel(run.activity ?: stringResource(Res.string.chat_thinking), Modifier.padding(top = 6.dp))
             }
         }
     }
@@ -374,7 +415,7 @@ private fun MessageRow(
         MessageRole.USER -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             UserMessage(message, header)
             when (message.delivery) {
-                Delivery.SENDING -> Text("Sending", Modifier.padding(top = 4.dp, end = 4.dp), color = Nadi2Theme.colors.faintForeground, style = Nadi2Theme.type.caption)
+                Delivery.SENDING -> Text(stringResource(Res.string.chat_sending), Modifier.padding(top = 4.dp, end = 4.dp), color = Nadi2Theme.colors.faintForeground, style = Nadi2Theme.type.caption)
                 Delivery.FAILED -> NotSent(message, onResend, onDiscard)
                 Delivery.SENT -> Unit
             }
@@ -400,9 +441,9 @@ private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard:
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
     ) {
         Nadi2Icon(Nadi2Icons.CircleAlert, 13.dp, colors.destructive)
-        Text(message.sendError ?: "Not sent.", color = colors.destructive, style = Nadi2Theme.type.caption)
-        Nadi2Button("Try again", { onResend(message.id) }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
-        Nadi2Button("Delete", { onDiscard(message.id) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+        Text(message.sendError ?: stringResource(Res.string.chat_not_sent), color = colors.destructive, style = Nadi2Theme.type.caption)
+        Nadi2Button(stringResource(Res.string.chat_try_again), { onResend(message.id) }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
+        Nadi2Button(stringResource(Res.string.chat_delete), { onDiscard(message.id) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
     }
 }
 
@@ -425,7 +466,7 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                 BotAvatar(member?.color, message.botId ?: message.id, 24.dp)
                 Text(
-                    member?.name?.takeIf { it.isNotBlank() } ?: message.authorName ?: "Bot",
+                    member?.name?.takeIf { it.isNotBlank() } ?: message.authorName ?: stringResource(Res.string.chat_bot_fallback_name),
                     color = colors.mutedForeground,
                     style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold),
                 )
@@ -474,10 +515,12 @@ private fun CardTable(card: MessagePart.Card) {
 /** Images and files of a message, as tiles on its side. */
 @Composable
 private fun Attachments(parts: List<MessagePart>, alignment: Alignment) {
+    if (parts.none { it is MessagePart.Image || it is MessagePart.File }) return
+    val labels = attachmentLabels()
     for (part in parts) {
         when (part) {
-            is MessagePart.Image -> MessageSlot(0.8f, alignment) { AttachmentTile(part.name, describe(part.mimeType, null, image = true), image = true) }
-            is MessagePart.File -> MessageSlot(0.8f, alignment) { AttachmentTile(part.name, describe(part.mimeType, part.size, image = false), image = false) }
+            is MessagePart.Image -> MessageSlot(0.8f, alignment) { AttachmentTile(part.name, describe(part.mimeType, null, image = true, labels), image = true) }
+            is MessagePart.File -> MessageSlot(0.8f, alignment) { AttachmentTile(part.name, describe(part.mimeType, part.size, image = false, labels), image = false) }
             else -> Unit
         }
     }
@@ -507,16 +550,38 @@ fun AttachmentTile(name: String, detail: String, image: Boolean, modifier: Modif
     }
 }
 
-/** "PNG image", "PDF · 20 KB": the kind from the MIME type, and the size when known. */
-fun describe(mimeType: String, size: Long?, image: Boolean): String {
+/**
+ * The words [describe] uses, in the app's language. [typedImage] holds `%1$s` where the image
+ * type goes, such as "%1$s image". The defaults are English; screens take [attachmentLabels].
+ */
+data class AttachmentLabels(
+    val image: String = "Image",
+    val typedImage: String = "%1\$s image",
+    val file: String = "File",
+    val text: String = "Text",
+)
+
+/** [AttachmentLabels] from the string resources, in the app's language. */
+@Composable
+fun attachmentLabels(): AttachmentLabels {
+    val image = stringResource(Res.string.chat_attachment_image)
+    // Without arguments the resource comes back unformatted, with its %1$s for describe to fill.
+    val typedImage = stringResource(Res.string.chat_attachment_image_typed)
+    val file = stringResource(Res.string.chat_attachment_file)
+    val text = stringResource(Res.string.chat_attachment_text)
+    return remember(image, typedImage, file, text) { AttachmentLabels(image, typedImage, file, text) }
+}
+
+/** "PNG image", "PDF, 20 KB": the kind from the MIME type, and the size when known. */
+fun describe(mimeType: String, size: Long?, image: Boolean, labels: AttachmentLabels = AttachmentLabels()): String {
     val subtype = mimeType.substringAfter('/', "").substringBefore(';').substringAfterLast('.').substringAfterLast('+')
     val kind = when {
-        image -> if (subtype.isBlank()) "Image" else "${subtype.uppercase()} image"
-        subtype.isBlank() -> "File"
-        subtype == "plain" -> "Text"
+        image -> if (subtype.isBlank()) labels.image else labels.typedImage.replace("%1\$s", subtype.uppercase())
+        subtype.isBlank() -> labels.file
+        subtype == "plain" -> labels.text
         else -> subtype.uppercase()
     }
-    return if (size == null) kind else "$kind · ${formatSize(size)}"
+    return if (size == null) kind else "$kind, ${formatSize(size)}"
 }
 
 /** Bytes as people read them: `820 B`, `20 KB`, `1.4 MB`. */

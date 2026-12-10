@@ -12,6 +12,9 @@ import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.bots.NewBot
 import com.nadi2.client.ui.components.avatarFamily
 import com.nadi2.client.ui.components.avatarSeed
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.bot_error_network
+import com.nadi2.client.ui.resources.bot_error_no_route
 import com.nadi2.client.ui.theme.Nadi2Brand
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -77,6 +80,8 @@ private class FakeBots : BotRepository {
 
 private val MISSING_ROUTE = Nadi2Error.Http(404, "Not found", code = "NOT_FOUND")
 
+private val NO_ROUTE_TEXT = BotMessage.Known(Res.string.bot_error_no_route)
+
 class BotProfileViewModelTest {
     private fun TestScope.loaded(bots: FakeBots = FakeBots()): BotProfileViewModel =
         BotProfileViewModel(bots, "b1", this).also { advanceUntilIdle() }
@@ -91,10 +96,25 @@ class BotProfileViewModelTest {
     }
 
     @Test
+    fun aDefaultTheServerDoesNotNameIsLeftToTheScreen() = runTest {
+        val state = loaded().state.value.copy(catalog = ModelCatalog.EMPTY)
+        assertNull(state.modelLabel)
+    }
+
+    @Test
+    fun aServerRefusalKeepsItsOwnWords() = runTest {
+        val bots = FakeBots().apply { writeError = Nadi2Error.Http(422, "Name is taken") }
+        val vm = loaded(bots)
+        vm.setNotifications(false)
+        advanceUntilIdle()
+        assertEquals(BotMessage.Server("Name is taken"), vm.state.value.notice)
+    }
+
+    @Test
     fun aFailedLoadCanBeTriedAgain() = runTest {
         val bots = FakeBots().apply { profile = Nadi2Result.Failure(Nadi2Error.Network("offline")) }
         val vm = loaded(bots)
-        assertEquals("Could not reach the server. Check your connection.", vm.state.value.error)
+        assertEquals(BotMessage.Known(Res.string.bot_error_network), vm.state.value.error)
         bots.profile = Nadi2Result.Success(WRITER)
         vm.load()
         advanceUntilIdle()
@@ -121,7 +141,7 @@ class BotProfileViewModelTest {
         vm.setNotifications(false)
         advanceUntilIdle()
         assertTrue(vm.state.value.profile!!.notifyOnFinish)
-        assertEquals("This server cannot change bots from the app yet. Use the web app for now.", vm.state.value.notice)
+        assertEquals(NO_ROUTE_TEXT, vm.state.value.notice)
         assertEquals(0, vm.state.value.savedChanges)
     }
 
@@ -202,7 +222,7 @@ class BotProfileViewModelTest {
         val form = assertNotNull(vm.state.value.editing)
         assertFalse(form.busy)
         assertEquals("Emails only", form.description.text.toString())
-        assertEquals("This server cannot change bots from the app yet. Use the web app for now.", form.error)
+        assertEquals(NO_ROUTE_TEXT, form.error)
         assertEquals("Drafts emails", vm.state.value.profile?.description)
     }
 
@@ -255,7 +275,7 @@ class NewBotViewModelTest {
         advanceUntilIdle()
         assertNull(vm.state.value.created)
         assertEquals("Meal planner", vm.state.value.form.name.text.toString())
-        assertEquals("This server cannot change bots from the app yet. Use the web app for now.", vm.state.value.form.error)
+        assertEquals(NO_ROUTE_TEXT, vm.state.value.form.error)
         assertTrue(vm.state.value.form.canSubmit, "it can be tried again")
     }
 

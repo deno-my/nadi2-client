@@ -1,5 +1,16 @@
 package com.nadi2.client.ui
 
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.home_chats
+import com.nadi2.client.ui.resources.settings_title
+import com.nadi2.client.ui.resources.home_bots
+import com.nadi2.client.ui.resources.home_new_bot
+import com.nadi2.client.ui.resources.home_offline_pane
+import com.nadi2.client.ui.resources.home_no_chats
+import com.nadi2.client.ui.resources.home_no_chats_body
+import com.nadi2.client.ui.resources.home_choose_chat
 import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.AnimatedVisibility
@@ -103,7 +114,7 @@ import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
-import com.nadi2.client.ui.theme.Appearance
+import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -111,9 +122,9 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.launch
 
 /** The places the menu leads to in this first version. */
-enum class Destination(val title: String) {
-    CHATS("Chats"),
-    SETTINGS("Settings"),
+enum class Destination(val title: StringResource) {
+    CHATS(Res.string.home_chats),
+    SETTINGS(Res.string.settings_title),
 }
 
 /** Width of the phone's side menu. */
@@ -128,8 +139,8 @@ val MenuWidth = 300.dp
 fun HomeScreen(
     session: SessionManager,
     signedIn: SessionState.SignedIn,
-    appearance: Appearance = Appearance.SYSTEM,
-    onAppearanceChange: (Appearance) -> Unit = {},
+    /** The theme and language chosen in Settings. */
+    settings: AppSettingsStore = remember { AppSettingsStore(InMemoryLocalPreferences(), null) },
     initialDestination: Destination = Destination.CHATS,
     /** What the wide layout shows beside the chat list; the empty pane when null. The chat screen plugs in here. */
     chatPane: (@Composable () -> Unit)? = null,
@@ -148,7 +159,7 @@ fun HomeScreen(
         onDispose { owner.viewModelStore.clear() }
     }
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-        HomeContent(session, signedIn, appearance, onAppearanceChange, initialDestination, chatPane, preferences, start)
+        HomeContent(session, signedIn, settings, initialDestination, chatPane, preferences, start)
     }
 }
 
@@ -156,8 +167,7 @@ fun HomeScreen(
 private fun HomeContent(
     session: SessionManager,
     signedIn: SessionState.SignedIn,
-    appearance: Appearance,
-    onAppearanceChange: (Appearance) -> Unit,
+    settings: AppSettingsStore,
     initialDestination: Destination,
     chatPane: (@Composable () -> Unit)?,
     preferences: LocalPreferences,
@@ -171,9 +181,17 @@ private fun HomeContent(
         store.start()
         onDispose { store.stop() }
     }
-    val me by produceState<MeResponse?>(null, signedIn) {
-        value = (session.appApi().me() as? Nadi2Result.Success)?.value
+    val settingsModel = viewModel {
+        SettingsViewModel(
+            settings,
+            server = signedIn.config.host,
+            loadAccount = {
+                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host) }
+            },
+            signOut = { session.signOut() },
+        )
     }
+    val account = settingsModel.state.collectAsStateWithLifecycle().value.account
     val state by store.state.collectAsStateWithLifecycle()
     val sidebar = viewModel { SidebarViewModel(preferences) }
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
@@ -228,10 +246,8 @@ private fun HomeContent(
         )
     }
     val openNewBot: () -> Unit = { newBot = true }
-    var confirmSignOut by remember { mutableStateOf(false) }
-    val account = Account(me?.name, me?.email, signedIn.config.host)
-    val settings: @Composable () -> Unit = {
-        SettingsPane(account, appearance, onAppearanceChange, onSignOut = { confirmSignOut = true }, onBack = { destination = Destination.CHATS })
+    val settingsPage: @Composable () -> Unit = {
+        SettingsScreen(settingsModel, onBack = { destination = Destination.CHATS })
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -282,7 +298,7 @@ private fun HomeContent(
                         )
                     }
                 } else {
-                    Box(Modifier.weight(1f).fillMaxHeight()) { settings() }
+                    Box(Modifier.weight(1f).fillMaxHeight()) { settingsPage() }
                 }
             }
         } else {
@@ -318,7 +334,7 @@ private fun HomeContent(
                         } else {
                             ChatListPane(store, openMenu = { scope.launch { drawer.open() } }, wide = false, onNewBot = openNewBot, onOpenChat = { openChat = it })
                         }
-                        Destination.SETTINGS -> settings()
+                        Destination.SETTINGS -> settingsPage()
                     }
                 }
             }
@@ -335,21 +351,6 @@ private fun HomeContent(
                 destination = Destination.CHATS
                 scope.launch { store.refresh() }
             },
-        )
-    }
-
-    if (confirmSignOut) {
-        val desktop = Nadi2Theme.isDesktop
-        ConfirmDialog(
-            title = "Sign out?",
-            message = "You will need to sign in again to see your chats on this ${if (desktop) "computer" else "device"}.",
-            confirmLabel = "Sign out",
-            destructive = true,
-            onConfirm = {
-                confirmSignOut = false
-                scope.launch { session.signOut() }
-            },
-            onDismiss = { confirmSignOut = false },
         )
     }
 }
@@ -378,11 +379,6 @@ private fun OpenChat(
     }
 }
 
-/** Who is signed in, as far as the app knows yet. */
-data class Account(val name: String?, val email: String?, val server: String) {
-    val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: email ?: server
-}
-
 /** The phone's side menu: the account, the bots, New bot, and Settings at the bottom. */
 @Composable
 private fun PhoneMenu(list: ChatList, account: Account, onOpenBot: (String) -> Unit, onNewBot: () -> Unit, onSelect: (Destination) -> Unit) {
@@ -402,7 +398,7 @@ private fun PhoneMenu(list: ChatList, account: Account, onOpenBot: (String) -> U
                 }
             }
             Text(
-                "Bots",
+                stringResource(Res.string.home_bots),
                 Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
                 color = colors.mutedForeground,
                 style = type.secondary.copy(fontWeight = FontWeight.SemiBold),
@@ -412,7 +408,7 @@ private fun PhoneMenu(list: ChatList, account: Account, onOpenBot: (String) -> U
                     MenuRow(bot.name, onClick = { onOpenBot(bot.id) }) { BotAvatar(bot.color, bot.id, 36.dp) }
                 }
                 item {
-                    MenuRow("New bot", Modifier.padding(top = Nadi2Spacing.xxs), onClick = onNewBot) { NewBotTile(36.dp) }
+                    MenuRow(stringResource(Res.string.home_new_bot), Modifier.padding(top = Nadi2Spacing.xxs), onClick = onNewBot) { NewBotTile(36.dp) }
                 }
             }
             HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = Nadi2Layout.hairline, color = colors.border)
@@ -425,7 +421,7 @@ private fun PhoneMenu(list: ChatList, account: Account, onOpenBot: (String) -> U
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Nadi2Icon(Nadi2Icons.Settings, 22.dp, colors.mutedForeground)
-                Text("Settings", color = colors.foreground, style = type.body)
+                Text(stringResource(Res.string.settings_title), color = colors.foreground, style = type.body)
             }
         }
         VerticalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
@@ -456,96 +452,18 @@ private fun androidx.compose.foundation.layout.RowScope.ChatPane(empty: Boolean,
         } else {
             LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {}
         }
-        if (offline) OfflineBanner("You are offline. Messages you send will go out when you are back online.", onRetry = onRetry)
+        if (offline) OfflineBanner(stringResource(Res.string.home_offline_pane), onRetry = onRetry)
         Box(Modifier.fillMaxSize().padding(bottom = Nadi2Layout.topBarHeight), contentAlignment = Alignment.Center) {
             if (empty) {
-                EmptyState("No chats yet", "Start a chat with a bot and it will show up here.", actionLabel = "New bot", onAction = onNewBot)
+                EmptyState(
+                    stringResource(Res.string.home_no_chats),
+                    stringResource(Res.string.home_no_chats_body),
+                    actionLabel = stringResource(Res.string.home_new_bot),
+                    onAction = onNewBot,
+                )
             } else {
-                Text("Choose a chat", color = colors.faintForeground, style = Nadi2Theme.type.secondary, textAlign = TextAlign.Center)
+                Text(stringResource(Res.string.home_choose_chat), color = colors.faintForeground, style = Nadi2Theme.type.secondary, textAlign = TextAlign.Center)
             }
-        }
-    }
-}
-
-/**
- * Settings, style A: one list of sections (Account, Appearance, Sign out, version). A pushed page
- * with a large title on a phone; on a computer a centred column under a pane header.
- */
-@Composable
-private fun SettingsPane(
-    account: Account,
-    appearance: Appearance,
-    onAppearanceChange: (Appearance) -> Unit,
-    onSignOut: () -> Unit,
-    onBack: () -> Unit,
-) {
-    val colors = Nadi2Theme.colors
-    val desktop = Nadi2Theme.isDesktop
-    val content: @Composable () -> Unit = {
-        SettingsSection("Account") {
-            row(
-                title = account.displayName,
-                subtitle = account.email,
-                leading = { PersonAvatar(account.displayName, if (desktop) 40.dp else 44.dp) },
-            )
-            row(title = "Server", trailing = SettingsTrailing.Value(account.server))
-        }
-        SettingsSection("Appearance") {
-            custom { AppearanceRow(appearance, onAppearanceChange) }
-        }
-        Nadi2Button(
-            "Sign out", onSignOut,
-            if (desktop) Modifier else Modifier.fillMaxWidth(),
-            variant = ButtonVariant.SECONDARY,
-            icon = Nadi2Icons.LogOut,
-        )
-        Text(
-            "${AppInfo.NAME} ${AppInfo.VERSION}",
-            Modifier.fillMaxWidth(),
-            color = colors.faintForeground,
-            style = Nadi2Theme.type.footnote,
-            textAlign = if (desktop) TextAlign.Start else TextAlign.Center,
-        )
-    }
-    if (desktop) {
-        Column(Modifier.fillMaxSize().background(colors.background)) {
-            PaneHeader { Text("Settings", color = colors.foreground, style = Nadi2Theme.type.cardTitle) }
-            Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.xxl, vertical = 28.dp), contentAlignment = Alignment.TopCenter) {
-                Column(Modifier.widthIn(max = Nadi2Layout.settingsMaxWidth).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(28.dp)) { content() }
-            }
-        }
-    } else {
-        Column(Modifier.fillMaxSize().background(colors.background)) {
-            TopBar(leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, "Back", onBack, iconSize = 26.dp) })
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                Text("Settings", Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, bottom = Nadi2Spacing.sm), color = colors.foreground, style = Nadi2Theme.type.largeTitle)
-                Column(Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = 6.dp, bottom = Nadi2Spacing.xl), verticalArrangement = Arrangement.spacedBy(22.dp)) { content() }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppearanceRow(appearance: Appearance, onChange: (Appearance) -> Unit) {
-    val segments = listOf(
-        Segment(Appearance.SYSTEM, "System", Nadi2Icons.Monitor),
-        Segment(Appearance.LIGHT, "Light", Nadi2Icons.Sun),
-        Segment(Appearance.DARK, "Dark", Nadi2Icons.Moon),
-    )
-    val label: @Composable () -> Unit = { Text("Theme", color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.body) }
-    if (Nadi2Theme.isDesktop) {
-        Row(
-            Modifier.fillMaxWidth().height(Nadi2Theme.dimens.settingsRowHeight).padding(horizontal = Nadi2Spacing.lg),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.weight(1f)) { label() }
-            SegmentedControl(segments, appearance, onChange, Modifier.width(300.dp))
-        }
-    } else {
-        Column(Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg, vertical = 10.dp)) {
-            label()
-            Spacer(Modifier.height(Nadi2Spacing.sm))
-            SegmentedControl(segments, appearance, onChange, Modifier.fillMaxWidth())
         }
     }
 }

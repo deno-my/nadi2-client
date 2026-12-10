@@ -76,7 +76,7 @@ import com.nadi2.client.ui.components.UserBubble
 import com.nadi2.client.ui.components.WorkingLabel
 import com.nadi2.client.ui.components.inlineMarkdown
 import com.nadi2.client.ui.icons.Nadi2Icons
-import com.nadi2.client.ui.theme.Appearance
+import com.nadi2.client.data.settings.Appearance
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing

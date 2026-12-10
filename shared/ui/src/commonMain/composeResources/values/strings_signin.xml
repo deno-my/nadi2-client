@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="signin_title">Sign in to %1$s</string>
+    <string name="signin_subtitle_desktop">You will finish signing in on the %1$s website, then come back to the app.</string>
+    <string name="signin_subtitle_mobile">You will finish signing in on the %1$s website, then come back here.</string>
+    <string name="signin_tagline">Your AI assistant</string>
+    <string name="signin_continue_in_browser">Continue in browser</string>
+    <string name="signin_unavailable">Signing in is not available in this build yet. Use the %1$s app for your phone or computer.</string>
+    <string name="signin_waiting">Finish signing in in your browser…</string>
+    <string name="signin_server_note">Server: %1$s</string>
+    <string name="signin_server_change">Change</string>
+    <string name="signin_server_address">Server address</string>
+    <string name="signin_server_default">Default</string>
+    <string name="signin_server_this_computer">This computer</string>
+    <string name="signin_server_save">Save</string>
+    <string name="signin_error_network">Could not reach the server. Check your connection.</string>
+</resources>

@@ -249,6 +249,9 @@ object Nadi2Layout {
     /** The settings column never grows wider than this. */
     val settingsMaxWidth = 672.dp
 
+    /** The desktop Theme row's System, Light and Dark control. */
+    val themeControlWidth = 300.dp
+
     /** The transcript and composer never grow wider than this. */
     val threadMaxWidth = 720.dp
 }
