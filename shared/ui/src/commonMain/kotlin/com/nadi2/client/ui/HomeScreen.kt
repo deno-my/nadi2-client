@@ -3,7 +3,11 @@ package com.nadi2.client.ui
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.home_chats
+import com.nadi2.client.ui.resources.rail_artifacts
+import com.nadi2.client.ui.resources.rail_connect
+import com.nadi2.client.ui.resources.rail_usage
+import com.nadi2.client.ui.resources.coming_soon_title
+import com.nadi2.client.ui.resources.coming_soon_body
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.home_bots
 import com.nadi2.client.ui.resources.home_new_bot
@@ -83,6 +87,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,10 +129,23 @@ import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.launch
 
-/** The places the menu leads to in this first version. */
+/**
+ * The places of the signed-in home. A phone's menu leads to the chats and Settings; a computer's
+ * icon bar leads to every one, and those not built yet show a Coming soon page.
+ */
 enum class Destination(val title: StringResource) {
-    CHATS(Res.string.home_chats),
+    CHATS(Res.string.home_bots),
+    ARTIFACTS(Res.string.rail_artifacts),
+    USAGE(Res.string.rail_usage),
+    CONNECT(Res.string.rail_connect),
     SETTINGS(Res.string.settings_title),
+    ;
+
+    /** Not built yet: shows the Coming soon page. */
+    val comingSoon: Boolean get() = this == ARTIFACTS || this == USAGE || this == CONNECT
+
+    /** On a computer, has a second sidebar beside the icon bar: the chat list, or the Settings sections. */
+    val hasSecondSidebar: Boolean get() = this == CHATS || this == SETTINGS
 }
 
 /** Width of the phone's side menu. */
@@ -134,8 +153,9 @@ val MenuWidth = 300.dp
 
 /**
  * The signed-in home. On a phone the chat list fills the screen and the side menu (account,
- * bots, new bot, settings) slides in over it. On a wide window one sidebar sits at the left
- * (the chat list, or only icons when collapsed) and the open chat fills the rest.
+ * bots, new bot, settings) slides in over it. On a wide window the icon bar sits at the left and
+ * always stays; beside it a second sidebar follows the chosen place (the chat list for Bots, the
+ * sections for Settings) and can collapse; the open chat or page fills the rest.
  */
 @Composable
 fun HomeScreen(
@@ -199,7 +219,8 @@ private fun HomeContent(
             signOut = { session.signOut() },
         )
     }
-    val account = settingsModel.state.collectAsStateWithLifecycle().value.account
+    val settingsState by settingsModel.state.collectAsStateWithLifecycle()
+    val account = settingsState.account
     val state by store.state.collectAsStateWithLifecycle()
     val sidebar = viewModel { SidebarViewModel(preferences) }
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
@@ -267,9 +288,11 @@ private fun HomeContent(
                     if (!sidebarState.expanded) sidebar.toggle()
                     focusSearch++
                 }
-                AppCommand.ToggleSidebar -> {
-                    destination = Destination.CHATS
+                AppCommand.ToggleSidebar -> if (destination.hasSecondSidebar) {
                     sidebar.toggle()
+                } else {
+                    destination = Destination.CHATS
+                    sidebar.setExpanded(true)
                 }
                 AppCommand.Settings -> destination = Destination.SETTINGS
                 is AppCommand.OpenChat -> {
@@ -288,44 +311,58 @@ private fun HomeContent(
         }
     }
     val settingsPage: @Composable () -> Unit = {
-        SettingsScreen(settingsModel, onBack = { destination = Destination.CHATS })
+        SettingsScreen(
+            settingsModel,
+            onBack = { destination = Destination.CHATS },
+            onShowSidebar = if (sidebarState.expanded) null else sidebar::toggle,
+        )
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (WindowWidthClass.of(maxWidth) == WindowWidthClass.EXPANDED) {
             Row(Modifier.fillMaxSize()) {
-                val icons = remember(state.list) { sidebarIcons(state.list) }
                 val showChat: (ChatRow) -> Unit = {
                     openChat = it
                     destination = Destination.CHATS
                 }
-                Sidebar(
-                    // Settings brings its own sections sidebar, so the main one steps back to icons
-                    // while it is open, without changing the choice kept for the chats.
-                    expanded = sidebarState.expanded && destination != Destination.SETTINGS,
-                    icons = icons,
+                AppRail(
+                    selected = destination,
                     account = account,
-                    selected = open?.key?.takeIf { destination == Destination.CHATS },
-                    settingsSelected = destination == Destination.SETTINGS,
-                    onOpenChat = showChat,
-                    onNewBot = openNewBot,
-                    onSettings = { destination = Destination.SETTINGS },
-                ) {
-                    ChatListPane(
-                        store,
-                        openMenu = {},
-                        wide = true,
-                        onNewBot = openNewBot,
-                        selected = open?.key?.takeIf { destination == Destination.CHATS },
-                        onOpenChat = showChat,
-                        onHideList = sidebar::toggle,
-                        searchFocus = searchFocus,
-                        focusSearch = focusSearch,
-                    )
-                }
+                    onSelect = {
+                        if (it == Destination.SETTINGS && destination != Destination.SETTINGS) settingsModel.openPage(SettingsPage.GENERAL)
+                        destination = it
+                    },
+                )
                 VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
-                if (destination == Destination.CHATS) {
-                    if (open != null) {
+                // Each place with a second sidebar brings its own; the others have none, at once.
+                if (destination.hasSecondSidebar) {
+                    SecondSidebar(expanded = sidebarState.expanded, width = secondSidebarWidth(destination)) {
+                        if (destination == Destination.SETTINGS) {
+                            SettingsSectionsSidebar(
+                                settingsState.pages,
+                                settingsState.shownPage,
+                                onSelect = settingsModel::openPage,
+                                onHide = sidebar::toggle,
+                            )
+                        } else {
+                            ChatListPane(
+                                store,
+                                openMenu = {},
+                                wide = true,
+                                onNewBot = openNewBot,
+                                selected = open?.key,
+                                onOpenChat = showChat,
+                                onHideList = sidebar::toggle,
+                                searchFocus = searchFocus,
+                                focusSearch = focusSearch,
+                            )
+                        }
+                    }
+                }
+                val showSecond = sidebarState.expanded && destination.hasSecondSidebar
+                if (showSecond) VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
+                when {
+                    destination == Destination.CHATS -> if (open != null) {
                         ChatWithInspector(
                             chat = { chat(open, true) },
                             inspector = profileBot?.let { id -> { profile(id, true, Modifier) } },
@@ -342,8 +379,8 @@ private fun HomeContent(
                             onNewBot = openNewBot,
                         )
                     }
-                } else {
-                    Box(Modifier.weight(1f).fillMaxHeight()) { settingsPage() }
+                    destination.comingSoon -> ComingSoonPane(stringResource(destination.title), destination.railIcon, Modifier.weight(1f))
+                    else -> Box(Modifier.weight(1f).fillMaxHeight()) { settingsPage() }
                 }
             }
         } else {
@@ -382,6 +419,8 @@ private fun HomeContent(
                             ChatListPane(store, openMenu = { scope.launch { drawer.open() } }, wide = false, onNewBot = openNewBot, onOpenChat = { openChat = it })
                         }
                         Destination.SETTINGS -> settingsPage()
+                        // The phone's menu does not lead to these yet.
+                        Destination.ARTIFACTS, Destination.USAGE, Destination.CONNECT -> ComingSoonPane(stringResource(destination.title), destination.railIcon)
                     }
                 }
             }
@@ -511,6 +550,18 @@ private fun androidx.compose.foundation.layout.RowScope.ChatPane(empty: Boolean,
             } else {
                 Text(stringResource(Res.string.home_choose_chat), color = colors.faintForeground, style = Nadi2Theme.type.secondary, textAlign = TextAlign.Center)
             }
+        }
+    }
+}
+
+/** A place not built yet: its name, and that it is coming soon. */
+@Composable
+fun ComingSoonPane(title: String, icon: ImageVector, modifier: Modifier = Modifier) {
+    val colors = Nadi2Theme.colors
+    Column(modifier.fillMaxHeight().fillMaxWidth().background(colors.background)) {
+        PaneHeader { Text(title, Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle) }
+        Box(Modifier.fillMaxSize().padding(bottom = Nadi2Layout.topBarHeight), contentAlignment = Alignment.Center) {
+            EmptyState(stringResource(Res.string.coming_soon_title), stringResource(Res.string.coming_soon_body, title), icon = icon)
         }
     }
 }

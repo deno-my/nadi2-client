@@ -64,7 +64,8 @@ import java.io.File
  * Everything runs against [FakeNadi2Server], an in-memory server on a Ktor MockEngine, so no
  * network and no real account is involved. Test scope only.
  *
- * Screens: signin, chatlist, menu (iPhone), settings, signout, empty, offline (the real screens);
+ * Screens: signin, chatlist, menu (iPhone), settings, signout, sidebar-collapsed and comingsoon
+ * (Mac), empty, offline (the real screens);
  * chat, chatting, composer, newbot (specimens built from the components, until those screens
  * exist); components (every component on one sheet).
  *
@@ -106,6 +107,7 @@ fun main(args: Array<String>) {
                 }
             }
             if (!phone) shot("sidebar-collapsed", ready = loaded) { Home(listOpen = false) }
+            if (!phone) shot("comingsoon", ready = loaded) { Home(Destination.USAGE) }
             shot("empty", ready = loaded, setup = { server.empty = true }) { Home() }
             shot("offline", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home() }
 
