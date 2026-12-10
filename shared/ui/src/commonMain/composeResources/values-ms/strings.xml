@@ -3,6 +3,9 @@
 <resources>
     <string name="settings_title">Tetapan</string>
     <string name="settings_open">Buka tetapan</string>
+    <string name="settings_general">Umum</string>
+    <string name="settings_preferences">Pilihan</string>
+    <string name="settings_sections">Bahagian tetapan</string>
     <string name="settings_account">Akaun</string>
     <string name="settings_appearance">Rupa</string>
     <string name="settings_theme">Tema</string>
