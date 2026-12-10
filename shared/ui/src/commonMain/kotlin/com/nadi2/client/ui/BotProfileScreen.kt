@@ -610,7 +610,7 @@ fun ModelList(catalog: ModelCatalog, profile: BotProfile?, onChoose: (ModelChang
             Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .then(if (desktop) Modifier.hairline(colors.border, shape) else Modifier.background(colors.card)),
+                .then(if (desktop) Modifier.hairline(colors.cardOutline, shape) else Modifier.background(colors.card)),
         ) {
             if (!searching) {
                 item(key = "default") {
@@ -652,7 +652,7 @@ private fun ModelRow(title: String, subtitle: String?, chosen: Boolean, first: B
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     Column {
-        if (!first) HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
+        if (!first) HorizontalDivider(thickness = Nadi2Layout.hairline, color = if (Nadi2Theme.isDesktop) colors.cardOutline else colors.border)
         Row(
             Modifier
                 .fillMaxWidth()
