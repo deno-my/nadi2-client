@@ -35,6 +35,13 @@ import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.HomeScreen
+import com.nadi2.client.ui.HomeStart
+import com.nadi2.client.ui.BotForm
+import com.nadi2.client.ui.BotFormCard
+import com.nadi2.client.ui.BotFormSheetContent
+import com.nadi2.client.ui.DEFAULT_LOOK
+import com.nadi2.client.ui.components.SheetSurface
+import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.SidebarViewModel
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.ui.SignInScreen
@@ -112,14 +119,37 @@ fun main(args: Array<String>) {
                 ChatScreen(phone, alignBottom = true, bot = Bot.WRITER, composerText = "Use these for the trip summary", attachments = true) { GroupHistory() }
             }
             shot("newbot", ready = loaded) {
+                val form = remember { BotForm(name = "Meal planner", color = Nadi2Brand.botColorValues.first(), look = DEFAULT_LOOK) }
                 Box(Modifier.fillMaxSize()) {
                     if (phone) {
                         Home()
                         Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.overlay))
-                        NewBotSheet(Modifier.padding(top = (58 - STATUS_BAR).dp))
+                        SheetSurface(Modifier.align(Alignment.BottomCenter).padding(top = (58 - STATUS_BAR).dp)) {
+                            BotFormSheetContent("New bot", "Create", form, null, {}, {}, {}, {}, Modifier.fillMaxSize())
+                        }
                     } else {
-                        ChatScreen(false, alignBottom = false) { ChatHistory() }
-                        DialogScrim(onDismiss = {}) { NewBotDialog() }
+                        Home(HomeStart(chatWithBot = FakeBots.NADI))
+                        DialogScrim(onDismiss = {}) { BotFormCard("New bot", "Create", form, null, {}, {}, {}, {}) }
+                    }
+                }
+            }
+            shot("botprofile", ready = { loaded() && server.botsServed.get() > 0 }) {
+                Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
+            }
+            shot("botedit", ready = { loaded() && server.botsServed.get() > 0 }) {
+                val form = remember {
+                    val writer = server.bots.getValue(FakeBots.WRITER)
+                    BotForm(writer.name, writer.description, writer.instructions, writer.color, look = null)
+                }
+                Box(Modifier.fillMaxSize()) {
+                    Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
+                    if (phone) {
+                        Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.overlay))
+                        SheetSurface(Modifier.align(Alignment.BottomCenter).padding(top = (58 - STATUS_BAR).dp)) {
+                            BotFormSheetContent("Edit bot", "Save", form, FakeBots.WRITER, {}, {}, {}, {}, Modifier.fillMaxSize())
+                        }
+                    } else {
+                        DialogScrim(onDismiss = {}) { BotFormCard("Edit bot", "Save", form, FakeBots.WRITER, {}, {}, {}, {}) }
                     }
                 }
             }
@@ -179,11 +209,14 @@ private enum class Bot(val id: String, val title: String, val color: String) {
 }
 
 @Composable
-private fun Home(destination: Destination = Destination.CHATS, listOpen: Boolean = true, chatPane: (@Composable () -> Unit)? = null) {
+private fun Home(start: HomeStart) = Home(Destination.CHATS, start = start)
+
+@Composable
+private fun Home(destination: Destination = Destination.CHATS, listOpen: Boolean = true, start: HomeStart = HomeStart(), chatPane: (@Composable () -> Unit)? = null) {
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
     val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_LIST_OPEN to listOpen)) }
-    HomeScreen(session, signedIn, initialDestination = destination, chatPane = chatPane, preferences = preferences)
+    HomeScreen(session, signedIn, initialDestination = destination, chatPane = chatPane, preferences = preferences, start = start)
 }
 
 /** A chat specimen: the whole phone screen, or the Mac home with the specimen in its chat pane. */
