@@ -31,6 +31,23 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.resources.home_mark_failed
+import com.nadi2.client.ui.resources.home_mark_read
+import com.nadi2.client.ui.resources.home_mark_unread
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
@@ -118,6 +135,9 @@ fun ChatListPane(
     onOpenChat: (ChatRow) -> Unit = {},
     /** Wide layout: collapses the sidebar to icons. */
     onHideList: (() -> Unit)? = null,
+    /** Puts the cursor in the search field (the Find shortcut) each time [focusSearch] goes up. */
+    searchFocus: FocusRequester = remember { FocusRequester() },
+    focusSearch: Int = 0,
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -137,6 +157,13 @@ fun ChatListPane(
     val offline = state.offline
     val empty = state.empty
     val retry: () -> Unit = { scope.launch { store.refresh(userInitiated = true) } }
+    var markFailed by remember { mutableStateOf(false) }
+    val toggleRead: (ChatRow) -> Unit = { row ->
+        scope.launch { markFailed = store.setUnread(row, !row.unread) is Nadi2Result.Failure }
+    }
+    LaunchedEffect(focusSearch) {
+        if (focusSearch > 0) runCatching { searchFocus.requestFocus() }
+    }
 
     Column(Modifier.fillMaxSize().background(if (wide) colors.sidebar else colors.background)) {
         if (wide) {
@@ -147,19 +174,22 @@ fun ChatListPane(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (onHideList != null) SidebarToggleButton(listOpen = true, onClick = onHideList)
-                    Nadi2IconButton(Nadi2Icons.SquarePen, stringResource(Res.string.home_new_chat), { /* New chat comes with the chat screen. */ }, tint = colors.mutedForeground, square = true)
+                    // A new chat starts with a new bot in this version.
+                    Nadi2IconButton(Nadi2Icons.SquarePen, stringResource(Res.string.home_new_chat), onNewBot, tint = colors.mutedForeground, square = true)
                 }
             }
-            SearchField(search, Modifier.padding(start = Nadi2Spacing.md, end = Nadi2Spacing.md, bottom = 6.dp))
+            SearchField(search, Modifier.padding(start = Nadi2Spacing.md, end = Nadi2Spacing.md, bottom = 6.dp).focusRequester(searchFocus))
+            if (offline) OfflineBanner(stringResource(Res.string.home_offline_list), Modifier.padding(bottom = Nadi2Spacing.xs), onRetry = retry)
         } else {
             TopBar(
                 leading = { Nadi2IconButton(Nadi2Icons.Menu, stringResource(Res.string.home_menu), openMenu) },
-                trailing = { Nadi2IconButton(Nadi2Icons.SquarePen, stringResource(Res.string.home_new_chat), { /* New chat comes with the chat screen. */ }, iconSize = 21.dp) },
+                trailing = { Nadi2IconButton(Nadi2Icons.SquarePen, stringResource(Res.string.home_new_chat), onNewBot, iconSize = 21.dp) },
                 center = { TopBarTitle(stringResource(Res.string.home_chats)) },
             )
             SearchField(search, Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.xs, bottom = Nadi2Spacing.sm))
             if (offline) OfflineBanner(stringResource(Res.string.home_offline_list), onRetry = retry)
         }
+        if (markFailed) OfflineBanner(stringResource(Res.string.home_mark_failed), onRetry = null)
 
         if (empty && query.isBlank()) {
             if (wide) {
@@ -221,14 +251,17 @@ fun ChatListPane(
                 }
                 if (!folded) {
                     items(group.rows, key = { "${group.key}-${it.kind}-${it.id}" }, contentType = { "chat" }) { row ->
-                        ChatRowItem(
-                            name = row.name,
-                            preview = row.preview,
-                            time = row.updatedAt?.let { formatChatTime(it, now, zone, timeLabels) }.orEmpty(),
-                            unread = row.unread,
-                            selected = wide && selected == row.key,
-                            onClick = { onOpenChat(row) },
-                        ) { ChatAvatar(row, Nadi2Theme.dimens.chatAvatar) }
+                        val item: @Composable () -> Unit = {
+                            ChatRowItem(
+                                name = row.name,
+                                preview = row.preview,
+                                time = row.updatedAt?.let { formatChatTime(it, now, zone, timeLabels) }.orEmpty(),
+                                unread = row.unread,
+                                selected = wide && selected == row.key,
+                                onClick = { onOpenChat(row) },
+                            ) { ChatAvatar(row, Nadi2Theme.dimens.chatAvatar) }
+                        }
+                        if (wide) item() else SwipeToMarkRead(row.unread, onToggle = { toggleRead(row) }, content = item)
                     }
                 }
             }
@@ -298,5 +331,41 @@ internal fun RetryLine(message: String, onRetry: () -> Unit) {
 internal fun Spinner() {
     Box(Modifier.fillMaxWidth().padding(Nadi2Spacing.xl), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(Modifier.padding(2.dp), color = Nadi2Theme.colors.mutedForeground, strokeWidth = 2.dp)
+    }
+}
+
+/**
+ * A phone's chat row that a swipe from the leading edge marks read, or unread, as Mail does. The
+ * row springs back; the same action is offered to screen readers.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeToMarkRead(unread: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val colors = Nadi2Theme.colors
+    val label = stringResource(if (unread) Res.string.home_mark_read else Res.string.home_mark_unread)
+    val toggle by rememberUpdatedState(onToggle)
+    val state = rememberSwipeToDismissBoxState()
+    LaunchedEffect(state.currentValue) {
+        if (state.currentValue == SwipeToDismissBoxValue.StartToEnd) {
+            toggle()
+            state.snapTo(SwipeToDismissBoxValue.Settled)
+        }
+    }
+    SwipeToDismissBox(
+        state,
+        modifier = modifier.semantics { customActions = listOf(CustomAccessibilityAction(label) { toggle(); true }) },
+        enableDismissFromEndToStart = false,
+        backgroundContent = {
+            Row(
+                Modifier.fillMaxSize().background(colors.unread).padding(horizontal = Nadi2Spacing.xl),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
+            ) {
+                Nadi2Icon(if (unread) Nadi2Icons.Check else Nadi2Icons.Mail, 20.dp, colors.background)
+                Text(label, color = colors.background, style = Nadi2Theme.type.secondary)
+            }
+        },
+    ) {
+        Box(Modifier.background(colors.background)) { content() }
     }
 }

@@ -35,6 +35,11 @@ data class BotEntry(val id: String, val name: String, val color: String?)
 data class ChatList(val sections: List<ChatSection>, val bots: List<BotEntry>) {
     val isEmpty: Boolean get() = sections.all { it.rows.isEmpty() }
 
+    /** This list with one chat marked read or unread. */
+    fun withUnread(kind: ChatRow.Kind, id: String, unread: Boolean): ChatList = copy(
+        sections = sections.map { s -> s.copy(rows = s.rows.map { if (it.kind == kind && it.id == id) it.copy(unread = unread) else it }) },
+    )
+
     companion object {
         val EMPTY = ChatList(emptyList(), emptyList())
 

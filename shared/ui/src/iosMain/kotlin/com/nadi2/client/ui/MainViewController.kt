@@ -19,6 +19,7 @@ private val environment: Nadi2Environment by lazy {
         browser = WebAuthSessionLauncher(),
         defaultConfig = server?.let { runCatching { Nadi2Config.fromUserInput(it) }.getOrNull() } ?: Nadi2Config(),
         preferences = UserDefaultsLocalPreferences(),
+        notifications = iosAppNotifications(),
     )
 }
 
