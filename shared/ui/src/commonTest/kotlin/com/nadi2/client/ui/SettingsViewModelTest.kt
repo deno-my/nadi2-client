@@ -104,4 +104,17 @@ class SettingsViewModelTest {
         runCurrent()
         assertFalse(vm.state.value.signingOut)
     }
+
+    @Test
+    fun listsOnlyGeneralForNowAndOpensItsPage() = runTest {
+        val vm = model()
+        assertEquals(listOf(SettingsPage.GENERAL), vm.state.value.pages)
+        // A phone starts on the sections list; a computer shows the first section beside it.
+        assertEquals(null, vm.state.value.openPage)
+        assertEquals(SettingsPage.GENERAL, vm.state.value.shownPage)
+        vm.openPage(SettingsPage.GENERAL)
+        assertEquals(SettingsPage.GENERAL, vm.state.value.openPage)
+        vm.closePage()
+        assertEquals(null, vm.state.value.openPage)
+    }
 }
