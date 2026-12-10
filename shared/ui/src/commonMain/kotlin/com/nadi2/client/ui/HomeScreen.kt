@@ -232,6 +232,8 @@ private fun HomeContent(
     val state by store.state.collectAsStateWithLifecycle()
     val sidebar = viewModel { SidebarViewModel(preferences) }
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
+    val splitWidths = viewModel { SplitWidthsViewModel(preferences) }
+    val splitWidthsState by splitWidths.state.collectAsStateWithLifecycle()
     var destination by remember { mutableStateOf(initialDestination) }
     var openChat by remember { mutableStateOf<ChatRow?>(null) }
     val bots = remember(signedIn) { AppApiBotRepository(session.appTransport()) }
@@ -332,17 +334,20 @@ private fun HomeContent(
             }
             // Only collapsing and expanding the chat list animate; another place applies at once.
             val listShown by animateFloatAsState(if (sidebarState.expanded) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "chat list")
-            val sidebarShown = when (destination) {
-                Destination.CHATS -> listShown
-                Destination.SETTINGS -> 1f
-                else -> 0f
+            val windowWidth = maxWidth
+            val splitScreen = when (destination) {
+                Destination.CHATS -> SplitScreen.BOTS
+                Destination.SETTINGS -> SplitScreen.SETTINGS
+                else -> null
             }
-            val sidebarWidth = secondSidebarWidth(destination)
+            val leftShown = if (splitScreen == SplitScreen.BOTS) listShown else 1f
+            val leftWidth = splitScreen?.let { splitWidthsState.widthOf(it) } ?: 0.dp
+            val rightPaneStart = if (splitScreen == null) 0.dp else splitRightPaneStart(leftWidth, windowWidth, leftShown)
             val toggleProfile: (() -> Unit)? = open?.takeIf { it.kind == ChatRow.Kind.BOT }?.let { row -> { profileBot = if (profileBot == row.id) null else row.id } }
             Column(Modifier.fillMaxSize().background(colors.rail)) {
                 WindowStrip(
-                    // The chat's name starts over the page's panel.
-                    titleStart = RailWidth + (sidebarWidth + gap) * sidebarShown + Nadi2Spacing.md,
+                    // The chat's name starts over the right pane, and follows the divider as it is dragged.
+                    titleStart = RailWidth + rightPaneStart + Nadi2Spacing.md,
                     sidebarOpen = sidebarState.expanded,
                     onToggleSidebar = if (destination == Destination.CHATS) sidebar::toggle else null,
                     trailing = {
@@ -367,43 +372,65 @@ private fun HomeContent(
                             destination = it
                         },
                     )
-                    SecondSidebar(shown = sidebarShown, width = sidebarWidth) {
-                        if (destination == Destination.SETTINGS) {
-                            SettingsSectionsSidebar(settingsState.pages, settingsState.shownPage, onSelect = settingsModel::openPage)
-                        } else {
-                            ChatListPane(
-                                store,
-                                openMenu = {},
-                                wide = true,
-                                onNewBot = openNewBot,
-                                selected = open?.key,
-                                onOpenChat = showChat,
-                                searchFocus = searchFocus,
-                                focusSearch = focusSearch,
-                            )
-                        }
-                    }
                     val page = Modifier.weight(1f).fillMaxHeight()
+                    // The chat list and the chat, or the Settings sections and the page: one panel, split by a line that can be dragged.
+                    val split: @Composable (SplitScreen, Modifier, @Composable () -> Unit, @Composable () -> Unit) -> Unit = { screen, modifier, left, right ->
+                        SplitPanel(
+                            leftWidth = leftWidth,
+                            windowWidth = windowWidth,
+                            onDrag = { splitWidths.drag(screen, it) },
+                            onDragEnd = { splitWidths.commit(screen) },
+                            onReset = { splitWidths.reset(screen) },
+                            leftShown = leftShown,
+                            modifier = modifier,
+                            left = left,
+                            right = right,
+                        )
+                    }
                     when {
-                        destination == Destination.CHATS -> if (open != null) {
-                            ChatWithInspector(
-                                chat = { chat(open, true) },
-                                inspector = profileBot?.let { id -> { profile(id, true, Modifier) } },
-                                modifier = page,
-                            )
-                        } else if (chatPane != null) {
-                            Box(page.panel()) { chatPane() }
-                        } else {
-                            ChatPane(
-                                empty = state.empty,
-                                offline = state.offline,
-                                onRetry = { scope.launch { store.refresh(userInitiated = true) } },
-                                onNewBot = openNewBot,
-                                modifier = page.panel(),
-                            )
-                        }
+                        destination == Destination.CHATS -> ChatWithInspector(
+                            chat = { modifier ->
+                                split(
+                                    SplitScreen.BOTS,
+                                    modifier,
+                                    {
+                                        ChatListPane(
+                                            store,
+                                            openMenu = {},
+                                            wide = true,
+                                            onNewBot = openNewBot,
+                                            selected = open?.key,
+                                            onOpenChat = showChat,
+                                            searchFocus = searchFocus,
+                                            focusSearch = focusSearch,
+                                        )
+                                    },
+                                    {
+                                        when {
+                                            open != null -> chat(open, true)
+                                            chatPane != null -> chatPane()
+                                            else -> ChatPane(
+                                                empty = state.empty,
+                                                offline = state.offline,
+                                                onRetry = { scope.launch { store.refresh(userInitiated = true) } },
+                                                onNewBot = openNewBot,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
+                                    },
+                                )
+                            },
+                            inspector = if (open != null) profileBot?.let { id -> { profile(id, true, Modifier) } } else null,
+                            chatStart = rightPaneStart,
+                            modifier = page,
+                        )
                         destination.comingSoon -> ComingSoonPane(stringResource(destination.title), destination.railIcon, page.panel())
-                        else -> Box(page.panel()) { settingsPage() }
+                        else -> split(
+                            SplitScreen.SETTINGS,
+                            page,
+                            { SettingsSectionsSidebar(settingsState.pages, settingsState.shownPage, onSelect = settingsModel::openPage) },
+                            { settingsPage() },
+                        )
                     }
                 }
             }
@@ -619,15 +646,21 @@ internal fun BotProfile.toChatRow() = ChatRow(
 )
 
 /**
- * The open chat's panel with the bot profile inspector as a panel at its right. When the window
- * leaves the chat too little room beside it, the inspector covers the chat's end instead of
- * squeezing it.
+ * The chat's panel (the split panel with the chat list) with the bot profile inspector as a panel
+ * at its right. [chatStart] is where the chat itself begins inside [chat]'s panel. When the window
+ * leaves the chat too little room beside the inspector, the inspector covers the chat's end
+ * instead of squeezing it.
  */
 @Composable
-private fun ChatWithInspector(chat: @Composable () -> Unit, inspector: (@Composable () -> Unit)?, modifier: Modifier = Modifier) {
+private fun ChatWithInspector(
+    chat: @Composable (Modifier) -> Unit,
+    inspector: (@Composable () -> Unit)?,
+    chatStart: Dp,
+    modifier: Modifier = Modifier,
+) {
     BoxWithConstraints(modifier) {
         val gap = Nadi2Layout.panelGap
-        val beside = maxWidth - InspectorWidth - gap >= ChatBesideInspectorMinWidth
+        val beside = maxWidth - chatStart - InspectorWidth - gap >= ChatBesideInspectorMinWidth
         val panel: @Composable () -> Unit = {
             AnimatedVisibility(
                 visible = inspector != null,
@@ -643,7 +676,7 @@ private fun ChatWithInspector(chat: @Composable () -> Unit, inspector: (@Composa
                         Box(Modifier.width(InspectorWidth).fillMaxHeight().panel()) { last.value?.invoke() }
                     } else {
                         // Over the chat's own panel a line parts the two.
-                        VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
+                        VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.paneDivider)
                         Box(Modifier.width(InspectorWidth).fillMaxHeight().background(Nadi2Theme.colors.background)) { last.value?.invoke() }
                     }
                 }
@@ -651,12 +684,12 @@ private fun ChatWithInspector(chat: @Composable () -> Unit, inspector: (@Composa
         }
         if (beside) {
             Row(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxHeight().panel()) { chat() }
+                chat(Modifier.weight(1f).fillMaxHeight())
                 panel()
             }
         } else {
-            Box(Modifier.fillMaxSize().panel()) {
-                chat()
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(Nadi2Radius.panel))) {
+                chat(Modifier.fillMaxSize())
                 Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) { panel() }
             }
         }
