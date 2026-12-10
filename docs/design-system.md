@@ -68,6 +68,10 @@ In a chat with one bot, your bubbles take the bot's colour with white text. A li
 
 Radii: 6 marks, 8 controls, 10 insets, 12 rows, 14 cards, 16 grouped settings, 18 bubbles, 20 dialogs, 22 composer, 24 page cards, 28 sheets. Spacing steps: 2, 4, 8, 12, 16, 24, 32. Hairlines are 1 point in `border`. Menus and dialogs cast a soft shadow (24 blur, 8 down, 14% black on light, 45% on dark); the selected segment a small one (2 blur, 1 down, 8%).
 
+## The computer's window
+
+The window is `rail` grey (`#EDEDED` / `#0F0F0F`). The second sidebar, the page and the inspector are panels on it: `background` colour, 12 radius, no outline, 8 apart and 8 from the window's edges (`Modifier.panel()`, `Nadi2Radius.panel`, `Nadi2Layout.panelGap`). No lines part them. The strip across the top is 44 tall (`WindowStrip`) and the icon bar 52 wide, icons only, each named in a tooltip.
+
 ## Avatars
 
 A bot's body is drawn from its id: the id picks one of ten shapes (cloud, drop, round, star and others), its wobble and its eye tilt, so the same bot looks the same everywhere. The colour is the bot's own. Group avatars stack two or three members, or show `+N`.

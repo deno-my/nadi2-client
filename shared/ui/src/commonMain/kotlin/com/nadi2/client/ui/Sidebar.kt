@@ -10,8 +10,6 @@ import com.nadi2.client.ui.resources.rail_label
 import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_open
 import com.nadi2.client.ui.resources.settings_title
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -20,6 +18,9 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,13 +54,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupPositionProvider
 import com.nadi2.client.ui.components.LocalWindowChrome
@@ -67,13 +67,12 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.theme.Nadi2Layout
-import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 
-/** Width of the computer's left icon bar. It clears the window's traffic lights at its top. */
-val RailWidth = 76.dp
+/** Width of the computer's left icon bar, under the window's top strip. */
+val RailWidth = 52.dp
 
 /** Width of the second sidebar while it shows the chat list. */
 val SidebarWidth = 300.dp
@@ -81,9 +80,12 @@ val SidebarWidth = 300.dp
 /** Width of the second sidebar while it shows the Settings sections. */
 val SectionsSidebarWidth = 220.dp
 
-private val RailItemWidth = 62.dp
+/** The space above a panel's large title (Bots, Settings, a section's name). */
+val PanelTitleTop = 20.dp
 
-/** One place in the icon bar: where it leads, its label under the icon, and the icon. */
+private val RailButtonSize = 36.dp
+
+/** One place in the icon bar: where it leads, its name (the tooltip), and the icon. */
 @Immutable
 data class RailItem(val destination: Destination, val label: StringResource, val icon: ImageVector)
 
@@ -111,22 +113,61 @@ fun secondSidebarWidth(destination: Destination): Dp = when (destination) {
     else -> 0.dp
 }
 
+/** A panel of the computer's window: rounded, in the page colour, with no outline. */
+@Composable
+fun Modifier.panel(): Modifier = clip(RoundedCornerShape(Nadi2Radius.panel)).background(Nadi2Theme.colors.background)
+
 /**
- * The computer's left icon bar. It always stays. The window's traffic lights sit at its top; the
- * places ([RailTopItems]) follow, then at the bottom Connect, Settings and the profile avatar,
- * which opens Settings too. The chosen place gets a rounded fill.
+ * The strip across the top of the computer's window, in the window's own colour. On a Mac it
+ * takes the title bar's place: the traffic lights sit at its start, and the window is dragged by
+ * it. After the lights comes the sidebar button ([onToggleSidebar]; none on pages that have no
+ * list to collapse), then [title], which starts over the page's panel at [titleStart] or right
+ * after the button when the list is collapsed. [trailing] sits at the far end.
+ */
+@Composable
+fun WindowStrip(
+    titleStart: Dp,
+    modifier: Modifier = Modifier,
+    sidebarOpen: Boolean = true,
+    onToggleSidebar: (() -> Unit)? = null,
+    trailing: @Composable RowScope.() -> Unit = {},
+    title: @Composable () -> Unit = {},
+) {
+    val chrome = LocalWindowChrome.current
+    val buttonStart = if (chrome.titleBarInset > 0.dp) chrome.titleBarInset + Nadi2Spacing.xs else Nadi2Spacing.sm + Nadi2Spacing.xxs
+    val afterButton = if (onToggleSidebar != null) buttonStart + Nadi2Layout.controlHeight + Nadi2Spacing.sm else buttonStart
+    chrome.dragArea(modifier.fillMaxWidth().height(Nadi2Layout.windowStripHeight)) {
+        Box(Modifier.fillMaxSize()) {
+            if (onToggleSidebar != null) {
+                SidebarToggleButton(listOpen = sidebarOpen, onClick = onToggleSidebar, Modifier.align(Alignment.CenterStart).padding(start = buttonStart))
+            }
+            Box(
+                Modifier.align(Alignment.CenterStart).padding(start = titleStart.coerceAtLeast(afterButton), end = Nadi2Layout.touchTarget + Nadi2Spacing.lg),
+            ) { title() }
+            Row(
+                Modifier.align(Alignment.CenterEnd).padding(end = Nadi2Layout.panelGap + Nadi2Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xxs),
+                content = trailing,
+            )
+        }
+    }
+}
+
+/**
+ * The computer's left icon bar, under the top strip. It always stays, and has icons only: each
+ * place ([RailTopItems]) names itself in a tooltip. At the bottom are Connect, Settings and the
+ * profile avatar, which opens Settings too. The chosen place gets a rounded fill.
  */
 @Composable
 fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> Unit, modifier: Modifier = Modifier) {
-    val colors = Nadi2Theme.colors
     val railLabel = stringResource(Res.string.rail_label)
     Column(
-        modifier.width(RailWidth).fillMaxHeight().background(colors.rail).selectableGroup().semantics { contentDescription = railLabel },
+        modifier.width(RailWidth).fillMaxHeight().selectableGroup().semantics { contentDescription = railLabel },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {}
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = Nadi2Spacing.xs),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs),
         ) {
@@ -140,79 +181,75 @@ fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> 
             RailBottomItems.forEach { item -> RailButton(item, item.destination == selected) { onSelect(item.destination) } }
             ProfileButton(account) { onSelect(Destination.SETTINGS) }
         }
-        Spacer(Modifier.height(Nadi2Spacing.md))
+        Spacer(Modifier.height(Nadi2Spacing.xs))
     }
 }
 
-/** One place in the icon bar: the icon with its label under it, as a tab. */
+/** One place in the icon bar: its icon as a tab, named in a tooltip. */
 @Composable
 private fun RailButton(item: RailItem, selected: Boolean, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val tint = if (selected) colors.foreground else colors.mutedForeground
-    Column(
-        Modifier
-            .width(RailItemWidth)
-            .clip(RoundedCornerShape(Nadi2Radius.row))
-            .background(if (selected) colors.railAccent else if (hovered) colors.accent else Color.Transparent)
-            .hoverable(interaction)
-            .selectable(selected, interaction, indication = null, role = Role.Tab, onClick = onClick)
-            .padding(top = 7.dp, bottom = 6.dp, start = 2.dp, end = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Nadi2Icon(item.icon, 20.dp, tint)
-        Text(
-            stringResource(item.label),
-            color = tint,
-            style = Nadi2Theme.type.footnote.copy(lineHeight = Nadi2Theme.type.footnote.fontSize),
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
+    val label = stringResource(item.label)
+    RailTooltip(label) {
+        Box(
+            Modifier
+                .size(RailButtonSize)
+                .clip(RoundedCornerShape(Nadi2Radius.inset))
+                .background(if (selected) colors.railAccent else if (hovered) colors.accent else Color.Transparent)
+                .hoverable(interaction)
+                .selectable(selected, interaction, indication = null, role = Role.Tab, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { Nadi2Icon(item.icon, 20.dp, if (selected) colors.foreground else colors.mutedForeground) }
     }
 }
 
 /** The signed-in person's avatar at the foot of the icon bar, named in a tooltip; it opens Settings. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProfileButton(account: Account, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val gap = with(LocalDensity.current) { Nadi2Spacing.xs.roundToPx() }
-    val position = remember(gap) { EndOfAnchor(gap) }
-    TooltipBox(
-        positionProvider = position,
-        tooltip = { PlainTooltip(containerColor = colors.foreground, contentColor = colors.background) { Text(account.displayName, style = Nadi2Theme.type.caption) } },
-        state = rememberTooltipState(),
-    ) {
+    RailTooltip(account.displayName) {
         Box(
             Modifier
-                .size(Nadi2Layout.touchTarget)
-                .clip(RoundedCornerShape(Nadi2Radius.row))
+                .size(RailButtonSize)
+                .clip(RoundedCornerShape(Nadi2Radius.inset))
                 .background(if (hovered) colors.accent else Color.Transparent)
                 .hoverable(interaction)
                 .clickable(interaction, indication = null, role = Role.Button, onClickLabel = stringResource(Res.string.settings_open), onClick = onClick)
                 .semantics { contentDescription = account.displayName },
             contentAlignment = Alignment.Center,
-        ) { PersonAvatar(account.displayName, 30.dp) }
+        ) { PersonAvatar(account.displayName, 26.dp) }
     }
 }
 
+/** Names an item of the icon bar when the pointer rests on it, just past the bar's edge. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RailTooltip(text: String, content: @Composable () -> Unit) {
+    val colors = Nadi2Theme.colors
+    val gap = with(LocalDensity.current) { Nadi2Spacing.sm.roundToPx() }
+    val position = remember(gap) { EndOfAnchor(gap) }
+    TooltipBox(
+        positionProvider = position,
+        tooltip = { PlainTooltip(containerColor = colors.foreground, contentColor = colors.background) { Text(text, style = Nadi2Theme.type.caption) } },
+        state = rememberTooltipState(),
+        content = content,
+    )
+}
+
 /**
- * The second sidebar, beside the icon bar: [width] when [expanded], gone when collapsed. Only
- * collapsing and expanding animate; a new [width] (another place chosen in the icon bar) applies
- * at once. [content] is laid out at full width meanwhile, so its text is cut, not squeezed.
+ * The second sidebar, a panel beside the icon bar: [width] wide plus the gap to the page's panel
+ * when [shown] is 1, gone at 0, and cut (not squeezed) in between, as it collapses or expands.
  */
 @Composable
-fun SecondSidebar(expanded: Boolean, width: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val shown by animateFloatAsState(if (expanded) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "second sidebar")
-    if (shown == 0f && !expanded) return
-    Box(modifier.width(width * shown).fillMaxHeight().background(Nadi2Theme.colors.sidebar).clipToBounds()) {
-        Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(width).fillMaxHeight()) { content() }
+fun SecondSidebar(shown: Float, width: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (shown <= 0f) return
+    Box(modifier.width((width + Nadi2Layout.panelGap) * shown).fillMaxHeight().clipToBounds()) {
+        Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(width).fillMaxHeight().panel()) { content() }
     }
 }
 

@@ -205,6 +205,8 @@ fun ChatScreen(
     onShowList: (() -> Unit)? = null,
     /** A bot's chat: opens (or on a computer, toggles) the bot's profile from the header. */
     onOpenProfile: (() -> Unit)? = null,
+    /** False when the window draws the chat's name itself, as the computer's top strip does. */
+    showHeader: Boolean = true,
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -237,7 +239,9 @@ fun ChatScreen(
     }
 
     Column(Modifier.fillMaxSize().background(colors.background)) {
-        if (wide) {
+        if (!showHeader) {
+            // The window's top strip carries the chat's name and its buttons.
+        } else if (wide) {
             PaneHeader(
                 startInset = if (onShowList != null) -Nadi2Spacing.sm else 0.dp,
                 actions = {
@@ -349,7 +353,7 @@ fun ChatScreen(
 
 /** The chat's avatar and name; for a bot it opens the bot's profile. */
 @Composable
-private fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() -> Unit)?) {
+internal fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() -> Unit)?) {
     Row(
         Modifier
             .clip(RoundedCornerShape(Nadi2Radius.control))

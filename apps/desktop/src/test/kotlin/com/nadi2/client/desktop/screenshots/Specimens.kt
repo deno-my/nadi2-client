@@ -228,16 +228,8 @@ fun MacChatPane(
     transcript: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Nadi2Theme.colors
+    // The window's top strip shows the bot's name; see the chat specimen's `chatPaneHeader`.
     Column(Modifier.fillMaxSize().background(colors.background)) {
-        PaneHeader(
-            actions = {
-                Nadi2IconButton(Nadi2Icons.Search, "Search", {}, tint = colors.mutedForeground, iconSize = 17.dp, square = true)
-                Nadi2IconButton(Nadi2Icons.PanelLeft, "Bot profile", {}, tint = colors.mutedForeground, iconSize = 17.dp, square = true)
-            },
-        ) {
-            BotAvatar(botColor, botId, 26.dp)
-            Text(botName, color = colors.foreground, style = Nadi2Theme.type.cardTitle)
-        }
         Box(Modifier.weight(1f).fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 20.dp, bottom = 14.dp), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(max = Nadi2Layout.threadMaxWidth).fillMaxSize(),

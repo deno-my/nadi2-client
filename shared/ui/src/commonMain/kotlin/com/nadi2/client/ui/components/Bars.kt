@@ -25,8 +25,8 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 
 /**
  * What the window around the app draws. On a Mac the app runs in a native window with a
- * transparent title bar: the traffic lights sit over the app's top-left corner, and the top bars
- * double as the title bar, so they must let the window be dragged by them.
+ * transparent title bar: the traffic lights sit over the app's top-left corner, and the strip
+ * across the top doubles as the title bar, so it must let the window be dragged by it.
  */
 class WindowChrome(
     /** Space to keep clear at the top left for the window's own buttons (the traffic lights). */
@@ -85,8 +85,8 @@ fun TopBarTitle(title: String) {
 }
 
 /**
- * The header of a desktop pane: 52 points (the unified title bar's height), the title on the
- * left, actions on the right, and a hairline under it. The window can be dragged by it.
+ * The header inside a desktop panel: 52 points, the title on the left, actions on the right,
+ * and with [hairline] a line under it.
  */
 @Composable
 fun PaneHeader(
@@ -96,18 +96,15 @@ fun PaneHeader(
     actions: @Composable RowScope.() -> Unit = {},
     title: @Composable RowScope.() -> Unit,
 ) {
-    val chrome = LocalWindowChrome.current
     Column(modifier.fillMaxWidth()) {
-        chrome.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {
-            Row(
-                Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight).padding(start = Nadi2Spacing.lg + startInset, end = Nadi2Spacing.md),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
-            ) {
-                title()
-                Box(Modifier.weight(1f))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xxs), content = actions)
-            }
+        Row(
+            Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight).padding(start = Nadi2Spacing.lg + startInset, end = Nadi2Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
+        ) {
+            title()
+            Box(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xxs), content = actions)
         }
         if (hairline) HorizontalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
     }

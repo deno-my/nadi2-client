@@ -123,7 +123,7 @@ fun chatListLayout(list: ChatList, query: String = ""): ChatListLayout {
 /**
  * The chats: search, then the pinned chats side by side and each space's other chats under its name. On a phone it
  * fills the screen under a top bar with the menu button and "Chats"; on a computer ([wide]) it is
- * the sidebar beside the open chat, with the new-chat button in the title bar.
+ * the panel beside the open chat, titled "Bots" with the new-chat button.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -135,8 +135,6 @@ fun ChatListPane(
     /** The open chat, highlighted in the wide layout. */
     selected: ChatKey? = null,
     onOpenChat: (ChatRow) -> Unit = {},
-    /** Wide layout: collapses the sidebar; the icon bar beside it stays. */
-    onHideList: (() -> Unit)? = null,
     /** Puts the cursor in the search field (the Find shortcut) each time [focusSearch] goes up. */
     searchFocus: FocusRequester = remember { FocusRequester() },
     focusSearch: Int = 0,
@@ -167,25 +165,21 @@ fun ChatListPane(
         if (focusSearch > 0) runCatching { searchFocus.requestFocus() }
     }
 
-    Column(Modifier.fillMaxSize().background(if (wide) colors.sidebar else colors.background)) {
+    Column(Modifier.fillMaxSize().background(colors.background)) {
         if (wide) {
-            LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {
-                Row(
-                    Modifier.fillMaxSize().padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(Res.string.home_bots),
-                        Modifier.weight(1f).semantics { heading() },
-                        color = colors.foreground,
-                        style = Nadi2Theme.type.cardTitle,
-                        maxLines = 1,
-                    )
-                    if (onHideList != null) SidebarToggleButton(listOpen = true, onClick = onHideList)
-                    // A new chat starts with a new bot in this version.
-                    Nadi2IconButton(Nadi2Icons.SquarePen, stringResource(Res.string.home_new_chat), onNewBot, tint = colors.mutedForeground, square = true)
-                }
+            Row(
+                Modifier.fillMaxWidth().padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.md, top = PanelTitleTop, bottom = Nadi2Spacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(Res.string.home_bots),
+                    Modifier.weight(1f).semantics { heading() },
+                    color = colors.foreground,
+                    style = Nadi2Theme.type.title,
+                    maxLines = 1,
+                )
+                // A new chat starts with a new bot in this version.
+                Nadi2IconButton(Nadi2Icons.SquarePen, stringResource(Res.string.home_new_chat), onNewBot, tint = colors.mutedForeground, square = true)
             }
             SearchField(search, Modifier.padding(start = Nadi2Spacing.md, end = Nadi2Spacing.md, bottom = 6.dp).focusRequester(searchFocus))
             if (offline) OfflineBanner(stringResource(Res.string.home_offline_list), Modifier.padding(bottom = Nadi2Spacing.xs), onRetry = retry)
@@ -281,8 +275,8 @@ fun ChatListPane(
 }
 
 /**
- * The wide layout's sidebar button: above the chat list or the Settings sections it collapses that
- * second sidebar; in the page's header, once the sidebar is collapsed, it shows it again.
+ * The sidebar button of the computer's top strip: it collapses the chat list beside the icon
+ * bar, or shows it again.
  */
 @Composable
 fun SidebarToggleButton(listOpen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {

@@ -207,7 +207,7 @@ fun BotProfileContent(
     val colors = Nadi2Theme.colors
     Column(modifier.fillMaxSize().background(colors.background)) {
         if (wide) {
-            PaneHeader(actions = { CloseButton(onClose) }) {
+            PaneHeader(hairline = false, actions = { CloseButton(onClose) }) {
                 Text(stringResource(Res.string.bot_profile_title), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle)
             }
         } else {

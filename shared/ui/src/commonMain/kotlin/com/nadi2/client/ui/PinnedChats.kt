@@ -138,7 +138,7 @@ private fun PinBadge(row: ChatRow, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val size = if (desktop) 16.dp else 22.dp
-    val ring = if (desktop) colors.sidebar else colors.background
+    val ring = colors.background
     val bot = row.kind == ChatRow.Kind.BOT
     Box(
         modifier

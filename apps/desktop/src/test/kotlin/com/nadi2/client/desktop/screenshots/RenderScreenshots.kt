@@ -33,7 +33,9 @@ import androidx.compose.ui.unit.sp
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeNadi2Server
+import com.nadi2.client.ui.ChatHeader
 import com.nadi2.client.ui.Destination
+import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.HomeScreen
 import com.nadi2.client.ui.HomeStart
 import com.nadi2.client.ui.BotForm
@@ -106,7 +108,7 @@ fun main(args: Array<String>) {
                     DialogScrim(onDismiss = {}) { SignOutConfirm() }
                 }
             }
-            if (!phone) shot("sidebar-collapsed", ready = loaded) { Home(listOpen = false) }
+            if (!phone) shot("sidebar-collapsed", ready = loaded) { Home(listOpen = false, start = HomeStart(chatWithBot = FakeBots.WRITER)) }
             if (!phone) shot("comingsoon", ready = loaded) { Home(Destination.USAGE) }
             shot("empty", ready = loaded, setup = { server.empty = true }) { Home() }
             shot("offline", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home() }
@@ -214,11 +216,17 @@ private enum class Bot(val id: String, val title: String, val color: String) {
 private fun Home(start: HomeStart) = Home(Destination.CHATS, start = start)
 
 @Composable
-private fun Home(destination: Destination = Destination.CHATS, listOpen: Boolean = true, start: HomeStart = HomeStart(), chatPane: (@Composable () -> Unit)? = null) {
+private fun Home(
+    destination: Destination = Destination.CHATS,
+    listOpen: Boolean = true,
+    start: HomeStart = HomeStart(),
+    chatPaneHeader: ChatHeader? = null,
+    chatPane: (@Composable () -> Unit)? = null,
+) {
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
     val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)) }
-    HomeScreen(session, signedIn, initialDestination = destination, chatPane = chatPane, preferences = preferences, start = start)
+    HomeScreen(session, signedIn, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start)
 }
 
 /** A chat specimen: the whole phone screen, or the Mac home with the specimen in its chat pane. */
@@ -235,7 +243,8 @@ private fun ChatScreen(
     if (phone) {
         PhoneChat(bot.title, bot.id, bot.color, alignBottom, composerText, attachments, streaming, transcript)
     } else {
-        Home { MacChatPane(bot.title, bot.id, bot.color, alignBottom, composerText, attachments, streaming, transcript) }
+        val header = ChatHeader(bot.title, bot.color, group = false, members = emptyList(), avatar = { size -> BotAvatar(bot.color, bot.id, size) })
+        Home(chatPaneHeader = header) { MacChatPane(bot.title, bot.id, bot.color, alignBottom, composerText, attachments, streaming, transcript) }
     }
 }
 
@@ -268,7 +277,7 @@ private fun MacFrame(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalWindowChrome provides WindowChrome(titleBarInset = 72.dp)) {
         Box(Modifier.fillMaxSize()) {
             content()
-            Row(Modifier.offset(16.dp, 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.offset(9.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (c in listOf(0xFFFF5F57, 0xFFFEBC2E, 0xFF28C840)) {
                     Box(Modifier.size(12.dp).clip(CircleShape).background(Color(c)))
                 }
