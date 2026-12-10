@@ -7,6 +7,7 @@
     <string name="home_new_bot">Bot baharu</string>
     <string name="home_bots">Bot</string>
     <string name="home_pinned">Disemat</string>
+    <string name="home_pinned_unread">Disemat, belum dibaca</string>
     <string name="home_search">Cari</string>
     <string name="home_no_chats">Belum ada sembang</string>
     <string name="home_no_chats_body">Mulakan sembang dengan bot dan ia akan dipaparkan di sini.</string>

@@ -2,7 +2,6 @@ package com.nadi2.client.ui
 
 import org.jetbrains.compose.resources.stringResource
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.home_pinned
 import com.nadi2.client.ui.resources.home_new_chat
 import com.nadi2.client.ui.resources.home_menu
 import com.nadi2.client.ui.resources.home_chats
@@ -33,6 +32,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -71,33 +71,38 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
 
-/** One heading of the chat list and the chats under it. */
+/** One space's heading in the chat list and its chats that are not pinned. */
+@Immutable
 data class ChatGroup(
-    /** "pinned", or the space's id. */
+    /** The space's id. */
     val key: String,
     val title: String,
-    val pinned: Boolean,
     val rows: List<ChatRow>,
 )
 
+/** The chat list as it is shown: the pinned chats in one row at the top, then each space's other chats. */
+@Immutable
+data class ChatListLayout(val pinned: List<ChatRow>, val groups: List<ChatGroup>) {
+    val isEmpty: Boolean get() = pinned.isEmpty() && groups.isEmpty()
+}
+
 /**
- * Groups the chat list as the list shows it: every pinned chat first under "Pinned", then each
- * space's other chats under the space's name. Only chats whose name or last message contains
- * [query] are kept, and headings left with no chats are dropped. [pinnedTitle] is the pinned heading
- * in the app's language.
+ * Lays the chat list out as the list shows it: every space's pinned chats first, in one row,
+ * then each space's other chats under the space's name. Only chats whose name or last message
+ * contains [query] are kept, and spaces left with no chats are dropped.
  */
-fun chatGroups(list: ChatList, query: String = "", pinnedTitle: String = "Pinned"): List<ChatGroup> {
+fun chatListLayout(list: ChatList, query: String = ""): ChatListLayout {
     val needle = query.trim()
     fun matches(row: ChatRow) = needle.isEmpty() || row.name.contains(needle, ignoreCase = true) || row.preview.contains(needle, ignoreCase = true)
     val pinned = list.sections.flatMap { s -> s.rows.filter { it.pinned && matches(it) } }
-    val spaces = list.sections.map { s -> ChatGroup(s.spaceId, s.title, pinned = false, rows = s.rows.filter { !it.pinned && matches(it) }) }
-    return (listOf(ChatGroup(PINNED_KEY, pinnedTitle, pinned = true, rows = pinned)) + spaces).filter { it.rows.isNotEmpty() }
+    val groups = list.sections
+        .map { s -> ChatGroup(s.spaceId, s.title, rows = s.rows.filter { !it.pinned && matches(it) }) }
+        .filter { it.rows.isNotEmpty() }
+    return ChatListLayout(pinned, groups)
 }
 
-private const val PINNED_KEY = "pinned"
-
 /**
- * The chats: search, then the pinned chats and each space's chats under its name. On a phone it
+ * The chats: search, then the pinned chats side by side and each space's other chats under its name. On a phone it
  * fills the screen under a top bar with the menu button and "Chats"; on a computer ([wide]) it is
  * the sidebar beside the open chat, with the new-chat button in the title bar.
  */
@@ -128,7 +133,7 @@ fun ChatListPane(
     val zone = remember { TimeZone.currentSystemDefault() }
     val timeLabels = chatTimeLabels()
     val query = search.text.toString()
-    val groups = chatGroups(state.list, query, stringResource(Res.string.home_pinned))
+    val layout = remember(state.list, query) { chatListLayout(state.list, query) }
     val offline = state.offline
     val empty = state.empty
     val retry: () -> Unit = { scope.launch { store.refresh(userInitiated = true) } }
@@ -185,7 +190,7 @@ fun ChatListPane(
             if (state.unreachable && state.list.sections.isEmpty()) {
                 item { RetryLine(stringResource(Res.string.home_unreachable), retry) }
             }
-            if (state.loaded && state.error == null && !state.unreachable && groups.isEmpty()) {
+            if (state.loaded && state.error == null && !state.unreachable && layout.isEmpty) {
                 item {
                     Text(
                         stringResource(Res.string.home_no_match, query.trim()),
@@ -195,18 +200,27 @@ fun ChatListPane(
                     )
                 }
             }
-            groups.forEach { group ->
+            if (layout.pinned.isNotEmpty()) {
+                item(key = "pinned", contentType = "pinned") {
+                    PinnedChats(
+                        layout.pinned,
+                        selected = if (wide) selected else null,
+                        onOpenChat = onOpenChat,
+                        modifier = Modifier.padding(top = if (wide) Nadi2Spacing.xs else Nadi2Spacing.md, bottom = Nadi2Spacing.xs),
+                    )
+                }
+            }
+            layout.groups.forEach { group ->
                 val folded = group.key in collapsed
-                item(key = "group-${group.key}") {
+                item(key = "group-${group.key}", contentType = "header") {
                     SectionHeader(
                         group.title,
-                        icon = if (group.pinned) Nadi2Icons.Pin else null,
-                        collapsible = !group.pinned,
-                        onClick = if (group.pinned) null else ({ if (folded) collapsed.remove(group.key) else collapsed.add(group.key) }),
+                        collapsible = true,
+                        onClick = { if (folded) collapsed.remove(group.key) else collapsed.add(group.key) },
                     )
                 }
                 if (!folded) {
-                    items(group.rows, key = { "${group.key}-${it.kind}-${it.id}" }) { row ->
+                    items(group.rows, key = { "${group.key}-${it.kind}-${it.id}" }, contentType = { "chat" }) { row ->
                         ChatRowItem(
                             name = row.name,
                             preview = row.preview,
