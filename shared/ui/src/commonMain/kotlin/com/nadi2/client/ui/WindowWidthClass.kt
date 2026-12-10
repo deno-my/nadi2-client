@@ -21,9 +21,3 @@ enum class WindowWidthClass {
 
 /** Wider than this, the app shows the rail and the chat list beside the chat pane (Mac, iPad, desktop). */
 val TwoPaneMinWidth = 700.dp
-
-/**
- * The narrowest the open chat may get beside the bot profile inspector. In a window too narrow
- * for both, the inspector covers the chat's end instead of squeezing it.
- */
-val ChatBesideInspectorMinWidth = 420.dp

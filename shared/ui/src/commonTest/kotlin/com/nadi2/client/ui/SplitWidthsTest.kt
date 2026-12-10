@@ -6,7 +6,9 @@ import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.ui.theme.Nadi2Layout
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SplitPaneWidthTest {
     @Test
@@ -39,6 +41,30 @@ class SplitPaneWidthTest {
         assertEquals(0.dp, splitRightPaneStart(300.dp, 2000.dp, 0f))
         // Clamped to the window, as the pane is drawn.
         assertEquals(360.dp + Nadi2Layout.hairline, splitRightPaneStart(420.dp, 800.dp, 1f))
+    }
+}
+
+class SplitEndPaneWidthTest {
+    @Test
+    fun theProfileOpensAt340AndDragsFrom280To480() {
+        assertEquals(340.dp, SplitEndPaneWidth.Default)
+        assertEquals(280.dp, SplitEndPaneWidth.clamp(100.dp, 2000.dp))
+        assertEquals(400.dp, SplitEndPaneWidth.clamp(400.dp, 2000.dp))
+        assertEquals(480.dp, SplitEndPaneWidth.clamp(900.dp, 2000.dp))
+    }
+
+    @Test
+    fun theChatKeepsAtLeast420() {
+        // 800 of room: the chat keeps 420, so the profile goes up to 380.
+        assertEquals(380.dp, SplitEndPaneWidth.maxFor(800.dp))
+        assertEquals(380.dp, SplitEndPaneWidth.clamp(480.dp, 800.dp))
+        assertEquals(300.dp, SplitEndPaneWidth.clamp(300.dp, 800.dp))
+    }
+
+    @Test
+    fun withoutRoomForTheMinimumTheProfileDoesNotFitBeside() {
+        assertTrue(SplitEndPaneWidth.fits(700.dp), "420 + 280")
+        assertFalse(SplitEndPaneWidth.fits(699.dp))
     }
 }
 
@@ -124,5 +150,29 @@ class SplitWidthsViewModelTest {
         vm.commit(SplitScreen.BOTS)
         vm.commit(SplitScreen.BOTS)
         assertEquals(listOf(SplitScreen.BOTS.preferenceKey), writes)
+    }
+
+    @Test
+    fun theProfileWidthIsRememberedOnItsOwn() {
+        val prefs = InMemoryLocalPreferences()
+        val vm = SplitWidthsViewModel(prefs)
+        assertEquals(SplitEndPaneWidth.Default, vm.state.value.endWidthOf(SplitScreen.BOTS))
+        vm.dragEnd(SplitScreen.BOTS, 420.dp)
+        assertNull(prefs.string("split.bots.profileWidth"), "not saved mid drag")
+        vm.commitEnd(SplitScreen.BOTS)
+        val next = SplitWidthsViewModel(prefs).state.value
+        assertEquals(420.dp, next.endWidthOf(SplitScreen.BOTS))
+        assertEquals(SidebarWidth, next.widthOf(SplitScreen.BOTS), "the chat list keeps its own width")
+    }
+
+    @Test
+    fun theProfileWidthIsKeptInRangeAndResets() {
+        val prefs = InMemoryLocalPreferences(mapOf("split.bots.profileWidth" to "9000"))
+        val vm = SplitWidthsViewModel(prefs)
+        assertEquals(SplitEndPaneWidth.Max, vm.state.value.endWidthOf(SplitScreen.BOTS))
+        vm.dragEnd(SplitScreen.BOTS, 10.dp)
+        assertEquals(SplitEndPaneWidth.Min, vm.state.value.endWidthOf(SplitScreen.BOTS))
+        vm.resetEnd(SplitScreen.BOTS)
+        assertEquals(SplitEndPaneWidth.Default, SplitWidthsViewModel(prefs).state.value.endWidthOf(SplitScreen.BOTS))
     }
 }
