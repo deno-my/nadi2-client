@@ -49,9 +49,6 @@ data class SidebarIcons(val pinned: List<ChatRow>, val others: List<ChatRow>)
  * then each space's other chats, bots and groups mixed as the list mixes them.
  */
 fun sidebarIcons(list: ChatList): SidebarIcons {
-    val groups = chatGroups(list)
-    return SidebarIcons(
-        pinned = groups.filter { it.pinned }.flatMap { it.rows },
-        others = groups.filterNot { it.pinned }.flatMap { it.rows },
-    )
+    val layout = chatListLayout(list)
+    return SidebarIcons(pinned = layout.pinned, others = layout.groups.flatMap { it.rows })
 }

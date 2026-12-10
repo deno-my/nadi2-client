@@ -5,6 +5,7 @@ import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSection
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ChatGroupsTest {
     private fun row(id: String, name: String, pinned: Boolean = false, preview: String = "") =
@@ -20,23 +21,30 @@ class ChatGroupsTest {
     )
 
     @Test
-    fun pinnedChatsOfEverySpaceComeFirst() {
-        val groups = chatGroups(list)
-        assertEquals(listOf("Pinned", "Personal", "Work"), groups.map { it.title })
-        assertEquals(listOf("a", "c"), groups[0].rows.map { it.id })
-        assertEquals(listOf("b"), groups[1].rows.map { it.id })
-        assertEquals(listOf("d"), groups[2].rows.map { it.id })
+    fun pinnedChatsOfEverySpaceComeFirstInOneRow() {
+        val layout = chatListLayout(list)
+        assertEquals(listOf("a", "c"), layout.pinned.map { it.id })
+        assertEquals(listOf("Personal", "Work"), layout.groups.map { it.title })
+        assertEquals(listOf("b"), layout.groups[0].rows.map { it.id })
+        assertEquals(listOf("d"), layout.groups[1].rows.map { it.id })
     }
 
     @Test
-    fun pinnedHeadingTakesTheGivenTitle() {
-        assertEquals(listOf("Disemat", "Personal", "Work"), chatGroups(list, pinnedTitle = "Disemat").map { it.title })
+    fun aSpaceWithOnlyPinnedChatsHasNoHeading() {
+        val onlyPinned = ChatList(listOf(ChatSection("s1", "Personal", isCurrent = true, rows = listOf(row("a", "Nadi", pinned = true)))), emptyList())
+        val layout = chatListLayout(onlyPinned)
+        assertEquals(listOf("a"), layout.pinned.map { it.id })
+        assertEquals(emptyList(), layout.groups)
     }
 
     @Test
-    fun searchMatchesNameOrPreviewAndDropsEmptyGroups() {
-        assertEquals(listOf("b"), chatGroups(list, "THANK").flatMap { g -> g.rows.map { it.id } })
-        assertEquals(listOf("Work"), chatGroups(list, " res ").map { it.title })
-        assertEquals(emptyList(), chatGroups(list, "nothing like this"))
+    fun searchFiltersPinnedAndSpacesAndDropsEmptyGroups() {
+        val thank = chatListLayout(list, "THANK")
+        assertEquals(emptyList(), thank.pinned)
+        assertEquals(listOf("b"), thank.groups.flatMap { g -> g.rows.map { it.id } })
+        val launch = chatListLayout(list, " laun ")
+        assertEquals(listOf("c"), launch.pinned.map { it.id })
+        assertEquals(emptyList(), launch.groups)
+        assertTrue(chatListLayout(list, "nothing like this").isEmpty)
     }
 }

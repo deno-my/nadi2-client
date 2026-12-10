@@ -31,6 +31,9 @@ data class Nadi2Dimens(
     val searchRadius: Dp,
     /** A chat row's avatar. */
     val chatAvatar: Dp,
+    /** A pinned chat's avatar, in the row of pinned chats at the top of the list, and that item's width. */
+    val pinnedAvatar: Dp,
+    val pinnedItemWidth: Dp,
     /** A chat row's padding: rows span the list on touch, and are inset pills on desktop. */
     val chatRowPadding: PaddingValues,
     val chatRowInset: Dp,
@@ -64,6 +67,8 @@ object Nadi2DimensSets {
         searchHeight = 40.dp,
         searchRadius = Nadi2Radius.row,
         chatAvatar = 52.dp,
+        pinnedAvatar = 76.dp,
+        pinnedItemWidth = 100.dp,
         chatRowPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         chatRowInset = 0.dp,
         chatRowGap = 12.dp,
@@ -92,6 +97,8 @@ object Nadi2DimensSets {
         searchHeight = Nadi2Layout.controlHeight,
         searchRadius = Nadi2Radius.control,
         chatAvatar = 36.dp,
+        pinnedAvatar = 44.dp,
+        pinnedItemWidth = 72.dp,
         chatRowPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
         chatRowInset = 8.dp,
         chatRowGap = 10.dp,
