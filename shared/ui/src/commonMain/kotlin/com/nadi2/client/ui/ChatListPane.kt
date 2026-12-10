@@ -95,7 +95,7 @@ fun ChatListPane(
     /** The open chat, highlighted in the wide layout. */
     selected: ChatKey? = null,
     onOpenChat: (ChatRow) -> Unit = {},
-    /** Wide layout: collapses the list so the chat takes its place. */
+    /** Wide layout: collapses the sidebar to icons. */
     onHideList: (() -> Unit)? = null,
 ) {
     val colors = Nadi2Theme.colors
@@ -208,14 +208,14 @@ fun ChatListPane(
 }
 
 /**
- * The wide layout's sidebar button: above the chat list it hides the list; in the chat's header,
- * once the list is hidden, it brings the list back.
+ * The wide layout's sidebar button: above the chat list it collapses the sidebar to icons; in the
+ * chat's header, once the sidebar is collapsed, it expands it again.
  */
 @Composable
 fun SidebarToggleButton(listOpen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Nadi2IconButton(
         Nadi2Icons.PanelLeft,
-        if (listOpen) "Hide chat list" else "Show chat list",
+        if (listOpen) "Collapse sidebar" else "Expand sidebar",
         onClick,
         modifier,
         tint = Nadi2Theme.colors.mutedForeground,
