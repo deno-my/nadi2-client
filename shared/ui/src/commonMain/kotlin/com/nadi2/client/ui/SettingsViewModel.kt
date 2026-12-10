@@ -2,6 +2,9 @@ package com.nadi2.client.ui
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.settings_general
+import org.jetbrains.compose.resources.StringResource
 import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.Appearance
@@ -22,6 +25,15 @@ data class Account(val name: String?, val email: String?, val server: String) {
     val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: email ?: server
 }
 
+/**
+ * A section of Settings: an entry of the sections list (the second sidebar on a computer, the
+ * first page on a phone) that opens its own page. Only General exists so far; a new section is a
+ * new entry here and its page in [SettingsScreen].
+ */
+enum class SettingsPage(val title: StringResource) {
+    GENERAL(Res.string.settings_general),
+}
+
 /** Everything the Settings screen shows. */
 @Immutable
 data class SettingsUiState(
@@ -30,11 +42,21 @@ data class SettingsUiState(
     val language: AppLanguage = AppLanguage.ENGLISH,
     /** The languages on offer, in the order shown. */
     val languages: List<AppLanguage> = AppLanguage.entries,
+    /** The sections, in the order listed. */
+    val pages: List<SettingsPage> = SettingsPage.entries,
+    /**
+     * The section open on a phone, where the sections list is a page of its own; null shows the
+     * list. A computer always shows a section beside the list: this one, or the first.
+     */
+    val openPage: SettingsPage? = null,
     /** The "Sign out?" question is open. */
     val confirmingSignOut: Boolean = false,
     /** Sign-out is under way: the server is revoking the session. */
     val signingOut: Boolean = false,
-)
+) {
+    /** The section a computer shows beside the list. */
+    val shownPage: SettingsPage get() = openPage ?: pages.first()
+}
 
 /**
  * Settings, for one signed-in session: the account, the theme and language (kept by
@@ -70,6 +92,11 @@ class SettingsViewModel(
     fun setAppearance(appearance: Appearance) = settings.setAppearance(appearance)
 
     fun setLanguage(language: AppLanguage) = settings.setLanguage(language)
+
+    fun openPage(page: SettingsPage) = mutableState.update { it.copy(openPage = page) }
+
+    /** Back from a section to the sections list. */
+    fun closePage() = mutableState.update { it.copy(openPage = null) }
 
     fun requestSignOut() = mutableState.update { if (it.signingOut) it else it.copy(confirmingSignOut = true) }
 

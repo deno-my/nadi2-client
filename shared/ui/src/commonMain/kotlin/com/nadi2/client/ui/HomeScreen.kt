@@ -259,7 +259,9 @@ private fun HomeContent(
                     destination = Destination.CHATS
                 }
                 Sidebar(
-                    expanded = sidebarState.expanded,
+                    // Settings brings its own sections sidebar, so the main one steps back to icons
+                    // while it is open, without changing the choice kept for the chats.
+                    expanded = sidebarState.expanded && destination != Destination.SETTINGS,
                     icons = icons,
                     account = account,
                     selected = open?.key?.takeIf { destination == Destination.CHATS },
@@ -320,6 +322,8 @@ private fun HomeContent(
                             scope.launch { drawer.close() }
                         },
                     ) {
+                        // Settings opens on its sections list.
+                        if (it == Destination.SETTINGS) settingsModel.closePage()
                         destination = it
                         scope.launch { drawer.close() }
                     }
