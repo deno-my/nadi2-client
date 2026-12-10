@@ -96,7 +96,7 @@ private fun PinnedChat(row: ChatRow, selected: Boolean, avatar: Dp, width: Dp, o
             .background(
                 when {
                     selected -> colors.sidebarAccent
-                    hovered && desktop -> colors.accent
+                    hovered && desktop -> colors.sidebarHover
                     else -> Color.Transparent
                 },
             )

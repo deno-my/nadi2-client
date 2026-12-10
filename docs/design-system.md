@@ -14,13 +14,13 @@ The look of every graphical app comes from one Compose theme and one set of comp
 
 ## Touch and desktop
 
-`Nadi2Theme(formFactor = ...)` picks one of two sets of type and component sizes: `TOUCH` on Android and iOS (iPad included), `DESKTOP` on macOS, Windows, Linux and the web. The default comes from the platform. The colours are the same for both.
+`Nadi2Theme(formFactor = ...)` picks one of two sets of type and component sizes: `TOUCH` on Android and iOS (iPad included), `DESKTOP` on macOS, Windows, Linux and the web. The default comes from the platform. The form factor also picks the palette: the phone keeps the merged set below, the computer uses it with a soft grey page (see [The computer's palette](#the-computers-palette)).
 
 Touch: body 17/22, rows 52 tall with 52 avatars, 44-point targets, 51×31 switches, pill buttons 48 tall. Desktop: body 14/20, rows with 36 avatars on a 300-wide sidebar, 32-tall buttons, 32×18 switches, regular text at weight 420.
 
 ## Colours: one merged set
 
-The design tokens have a phone palette and a Mac palette. The apps use one set for both, in light and dark. Each token takes the phone's value unless the Mac's reads better on both:
+The design tokens have a phone palette and a Mac palette. The apps start from one set for both, in light and dark; the computer then swaps in a grey page (below). Each token takes the phone's value unless the Mac's reads better on both:
 
 - **Text greys come from the Mac**: foreground `#111214` / `#F2F3F5`, muted foreground `#5C616A` / `#A4A8B0` and faint `#7C818A` / `#7C808A`. They are solid colours with more contrast than the phone's translucent labels, and the same on every background.
 - **Primary is the foreground**: `#111214` on light, `#F2F3F5` on dark, as on the Mac. The phone's pure black and white looked harsher next to the greys.
@@ -50,6 +50,8 @@ The design tokens have a phone palette and a Mac palette. The apps use one set f
 | ring | `#6C6C70` | `#3B82F6` |
 | sidebar | `#F7F7F7` | `#1E1E1E` |
 | sidebar accent (selected row) | `#1112140F` | `#2B2B2E` |
+| sidebar hover | `#78788029` | `#78788052` |
+| card outline (computer groups) | `#14141414` | `#FCFCFC14` |
 | link, working status | `#0C64C1` | `#459FFE` |
 | success | `#007041` | `#3FA266` |
 | warning | `#885A07` | `#DB941E` |
@@ -59,6 +61,24 @@ The design tokens have a phone palette and a Mac palette. The apps use one set f
 | page tile / edge / line | `#ECECEE` / `#DADADD` / `#A1A1A6` | `#343434` / `#414141` / `#626262` |
 
 Brand: accent `#3DDC97`, ink `#0B0B0F`, bot eyes `#101014`, bot colours `#3EC5A8 #F5A03C #6A6BF5 #9B5CF6 #3B82F6 #F2622A #D9508A`.
+
+## The computer's palette
+
+On a computer (`Nadi2FormFactor.DESKTOP`) `Nadi2Theme` uses `DesktopLightColors` and `DesktopDarkColors`: the set above with these changes, measured from a settings screen we like. Dialogs, menus, popovers and the composer stay white, so they stand out on the grey page.
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| background (panels) | `#F5F5F6` | `#141414` |
+| rail (the window) | `#E8E8EB` | `#0F0F0F` |
+| pane divider | `#E5E5E6` | `#262628` |
+| card outline (settings and bot profile groups, and the lines between their rows) | `#E9E9EA` | `#2C2C2E` |
+| sidebar accent (selected row) | `#EEEEF0` | `#2B2B2E` |
+| sidebar hover | `#F1F1F3` | `#232325` |
+| muted (the bot's bubble, tracks) | `#EBEBED` | `#202020` |
+| chat user (groups) | `#E6E8ED` | `#5C5C5C` |
+| page tile | `#EAEAEC` | `#343434` |
+
+The selected segment of a segmented control is `primaryForeground` (white) in light mode, so it stays white on the grey page.
 
 ## Your message bubbles
 
@@ -70,7 +90,7 @@ Radii: 6 marks, 8 controls, 10 insets, 12 rows, 14 cards, 16 grouped settings, 1
 
 ## The computer's window
 
-The window is `rail` grey (`#EDEDED` / `#0F0F0F`). Bots and Settings are each one split panel on it (`SplitPanel`): the left pane (the chat list, or the Settings sections), a 1 point line in `paneDivider` (`#EAEAEC` / `#262628`), and the right pane (the chat, or the section's page). The line can be dragged to resize the left pane from 220 to 420 points, never past 45% of the window; a double-click puts back the default (300 for the chat list, 220 for the sections), and Bots and Settings each remember their width. Collapsing the chat list leaves the right pane filling the panel. Panels (the split panel, a Coming soon page, the inspector) are `background` colour, 12 radius, no outline, 8 apart and 8 from the window's right and bottom edges (`Modifier.panel()`, `Nadi2Radius.panel`, `Nadi2Layout.panelGap`). The strip across the top is 44 tall (`WindowStrip`) and the icon bar 52 wide, icons only, each named in a tooltip.
+The window is `rail` grey (`#E8E8EB` / `#0F0F0F`). Bots and Settings are each one split panel on it (`SplitPanel`): the left pane (the chat list, or the Settings sections), a 1 point line in `paneDivider` (`#E5E5E6` / `#262628`), and the right pane (the chat, or the section's page). The line can be dragged to resize the left pane from 220 to 420 points, never past 45% of the window; a double-click puts back the default (300 for the chat list, 290 for the sections), and Bots and Settings each remember their width. Collapsing the chat list leaves the right pane filling the panel. A Settings page is left-aligned in its pane (`SettingsPageWidth`): 990 wide, starting 128 from the line, when there is room; as the window narrows the space before it shrinks to 32, then the page shrinks to 480, and a narrower pane scrolls sideways. Its groups are outlined in `cardOutline` with no fill, rows parted by the same line. Panels (the split panel, a Coming soon page, the inspector) are `background` colour (`#F5F5F6` on a computer in light mode), 12 radius, no outline, 8 apart and 8 from the window's right and bottom edges (`Modifier.panel()`, `Nadi2Radius.panel`, `Nadi2Layout.panelGap`). The strip across the top is 44 tall (`WindowStrip`) and the icon bar 52 wide, icons only, each named in a tooltip.
 
 ## Avatars
 

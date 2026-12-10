@@ -40,9 +40,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -157,19 +161,58 @@ fun SettingsContent(
 }
 
 @Composable
-private fun DesktopSettingsPage(shown: SettingsPage, modifier: Modifier, page: @Composable (SettingsPage) -> Unit) {
+internal fun DesktopSettingsPage(shown: SettingsPage, modifier: Modifier, page: @Composable (SettingsPage) -> Unit) {
     val colors = Nadi2Theme.colors
-    Box(
-        modifier.fillMaxSize().background(colors.background).verticalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.xxl),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(Modifier.widthIn(max = Nadi2Layout.settingsMaxWidth).fillMaxWidth().padding(top = PanelTitleTop, bottom = 28.dp)) {
-            Text(stringResource(shown.title), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.title)
-            Spacer(Modifier.height(Nadi2Spacing.xl))
-            Column(verticalArrangement = Arrangement.spacedBy(28.dp)) { page(shown) }
+    BoxWithConstraints(modifier.fillMaxSize().background(colors.background)) {
+        val layout = SettingsPageWidth.layout(maxWidth)
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState())) {
+            Column(
+                Modifier
+                    .padding(start = layout.start)
+                    .width(layout.content)
+                    .testTag(SettingsPageContentTag)
+                    .padding(top = PanelTitleTop, bottom = 28.dp),
+            ) {
+                Text(stringResource(shown.title), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.title)
+                Spacer(Modifier.height(Nadi2Spacing.xl))
+                Column(verticalArrangement = Arrangement.spacedBy(28.dp)) { page(shown) }
+            }
         }
     }
 }
+
+/** The test tag of the column a computer's Settings page is laid out in. */
+const val SettingsPageContentTag = "settings.page.content"
+
+/**
+ * How wide a computer's Settings page is, inside the right pane of the Settings split panel.
+ * The page is left-aligned: when the pane is wide it starts [StartWide] from the divider and is
+ * [Max] wide, the rest of the pane staying empty on the right. As the window narrows the start
+ * space shrinks first, down to [Edge], then the page itself, down to [Min]; a pane narrower than
+ * that scrolls sideways.
+ */
+object SettingsPageWidth {
+    val Max: Dp = 990.dp
+    val Min: Dp = 480.dp
+
+    /** The space before the page when the pane has room for it. */
+    val StartWide: Dp = 128.dp
+
+    /** The smallest space kept before and after the page while it can still shrink. */
+    val Edge: Dp = 32.dp
+
+    /** Where the page starts and how wide it is, in a right pane [paneWidth] wide. */
+    fun layout(paneWidth: Dp): SettingsPageLayout {
+        val content = (paneWidth - Edge * 2).coerceIn(Min, Max)
+        val spare = paneWidth - content
+        val start = if (spare >= Edge * 2) minOf(StartWide, spare - Edge) else (spare / 2).coerceAtLeast(0.dp)
+        return SettingsPageLayout(start, content)
+    }
+}
+
+/** A Settings page's start space from the divider and its width. */
+@Immutable
+data class SettingsPageLayout(val start: Dp, val content: Dp)
 
 /**
  * The computer's second sidebar while Settings is chosen: a large "Settings" over the sections,
@@ -211,7 +254,7 @@ private fun SectionsSidebarRow(title: String, selected: Boolean, onClick: () -> 
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Nadi2Radius.row))
-            .background(if (selected) colors.sidebarAccent else if (hovered) colors.accent else Color.Transparent)
+            .background(if (selected) colors.sidebarAccent else if (hovered) colors.sidebarHover else Color.Transparent)
             .hoverable(interaction)
             .selectable(selected, interaction, indication = null, role = Role.Tab, onClick = onClick)
             .heightIn(min = Nadi2Layout.controlHeight)

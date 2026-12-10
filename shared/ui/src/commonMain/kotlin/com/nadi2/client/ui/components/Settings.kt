@@ -119,7 +119,7 @@ fun SettingsSection(
             Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .then(if (desktop) Modifier.hairline(colors.border, shape) else Modifier.background(colors.card)),
+                .then(if (desktop) Modifier.hairline(colors.cardOutline, shape) else Modifier.background(colors.card)),
         ) {
             scope.entries.forEachIndexed { index, entry ->
                 if (index > 0) {
@@ -128,7 +128,7 @@ fun SettingsSection(
                         entry.hasIcon && scope.entries[index - 1].hasIcon -> 52.dp
                         else -> Nadi2Spacing.lg
                     }
-                    HorizontalDivider(Modifier.padding(start = inset), thickness = Nadi2Layout.hairline, color = colors.border)
+                    HorizontalDivider(Modifier.padding(start = inset), thickness = Nadi2Layout.hairline, color = if (desktop) colors.cardOutline else colors.border)
                 }
                 entry.content()
             }

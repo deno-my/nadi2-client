@@ -59,6 +59,8 @@ data class Nadi2Colors(
     val sidebarBorder: Color,
     /** The selected row of a sidebar or rail. */
     val sidebarAccent: Color,
+    /** A pointer over a sidebar row: lighter than the selected row. */
+    val sidebarHover: Color,
     val sidebarAccentForeground: Color,
     /** The computer's window behind its panels; the icon bar and the top strip sit straight on it. */
     val rail: Color,
@@ -66,6 +68,8 @@ data class Nadi2Colors(
     val railAccent: Color,
     /** The line between the two panes of a split panel (the chat list and the chat; the Settings sections and the page). */
     val paneDivider: Color,
+    /** The outline of a settings group (or a bot profile group) on a computer, and the lines between its rows. */
+    val cardOutline: Color,
     val link: Color,
     val success: Color,
     val warning: Color,
@@ -118,10 +122,12 @@ val LightColors = Nadi2Colors(
     sidebarForeground = tokenColor("#111214"),
     sidebarBorder = tokenColor("#14141414"),
     sidebarAccent = tokenColor("#1112140F"),
+    sidebarHover = tokenColor("#78788029"),
     sidebarAccentForeground = tokenColor("#111214"),
     rail = tokenColor("#EDEDED"),
     railAccent = tokenColor("#DCDCDE"),
     paneDivider = tokenColor("#EAEAEC"),
+    cardOutline = tokenColor("#14141414"),
     link = tokenColor("#0C64C1"),
     success = tokenColor("#007041"),
     warning = tokenColor("#885A07"),
@@ -168,10 +174,12 @@ val DarkColors = Nadi2Colors(
     sidebarForeground = tokenColor("#F2F3F5"),
     sidebarBorder = tokenColor("#FCFCFC14"),
     sidebarAccent = tokenColor("#2B2B2E"),
+    sidebarHover = tokenColor("#78788052"),
     sidebarAccentForeground = tokenColor("#F2F3F5"),
     rail = tokenColor("#0F0F0F"),
     railAccent = tokenColor("#2B2B2E"),
     paneDivider = tokenColor("#262628"),
+    cardOutline = tokenColor("#FCFCFC14"),
     link = tokenColor("#459FFE"),
     success = tokenColor("#3FA266"),
     warning = tokenColor("#DB941E"),
@@ -185,6 +193,40 @@ val DarkColors = Nadi2Colors(
     skyTop = tokenColor("#0E1233"),
     isDark = true,
 )
+
+/**
+ * The computer's light palette: [LightColors] with a soft grey page instead of white, measured
+ * from a settings screen we like. The window is [Nadi2Colors.rail] `#E8E8EB`, its panels
+ * [Nadi2Colors.background] `#F5F5F6`, and the fills that sat on white (the bot's bubble, your
+ * bubble in a group, a selected row) are a step darker so they still show on the grey. Dialogs,
+ * menus and the composer stay white. The phone keeps [LightColors].
+ */
+val DesktopLightColors = LightColors.copy(
+    background = tokenColor("#F5F5F6"),
+    chatUser = tokenColor("#E6E8ED"),
+    muted = tokenColor("#EBEBED"),
+    sidebarAccent = tokenColor("#EEEEF0"),
+    sidebarHover = tokenColor("#F1F1F3"),
+    rail = tokenColor("#E8E8EB"),
+    paneDivider = tokenColor("#E5E5E6"),
+    cardOutline = tokenColor("#E9E9EA"),
+    pageTile = tokenColor("#EAEAEC"),
+)
+
+/**
+ * The computer's dark palette: [DarkColors] with a solid group outline as easy to see on the
+ * dark page as `#E9E9EA` is on the light one. The phone keeps [DarkColors].
+ */
+val DesktopDarkColors = DarkColors.copy(
+    sidebarHover = tokenColor("#232325"),
+    cardOutline = tokenColor("#2C2C2E"),
+)
+
+/** The palette for [dark] or light on [formFactor]: the computer has its own grey page, the phone stays white. */
+fun nadi2Colors(dark: Boolean, formFactor: Nadi2FormFactor): Nadi2Colors = when (formFactor) {
+    Nadi2FormFactor.DESKTOP -> if (dark) DesktopDarkColors else DesktopLightColors
+    else -> if (dark) DarkColors else LightColors
+}
 
 /** Brand colours, the same in both themes. */
 object Nadi2Brand {
@@ -266,9 +308,6 @@ object Nadi2Layout {
 
     /** Lines between and around surfaces. Separation is surface colour and this hairline, not shadow. */
     val hairline = 1.dp
-
-    /** The settings column never grows wider than this. */
-    val settingsMaxWidth = 672.dp
 
     /** The desktop Theme row's System, Light and Dark control. */
     val themeControlWidth = 300.dp

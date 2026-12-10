@@ -75,7 +75,7 @@ val RailWidth = 52.dp
 val SidebarWidth = 300.dp
 
 /** The Settings sections' default width, beside the page in the Settings split panel. */
-val SectionsSidebarWidth = 220.dp
+val SectionsSidebarWidth = 290.dp
 
 /** The space above a panel's large title (Bots, Settings, a section's name). */
 val PanelTitleTop = 20.dp

@@ -2,7 +2,12 @@ package com.nadi2.client.ui
 
 import androidx.compose.ui.graphics.Color
 import com.nadi2.client.ui.theme.DarkColors
+import com.nadi2.client.ui.theme.DesktopDarkColors
+import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
+import com.nadi2.client.ui.theme.Nadi2FormFactor
+import com.nadi2.client.ui.theme.contrastRatio
+import com.nadi2.client.ui.theme.nadi2Colors
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.botColor
 import com.nadi2.client.ui.theme.toColorScheme
@@ -36,6 +41,53 @@ class ThemeTest {
         assertEquals(tokenColor("#006CEB"), LightColors.unread)
         assertEquals(LightColors.unread, DarkColors.unread)
         assertEquals(tokenColor("#3DDC97"), Nadi2Brand.accent)
+    }
+
+    @Test
+    fun theComputerHasASoftGreyLightPalette() {
+        // Measured from the reference settings screen.
+        assertEquals(tokenColor("#E8E8EB"), DesktopLightColors.rail)
+        assertEquals(tokenColor("#F5F5F6"), DesktopLightColors.background)
+        assertEquals(tokenColor("#E5E5E6"), DesktopLightColors.paneDivider)
+        assertEquals(tokenColor("#E9E9EA"), DesktopLightColors.cardOutline)
+        assertEquals(tokenColor("#EEEEF0"), DesktopLightColors.sidebarAccent)
+        // Dialogs, menus and the composer stay white on the grey page.
+        assertEquals(tokenColor("#FFFFFF"), DesktopLightColors.dialog)
+        assertEquals(tokenColor("#FFFFFF"), DesktopLightColors.popover)
+        assertEquals(tokenColor("#FFFFFF"), DesktopLightColors.glassFill)
+    }
+
+    @Test
+    fun eachFormFactorGetsItsOwnPalette() {
+        assertEquals(DesktopLightColors, nadi2Colors(dark = false, Nadi2FormFactor.DESKTOP))
+        assertEquals(DesktopDarkColors, nadi2Colors(dark = true, Nadi2FormFactor.DESKTOP))
+        // The phone is unchanged: white page, the old fills.
+        assertEquals(LightColors, nadi2Colors(dark = false, Nadi2FormFactor.TOUCH))
+        assertEquals(DarkColors, nadi2Colors(dark = true, Nadi2FormFactor.TOUCH))
+        assertEquals(tokenColor("#FFFFFF"), LightColors.background)
+    }
+
+    @Test
+    fun fillsStillShowOnTheGreyPage() {
+        val page = DesktopLightColors.background
+        // The bot's bubble, your bubble in a group and a selected row are each darker than the page,
+        // and the hover is lighter than the selected row.
+        listOf(DesktopLightColors.muted, DesktopLightColors.chatUser, DesktopLightColors.sidebarAccent, DesktopLightColors.cardOutline).forEach {
+            assertTrue(contrastRatio(it, page) > 1.04, "$it is lost on the page")
+        }
+        assertTrue(contrastRatio(DesktopLightColors.sidebarHover, page) < contrastRatio(DesktopLightColors.sidebarAccent, page))
+        // Text keeps its contrast: body over 15:1, secondary over 5:1, faint over 3.5:1.
+        assertTrue(contrastRatio(DesktopLightColors.foreground, page) > 15)
+        assertTrue(contrastRatio(DesktopLightColors.mutedForeground, page) > 5)
+        assertTrue(contrastRatio(DesktopLightColors.faintForeground, page) > 3.5)
+        assertTrue(contrastRatio(DesktopLightColors.foreground, DesktopLightColors.muted) > 14)
+    }
+
+    @Test
+    fun darkOutlinesAreAsVisibleAsLightOnes() {
+        val light = contrastRatio(DesktopLightColors.cardOutline, DesktopLightColors.background)
+        val dark = contrastRatio(DesktopDarkColors.cardOutline, DesktopDarkColors.background)
+        assertTrue(dark >= light, "dark outline $dark under light $light")
     }
 
     @Test
