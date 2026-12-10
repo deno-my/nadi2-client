@@ -30,6 +30,8 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.ui.theme.Nadi2Motion
 import androidx.compose.foundation.Canvas
@@ -148,6 +150,10 @@ fun HomeScreen(
     preferences: LocalPreferences = remember { InMemoryLocalPreferences() },
     /** Where the home starts: a bot's chat (by bot id), its profile beside it, or the New bot form. */
     start: HomeStart = HomeStart(),
+    /** System notifications for chat news while the app is in the background. */
+    notifications: AppNotifications = AppNotifications.None,
+    /** Menu commands and shortcuts from the platform shell. */
+    commands: AppCommands = remember { AppCommands() },
 ) {
     // View models live as long as this signed-in session: signing out clears them.
     val owner = remember(signedIn) {
@@ -159,7 +165,7 @@ fun HomeScreen(
         onDispose { owner.viewModelStore.clear() }
     }
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-        HomeContent(session, signedIn, settings, initialDestination, chatPane, preferences, start)
+        HomeContent(session, signedIn, settings, initialDestination, chatPane, preferences, start, notifications, commands)
     }
 }
 
@@ -172,6 +178,8 @@ private fun HomeContent(
     chatPane: (@Composable () -> Unit)?,
     preferences: LocalPreferences,
     start: HomeStart,
+    notifications: AppNotifications,
+    commands: AppCommands,
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(signedIn) {
@@ -246,6 +254,39 @@ private fun HomeContent(
         )
     }
     val openNewBot: () -> Unit = { newBot = true }
+    val searchFocus = remember { FocusRequester() }
+    var focusSearch by remember { mutableStateOf(0) }
+    // Chat news becomes a system notification while the app is in the background.
+    LaunchedEffect(store, notifications) { notifications.deliver(store.alerts) }
+    LaunchedEffect(commands) {
+        commands.commands.collect { command ->
+            when (command) {
+                AppCommand.NewChat -> openNewBot()
+                AppCommand.Search -> {
+                    destination = Destination.CHATS
+                    if (!sidebarState.expanded) sidebar.toggle()
+                    focusSearch++
+                }
+                AppCommand.ToggleSidebar -> {
+                    destination = Destination.CHATS
+                    sidebar.toggle()
+                }
+                AppCommand.Settings -> destination = Destination.SETTINGS
+                is AppCommand.OpenChat -> {
+                    val row = if (command.groupId != null) {
+                        state.list.sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.kind == ChatRow.Kind.GROUP && it.id == command.groupId } }
+                    } else {
+                        state.list.botRow(command.botId)
+                    }
+                    if (row != null) {
+                        openChat = row
+                        profileBot = null
+                        destination = Destination.CHATS
+                    }
+                }
+            }
+        }
+    }
     val settingsPage: @Composable () -> Unit = {
         SettingsScreen(settingsModel, onBack = { destination = Destination.CHATS })
     }
@@ -278,6 +319,8 @@ private fun HomeContent(
                         selected = open?.key?.takeIf { destination == Destination.CHATS },
                         onOpenChat = showChat,
                         onHideList = sidebar::toggle,
+                        searchFocus = searchFocus,
+                        focusSearch = focusSearch,
                     )
                 }
                 VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)

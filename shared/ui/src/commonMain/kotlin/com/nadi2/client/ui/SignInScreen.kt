@@ -60,6 +60,12 @@ import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.error_unexpected
+import com.nadi2.client.ui.resources.error_server
+import com.nadi2.client.ui.resources.error_rate
+import com.nadi2.client.ui.resources.error_not_found
+import com.nadi2.client.ui.resources.error_forbidden
+import com.nadi2.client.ui.resources.error_session
 import com.nadi2.client.ui.resources.common_cancel
 import com.nadi2.client.ui.resources.signin_continue_in_browser
 import com.nadi2.client.ui.resources.signin_error_network
@@ -77,6 +83,7 @@ import com.nadi2.client.ui.resources.signin_unavailable
 import com.nadi2.client.ui.resources.signin_waiting
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -276,11 +283,26 @@ internal val Nadi2Config.host: String
     get() = baseUrl.substringAfter("://").trimEnd('/')
 
 /**
- * Shown for an error the person cannot act on beyond retrying: a lost connection in the app's
- * language, anything else as the server or data layer worded it.
+ * Shown for an error the person cannot act on beyond retrying, in the app's language: a lost
+ * connection, an ended sign-in, no access, something gone, too many requests, or trouble on the
+ * server. A refusal the server explains itself (another 4xx) and the app's own words keep their
+ * text.
  */
 @Composable
-internal fun Nadi2Error.userText(): String = when (this) {
-    is Nadi2Error.Network -> stringResource(Res.string.signin_error_network)
-    else -> message
+internal fun Nadi2Error.userText(): String = errorCopy(this)?.let { stringResource(it) } ?: message
+
+/** The words of [userText] for [error], or null when its own message says it best. */
+fun errorCopy(error: Nadi2Error): StringResource? = when (error) {
+    is Nadi2Error.Network -> Res.string.signin_error_network
+    is Nadi2Error.Unauthorized -> Res.string.error_session
+    is Nadi2Error.Http -> when {
+        error.status == 401 -> Res.string.error_session
+        error.status == 403 -> Res.string.error_forbidden
+        error.status == 404 -> Res.string.error_not_found
+        error.status == 429 -> Res.string.error_rate
+        error.status >= 500 -> Res.string.error_server
+        error.message.isBlank() -> Res.string.error_unexpected
+        else -> null
+    }
+    is Nadi2Error.Unexpected -> if (error.message.isBlank()) Res.string.error_unexpected else null
 }
