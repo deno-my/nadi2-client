@@ -186,8 +186,10 @@ object Nadi2Brand {
     val botEye: Color = tokenColor("#101014")
 
     /** Bot body colours, for bots that name none. The only hues in the app's chrome. */
-    val botColors: List<Color> = listOf("#3EC5A8", "#F5A03C", "#6A6BF5", "#9B5CF6", "#3B82F6", "#F2622A", "#D9508A")
-        .map(::tokenColor)
+    /** The colours the New bot form offers, as the `#RRGGBB` values the server stores. */
+    val botColorValues: List<String> = listOf("#3EC5A8", "#F5A03C", "#6A6BF5", "#9B5CF6", "#3B82F6", "#F2622A", "#D9508A")
+
+    val botColors: List<Color> = botColorValues.map(::tokenColor)
 
     /** The bars on a saved page's preview. */
     val pageIconBars: List<Color> = listOf("#489D61", "#E7712E", "#BC3B3D", "#3E82F3").map(::tokenColor)

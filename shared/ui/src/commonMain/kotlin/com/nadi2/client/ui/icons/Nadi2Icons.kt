@@ -384,6 +384,14 @@ object Nadi2Icons {
         )
     }
 
+    val PanelRight: ImageVector by lazy {
+        lucide(
+            "PanelRight",
+            "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z",
+            "M15 3v18",
+        )
+    }
+
     val Paperclip: ImageVector by lazy {
         lucide(
             "Paperclip",

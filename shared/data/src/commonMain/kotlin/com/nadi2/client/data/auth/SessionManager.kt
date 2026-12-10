@@ -129,15 +129,19 @@ class SessionManager(
     }
 
     /** A client for the App API on the current server, sending the current token. */
-    fun appApi(spaceId: () -> String? = { null }): Nadi2AppApi {
+    fun appApi(spaceId: () -> String? = { null }): Nadi2AppApi = Nadi2AppApi(appTransport(spaceId))
+
+    /**
+     * The transport under [appApi], for the few calls the generated client does not have yet
+     * (see [com.nadi2.client.data.bots.AppApiBotRepository]).
+     */
+    fun appTransport(spaceId: () -> String? = { null }): AppApiTransport {
         val config = config
-        return Nadi2AppApi(
-            AppApiTransport(
-                config = config,
-                token = { (state.value as? SessionState.SignedIn)?.takeIf { it.config == config }?.token },
-                spaceId = spaceId,
-                engine = engine,
-            ),
+        return AppApiTransport(
+            config = config,
+            token = { (state.value as? SessionState.SignedIn)?.takeIf { it.config == config }?.token },
+            spaceId = spaceId,
+            engine = engine,
         )
     }
 

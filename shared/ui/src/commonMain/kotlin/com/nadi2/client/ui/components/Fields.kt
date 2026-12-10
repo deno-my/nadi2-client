@@ -96,7 +96,7 @@ internal fun PlainTextField(
 ) {
     val colors = Nadi2Theme.colors
     Box(modifier, contentAlignment = Alignment.CenterStart) {
-        if (state.text.isEmpty()) Text(placeholder, color = placeholderColor, style = style, maxLines = 1)
+        if (state.text.isEmpty()) Text(placeholder, color = placeholderColor, style = style, maxLines = if (singleLine) 1 else Int.MAX_VALUE)
         BasicTextField(
             state = state,
             enabled = enabled,
