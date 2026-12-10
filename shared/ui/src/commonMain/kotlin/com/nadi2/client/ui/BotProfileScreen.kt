@@ -126,9 +126,6 @@ import com.nadi2.client.ui.resources.common_cancel
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** Width of the bot profile inspector at the right of the wide layout. */
-val InspectorWidth = 340.dp
-
 /** The names a screen reader gives the New bot colours, in the order of [Nadi2Brand.botColorValues]. */
 private val ColorNames: List<StringResource> = listOf(
     Res.string.bot_colour_teal,
