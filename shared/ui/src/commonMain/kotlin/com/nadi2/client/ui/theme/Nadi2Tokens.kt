@@ -64,6 +64,8 @@ data class Nadi2Colors(
     val rail: Color,
     /** The chosen item of the icon bar. */
     val railAccent: Color,
+    /** The line between the two panes of a split panel (the chat list and the chat; the Settings sections and the page). */
+    val paneDivider: Color,
     val link: Color,
     val success: Color,
     val warning: Color,
@@ -119,6 +121,7 @@ val LightColors = Nadi2Colors(
     sidebarAccentForeground = tokenColor("#111214"),
     rail = tokenColor("#EDEDED"),
     railAccent = tokenColor("#DCDCDE"),
+    paneDivider = tokenColor("#EAEAEC"),
     link = tokenColor("#0C64C1"),
     success = tokenColor("#007041"),
     warning = tokenColor("#885A07"),
@@ -168,6 +171,7 @@ val DarkColors = Nadi2Colors(
     sidebarAccentForeground = tokenColor("#F2F3F5"),
     rail = tokenColor("#0F0F0F"),
     railAccent = tokenColor("#2B2B2E"),
+    paneDivider = tokenColor("#262628"),
     link = tokenColor("#459FFE"),
     success = tokenColor("#3FA266"),
     warning = tokenColor("#DB941E"),
@@ -229,7 +233,7 @@ object Nadi2Radius {
     val dialog = 20.dp
     val composer = 22.dp
 
-    /** A panel of the computer's window: the second sidebar, the page, the inspector. */
+    /** A panel of the computer's window: the split panel (a sidebar and its page), a page, the inspector. */
     val panel = 12.dp
 
     /** A saved page's card. */
