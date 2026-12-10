@@ -5,6 +5,7 @@
     <string name="settings_open">Open settings</string>
     <string name="settings_close">Close settings</string>
     <string name="split_resize">Resize the sidebar. Double-click to reset its width.</string>
+    <string name="split_resize_profile">Resize the bot profile. Double-click to reset its width.</string>
     <string name="settings_general">General</string>
     <string name="settings_preferences">Preferences</string>
     <string name="settings_sections">Settings sections</string>
