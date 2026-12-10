@@ -22,4 +22,10 @@
     <string name="home_try_again">Try again</string>
     <string name="home_try_now">Try now</string>
     <string name="home_details">Details</string>
+    <string name="rail_artifacts">Artifacts</string>
+    <string name="rail_usage">Usage</string>
+    <string name="rail_connect">Connect</string>
+    <string name="rail_label">Main sections</string>
+    <string name="coming_soon_title">Coming soon</string>
+    <string name="coming_soon_body">%1$s is not ready yet. It will arrive in an update.</string>
 </resources>

@@ -60,6 +60,10 @@ data class Nadi2Colors(
     /** The selected row of a sidebar or rail. */
     val sidebarAccent: Color,
     val sidebarAccentForeground: Color,
+    /** The computer's left icon bar, behind the sidebar. */
+    val rail: Color,
+    /** The chosen item of the icon bar. */
+    val railAccent: Color,
     val link: Color,
     val success: Color,
     val warning: Color,
@@ -113,6 +117,8 @@ val LightColors = Nadi2Colors(
     sidebarBorder = tokenColor("#14141414"),
     sidebarAccent = tokenColor("#1112140F"),
     sidebarAccentForeground = tokenColor("#111214"),
+    rail = tokenColor("#EDEDED"),
+    railAccent = tokenColor("#DCDCDE"),
     link = tokenColor("#0C64C1"),
     success = tokenColor("#007041"),
     warning = tokenColor("#885A07"),
@@ -160,6 +166,8 @@ val DarkColors = Nadi2Colors(
     sidebarBorder = tokenColor("#FCFCFC14"),
     sidebarAccent = tokenColor("#2B2B2E"),
     sidebarAccentForeground = tokenColor("#F2F3F5"),
+    rail = tokenColor("#0F0F0F"),
+    railAccent = tokenColor("#2B2B2E"),
     link = tokenColor("#459FFE"),
     success = tokenColor("#3FA266"),
     warning = tokenColor("#DB941E"),

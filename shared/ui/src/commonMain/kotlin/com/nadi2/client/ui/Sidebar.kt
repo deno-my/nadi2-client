@@ -1,16 +1,18 @@
 package com.nadi2.client.ui
 
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.settings_title
+import com.nadi2.client.ui.resources.home_bots
+import com.nadi2.client.ui.resources.rail_artifacts
+import com.nadi2.client.ui.resources.rail_connect
+import com.nadi2.client.ui.resources.rail_label
+import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_open
-import com.nadi2.client.ui.resources.home_new_bot
-import com.nadi2.client.ui.resources.home_unread
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateDpAsState
+import com.nadi2.client.ui.resources.settings_title
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,28 +20,27 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -47,25 +48,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupPositionProvider
-import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.PersonAvatar
-import com.nadi2.client.ui.components.UnreadDot
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Motion
@@ -73,194 +72,147 @@ import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 
-/** Width of the expanded sidebar: the chat list. */
+/** Width of the computer's left icon bar. It clears the window's traffic lights at its top. */
+val RailWidth = 76.dp
+
+/** Width of the second sidebar while it shows the chat list. */
 val SidebarWidth = 300.dp
 
-/** Width of the collapsed sidebar: one column of icons, wide enough to clear the window's traffic lights. */
-val CollapsedSidebarWidth = 76.dp
+/** Width of the second sidebar while it shows the Settings sections. */
+val SectionsSidebarWidth = 220.dp
 
-private val IconTarget = 44.dp
+private val RailItemWidth = 62.dp
+
+/** One place in the icon bar: where it leads, its label under the icon, and the icon. */
+@Immutable
+data class RailItem(val destination: Destination, val label: StringResource, val icon: ImageVector)
+
+/** The icon bar's top group, in order. New places go here. */
+val RailTopItems: List<RailItem> = listOf(
+    RailItem(Destination.CHATS, Res.string.home_bots, Nadi2Icons.Bot),
+    RailItem(Destination.ARTIFACTS, Res.string.rail_artifacts, Nadi2Icons.Layers),
+    RailItem(Destination.USAGE, Res.string.rail_usage, Nadi2Icons.ChartColumn),
+)
+
+/** The icon bar's bottom group, above the profile avatar. */
+val RailBottomItems: List<RailItem> = listOf(
+    RailItem(Destination.CONNECT, Res.string.rail_connect, Nadi2Icons.Plug),
+    RailItem(Destination.SETTINGS, Res.string.settings_title, Nadi2Icons.Settings),
+)
+
+/** The icon [destination] has in the icon bar. */
+val Destination.railIcon: ImageVector
+    get() = (RailTopItems + RailBottomItems).first { it.destination == this }.icon
+
+/** The width of the second sidebar for [destination], or zero when it has none. */
+fun secondSidebarWidth(destination: Destination): Dp = when (destination) {
+    Destination.CHATS -> SidebarWidth
+    Destination.SETTINGS -> SectionsSidebarWidth
+    else -> 0.dp
+}
 
 /**
- * The wide layout's one sidebar. Expanded it is the chat list ([chatList], which carries search,
- * the sections, and the collapse and compose buttons) with Settings and the account under it.
- * Collapsed it narrows to icons: the pinned chats, a divider, every other chat in the list's order,
- * New bot, then the gear and the account. The width animates between the two; the chat header's
- * toggle expands it again.
+ * The computer's left icon bar. It always stays. The window's traffic lights sit at its top; the
+ * places ([RailTopItems]) follow, then at the bottom Connect, Settings and the profile avatar,
+ * which opens Settings too. The chosen place gets a rounded fill.
  */
 @Composable
-fun Sidebar(
-    expanded: Boolean,
-    icons: SidebarIcons,
-    account: Account,
-    /** The open chat, highlighted in both states. */
-    selected: ChatKey?,
-    settingsSelected: Boolean,
-    onOpenChat: (ChatRow) -> Unit,
-    onNewBot: () -> Unit,
-    onSettings: () -> Unit,
-    modifier: Modifier = Modifier,
-    chatList: @Composable () -> Unit,
-) {
+fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> Unit, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
-    val width by animateDpAsState(if (expanded) SidebarWidth else CollapsedSidebarWidth, tween(Nadi2Motion.PANEL_MS), label = "sidebar width")
-    Box(modifier.width(width).fillMaxHeight().background(colors.sidebar).clipToBounds()) {
-        Crossfade(expanded, animationSpec = tween(Nadi2Motion.PANEL_MS), label = "sidebar content") { showList ->
-            if (showList) {
-                // Laid out at full width while the sidebar narrows, so the text is cut, not squeezed.
-                Column(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(SidebarWidth).fillMaxHeight()) {
-                    Box(Modifier.weight(1f)) { chatList() }
-                    HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
-                    SidebarSettingsRow(settingsSelected, onSettings)
-                    SidebarAccountRow(account, onSettings)
-                }
-            } else {
-                CollapsedSidebar(icons, account, selected, settingsSelected, onOpenChat, onNewBot, onSettings)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SidebarSettingsRow(selected: Boolean, onClick: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = Nadi2Spacing.sm, end = Nadi2Spacing.sm, top = Nadi2Spacing.sm)
-            .clip(RoundedCornerShape(Nadi2Radius.row))
-            .background(if (selected) colors.sidebarAccent else if (hovered) colors.accent else Color.Transparent)
-            .hoverable(interaction)
-            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-            .semantics { this.selected = selected }
-            .heightIn(min = IconTarget)
-            .padding(horizontal = Nadi2Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
+    val railLabel = stringResource(Res.string.rail_label)
+    Column(
+        modifier.width(RailWidth).fillMaxHeight().background(colors.rail).selectableGroup().semantics { contentDescription = railLabel },
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Nadi2Icon(Nadi2Icons.Settings, 18.dp, if (selected) colors.foreground else colors.mutedForeground)
-        Text(stringResource(Res.string.settings_title), color = colors.foreground, style = Nadi2Theme.type.body)
-    }
-}
-
-@Composable
-private fun SidebarAccountRow(account: Account, onClick: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val type = Nadi2Theme.type
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(Nadi2Spacing.sm)
-            .clip(RoundedCornerShape(Nadi2Radius.row))
-            .background(if (hovered) colors.accent else Color.Transparent)
-            .hoverable(interaction)
-            .clickable(interaction, indication = null, role = Role.Button, onClickLabel = stringResource(Res.string.settings_open), onClick = onClick)
-            .padding(horizontal = Nadi2Spacing.sm, vertical = Nadi2Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
-    ) {
-        PersonAvatar(account.displayName, 32.dp)
-        Column(Modifier.weight(1f)) {
-            Text(account.displayName, color = colors.foreground, style = type.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(account.email ?: account.server, color = colors.mutedForeground, style = type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun CollapsedSidebar(
-    icons: SidebarIcons,
-    account: Account,
-    selected: ChatKey?,
-    settingsSelected: Boolean,
-    onOpenChat: (ChatRow) -> Unit,
-    onNewBot: () -> Unit,
-    onSettings: () -> Unit,
-) {
-    val colors = Nadi2Theme.colors
-    Column(Modifier.width(CollapsedSidebarWidth).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-        // The window's traffic lights sit here; the toggle that expands the sidebar is in the chat header.
         LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {}
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs),
         ) {
-            items(icons.pinned, key = { "pinned-${it.kind}-${it.id}" }) { row -> ChatIcon(row, selected == row.key, onOpenChat) }
-            if (icons.pinned.isNotEmpty() && icons.others.isNotEmpty()) {
-                item(key = "divider") {
-                    HorizontalDivider(Modifier.width(28.dp).padding(vertical = Nadi2Spacing.xs), thickness = Nadi2Layout.hairline, color = colors.border)
-                }
-            }
-            items(icons.others, key = { "chat-${it.kind}-${it.id}" }) { row -> ChatIcon(row, selected == row.key, onOpenChat) }
-            item(key = "new-bot") {
-                SidebarIcon(stringResource(Res.string.home_new_bot), selected = false, onClick = onNewBot) {
-                    Box(
-                        Modifier.size(32.dp).border(Nadi2Layout.hairline, colors.input, RoundedCornerShape(Nadi2Radius.row)),
-                        contentAlignment = Alignment.Center,
-                    ) { Nadi2Icon(Nadi2Icons.Plus, 16.dp, colors.foreground) }
-                }
-            }
+            RailTopItems.forEach { item -> RailButton(item, item.destination == selected) { onSelect(item.destination) } }
         }
-        SidebarIcon(stringResource(Res.string.settings_title), selected = settingsSelected, onClick = onSettings) {
-            Nadi2Icon(Nadi2Icons.Settings, 20.dp, if (settingsSelected) colors.foreground else colors.mutedForeground)
+        Column(
+            Modifier.padding(top = Nadi2Spacing.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs),
+        ) {
+            RailBottomItems.forEach { item -> RailButton(item, item.destination == selected) { onSelect(item.destination) } }
+            ProfileButton(account) { onSelect(Destination.SETTINGS) }
         }
-        Spacer(Modifier.height(6.dp))
-        SidebarIcon(account.displayName, selected = false, onClick = onSettings) { PersonAvatar(account.displayName, 30.dp) }
         Spacer(Modifier.height(Nadi2Spacing.md))
     }
 }
 
+/** One place in the icon bar: the icon with its label under it, as a tab. */
 @Composable
-private fun ChatIcon(row: ChatRow, selected: Boolean, onOpenChat: (ChatRow) -> Unit) {
-    SidebarIcon(row.name, selected, unread = row.unread && !selected, onClick = { onOpenChat(row) }) { ChatAvatar(row, 32.dp) }
+private fun RailButton(item: RailItem, selected: Boolean, onClick: () -> Unit) {
+    val colors = Nadi2Theme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val tint = if (selected) colors.foreground else colors.mutedForeground
+    Column(
+        Modifier
+            .width(RailItemWidth)
+            .clip(RoundedCornerShape(Nadi2Radius.row))
+            .background(if (selected) colors.railAccent else if (hovered) colors.accent else Color.Transparent)
+            .hoverable(interaction)
+            .selectable(selected, interaction, indication = null, role = Role.Tab, onClick = onClick)
+            .padding(top = 7.dp, bottom = 6.dp, start = 2.dp, end = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Nadi2Icon(item.icon, 20.dp, tint)
+        Text(
+            stringResource(item.label),
+            color = tint,
+            style = Nadi2Theme.type.footnote.copy(lineHeight = Nadi2Theme.type.footnote.fontSize),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
 }
 
-/**
- * One icon of the collapsed sidebar: a 44-point target with a hover fill, the selected fill and
- * marker, an unread dot, and its name as a tooltip and for screen readers.
- */
+/** The signed-in person's avatar at the foot of the icon bar, named in a tooltip; it opens Settings. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SidebarIcon(label: String, selected: Boolean, unread: Boolean = false, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun ProfileButton(account: Account, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val gap = with(LocalDensity.current) { Nadi2Spacing.xs.roundToPx() }
     val position = remember(gap) { EndOfAnchor(gap) }
-    val unreadLabel = stringResource(Res.string.home_unread)
     TooltipBox(
         positionProvider = position,
-        tooltip = { PlainTooltip(containerColor = colors.foreground, contentColor = colors.background) { Text(label, style = Nadi2Theme.type.caption) } },
+        tooltip = { PlainTooltip(containerColor = colors.foreground, contentColor = colors.background) { Text(account.displayName, style = Nadi2Theme.type.caption) } },
         state = rememberTooltipState(),
     ) {
-        Box(Modifier.width(CollapsedSidebarWidth).height(IconTarget)) {
-            if (selected) {
-                Box(Modifier.align(Alignment.CenterStart).size(3.dp, 20.dp).clip(RoundedCornerShape(2.dp)).background(colors.foreground))
-            }
-            Box(
-                Modifier
-                    .align(Alignment.Center)
-                    .size(IconTarget)
-                    .clip(RoundedCornerShape(Nadi2Radius.row))
-                    .background(if (selected) colors.sidebarAccent else if (hovered) colors.accent else Color.Transparent)
-                    .hoverable(interaction)
-                    .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-                    .semantics {
-                        contentDescription = label
-                        this.selected = selected
-                        if (unread) stateDescription = unreadLabel
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                content()
-                if (unread) UnreadDot(Modifier.align(Alignment.TopEnd).padding(5.dp).border(1.5.dp, colors.sidebar, CircleShape))
-            }
-        }
+        Box(
+            Modifier
+                .size(Nadi2Layout.touchTarget)
+                .clip(RoundedCornerShape(Nadi2Radius.row))
+                .background(if (hovered) colors.accent else Color.Transparent)
+                .hoverable(interaction)
+                .clickable(interaction, indication = null, role = Role.Button, onClickLabel = stringResource(Res.string.settings_open), onClick = onClick)
+                .semantics { contentDescription = account.displayName },
+            contentAlignment = Alignment.Center,
+        ) { PersonAvatar(account.displayName, 30.dp) }
+    }
+}
+
+/**
+ * The second sidebar, beside the icon bar: [width] when [expanded], gone when collapsed. Only
+ * collapsing and expanding animate; a new [width] (another place chosen in the icon bar) applies
+ * at once. [content] is laid out at full width meanwhile, so its text is cut, not squeezed.
+ */
+@Composable
+fun SecondSidebar(expanded: Boolean, width: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val shown by animateFloatAsState(if (expanded) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "second sidebar")
+    if (shown == 0f && !expanded) return
+    Box(modifier.width(width * shown).fillMaxHeight().background(Nadi2Theme.colors.sidebar).clipToBounds()) {
+        Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(width).fillMaxHeight()) { content() }
     }
 }
 
