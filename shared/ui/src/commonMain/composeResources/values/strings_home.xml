@@ -7,6 +7,7 @@
     <string name="home_new_bot">New bot</string>
     <string name="home_bots">Bots</string>
     <string name="home_pinned">Pinned</string>
+    <string name="home_pinned_unread">Pinned, unread</string>
     <string name="home_search">Search</string>
     <string name="home_no_chats">No chats yet</string>
     <string name="home_no_chats_body">Start a chat with a bot and it will show up here.</string>
