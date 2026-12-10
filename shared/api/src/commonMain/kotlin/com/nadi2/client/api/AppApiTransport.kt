@@ -179,7 +179,9 @@ class AppApiTransport(
             val body = runCatching { response.bodyAsText() }.getOrNull()
             val apiError = body?.let { runCatching { Nadi2Json.decodeFromString(ApiError.serializer(), it) }.getOrNull() }
             return when (response.status) {
-                HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden ->
+                // Only a 401 ends the session. A 403 refuses one thing (a group or bot the person
+                // cannot use) and is shown as such, not as a sign-out.
+                HttpStatusCode.Unauthorized ->
                     apiError?.let { Nadi2Error.Unauthorized(it.message) } ?: Nadi2Error.Unauthorized()
                 else -> Nadi2Error.Http(
                     status = response.status.value,
@@ -192,7 +194,7 @@ class AppApiTransport(
         private fun streamError(data: String): Nadi2Error {
             val apiError = runCatching { Nadi2Json.decodeFromString(ApiError.serializer(), data) }.getOrNull()
                 ?: return Nadi2Error.Unexpected("The live connection failed.")
-            return if (apiError.status == 401L || apiError.status == 403L) {
+            return if (apiError.status == 401L) {
                 Nadi2Error.Unauthorized(apiError.message)
             } else {
                 Nadi2Error.Http(apiError.status.toInt(), apiError.message, apiError.code)

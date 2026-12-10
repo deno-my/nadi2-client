@@ -64,7 +64,9 @@ class Nadi2AuthApiTest {
     @Test
     fun cancelledSignInSaysSo() {
         val result = Nadi2AuthApi.codeFromCallback("nadi2app://auth/callback?error=access_denied&state=st-1", Nadi2AuthApi.APP_REDIRECT_URI, "st-1")
-        assertEquals("Sign-in was cancelled.", assertIs<Nadi2Result.Failure>(result).error.message)
+        val error = assertIs<Nadi2Result.Failure>(result).error
+        assertEquals("Sign-in was cancelled.", error.message)
+        assertIs<Nadi2Error.Unexpected>(error, "not shown as an ended session")
     }
 
     @Test
