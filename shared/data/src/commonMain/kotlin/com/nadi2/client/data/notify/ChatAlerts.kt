@@ -1,0 +1,67 @@
+package com.nadi2.client.data.notify
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * News from a chat, from the server's `alert` signal: a bot replied ([Kind.REPLY]), its run
+ * failed, it needs help, or it asks to take over a computer. The server sends it only for chats
+ * whose notifications are on and that are not snoozed. [title] is the chat's name and [body] a
+ * short preview, both written by the server.
+ */
+data class ChatAlert(
+    val kind: Kind,
+    val title: String,
+    val body: String,
+    val botId: String,
+    /** Set when the news is in a group chat. */
+    val groupId: String? = null,
+) {
+    enum class Kind { REPLY, FAILURE, HELP, TAKEOVER }
+
+    companion object {
+        /** Reads the server's alert kind (`completion`, `failure`, `help`, `takeover`); null for one this app does not know. */
+        fun kindOf(value: String): Kind? = when (value) {
+            "completion" -> Kind.REPLY
+            "failure" -> Kind.FAILURE
+            "help" -> Kind.HELP
+            "takeover" -> Kind.TAKEOVER
+            else -> null
+        }
+    }
+}
+
+/** Shows one system notification. Each platform shell brings its own; [None] shows nothing. */
+fun interface SystemNotifier {
+    fun show(alert: ChatAlert)
+
+    /** Asks the system for permission to notify, where it needs asking. Called once someone is signed in. */
+    fun requestPermission() {}
+
+    companion object {
+        val None: SystemNotifier = SystemNotifier { }
+    }
+}
+
+/**
+ * Turns chat alerts into system notifications while the app is in the background: no window
+ * of the app has focus on a computer, or the app is not the active one on a phone. While the
+ * person is in the app, the chat list already shows the news, so nothing is posted.
+ */
+class AppNotifications(
+    /** True while the app is in front. The platform shell keeps it current. */
+    val appActive: StateFlow<Boolean>,
+    private val notifier: SystemNotifier,
+) {
+    /** Posts each of [alerts] that arrives while the app is in the background, until cancelled. */
+    suspend fun deliver(alerts: Flow<ChatAlert>) {
+        notifier.requestPermission()
+        alerts.collect { if (!appActive.value) notifier.show(it) }
+    }
+
+    companion object {
+        /** Never posts: for previews, tests and platforms without notifications. */
+        val None = AppNotifications(MutableStateFlow(true), SystemNotifier.None)
+    }
+}

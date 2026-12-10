@@ -8,6 +8,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Sign-in through the system browser (the flow the Nadi2 mobile app uses) and with a code sent by email, and sign-out. The session token is kept in the Keychain on iOS, an Android Keystore key on Android and the OS keyring on the desktop.
+- An App API client generated at build time from a pinned copy of the OpenAPI description (`shared/api/openapi/app-api.json`). Every request sends `x-nadi2-client-build`.
+- Live updates over the thread and notification event streams, with reconnect and backoff.
+- Light and dark themes with the colours, type scale, sizes and radii of the Nadi2 design tokens.
+- A design system: one merged colour set for phones and computers in light and dark, the Inter typeface, Lucide icons, the bots' drawn avatars, and components for chat rows, section headers, search, message bubbles, code blocks, tool and page cards, the composer, sheets and dialogs, settings sections, buttons, switches, segmented controls, and empty and offline states. Your messages take the bot's colour in its chat and a neutral grey in group chats.
+- On macOS the window keeps its traffic lights over a transparent title bar.
+- The screenshot harness renders every screen and component at iPhone and Mac size, light and dark, and can put each beside its design mockup.
+- A signed-in chat list: chats of every space under the space's name, pinned first, bots and groups mixed, with a menu behind the list and Sign out in Settings. Wide windows (Mac, iPad) show the list as a sidebar.
+- Opening a chat: its whole history, loaded a page at a time as you scroll up, with date lines, markdown (paragraphs, headings, lists, quotes, code blocks with copy), attachments as tiles with their kind and size, and pages and cards. Your messages take the bot's colour; in groups they are grey and each bot's reply carries its name. The chat follows new messages live and marks itself read. Phones show the chat full screen with a back button; wide windows show it beside the list, and the rail and menu open a bot's chat.
+- Chatting with a bot: your message shows at once and is sent with a client nonce; a reply streams in as the bot writes it, with a working ring on its avatar and what it is doing ("Thinking", "Writing", or the bot's own words). Stop ends the reply. A reply that fails shows an error card with Details, and Try again when the server marked it retryable. A message that could not be sent says why and offers Try again and Delete. On a computer Return sends and Shift+Return starts a new line.
+- The desktop demo (`./gradlew :apps:desktop:runDemo`) opens chats on made-up data and streams a canned reply, to see streaming without a model.
+- The server can be changed on the sign-in screen, or with `NADI2_SERVER` on the desktop and iOS, for example to a development server at `http://127.0.0.1:3100`.
+
+### Changed
+
+- On a Mac, the light theme is a soft grey: grey window, light grey panels, and Settings groups with a visible outline. The Settings sections open 290 wide, and a Settings page is up to 990 wide, left-aligned with room before it, shrinking to 480 in a narrow window.
+- On a Mac, Bots and Settings are each one rounded panel: the chat list and the chat (or the sections and the page) are parted by a thin line instead of a gap. Drag the line to make the list wider or narrower, double-click it to go back to the default; Bots and Settings each remember their width.
+- The Mac window is more compact: a strip across the top holds the sidebar button, the open chat's name and the profile button; the icon bar under it is narrower, with icons only and a tooltip for each; the chat list, the chat and the bot profile are rounded panels on a grey window with no lines between them. Settings clears the strip to a close button and shows the section's name as a large title.
+
+- The chat list refreshes with a pull on phones. When the server cannot be reached it keeps the last list and shows the offline banner with Try now, loads again when the live connection is back, and tells a failed load (Try again) apart from being offline. Rows open their chat.
+- Sign-in now uses the App API's browser sign-in with PKCE and keeps an app token that works only on the App API: iOS and Android return to `nadi2app://auth/callback`, the desktop to a loopback port, so `./gradlew :apps:desktop:run`, Windows and Linux sign in through the browser too. Sign-out ends the token on the server. The email-code sign-in and the `nadi2://` URL scheme are removed.
+- Requests send `x-nadi2-client-build` as `ios-native/…`, `android-native/…`, `desktop-native/…` or `web/…` with the UTC build time, the form the server parses.
+- The App API client is generated from the newer description, which adds the sign-in routes.
+- The black and white home screen is replaced by the sign-in screen and the chat list.
+- The sign-in, chat list, menu and settings screens are restyled with the design system. Chat times 2 to 6 days old show the full weekday, `Monday`.
+
 - Kotlin Multiplatform project skeleton with shared modules `core`, `api`, `data` and `ui`.
 - App shells for iOS, macOS, Windows and Linux desktop, the CLI, Android and the web (experimental).
 - A black and white home screen shared by all graphical apps.

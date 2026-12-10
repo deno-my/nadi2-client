@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bahasa Melayu. Keep the keys in step with values/strings.xml. -->
+<resources>
+    <string name="settings_title">Tetapan</string>
+    <string name="settings_open">Buka tetapan</string>
+    <string name="settings_close">Tutup tetapan</string>
+    <string name="split_resize">Ubah saiz bar sisi. Klik dua kali untuk menetapkan semula lebarnya.</string>
+    <string name="split_resize_profile">Ubah saiz profil bot. Klik dua kali untuk menetapkan semula lebarnya.</string>
+    <string name="settings_general">Umum</string>
+    <string name="settings_preferences">Pilihan</string>
+    <string name="settings_sections">Bahagian tetapan</string>
+    <string name="settings_account">Akaun</string>
+    <string name="settings_appearance">Rupa</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_theme_system">Sistem</string>
+    <string name="settings_theme_light">Cerah</string>
+    <string name="settings_theme_dark">Gelap</string>
+    <string name="settings_language">Bahasa</string>
+    <string name="settings_language_footer">Menukar bahasa aplikasi. Bot membalas dalam bahasa yang anda gunakan.</string>
+    <string name="settings_selected">Dipilih</string>
+    <string name="settings_sign_out">Log keluar</string>
+    <string name="settings_sign_out_confirm_title">Log keluar?</string>
+    <string name="settings_sign_out_confirm_computer">Anda perlu log masuk semula untuk melihat sembang anda pada komputer ini.</string>
+    <string name="settings_sign_out_confirm_device">Anda perlu log masuk semula untuk melihat sembang anda pada peranti ini.</string>
+    <string name="settings_signing_out">Sedang log keluar</string>
+    <string name="settings_version">%1$s %2$s</string>
+    <string name="common_back">Kembali</string>
+    <string name="common_cancel">Batal</string>
+    <string name="common_close">Tutup</string>
+    <string name="menu_chats">Sembang</string>
+    <string name="menu_new_chat">Sembang Baharu</string>
+    <string name="menu_find">Cari</string>
+    <string name="menu_view">Paparan</string>
+    <string name="menu_toggle_sidebar">Tunjuk atau Sembunyi Bar Sisi</string>
+    <string name="menu_settings">Tetapan</string>
+    <string name="home_mark_read">Tandai sudah dibaca</string>
+    <string name="home_mark_unread">Tandai belum dibaca</string>
+    <string name="home_mark_failed">Tidak dapat menukar sembang. Cuba lagi.</string>
+    <string name="error_session">Log masuk anda telah tamat. Log masuk semula.</string>
+    <string name="error_forbidden">Anda tiada akses kepada ini.</string>
+    <string name="error_not_found">Ini sudah tiada.</string>
+    <string name="error_rate">Terlalu banyak permintaan. Tunggu sebentar, kemudian cuba lagi.</string>
+    <string name="error_server">Nadi2 menghadapi masalah sekarang. Cuba lagi sebentar lagi.</string>
+    <string name="error_unexpected">Sesuatu tidak kena. Cuba lagi.</string>
+    <string name="app_loading">Membuka Nadi2</string>
+</resources>

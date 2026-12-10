@@ -1,0 +1,373 @@
+package com.nadi2.client.desktop.fake
+
+import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.auth.InMemorySecureStore
+import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.data.auth.SessionTokenStore
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.runBlocking
+import io.ktor.http.content.OutgoingContent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+
+/**
+ * In-memory stand-in for the Nadi2 server: the account, the spaces list with
+ * made-up bots and groups (the same chats the design mockups show), and an open event stream. It
+ * runs on a Ktor MockEngine, so nothing goes over the network and no real account is used. Shared
+ * by the screenshot harness and the demo run; both live in the desktop app's test source set and
+ * are not part of the shipped app.
+ *
+ * [empty] serves an account with no chats yet. [offline] refuses the event stream, so the app
+ * shows itself offline.
+ *
+ * Chats answer too: each starts with a short made-up exchange, and a message sent gets a canned
+ * reply streamed in small pieces over the chat's event stream (the way a real model's reply
+ * arrives), which Stop cuts short.
+ */
+class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) {
+    val spacesServed = AtomicInteger()
+    val live = AtomicInteger()
+    val eventsAsked = AtomicInteger()
+    val botsServed = AtomicInteger()
+
+    fun reset() {
+        spacesServed.set(0)
+        live.set(0)
+        eventsAsked.set(0)
+        botsServed.set(0)
+        bots.clear()
+        bots.putAll(FakeBotProfile.initial().associateBy { it.id })
+    }
+
+    /** A session manager on this server, either signed in with the made-up token or signed out. */
+    fun session(signedIn: Boolean): SessionManager {
+        val tokens = SessionTokenStore(InMemorySecureStore())
+        val session = SessionManager(tokens, browser = { null }, defaultConfig = CONFIG, engine = engine())
+        runBlocking {
+            if (signedIn) {
+                tokens.saveToken(CONFIG, TOKEN)
+                tokens.saveLastServer(CONFIG)
+            }
+            session.restore()
+        }
+        return session
+    }
+
+    /** The bots, as their profiles show them; a bot made with New bot joins them. */
+    val bots = ConcurrentHashMap(FakeBotProfile.initial().associateBy { it.id })
+    private val seededBotIds = FakeBotProfile.initial().map { it.id }.toSet()
+
+    /** An id whose avatar draws body [family], as the real server picks one for a new bot. */
+    private fun botIdFor(family: Int?): String {
+        val base = "bot-${seq.incrementAndGet()}"
+        if (family == null) return base
+        return (0..10_000).asSequence().map { "$base-$it" }.first { com.nadi2.client.ui.components.avatarFamily(com.nadi2.client.ui.components.avatarSeed(it)) == family }
+    }
+
+    private val streams = ConcurrentHashMap<String, ByteChannel>()
+    private val seq = AtomicLong(100)
+    private val replies = ConcurrentHashMap<String, Job>()
+    private val replyScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private fun chatKey(botId: String?, groupId: String?) = groupId?.let { "g:$it" } ?: "b:$botId"
+
+    fun engine() = MockEngine.create {
+        addHandler { request ->
+            val json = headersOf(HttpHeaders.ContentType, "application/json")
+            val query = request.url.parameters
+            when (request.url.encodedPath) {
+                "/api/app/thread" -> respond(threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)
+                "/api/app/thread/messages" -> respond("""{"threadId":"t","olderCursor":null,"messages":[]}""", HttpStatusCode.OK, json)
+                "/api/app/thread/events" -> {
+                    val channel = ByteChannel()
+                    streams[chatKey(query["botId"], query["groupId"])] = channel
+                    respond(channel, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                }
+                "/api/app/thread/send" -> {
+                    val body = Json.parseToJsonElement(bodyText(request)).jsonObject
+                    val botId = body["botId"]?.jsonPrimitive?.contentOrNull
+                    val groupId = body["groupId"]?.jsonPrimitive?.contentOrNull
+                    val text = body["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val runId = "run-${seq.incrementAndGet()}"
+                    replies[chatKey(botId, groupId)] = replyScope.launch { streamReply(chatKey(botId, groupId), botId ?: FakeBots.TRAVEL, runId, text) }
+                    respond("""{"taskId":"task-$runId","runId":"$runId","seq":${seq.get()}}""", HttpStatusCode.OK, json)
+                }
+                "/api/app/thread/stop" -> {
+                    val body = Json.parseToJsonElement(bodyText(request)).jsonObject
+                    val key = chatKey(body["botId"]?.jsonPrimitive?.contentOrNull, body["groupId"]?.jsonPrimitive?.contentOrNull)
+                    replies.remove(key)?.cancel()
+                    respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                }
+                "/api/app/thread/read" -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                "/api/app/spaces" -> {
+                    spacesServed.incrementAndGet()
+                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList()), HttpStatusCode.OK, json)
+                }
+                "/api/app/me" -> respond(ME_JSON, HttpStatusCode.OK, json)
+                "/api/app/models" -> respond(MODELS_JSON, HttpStatusCode.OK, json)
+                // Creating and changing bots: the routes the app asks for, which the real server does not have yet.
+                "/api/app/bots" -> if (request.method.value == "POST") {
+                    val body = Json.parseToJsonElement(bodyText(request)).jsonObject
+                    val family = body["avatarFamily"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                    val id = botIdFor(family)
+                    val bot = FakeBotProfile(
+                        id = id,
+                        name = body["name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        description = body["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        instructions = "",
+                        color = body["color"]?.jsonPrimitive?.contentOrNull ?: "#3EC5A8",
+                        createdAt = Clock.System.now(),
+                    )
+                    bots[id] = bot
+                    respond(bot.json(), HttpStatusCode.OK, json)
+                } else {
+                    respond("[]", HttpStatusCode.OK, json)
+                }
+                "/api/app/notifications/events" -> {
+                    eventsAsked.incrementAndGet()
+                    if (offline) return@addHandler respond("", HttpStatusCode.ServiceUnavailable)
+                    // An event stream that stays open, so the list shows as live (no "Reconnecting…").
+                    val channel = ByteChannel()
+                    channel.writeStringUtf8("data: {\"type\":\"heartbeat\"}\n\n")
+                    channel.flush()
+                    live.incrementAndGet()
+                    respond(
+                        channel,
+                        HttpStatusCode.OK,
+                        headersOf(HttpHeaders.ContentType, "text/event-stream"),
+                    )
+                }
+                else -> if (request.url.encodedPath.startsWith("/api/app/bots/")) {
+                    val id = request.url.encodedPath.removePrefix("/api/app/bots/")
+                    val bot = bots[id] ?: return@addHandler respond("""{"code":"BOT_NOT_FOUND","status":404,"message":"No such bot"}""", HttpStatusCode.NotFound, json)
+                    if (request.method.value == "POST") {
+                        val body = Json.parseToJsonElement(bodyText(request)).jsonObject
+                        fun text(key: String) = body[key]?.let { if (it is kotlinx.serialization.json.JsonNull) null else it.jsonPrimitive.contentOrNull }
+                        val updated = bot.copy(
+                            name = text("name") ?: bot.name,
+                            description = text("description") ?: bot.description,
+                            instructions = text("instructions") ?: bot.instructions,
+                            color = text("color") ?: bot.color,
+                            notifyOnFinish = text("notifyOnFinish")?.toBooleanStrictOrNull() ?: bot.notifyOnFinish,
+                            modelProvider = if ("modelProvider" in body) text("modelProvider") else bot.modelProvider,
+                            modelId = if ("modelId" in body) text("modelId") else bot.modelId,
+                        )
+                        bots[id] = updated
+                        respond(updated.json(), HttpStatusCode.OK, json)
+                    } else {
+                        botsServed.incrementAndGet()
+                        respond(bot.json(), HttpStatusCode.OK, json)
+                    }
+                } else {
+                    respond("", HttpStatusCode.NotFound)
+                }
+            }
+        }
+    }
+
+    private fun bodyText(request: io.ktor.client.request.HttpRequestData): String =
+        (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString() ?: "{}"
+
+    /** The user's message, then the canned reply a few words at a time, as a model streams it. */
+    private suspend fun streamReply(key: String, botId: String, runId: String, text: String) {
+        suspend fun emit(type: String, payload: String) {
+            val channel = streams[key] ?: return
+            val n = seq.incrementAndGet()
+            val event = """{"id":"e$n","spaceId":"personal","threadId":"t","botId":"$botId","seq":$n,"type":"$type","runId":"$runId",""" +
+                """"createdAt":"${Clock.System.now()}","payload":$payload}"""
+            channel.writeStringUtf8("event: message\ndata: $event\n\n")
+            channel.flush()
+        }
+        var finished = false
+        try {
+            emit("thread.message.created", """{"seq":${seq.get() + 1},"role":"user","messageId":"m-$runId-u","blocks":[{"kind":"text","text":${JsonPrimitive(text)}}]}""")
+            emit("run.started", "{}")
+            emit("thread.progress", """{"text":"Thinking","activity":true}""")
+            delay(1_200)
+            emit("thread.progress", """{"text":"Looking up places in George Town","activity":true}""")
+            delay(1_200)
+            for (piece in CANNED_REPLY.split(Regex("(?<= )"))) {
+                emit("thread.progress", """{"delta":${JsonPrimitive(piece)},"streaming":true}""")
+                delay(90)
+            }
+            emit("thread.message.created", """{"role":"bot","messageId":"m-$runId-b","blocks":[{"kind":"text","text":${JsonPrimitive(CANNED_REPLY)}}]}""")
+            emit("run.completed", "{}")
+            finished = true
+        } finally {
+            if (!finished) withContext(NonCancellable) { emit("run.cancelled", "{}") }
+        }
+    }
+
+    companion object {
+        private val CANNED_REPLY = """Here is a relaxed day in **George Town**:
+
+1. **08:30** breakfast at a kopitiam on Lebuh Chulia
+2. **10:00** street art walk along Armenian Street
+3. **12:30** lunch at the hawker centre near the jetty
+4. **16:00** tea and a slow walk on the Esplanade
+
+Book the ferry back before 18:00."""
+
+        /** A made-up server address. The MockEngine answers for it; nothing resolves or connects. */
+        val CONFIG = Nadi2Config("https://example.test")
+        const val TOKEN = "fake-token-for-screenshots"
+    }
+}
+
+// ---- made-up data ----
+
+/** A chat's opening exchange, so an opened chat has something to show. */
+private fun threadJson(botId: String?, groupId: String?, fresh: Boolean = false): String {
+    val now = Clock.System.now()
+    fun message(id: String, seq: Int, role: String, text: String, ago: kotlin.time.Duration, bot: String? = null) =
+        """{"id":"$id","threadId":"t","seq":$seq,"role":"$role","blocks":[{"kind":"text","text":${JsonPrimitive(text)}}],""" +
+            (bot?.let { "\"botId\":\"$it\"," } ?: "") + """"createdAt":"${now - ago}"}"""
+    val bot = botId ?: FakeBots.TRAVEL
+    // A bot made in the demo has no history yet.
+    val messages = if (fresh) emptyList() else listOf(
+        message("m1", 1, "user", "Hi! Can you help me with a trip to Penang?", 2.hours),
+        message("m2", 2, "bot", "Of course. Tell me when you are going and who is coming, and I will plan the day.", 2.hours - 1.minutes, bot),
+    )
+    val target = if (groupId != null) "\"groupId\":\"$groupId\"" else "\"botId\":\"$bot\""
+    return """{"threadId":"t",$target,"cursor":${messages.size},"olderCursor":null,"messages":[${messages.joinToString(",")}]}"""
+}
+
+/**
+ * The made-up account. The bot ids below are chosen so that each bot gets the same drawn body as
+ * in the design mockups (the body is picked from a hash of the id).
+ */
+private const val ME_JSON = """{"userId":"u1","email":"aina@example.com","name":"Aina Rahman","spaceId":"personal",
+    "needsModel":false,"ticketBoardEnabled":false,"canChooseHostComputer":false,"sandboxProvider":"none",
+    "avatarStyle":"organic","billingEnabled":false,"defaultProvider":"anthropic","defaultModel":"claude-sonnet-5-5"}"""
+
+private const val MODELS_JSON = """[
+    {"provider":"anthropic","id":"claude-sonnet-5-5","label":"Claude Sonnet 5.5","billing":"credits","recommended":true},
+    {"provider":"anthropic","id":"claude-opus-5-5","label":"Claude Opus 5.5","billing":"credits"},
+    {"provider":"anthropic","id":"claude-haiku-5-5","label":"Claude Haiku 5.5","billing":"credits"},
+    {"provider":"openai","id":"gpt-6","label":"GPT-6","billing":"credits"}
+]"""
+
+/** A made-up bot as `GET /bots/{botId}` answers it. */
+data class FakeBotProfile(
+    val id: String,
+    val name: String,
+    val description: String,
+    val instructions: String,
+    val color: String,
+    val notifyOnFinish: Boolean = true,
+    val modelProvider: String? = null,
+    val modelId: String? = null,
+    val createdAt: kotlin.time.Instant? = null,
+) {
+    fun json(): String {
+        fun q(value: String?) = value?.let { JsonPrimitive(it).toString() } ?: "null"
+        return """{"id":"$id","spaceId":"personal","name":${q(name)},"title":"","description":${q(description)},"instructions":${q(instructions)},
+            "color":"$color","notifyOnFinish":$notifyOnFinish,"pinned":false,"sectionId":null,"archivedAt":null,"unread":false,
+            "parentBotId":null,"memoryScope":null,"threadId":"t-$id","preview":"","status":"idle","computerMode":"team",
+            "updatedAt":"2026-12-10T08:15:00Z","createdAt":"2026-12-01T08:15:00Z","voiceId":null,"autoSpeak":false,
+            "modelProvider":${q(modelProvider)},"modelId":${q(modelId)},"thinkingLevel":null,"teamChatAmbientEnabled":false,
+            "teamChatRules":"","webhookConfigured":false}"""
+    }
+
+    companion object {
+        fun initial() = listOf(
+            FakeBotProfile(FakeBots.NADI, "Nadi", "Your everyday helper for plans, notes and pages", "Keep answers short. Save plans as pages.", FakeBots.NADI_COLOR),
+            FakeBotProfile(
+                FakeBots.WRITER, "Writer", "Drafts emails, posts and notes in your voice",
+                "Write in a warm, plain voice. Keep emails under 150 words. Sign off with my first name, Aina.", FakeBots.WRITER_COLOR,
+            ),
+            FakeBotProfile(FakeBots.RESEARCHER, "Researcher", "Finds good sources and sums them up", "Cite every source with a link.", FakeBots.RESEARCHER_COLOR, modelProvider = "anthropic", modelId = "claude-opus-5-5"),
+            FakeBotProfile(FakeBots.TRAVEL, "Travel planner", "Plans trips, days out and the ferry times", "", FakeBots.TRAVEL_COLOR, notifyOnFinish = false),
+        )
+    }
+}
+
+/** The made-up bots: ids and colours, shared with the harness's specimen screens. */
+object FakeBots {
+    const val NADI = "bot-nadi-225"
+    const val WRITER = "bot-writer-13"
+    const val TRAVEL = "bot-travel-154"
+    const val RESEARCHER = "bot-researcher-688"
+
+    const val NADI_COLOR = "#FF781C"
+    const val WRITER_COLOR = "#A27952"
+    const val TRAVEL_COLOR = "#A97EFE"
+    const val RESEARCHER_COLOR = "#2A92FE"
+}
+
+private fun emptySpacesJson(): String {
+    val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":false,"bots":[],"groups":[],
+        "externalConversations":[],"botSections":[]}"""
+    return """{"current":{"id":"personal","name":"Personal","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[$personal]}"""
+}
+
+private fun spacesJson(profiles: List<FakeBotProfile>): String {
+    val now = Clock.System.now()
+    fun at(ago: kotlin.time.Duration) = (now - ago).toString()
+
+    fun bot(id: String, space: String, name: String, color: String, preview: String, ago: kotlin.time.Duration, pinned: Boolean = false, unread: Boolean = false) =
+        """{"id":"$id","spaceId":"$space","name":"$name","title":"","color":"$color","notifyOnFinish":false,"pinned":$pinned,
+            "sectionId":null,"unread":$unread,"parentBotId":null,"preview":"$preview","status":"idle","updatedAt":"${at(ago)}"}"""
+
+    fun member(id: String, name: String, color: String) = """{"botId":"$id","name":"$name","color":"$color"}"""
+
+    fun group(id: String, space: String, name: String, members: String, preview: String, ago: kotlin.time.Duration, pinned: Boolean = false) =
+        """{"id":"$id","spaceId":"$space","name":"$name","pinned":$pinned,"sectionId":null,"members":[$members],
+            "preview":"$preview","unread":false,"updatedAt":"${at(ago)}"}"""
+
+    val nadi = FakeBots.NADI_COLOR
+    val writer = FakeBots.WRITER_COLOR
+    val travel = FakeBots.TRAVEL_COLOR
+    val researcher = FakeBots.RESEARCHER_COLOR
+    val byId = profiles.associateBy { it.id }
+    fun name(id: String, fallback: String) = byId[id]?.name ?: fallback
+    fun color(id: String, fallback: String) = byId[id]?.color ?: fallback
+    val made = profiles.filter { it.createdAt != null }.map {
+        bot(it.id, "personal", it.name, it.color, "", now - it.createdAt!!)
+    }
+    val personalBots = listOf(
+        bot(FakeBots.NADI, "personal", name(FakeBots.NADI, "Nadi"), color(FakeBots.NADI, nadi), "I saved your weekly plan as a page.", 12.minutes, pinned = true, unread = true),
+        bot(FakeBots.WRITER, "personal", name(FakeBots.WRITER, "Writer"), color(FakeBots.WRITER, writer), "Here is a short thank you note for the team.", 1.hours + 30.minutes, unread = true),
+        bot(FakeBots.RESEARCHER, "personal", name(FakeBots.RESEARCHER, "Researcher"), color(FakeBots.RESEARCHER, researcher), "I found three good sources on sleep and memory.", 1.days + 2.hours),
+        bot(FakeBots.TRAVEL, "personal", name(FakeBots.TRAVEL, "Travel planner"), color(FakeBots.TRAVEL, travel), "Your Penang day plan is ready.", 4.days + 3.hours),
+    ) + made
+    val family = group(
+        "family", "personal", "Family",
+        "${member(FakeBots.TRAVEL, "Travel planner", travel)},${member(FakeBots.WRITER, "Writer", writer)}",
+        "Travel planner: Dinner is at 7:30 on Saturday", 1.days + 1.hours, pinned = true,
+    )
+    val launch = group(
+        "launch", "work", "Launch team",
+        "${member(FakeBots.WRITER, "Writer", writer)},${member(FakeBots.RESEARCHER, "Researcher", researcher)}",
+        "Writer: The first draft is in the doc.", 10.days,
+    )
+    val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":true,"bots":[${personalBots.joinToString(",")}],
+        "groups":[$family],"externalConversations":[],"botSections":[]}"""
+    val work = """{"id":"work","name":"Work","isDefault":false,"hasContent":true,"bots":[],
+        "groups":[$launch],"externalConversations":[],"botSections":[]}"""
+    return """{"current":{"id":"personal","name":"Personal","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[$personal,$work]}"""
+}

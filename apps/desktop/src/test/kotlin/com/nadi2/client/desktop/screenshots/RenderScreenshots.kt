@@ -1,0 +1,365 @@
+package com.nadi2.client.desktop.screenshots
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nadi2.client.data.auth.SessionState
+import com.nadi2.client.desktop.fake.FakeBots
+import com.nadi2.client.desktop.fake.FakeNadi2Server
+import com.nadi2.client.ui.ChatHeader
+import com.nadi2.client.ui.Destination
+import com.nadi2.client.ui.components.BotAvatar
+import com.nadi2.client.ui.HomeScreen
+import com.nadi2.client.ui.HomeStart
+import com.nadi2.client.ui.BotForm
+import com.nadi2.client.ui.BotFormCard
+import com.nadi2.client.ui.BotFormSheetContent
+import com.nadi2.client.ui.DEFAULT_LOOK
+import com.nadi2.client.ui.components.SheetSurface
+import com.nadi2.client.ui.theme.Nadi2Brand
+import com.nadi2.client.ui.SidebarViewModel
+import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.ui.SignInScreen
+import com.nadi2.client.ui.components.DialogScrim
+import com.nadi2.client.ui.components.LocalWindowChrome
+import com.nadi2.client.ui.components.WindowChrome
+import com.nadi2.client.ui.theme.Nadi2FormFactor
+import com.nadi2.client.ui.theme.Nadi2Theme
+import org.jetbrains.skia.Canvas
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.Surface
+import java.io.File
+
+/**
+ * Renders the app's screens and the design-system components offscreen and writes PNGs, at the
+ * design mockups' sizes (iPhone 390 by 844 points, Mac 1280 by 800, both at 2x), light and dark.
+ * Everything runs against [FakeNadi2Server], an in-memory server on a Ktor MockEngine, so no
+ * network and no real account is involved. Test scope only.
+ *
+ * Screens: signin, chatlist, menu (iPhone), settings, signout, sidebar-collapsed and comingsoon
+ * (Mac), empty, offline (the real screens);
+ * chat, chatting, composer, newbot (specimens built from the components, until those screens
+ * exist); components (every component on one sheet).
+ *
+ * With `-Pnadi2.mockups=<folder>` (a folder holding `<screen>-<iphone|mac>-<light|dark>.png`),
+ * it also writes `compare/<shot>.png`: the mockup on the left, this render on the right.
+ *
+ * Usage: `./gradlew :apps:desktop:renderScreenshots`, or run main with the output folder as argument.
+ */
+fun main(args: Array<String>) {
+    System.setProperty("java.awt.headless", "true")
+    val out = File(args.firstOrNull() ?: "build/screenshots").also { it.mkdirs() }
+    val mockups = System.getProperty("nadi2.mockups")?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isDirectory }
+    val only = System.getProperty("nadi2.only")?.takeIf { it.isNotBlank() }
+
+    val loaded = { server.live.get() > 0 && server.spacesServed.get() > 0 }
+    val shots = buildList {
+        for (device in Device.entries) for (dark in listOf(false, true)) {
+            fun shot(screen: String, ready: () -> Boolean = { true }, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}, content: @Composable () -> Unit) =
+                add(Shot(screen, device, dark, ready, setup, interact, content = content))
+            val phone = device == Device.IPHONE
+
+            shot("signin") {
+                val session = remember { server.session(signedIn = false) }
+                SignInScreen(session, session.config, browserSignInAvailable = true)
+            }
+            shot("chatlist", ready = loaded) { Home() }
+            if (phone) {
+                shot("menu", ready = loaded, interact = { scene ->
+                    // The menu button: 8 points in from the left, in the middle of the 52-point bar under the status bar.
+                    scene.click(Offset((8 + 22) * DENSITY, (STATUS_BAR + 26) * DENSITY))
+                    scene.settle(millis = 700)
+                }) { Home() }
+            }
+            shot("settings", ready = { server.spacesServed.get() > 0 }) { Home(Destination.SETTINGS) }
+            shot("signout", ready = { server.spacesServed.get() > 0 }) {
+                Box {
+                    Home(Destination.SETTINGS)
+                    DialogScrim(onDismiss = {}) { SignOutConfirm() }
+                }
+            }
+            if (!phone) shot("sidebar-collapsed", ready = loaded) { Home(listOpen = false, start = HomeStart(chatWithBot = FakeBots.WRITER)) }
+            if (!phone) shot("comingsoon", ready = loaded) { Home(Destination.USAGE) }
+            shot("empty", ready = loaded, setup = { server.empty = true }) { Home() }
+            shot("offline", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home() }
+
+            shot("chat", ready = if (phone) ({ true }) else loaded) {
+                ChatScreen(phone, alignBottom = false) { ChatHistory() }
+            }
+            shot("chatting", ready = if (phone) ({ true }) else loaded) {
+                ChatScreen(phone, alignBottom = true, bot = Bot.TRAVEL, streaming = true) { ChattingHistory() }
+            }
+            shot("composer", ready = if (phone) ({ true }) else loaded) {
+                ChatScreen(phone, alignBottom = true, bot = Bot.WRITER, composerText = "Use these for the trip summary", attachments = true) { GroupHistory() }
+            }
+            shot("newbot", ready = loaded) {
+                val form = remember { BotForm(name = "Meal planner", color = Nadi2Brand.botColorValues.first(), look = DEFAULT_LOOK) }
+                Box(Modifier.fillMaxSize()) {
+                    if (phone) {
+                        Home()
+                        Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.overlay))
+                        SheetSurface(Modifier.align(Alignment.BottomCenter).padding(top = (58 - STATUS_BAR).dp)) {
+                            BotFormSheetContent("New bot", "Create", form, null, {}, {}, {}, {}, Modifier.fillMaxSize())
+                        }
+                    } else {
+                        Home(HomeStart(chatWithBot = FakeBots.NADI))
+                        DialogScrim(onDismiss = {}) { BotFormCard("New bot", "Create", form, null, {}, {}, {}, {}) }
+                    }
+                }
+            }
+            shot("botprofile", ready = { loaded() && server.botsServed.get() > 0 }) {
+                Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
+            }
+            shot("botedit", ready = { loaded() && server.botsServed.get() > 0 }) {
+                val form = remember {
+                    val writer = server.bots.getValue(FakeBots.WRITER)
+                    BotForm(writer.name, writer.description, writer.instructions, writer.color, look = null)
+                }
+                Box(Modifier.fillMaxSize()) {
+                    Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
+                    if (phone) {
+                        Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.overlay))
+                        SheetSurface(Modifier.align(Alignment.BottomCenter).padding(top = (58 - STATUS_BAR).dp)) {
+                            BotFormSheetContent("Edit bot", "Save", form, FakeBots.WRITER, {}, {}, {}, {}, Modifier.fillMaxSize())
+                        }
+                    } else {
+                        DialogScrim(onDismiss = {}) { BotFormCard("Edit bot", "Save", form, FakeBots.WRITER, {}, {}, {}, {}) }
+                    }
+                }
+            }
+            add(
+                Shot(
+                    screen = "components", device = device, dark = dark, ready = { true }, setup = {}, interact = {},
+                    heightOverride = if (phone) 3400 else 1500,
+                    content = { ComponentSheet() },
+                ),
+            )
+        }
+    }
+
+    for (shot in shots) {
+        if (only != null && !shot.fileName.startsWith(only)) continue
+        val png = render(out, shot)
+        val reference = mockups?.let { File(it, "${shot.screen}-${shot.device.label}-${if (shot.dark) "dark" else "light"}.png") }
+        if (png != null && reference != null && reference.isFile) {
+            compare(reference, png, File(out, "compare/${shot.fileName}"))
+        }
+    }
+    println("Wrote screenshots to ${out.absolutePath}")
+}
+
+/** The two frames the mockups use. */
+enum class Device(val label: String, val width: Int, val height: Int, val formFactor: Nadi2FormFactor) {
+    IPHONE("iphone", 390, 844, Nadi2FormFactor.TOUCH),
+    MAC("mac", 1280, 800, Nadi2FormFactor.DESKTOP),
+}
+
+class Shot(
+    val screen: String,
+    val device: Device,
+    val dark: Boolean,
+    val ready: () -> Boolean,
+    val setup: () -> Unit,
+    val interact: (ImageComposeScene) -> Unit,
+    val heightOverride: Int? = null,
+    val content: @Composable () -> Unit,
+) {
+    val fileName: String get() = "$screen-${device.label}-${if (dark) "dark" else "light"}.png"
+}
+
+private const val DENSITY = 2f
+
+/** The iPhone status bar and home indicator the mockups draw, in points. */
+private const val STATUS_BAR = 47
+private const val HOME_INDICATOR = 34
+
+/** The fake server of the run. Each shot resets it before it renders. */
+private val server = FakeNadi2Server()
+
+private enum class Bot(val id: String, val title: String, val color: String) {
+    NADI(FakeBots.NADI, "Nadi", FakeBots.NADI_COLOR),
+    WRITER(FakeBots.WRITER, "Writer", FakeBots.WRITER_COLOR),
+    TRAVEL(FakeBots.TRAVEL, "Travel planner", FakeBots.TRAVEL_COLOR),
+}
+
+@Composable
+private fun Home(start: HomeStart) = Home(Destination.CHATS, start = start)
+
+@Composable
+private fun Home(
+    destination: Destination = Destination.CHATS,
+    listOpen: Boolean = true,
+    start: HomeStart = HomeStart(),
+    chatPaneHeader: ChatHeader? = null,
+    chatPane: (@Composable () -> Unit)? = null,
+) {
+    val session = remember { server.session(signedIn = true) }
+    val signedIn = session.state.value as SessionState.SignedIn
+    val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)) }
+    HomeScreen(session, signedIn, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start)
+}
+
+/** A chat specimen: the whole phone screen, or the Mac home with the specimen in its chat pane. */
+@Composable
+private fun ChatScreen(
+    phone: Boolean,
+    alignBottom: Boolean,
+    bot: Bot = Bot.NADI,
+    composerText: String = "",
+    attachments: Boolean = false,
+    streaming: Boolean = false,
+    transcript: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    if (phone) {
+        PhoneChat(bot.title, bot.id, bot.color, alignBottom, composerText, attachments, streaming, transcript)
+    } else {
+        val header = ChatHeader(bot.title, bot.color, group = false, members = emptyList(), avatar = { size -> BotAvatar(bot.color, bot.id, size) })
+        Home(chatPaneHeader = header) { MacChatPane(bot.title, bot.id, bot.color, alignBottom, composerText, attachments, streaming, transcript) }
+    }
+}
+
+/** The iPhone frame: status bar on top, home indicator at the bottom, as in the mockups. */
+@Composable
+private fun PhoneFrame(content: @Composable () -> Unit) {
+    val colors = Nadi2Theme.colors
+    Box(Modifier.fillMaxSize().background(colors.background)) {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().height(STATUS_BAR.dp))
+            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+            Box(Modifier.fillMaxWidth().height(HOME_INDICATOR.dp))
+        }
+        Row(
+            Modifier.fillMaxWidth().height(STATUS_BAR.dp).padding(start = 38.dp, end = 30.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Text("9:41", Modifier.weight(1f), color = colors.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Box(Modifier.size(27.dp, 13.dp).clip(RoundedCornerShape(3.5.dp)).background(colors.foreground.copy(alpha = 0.85f)))
+        }
+        Box(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(134.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(colors.foreground),
+        )
+    }
+}
+
+/** The Mac frame: the app under a transparent title bar, with the traffic lights drawn where macOS puts them. */
+@Composable
+private fun MacFrame(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalWindowChrome provides WindowChrome(titleBarInset = 72.dp)) {
+        Box(Modifier.fillMaxSize()) {
+            content()
+            Row(Modifier.offset(9.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (c in listOf(0xFFFF5F57, 0xFFFEBC2E, 0xFF28C840)) {
+                    Box(Modifier.size(12.dp).clip(CircleShape).background(Color(c)))
+                }
+            }
+        }
+    }
+}
+
+private fun render(out: File, shot: Shot): File? {
+    server.reset()
+    server.empty = false
+    server.offline = false
+    shot.setup()
+    val width = shot.device.width
+    val height = shot.heightOverride ?: shot.device.height
+    val scene = ImageComposeScene(
+        width = (width * DENSITY).toInt(),
+        height = (height * DENSITY).toInt(),
+        density = Density(DENSITY),
+    ) {
+        Nadi2Theme(darkTheme = shot.dark, formFactor = shot.device.formFactor) {
+            Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
+                when {
+                    shot.heightOverride != null -> shot.content()
+                    shot.device == Device.IPHONE -> PhoneFrame(shot.content)
+                    else -> MacFrame(shot.content)
+                }
+            }
+        }
+    }
+    return try {
+        // Wait for the fake server to answer, then give the UI a moment to settle.
+        scene.settle(millis = 300)
+        val deadline = System.currentTimeMillis() + 15_000
+        while (!shot.ready()) {
+            check(System.currentTimeMillis() < deadline) { "${shot.fileName}: the fake server was not asked in time" }
+            scene.settle(millis = 50)
+        }
+        scene.settle(millis = 700)
+        shot.interact(scene)
+        val image = scene.render(scene.clock)
+        val bytes = image.encodeToData(EncodedImageFormat.PNG)!!.bytes
+        val file = File(out, shot.fileName)
+        file.writeBytes(bytes)
+        println("  ${shot.fileName}  ${image.width}x${image.height}px  ${bytes.size / 1024} KiB")
+        file
+    } finally {
+        scene.close()
+    }
+}
+
+/** The mockup on the left, the render on the right, on a neutral grey, same scale. */
+private fun compare(reference: File, render: File, target: File) {
+    val left = Image.makeFromEncoded(reference.readBytes())
+    val right = Image.makeFromEncoded(render.readBytes())
+    val gap = 24
+    val surface = Surface.makeRasterN32Premul(left.width + right.width + gap * 3, maxOf(left.height, right.height) + gap * 2)
+    val canvas: Canvas = surface.canvas
+    canvas.clear(0xFF2A2A2A.toInt())
+    canvas.drawImage(left, gap.toFloat(), gap.toFloat())
+    canvas.drawImageRect(right, Rect.makeXYWH((left.width + gap * 2).toFloat(), gap.toFloat(), right.width.toFloat(), right.height.toFloat()), Paint())
+    target.parentFile.mkdirs()
+    target.writeBytes(surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+}
+
+// The scene is driven by hand: each render gets the current time, so animations advance in real time.
+private val ImageComposeScene.clock: Long get() = System.nanoTime()
+
+private fun ImageComposeScene.settle(millis: Long) {
+    val end = System.currentTimeMillis() + millis
+    while (System.currentTimeMillis() < end) {
+        render(clock)
+        Thread.sleep(16)
+    }
+}
+
+private fun ImageComposeScene.click(at: Offset) {
+    val primary = PointerButtons(isPrimaryPressed = true)
+    sendPointerEvent(PointerEventType.Move, at)
+    render(clock)
+    sendPointerEvent(PointerEventType.Press, at, buttons = primary)
+    render(clock)
+    sendPointerEvent(PointerEventType.Release, at)
+    render(clock)
+}

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home: chat list, sidebar, phone menu, and the shared components. English is in values. -->
+<resources>
+    <string name="home_chats">Sembang</string>
+    <string name="home_menu">Menu</string>
+    <string name="home_new_chat">Sembang baharu</string>
+    <string name="home_new_bot">Bot baharu</string>
+    <string name="home_bots">Bot</string>
+    <string name="home_pinned">Disemat</string>
+    <string name="home_pinned_unread">Disemat, belum dibaca</string>
+    <string name="home_search">Cari</string>
+    <string name="home_no_chats">Belum ada sembang</string>
+    <string name="home_no_chats_body">Mulakan sembang dengan bot dan ia akan dipaparkan di sini.</string>
+    <string name="home_no_match">Tiada sembang yang sepadan dengan "%1$s".</string>
+    <string name="home_choose_chat">Pilih sembang</string>
+    <string name="home_offline_list">Anda di luar talian. Mesej baharu akan dipaparkan apabila anda kembali dalam talian.</string>
+    <string name="home_offline_pane">Anda di luar talian. Mesej yang anda hantar akan dihantar apabila anda kembali dalam talian.</string>
+    <string name="home_unreachable">Tidak dapat menghubungi pelayan. Semak sambungan anda.</string>
+    <string name="home_collapse_sidebar">Kuncupkan bar sisi</string>
+    <string name="home_expand_sidebar">Kembangkan bar sisi</string>
+    <string name="home_unread">Belum dibaca</string>
+    <string name="home_try_again">Cuba lagi</string>
+    <string name="home_try_now">Cuba sekarang</string>
+    <string name="home_details">Butiran</string>
+    <string name="rail_artifacts">Artifak</string>
+    <string name="rail_usage">Penggunaan</string>
+    <string name="rail_connect">Sambung</string>
+    <string name="rail_label">Bahagian utama</string>
+    <string name="coming_soon_title">Akan datang</string>
+    <string name="coming_soon_body">%1$s belum sedia lagi. Ia akan tiba dalam kemas kini.</string>
+</resources>

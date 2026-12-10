@@ -1,0 +1,148 @@
+package com.nadi2.client.ui.components
+
+import org.jetbrains.compose.resources.stringResource
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.home_try_now
+import com.nadi2.client.ui.resources.home_try_again
+import com.nadi2.client.ui.resources.home_details
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Radius
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
+
+/**
+ * A screen with nothing in it yet: an icon in a muted circle, a title, a line saying what will
+ * appear here, and an optional action (a pill on touch).
+ */
+@Composable
+fun EmptyState(
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector = Nadi2Icons.MessageSquare,
+    actionLabel: String? = null,
+    actionIcon: ImageVector? = Nadi2Icons.Plus,
+    onAction: () -> Unit = {},
+) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    Column(modifier.padding(horizontal = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(64.dp).clip(CircleShape).background(colors.muted), contentAlignment = Alignment.Center) {
+            Nadi2Icon(icon, 28.dp, colors.mutedForeground)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(title, color = colors.foreground, style = if (desktop) Nadi2Theme.type.title else Nadi2Theme.type.headline, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            message,
+            Modifier.widthIn(max = if (desktop) 420.dp else 260.dp),
+            color = colors.mutedForeground,
+            style = if (desktop) Nadi2Theme.type.body else Nadi2Theme.type.secondary,
+            textAlign = TextAlign.Center,
+        )
+        if (actionLabel != null) {
+            Spacer(Modifier.height(if (desktop) 24.dp else 28.dp))
+            Nadi2Button(actionLabel, onAction, icon = actionIcon, pill = !desktop)
+        }
+    }
+}
+
+/**
+ * The offline notice. On touch it is a card at the top of the list; on desktop a strip across the
+ * top of the pane with a hairline under it and a "Try now" button.
+ */
+@Composable
+fun OfflineBanner(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null) {
+    val colors = Nadi2Theme.colors
+    val type = Nadi2Theme.type
+    if (Nadi2Theme.isDesktop) {
+        Column(modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().background(colors.muted).padding(horizontal = Nadi2Spacing.lg, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Nadi2Icon(Nadi2Icons.WifiOff, 16.dp, colors.mutedForeground)
+                Text(message, Modifier.weight(1f), color = colors.foreground, style = type.secondary)
+                if (onRetry != null) Nadi2Button(stringResource(Res.string.home_try_now), onRetry, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
+            }
+            HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
+        }
+    } else {
+        Row(
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = Nadi2Spacing.lg, vertical = Nadi2Spacing.xs)
+                .clip(RoundedCornerShape(Nadi2Radius.card))
+                .background(colors.card)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Nadi2Icon(Nadi2Icons.WifiOff, 17.dp, colors.mutedForeground)
+            Text(message, Modifier.weight(1f), color = colors.foreground, style = type.caption)
+            if (onRetry != null) Nadi2Button(stringResource(Res.string.home_try_now), onRetry, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
+        }
+    }
+}
+
+/**
+ * Something went wrong with a reply or a load: a warning icon, what happened, what to do, and
+ * Try again (with an optional Details).
+ */
+@Composable
+fun ErrorCard(
+    title: String,
+    message: String,
+    /** Null leaves out Try again, for a failure that would fail the same way again. */
+    onRetry: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    onDetails: (() -> Unit)? = null,
+) {
+    val colors = Nadi2Theme.colors
+    val type = Nadi2Theme.type
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Nadi2Radius.bubble))
+            .background(colors.card)
+            .padding(horizontal = Nadi2Spacing.lg, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
+    ) {
+        Nadi2Icon(Nadi2Icons.TriangleAlert, 18.dp, colors.warning, Modifier.padding(top = 1.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = colors.foreground, style = type.secondary.copy(fontWeight = FontWeight.SemiBold))
+            Spacer(Modifier.height(Nadi2Spacing.xxs))
+            Text(message, color = colors.mutedForeground, style = type.caption)
+            Spacer(Modifier.height(Nadi2Spacing.md))
+            Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                if (onRetry != null) Nadi2Button(stringResource(Res.string.home_try_again), onRetry, size = ButtonSize.SMALL, icon = Nadi2Icons.RefreshCw)
+                if (onDetails != null) Nadi2Button(stringResource(Res.string.home_details), onDetails, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
+            }
+        }
+    }
+}

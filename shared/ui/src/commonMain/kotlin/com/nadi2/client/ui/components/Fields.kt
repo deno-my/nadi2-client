@@ -1,0 +1,113 @@
+package com.nadi2.client.ui.components
+
+import org.jetbrains.compose.resources.stringResource
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.home_search
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.theme.Nadi2Radius
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
+
+/**
+ * The search field at the top of a list: a magnifier and "Search" on a quiet fill. 40 points tall
+ * with row corners on touch, 32 with control corners on desktop.
+ */
+@Composable
+fun SearchField(state: TextFieldState, modifier: Modifier = Modifier, placeholder: String = stringResource(Res.string.home_search)) {
+    val colors = Nadi2Theme.colors
+    val dimens = Nadi2Theme.dimens
+    val desktop = Nadi2Theme.isDesktop
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(dimens.searchHeight)
+            .clip(RoundedCornerShape(dimens.searchRadius))
+            .background(if (desktop) colors.accent else colors.secondary)
+            .padding(horizontal = if (desktop) 10.dp else Nadi2Spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
+    ) {
+        Nadi2Icon(Nadi2Icons.Search, if (desktop) 15.dp else 17.dp, colors.mutedForeground)
+        PlainTextField(state, placeholder, Nadi2Theme.type.body, Modifier.weight(1f), placeholderColor = colors.mutedForeground)
+    }
+}
+
+/**
+ * A text field. On touch it is a filled box with card corners (the phone style); on desktop a
+ * 1-point outline in the input colour with control corners (the web style).
+ */
+@Composable
+fun Nadi2TextField(
+    state: TextFieldState,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    singleLine: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    textStyle: TextStyle = Nadi2Theme.type.body,
+    minHeight: androidx.compose.ui.unit.Dp = 0.dp,
+) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val shape = RoundedCornerShape(if (desktop) Nadi2Radius.control else Nadi2Radius.card)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = minHeight)
+            .clip(shape)
+            .then(if (desktop) Modifier.hairline(colors.input, shape) else Modifier.background(colors.muted))
+            .padding(Nadi2Theme.dimens.fieldPadding)
+            .alpha(if (enabled) 1f else 0.6f),
+    ) {
+        PlainTextField(state, placeholder, textStyle, Modifier.fillMaxWidth(), enabled, singleLine, keyboardOptions)
+    }
+}
+
+/** An unstyled text field with a placeholder, the core the other fields wrap. */
+@Composable
+internal fun PlainTextField(
+    state: TextFieldState,
+    placeholder: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    singleLine: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    placeholderColor: androidx.compose.ui.graphics.Color = Nadi2Theme.colors.faintForeground,
+) {
+    val colors = Nadi2Theme.colors
+    Box(modifier, contentAlignment = Alignment.CenterStart) {
+        if (state.text.isEmpty()) Text(placeholder, color = placeholderColor, style = style, maxLines = if (singleLine) 1 else Int.MAX_VALUE)
+        BasicTextField(
+            state = state,
+            enabled = enabled,
+            lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
+            keyboardOptions = keyboardOptions,
+            textStyle = style.copy(color = colors.foreground),
+            cursorBrush = SolidColor(colors.foreground),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}

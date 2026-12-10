@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sembang yang dibuka. English is in values. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="chat_bot_profile">Profil bot</string>
+    <string name="chat_open_bot_profile">Buka profil bot</string>
+    <string name="chat_offline_empty">Anda di luar talian. Sembang ini akan dimuatkan apabila anda kembali dalam talian.</string>
+    <string name="chat_offline">Anda di luar talian. Mesej baharu akan dipaparkan apabila anda kembali dalam talian.</string>
+    <string name="chat_say_hello">Sapa %1$s.</string>
+    <string name="chat_composer_placeholder">Mesej %1$s</string>
+    <string name="chat_writing">Menulis</string>
+    <string name="chat_thinking">Berfikir</string>
+    <string name="chat_sending">Menghantar</string>
+    <string name="chat_not_sent">Tidak dihantar.</string>
+    <string name="chat_try_again">Cuba lagi</string>
+    <string name="chat_delete">Padam</string>
+    <string name="chat_bot_fallback_name">Bot</string>
+    <string name="chat_failure_unreachable_title">Tidak dapat menghubungi model</string>
+    <string name="chat_failure_unreachable_text">Semak sambungan anda, kemudian cuba lagi.</string>
+    <string name="chat_failure_stopped_title">Balasan dihentikan</string>
+    <string name="chat_failure_stopped_text">Anda boleh bertanya semula, atau cuba lagi.</string>
+    <string name="chat_failure_unfinished_title">Balasan tidak selesai</string>
+    <string name="chat_copy_code">Salin kod</string>
+    <string name="chat_tool_done">Selesai</string>
+    <string name="chat_tool_failed">Gagal</string>
+    <string name="chat_page">Halaman</string>
+    <string name="chat_uploading">Memuat naik</string>
+    <string name="chat_attach">Lampirkan</string>
+    <string name="chat_stop">Henti</string>
+    <string name="chat_dictate">Imlak</string>
+    <string name="chat_send">Hantar</string>
+    <string name="chat_remove_attachment">Buang %1$s</string>
+    <string name="chat_attachment_image">Imej</string>
+    <string name="chat_attachment_image_typed">Imej %1$s</string>
+    <string name="chat_attachment_file">Fail</string>
+    <string name="chat_attachment_text">Teks</string>
+    <string name="chat_today">Hari ini</string>
+    <string name="chat_yesterday">Semalam</string>
+    <string-array name="chat_weekdays">
+        <item>Isnin</item>
+        <item>Selasa</item>
+        <item>Rabu</item>
+        <item>Khamis</item>
+        <item>Jumaat</item>
+        <item>Sabtu</item>
+        <item>Ahad</item>
+    </string-array>
+    <string-array name="chat_months">
+        <item>Jan</item>
+        <item>Feb</item>
+        <item>Mac</item>
+        <item>Apr</item>
+        <item>Mei</item>
+        <item>Jun</item>
+        <item>Jul</item>
+        <item>Ogo</item>
+        <item>Sep</item>
+        <item>Okt</item>
+        <item>Nov</item>
+        <item>Dis</item>
+    </string-array>
+</resources>
