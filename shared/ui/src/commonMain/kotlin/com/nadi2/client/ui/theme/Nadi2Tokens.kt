@@ -60,7 +60,7 @@ data class Nadi2Colors(
     /** The selected row of a sidebar or rail. */
     val sidebarAccent: Color,
     val sidebarAccentForeground: Color,
-    /** The computer's left icon bar, behind the sidebar. */
+    /** The computer's window behind its panels; the icon bar and the top strip sit straight on it. */
     val rail: Color,
     /** The chosen item of the icon bar. */
     val railAccent: Color,
@@ -229,6 +229,9 @@ object Nadi2Radius {
     val dialog = 20.dp
     val composer = 22.dp
 
+    /** A panel of the computer's window: the second sidebar, the page, the inspector. */
+    val panel = 12.dp
+
     /** A saved page's card. */
     val pageCard = 24.dp
     val sheet = 28.dp
@@ -248,8 +251,14 @@ object Nadi2Layout {
     val rowHeight = 52.dp
     val rowHeightCompact = 40.dp
 
-    /** The bar at the top of a screen or pane; on a Mac it is the unified title bar's height. */
+    /** The bar at the top of a phone screen or of a panel. */
     val topBarHeight = 52.dp
+
+    /** The strip across the top of the computer's window; on a Mac it takes the title bar's place. */
+    val windowStripHeight = 44.dp
+
+    /** The space between the panels of the computer's window, and from them to its edges. */
+    val panelGap = 8.dp
 
     /** Lines between and around surfaces. Separation is surface colour and this hairline, not shadow. */
     val hairline = 1.dp

@@ -23,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The Mac window is more compact: a strip across the top holds the sidebar button, the open chat's name and the profile button; the icon bar under it is narrower, with icons only and a tooltip for each; the chat list, the chat and the bot profile are rounded panels on a grey window with no lines between them. Settings clears the strip to a close button and shows the section's name as a large title.
+
 - The chat list refreshes with a pull on phones. When the server cannot be reached it keeps the last list and shows the offline banner with Try now, loads again when the live connection is back, and tells a failed load (Try again) apart from being offline. Rows open their chat.
 - Sign-in now uses the App API's browser sign-in with PKCE and keeps an app token that works only on the App API: iOS and Android return to `nadi2app://auth/callback`, the desktop to a loopback port, so `./gradlew :apps:desktop:run`, Windows and Linux sign in through the browser too. Sign-out ends the token on the server. The email-code sign-in and the `nadi2://` URL scheme are removed.
 - Requests send `x-nadi2-client-build` as `ios-native/…`, `android-native/…`, `desktop-native/…` or `web/…` with the UTC build time, the form the server parses.
