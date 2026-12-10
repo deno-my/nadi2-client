@@ -1,5 +1,8 @@
 package com.nadi2.client.ui.components
 
+import org.jetbrains.compose.resources.stringResource
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.home_search
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +35,7 @@ import com.nadi2.client.ui.theme.Nadi2Theme
  * with row corners on touch, 32 with control corners on desktop.
  */
 @Composable
-fun SearchField(state: TextFieldState, modifier: Modifier = Modifier, placeholder: String = "Search") {
+fun SearchField(state: TextFieldState, modifier: Modifier = Modifier, placeholder: String = stringResource(Res.string.home_search)) {
     val colors = Nadi2Theme.colors
     val dimens = Nadi2Theme.dimens
     val desktop = Nadi2Theme.isDesktop

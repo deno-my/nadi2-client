@@ -86,6 +86,31 @@ class ChatTimeTest {
     }
 
     @Test
+    fun takesTheLanguagesWords() {
+        val malay = ChatTimeLabels(
+            today = "Hari ini",
+            yesterday = "Semalam",
+            weekdays = listOf("Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu", "Ahad"),
+            months = listOf("Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ogo", "Sep", "Okt", "Nov", "Dis"),
+        )
+        fun ms(iso: String) = formatChatTime(Instant.parse(iso), now, zone, malay)
+        assertEquals("16:40", ms("2026-12-09T08:40:00Z"))
+        assertEquals("Semalam", ms("2026-12-08T15:59:00Z"))
+        assertEquals("Isnin", ms("2026-12-07T04:00:00Z"))
+        assertEquals("Ahad", ms("2026-12-06T04:00:00Z"))
+        assertEquals("2 Dis", ms("2026-12-02T04:00:00Z"))
+        assertEquals("30 Ogo 2025", ms("2025-08-30T04:00:00Z"))
+    }
+
+    @Test
+    fun shortLabelListsFallBackToEnglish() {
+        // On the web the string arrays load after the first frame and start empty.
+        val loading = ChatTimeLabels(today = "", yesterday = "", weekdays = emptyList(), months = emptyList())
+        assertEquals("Monday", formatChatTime(Instant.parse("2026-12-07T04:00:00Z"), now, zone, loading))
+        assertEquals("2 Dec", formatChatTime(Instant.parse("2026-12-02T04:00:00Z"), now, zone, loading))
+    }
+
+    @Test
     fun aTimeAheadOfTheClockDoesNotBecomeAWeekday() {
         assertEquals("19:30", at("2026-12-09T11:30:00Z"))
         assertEquals("10 Dec", at("2026-12-10T04:00:00Z"))

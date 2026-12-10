@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bot profile, New bot and Edit bot, and the model list. Malay is in values-ms. -->
+<resources>
+    <string name="bot_profile_title">Bot profile</string>
+    <string name="bot_load_failed">Could not load this bot.</string>
+    <string name="bot_error_network">Could not reach the server. Check your connection.</string>
+    <string name="bot_error_no_route">This server cannot change bots from the app yet. Use the web app for now.</string>
+    <string name="bot_message">Message</string>
+    <string name="bot_edit">Edit</string>
+    <string name="bot_model">Model</string>
+    <string name="bot_model_default">Default</string>
+    <string name="bot_model_account_default">Account default</string>
+    <string name="bot_instructions">Instructions</string>
+    <string name="bot_instructions_empty">No instructions yet. Tell the bot how to work, for example the tone to write in.</string>
+    <string name="bot_edit_instructions">Edit instructions</string>
+    <string name="bot_apps">Apps</string>
+    <string name="bot_apps_connect">Connect apps on the web</string>
+    <string name="bot_apps_connect_detail">Email, calendar and other apps for this bot are set up in the web app for now.</string>
+    <string name="bot_notifications">Notifications</string>
+    <string name="bot_edit_title">Edit bot</string>
+    <string name="bot_save">Save</string>
+    <string name="bot_new_title">New bot</string>
+    <string name="bot_create">Create</string>
+    <string name="bot_busy">%1$s…</string>
+    <string name="bot_name">Name</string>
+    <string name="bot_colour">Colour</string>
+    <string name="bot_colour_teal">Teal</string>
+    <string name="bot_colour_amber">Amber</string>
+    <string name="bot_colour_indigo">Indigo</string>
+    <string name="bot_colour_violet">Violet</string>
+    <string name="bot_colour_blue">Blue</string>
+    <string name="bot_colour_orange">Orange</string>
+    <string name="bot_colour_pink">Pink</string>
+    <string name="bot_colour_current">Current colour</string>
+    <string name="bot_look">Look</string>
+    <string name="bot_look_cloud">Cloud</string>
+    <string name="bot_look_round">Round</string>
+    <string name="bot_look_drop">Drop</string>
+    <string name="bot_look_flower">Flower</string>
+    <string name="bot_what_it_does">What it does</string>
+    <string name="bot_what_it_does_placeholder">Plans meals for the week and makes a shopping list</string>
+    <string name="bot_instructions_placeholder">How the bot should work, for example the tone to write in</string>
+    <string name="bot_search_models">Search models</string>
+    <string name="bot_models_none">No models to choose from on this server.</string>
+    <string name="bot_models_no_match">No models match.</string>
+</resources>

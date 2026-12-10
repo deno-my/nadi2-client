@@ -13,6 +13,12 @@ class SharedPreferencesLocalPreferences(context: Context) : LocalPreferences {
         prefs.edit().putBoolean(key, value).apply()
     }
 
+    override fun string(key: String): String? = prefs.getString(key, null)
+
+    override fun setString(key: String, value: String) {
+        prefs.edit().putString(key, value).apply()
+    }
+
     private companion object {
         const val FILE_NAME = "nadi2_preferences"
     }

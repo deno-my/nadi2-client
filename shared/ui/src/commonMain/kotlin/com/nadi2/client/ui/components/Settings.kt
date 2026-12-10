@@ -3,6 +3,7 @@ package com.nadi2.client.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -22,7 +23,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.stringResource
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.settings_selected
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -64,6 +68,19 @@ class SettingsSectionScope internal constructor() {
         leading: (@Composable () -> Unit)? = null,
     ) {
         entries += Entry(icon != null) { SettingsRow(title, icon, subtitle, titleColor, iconTint, trailing, onClick, leading) }
+    }
+
+    /** One choice of a list where exactly one is chosen, such as the app's language: a check marks it. */
+    fun choice(title: String, selected: Boolean, onSelect: () -> Unit) {
+        entries += Entry(false) {
+            SettingsRow(
+                title, icon = null, subtitle = null, titleColor = null, iconTint = null,
+                // The row itself says it is selected; a described check would replace the row's name.
+                trailing = if (selected) SettingsTrailing.Custom { Nadi2Icon(Nadi2Icons.Check, 18.dp, Nadi2Theme.colors.link) } else null,
+                onClick = null, leading = null,
+                rowModifier = Modifier.selectable(selected, role = Role.RadioButton, onClick = onSelect),
+            )
+        }
     }
 
     /** A row with free content, such as a segmented control under a label. */
@@ -137,6 +154,7 @@ private fun SettingsRow(
     trailing: SettingsTrailing?,
     onClick: (() -> Unit)?,
     leading: (@Composable () -> Unit)?,
+    rowModifier: Modifier = Modifier,
 ) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
@@ -144,6 +162,7 @@ private fun SettingsRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .then(rowModifier)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .heightIn(min = Nadi2Theme.dimens.settingsRowHeight)
             .padding(horizontal = Nadi2Spacing.lg, vertical = if (desktop) Nadi2Spacing.md else 10.dp),
@@ -163,7 +182,7 @@ private fun SettingsRow(
         when (trailing) {
             null -> Unit
             SettingsTrailing.Chevron -> Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
-            SettingsTrailing.Check -> Nadi2Icon(Nadi2Icons.Check, 18.dp, colors.link, contentDescription = "Selected")
+            SettingsTrailing.Check -> Nadi2Icon(Nadi2Icons.Check, 18.dp, colors.link, contentDescription = stringResource(Res.string.settings_selected))
             is SettingsTrailing.Value -> Text(trailing.text, color = colors.mutedForeground, style = type.secondary)
             is SettingsTrailing.Switch -> Nadi2Switch(trailing.checked, trailing.onCheckedChange)
             is SettingsTrailing.Button -> Nadi2Button(trailing.label, trailing.onClick, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)

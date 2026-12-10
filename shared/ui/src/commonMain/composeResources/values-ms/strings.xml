@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bahasa Melayu. Keep the keys in step with values/strings.xml. -->
+<resources>
+    <string name="settings_title">Tetapan</string>
+    <string name="settings_open">Buka tetapan</string>
+    <string name="settings_account">Akaun</string>
+    <string name="settings_appearance">Rupa</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_theme_system">Sistem</string>
+    <string name="settings_theme_light">Cerah</string>
+    <string name="settings_theme_dark">Gelap</string>
+    <string name="settings_language">Bahasa</string>
+    <string name="settings_language_footer">Menukar bahasa aplikasi. Bot membalas dalam bahasa yang anda gunakan.</string>
+    <string name="settings_selected">Dipilih</string>
+    <string name="settings_sign_out">Log keluar</string>
+    <string name="settings_sign_out_confirm_title">Log keluar?</string>
+    <string name="settings_sign_out_confirm_computer">Anda perlu log masuk semula untuk melihat sembang anda pada komputer ini.</string>
+    <string name="settings_sign_out_confirm_device">Anda perlu log masuk semula untuk melihat sembang anda pada peranti ini.</string>
+    <string name="settings_signing_out">Sedang log keluar</string>
+    <string name="settings_version">%1$s %2$s</string>
+    <string name="common_back">Kembali</string>
+    <string name="common_cancel">Batal</string>
+    <string name="common_close">Tutup</string>
+</resources>

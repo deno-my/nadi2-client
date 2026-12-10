@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An open chat: transcript, composer, message parts and date lines. Malay is in values-ms. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="chat_bot_profile">Bot profile</string>
+    <string name="chat_open_bot_profile">Open bot profile</string>
+    <string name="chat_offline_empty">You are offline. This chat will load when you are back online.</string>
+    <string name="chat_offline">You are offline. New messages will show when you are back online.</string>
+    <string name="chat_say_hello">Say hello to %1$s.</string>
+    <string name="chat_composer_placeholder">Message %1$s</string>
+    <string name="chat_writing">Writing</string>
+    <string name="chat_thinking">Thinking</string>
+    <string name="chat_sending">Sending</string>
+    <string name="chat_not_sent">Not sent.</string>
+    <string name="chat_try_again">Try again</string>
+    <string name="chat_delete">Delete</string>
+    <string name="chat_bot_fallback_name">Bot</string>
+    <string name="chat_failure_unreachable_title">Could not reach the model</string>
+    <string name="chat_failure_unreachable_text">Check your connection, then try again.</string>
+    <string name="chat_failure_stopped_title">Reply stopped</string>
+    <string name="chat_failure_stopped_text">You can ask again, or try again.</string>
+    <string name="chat_failure_unfinished_title">The reply did not finish</string>
+    <string name="chat_copy_code">Copy code</string>
+    <string name="chat_tool_done">Done</string>
+    <string name="chat_tool_failed">Failed</string>
+    <string name="chat_page">Page</string>
+    <string name="chat_uploading">Uploading</string>
+    <string name="chat_attach">Attach</string>
+    <string name="chat_stop">Stop</string>
+    <string name="chat_dictate">Dictate</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_remove_attachment">Remove %1$s</string>
+    <string name="chat_attachment_image">Image</string>
+    <!-- %1$s is the image type in capitals, such as PNG. -->
+    <string name="chat_attachment_image_typed">%1$s image</string>
+    <string name="chat_attachment_file">File</string>
+    <string name="chat_attachment_text">Text</string>
+    <string name="chat_today">Today</string>
+    <string name="chat_yesterday">Yesterday</string>
+    <!-- Monday first. -->
+    <string-array name="chat_weekdays">
+        <item>Monday</item>
+        <item>Tuesday</item>
+        <item>Wednesday</item>
+        <item>Thursday</item>
+        <item>Friday</item>
+        <item>Saturday</item>
+        <item>Sunday</item>
+    </string-array>
+    <string-array name="chat_months">
+        <item>Jan</item>
+        <item>Feb</item>
+        <item>Mar</item>
+        <item>Apr</item>
+        <item>May</item>
+        <item>Jun</item>
+        <item>Jul</item>
+        <item>Aug</item>
+        <item>Sep</item>
+        <item>Oct</item>
+        <item>Nov</item>
+        <item>Dec</item>
+    </string-array>
+</resources>

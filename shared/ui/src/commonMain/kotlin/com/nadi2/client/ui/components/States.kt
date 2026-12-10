@@ -1,5 +1,10 @@
 package com.nadi2.client.ui.components
 
+import org.jetbrains.compose.resources.stringResource
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.home_try_now
+import com.nadi2.client.ui.resources.home_try_again
+import com.nadi2.client.ui.resources.home_details
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,7 +88,7 @@ fun OfflineBanner(message: String, modifier: Modifier = Modifier, onRetry: (() -
             ) {
                 Nadi2Icon(Nadi2Icons.WifiOff, 16.dp, colors.mutedForeground)
                 Text(message, Modifier.weight(1f), color = colors.foreground, style = type.secondary)
-                if (onRetry != null) Nadi2Button("Try now", onRetry, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
+                if (onRetry != null) Nadi2Button(stringResource(Res.string.home_try_now), onRetry, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
             }
             HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
         }
@@ -100,7 +105,7 @@ fun OfflineBanner(message: String, modifier: Modifier = Modifier, onRetry: (() -
         ) {
             Nadi2Icon(Nadi2Icons.WifiOff, 17.dp, colors.mutedForeground)
             Text(message, Modifier.weight(1f), color = colors.foreground, style = type.caption)
-            if (onRetry != null) Nadi2Button("Try now", onRetry, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
+            if (onRetry != null) Nadi2Button(stringResource(Res.string.home_try_now), onRetry, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
         }
     }
 }
@@ -135,8 +140,8 @@ fun ErrorCard(
             Text(message, color = colors.mutedForeground, style = type.caption)
             Spacer(Modifier.height(Nadi2Spacing.md))
             Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                if (onRetry != null) Nadi2Button("Try again", onRetry, size = ButtonSize.SMALL, icon = Nadi2Icons.RefreshCw)
-                if (onDetails != null) Nadi2Button("Details", onDetails, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
+                if (onRetry != null) Nadi2Button(stringResource(Res.string.home_try_again), onRetry, size = ButtonSize.SMALL, icon = Nadi2Icons.RefreshCw)
+                if (onDetails != null) Nadi2Button(stringResource(Res.string.home_details), onDetails, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
             }
         }
     }

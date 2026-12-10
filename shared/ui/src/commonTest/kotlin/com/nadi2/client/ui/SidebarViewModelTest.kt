@@ -54,6 +54,8 @@ class SidebarViewModelTest {
             override fun setBoolean(key: String, value: Boolean) {
                 writes += value
             }
+            override fun string(key: String): String? = null
+            override fun setString(key: String, value: String) = Unit
         }
         val vm = SidebarViewModel(prefs)
         vm.setExpanded(true)
