@@ -1,6 +1,8 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -163,6 +165,8 @@ fun ChatScreen(
     composerText: TextFieldState = rememberTextFieldState(),
     /** Wide layout with the chat list hidden: the header's button that brings the list back. */
     onShowList: (() -> Unit)? = null,
+    /** A bot's chat: opens (or on a computer, toggles) the bot's profile from the header. */
+    onOpenProfile: (() -> Unit)? = null,
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -195,21 +199,22 @@ fun ChatScreen(
 
     Column(Modifier.fillMaxSize().background(colors.background)) {
         if (wide) {
-            PaneHeader(startInset = if (onShowList != null) -Nadi2Spacing.sm else 0.dp) {
+            PaneHeader(
+                startInset = if (onShowList != null) -Nadi2Spacing.sm else 0.dp,
+                actions = {
+                    if (onOpenProfile != null) {
+                        Nadi2IconButton(Nadi2Icons.PanelRight, "Bot profile", onOpenProfile, tint = colors.mutedForeground, square = true)
+                    }
+                },
+            ) {
                 if (onShowList != null) SidebarToggleButton(listOpen = false, onClick = onShowList)
-                header.avatar(26.dp)
-                Text(header.title, color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                ChatTitle(header, 26.dp, onOpenProfile)
             }
         } else {
             TopBar(
                 hairline = true,
                 leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, "Back", onBack, iconSize = 26.dp) },
-                center = {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                        header.avatar(28.dp)
-                        Text(header.title, color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                },
+                center = { ChatTitle(header, 28.dp, onOpenProfile) },
             )
         }
         if (state.offline) {
@@ -298,6 +303,22 @@ fun ChatScreen(
                 onStop = { if (!state.stopping) scope.launch { store.stopReplies() } },
             )
         }
+    }
+}
+
+/** The chat's avatar and name; for a bot it opens the bot's profile. */
+@Composable
+private fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() -> Unit)?) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(Nadi2Radius.control))
+            .then(if (onOpenProfile != null) Modifier.clickable(onClickLabel = "Open bot profile", role = Role.Button, onClick = onOpenProfile) else Modifier)
+            .padding(horizontal = Nadi2Spacing.xs, vertical = Nadi2Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
+    ) {
+        header.avatar(avatarSize)
+        Text(header.title, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

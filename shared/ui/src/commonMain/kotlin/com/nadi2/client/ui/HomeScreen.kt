@@ -1,5 +1,7 @@
 package com.nadi2.client.ui
 
+import kotlinx.coroutines.flow.drop
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -11,6 +13,14 @@ import androidx.compose.animation.shrinkVertically
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.bots.AppApiBotRepository
+import com.nadi2.client.data.bots.BotProfile
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.compose.runtime.LaunchedEffect
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.ui.theme.Nadi2Motion
 import androidx.compose.foundation.Canvas
@@ -141,6 +151,33 @@ fun HomeScreen(
     chatPane: (@Composable () -> Unit)? = null,
     /** Where the wide layout's open or collapsed chat list is remembered between launches. */
     preferences: LocalPreferences = remember { InMemoryLocalPreferences() },
+    /** Where the home starts: a bot's chat (by bot id), its profile beside it, or the New bot form. */
+    start: HomeStart = HomeStart(),
+) {
+    // View models live as long as this signed-in session: signing out clears them.
+    val owner = remember(signedIn) {
+        object : ViewModelStoreOwner {
+            override val viewModelStore = ViewModelStore()
+        }
+    }
+    DisposableEffect(owner) {
+        onDispose { owner.viewModelStore.clear() }
+    }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+        HomeContent(session, signedIn, appearance, onAppearanceChange, initialDestination, chatPane, preferences, start)
+    }
+}
+
+@Composable
+private fun HomeContent(
+    session: SessionManager,
+    signedIn: SessionState.SignedIn,
+    appearance: Appearance,
+    onAppearanceChange: (Appearance) -> Unit,
+    initialDestination: Destination,
+    chatPane: (@Composable () -> Unit)?,
+    preferences: LocalPreferences,
+    start: HomeStart,
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(signedIn) {
@@ -158,6 +195,25 @@ fun HomeScreen(
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
     var destination by remember { mutableStateOf(initialDestination) }
     var openChat by remember { mutableStateOf<ChatRow?>(null) }
+    val bots = remember(signedIn) { AppApiBotRepository(session.appTransport()) }
+    // The bot whose profile is open (the inspector on a computer, a page on a phone), and the New bot form.
+    var profileBot by remember { mutableStateOf(start.profileOfBot) }
+    var newBot by remember { mutableStateOf(start.newBot) }
+    // The start chat opens once, as soon as the list has it.
+    var startChatPending by remember { mutableStateOf(start.chatWithBot != null) }
+    LaunchedEffect(state.list, startChatPending) {
+        if (!startChatPending) return@LaunchedEffect
+        state.list.botRow(start.chatWithBot ?: return@LaunchedEffect)?.let {
+            openChat = it
+            startChatPending = false
+        }
+    }
+    // An open profile follows the chat: another bot's chat shows that bot, a group closes it.
+    LaunchedEffect(Unit) {
+        snapshotFlow { openChat?.key }.drop(1).collect {
+            if (profileBot != null) profileBot = openChat?.takeIf { it.kind == ChatRow.Kind.BOT }?.id
+        }
+    }
     // The open chat as the list now has it, so a rename or new colour shows at once.
     val open = openChat?.let { o -> state.list.sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.key == o.key } } ?: o }
     val openBot: (String) -> Unit = { botId ->
@@ -169,8 +225,25 @@ fun HomeScreen(
             session, signedIn, row, wide,
             onBack = { openChat = null },
             onShowList = if (wide && !sidebarState.listOpen) sidebar::toggleList else null,
+            onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
         )
     }
+    val profile: @Composable (String, Boolean, Modifier) -> Unit = { botId, wide, modifier ->
+        BotProfilePane(
+            bots,
+            botId,
+            wide,
+            onClose = { profileBot = null },
+            onMessage = { bot ->
+                openChat = state.list.botRow(bot.id) ?: bot.toChatRow()
+                destination = Destination.CHATS
+                if (!wide) profileBot = null
+            },
+            onChanged = { scope.launch { store.refresh() } },
+            modifier = modifier,
+        )
+    }
+    val openNewBot: () -> Unit = { newBot = true }
     var confirmSignOut by remember { mutableStateOf(false) }
     val account = Account(me?.name, me?.email, signedIn.config.host)
     val settings: @Composable () -> Unit = {
@@ -187,7 +260,7 @@ fun HomeScreen(
                     showBots = sidebarState.railShowsBots,
                     selectedBot = open?.takeIf { it.kind == ChatRow.Kind.BOT }?.id,
                     onOpenBot = openBot,
-                    onNewBot = {},
+                    onNewBot = openNewBot,
                 ) { destination = it }
                 VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
                 if (destination == Destination.CHATS) {
@@ -198,13 +271,17 @@ fun HomeScreen(
                     ) {
                         Row(Modifier.fillMaxHeight()) {
                             Box(Modifier.width(SidebarWidth).fillMaxHeight()) {
-                                ChatListPane(store, openMenu = {}, wide = true, selected = open?.key, onOpenChat = { openChat = it }, onHideList = sidebar::toggleList)
+                                ChatListPane(store, openMenu = {}, wide = true, onNewBot = openNewBot, selected = open?.key, onOpenChat = { openChat = it }, onHideList = sidebar::toggleList)
                             }
                             VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
                         }
                     }
                     if (open != null) {
-                        Box(Modifier.weight(1f).fillMaxHeight()) { chat(open, true) }
+                        ChatWithInspector(
+                            chat = { chat(open, true) },
+                            inspector = profileBot?.let { id -> { profile(id, true, Modifier) } },
+                            modifier = Modifier.weight(1f),
+                        )
                     } else if (chatPane != null) {
                         Box(Modifier.weight(1f).fillMaxHeight()) { chatPane() }
                     } else {
@@ -213,6 +290,7 @@ fun HomeScreen(
                             offline = state.offline,
                             onRetry = { scope.launch { store.refresh(userInitiated = true) } },
                             onShowList = if (sidebarState.listOpen) null else sidebar::toggleList,
+                            onNewBot = openNewBot,
                         )
                     }
                 } else {
@@ -233,6 +311,10 @@ fun HomeScreen(
                             openBot(it)
                             scope.launch { drawer.close() }
                         },
+                        onNewBot = {
+                            openNewBot()
+                            scope.launch { drawer.close() }
+                        },
                     ) {
                         destination = it
                         scope.launch { drawer.close() }
@@ -241,16 +323,31 @@ fun HomeScreen(
             ) {
                 Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background).safeDrawingPadding()) {
                     when (destination) {
-                        Destination.CHATS -> if (open != null) {
+                        Destination.CHATS -> if (profileBot != null) {
+                            profile(profileBot!!, false, Modifier)
+                        } else if (open != null) {
                             chat(open, false)
                         } else {
-                            ChatListPane(store, openMenu = { scope.launch { drawer.open() } }, wide = false, onOpenChat = { openChat = it })
+                            ChatListPane(store, openMenu = { scope.launch { drawer.open() } }, wide = false, onNewBot = openNewBot, onOpenChat = { openChat = it })
                         }
                         Destination.SETTINGS -> settings()
                     }
                 }
             }
         }
+    }
+
+    if (newBot) {
+        NewBotFlow(
+            bots,
+            onDismiss = { newBot = false },
+            onCreated = { bot ->
+                newBot = false
+                openChat = bot.toChatRow()
+                destination = Destination.CHATS
+                scope.launch { store.refresh() }
+            },
+        )
     }
 
     if (confirmSignOut) {
@@ -278,6 +375,7 @@ private fun OpenChat(
     wide: Boolean,
     onBack: () -> Unit,
     onShowList: (() -> Unit)?,
+    onOpenProfile: (() -> Unit)?,
 ) {
     key(row.key) {
         val scope = rememberCoroutineScope()
@@ -288,7 +386,7 @@ private fun OpenChat(
             store.start()
             onDispose { store.stop() }
         }
-        ChatScreen(store, row.header(), wide, onBack, onShowList = onShowList)
+        ChatScreen(store, row.header(), wide, onBack, onShowList = onShowList, onOpenProfile = onOpenProfile)
     }
 }
 
@@ -299,7 +397,7 @@ data class Account(val name: String?, val email: String?, val server: String) {
 
 /** The phone's side menu: the account, the bots, New bot, and Settings at the bottom. */
 @Composable
-private fun PhoneMenu(list: ChatList, account: Account, onOpenBot: (String) -> Unit, onSelect: (Destination) -> Unit) {
+private fun PhoneMenu(list: ChatList, account: Account, onOpenBot: (String) -> Unit, onNewBot: () -> Unit, onSelect: (Destination) -> Unit) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     Row(Modifier.width(MenuWidth).fillMaxHeight().background(colors.dialog)) {
@@ -326,7 +424,7 @@ private fun PhoneMenu(list: ChatList, account: Account, onOpenBot: (String) -> U
                     MenuRow(bot.name, onClick = { onOpenBot(bot.id) }) { BotAvatar(bot.color, bot.id, 36.dp) }
                 }
                 item {
-                    MenuRow("New bot", Modifier.padding(top = Nadi2Spacing.xxs), onClick = { /* New bot comes with its own step. */ }) { NewBotTile(36.dp) }
+                    MenuRow("New bot", Modifier.padding(top = Nadi2Spacing.xxs), onClick = onNewBot) { NewBotTile(36.dp) }
                 }
             }
             HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = Nadi2Layout.hairline, color = colors.border)
@@ -452,7 +550,7 @@ private fun RailButton(label: String, selected: Boolean, onClick: () -> Unit, co
 
 /** The wide layout's chat pane while no chat is open: offline notice, or what to do next. */
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onShowList: (() -> Unit)?) {
+private fun androidx.compose.foundation.layout.RowScope.ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onShowList: (() -> Unit)?, onNewBot: () -> Unit) {
     val colors = Nadi2Theme.colors
     Column(Modifier.weight(1f).fillMaxHeight().background(colors.background)) {
         if (onShowList != null) {
@@ -463,7 +561,7 @@ private fun androidx.compose.foundation.layout.RowScope.ChatPane(empty: Boolean,
         if (offline) OfflineBanner("You are offline. Messages you send will go out when you are back online.", onRetry = onRetry)
         Box(Modifier.fillMaxSize().padding(bottom = Nadi2Layout.topBarHeight), contentAlignment = Alignment.Center) {
             if (empty) {
-                EmptyState("No chats yet", "Start a chat with a bot and it will show up here.", actionLabel = "New bot")
+                EmptyState("No chats yet", "Start a chat with a bot and it will show up here.", actionLabel = "New bot", onAction = onNewBot)
             } else {
                 Text("Choose a chat", color = colors.faintForeground, style = Nadi2Theme.type.secondary, textAlign = TextAlign.Center)
             }
@@ -550,6 +648,71 @@ private fun AppearanceRow(appearance: Appearance, onChange: (Appearance) -> Unit
             label()
             Spacer(Modifier.height(Nadi2Spacing.sm))
             SegmentedControl(segments, appearance, onChange, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Where [HomeScreen] starts. Each field is optional; the default is the chat list. */
+@Immutable
+data class HomeStart(
+    /** Open this bot's chat once the list has it. */
+    val chatWithBot: String? = null,
+    /** Show this bot's profile. */
+    val profileOfBot: String? = null,
+    /** Open the New bot form. */
+    val newBot: Boolean = false,
+)
+
+/** The list's row for a bot's chat, if the list has it yet. */
+private fun ChatList.botRow(botId: String): ChatRow? =
+    sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.kind == ChatRow.Kind.BOT && it.id == botId } }
+
+/** A chat row for a bot the list may not have yet, such as one just created. */
+internal fun BotProfile.toChatRow() = ChatRow(
+    id = id,
+    kind = ChatRow.Kind.BOT,
+    name = name,
+    preview = "",
+    updatedAt = null,
+    color = color,
+    memberColors = emptyList(),
+    pinned = false,
+    unread = false,
+)
+
+/**
+ * The open chat with the bot profile inspector at its right. When the window leaves the chat too
+ * little room beside it, the inspector covers the chat's end instead of squeezing it.
+ */
+@Composable
+private fun ChatWithInspector(chat: @Composable () -> Unit, inspector: (@Composable () -> Unit)?, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.fillMaxHeight()) {
+        val beside = maxWidth - InspectorWidth >= ChatBesideInspectorMinWidth
+        val panel: @Composable () -> Unit = {
+            AnimatedVisibility(
+                visible = inspector != null,
+                enter = expandHorizontally(tween(Nadi2Motion.PANEL_MS), expandFrom = Alignment.End) + fadeIn(tween(Nadi2Motion.PANEL_MS)),
+                exit = shrinkHorizontally(tween(Nadi2Motion.PANEL_MS), shrinkTowards = Alignment.End) + fadeOut(tween(Nadi2Motion.PANEL_MS)),
+            ) {
+                // Keeps drawing the last inspector while it slides away.
+                val last = remember { mutableStateOf(inspector) }
+                if (inspector != null) last.value = inspector
+                Row(Modifier.fillMaxHeight().background(Nadi2Theme.colors.background)) {
+                    VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
+                    Box(Modifier.width(InspectorWidth).fillMaxHeight()) { last.value?.invoke() }
+                }
+            }
+        }
+        if (beside) {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight()) { chat() }
+                panel()
+            }
+        } else {
+            Box(Modifier.fillMaxSize()) {
+                chat()
+                Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) { panel() }
+            }
         }
     }
 }
