@@ -215,7 +215,7 @@ private fun Home(start: HomeStart) = Home(Destination.CHATS, start = start)
 private fun Home(destination: Destination = Destination.CHATS, listOpen: Boolean = true, start: HomeStart = HomeStart(), chatPane: (@Composable () -> Unit)? = null) {
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
-    val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_LIST_OPEN to listOpen)) }
+    val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)) }
     HomeScreen(session, signedIn, initialDestination = destination, chatPane = chatPane, preferences = preferences, start = start)
 }
 

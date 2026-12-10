@@ -5,11 +5,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
@@ -26,9 +24,6 @@ import com.nadi2.client.ui.theme.Nadi2Motion
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,7 +34,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -70,9 +64,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -125,20 +116,13 @@ enum class Destination(val title: String) {
     SETTINGS("Settings"),
 }
 
-/** Width of the rail of bots at the far left of the wide layout. */
-val RailWidth = 68.dp
-
-/** Width of the chat list sidebar in the wide layout. */
-val SidebarWidth = 300.dp
-
 /** Width of the phone's side menu. */
 val MenuWidth = 300.dp
 
 /**
  * The signed-in home. On a phone the chat list fills the screen and the side menu (account,
- * bots, new bot, settings) slides in over it. On a wide window a rail of bots sits at the far
- * left, the chat list beside it, and the chat pane fills the rest; the pane stays empty until
- * chats open in a later version.
+ * bots, new bot, settings) slides in over it. On a wide window one sidebar sits at the left
+ * (the chat list, or only icons when collapsed) and the open chat fills the rest.
  */
 @Composable
 fun HomeScreen(
@@ -224,7 +208,7 @@ private fun HomeContent(
         OpenChat(
             session, signedIn, row, wide,
             onBack = { openChat = null },
-            onShowList = if (wide && !sidebarState.listOpen) sidebar::toggleList else null,
+            onShowList = if (wide && !sidebarState.expanded) sidebar::toggle else null,
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
         )
     }
@@ -253,29 +237,33 @@ private fun HomeContent(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (WindowWidthClass.of(maxWidth) == WindowWidthClass.EXPANDED) {
             Row(Modifier.fillMaxSize()) {
-                Rail(
-                    state.list,
-                    destination,
-                    account,
-                    showBots = sidebarState.railShowsBots,
-                    selectedBot = open?.takeIf { it.kind == ChatRow.Kind.BOT }?.id,
-                    onOpenBot = openBot,
+                val icons = remember(state.list) { sidebarIcons(state.list) }
+                val showChat: (ChatRow) -> Unit = {
+                    openChat = it
+                    destination = Destination.CHATS
+                }
+                Sidebar(
+                    expanded = sidebarState.expanded,
+                    icons = icons,
+                    account = account,
+                    selected = open?.key?.takeIf { destination == Destination.CHATS },
+                    settingsSelected = destination == Destination.SETTINGS,
+                    onOpenChat = showChat,
                     onNewBot = openNewBot,
-                ) { destination = it }
+                    onSettings = { destination = Destination.SETTINGS },
+                ) {
+                    ChatListPane(
+                        store,
+                        openMenu = {},
+                        wide = true,
+                        onNewBot = openNewBot,
+                        selected = open?.key?.takeIf { destination == Destination.CHATS },
+                        onOpenChat = showChat,
+                        onHideList = sidebar::toggle,
+                    )
+                }
                 VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
                 if (destination == Destination.CHATS) {
-                    AnimatedVisibility(
-                        visible = sidebarState.listOpen,
-                        enter = expandHorizontally(tween(Nadi2Motion.PANEL_MS), expandFrom = Alignment.Start) + fadeIn(tween(Nadi2Motion.PANEL_MS)),
-                        exit = shrinkHorizontally(tween(Nadi2Motion.PANEL_MS), shrinkTowards = Alignment.Start) + fadeOut(tween(Nadi2Motion.PANEL_MS)),
-                    ) {
-                        Row(Modifier.fillMaxHeight()) {
-                            Box(Modifier.width(SidebarWidth).fillMaxHeight()) {
-                                ChatListPane(store, openMenu = {}, wide = true, onNewBot = openNewBot, selected = open?.key, onOpenChat = { openChat = it }, onHideList = sidebar::toggleList)
-                            }
-                            VerticalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
-                        }
-                    }
                     if (open != null) {
                         ChatWithInspector(
                             chat = { chat(open, true) },
@@ -289,7 +277,7 @@ private fun HomeContent(
                             empty = state.empty,
                             offline = state.offline,
                             onRetry = { scope.launch { store.refresh(userInitiated = true) } },
-                            onShowList = if (sidebarState.listOpen) null else sidebar::toggleList,
+                            onShowList = if (sidebarState.expanded) null else sidebar::toggle,
                             onNewBot = openNewBot,
                         )
                     }
@@ -444,107 +432,17 @@ private fun PhoneMenu(list: ChatList, account: Account, onOpenBot: (String) -> U
     }
 }
 
-/** "New bot": a plus in a dashed circle (touch) or dashed rounded square (the rail). */
+/** "New bot": a plus in a dashed circle. */
 @Composable
-private fun NewBotTile(size: Dp, square: Boolean = false) {
+private fun NewBotTile(size: Dp) {
     val colors = Nadi2Theme.colors
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val stroke = 1.dp.toPx()
             val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
-            if (square) {
-                drawRoundRect(
-                    colors.input,
-                    topLeft = Offset(stroke / 2, stroke / 2),
-                    size = Size(this.size.width - stroke, this.size.height - stroke),
-                    cornerRadius = CornerRadius(Nadi2Radius.row.toPx()),
-                    style = Stroke(stroke, pathEffect = dash),
-                )
-            } else {
-                drawCircle(colors.input, radius = this.size.minDimension / 2 - stroke / 2, style = Stroke(stroke, pathEffect = dash))
-            }
+            drawCircle(colors.input, radius = this.size.minDimension / 2 - stroke / 2, style = Stroke(stroke, pathEffect = dash))
         }
         Nadi2Icon(Nadi2Icons.Plus, 18.dp, colors.foreground)
-    }
-}
-
-/**
- * The wide layout's rail: Chats, then (only while the chat list is collapsed, since the list
- * already shows them) each bot and New bot, and at the bottom Settings and the account. The top
- * keeps clear of the window's traffic lights.
- */
-@Composable
-private fun Rail(
-    list: ChatList,
-    destination: Destination,
-    account: Account,
-    showBots: Boolean,
-    selectedBot: String?,
-    onOpenBot: (String) -> Unit,
-    onNewBot: () -> Unit,
-    onSelect: (Destination) -> Unit,
-) {
-    val colors = Nadi2Theme.colors
-    Column(
-        Modifier.width(RailWidth).fillMaxHeight().background(colors.sidebar),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {}
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            RailButton("Chats", selected = destination == Destination.CHATS, onClick = { onSelect(Destination.CHATS) }) {
-                Nadi2Icon(Nadi2Icons.MessageSquare, 20.dp, colors.foreground)
-            }
-            HorizontalDivider(Modifier.width(28.dp).padding(vertical = 6.dp), thickness = Nadi2Layout.hairline, color = colors.border)
-            AnimatedVisibility(
-                visible = showBots,
-                enter = expandVertically(tween(Nadi2Motion.PANEL_MS), expandFrom = Alignment.Top) + fadeIn(tween(Nadi2Motion.PANEL_MS)),
-                exit = shrinkVertically(tween(Nadi2Motion.PANEL_MS), shrinkTowards = Alignment.Top) + fadeOut(tween(Nadi2Motion.PANEL_MS)),
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    list.bots.forEach { bot ->
-                        key(bot.id) {
-                            RailButton(bot.name, selected = destination == Destination.CHATS && bot.id == selectedBot, onClick = { onOpenBot(bot.id) }) {
-                                BotAvatar(bot.color, bot.id, 32.dp)
-                            }
-                        }
-                    }
-                    RailButton("New bot", selected = false, onClick = onNewBot) { NewBotTile(44.dp, square = true) }
-                }
-            }
-        }
-        RailButton("Settings", selected = destination == Destination.SETTINGS, onClick = { onSelect(Destination.SETTINGS) }) {
-            Nadi2Icon(Nadi2Icons.Settings, 20.dp, if (destination == Destination.SETTINGS) colors.foreground else colors.mutedForeground)
-        }
-        Spacer(Modifier.height(6.dp))
-        RailButton(account.displayName, selected = false, onClick = { onSelect(Destination.SETTINGS) }) { PersonAvatar(account.displayName, 30.dp) }
-        Spacer(Modifier.height(Nadi2Spacing.md))
-    }
-}
-
-@Composable
-private fun RailButton(label: String, selected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    Box(Modifier.width(RailWidth).height(44.dp)) {
-        if (selected) {
-            Box(Modifier.offset(y = 12.dp).size(3.dp, 20.dp).clip(RoundedCornerShape(2.dp)).background(colors.foreground))
-        }
-        Box(
-            Modifier
-                .align(Alignment.Center)
-                .size(44.dp)
-                .clip(RoundedCornerShape(Nadi2Radius.row))
-                .background(if (selected) colors.sidebarAccent else if (hovered) colors.accent else Color.Transparent)
-                .hoverable(interaction)
-                .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) { content() }
     }
 }
 
