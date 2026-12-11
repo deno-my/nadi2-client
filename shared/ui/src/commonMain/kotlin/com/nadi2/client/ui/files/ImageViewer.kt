@@ -210,8 +210,8 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
 
     val save = {
         withFile { path, image ->
-            actions.save(path, safeFileName(image.name, "picture"), picture = true) { outcome ->
-                scope.launch { notice = saveNotice(outcome, image.name) }
+            actions.save(path, safeFileName(image.name, "picture"), picture = true) { result ->
+                scope.launch { notice = saveNotice(result, image.name) }
             }
         }
     }

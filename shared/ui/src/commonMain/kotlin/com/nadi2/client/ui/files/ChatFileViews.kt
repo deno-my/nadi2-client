@@ -274,8 +274,8 @@ fun FileCard(
                     stringResource(Res.string.files_save_file, file.name),
                     onClick = {
                         withFile { path ->
-                            actions.save(path, name, picture = false) { outcome ->
-                                scope.launch { saveNotice(outcome, file.name)?.let { host?.onNotice?.invoke(it) } }
+                            actions.save(path, name, picture = false) { result ->
+                                scope.launch { saveNotice(result, file.name)?.let { host?.onNotice?.invoke(it) } }
                             }
                         }
                     },
@@ -286,11 +286,17 @@ fun FileCard(
     }
 }
 
-/** The line to show after a save, or null when there is nothing to say (the person cancelled). */
-internal suspend fun saveNotice(outcome: SaveOutcome, name: String): String? = when (outcome) {
-    SaveOutcome.SAVED -> getString(Res.string.files_saved, name)
-    SaveOutcome.SAVED_TO_PHOTOS -> getString(Res.string.files_saved_photos)
-    SaveOutcome.PHOTOS_DENIED -> getString(Res.string.files_photos_denied)
-    SaveOutcome.FAILED -> getString(Res.string.files_save_failed, name)
-    SaveOutcome.CANCELLED -> null
+/**
+ * The line to show after a save, or null when there is nothing to say (the person cancelled). It
+ * names the file as the person saved it, or [name] when the platform does not say.
+ */
+internal suspend fun saveNotice(result: SaveResult, name: String): String? {
+    val shown = result.savedAs?.takeIf { it.isNotBlank() } ?: name
+    return when (result.outcome) {
+        SaveOutcome.SAVED -> getString(Res.string.files_saved, shown)
+        SaveOutcome.SAVED_TO_PHOTOS -> getString(Res.string.files_saved_photos)
+        SaveOutcome.PHOTOS_DENIED -> getString(Res.string.files_photos_denied)
+        SaveOutcome.FAILED -> getString(Res.string.files_save_failed, shown)
+        SaveOutcome.CANCELLED -> null
+    }
 }
