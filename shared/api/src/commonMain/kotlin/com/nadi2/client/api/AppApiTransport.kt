@@ -22,7 +22,10 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.takeFrom
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.writeFully
 import io.ktor.utils.io.readLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -32,6 +35,65 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.SerializationStrategy
+
+/** The bytes of one file to upload: its length, and a reader opened once per attempt. */
+interface UploadBody {
+    val length: Long
+
+    /** Opens the bytes from the start. The caller closes the reader. */
+    fun open(): UploadReader
+}
+
+/** Reads a file's bytes in order, as a stream does. */
+interface UploadReader : AutoCloseable {
+    /** Fills [buffer] from its start and returns how many bytes it read, or -1 at the end. */
+    fun read(buffer: ByteArray): Int
+}
+
+/** An [UploadBody] held in memory, for small files such as a pasted picture. */
+class BytesUploadBody(private val bytes: ByteArray) : UploadBody {
+    override val length: Long get() = bytes.size.toLong()
+
+    override fun open(): UploadReader = object : UploadReader {
+        private var at = 0
+
+        override fun read(buffer: ByteArray): Int {
+            if (at >= bytes.size) return -1
+            val n = minOf(buffer.size, bytes.size - at)
+            bytes.copyInto(buffer, 0, at, at + n)
+            at += n
+            return n
+        }
+
+        override fun close() = Unit
+    }
+}
+
+/** [body] as a request body of raw bytes, sent in chunks as it is read. */
+private class StreamedBody(private val body: UploadBody, private val onProgress: (Long) -> Unit) : OutgoingContent.WriteChannelContent() {
+    override val contentType: ContentType = ContentType.Application.OctetStream
+    override val contentLength: Long = body.length
+
+    override suspend fun writeTo(channel: ByteWriteChannel) {
+        val buffer = ByteArray(UPLOAD_CHUNK)
+        var sent = 0L
+        body.open().use { reader ->
+            while (true) {
+                val n = reader.read(buffer)
+                if (n < 0) break
+                if (n == 0) continue
+                channel.writeFully(buffer, 0, n)
+                sent += n
+                onProgress(sent)
+            }
+        }
+        channel.flush()
+    }
+
+    private companion object {
+        const val UPLOAD_CHUNK = 64 * 1024
+    }
+}
 
 /** A failure inside a [Flow] from the App API, carrying the error to show. */
 class AppApiException(val error: Nadi2Error) : Exception(error.message)
@@ -155,6 +217,25 @@ class AppApiTransport(
         } catch (e: Exception) {
             Nadi2Result.Failure(Nadi2Error.Network(e.message ?: e::class.simpleName ?: "Network error"))
         }
+    }
+
+    /**
+     * Streams [body] as the raw bytes of a POST to [path], with [headers], and decodes the JSON
+     * answer. The bytes are read in chunks as they are sent, so a large file never sits in memory;
+     * [onProgress] gets the bytes sent so far.
+     */
+    suspend fun <T> upload(
+        path: String,
+        query: List<Pair<String, String?>>,
+        headers: List<Pair<String, String>>,
+        body: UploadBody,
+        deserializer: DeserializationStrategy<T>,
+        onProgress: (Long) -> Unit = {},
+    ): Nadi2Result<T> = call(deserializer) {
+        method = HttpMethod.Post
+        target(path, query)
+        for ((name, value) in headers) header(name, value)
+        setBody(StreamedBody(body, onProgress))
     }
 
     fun close() = client.close()
