@@ -208,6 +208,8 @@ fun ChatListPane(
             if (wide) {
                 Text(stringResource(Res.string.home_no_chats), Modifier.padding(horizontal = 20.dp, vertical = Nadi2Spacing.xl), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
             } else {
+                // Above the empty state: that fills the screen, so a row after it would be off screen.
+                if (archivedCount > 0) ArchivedRow(archivedCount, onOpenArchived)
                 Box(Modifier.fillMaxSize().padding(top = 150.dp), contentAlignment = Alignment.TopCenter) {
                     EmptyState(
                         stringResource(Res.string.home_no_chats),
@@ -217,7 +219,7 @@ fun ChatListPane(
                     )
                 }
             }
-            if (archivedCount > 0) ArchivedRow(archivedCount, onOpenArchived)
+            if (wide && archivedCount > 0) ArchivedRow(archivedCount, onOpenArchived)
             return@Column
         }
 
