@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_open_picture">Buka gambar %1$s</string>
+    <string name="files_more_pictures">%1$d lagi gambar</string>
+    <string name="files_open_file">Buka %1$s</string>
+    <string name="files_save_file">Simpan %1$s</string>
+    <string name="files_loading">Memuatkan</string>
+    <string name="files_picture_failed">Gambar tidak dimuatkan. Ketik untuk cuba lagi</string>
+    <string name="files_open_failed">Tidak dapat membuka %1$s.</string>
+    <string name="files_save_failed">Tidak dapat menyimpan %1$s.</string>
+    <string name="files_saved">%1$s disimpan</string>
+    <string name="files_saved_photos">Disimpan ke Foto</string>
+    <string name="files_photos_denied">Benarkan Nadi2 menambah foto dalam Tetapan untuk menyimpan gambar.</string>
+    <string name="files_save_title">Simpan fail</string>
+    <string name="viewer_count">%1$d daripada %2$d</string>
+    <string name="viewer_close">Tutup</string>
+    <string name="viewer_save">Simpan</string>
+    <string name="viewer_share">Kongsi</string>
+    <string name="viewer_open">Buka</string>
+    <string name="viewer_zoom_in">Zum masuk</string>
+    <string name="viewer_zoom_out">Zum keluar</string>
+    <string name="viewer_zoom_level">Zum %1$d%%</string>
+    <string name="viewer_previous">Gambar sebelumnya</string>
+    <string name="viewer_next">Gambar seterusnya</string>
+    <string name="viewer_show_picture">Tunjukkan gambar %1$d</string>
+    <string name="viewer_double_tap_fit">Ketik dua kali untuk muat</string>
+    <string name="viewer_you">Anda</string>
+    <string name="viewer_today">hari ini</string>
+    <string name="viewer_yesterday">semalam</string>
+    <string name="viewer_by">%1$s, %2$s</string>
+</resources>
