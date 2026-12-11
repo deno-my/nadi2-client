@@ -29,6 +29,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.layout.ContentScale
+import com.nadi2.client.data.bots.isBotPhoto
+import com.nadi2.client.ui.photo.LocalBotPhotos
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.botColor
@@ -52,8 +58,17 @@ fun BotAvatar(
     val seed = remember(id) { avatarSeed(id) }
     val path = remember(seed) { avatarBodyPath(seed) }
     val tilt = avatarEyeTilt(seed)
+    // A photo replaces the body once it has loaded; the body shows until then, or if it fails.
+    val photos = LocalBotPhotos.current
+    val photoValue = color?.takeIf(::isBotPhoto)
+    val photo by produceState(photoValue?.let { photos?.cached(it) }, photoValue, photos) {
+        value = photoValue?.let { photos?.image(it) }
+    }
     Box(modifier.size(size)) {
-        Canvas(Modifier.size(size)) {
+        val image = photo
+        if (image != null) {
+            Image(image, contentDescription = null, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+        } else Canvas(Modifier.size(size)) {
             val unit = this.size.width / AVATAR_VIEWBOX_SIZE
             scale(unit, unit, pivot = Offset.Zero) {
                 translate(-AVATAR_VIEWBOX_MIN, -AVATAR_VIEWBOX_MIN) {

@@ -207,6 +207,8 @@ fun ChatScreen(
     onOpenProfile: (() -> Unit)? = null,
     /** False when the window draws the chat's name itself, as the computer's top strip does. */
     showHeader: Boolean = true,
+    /** Shown in place of the composer, as an archived chat's banner is; the chat can then only be read. */
+    replaceComposer: (@Composable () -> Unit)? = null,
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -327,7 +329,9 @@ fun ChatScreen(
             state.notice?.let {
                 Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
             }
-            Composer(
+            if (replaceComposer != null) {
+                Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) { replaceComposer() }
+            } else Composer(
                 composerText,
                 placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
                 onSend = send,

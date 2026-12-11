@@ -138,6 +138,9 @@ fun ChatListPane(
     /** Puts the cursor in the search field (the Find shortcut) each time [focusSearch] goes up. */
     searchFocus: FocusRequester = remember { FocusRequester() },
     focusSearch: Int = 0,
+    /** How many bots are archived; the list ends with an Archived row that opens them when above zero. */
+    archivedCount: Int = 0,
+    onOpenArchived: () -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -214,6 +217,7 @@ fun ChatListPane(
                     )
                 }
             }
+            if (archivedCount > 0) ArchivedRow(archivedCount, onOpenArchived)
             return@Column
         }
 
@@ -274,6 +278,9 @@ fun ChatListPane(
                         if (wide) item() else SwipeToMarkRead(row.unread, onToggle = { toggleRead(row) }, content = item)
                     }
                 }
+            }
+            if (archivedCount > 0 && query.isBlank()) {
+                item(key = "archived", contentType = "archived") { ArchivedRow(archivedCount, onOpenArchived) }
             }
             item { Spacer(Modifier.height(Nadi2Spacing.xl)) }
         }
