@@ -32,7 +32,12 @@ class EncodedImage(val bytes: ByteArray, val mimeType: String)
  */
 internal expect fun encodeAvatarImage(image: ImageBitmap, quality: Int): EncodedImage?
 
-/** Reads picked bytes as a picture, or null when they are not one this platform can open. */
+/**
+ * Reads picked bytes as a picture, or null when they are not one this platform can open.
+ *
+ * On the Mac and iPhone (Skia) a photo is turned upright by its EXIF orientation as it is read, so
+ * callers must not turn it again (RotatedPhotoChecks). Android's decoder does not do this.
+ */
 fun decodePhoto(bytes: ByteArray): ImageBitmap? = try {
     bytes.decodeToImageBitmap()
 } catch (e: CancellationException) {
