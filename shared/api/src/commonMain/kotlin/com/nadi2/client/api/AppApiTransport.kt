@@ -26,6 +26,7 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.http.takeFrom
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeFully
+import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -238,6 +239,41 @@ class AppApiTransport(
         setBody(StreamedBody(body, onProgress))
     }
 
+    /**
+     * Streams the raw bytes a GET to [path] answers into [onChunk], a buffer at a time, so a large
+     * file never sits in memory. [onChunk] gets the buffer and how many of its bytes are new.
+     * Answers the response's content type. Stops with an error past [maxBytes].
+     */
+    suspend fun download(
+        path: String,
+        query: List<Pair<String, String?>>,
+        maxBytes: Long,
+        onChunk: suspend (ByteArray, Int) -> Unit,
+    ): Nadi2Result<String?> = try {
+        client.prepareRequest {
+            method = HttpMethod.Get
+            target(path, query)
+        }.execute { response ->
+            if (!response.status.isSuccess()) return@execute Nadi2Result.Failure(errorFor(response))
+            val channel = response.bodyAsChannel()
+            val buffer = ByteArray(DOWNLOAD_CHUNK)
+            var total = 0L
+            while (true) {
+                val n = channel.readAvailable(buffer, 0, buffer.size)
+                if (n < 0) break
+                if (n == 0) continue
+                total += n
+                if (total > maxBytes) return@execute Nadi2Result.Failure(Nadi2Error.Unexpected("The file is too large to open here."))
+                onChunk(buffer, n)
+            }
+            Nadi2Result.Success(response.headers[HttpHeaders.ContentType])
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Nadi2Result.Failure(Nadi2Error.Network(e.message ?: e::class.simpleName ?: "Network error"))
+    }
+
     fun close() = client.close()
 
     private fun HttpRequestBuilder.target(path: String, query: List<Pair<String, String?>>) {
@@ -284,6 +320,7 @@ class AppApiTransport(
     companion object {
         const val SPACE_HEADER: String = "x-nadi2-space-id"
         const val DEFAULT_IDLE_TIMEOUT_MILLIS: Long = 45_000
+        private const val DOWNLOAD_CHUNK = 64 * 1024
 
         /** Where [bytes] may read: the bot photos the roster links to. */
         val FILE_PATHS: List<String> = listOf("/api/v1/bot-avatars/")

@@ -112,4 +112,47 @@ class AppApiFilesTest {
         assertEquals("a%2Fb%3Fc%23d%25", encodeUriComponent("a/b?c#d%"))
         assertEquals("%E5%86%99%E7%9C%9F.jpg", encodeUriComponent("写真.jpg"))
     }
+
+    @Test
+    fun downloadStreamsTheFileForTheChat() = runTest {
+        var seen: HttpRequestData? = null
+        val bytes = ByteArray(300_000) { (it % 241).toByte() }
+        val received = mutableListOf<Byte>()
+        val result = transport { request ->
+            seen = request
+            respond(bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/jpeg"))
+        }.downloadFile("art_1", botId = "b1", groupId = null) { buffer, count ->
+            for (i in 0 until count) received += buffer[i]
+        }
+
+        assertEquals(Nadi2Result.Success("image/jpeg"), result)
+        val request = seen!!
+        assertEquals(HttpMethod.Get, request.method)
+        assertEquals("/api/app/files/art_1", request.url.encodedPath)
+        assertEquals("b1", request.url.parameters["botId"])
+        assertEquals("Bearer session-token", request.headers[HttpHeaders.Authorization])
+        assertContentEquals(bytes, received.toByteArray())
+    }
+
+    @Test
+    fun aMissingFileFailsWithTheServersStatus() = runTest {
+        val result = transport {
+            respond("""{"status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
+        }.downloadFile("art_1", botId = null, groupId = "g1") { _, _ -> error("no bytes expected") }
+
+        assertEquals(404, assertIs<Nadi2Error.Http>(assertIs<Nadi2Result.Failure>(result).error).status)
+    }
+
+    @Test
+    fun downloadStopsPastTheLimitAndRefusesOddIds() = runTest {
+        val big = transport { respond(ByteArray(5_000), HttpStatusCode.OK) }
+            .downloadFile("art_1", "b1", null, maxBytes = 1_000) { _, _ -> }
+        assertIs<Nadi2Result.Failure>(big)
+
+        var requests = 0
+        val odd = transport { requests++; respond("", HttpStatusCode.OK) }
+            .downloadFile("../me", "b1", null) { _, _ -> }
+        assertIs<Nadi2Result.Failure>(odd)
+        assertEquals(0, requests)
+    }
 }
