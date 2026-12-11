@@ -3,7 +3,6 @@
 <resources>
     <string name="home_chats">Sembang</string>
     <string name="home_menu">Menu</string>
-    <string name="home_new_chat">Sembang baharu</string>
     <string name="home_new_bot">Bot baharu</string>
     <string name="home_bots">Bot</string>
     <string name="home_pinned">Disemat</string>
