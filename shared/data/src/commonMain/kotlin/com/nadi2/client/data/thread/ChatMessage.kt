@@ -40,8 +40,49 @@ sealed interface MessagePart {
     /** A small key and value table, such as a receipt. */
     data class Card(val lines: List<Pair<String, String>>) : MessagePart
 
-    /** A line about the chat rather than a message: a question asked, a hand-off, a note from another bot. */
+    /** A line about the chat rather than a message: a hand-off, a note from another bot, a card the app cannot answer yet. */
     data class Notice(val text: String) : MessagePart
+
+    /**
+     * A bot's question or request for permission, waiting for the person. An [approval] is answered
+     * with one of its [actions]; a question with one of its options or with typed words.
+     */
+    data class Ask(
+        val text: String,
+        val approval: Boolean = false,
+        val actions: List<AskAction> = emptyList(),
+        val detail: String? = null,
+        val detailIsCode: Boolean = false,
+        /** The site "Always allow" covers, when it covers one. */
+        val site: String? = null,
+        val answered: Boolean = false,
+        val answer: String? = null,
+        /** The answer is a message of its own in the chat. */
+        val answeredByMessage: Boolean = false,
+        val dismissed: Boolean = false,
+        val expired: Boolean = false,
+        /** A question that can be dismissed, and waits until it is answered or dismissed. */
+        val staysOpen: Boolean = false,
+        val instructionUpdate: Boolean = false,
+        val draft: OutgoingDraft? = null,
+        val routine: List<RoutineChange> = emptyList(),
+        val receipt: AskReceipt? = null,
+        val computer: ComputerAsk? = null,
+        val readOutsideContent: Boolean = false,
+    ) : MessagePart {
+        /** What to send for [action]: its id, or for a drafted email or message the draft itself, which is what the server takes as its approval. */
+        fun answerFor(action: AskAction): String =
+            if (draft != null && action.id == ANSWER_ALLOW) JsonObject(mapOf("outgoingDraft" to draft.values)).toString() else action.id
+    }
+
+    /** A small form a connected tool asks to have filled in while it works. */
+    data class ToolQuestion(
+        val source: String,
+        val message: String,
+        val fields: List<ToolField>,
+        val status: ToolQuestionStatus,
+        val expiresAt: Instant?,
+    ) : MessagePart
 }
 
 /** Whether a message of yours reached the server. */
@@ -112,7 +153,10 @@ data class ChatMessage(
                     val k = l["k"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
                     k to (l["v"]?.jsonPrimitive?.contentOrNull ?: "")
                 }?.takeIf { it.isNotEmpty() }?.let { MessagePart.Card(it) }
-                "ask" -> str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
+                "ask" -> askPart(o) ?: str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
+                "tool_question" -> toolQuestionPart(o)
+                    ?: (o["question"] as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
+                // The onboarding card: the App API has no route to answer it.
                 "choice" -> str("question")?.takeIf { it.isNotBlank() }?.let { question ->
                     val options = (o["options"] as? JsonArray)?.mapNotNull {
                         it.jsonObject["label"]?.jsonPrimitive?.contentOrNull

@@ -2,6 +2,8 @@ package com.nadi2.client.data.thread
 
 import com.nadi2.client.api.LiveUpdate
 import com.nadi2.client.api.app.Nadi2AppApi
+import com.nadi2.client.api.app.ThreadsAnswerRequest
+import com.nadi2.client.api.app.ThreadsAnswerToolQuestionRequest
 import com.nadi2.client.api.app.ThreadsGetResponse
 import com.nadi2.client.api.app.ThreadsMarkReadRequest
 import com.nadi2.client.api.app.ThreadsRetryRequest
@@ -11,6 +13,7 @@ import com.nadi2.client.api.app.ThreadsSubscribeEvent
 import com.nadi2.client.api.threadUpdates
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.secureRandomBytes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -50,6 +53,10 @@ data class LiveRun(
     val botId: String? = null,
     val text: String = "",
     val activity: String? = null,
+    /** It stopped at a question and goes on once that is answered. */
+    val waiting: Boolean = false,
+    /** Whose request it works on, when the server says. Only they can answer its cards. */
+    val userId: String? = null,
 )
 
 /** A reply that failed, shown as an error card; [retryable] (as the server marked it) offers Try again. */
@@ -82,11 +89,39 @@ data class ThreadState(
     val stopping: Boolean = false,
     /** A short line about an action that did not work (stop, try again), until the next action. */
     val notice: String? = null,
+    /** Answers sent from cards, by message id. */
+    val answers: Map<String, CardSend> = emptyMap(),
+    /** The signed-in person, once a card needed to know. */
+    val userId: String? = null,
 ) {
     val offline: Boolean get() = unreachable || reconnecting
 
-    /** A bot is working on a reply, so the composer offers Stop. */
-    val working: Boolean get() = runs.isNotEmpty()
+    /** A bot is working on a reply, so the composer offers Stop. One waiting for an answer is not. */
+    val working: Boolean get() = runs.any { !it.waiting }
+
+    /** The replies to show as being written: not those that stand still until a card is answered. */
+    val writing: List<LiveRun>
+        get() = runs.filter { run -> !run.waiting && (run.text.isNotEmpty() || messages.none { m -> m.runId == run.runId && waitsOnForm(m) }) }
+
+    private fun waitsOnForm(message: ChatMessage): Boolean =
+        answers[message.id]?.busy != true && message.parts.any { it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING }
+
+    /** A request for permission waits for this person. */
+    val waitingForApproval: Boolean
+        get() = messages.any { m -> m.parts.any { it is MessagePart.Ask && it.approval && !it.answered && cardAccess(m, it) == CardAccess.OPEN } }
+
+    /**
+     * Whether [card], a part of [message] without an answer yet, can take one. A question waits
+     * with its reply stopped; a tool's form is answered while the reply is going on.
+     */
+    fun cardAccess(message: ChatMessage, card: MessagePart): CardAccess {
+        val run = runs.firstOrNull { it.runId == message.runId } ?: return CardAccess.CLOSED
+        return when {
+            run.userId != null && userId != null && run.userId != userId -> CardAccess.SOMEONE_ELSE
+            run.waiting == (card is MessagePart.Ask) -> CardAccess.OPEN
+            else -> CardAccess.BUSY
+        }
+    }
 }
 
 /**
@@ -156,7 +191,8 @@ class ThreadStore(
                         unreachable = false,
                         members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color) },
                         runs = thread.activeRuns.orEmpty().filter { it.status in ACTIVE }.map { run ->
-                            s.runs.firstOrNull { it.runId == run.id } ?: LiveRun(run.id, run.botId)
+                            (s.runs.firstOrNull { it.runId == run.id } ?: LiveRun(run.id, run.botId))
+                                .copy(waiting = run.status == WAITING, userId = run.userId)
                         },
                         failures = thread.run?.takeIf { it.status == "failed" }
                             ?.let { listOf(RunFailure(it.id, it.botId, it.error ?: FAILED_REPLY, it.retryable == true)) }
@@ -164,10 +200,19 @@ class ThreadStore(
                         stopping = s.stopping && thread.activeRuns.orEmpty().any { it.status in ACTIVE },
                     )
                 }
+                learnUser()
                 markRead()
             }
             is Nadi2Result.Failure -> failed(result.error)
         }
+    }
+
+    /** In a shared space a card may wait for someone else; `GET /me` says who is asking. */
+    private suspend fun learnUser() {
+        val s = state.value
+        if (s.userId != null || s.runs.none { it.userId != null } || s.messages.none { it.hasOpenCard }) return
+        val me = api.me().getOrNull()?.userId ?: return
+        mutableState.update { it.copy(userId = me) }
     }
 
     /** Loads the page before the oldest message shown. */
@@ -240,6 +285,7 @@ class ThreadStore(
                     )
                 }
                 if (message.role == MessageRole.BOT) scheduleRead()
+                if (message.hasOpenCard && state.value.userId == null) scope.launch { learnUser() }
             }
             "thread.message.updated" -> {
                 val id = payload.string("messageId") ?: return
@@ -250,22 +296,22 @@ class ThreadStore(
             }
             "run.started", "run.waiting_input" -> {
                 val runId = event.runId ?: return
+                val waiting = event.type == "run.waiting_input"
                 mutableState.update { s ->
+                    val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
+                    val next = run.copy(botId = run.botId ?: event.botId, waiting = waiting, userId = payload.string("userId") ?: run.userId)
                     s.copy(
-                        runs = if (s.runs.any { it.runId == runId }) {
-                            s.runs.map { if (it.runId == runId) it.copy(botId = it.botId ?: event.botId) else it }
-                        } else {
-                            s.runs + LiveRun(runId, event.botId)
-                        },
+                        runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next,
                         failures = s.failures.filter { it.runId != runId },
                     )
                 }
+                if (waiting && state.value.userId == null) scope.launch { learnUser() }
             }
             "thread.progress" -> {
                 val runId = event.runId ?: return
                 mutableState.update { s ->
                     val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
-                    val next = progressed(run, payload)
+                    val next = progressed(run, payload).copy(waiting = false)
                     s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
                 }
             }
@@ -376,7 +422,8 @@ class ThreadStore(
                 val runIds = result.value.runIds?.takeIf { it.isNotEmpty() } ?: listOf(result.value.runId)
                 mutableState.update { s ->
                     s.copy(
-                        runs = s.runs + runIds.filter { id -> id !in endedRuns && s.runs.none { it.runId == id } }.map { LiveRun(it, target.botId) },
+                        // A typed answer sets the waiting reply going again.
+                        runs = s.runs.map { if (it.runId in runIds) it.copy(waiting = false) else it } + runIds.filter { id -> id !in endedRuns && s.runs.none { it.runId == id } }.map { LiveRun(it, target.botId) },
                         failures = emptyList(),
                     )
                 }
@@ -423,6 +470,48 @@ class ThreadStore(
         }
     }
 
+    /** Answers the question or request on message [messageId] with an action id, an option id or a draft. */
+    suspend fun answer(messageId: String, answer: String) = sendAnswer(messageId, answer) { runId ->
+        api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer))
+    }
+
+    /** Turns down a question that can be dismissed. */
+    suspend fun dismiss(messageId: String) = sendAnswer(messageId, "") { runId ->
+        api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer = "", dismiss = true))
+    }
+
+    /** Sends a tool's form back filled in ([values]), or declines it (null). */
+    suspend fun answerToolQuestion(messageId: String, values: JsonObject?) {
+        val action = if (values == null) "decline" else "accept"
+        sendAnswer(messageId, action) {
+            api.threadsAnswerToolQuestion(ThreadsAnswerToolQuestionRequest(target.botId, target.groupId, messageId, action, values))
+        }
+    }
+
+    /** Sends a card's answer once, then loads the chat, which shows it as the server recorded it. */
+    private suspend fun sendAnswer(messageId: String, answer: String, send: suspend (runId: String) -> Nadi2Result<*>) {
+        val s = state.value
+        if (s.answers[messageId]?.busy == true) return
+        val runId = s.messages.firstOrNull { it.id == messageId }?.runId ?: return
+        mutableState.update { it.copy(answers = it.answers + (messageId to CardSend(answer)), notice = null) }
+        when (val result = send(runId)) {
+            is Nadi2Result.Success<*> -> load()
+            is Nadi2Result.Failure -> {
+                val error = result.error
+                val closed = error is Nadi2Error.Http && error.status == 409
+                val why = when {
+                    error is Nadi2Error.Network -> CardError.Offline
+                    closed -> CardError.Closed
+                    else -> CardError.Refused(error.message)
+                }
+                mutableState.update { it.copy(answers = it.answers + (messageId to CardSend(answer, why))) }
+                if (error is Nadi2Error.Unauthorized) onSessionRefused()
+                // Someone answered it elsewhere, or it ended: show how it stands now.
+                if (closed) load()
+            }
+        }
+    }
+
     private fun nextSeq(): Long = (state.value.messages.maxOfOrNull { it.seq } ?: -1) + 1
 
     private fun scheduleRead() {
@@ -454,6 +543,11 @@ class ThreadStore(
     internal companion object {
         const val READ_DEBOUNCE_MILLIS = 800L
         const val FAILED_REPLY = "The bot could not finish this reply."
+
+        const val WAITING = "waiting_input"
+
+        private val ChatMessage.hasOpenCard: Boolean
+            get() = parts.any { (it is MessagePart.Ask && !it.answered) || (it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING) }
 
         /** Run statuses that mean a bot is still on it. */
         private val ACTIVE = setOf("queued", "leased", "running", "waiting_input", "waiting_takeover")

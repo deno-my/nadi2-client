@@ -1,0 +1,244 @@
+package com.nadi2.client.data.thread
+
+import com.nadi2.client.api.Nadi2Json
+import com.nadi2.client.data.thread.FakeThreadServer.Companion.JSON
+import com.nadi2.client.data.thread.FakeThreadServer.Companion.decode
+import com.nadi2.client.data.thread.FakeThreadServer.Companion.event
+import com.nadi2.client.data.thread.FakeThreadServer.Companion.thread
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import io.ktor.utils.io.errors.IOException
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class CardsTest {
+    private val target = ChatTarget(botId = "b1")
+    private val kl = TimeZone.of("Asia/Kuala_Lumpur")
+
+    private fun part(json: String) = ChatMessage.partOf(Nadi2Json.parseToJsonElement(json))
+
+    private val approval =
+        """{"kind":"ask","text":"Allow Gmail send email?","detail":"To: team@example.com","approvalEffectId":"e1",""" +
+            """"actions":[{"id":"allow","label":"Allow"},{"id":"always","label":"Always"},{"id":"deny","label":"Deny"}]"""
+    private val question =
+        """{"kind":"ask","text":"Which hotel should I book?","actions":[{"id":"a","label":"Areca"},{"id":"b","label":"Seven"}]"""
+    private val form =
+        """{"kind":"tool_question","question":{"source":"Google Calendar","message":"Fill in","fields":[""" +
+            """{"name":"title","label":"Title","required":true,"type":"text","maxLength":80}]},"expiresAt":"2026-12-13T10:00:00Z","publicKey":"k","status":"""
+
+    private fun card(id: String, block: String, runId: String = "r1") =
+        """{"id":"$id","threadId":"t1","seq":1,"role":"bot","blocks":[$block],"botId":"b1","runId":"$runId","createdAt":"2026-12-09T10:00:00.000Z"}"""
+
+    private fun runs(status: String, user: String = "u1") =
+        ""","activeRuns":[{"id":"r1","userId":"$user","botId":"b1","threadId":"t1","taskId":"k","status":"$status","trigger":"user","createdAt":"2026-12-09T10:00:00.000Z"}]"""
+
+    private fun TestScope.waiting(block: String, status: String = "waiting_input", user: String = "u1"): Pair<FakeThreadServer, ThreadStore> {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", thread(listOf(card("m1", block)), extra = runs(status, user)))
+        server.json(
+            "/api/app/me",
+            """{"ticketBoardEnabled":false,"userId":"u1","email":"a@example.test","name":"A","spaceId":"s","needsModel":false,""" +
+                """"canChooseHostComputer":false,"sandboxProvider":"x","avatarStyle":"organic","billingEnabled":false}""",
+        )
+        return server to ThreadStore(server.api, target, backgroundScope)
+    }
+
+    private fun ThreadStore.card() = state.value.messages.single().let { state.value.cardAccess(it, it.parts.single()) }
+
+    @Test
+    fun readsApprovalsAndQuestions() {
+        val ask = assertIs<MessagePart.Ask>(part("$approval}"))
+        assertTrue(ask.approval)
+        assertTrue(ask.detailIsCode)
+        assertEquals(listOf("allow", "always", "deny"), ask.actions.map { it.id })
+        assertFalse(ask.answered)
+
+        val choice = assertIs<MessagePart.Ask>(part("""$question,"detail":"2 adults","status":"answered","answer":"b"}"""))
+        assertFalse(choice.approval)
+        assertFalse(choice.detailIsCode)
+        assertEquals("b", choice.answer)
+        assertEquals("How much is 1.5?", assertIs<MessagePart.Ask>(part("""{"kind":"ask","text":"How much is 1\\.5?"}""")).text)
+    }
+
+    @Test
+    fun secretsAndCardsItDoesNotKnowStayPlainLines() {
+        assertEquals(MessagePart.Notice("Sign in"), part("""{"kind":"ask","text":"Sign in","input":"secret","credential":{"name":"x","auth":{"type":"login"}}}"""))
+        assertEquals(MessagePart.Notice("Code"), part("""{"kind":"ask","text":"Code","input":"secret","oneTimeCode":{"origin":"https://x.example"}}"""))
+        // A permission with an action this app does not know must not look like a harmless question.
+        assertEquals(MessagePart.Notice("Allow?"), part("""{"kind":"ask","text":"Allow?","approvalEffectId":"e","actions":[{"id":"allow","label":""},{"id":"burn","label":""}]}"""))
+        assertEquals(MessagePart.Notice("Changed"), part("""{"kind":"ask","text":"Changed","settingsUpdate":{"botId":"b","before":{},"after":{}}}"""))
+    }
+
+    @Test
+    fun aDraftIsApprovedByTheDraftItself() {
+        val ask = assertIs<MessagePart.Ask>(
+            part("""$approval,"outgoingDraft":{"source":"Gmail","values":{"kind":"email","to":"t@example.com","subject":"Hi","body":"B"},"keys":{"to":"to","body":"body"}}}"""),
+        )
+        assertEquals("""{"outgoingDraft":{"kind":"email","to":"t@example.com","subject":"Hi","body":"B"}}""", ask.answerFor(ask.actions.first()))
+        assertEquals("deny", ask.answerFor(ask.actions.last()))
+    }
+
+    @Test
+    fun answeringSendsTheIdsAndShowsTheNextRead() = runTest {
+        val (server, store) = waiting("$approval}")
+        store.load()
+        assertEquals(CardAccess.OPEN, store.card())
+        assertFalse(store.state.value.working) // the composer can send while a card waits
+        assertTrue(store.state.value.waitingForApproval)
+
+        server.json("/api/app/thread", thread(listOf(card("m1", """$approval,"status":"answered","answer":"allow"}""")), extra = runs("queued")))
+        store.answer("m1", "allow")
+
+        assertEquals("""{"botId":"b1","runId":"r1","messageId":"m1","answer":"allow"}""", server.bodies.first { "answer" in it })
+        assertTrue(assertIs<MessagePart.Ask>(store.state.value.messages.single().parts.single()).answered)
+        assertTrue(store.state.value.working)
+
+        store.answer("m1", "deny") // a second press sends nothing
+        assertEquals(1, server.paths("/api/app/thread/answer").size)
+    }
+
+    @Test
+    fun dismissingSendsAnEmptyAnswer() = runTest {
+        val (server, store) = waiting("""$question,"staysOpen":true}""")
+        store.load()
+        store.dismiss("m1")
+        assertEquals("""{"botId":"b1","runId":"r1","messageId":"m1","answer":"","dismiss":true}""", server.bodies.first { "answer" in it })
+    }
+
+    @Test
+    fun aToolFormIsAnsweredWhileTheReplyGoesOn() = runTest {
+        val (server, store) = waiting("""$form"pending"}""", status = "running")
+        store.load()
+        assertEquals(CardAccess.OPEN, store.card())
+        assertTrue(store.state.value.writing.isEmpty()) // it stands still until the form is answered
+        store.answerToolQuestion("m1", Json.parseToJsonElement("""{"title":"Dinner","guests":4,"call":true}""").jsonObject)
+        assertEquals("""{"botId":"b1","messageId":"m1","action":"accept","values":{"title":"Dinner","guests":4,"call":true}}""", server.bodies.first { "accept" in it })
+        assertEquals(1, store.state.value.writing.size)
+    }
+
+    @Test
+    fun decliningAToolFormSendsNoValues() = runTest {
+        val (server, store) = waiting("""$form"pending"}""", status = "running")
+        store.load()
+        store.answerToolQuestion("m1", null)
+        assertEquals("""{"botId":"b1","messageId":"m1","action":"decline"}""", server.bodies.first { "decline" in it })
+    }
+
+    @Test
+    fun aFailedAnswerCanBeSentAgain() = runTest {
+        val (server, store) = waiting("$question}")
+        store.load()
+        server.routes["/api/app/thread/answer"] = { throw IOException("offline") }
+        store.answer("m1", "a")
+        assertEquals(CardSend("a", CardError.Offline), store.state.value.answers["m1"])
+
+        server.json("/api/app/thread/answer", """{"code":"BAD_REQUEST","status":400,"message":"Too long"}""", HttpStatusCode.BadRequest)
+        store.answer("m1", "a")
+        assertEquals(CardError.Refused("Too long"), store.state.value.answers["m1"]?.error)
+
+        server.json("/api/app/thread/answer", """{"ok":true}""")
+        store.answer("m1", "b")
+        assertEquals(CardSend("b"), store.state.value.answers["m1"])
+    }
+
+    @Test
+    fun anAnswerTakenElsewhereLoadsTheChatAgain() = runTest {
+        val (server, store) = waiting("$question}")
+        store.load()
+        server.routes["/api/app/thread/answer"] = {
+            server.json("/api/app/thread", thread(listOf(card("m1", """$question,"status":"answered","answer":"b"}"""))))
+            respond("""{"code":"CONFLICT","status":409,"message":"gone"}""", HttpStatusCode.Conflict, JSON)
+        }
+        store.answer("m1", "a")
+        assertEquals(CardError.Closed, store.state.value.answers["m1"]?.error)
+        assertEquals("b", assertIs<MessagePart.Ask>(store.state.value.messages.single().parts.single()).answer)
+    }
+
+    @Test
+    fun onlyTheRunsOwnPersonCanAnswer() = runTest {
+        val (_, store) = waiting("$question}", user = "u2")
+        store.load()
+        assertEquals(CardAccess.SOMEONE_ELSE, store.card())
+    }
+
+    @Test
+    fun liveEventsOpenAndCloseACard() = runTest {
+        val server = FakeThreadServer(this)
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.apply(decode(event(11, "run.started", "{}")))
+        store.apply(decode(event(12, "thread.message.created", """{"messageId":"m1","role":"bot","blocks":[$question}]}""")))
+        assertEquals(CardAccess.BUSY, store.card())
+        store.apply(decode(event(13, "run.waiting_input", """{"userId":"u1"}""")))
+        assertEquals(CardAccess.OPEN, store.card())
+        assertFalse(store.state.value.working)
+        store.apply(decode(event(14, "run.started", "{}")))
+        assertEquals(CardAccess.BUSY, store.card())
+        assertTrue(store.state.value.working)
+        store.apply(decode(event(15, "run.cancelled", "{}")))
+        assertEquals(CardAccess.CLOSED, store.card())
+        runCurrent()
+    }
+
+    @Test
+    fun aTypedAnswerSetsTheWaitingReplyGoing() = runTest {
+        val (server, store) = waiting("""{"kind":"ask","text":"What is her name?"}""")
+        store.load()
+        server.json("/api/app/thread/send", """{"taskId":"k","runId":"r1","seq":2}""")
+        assertTrue(store.send("Mira"))
+        runCurrent()
+        assertTrue(store.state.value.working)
+        assertEquals(1, store.state.value.runs.size)
+    }
+
+    private val fields = listOf(
+        ToolField.Text("title", "Title", null, true, null, 80, "Dinner"),
+        ToolField.Text("start", "Start", null, true, "date-time", 2000, "2026-12-13T11:30:00Z"),
+        ToolField.Number("guests", "Guests", null, false, integer = true, default = null),
+        ToolField.Choice("remind", "Reminder", null, true, listOf("30" to "30 minutes", "60" to "1 hour"), null),
+        ToolField.YesNo("call", "Video call", null, true, null),
+        ToolField.YesNo("private", "Private", null, false, null),
+    )
+
+    @Test
+    fun aFormStartsOnItsDefaultsAndSendsThemBack() {
+        val drafts = fields.associate { it.name to it.initialDraft(kl) }
+        assertEquals(FieldDraft("2026-12-13", "19:30"), drafts["start"])
+        val result = toolFormValues(fields, drafts, kl)
+        assertEquals(emptyMap(), result.problems)
+        assertEquals("""{"title":"Dinner","start":"2026-12-13T11:30:00Z","remind":"30","call":false}""", result.values.toString())
+    }
+
+    @Test
+    fun aFormSaysWhatIsMissingOrWrong() {
+        val drafts = mapOf("title" to FieldDraft(" "), "start" to FieldDraft("2026-12-13", "25:00"), "guests" to FieldDraft("four"), "remind" to FieldDraft("30"), "call" to FieldDraft(on = true))
+        assertEquals(
+            mapOf("title" to FieldProblem.REQUIRED, "start" to FieldProblem.NOT_A_TIME, "guests" to FieldProblem.NOT_A_NUMBER),
+            toolFormValues(fields, drafts, kl).problems,
+        )
+        val number = listOf(ToolField.Number("n", "N", null, true, false, null))
+        assertEquals(1.5, toolFormValues(number, mapOf("n" to FieldDraft("1,5")), kl).values["n"]!!.jsonPrimitive.content.toDouble())
+        assertEquals(JsonPrimitive(4L), toolFormValues(number, mapOf("n" to FieldDraft("4")), kl).values["n"])
+        assertNull(parseTime("7pm"))
+        assertEquals("09:05", parseTime("905").toString())
+    }
+
+    @Test
+    fun readsAToolForm() {
+        val card = assertIs<MessagePart.ToolQuestion>(part("""$form"declined"}"""))
+        assertEquals("Google Calendar", card.source)
+        assertEquals(ToolQuestionStatus.DECLINED, card.status)
+        assertEquals(listOf<ToolField>(ToolField.Text("title", "Title", null, true, null, 80, null)), card.fields)
+    }
+}
