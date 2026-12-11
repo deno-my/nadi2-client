@@ -95,6 +95,7 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.userBubbleColors
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.card_waiting_for_you
 import com.nadi2.client.ui.resources.chat_attachment_file
 import com.nadi2.client.ui.resources.chat_attachment_image
 import com.nadi2.client.ui.resources.chat_attachment_image_typed
@@ -123,6 +124,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import com.nadi2.client.ui.cards.CardHost
+import com.nadi2.client.ui.cards.LocalCardHost
+import com.nadi2.client.ui.cards.MessageCards
+import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.files.ChatFileHost
 import com.nadi2.client.ui.files.FileCard
 import com.nadi2.client.ui.files.ImageViewerHost
@@ -300,8 +305,19 @@ fun ChatScreen(
     val room = filesState.limits.maxCount - filesState.files.size
     var attachMenuOpen by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
+    // A reply that waits for an answer shows as its card, not as being written.
+    val writing = state.writing
+    val toolForms = remember(store) { HashMap<String, ToolFormState>() }
+    val cardHost = if (replaceComposer != null) null else CardHost(
+        access = state::cardAccess,
+        sent = state.answers::get,
+        onAnswer = { id, answer -> scope.launch { store.answer(id, answer) } },
+        onDismiss = { id -> scope.launch { store.dismiss(id) } },
+        onToolAnswer = { id, values -> scope.launch { store.answerToolQuestion(id, values) } },
+        forms = toolForms,
+    )
     // Live rows after the messages, newest at the bottom: failed replies, then replies being written.
-    val liveKeys = state.failures.map { "fail-${it.runId}" } + state.runs.map { "run-${it.runId}" }
+    val liveKeys = state.failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
 
     LoadOlderWhenAtTop(listState, store, state)
     // A new message at the bottom scrolls into view when the reader was already at the bottom.
@@ -312,7 +328,7 @@ fun ChatScreen(
         if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
 
-    CompositionLocalProvider(LocalChatFileHost provides fileHost) {
+    CompositionLocalProvider(LocalChatFileHost provides fileHost, LocalCardHost provides cardHost) {
     Box(
         Modifier
             .fillMaxSize()
@@ -348,7 +364,12 @@ fun ChatScreen(
                 TopBar(
                     hairline = true,
                     leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) },
-                    center = { ChatTitle(header, 28.dp, onOpenProfile) },
+                    center = {
+                        ChatTitle(
+                            header, 28.dp, onOpenProfile,
+                            sub = if (state.waitingForApproval && replaceComposer == null) stringResource(Res.string.card_waiting_for_you) else null,
+                        )
+                    },
                 )
             }
             if (state.offline) {
@@ -378,7 +399,7 @@ fun ChatScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         val width = Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()
-                        items(state.runs.asReversed(), key = { "run-${it.runId}" }) { run ->
+                        items(writing.asReversed(), key = { "run-${it.runId}" }) { run ->
                             Box(width) { LiveReply(run, header, members) }
                         }
                         items(state.failures.asReversed(), key = { "fail-${it.runId}" }) { failure ->
@@ -518,9 +539,9 @@ fun viewerImages(
     images.map { ViewerImage(it.artifactId, it.name, caption) }
 }
 
-/** The chat's avatar and name; for a bot it opens the bot's profile. */
+/** The chat's avatar and name, with [sub] under it; for a bot it opens the bot's profile. */
 @Composable
-internal fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() -> Unit)?) {
+internal fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() -> Unit)?, sub: String? = null) {
     Row(
         Modifier
             .clip(RoundedCornerShape(Nadi2Radius.control))
@@ -530,7 +551,10 @@ internal fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() ->
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
     ) {
         header.avatar(avatarSize)
-        Text(header.title, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column {
+            Text(header.title, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub != null) Text(sub, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.footnote, maxLines = 1)
+        }
     }
 }
 
@@ -643,7 +667,9 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
                 )
             }
         }
-        BotParts(message.parts, Modifier.padding(start = if (inGroup) 32.dp else 0.dp))
+        val indent = Modifier.padding(start = if (inGroup) 32.dp else 0.dp)
+        BotParts(message.parts, indent)
+        MessageCards(message, indent)
     }
 }
 
