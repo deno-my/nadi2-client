@@ -1,5 +1,13 @@
 package com.nadi2.client.ui.photo
 
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -18,8 +26,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +37,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import com.nadi2.client.ui.theme.Nadi2Layout
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -208,17 +218,53 @@ private fun ZoomSlider(zoom: Float, onZoom: (Float) -> Unit) {
     val label = stringResource(Res.string.bot_photo_zoom)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
         Nadi2IconButton(Nadi2Icons.ZoomOut, stringResource(Res.string.bot_photo_zoom_out), { onZoom((zoom - 0.5f).coerceAtLeast(1f)) }, tint = colors.mutedForeground, iconSize = 18.dp)
-        Slider(
-            value = zoom,
-            onValueChange = onZoom,
-            valueRange = 1f..CROP_MAX_ZOOM,
-            modifier = Modifier.weight(1f).semantics { contentDescription = label },
-            colors = SliderDefaults.colors(
-                thumbColor = colors.foreground,
-                activeTrackColor = colors.foreground,
-                inactiveTrackColor = colors.secondary,
-            ),
-        )
+        ZoomTrack(zoom, onZoom, label, Modifier.weight(1f))
         Nadi2IconButton(Nadi2Icons.ZoomIn, stringResource(Res.string.bot_photo_zoom_in), { onZoom((zoom + 0.5f).coerceAtMost(CROP_MAX_ZOOM)) }, tint = colors.mutedForeground, iconSize = 18.dp)
+    }
+}
+
+/** A thin track with a round white thumb, as in the mockup; a press or drag sets the zoom. */
+@Composable
+private fun ZoomTrack(zoom: Float, onZoom: (Float) -> Unit, label: String, modifier: Modifier) {
+    val colors = Nadi2Theme.colors
+    val fraction = ((zoom - 1f) / (CROP_MAX_ZOOM - 1f)).coerceIn(0f, 1f)
+    val change by rememberUpdatedState(onZoom)
+    BoxWithConstraints(
+        modifier
+            .height(28.dp)
+            .semantics {
+                contentDescription = label
+                progressBarRangeInfo = ProgressBarRangeInfo(zoom, 1f..CROP_MAX_ZOOM)
+                setProgress { value ->
+                    change(value.coerceIn(1f, CROP_MAX_ZOOM))
+                    true
+                }
+            }
+            .pointerInput(Unit) {
+                val at = { x: Float -> change(1f + (x / size.width).coerceIn(0f, 1f) * (CROP_MAX_ZOOM - 1f)) }
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    at(down.position.x)
+                    drag(down.id) {
+                        at(it.position.x)
+                        it.consume()
+                    }
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val width = maxWidth
+        val thumb = 18.dp
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(colors.secondary))
+        Box(Modifier.width(width * fraction).height(4.dp).clip(CircleShape).background(colors.foreground))
+        Box(
+            Modifier
+                .offset(x = (width - thumb) * fraction)
+                .size(thumb)
+                .shadow(2.dp, CircleShape)
+                .clip(CircleShape)
+                .background(Color.White)
+                .border(Nadi2Layout.hairline, colors.border, CircleShape),
+        )
     }
 }
