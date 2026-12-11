@@ -7,6 +7,11 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.runComposeUiTest
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.thread.ChatFileCache
@@ -113,6 +118,50 @@ class ChatFilesUiTest {
         onNodeWithText("1 of 3").assertExists()
 
         onNodeWithContentDescription("Close").performClick()
+        assertEquals(true, closed)
+    }
+
+    @Test
+    fun aDoubleClickZoomsInAndAnotherFits() = runComposeUiTest {
+        val chatFiles = files()
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                CompositionLocalProvider(LocalChatFiles provides chatFiles) {
+                    ImageViewer(ViewerRequest(listOf(ViewerImage("art_1", "IMG_2041.jpg")), 0, target), onClose = {})
+                }
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasContentDescription("IMG_2041.jpg")).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithContentDescription("IMG_2041.jpg").performMouseInput { doubleClick(center) }
+        waitForIdle()
+        onNodeWithText("250%").assertExists()
+        onNodeWithContentDescription("IMG_2041.jpg").performMouseInput { doubleClick(center) }
+        waitForIdle()
+        onNodeWithText("100%").assertExists()
+    }
+
+    @Test
+    fun keysZoomResetAndClose() = runComposeUiTest {
+        val chatFiles = files()
+        var closed = false
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                CompositionLocalProvider(LocalChatFiles provides chatFiles) {
+                    ImageViewer(ViewerRequest(listOf(ViewerImage("art_1", "IMG_2041.jpg")), 0, target), onClose = { closed = true })
+                }
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasContentDescription("IMG_2041.jpg")).fetchSemanticsNodes().isNotEmpty() }
+        val viewer = onNodeWithText("1 of 1")
+        viewer.performKeyInput { pressKey(Key.Equals) }
+        onNodeWithText("150%").assertExists()
+        viewer.performKeyInput { pressKey(Key.Equals) }
+        onNodeWithText("200%").assertExists()
+        viewer.performKeyInput { pressKey(Key.Minus) }
+        onNodeWithText("150%").assertExists()
+        viewer.performKeyInput { pressKey(Key.Zero) }
+        onNodeWithText("100%").assertExists()
+        viewer.performKeyInput { pressKey(Key.Escape) }
         assertEquals(true, closed)
     }
 }
