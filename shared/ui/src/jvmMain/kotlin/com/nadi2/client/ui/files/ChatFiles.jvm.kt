@@ -120,6 +120,8 @@ actual fun rememberFileActions(): FileActions {
             override fun save(path: String, name: String, picture: Boolean, done: (SaveOutcome) -> Unit) {
                 EventQueue.invokeLater {
                     val dialog = FileDialog(null as Frame?, title, FileDialog.SAVE).apply {
+                        // Start in Downloads; left alone the dialog opens in the app's cache folder.
+                        File(System.getProperty("user.home"), "Downloads").takeIf { it.isDirectory }?.let { directory = it.path }
                         file = name
                         isVisible = true
                     }

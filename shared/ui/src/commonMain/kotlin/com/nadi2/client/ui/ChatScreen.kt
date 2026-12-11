@@ -705,16 +705,20 @@ private fun Attachments(parts: List<MessagePart>, alignment: Alignment) {
     }
     val images = parts.filterIsInstance<MessagePart.Image>()
     if (images.isNotEmpty()) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = alignment) {
-            PictureGrid(images, host.target, host.onOpenImage, Modifier.fillMaxWidth(0.8f))
-        }
+        AttachmentSlot(alignment) { PictureGrid(images, host.target, host.onOpenImage) }
     }
     for (part in parts) {
         if (part is MessagePart.File) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = alignment) {
-                FileCard(part, describe(part.mimeType, part.size, image = false, labels), host.target, Modifier.fillMaxWidth(0.8f))
-            }
+            AttachmentSlot(alignment) { FileCard(part, describe(part.mimeType, part.size, image = false, labels), host.target) }
         }
+    }
+}
+
+/** At most 80% of the row on the message's side; the content keeps its own size limit inside. */
+@Composable
+private fun AttachmentSlot(alignment: Alignment, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = alignment) {
+        Box(Modifier.fillMaxWidth(0.8f), contentAlignment = alignment) { content() }
     }
 }
 
