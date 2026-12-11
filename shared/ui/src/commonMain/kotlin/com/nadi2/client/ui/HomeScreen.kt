@@ -76,6 +76,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,7 +102,10 @@ import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.thread.AttachmentLimits
+import com.nadi2.client.data.thread.ComposerFiles
 import com.nadi2.client.data.thread.ThreadStore
+import com.nadi2.client.data.thread.appApiFileUploader
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmDialog
@@ -236,6 +240,13 @@ private fun HomeContent(
     var destination by remember { mutableStateOf(initialDestination) }
     var openChat by remember { mutableStateOf<ChatRow?>(null) }
     val bots = remember(signedIn) { AppApiBotRepository(session.appTransport()) }
+    // How many files a message may carry and how large, as the server says; its defaults until it answers.
+    var attachmentLimits by remember(signedIn) { mutableStateOf(AttachmentLimits()) }
+    LaunchedEffect(signedIn) {
+        (session.appApi().me() as? Nadi2Result.Success)?.value?.let {
+            attachmentLimits = AttachmentLimits.of(it.maxUploadSizeBytes, it.maxAttachmentsPerMessage)
+        }
+    }
     // The bot whose profile is open (the inspector on a computer, a page on a phone), and the New bot form.
     var profileBot by remember { mutableStateOf(start.profileOfBot) }
     var newBot by remember { mutableStateOf(start.newBot) }
@@ -287,6 +298,7 @@ private fun HomeContent(
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
         OpenChat(
             session, signedIn, row, wide,
+            limits = attachmentLimits,
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
         )
@@ -466,6 +478,7 @@ private fun HomeContent(
                                 when {
                                     readingArchived != null -> OpenChat(
                                         session, signedIn, readingArchived.toChatRow(), wide = true,
+                                        limits = attachmentLimits,
                                         onBack = { archivedOpen = null },
                                         onOpenProfile = null,
                                         replaceComposer = {
@@ -573,15 +586,24 @@ private fun OpenChat(
     signedIn: SessionState.SignedIn,
     row: ChatRow,
     wide: Boolean,
+    limits: AttachmentLimits,
     onBack: () -> Unit,
     onOpenProfile: (() -> Unit)?,
     replaceComposer: (@Composable () -> Unit)? = null,
 ) {
     key(row.key) {
         val scope = rememberCoroutineScope()
+        val currentLimits by rememberUpdatedState(limits)
         val store = remember {
-            ThreadStore(session.appApi(), row.target, scope, onSessionRefused = { session.onSessionRefused(signedIn.token) })
+            // A read-only chat (an archived one) takes no files.
+            val files = if (replaceComposer == null) {
+                ComposerFiles(row.target, scope, appApiFileUploader(session.appTransport()), limits = { currentLimits })
+            } else {
+                null
+            }
+            ThreadStore(session.appApi(), row.target, scope, onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = files)
         }
+        LaunchedEffect(limits) { store.files?.refreshLimits() }
         DisposableEffect(store) {
             store.start()
             onDispose { store.stop() }

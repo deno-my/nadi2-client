@@ -45,7 +45,16 @@ import com.nadi2.client.ui.components.ChatRowItem
 import com.nadi2.client.ui.components.CloseButton
 import com.nadi2.client.ui.components.CodeBlock
 import com.nadi2.client.ui.components.Composer
-import com.nadi2.client.ui.components.ComposerAttachment
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.data.thread.PendingFile
+import com.nadi2.client.data.thread.UploadStatus
+import com.nadi2.client.ui.ComposerFileChips
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.DateSeparator
 import com.nadi2.client.ui.components.DialogSurface
@@ -157,12 +166,28 @@ fun GroupHistory() {
     }
 }
 
-/** The attachments of the composer mockup. */
-@Composable
-fun mockAttachments(): List<ComposerAttachment> = listOf(
-    ComposerAttachment("sunday-beach.jpg") { PhotoThumb(28) },
-    ComposerAttachment("Penang itinerary.pdf"),
+/** The files of the composer mockup: a photo uploaded, one uploading, a PDF, and one that failed. */
+val mockFiles: List<PendingFile> = listOf(
+    PendingFile("f1", "sunday-beach.jpg", "image/jpeg", 820_000, null, UploadStatus.Uploaded("a1")),
+    PendingFile("f2", "sunset.jpg", "image/jpeg", 900_000, null, UploadStatus.Uploading(400_000)),
+    PendingFile("f3", "Penang itinerary.pdf", "application/pdf", 245_760, null, UploadStatus.Uploaded("a3")),
+    PendingFile("f4", "hotel-receipt.pdf", "application/pdf", 120_000, null, UploadStatus.Failed(Nadi2Error.Network("offline"))),
 )
+
+/** A stand-in photo for the chips: sky, sea line and land, drawn with a gradient. */
+private val mockThumbnail: ImageBitmap by lazy {
+    ImageBitmap(112, 112).also { bitmap ->
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(112f, 112f)) {
+            drawRect(Brush.verticalGradient(0f to Color(0xFF7FB7E6), 0.52f to Color(0xFFCFE6F5), 0.53f to Color(0xFF3D8F6A), 1f to Color(0xFF2B6B4E)))
+        }
+    }
+}
+
+/** The composer mockup's chips. */
+@Composable
+fun MockFileChips() {
+    ComposerFileChips(mockFiles, onRemove = {}, onRetry = {}, thumbnail = { mockThumbnail })
+}
 
 /** A stand-in photo: sky, sea line and a sun, drawn with gradients only. */
 @Composable
@@ -209,8 +234,8 @@ fun PhoneChat(
             state, "Message $botName", onSend = {},
             modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 0.dp),
             streaming = streaming,
-            attachments = if (attachments) mockAttachments() else emptyList(),
-            uploading = attachments,
+            hasFiles = attachments,
+            above = { if (attachments) MockFileChips() },
         )
     }
 }
@@ -243,8 +268,8 @@ fun MacChatPane(
                 state, "Message $botName", onSend = {},
                 modifier = Modifier.widthIn(max = Nadi2Layout.threadMaxWidth),
                 streaming = streaming,
-                attachments = if (attachments) mockAttachments() else emptyList(),
-                uploading = attachments,
+                hasFiles = attachments,
+                above = { if (attachments) MockFileChips() },
             )
         }
     }
@@ -339,7 +364,7 @@ fun ComponentSheet() {
         Specimen("Composer", cell) {
             Composer(rememberTextFieldState(), "Message Nadi", onSend = {})
             Spacer(Modifier.height(8.dp))
-            Composer(rememberTextFieldState("Use these for the trip summary"), "Message Writer", onSend = {}, attachments = mockAttachments(), uploading = true)
+            Composer(rememberTextFieldState("Use these for the trip summary"), "Message Writer", onSend = {}, hasFiles = true, above = { MockFileChips() })
             Spacer(Modifier.height(8.dp))
             Composer(rememberTextFieldState(), "Message Travel planner", onSend = {}, streaming = true)
         }

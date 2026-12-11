@@ -85,3 +85,36 @@ fun attachmentMimeType(name: String, reported: String? = null): String? {
 
 /** True for the types a chat shows as a picture. */
 fun isAttachmentImage(mimeType: String): Boolean = mimeType in ATTACHMENT_IMAGE_TYPES
+
+/** Pictures are sent no larger than this on their longest edge, as the web and mobile apps send them. */
+const val ATTACHMENT_IMAGE_MAX_EDGE: Int = 1_600
+
+/** The quality, 0 to 1, a picture is saved at when it is made smaller. */
+const val ATTACHMENT_IMAGE_QUALITY: Float = 0.7f
+
+/** A picture this large in bytes is saved again even when its size in pixels already fits. */
+const val ATTACHMENT_IMAGE_RECOMPRESS_BYTES: Long = 5L * 1024 * 1024
+
+/** The longest edge of the small picture a composer chip shows. */
+const val ATTACHMENT_THUMBNAIL_EDGE: Int = 160
+
+/** Whether a picture of [type] is made smaller before it is sent: only JPEG and still PNG, as the web does. */
+fun shrinksBeforeSending(type: String?): Boolean = type == "image/jpeg" || type == "image/png"
+
+/**
+ * True when [header], the start of a PNG file, holds an animation chunk (`acTL`) before the
+ * image data, so the file must be sent as it is.
+ */
+fun isAnimatedPng(header: ByteArray): Boolean {
+    var at = 8
+    while (at + 8 <= header.size) {
+        val length = ((header[at].toInt() and 0xff) shl 24) or ((header[at + 1].toInt() and 0xff) shl 16) or
+            ((header[at + 2].toInt() and 0xff) shl 8) or (header[at + 3].toInt() and 0xff)
+        val type = header.decodeToString(at + 4, at + 8)
+        if (type == "acTL") return true
+        if (type == "IDAT") return false
+        at += 12 + length
+        if (length < 0) return false
+    }
+    return false
+}
