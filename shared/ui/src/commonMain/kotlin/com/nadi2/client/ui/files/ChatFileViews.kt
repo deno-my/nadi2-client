@@ -224,7 +224,7 @@ fun FileCard(
         if (!usable || busy) return
         busy = true
         scope.launch {
-            val result = files!!.path(file.artifactId, target!!)
+            val result = files.path(file.artifactId, target)
             busy = false
             when (result) {
                 is Nadi2Result.Success -> then(result.value)
@@ -258,11 +258,10 @@ fun FileCard(
         Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(colors.muted), contentAlignment = Alignment.Center) {
             Nadi2Icon(Nadi2Icons.FileText, 19.dp, colors.mutedForeground)
         }
-        Column(Modifier.weight(1f, fill = false).widthIn(max = 200.dp)) {
+        Column(Modifier.weight(1f)) {
             Text(file.name, color = colors.foreground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(detail, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1)
         }
-        Box(Modifier.weight(1f, fill = true))
         if (usable) {
             if (busy) {
                 val loading = stringResource(Res.string.files_loading)

@@ -12,7 +12,6 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -71,6 +70,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
@@ -232,9 +232,18 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(if (touch || zoomed) Color.Black else Color(0xF0141414))
-            // Clicks and taps stop here, so nothing under the viewer reacts.
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = {})
+            .background(if (touch || zoomed) Color.Black else Color(0xE6141414))
+            // Pointer events stop here, so nothing under the viewer reacts; no click semantics, so
+            // a screen reader still reads each button on its own.
+            // A press anywhere also takes keyboard focus back, for example after Preview had the window.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Press) runCatching { focus.requestFocus() }
+                    }
+                }
+            }
             .focusRequester(focus)
             .focusable()
             .onKeyEvent { event ->
@@ -243,7 +252,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                     Key.Escape -> onClose()
                     Key.DirectionLeft -> go(current - 1)
                     Key.DirectionRight -> go(current + 1)
-                    Key.Equals, Key.Plus, Key.NumPadAdd -> zoomTo(ViewerFrame.stepIn(transform.zoom))
+                    Key.Equals, Key.Plus, Key.NumPadAdd, Key.NumPadEquals -> zoomTo(ViewerFrame.stepIn(transform.zoom))
                     Key.Minus, Key.NumPadSubtract -> zoomTo(ViewerFrame.stepOut(transform.zoom))
                     Key.Zero, Key.NumPad0 -> transforms[current] = ViewerTransform()
                     else -> return@onKeyEvent false
@@ -318,7 +327,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
         }
 
         // The side arrows, on a computer.
-        if (!touch && images.size > 1) {
+        if (!touch && images.size > 1 && !zoomed) {
             if (current > 0) {
                 ViewerRoundButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.viewer_previous), { go(current - 1) }, Modifier.align(Alignment.CenterStart).padding(start = 22.dp))
             }
@@ -380,10 +389,12 @@ private fun ViewerPage(
         failed = value == null
     }
     val density = LocalDensity.current
+    // Read here, not inside BoxWithConstraints, so the page redraws when the picture arrives.
+    val picture = bitmap
+    val failedNow = failed
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val picture = bitmap
         if (picture == null) {
-            if (failed) {
+            if (failedNow) {
                 ViewerIconButton(Nadi2Icons.RefreshCw, stringResource(Res.string.files_picture_failed), { attempt++ })
             } else {
                 CircularProgressIndicator(Modifier.size(28.dp), color = Color.White.copy(alpha = 0.7f), strokeWidth = 2.5.dp)
@@ -417,6 +428,10 @@ private fun ViewerPage(
                     // Pinch zooms; a drag moves a zoomed picture. At fit, one finger is left to the pager.
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
+                        // Nothing moves until the fingers travel past the slop, so a tap or double
+                        // tap with a little wobble still reaches the tap detector.
+                        var moving = false
+                        var travelled = 0f
                         do {
                             val event = awaitPointerEvent()
                             val fingers = event.changes.count { it.pressed }
@@ -424,10 +439,16 @@ private fun ViewerPage(
                             if (fingers >= 2 || t.zoomed) {
                                 val change = event.calculateZoom()
                                 val pan = event.calculatePan()
-                                var next = if (change != 1f) latestFrame.zoomAt(t, t.zoom * change, event.calculateCentroid()) else t
-                                next = latestFrame.pan(next, pan)
-                                if (next != t) onTransform(next)
-                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                if (!moving) {
+                                    travelled += pan.getDistance()
+                                    moving = travelled > viewConfiguration.touchSlop || (fingers >= 2 && change != 1f)
+                                }
+                                if (moving) {
+                                    var next = if (change != 1f) latestFrame.zoomAt(t, t.zoom * change, event.calculateCentroid()) else t
+                                    next = latestFrame.pan(next, pan)
+                                    if (next != t) onTransform(next)
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
                             }
                         } while (event.changes.any { it.pressed })
                     }
