@@ -35,6 +35,8 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -45,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +62,13 @@ import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
+import com.nadi2.client.data.thread.ComposerFilesState
+import com.nadi2.client.ui.attach.AttachSource
+import com.nadi2.client.ui.attach.attachmentDropTarget
+import com.nadi2.client.ui.attach.clipboardAttachments
+import com.nadi2.client.ui.attach.clipboardHoldsAttachments
+import com.nadi2.client.ui.attach.rememberAttachmentPicker
+import com.nadi2.client.ui.resources.attach_nothing_to_paste
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.ButtonSize
@@ -108,6 +118,7 @@ import com.nadi2.client.ui.resources.chat_thinking
 import com.nadi2.client.ui.resources.chat_try_again
 import com.nadi2.client.ui.resources.chat_writing
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -228,6 +239,24 @@ fun ChatScreen(
     val send: () -> Unit = {
         if (!state.working && store.send(composerText.text.toString())) composerText.clearText()
     }
+    val files = store.files
+    val filesState by (files?.state ?: remember { MutableStateFlow(ComposerFilesState()) }).collectAsState()
+    var attachNotice by remember { mutableStateOf<String?>(null) }
+    val nothingToPaste = stringResource(Res.string.attach_nothing_to_paste)
+    val picker = rememberAttachmentPicker(
+        onPicked = { picked -> files?.add(picked) },
+        onNothing = { attachNotice = nothingToPaste },
+    )
+    LaunchedEffect(attachNotice) {
+        if (attachNotice != null) {
+            delay(4_000)
+            attachNotice = null
+        }
+    }
+    val canAttach = files != null && replaceComposer == null && picker.sources.isNotEmpty()
+    val room = filesState.limits.maxCount - filesState.files.size
+    var attachMenuOpen by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
     // Live rows after the messages, newest at the bottom: failed replies, then replies being written.
     val liveKeys = state.failures.map { "fail-${it.runId}" } + state.runs.map { "run-${it.runId}" }
 
@@ -240,118 +269,159 @@ fun ChatScreen(
         if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
 
-    Column(Modifier.fillMaxSize().background(colors.background)) {
-        if (!showHeader) {
-            // The window's top strip carries the chat's name and its buttons.
-        } else if (wide) {
-            PaneHeader(
-                startInset = if (onShowList != null) -Nadi2Spacing.sm else 0.dp,
-                actions = {
-                    if (onOpenProfile != null) {
-                        Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), onOpenProfile, tint = colors.mutedForeground, square = true)
-                    }
-                },
-            ) {
-                if (onShowList != null) SidebarToggleButton(listOpen = false, onClick = onShowList)
-                ChatTitle(header, 26.dp, onOpenProfile)
-            }
-        } else {
-            TopBar(
-                hairline = true,
-                leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) },
-                center = { ChatTitle(header, 28.dp, onOpenProfile) },
-            )
-        }
-        if (state.offline) {
-            OfflineBanner(
-                stringResource(if (state.messages.isEmpty() && state.unreachable) Res.string.chat_offline_empty else Res.string.chat_offline),
-                onRetry = retry,
-            )
-        }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            val side = if (wide) 32.dp else 20.dp
-            when {
-                state.loading && state.messages.isEmpty() -> Spinner()
-                state.error != null && state.messages.isEmpty() -> RetryLine(state.error!!.userText(), retry)
-                state.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> Text(
-                    stringResource(Res.string.chat_say_hello, header.title),
-                    Modifier.fillMaxWidth().padding(top = 120.dp),
-                    color = colors.faintForeground,
-                    style = Nadi2Theme.type.secondary,
-                    textAlign = TextAlign.Center,
-                )
-                else -> LazyColumn(
-                    Modifier.fillMaxSize(),
-                    state = listState,
-                    reverseLayout = true,
-                    contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(Nadi2Theme.dimens.messageGap),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(if (canAttach) Modifier.attachmentDropTarget(onHover = { dragging = it }, onDrop = { files?.add(it) }) else Modifier)
+            .onPreviewKeyEvent { event ->
+                // Command O opens the file chooser on a computer.
+                if (canAttach && wide && event.type == KeyEventType.KeyDown && event.key == Key.O && (event.isMetaPressed || event.isCtrlPressed) &&
+                    AttachSource.FILES in picker.sources
                 ) {
-                    val width = Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()
-                    items(state.runs.asReversed(), key = { "run-${it.runId}" }) { run ->
-                        Box(width) { LiveReply(run, header, members) }
-                    }
-                    items(state.failures.asReversed(), key = { "fail-${it.runId}" }) { failure ->
-                        val copy = failureCopy(failure.message)
-                        val title = stringResource(copy.title)
-                        val text = copy.text?.let { stringResource(it) } ?: failure.message
-                        var details by remember { mutableStateOf(false) }
-                        Column(width, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ErrorCard(
-                                title,
-                                text,
-                                onRetry = if (failure.retryable) ({ scope.launch { store.retry(failure.runId) } }) else null,
-                                onDetails = if (text != failure.message) ({ details = !details }) else null,
-                            )
-                            if (details) {
-                                Text(failure.message, Modifier.padding(horizontal = Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
-                            }
-                        }
-                    }
-                    items(items.asReversed(), key = { it.key }) { item ->
-                        Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) {
-                            when (item) {
-                                is ChatItem.Separator -> DateSeparator(item.text)
-                                is ChatItem.Message -> MessageRow(item, header, members, onResend = store::resend, onDiscard = store::discard)
-                            }
-                        }
-                    }
-                    if (state.loadingOlder) item(key = "older") { Spinner() }
+                    picker.pick(AttachSource.FILES, room)
+                    true
+                } else {
+                    false
                 }
-            }
-        }
-        val side = if (wide) 32.dp else 12.dp
-        Column(
-            Modifier.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide) 18.dp else 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            state.notice?.let {
-                Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
-            }
-            if (replaceComposer != null) {
-                Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) { replaceComposer() }
-            } else Composer(
-                composerText,
-                placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
-                onSend = send,
-                modifier = Modifier
-                    .widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)
-                    .onPreviewKeyEvent { event ->
-                        // On a computer Return sends and Shift+Return starts a new line.
-                        if (wide && event.type == KeyEventType.KeyDown && event.key == Key.Enter && !event.isShiftPressed) {
-                            send()
-                            true
-                        } else {
-                            false
+            },
+    ) {
+        Column(Modifier.fillMaxSize().background(colors.background).alpha(if (dragging) 0.35f else 1f)) {
+            if (!showHeader) {
+                // The window's top strip carries the chat's name and its buttons.
+            } else if (wide) {
+                PaneHeader(
+                    startInset = if (onShowList != null) -Nadi2Spacing.sm else 0.dp,
+                    actions = {
+                        if (onOpenProfile != null) {
+                            Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), onOpenProfile, tint = colors.mutedForeground, square = true)
                         }
                     },
-                onAttach = null,
-                onDictate = null,
-                streaming = state.working,
-                onStop = { if (!state.stopping) scope.launch { store.stopReplies() } },
-            )
+                ) {
+                    if (onShowList != null) SidebarToggleButton(listOpen = false, onClick = onShowList)
+                    ChatTitle(header, 26.dp, onOpenProfile)
+                }
+            } else {
+                TopBar(
+                    hairline = true,
+                    leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) },
+                    center = { ChatTitle(header, 28.dp, onOpenProfile) },
+                )
+            }
+            if (state.offline) {
+                OfflineBanner(
+                    stringResource(if (state.messages.isEmpty() && state.unreachable) Res.string.chat_offline_empty else Res.string.chat_offline),
+                    onRetry = retry,
+                )
+            }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                val side = if (wide) 32.dp else 20.dp
+                when {
+                    state.loading && state.messages.isEmpty() -> Spinner()
+                    state.error != null && state.messages.isEmpty() -> RetryLine(state.error!!.userText(), retry)
+                    state.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> Text(
+                        stringResource(Res.string.chat_say_hello, header.title),
+                        Modifier.fillMaxWidth().padding(top = 120.dp),
+                        color = colors.faintForeground,
+                        style = Nadi2Theme.type.secondary,
+                        textAlign = TextAlign.Center,
+                    )
+                    else -> LazyColumn(
+                        Modifier.fillMaxSize(),
+                        state = listState,
+                        reverseLayout = true,
+                        contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(Nadi2Theme.dimens.messageGap),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        val width = Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()
+                        items(state.runs.asReversed(), key = { "run-${it.runId}" }) { run ->
+                            Box(width) { LiveReply(run, header, members) }
+                        }
+                        items(state.failures.asReversed(), key = { "fail-${it.runId}" }) { failure ->
+                            val copy = failureCopy(failure.message)
+                            val title = stringResource(copy.title)
+                            val text = copy.text?.let { stringResource(it) } ?: failure.message
+                            var details by remember { mutableStateOf(false) }
+                            Column(width, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ErrorCard(
+                                    title,
+                                    text,
+                                    onRetry = if (failure.retryable) ({ scope.launch { store.retry(failure.runId) } }) else null,
+                                    onDetails = if (text != failure.message) ({ details = !details }) else null,
+                                )
+                                if (details) {
+                                    Text(failure.message, Modifier.padding(horizontal = Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+                                }
+                            }
+                        }
+                        items(items.asReversed(), key = { it.key }) { item ->
+                            Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) {
+                                when (item) {
+                                    is ChatItem.Separator -> DateSeparator(item.text)
+                                    is ChatItem.Message -> MessageRow(item, header, members, onResend = store::resend, onDiscard = store::discard)
+                                }
+                            }
+                        }
+                        if (state.loadingOlder) item(key = "older") { Spinner() }
+                    }
+                }
+            }
+            val side = if (wide) 32.dp else 12.dp
+            Column(
+                Modifier.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide) 18.dp else 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                (state.notice ?: attachNotice)?.let {
+                    Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
+                }
+                if (replaceComposer != null) {
+                    Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) { replaceComposer() }
+                } else Composer(
+                    composerText,
+                    placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
+                    onSend = send,
+                    modifier = Modifier
+                        .widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)
+                        .onPreviewKeyEvent { event ->
+                            when {
+                                // On a computer Return sends and Shift+Return starts a new line.
+                                wide && event.type == KeyEventType.KeyDown && event.key == Key.Enter && !event.isShiftPressed -> {
+                                    send()
+                                    true
+                                }
+                                // Paste attaches copied files or a copied picture; copied text pastes as usual.
+                                canAttach && wide && event.type == KeyEventType.KeyDown && event.key == Key.V &&
+                                    (event.isMetaPressed || event.isCtrlPressed) && clipboardHoldsAttachments() -> {
+                                    scope.launch { clipboardAttachments()?.takeIf { it.isNotEmpty() }?.let { files?.add(it) } }
+                                    true
+                                }
+                                else -> false
+                            }
+                        },
+                    onAttach = if (canAttach) ({ attachMenuOpen = true }) else null,
+                    onDictate = null,
+                    streaming = state.working,
+                    onStop = { if (!state.stopping) scope.launch { store.stopReplies() } },
+                    hasFiles = filesState.files.isNotEmpty(),
+                    attachMenu = {
+                        AttachMenu(
+                            attachMenuOpen,
+                            picker.sources,
+                            filesState.limits,
+                            onPick = { source -> picker.pick(source, room) },
+                            onDismiss = { attachMenuOpen = false },
+                        )
+                    },
+                    above = {
+                        if (files != null) {
+                            ComposerFileChips(filesState.files, onRemove = files::remove, onRetry = files::retry)
+                            SkippedFilesNote(filesState.skipped, filesState.limits, onDismiss = files::dismissSkipped)
+                        }
+                    },
+                )
+            }
         }
+        if (dragging) DropTargetOverlay(filesState.limits)
     }
 }
 

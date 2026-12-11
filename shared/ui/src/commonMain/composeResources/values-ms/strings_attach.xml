@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_choose_files">Pilih fail…</string>
+    <string name="attach_photos">Foto</string>
+    <string name="attach_photo_library">Pustaka foto</string>
+    <string name="attach_camera">Kamera</string>
+    <string name="attach_file">Fail</string>
+    <string name="attach_paste">Tampal imej</string>
+    <string name="attach_drop_hint">Atau lepaskan fail pada sembang. Sehingga %1$d, %2$s setiap satu.</string>
+    <string name="attach_drop_title">Lepaskan untuk melampirkan</string>
+    <string name="attach_drop_limits">Sehingga %1$d fail, %2$s setiap satu</string>
+    <string name="attach_files_title">Pilih fail</string>
+    <string name="attach_photos_title">Pilih foto</string>
+    <string name="attach_nothing_to_paste">Tiada imej atau fail untuk ditampal.</string>
+    <string name="attach_failed">Gagal dimuat naik. Cuba lagi</string>
+    <string name="attach_retry">Muat naik %1$s semula</string>
+    <string name="attach_uploading_name">Memuat naik %1$s</string>
+    <string name="attach_skipped_too_large">%1$s dilangkau (melebihi %2$s)</string>
+    <string name="attach_skipped_type">%1$s dilangkau (jenis fail ini tidak boleh dihantar)</string>
+    <string name="attach_skipped_too_many">%1$s dilangkau (sehingga %2$d fail setiap mesej)</string>
+    <string name="attach_skipped_empty">%1$s dilangkau (fail kosong)</string>
+    <string name="attach_dismiss">Tutup</string>
+</resources>
