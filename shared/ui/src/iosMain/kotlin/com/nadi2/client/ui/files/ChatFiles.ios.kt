@@ -171,15 +171,17 @@ private class PreviewSource(private val item: PreviewItem) : NSObject(), QLPrevi
 }
 
 /** Hears how the Files app's save sheet ended. The picker holds it weakly, so the app keeps it. */
-private class ExportDelegate(private val done: (SaveOutcome) -> Unit) : NSObject(), UIDocumentPickerDelegateProtocol {
+private class ExportDelegate(private val done: (SaveResult) -> Unit) : NSObject(), UIDocumentPickerDelegateProtocol {
     override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
         kept = null
-        done(SaveOutcome.SAVED)
+        // Where the copy went: its name, if the person changed it in the sheet.
+        val savedAs = (didPickDocumentsAtURLs.firstOrNull() as? NSURL)?.lastPathComponent
+        done(SaveResult(SaveOutcome.SAVED, savedAs))
     }
 
     override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) {
         kept = null
-        done(SaveOutcome.CANCELLED)
+        done(SaveResult(SaveOutcome.CANCELLED))
     }
 }
 
@@ -199,8 +201,8 @@ private object IosFileActions : FileActions {
         top.presentViewController(preview, animated = true, completion = null)
     }
 
-    override fun save(path: String, name: String, picture: Boolean, done: (SaveOutcome) -> Unit) {
-        val url = namedCopy(path, name) ?: return done(SaveOutcome.FAILED)
+    override fun save(path: String, name: String, picture: Boolean, done: (SaveResult) -> Unit) {
+        val url = namedCopy(path, name) ?: return done(SaveResult(SaveOutcome.FAILED))
         if (picture) savePicture(url, done) else exportToFiles(url, done)
     }
 
@@ -213,8 +215,8 @@ private object IosFileActions : FileActions {
     }
 
     /** Adds the picture to Photos, asking first for leave to add (never to read) photos. */
-    private fun savePicture(url: NSURL, done: (SaveOutcome) -> Unit) {
-        fun onMain(outcome: SaveOutcome) = dispatch_async(dispatch_get_main_queue()) { done(outcome) }
+    private fun savePicture(url: NSURL, done: (SaveResult) -> Unit) {
+        fun onMain(outcome: SaveOutcome) = dispatch_async(dispatch_get_main_queue()) { done(SaveResult(outcome)) }
         PHPhotoLibrary.requestAuthorizationForAccessLevel(PHAccessLevelAddOnly) { status ->
             if (status != PHAuthorizationStatusAuthorized && status != PHAuthorizationStatusLimited) {
                 onMain(SaveOutcome.PHOTOS_DENIED)
@@ -228,8 +230,8 @@ private object IosFileActions : FileActions {
     }
 
     /** Opens the Files app's save sheet for a copy of the file. */
-    private fun exportToFiles(url: NSURL, done: (SaveOutcome) -> Unit) {
-        val top = topController() ?: return done(SaveOutcome.FAILED)
+    private fun exportToFiles(url: NSURL, done: (SaveResult) -> Unit) {
+        val top = topController() ?: return done(SaveResult(SaveOutcome.FAILED))
         val delegate = ExportDelegate(done)
         kept = delegate
         val picker = UIDocumentPickerViewController(forExportingURLs = listOf(url), asCopy = true)
