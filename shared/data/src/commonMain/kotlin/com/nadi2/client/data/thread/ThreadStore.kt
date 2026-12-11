@@ -95,6 +95,7 @@ data class ThreadState(
  * the chat read. After a reconnect it loads again to catch up, as the App API docs advise.
  *
  * @param onSessionRefused Called when the server refuses the session, so the app can sign out.
+ * @param files The composer's files, sent with the next message; null where attaching is off.
  */
 class ThreadStore(
     private val api: Nadi2AppApi,
@@ -102,6 +103,7 @@ class ThreadStore(
     private val scope: CoroutineScope,
     private val onSessionRefused: suspend () -> Unit = {},
     private val retryMillis: Long = 3_000,
+    val files: ComposerFiles? = null,
 ) {
     private val mutableState = MutableStateFlow(ThreadState())
     private val loadLock = Mutex()
@@ -111,6 +113,8 @@ class ThreadStore(
     private var readJob: Job? = null
     /** Runs the stream has seen end, so a late send or retry answer does not bring them back. */
     private val endedRuns = HashSet<String>()
+    /** The files of messages being sent, by message id, until the server has the message. */
+    private val outgoingFiles = HashMap<String, List<OutgoingFile>>()
 
     val state: StateFlow<ThreadState> = mutableState.asStateFlow()
 
@@ -298,22 +302,27 @@ class ThreadStore(
     }
 
     /**
-     * Sends [text] as your message. It shows at once as being sent; the server's copy replaces it
-     * when it arrives. Returns false for blank text.
+     * Sends [text] as your message, with the composer's [files]. It shows at once as being sent;
+     * the server's copy replaces it when it arrives. Files still uploading are waited for, and a
+     * failed one is tried once more. Returns false when there is neither text nor a file.
      */
     fun send(text: String): Boolean {
         val body = text.trim()
-        if (body.isEmpty()) return false
+        val attached = if (files?.state?.value?.files.isNullOrEmpty()) emptyList() else files!!.take()
+        if (body.isEmpty() && attached.isEmpty()) return false
         val nonce = secureRandomBytes(16).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         val message = ChatMessage(
             id = "local-$nonce",
             seq = Long.MAX_VALUE,
             role = MessageRole.USER,
-            parts = listOf(MessagePart.Text(body)),
+            parts = attached.map { file ->
+                if (file.image) MessagePart.Image("", file.name, file.mimeType) else MessagePart.File("", file.name, file.mimeType, file.size)
+            } + listOfNotNull(body.takeIf { it.isNotEmpty() }?.let { MessagePart.Text(it) }),
             createdAt = Clock.System.now(),
             delivery = Delivery.SENDING,
             clientNonce = nonce,
         )
+        if (attached.isNotEmpty()) outgoingFiles[message.id] = attached
         mutableState.update { it.copy(messages = it.messages + message, notice = null) }
         scope.launch { deliver(message) }
         return true
@@ -329,13 +338,41 @@ class ThreadStore(
 
     /** Removes a message that could not be sent. */
     fun discard(messageId: String) {
+        if (state.value.messages.any { it.id == messageId && it.delivery == Delivery.FAILED }) {
+            outgoingFiles.remove(messageId)?.forEach { it.discard() }
+        }
         mutableState.update { s -> s.copy(messages = s.messages.filterNot { it.id == messageId && it.delivery == Delivery.FAILED }) }
     }
 
     private suspend fun deliver(message: ChatMessage) {
-        val request = ThreadsSendRequest(botId = target.botId, groupId = target.groupId, text = message.plainText, clientNonce = message.clientNonce)
+        val attached = outgoingFiles[message.id].orEmpty()
+        val fileIds = ArrayList<String>(attached.size)
+        for (file in attached) {
+            when (val uploaded = file.fileId()) {
+                is Nadi2Result.Success -> fileIds += uploaded.value
+                is Nadi2Result.Failure -> {
+                    val why = when (val error = uploaded.error) {
+                        is Nadi2Error.Network -> "${file.name} did not upload. Check your connection."
+                        else -> "${file.name} did not upload: ${error.message.ifBlank { "refused" }}"
+                    }
+                    mutableState.update { s ->
+                        s.copy(messages = s.messages.map { if (it.id == message.id) it.copy(delivery = Delivery.FAILED, sendError = why) else it })
+                    }
+                    if (uploaded.error is Nadi2Error.Unauthorized) onSessionRefused()
+                    return
+                }
+            }
+        }
+        val request = ThreadsSendRequest(
+            botId = target.botId,
+            groupId = target.groupId,
+            text = message.plainText.takeIf { it.isNotBlank() },
+            artifactIds = fileIds.takeIf { it.isNotEmpty() },
+            clientNonce = message.clientNonce,
+        )
         when (val result = api.threadsSend(request)) {
             is Nadi2Result.Success -> {
+                outgoingFiles.remove(message.id)?.forEach { it.discard() }
                 val runIds = result.value.runIds?.takeIf { it.isNotEmpty() } ?: listOf(result.value.runId)
                 mutableState.update { s ->
                     s.copy(
@@ -446,7 +483,7 @@ class ThreadStore(
          */
         fun upsert(current: List<ChatMessage>, incoming: ChatMessage): List<ChatMessage> {
             val pendingMatch = if (incoming.role == MessageRole.USER) {
-                current.indexOfFirst { it.delivery == Delivery.SENDING && it.plainText.trim() == incoming.plainText.trim() }
+                current.indexOfFirst { it.delivery == Delivery.SENDING && sameMessage(it, incoming) }
             } else {
                 -1
             }
@@ -460,11 +497,11 @@ class ThreadStore(
          */
         fun merge(loaded: List<ChatMessage>, shown: List<ChatMessage>, keepOlderThan: Long?): List<ChatMessage> {
             val ids = loaded.mapTo(HashSet()) { it.id }
-            val loadedTexts = loaded.filter { it.role == MessageRole.USER }.map { it.plainText.trim() }.toMutableList()
+            val loadedMine = loaded.filter { it.role == MessageRole.USER }.toMutableList()
             val kept = shown.filter { m ->
                 when {
                     m.id in ids -> false
-                    m.delivery == Delivery.SENDING -> !loadedTexts.remove(m.plainText.trim())
+                    m.delivery == Delivery.SENDING -> loadedMine.firstOrNull { sameMessage(m, it) }?.let { loadedMine.remove(it) } != true
                     m.delivery == Delivery.FAILED -> true
                     keepOlderThan == null -> true
                     else -> m.seq < keepOlderThan || m.seq > (loaded.lastOrNull()?.seq ?: Long.MAX_VALUE)
@@ -472,6 +509,12 @@ class ThreadStore(
             }
             return sortForShow(loaded + kept)
         }
+
+        /** Whether the server's [stored] message is the copy of [sending]: the same text and as many files. */
+        private fun sameMessage(sending: ChatMessage, stored: ChatMessage): Boolean =
+            sending.plainText.trim() == stored.plainText.trim() && sending.fileCount == stored.fileCount
+
+        private val ChatMessage.fileCount: Int get() = parts.count { it is MessagePart.Image || it is MessagePart.File }
 
         /** Sent messages by seq; messages being sent or not sent stay at the end in the order written. */
         private fun sortForShow(messages: List<ChatMessage>): List<ChatMessage> {
