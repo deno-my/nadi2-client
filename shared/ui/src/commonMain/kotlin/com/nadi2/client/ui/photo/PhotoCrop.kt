@@ -225,7 +225,7 @@ private fun ZoomSlider(zoom: Float, onZoom: (Float) -> Unit) {
 
 /** A thin track with a round white thumb, as in the mockup; a press or drag sets the zoom. */
 @Composable
-private fun ZoomTrack(zoom: Float, onZoom: (Float) -> Unit, label: String, modifier: Modifier) {
+internal fun ZoomTrack(zoom: Float, onZoom: (Float) -> Unit, label: String, modifier: Modifier) {
     val colors = Nadi2Theme.colors
     val fraction = ((zoom - 1f) / (CROP_MAX_ZOOM - 1f)).coerceIn(0f, 1f)
     val change by rememberUpdatedState(onZoom)
