@@ -1,5 +1,6 @@
 package com.nadi2.client.ui.files
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.Composable
 import com.nadi2.client.data.thread.FileCacheDisk
 
@@ -13,7 +14,7 @@ private object NoFileActions : FileActions {
 
     override fun save(path: String, name: String, picture: Boolean, done: (SaveResult) -> Unit) = done(SaveResult(SaveOutcome.FAILED))
 
-    override fun share(path: String, name: String) = Unit
+    override fun share(path: String, name: String, anchor: Rect?) = Unit
 }
 
 @Composable

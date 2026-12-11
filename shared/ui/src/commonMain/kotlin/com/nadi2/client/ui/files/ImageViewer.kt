@@ -77,6 +77,8 @@ import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -215,7 +217,9 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
             }
         }
     }
-    val share = { withFile { path, image -> actions.share(path, safeFileName(image.name, "picture")) } }
+    // Where the computer's Share button is, in dp in the window, for the share menu to open below it.
+    var shareAnchor by remember { mutableStateOf<Rect?>(null) }
+    val share = { withFile { path, image -> actions.share(path, safeFileName(image.name, "picture"), shareAnchor) } }
     val open = {
         withFile { path, image ->
             actions.open(path, safeFileName(image.name, "picture")) {
@@ -315,8 +319,19 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                     Spacer(Modifier.width(24.dp))
                     ViewerPillButton(Nadi2Icons.Download, stringResource(Res.string.viewer_save), save)
                     Spacer(Modifier.width(8.dp))
+                    // Save and Share, as in the mockup. Where the computer has no share menu (Windows,
+                    // Linux), Open takes Share's place.
                     if (actions.canShare) {
-                        ViewerPillButton(Nadi2Icons.Share, stringResource(Res.string.viewer_share), share)
+                        val density = LocalDensity.current.density
+                        ViewerPillButton(
+                            Nadi2Icons.Share,
+                            stringResource(Res.string.viewer_share),
+                            share,
+                            Modifier.onGloballyPositioned { coordinates ->
+                                val px = coordinates.boundsInWindow()
+                                shareAnchor = Rect(px.left / density, px.top / density, px.right / density, px.bottom / density)
+                            },
+                        )
                     } else {
                         ViewerPillButton(Nadi2Icons.ExternalLink, stringResource(Res.string.viewer_open), open)
                     }
@@ -543,9 +558,9 @@ private fun ViewerIconButton(icon: ImageVector, label: String, onClick: () -> Un
 
 /** A white labelled button for the computer's bar: Save, Share, Open. */
 @Composable
-private fun ViewerPillButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun ViewerPillButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        Modifier
+        modifier
             .height(32.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(Color.White.copy(alpha = 0.12f))
