@@ -13,6 +13,7 @@ import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
@@ -133,6 +134,29 @@ class AppApiTransport(
         }
     }
 
+    /**
+     * Reads a file the server serves outside the App API with the same token, such as a bot photo
+     * at `/api/v1/bot-avatars/...`. Only paths under [FILE_PATHS] are read, so the token goes
+     * nowhere else; any other path fails without a request.
+     */
+    suspend fun bytes(path: String): Nadi2Result<ByteArray> {
+        if (FILE_PATHS.none { path.startsWith(it) } || ".." in path || "//" in path) {
+            return Nadi2Result.Failure(Nadi2Error.Unexpected("This app does not read files from there."))
+        }
+        return try {
+            val response = client.request {
+                method = HttpMethod.Get
+                url { takeFrom(config.baseUrl.trimEnd('/') + path) }
+                identify()
+            }
+            if (response.status.isSuccess()) Nadi2Result.Success(response.bodyAsBytes()) else Nadi2Result.Failure(errorFor(response))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Nadi2Result.Failure(Nadi2Error.Network(e.message ?: e::class.simpleName ?: "Network error"))
+        }
+    }
+
     fun close() = client.close()
 
     private fun HttpRequestBuilder.target(path: String, query: List<Pair<String, String?>>) {
@@ -140,6 +164,11 @@ class AppApiTransport(
             takeFrom(config.appApiUrl.trimEnd('/') + path)
             for ((name, value) in query) if (value != null) parameters.append(name, value)
         }
+        identify()
+    }
+
+    /** The client build, the token and the space, on every request. */
+    private fun HttpRequestBuilder.identify() {
         header(ClientBuild.HEADER, clientBuild)
         token()?.takeIf { it.isNotBlank() }?.let { header(HttpHeaders.Authorization, "Bearer $it") }
         spaceId()?.takeIf { it.isNotBlank() }?.let { header(SPACE_HEADER, it) }
@@ -174,6 +203,9 @@ class AppApiTransport(
     companion object {
         const val SPACE_HEADER: String = "x-nadi2-space-id"
         const val DEFAULT_IDLE_TIMEOUT_MILLIS: Long = 45_000
+
+        /** Where [bytes] may read: the bot photos the roster links to. */
+        val FILE_PATHS: List<String> = listOf("/api/v1/bot-avatars/")
 
         internal suspend fun errorFor(response: HttpResponse): Nadi2Error {
             val body = runCatching { response.bodyAsText() }.getOrNull()

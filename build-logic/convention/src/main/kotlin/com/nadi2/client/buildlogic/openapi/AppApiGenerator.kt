@@ -78,6 +78,9 @@ class AppApiGenerator(specFile: File, private val packageName: String) {
                 // A route with no 200 answer, such as the sign-in redirect, is opened in a
                 // browser rather than called, so it gets no function.
                 if ((op["responses"] as Map<String, Any?>)["200"] == null) continue
+                // A route that sends or answers raw bytes, such as a file upload or download, is
+                // called by hand, since its body is not JSON.
+                if (!isJsonRoute(op)) continue
                 val operationId = op["operationId"] as String
                 val baseName = pascalCase(operationId)
                 val classes = mutableListOf<KotlinClass>()
@@ -144,6 +147,16 @@ class AppApiGenerator(specFile: File, private val packageName: String) {
             }
         }
         return result
+    }
+
+    /** True when the request body (if any) is JSON and the 200 answer is JSON, an event stream, or empty. */
+    @Suppress("UNCHECKED_CAST")
+    private fun isJsonRoute(op: Map<String, Any?>): Boolean {
+        val request = (op["requestBody"] as Map<String, Any?>?)?.get("content") as Map<String, Any?>?
+        if (request != null && "application/json" !in request) return false
+        val ok = (op["responses"] as Map<String, Any?>)["200"] as Map<String, Any?>
+        val answer = ok["content"] as Map<String, Any?>? ?: return true
+        return answer.isEmpty() || "application/json" in answer || "text/event-stream" in answer
     }
 
     @Suppress("UNCHECKED_CAST")
