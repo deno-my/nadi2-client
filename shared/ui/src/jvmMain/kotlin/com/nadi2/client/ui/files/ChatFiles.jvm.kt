@@ -3,6 +3,7 @@ package com.nadi2.client.ui.files
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Rect
 import com.nadi2.client.data.thread.CacheWrite
 import com.nadi2.client.data.thread.FileCacheDisk
 import com.nadi2.client.ui.resources.Res
@@ -102,7 +103,7 @@ actual fun rememberFileActions(): FileActions {
     val title = stringResource(Res.string.files_save_title)
     return remember(title) {
         object : FileActions {
-            override val canShare: Boolean = false
+            override val canShare: Boolean = MacSharePicker.available
 
             override fun open(path: String, name: String, onFailed: () -> Unit) {
                 scope.launch {
@@ -141,7 +142,13 @@ actual fun rememberFileActions(): FileActions {
                 }
             }
 
-            override fun share(path: String, name: String) = Unit
+            /** The Mac's share menu, for a copy under the file's own name, below the Share button. */
+            override fun share(path: String, name: String, anchor: Rect?) {
+                scope.launch {
+                    val copy = withContext(Dispatchers.IO) { runCatching { namedCopy(path, name) }.getOrNull() } ?: return@launch
+                    MacSharePicker.show(copy, anchor)
+                }
+            }
         }
     }
 }

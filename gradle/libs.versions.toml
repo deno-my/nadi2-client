@@ -11,6 +11,8 @@ clikt = "5.2.1"
 kotlinx-datetime = "0.8.0"
 # OS keyring for the desktop JVM app: macOS Keychain, Windows Credential Manager, Linux Secret Service. BSD-3-Clause.
 java-keyring = "1.0.4"
+# Calls macOS AppKit (the share menu) from the desktop app. Apache-2.0. Same version java-keyring brings.
+jna = "5.13.0"
 androidx-activity-compose = "1.13.0"
 # ViewModel and lifecycle-aware state collection for the shared Compose UI (Kotlin Multiplatform artifacts).
 androidx-lifecycle = "2.11.0"
@@ -53,6 +55,7 @@ androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-ru
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity-compose" }
 
 java-keyring = { module = "com.github.javakeyring:java-keyring", version.ref = "java-keyring" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 
 clikt = { module = "com.github.ajalt.clikt:clikt", version.ref = "clikt" }
 

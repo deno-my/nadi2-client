@@ -104,6 +104,14 @@ class ChatFilesUiTest {
         onNodeWithText("2 of 3").assertExists()
         onNodeWithText("IMG_2041.jpg").assertExists()
         onNodeWithText("100%").assertExists()
+        // The bar has Save and Share, as in the mockup; Open only stands in where there is no share menu.
+        onNodeWithText("Save").assertExists()
+        if (MacSharePicker.available) {
+            onNodeWithText("Share").assertExists()
+            onNodeWithText("Open").assertDoesNotExist()
+        } else {
+            onNodeWithText("Open").assertExists()
+        }
 
         onNodeWithContentDescription("Zoom in").performClick()
         onNodeWithText("150%").assertExists()

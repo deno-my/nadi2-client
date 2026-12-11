@@ -2,6 +2,7 @@
 
 package com.nadi2.client.ui.files
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -206,7 +207,7 @@ private object IosFileActions : FileActions {
         if (picture) savePicture(url, done) else exportToFiles(url, done)
     }
 
-    override fun share(path: String, name: String) {
+    override fun share(path: String, name: String, anchor: Rect?) {
         val url = namedCopy(path, name) ?: return
         val top = topController() ?: return
         val sheet = UIActivityViewController(activityItems = listOf(url), applicationActivities = null)
