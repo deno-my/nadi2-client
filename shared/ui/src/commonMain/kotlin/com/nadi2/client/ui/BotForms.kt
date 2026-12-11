@@ -196,8 +196,9 @@ fun BotFormCard(
             FormInstructions(form)
             FormModels(form, catalog, actions, onChooseModel)
             actions.onArchive?.let { ArchiveRow(it, form.busy) }
-            FormError(form.error)
         }
+        // Outside the scroll, so a failed save is read next to the buttons.
+        FormError(form.error)
         HorizontalDivider(Modifier.padding(top = 20.dp, bottom = Nadi2Spacing.lg), thickness = Nadi2Layout.hairline, color = colors.border)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
             Nadi2Button(stringResource(Res.string.common_cancel), actions.onDismiss, variant = ButtonVariant.SECONDARY)
