@@ -1,0 +1,556 @@
+package com.nadi2.client.ui.files
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.thread.ChatTarget
+import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.files_open_failed
+import com.nadi2.client.ui.resources.files_picture_failed
+import com.nadi2.client.ui.resources.viewer_close
+import com.nadi2.client.ui.resources.viewer_count
+import com.nadi2.client.ui.resources.viewer_double_tap_fit
+import com.nadi2.client.ui.resources.viewer_next
+import com.nadi2.client.ui.resources.viewer_open
+import com.nadi2.client.ui.resources.viewer_previous
+import com.nadi2.client.ui.resources.viewer_save
+import com.nadi2.client.ui.resources.viewer_share
+import com.nadi2.client.ui.resources.viewer_show_picture
+import com.nadi2.client.ui.resources.viewer_zoom_in
+import com.nadi2.client.ui.resources.viewer_zoom_level
+import com.nadi2.client.ui.resources.viewer_zoom_out
+import com.nadi2.client.ui.theme.Nadi2FormFactor
+import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
+import kotlin.math.exp
+import kotlin.math.roundToInt
+
+/** A picture the viewer can show: its file, its name, and who sent it when ("You, today 09:30"). */
+@Immutable
+data class ViewerImage(val artifactId: String, val name: String, val caption: String? = null)
+
+/** The pictures of one chat, opened at [start]. */
+@Immutable
+data class ViewerRequest(val images: List<ViewerImage>, val start: Int, val target: ChatTarget)
+
+/** Where a chat asks for the viewer: it is drawn over the whole window, above the panes. */
+@Stable
+class ImageViewerHost {
+    var request: ViewerRequest? by mutableStateOf(null)
+        private set
+
+    fun open(request: ViewerRequest) {
+        if (request.images.isNotEmpty()) this.request = request.copy(start = request.start.coerceIn(0, request.images.lastIndex))
+    }
+
+    fun close() {
+        request = null
+    }
+}
+
+/** The window's viewer; null where there is none, and a chat then draws it in its own pane. */
+val LocalImageViewerHost = staticCompositionLocalOf<ImageViewerHost?> { null }
+
+/** Draws [host]'s viewer when one is open. */
+@Composable
+fun ImageViewerLayer(host: ImageViewerHost) {
+    val request = host.request ?: return
+    ImageViewer(request, onClose = host::close)
+}
+
+/**
+ * The picture viewer of mockup 07. On a phone: black, with close, "2 of 6", save and share, the
+ * sender and time, and a strip of the chat's pictures. On a computer: a dark layer over the window
+ * with the name, the count, zoom buttons, Save, Share (or Open), close, side arrows and the strip.
+ * Pinch, double tap, ⌘ or Ctrl and scroll, the buttons and the + and - keys zoom; zoomed in, the
+ * picture fills the whole window and moves with a drag; swipes, the arrows and the arrow keys go
+ * between pictures; Escape closes.
+ */
+@Composable
+fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
+    val touch = Nadi2Theme.formFactor == Nadi2FormFactor.TOUCH
+    val files = LocalChatFiles.current
+    val actions = rememberFileActions()
+    val scope = rememberCoroutineScope()
+    val images = request.images
+    val pager = rememberPagerState(initialPage = request.start) { images.size }
+    val transforms = remember(request) { mutableStateMapOf<Int, ViewerTransform>() }
+    val frames = remember(request) { mutableStateMapOf<Int, ViewerFrame>() }
+    val current = pager.currentPage.coerceIn(0, images.lastIndex)
+    val transform = transforms[current] ?: ViewerTransform()
+    val zoomed = transform.zoomed
+    var notice by remember { mutableStateOf<String?>(null) }
+    val focus = remember { FocusRequester() }
+
+    DarkSystemBars()
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // Leaving a picture puts it back to fit.
+    LaunchedEffect(current) { transforms.keys.filter { it != current }.forEach { transforms.remove(it) } }
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            delay(3_500)
+            notice = null
+        }
+    }
+
+    fun go(page: Int) {
+        if (page in images.indices) scope.launch { pager.animateScrollToPage(page) }
+    }
+
+    fun zoomTo(zoom: Float) {
+        val frame = frames[current] ?: return
+        transforms[current] = frame.zoomAt(transform, zoom, frame.area.center)
+    }
+
+    /** Reads the current picture's file to this device, then runs [then] with its path. */
+    fun withFile(then: (String, ViewerImage) -> Unit) {
+        val image = images[current]
+        val chatFiles = files ?: return
+        scope.launch {
+            when (val result = chatFiles.path(image.artifactId, request.target)) {
+                is Nadi2Result.Success -> then(result.value, image)
+                is Nadi2Result.Failure -> notice = getString(Res.string.files_open_failed, image.name)
+            }
+        }
+    }
+
+    val save = {
+        withFile { path, image ->
+            actions.save(path, safeFileName(image.name, "picture"), picture = true) { outcome ->
+                scope.launch { notice = saveNotice(outcome, image.name) }
+            }
+        }
+    }
+    val share = { withFile { path, image -> actions.share(path, safeFileName(image.name, "picture")) } }
+    val open = {
+        withFile { path, image ->
+            actions.open(path, safeFileName(image.name, "picture")) {
+                scope.launch { notice = getString(Res.string.files_open_failed, image.name) }
+            }
+        }
+    }
+
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    val topBar = if (touch) insets.calculateTopPadding() + 56.dp else 76.dp
+    val bottomBar = if (touch) insets.calculateBottomPadding() + 112.dp else 96.dp
+    val sides = if (touch) 0.dp else 96.dp
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(if (touch || zoomed) Color.Black else Color(0xF0141414))
+            // Clicks and taps stop here, so nothing under the viewer reacts.
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = {})
+            .focusRequester(focus)
+            .focusable()
+            .onKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (event.key) {
+                    Key.Escape -> onClose()
+                    Key.DirectionLeft -> go(current - 1)
+                    Key.DirectionRight -> go(current + 1)
+                    Key.Equals, Key.Plus, Key.NumPadAdd -> zoomTo(ViewerFrame.stepIn(transform.zoom))
+                    Key.Minus, Key.NumPadSubtract -> zoomTo(ViewerFrame.stepOut(transform.zoom))
+                    Key.Zero, Key.NumPad0 -> transforms[current] = ViewerTransform()
+                    else -> return@onKeyEvent false
+                }
+                true
+            },
+    ) {
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.fillMaxSize(),
+            userScrollEnabled = !zoomed,
+            key = { images[it].artifactId + "#" + it },
+            beyondViewportPageCount = 1,
+        ) { page ->
+            ViewerPage(
+                image = images[page],
+                target = request.target,
+                transform = transforms[page] ?: ViewerTransform(),
+                onTransform = { transforms[page] = it },
+                onFrame = { frames[page] = it },
+                insets = PaddingValues(start = sides, end = sides, top = topBar, bottom = bottomBar),
+            )
+        }
+
+        val shade = zoomed
+        val count = stringResource(Res.string.viewer_count, current + 1, images.size)
+        // The top bar.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .then(if (shade) Modifier.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))) else Modifier)
+                .padding(top = if (touch) insets.calculateTopPadding() else 0.dp)
+                .height(if (touch) 56.dp else 68.dp),
+        ) {
+            if (touch) {
+                ViewerIconButton(Nadi2Icons.X, stringResource(Res.string.viewer_close), onClose, Modifier.align(Alignment.CenterStart).padding(start = 8.dp), plain = true)
+                Text(count, Modifier.align(Alignment.Center), color = Color.White, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.SemiBold))
+                Row(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ViewerIconButton(Nadi2Icons.Download, stringResource(Res.string.viewer_save), save, plain = true)
+                    if (actions.canShare) ViewerIconButton(Nadi2Icons.Share, stringResource(Res.string.viewer_share), share, plain = true)
+                }
+            } else {
+                Row(Modifier.align(Alignment.CenterStart).padding(start = 84.dp, end = 520.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(images[current].name, color = Color.White, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(12.dp))
+                    Text(count, color = Color.White.copy(alpha = 0.6f), style = Nadi2Theme.type.body, maxLines = 1)
+                }
+                Row(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ViewerIconButton(Nadi2Icons.ZoomOut, stringResource(Res.string.viewer_zoom_out), { zoomTo(ViewerFrame.stepOut(transform.zoom)) }, enabled = zoomed)
+                    val percent = (transform.zoom * 100).roundToInt()
+                    val zoomLabel = stringResource(Res.string.viewer_zoom_level, percent)
+                    Text(
+                        "$percent%",
+                        Modifier.width(64.dp).semantics { contentDescription = zoomLabel },
+                        color = Color.White,
+                        style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium),
+                        textAlign = TextAlign.Center,
+                    )
+                    ViewerIconButton(Nadi2Icons.ZoomIn, stringResource(Res.string.viewer_zoom_in), { zoomTo(ViewerFrame.stepIn(transform.zoom)) }, enabled = transform.zoom < ViewerFrame.MAX_ZOOM)
+                    Spacer(Modifier.width(24.dp))
+                    ViewerPillButton(Nadi2Icons.Download, stringResource(Res.string.viewer_save), save)
+                    Spacer(Modifier.width(8.dp))
+                    if (actions.canShare) {
+                        ViewerPillButton(Nadi2Icons.Share, stringResource(Res.string.viewer_share), share)
+                    } else {
+                        ViewerPillButton(Nadi2Icons.ExternalLink, stringResource(Res.string.viewer_open), open)
+                    }
+                    Spacer(Modifier.width(20.dp))
+                    ViewerIconButton(Nadi2Icons.X, stringResource(Res.string.viewer_close), onClose)
+                }
+            }
+        }
+
+        // The side arrows, on a computer.
+        if (!touch && images.size > 1) {
+            if (current > 0) {
+                ViewerRoundButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.viewer_previous), { go(current - 1) }, Modifier.align(Alignment.CenterStart).padding(start = 22.dp))
+            }
+            if (current < images.lastIndex) {
+                ViewerRoundButton(Nadi2Icons.ChevronRight, stringResource(Res.string.viewer_next), { go(current + 1) }, Modifier.align(Alignment.CenterEnd).padding(end = 22.dp))
+            }
+        }
+
+        // The caption and the strip of pictures.
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .then(if (shade) Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))) else Modifier)
+                .padding(bottom = if (touch) insets.calculateBottomPadding() + 12.dp else 14.dp, top = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            notice?.let {
+                Text(
+                    it,
+                    Modifier
+                        .padding(bottom = 12.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xE6202124))
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    color = Color.White,
+                    style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.Medium),
+                    textAlign = TextAlign.Center,
+                )
+            }
+            if (touch) {
+                val caption = if (zoomed) stringResource(Res.string.viewer_double_tap_fit) else images[current].caption
+                Text(caption.orEmpty(), Modifier.padding(bottom = 14.dp).heightIn(min = 20.dp), color = Color.White.copy(alpha = 0.72f), style = Nadi2Theme.type.secondary)
+            }
+            if (images.size > 1) ThumbnailStrip(images, request.target, current, onPick = ::go, tile = if (touch) 36.dp else 38.dp)
+        }
+    }
+}
+
+/** One picture of the viewer, fitted to [insets] and zoomed by [transform]. */
+@Composable
+private fun ViewerPage(
+    image: ViewerImage,
+    target: ChatTarget,
+    transform: ViewerTransform,
+    onTransform: (ViewerTransform) -> Unit,
+    onFrame: (ViewerFrame) -> Unit,
+    insets: PaddingValues,
+) {
+    val files = LocalChatFiles.current
+    var attempt by remember(image.artifactId) { mutableIntStateOf(0) }
+    // A picture that does not load shows a retry in its place.
+    var failed by remember(image.artifactId) { mutableStateOf(false) }
+    val bitmap by produceState(files?.cachedImage(image.artifactId), image.artifactId, attempt) {
+        if (value != null || files == null) return@produceState
+        failed = false
+        value = files.image(image.artifactId, target)
+        failed = value == null
+    }
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val picture = bitmap
+        if (picture == null) {
+            if (failed) {
+                ViewerIconButton(Nadi2Icons.RefreshCw, stringResource(Res.string.files_picture_failed), { attempt++ })
+            } else {
+                CircularProgressIndicator(Modifier.size(28.dp), color = Color.White.copy(alpha = 0.7f), strokeWidth = 2.5.dp)
+            }
+            return@BoxWithConstraints
+        }
+        val frame = with(density) {
+            val window = Size(maxWidth.toPx(), maxHeight.toPx())
+            val area = Rect(
+                insets.calculateLeftPadding(LayoutDirection.Ltr).toPx(),
+                insets.calculateTopPadding().toPx(),
+                window.width - insets.calculateRightPadding(LayoutDirection.Ltr).toPx(),
+                window.height - insets.calculateBottomPadding().toPx(),
+            )
+            ViewerFrame(window, area, Size(picture.width.toFloat(), picture.height.toFloat()))
+        }
+        LaunchedEffect(frame) { onFrame(frame) }
+        val latest by rememberUpdatedState(transform)
+        val latestFrame by rememberUpdatedState(frame)
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .semantics { contentDescription = image.name }
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { at ->
+                        val t = latest
+                        onTransform(if (t.zoomed) ViewerTransform() else latestFrame.zoomAt(t, ViewerFrame.DOUBLE_TAP_ZOOM, at))
+                    })
+                }
+                .pointerInput(Unit) {
+                    // Pinch zooms; a drag moves a zoomed picture. At fit, one finger is left to the pager.
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val event = awaitPointerEvent()
+                            val fingers = event.changes.count { it.pressed }
+                            val t = latest
+                            if (fingers >= 2 || t.zoomed) {
+                                val change = event.calculateZoom()
+                                val pan = event.calculatePan()
+                                var next = if (change != 1f) latestFrame.zoomAt(t, t.zoom * change, event.calculateCentroid()) else t
+                                next = latestFrame.pan(next, pan)
+                                if (next != t) onTransform(next)
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
+                .pointerInput(Unit) {
+                    // On a computer: ⌘ or Ctrl and scroll zooms at the pointer; scroll moves a zoomed picture.
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.type != PointerEventType.Scroll) continue
+                            val change = event.changes.firstOrNull() ?: continue
+                            val delta = change.scrollDelta
+                            val t = latest
+                            val mods = event.keyboardModifiers
+                            if (mods.isCtrlPressed || mods.isMetaPressed) {
+                                onTransform(latestFrame.zoomAt(t, t.zoom * exp(-delta.y * 0.12f), change.position))
+                                change.consume()
+                            } else if (t.zoomed) {
+                                onTransform(latestFrame.pan(t, Offset(-delta.x, -delta.y) * 40f))
+                                change.consume()
+                            }
+                        }
+                    }
+                },
+        ) {
+            val bounds = frame.bounds(transform)
+            drawImage(
+                picture,
+                srcOffset = IntOffset.Zero,
+                srcSize = IntSize(picture.width, picture.height),
+                dstOffset = IntOffset(bounds.left.roundToInt(), bounds.top.roundToInt()),
+                dstSize = IntSize(bounds.width.roundToInt().coerceAtLeast(1), bounds.height.roundToInt().coerceAtLeast(1)),
+                filterQuality = FilterQuality.High,
+            )
+        }
+    }
+}
+
+/** The chat's pictures in a row; the one showing has a white ring. */
+@Composable
+private fun ThumbnailStrip(images: List<ViewerImage>, target: ChatTarget, current: Int, onPick: (Int) -> Unit, tile: Dp) {
+    val files = LocalChatFiles.current
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = (current - 3).coerceAtLeast(0))
+    LaunchedEffect(current) {
+        val visible = list.layoutInfo.visibleItemsInfo.map { it.index }
+        if (current !in visible.drop(1).dropLast(1)) list.animateScrollToItem((current - 3).coerceAtLeast(0))
+    }
+    LazyRow(
+        state = list,
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+    ) {
+        itemsIndexed(images, key = { i, it -> it.artifactId + "#" + i }) { i, image ->
+            val thumb by produceState(files?.cachedThumbnail(image.artifactId), image.artifactId) {
+                if (value == null && files != null) value = files.thumbnail(image.artifactId, target)
+            }
+            val selected = i == current
+            val label = stringResource(Res.string.viewer_show_picture, i + 1)
+            Box(
+                Modifier
+                    .size(tile + if (selected) 4.dp else 0.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .then(if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(8.dp)) else Modifier)
+                    .padding(if (selected) 2.dp else 0.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .clickable(onClickLabel = label, role = Role.Button) { onPick(i) }
+                    .semantics { contentDescription = label },
+            ) {
+                thumb?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            }
+        }
+    }
+}
+
+/** A white icon button for the viewer's bars; [plain] drops the soft square behind it, as on a phone. */
+@Composable
+private fun ViewerIconButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, plain: Boolean = false, enabled: Boolean = true) {
+    Box(
+        modifier
+            .size(if (plain) 44.dp else 32.dp)
+            .clip(RoundedCornerShape(if (plain) 22.dp else 8.dp))
+            .then(if (plain) Modifier else Modifier.background(Color.White.copy(alpha = 0.12f)))
+            .clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Nadi2Icon(icon, if (plain) 24.dp else 18.dp, Color.White.copy(alpha = if (enabled) 1f else 0.4f))
+    }
+}
+
+/** A white labelled button for the computer's bar: Save, Share, Open. */
+@Composable
+private fun ViewerPillButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White.copy(alpha = 0.12f))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Nadi2Icon(icon, 16.dp, Color.White)
+        Text(label, color = Color.White, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.Medium))
+    }
+}
+
+/** A round arrow at the side of the computer's viewer. */
+@Composable
+private fun ViewerRoundButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier) {
+    Box(
+        modifier
+            .size(42.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.14f))
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Nadi2Icon(icon, 22.dp, Color.White)
+    }
+}
+

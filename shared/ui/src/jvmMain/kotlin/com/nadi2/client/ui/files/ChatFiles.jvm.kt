@@ -1,0 +1,147 @@
+package com.nadi2.client.ui.files
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import com.nadi2.client.data.thread.CacheWrite
+import com.nadi2.client.data.thread.FileCacheDisk
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.files_save_title
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
+import java.awt.Desktop
+import java.awt.EventQueue
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/**
+ * Chat files on a computer: on a Mac in `~/Library/Caches/Nadi2/files`, elsewhere under the
+ * system's temporary folder. Each file is named by its id.
+ */
+actual fun platformFileCacheDisk(): FileCacheDisk? = runCatching { JvmFileCacheDisk(cacheFolder()) }.getOrNull()
+
+private fun cacheFolder(): File {
+    val mac = System.getProperty("os.name").orEmpty().lowercase().startsWith("mac")
+    val base = if (mac) File(System.getProperty("user.home"), "Library/Caches/Nadi2") else File(System.getProperty("java.io.tmpdir"), "nadi2-cache")
+    return File(base, "files")
+}
+
+/** A [FileCacheDisk] in a folder: files are written beside their place and moved in when whole. */
+class JvmFileCacheDisk(private val folder: File) : FileCacheDisk {
+    init {
+        folder.mkdirs()
+        // Pieces left by a download that never finished.
+        folder.listFiles { f -> f.name.endsWith(PART) }?.forEach { it.delete() }
+    }
+
+    override fun find(key: String): String? = File(folder, key).takeIf { it.isFile }?.also { it.setLastModified(System.currentTimeMillis()) }?.path
+
+    override fun begin(key: String): CacheWrite {
+        folder.mkdirs()
+        val part = File.createTempFile("$key-", PART, folder)
+        val out = FileOutputStream(part)
+        return object : CacheWrite {
+            override fun write(bytes: ByteArray, count: Int) = out.write(bytes, 0, count)
+
+            override fun commit(): String {
+                out.close()
+                val target = File(folder, key)
+                Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                return target.path
+            }
+
+            override fun abort() {
+                runCatching { out.close() }
+                part.delete()
+            }
+        }
+    }
+
+    override fun read(path: String): ByteArray? = File(path).takeIf { it.isFile && it.parentFile == folder }?.let { runCatching { it.readBytes() }.getOrNull() }
+
+    override fun trim(maxBytes: Long) {
+        val files = folder.listFiles { f -> f.isFile && !f.name.endsWith(PART) }?.sortedByDescending { it.lastModified() } ?: return
+        var kept = 0L
+        for (f in files) {
+            kept += f.length()
+            if (kept > maxBytes) f.delete()
+        }
+    }
+
+    override fun clear() {
+        folder.listFiles()?.forEach { it.delete() }
+        openFolder.deleteRecursively()
+    }
+
+    private companion object {
+        const val PART = ".part"
+    }
+}
+
+/** Where a file is copied under its own name to be opened by another app. */
+private val openFolder: File get() = File(System.getProperty("java.io.tmpdir"), "nadi2-open")
+
+/** A copy of [path] named [name], in a folder of its own, for another app to open. */
+private fun namedCopy(path: String, name: String): File {
+    val source = File(path)
+    val folder = File(openFolder, source.name).apply { mkdirs() }
+    val copy = File(folder, name)
+    if (!copy.isFile || copy.length() != source.length()) Files.copy(source.toPath(), copy.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    return copy
+}
+
+@Composable
+actual fun rememberFileActions(): FileActions {
+    val scope = rememberCoroutineScope()
+    val title = stringResource(Res.string.files_save_title)
+    return remember(title) {
+        object : FileActions {
+            override val canShare: Boolean = false
+
+            override fun open(path: String, name: String, onFailed: () -> Unit) {
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val copy = namedCopy(path, name)
+                            Desktop.getDesktop().open(copy)
+                        }.isSuccess
+                    }
+                    if (!ok) onFailed()
+                }
+            }
+
+            /** The save dialog is modal with its own event loop, so it opens from a plain AWT event. */
+            override fun save(path: String, name: String, picture: Boolean, done: (SaveOutcome) -> Unit) {
+                EventQueue.invokeLater {
+                    val dialog = FileDialog(null as Frame?, title, FileDialog.SAVE).apply {
+                        file = name
+                        isVisible = true
+                    }
+                    val folder = dialog.directory
+                    val chosen = dialog.file
+                    if (folder == null || chosen == null) {
+                        done(SaveOutcome.CANCELLED)
+                        return@invokeLater
+                    }
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            runCatching { Files.copy(File(path).toPath(), File(folder, chosen).toPath(), StandardCopyOption.REPLACE_EXISTING) }.isSuccess
+                        }
+                        done(if (ok) SaveOutcome.SAVED else SaveOutcome.FAILED)
+                    }
+                }
+            }
+
+            override fun share(path: String, name: String) = Unit
+        }
+    }
+}
+
+@Composable
+actual fun DarkSystemBars() = Unit

@@ -1,0 +1,118 @@
+package com.nadi2.client.ui.files
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.runComposeUiTest
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.thread.ChatFileCache
+import com.nadi2.client.data.thread.ChatTarget
+import com.nadi2.client.data.thread.MemoryFileCacheDisk
+import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.ui.theme.Nadi2FormFactor
+import com.nadi2.client.ui.theme.Nadi2Theme
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalTestApi::class)
+class ChatFilesUiTest {
+    private val target = ChatTarget(botId = "b1")
+
+    private fun png(width: Int, height: Int): ByteArray {
+        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+        for (x in 0 until width) for (y in 0 until height) image.setRGB(x, y, (x * 255 / width) shl 16 or (y * 255 / height))
+        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+    }
+
+    private fun files(fetched: MutableList<String> = mutableListOf()): ChatFiles {
+        val bytes = png(800, 600)
+        return ChatFiles(
+            ChatFileCache(MemoryFileCacheDisk(), { id, _, onChunk ->
+                fetched += id
+                onChunk(bytes, bytes.size)
+                Nadi2Result.Success("image/png")
+            }),
+        )
+    }
+
+    @Test
+    fun sixPicturesShowAsFourTilesWithTheRestCountedAndOpenTheViewer() = runComposeUiTest {
+        val opened = mutableListOf<String>()
+        val images = (1..6).map { MessagePart.Image("art_$it", "IMG_$it.jpg", "image/jpeg") }
+        val fetched = mutableListOf<String>()
+        val chatFiles = files(fetched)
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                CompositionLocalProvider(LocalChatFiles provides chatFiles) {
+                    PictureGrid(images, target, onOpen = { opened += it })
+                }
+            }
+        }
+        // Pictures decode off the UI thread; a tile can be opened once its picture is in.
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasContentDescription("IMG_1.jpg") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("+2").assertExists()
+        onNodeWithContentDescription("IMG_1.jpg").performClick()
+        assertEquals(listOf("art_1"), opened)
+        // Only the four shown are read.
+        assertEquals(setOf("art_1", "art_2", "art_3", "art_4"), fetched.toSet())
+    }
+
+    @Test
+    fun aFileCardNamesTheFileAndOffersSave() = runComposeUiTest {
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                CompositionLocalProvider(LocalChatFiles provides files()) {
+                    FileCard(MessagePart.File("art_9", "Penang itinerary.pdf", "application/pdf", 245_760), "PDF, 240 KB", target)
+                }
+            }
+        }
+        onNodeWithText("Penang itinerary.pdf").assertExists()
+        onNodeWithText("PDF, 240 KB").assertExists()
+        onNodeWithContentDescription("Save Penang itinerary.pdf").assertExists()
+    }
+
+    @Test
+    fun theViewerCountsZoomsMovesAndCloses() = runComposeUiTest {
+        var closed = false
+        val request = ViewerRequest(
+            listOf(ViewerImage("art_1", "IMG_2040.jpg"), ViewerImage("art_2", "IMG_2041.jpg"), ViewerImage("art_3", "IMG_2042.jpg")),
+            start = 1,
+            target = target,
+        )
+        val chatFiles = files()
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                CompositionLocalProvider(LocalChatFiles provides chatFiles) {
+                    ImageViewer(request, onClose = { closed = true })
+                }
+            }
+        }
+        // The zoom works once the picture is in.
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasContentDescription("IMG_2041.jpg")).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("2 of 3").assertExists()
+        onNodeWithText("IMG_2041.jpg").assertExists()
+        onNodeWithText("100%").assertExists()
+
+        onNodeWithContentDescription("Zoom in").performClick()
+        onNodeWithText("150%").assertExists()
+        onNodeWithContentDescription("Zoom out").performClick()
+        onNodeWithText("100%").assertExists()
+
+        onNodeWithContentDescription("Next picture").performClick()
+        waitForIdle()
+        onNodeWithText("3 of 3").assertExists()
+        onNodeWithContentDescription("Show picture 1").performClick()
+        waitForIdle()
+        onNodeWithText("1 of 3").assertExists()
+
+        onNodeWithContentDescription("Close").performClick()
+        assertEquals(true, closed)
+    }
+}
