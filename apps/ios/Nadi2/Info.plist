@@ -14,6 +14,9 @@
 		<key>UIImageRespectsSafeAreaInsets</key>
 		<true/>
 	</dict>
+	<!-- Asked the first time someone takes a bot photo with the camera. The photo library and Files need no permission. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo to use for a bot.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- Lets a development build reach a Nadi2 server on this Mac over http (127.0.0.1, localhost). -->

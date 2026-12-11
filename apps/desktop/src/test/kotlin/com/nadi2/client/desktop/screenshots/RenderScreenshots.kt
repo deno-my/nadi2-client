@@ -39,7 +39,9 @@ import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.HomeScreen
 import com.nadi2.client.ui.HomeStart
 import com.nadi2.client.ui.BotForm
+import com.nadi2.client.ui.BotFormActions
 import com.nadi2.client.ui.BotFormCard
+import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.ui.BotFormSheetContent
 import com.nadi2.client.ui.DEFAULT_LOOK
 import com.nadi2.client.ui.components.SheetSurface
@@ -129,11 +131,11 @@ fun main(args: Array<String>) {
                         Home()
                         Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.overlay))
                         SheetSurface(Modifier.align(Alignment.BottomCenter).padding(top = (58 - STATUS_BAR).dp)) {
-                            BotFormSheetContent("New bot", "Create", form, null, {}, {}, {}, {}, Modifier.fillMaxSize())
+                            BotFormSheetContent("New bot", "Create", form, ModelCatalog.EMPTY, null, BotFormActions(), modifier = Modifier.fillMaxSize())
                         }
                     } else {
                         Home(HomeStart(chatWithBot = FakeBots.NADI))
-                        DialogScrim(onDismiss = {}) { BotFormCard("New bot", "Create", form, null, {}, {}, {}, {}) }
+                        DialogScrim(onDismiss = {}) { BotFormCard("New bot", "Create", form, ModelCatalog.EMPTY, null, BotFormActions()) }
                     }
                 }
             }
@@ -143,17 +145,17 @@ fun main(args: Array<String>) {
             shot("botedit", ready = { loaded() && server.botsServed.get() > 0 }) {
                 val form = remember {
                     val writer = server.bots.getValue(FakeBots.WRITER)
-                    BotForm(writer.name, writer.description, writer.instructions, writer.color, look = null)
+                    BotForm(writer.name, writer.instructions, writer.color, look = null)
                 }
                 Box(Modifier.fillMaxSize()) {
                     Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
                     if (phone) {
                         Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.overlay))
                         SheetSurface(Modifier.align(Alignment.BottomCenter).padding(top = (58 - STATUS_BAR).dp)) {
-                            BotFormSheetContent("Edit bot", "Save", form, FakeBots.WRITER, {}, {}, {}, {}, Modifier.fillMaxSize())
+                            BotFormSheetContent("Edit bot", "Save", form, ModelCatalog.EMPTY, FakeBots.WRITER, BotFormActions(onArchive = {}), modifier = Modifier.fillMaxSize())
                         }
                     } else {
-                        DialogScrim(onDismiss = {}) { BotFormCard("Edit bot", "Save", form, FakeBots.WRITER, {}, {}, {}, {}) }
+                        DialogScrim(onDismiss = {}) { BotFormCard("Edit bot", "Save", form, ModelCatalog.EMPTY, FakeBots.WRITER, BotFormActions(onArchive = {})) }
                     }
                 }
             }
