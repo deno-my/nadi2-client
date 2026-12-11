@@ -20,6 +20,15 @@ import androidx.compose.ui.unit.dp
 const val ICON_STROKE: Float = 1.75f
 
 object Nadi2Icons {
+    val Archive: ImageVector by lazy {
+        lucide(
+            "Archive",
+            "M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-18a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1Z",
+            "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8",
+            "M10 12h4",
+        )
+    }
+
     val ArrowDown: ImageVector by lazy {
         lucide(
             "ArrowDown",
@@ -77,6 +86,14 @@ object Nadi2Icons {
             "M18 17V9",
             "M13 17V5",
             "M8 17v-3",
+        )
+    }
+
+    val Camera: ImageVector by lazy {
+        lucide(
+            "Camera",
+            "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z",
+            "M9 13a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
         )
     }
 
@@ -139,6 +156,14 @@ object Nadi2Icons {
             "Clock",
             "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
             "M12 6v6l4 2",
+        )
+    }
+
+    val Clipboard: ImageVector by lazy {
+        lucide(
+            "Clipboard",
+            "M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1Z",
+            "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
         )
     }
 
@@ -226,6 +251,13 @@ object Nadi2Icons {
         )
     }
 
+    val Folder: ImageVector by lazy {
+        lucide(
+            "Folder",
+            "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+        )
+    }
+
     val Globe: ImageVector by lazy {
         lucide(
             "Globe",
@@ -251,6 +283,16 @@ object Nadi2Icons {
             "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8",
             "M3 3v5h5",
             "M12 7v5l4 2",
+        )
+    }
+
+    val Images: ImageVector by lazy {
+        lucide(
+            "Images",
+            "m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16",
+            "M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2",
+            "M12 7a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M10 2h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2Z",
         )
     }
 
@@ -406,6 +448,17 @@ object Nadi2Icons {
         lucide(
             "Paperclip",
             "m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551",
+        )
+    }
+
+    val Palette: ImageVector by lazy {
+        lucide(
+            "Palette",
+            "M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z",
+            "M13 6.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0",
+            "M17 10.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0",
+            "M6 12.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0",
+            "M8 7.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0",
         )
     }
 
@@ -618,6 +671,14 @@ object Nadi2Icons {
         )
     }
 
+    val Undo2: ImageVector by lazy {
+        lucide(
+            "Undo2",
+            "M9 14 4 9l5-5",
+            "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11",
+        )
+    }
+
     val Users: ImageVector by lazy {
         lucide(
             "Users",
@@ -653,6 +714,25 @@ object Nadi2Icons {
             "X",
             "M18 6 6 18",
             "m6 6 12 12",
+        )
+    }
+
+    val ZoomIn: ImageVector by lazy {
+        lucide(
+            "ZoomIn",
+            "M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0",
+            "m21 21-4.35-4.35",
+            "M11 8v6",
+            "M8 11h6",
+        )
+    }
+
+    val ZoomOut: ImageVector by lazy {
+        lucide(
+            "ZoomOut",
+            "M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0",
+            "m21 21-4.35-4.35",
+            "M8 11h6",
         )
     }
 }

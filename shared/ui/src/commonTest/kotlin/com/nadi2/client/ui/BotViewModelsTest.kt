@@ -14,7 +14,9 @@ import com.nadi2.client.ui.components.avatarFamily
 import com.nadi2.client.ui.components.avatarSeed
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_error_network
-import com.nadi2.client.ui.resources.bot_error_no_route
+import com.nadi2.client.ui.resources.bot_photo_refused
+import com.nadi2.client.data.bots.ArchivedBot
+import com.nadi2.client.data.bots.ThinkingChange
 import com.nadi2.client.ui.theme.Nadi2Brand
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -43,12 +45,31 @@ private val CATALOG = ModelCatalog(
     defaultModel = "claude-sonnet-5-5",
 )
 
-/** Answers from memory; [writeError] makes every create and update fail. */
+/** Answers from memory; [writeError] makes every create, update, archive and restore fail. */
 private class FakeBots : BotRepository {
     var profile: Nadi2Result<BotProfile> = Nadi2Result.Success(WRITER)
     var writeError: Nadi2Error? = null
     val updates = mutableListOf<BotChanges>()
     val created = mutableListOf<NewBot>()
+    val archivedIds = mutableListOf<String>()
+    val restoredIds = mutableListOf<String>()
+    var archivedList: Nadi2Result<List<ArchivedBot>> = Nadi2Result.Success(
+        listOf(ArchivedBot("b7", "Travel planner", "#3EC5A8", "Booked", "2026-12-01T10:00:00Z"), ArchivedBot("b8", "Researcher", "#F5A03C", "", null)),
+    )
+
+    override suspend fun archive(botId: String): Nadi2Result<Unit> {
+        archivedIds += botId
+        return writeError?.let { Nadi2Result.Failure(it) } ?: Nadi2Result.Success(Unit)
+    }
+
+    override suspend fun restore(botId: String): Nadi2Result<Unit> {
+        restoredIds += botId
+        return writeError?.let { Nadi2Result.Failure(it) } ?: Nadi2Result.Success(Unit)
+    }
+
+    override suspend fun archived(): Nadi2Result<List<ArchivedBot>> = archivedList
+
+    override suspend fun photo(path: String): Nadi2Result<ByteArray> = Nadi2Result.Failure(Nadi2Error.Network("offline"))
 
     override suspend fun profile(botId: String) = profile
 
@@ -57,7 +78,7 @@ private class FakeBots : BotRepository {
     override suspend fun create(bot: NewBot): Nadi2Result<BotProfile> {
         created += bot
         writeError?.let { return Nadi2Result.Failure(it) }
-        return Nadi2Result.Success(WRITER.copy(id = "b9", name = bot.name, description = bot.description, color = bot.color, instructions = ""))
+        return Nadi2Result.Success(WRITER.copy(id = "b9", name = bot.name, description = "", color = bot.color, instructions = bot.instructions))
     }
 
     override suspend fun update(botId: String, changes: BotChanges): Nadi2Result<BotProfile> {
@@ -72,15 +93,18 @@ private class FakeBots : BotRepository {
             notifyOnFinish = changes.notifyOnFinish ?: current.notifyOnFinish,
             modelProvider = when (val m = changes.model) { null -> current.modelProvider; ModelChange.Default -> null; is ModelChange.To -> m.provider },
             modelId = when (val m = changes.model) { null -> current.modelId; ModelChange.Default -> null; is ModelChange.To -> m.id },
+            thinkingLevel = changes.thinking?.let { it.level } ?: current.thinkingLevel,
         )
         profile = Nadi2Result.Success(next)
         return Nadi2Result.Success(next)
     }
 }
 
-private val MISSING_ROUTE = Nadi2Error.Http(404, "Not found", code = "NOT_FOUND")
+private val REFUSED = Nadi2Error.Http(422, "Name is taken")
 
-private val NO_ROUTE_TEXT = BotMessage.Known(Res.string.bot_error_no_route)
+private val REFUSED_TEXT = BotMessage.Server("Name is taken")
+
+private val PHOTO = "data:image/webp;base64,UklGRg=="
 
 class BotProfileViewModelTest {
     private fun TestScope.loaded(bots: FakeBots = FakeBots()): BotProfileViewModel =
@@ -136,12 +160,12 @@ class BotProfileViewModelTest {
 
     @Test
     fun aRefusedChangeIsPutBackAndExplained() = runTest {
-        val bots = FakeBots().apply { writeError = MISSING_ROUTE }
+        val bots = FakeBots().apply { writeError = REFUSED }
         val vm = loaded(bots)
         vm.setNotifications(false)
         advanceUntilIdle()
         assertTrue(vm.state.value.profile!!.notifyOnFinish)
-        assertEquals(NO_ROUTE_TEXT, vm.state.value.notice)
+        assertEquals(REFUSED_TEXT, vm.state.value.notice)
         assertEquals(0, vm.state.value.savedChanges)
     }
 
@@ -173,7 +197,7 @@ class BotProfileViewModelTest {
         assertEquals("Writer", form.name.text.toString())
         assertNull(form.look, "an existing bot keeps its body")
         form.name.setTextAndPlaceCursorAtEnd("Scribe")
-        form.instructions!!.setTextAndPlaceCursorAtEnd("Keep it short.")
+        form.instructions.setTextAndPlaceCursorAtEnd("Keep it short.")
         vm.setEditColor("#3EC5A8")
         assertEquals("Scribe", vm.state.value.editing!!.name.text.toString(), "a colour change keeps what was typed")
         vm.saveEdit()
@@ -213,17 +237,106 @@ class BotProfileViewModelTest {
 
     @Test
     fun aRefusedEditStaysOpenWithTheReason() = runTest {
-        val bots = FakeBots().apply { writeError = MISSING_ROUTE }
+        val bots = FakeBots().apply { writeError = REFUSED }
         val vm = loaded(bots)
         vm.startEdit()
-        vm.state.value.editing!!.description.setTextAndPlaceCursorAtEnd("Emails only")
+        vm.state.value.editing!!.instructions.setTextAndPlaceCursorAtEnd("Emails only")
         vm.saveEdit()
         advanceUntilIdle()
         val form = assertNotNull(vm.state.value.editing)
         assertFalse(form.busy)
-        assertEquals("Emails only", form.description.text.toString())
-        assertEquals(NO_ROUTE_TEXT, form.error)
-        assertEquals("Drafts emails", vm.state.value.profile?.description)
+        assertEquals("Emails only", form.instructions.text.toString())
+        assertEquals(REFUSED_TEXT, form.error)
+        assertEquals("Write in a warm voice.", vm.state.value.profile?.instructions)
+    }
+
+    @Test
+    fun aNewPhotoIsSavedInPlaceOfTheColour() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.startEdit()
+        vm.setEditPhoto(PHOTO)
+        assertEquals(PHOTO, vm.state.value.editing!!.avatarValue)
+        vm.saveEdit()
+        advanceUntilIdle()
+        assertEquals(BotChanges(color = PHOTO), bots.updates.single())
+        assertEquals(PHOTO, vm.state.value.profile?.photo)
+    }
+
+    @Test
+    fun removingThePhotoGoesBackToAColour() = runTest {
+        val bots = FakeBots().apply { profile = Nadi2Result.Success(WRITER.copy(color = "/api/v1/bot-avatars/s/b1/0123456789abcdef0123456789abcdef")) }
+        val vm = loaded(bots)
+        vm.startEdit()
+        val form = vm.state.value.editing!!
+        assertNotNull(form.photo)
+        assertEquals(Nadi2Brand.botColorValues.first(), form.color, "a bot with a photo starts from the first colour")
+        vm.setEditPhoto(null)
+        vm.saveEdit()
+        advanceUntilIdle()
+        assertEquals(BotChanges(color = Nadi2Brand.botColorValues.first()), bots.updates.single())
+    }
+
+    @Test
+    fun aRefusedPhotoSaysSoInTheAppsWords() = runTest {
+        val bots = FakeBots().apply { writeError = Nadi2Error.Http(400, "Invalid input") }
+        val vm = loaded(bots)
+        vm.startEdit()
+        vm.setEditPhoto(PHOTO)
+        vm.saveEdit()
+        advanceUntilIdle()
+        assertEquals(BotMessage.Known(Res.string.bot_photo_refused), vm.state.value.editing?.error)
+        assertEquals(PHOTO, vm.state.value.editing?.photo, "the photo stays picked, to try again or remove")
+    }
+
+    @Test
+    fun theModelAndThinkingAreSavedFromTheForm() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.startEdit()
+        vm.setEditModel(ModelChange.To("openai", "gpt-6"))
+        vm.setEditThinking("medium")
+        vm.saveEdit()
+        advanceUntilIdle()
+        assertEquals(BotChanges(model = ModelChange.To("openai", "gpt-6"), thinking = ThinkingChange("medium")), bots.updates.single())
+        // Removing the model goes back to the default and clears the thinking level.
+        vm.startEdit()
+        assertEquals("medium", vm.state.value.editing!!.thinking)
+        vm.setEditModel(null)
+        assertNull(vm.state.value.editing!!.thinking)
+        vm.saveEdit()
+        advanceUntilIdle()
+        assertEquals(BotChanges(model = ModelChange.Default, thinking = ThinkingChange(null)), bots.updates.last())
+    }
+
+    @Test
+    fun archiveAsksFirstThenTellsTheApp() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.startEdit()
+        vm.askArchive()
+        assertTrue(vm.state.value.confirmingArchive)
+        vm.cancelArchive()
+        assertFalse(vm.state.value.confirmingArchive)
+        assertTrue(bots.archivedIds.isEmpty())
+        vm.askArchive()
+        vm.archive()
+        advanceUntilIdle()
+        assertEquals(listOf("b1"), bots.archivedIds)
+        assertTrue(vm.state.value.archived)
+        assertNull(vm.state.value.editing)
+    }
+
+    @Test
+    fun aRefusedArchiveKeepsTheFormOpenWithTheReason() = runTest {
+        val bots = FakeBots().apply { writeError = REFUSED }
+        val vm = loaded(bots)
+        vm.startEdit()
+        vm.archive()
+        advanceUntilIdle()
+        assertFalse(vm.state.value.archived)
+        assertEquals(REFUSED_TEXT, vm.state.value.editing?.error)
+        assertFalse(vm.state.value.editing!!.busy)
     }
 
     @Test
@@ -253,13 +366,18 @@ class NewBotViewModelTest {
         val bots = FakeBots()
         val vm = NewBotViewModel(bots, this)
         vm.state.value.form.name.setTextAndPlaceCursorAtEnd(" Meal planner ")
-        vm.state.value.form.description.setTextAndPlaceCursorAtEnd("Plans meals for the week")
+        vm.state.value.form.instructions.setTextAndPlaceCursorAtEnd(" Plan meals for the week ")
         vm.setColor("#F5A03C")
         vm.setLook(1)
+        vm.setModel(ModelChange.To("openai", "gpt-6"))
+        vm.setThinking("high")
         vm.create()
         assertTrue(vm.state.value.form.busy)
         advanceUntilIdle()
-        assertEquals(NewBot("Meal planner", "Plans meals for the week", "#F5A03C", avatarFamily = AvatarLooks[1].family), bots.created.single())
+        assertEquals(
+            NewBot("Meal planner", "#F5A03C", AvatarLooks[1].family, "Plan meals for the week", ModelChange.To("openai", "gpt-6"), "high"),
+            bots.created.single(),
+        )
         assertEquals("b9", vm.state.value.created?.id)
         vm.consumeCreated()
         assertNull(vm.state.value.created)
@@ -268,14 +386,14 @@ class NewBotViewModelTest {
 
     @Test
     fun aRefusedCreateKeepsTheFormAndSaysWhy() = runTest {
-        val bots = FakeBots().apply { writeError = MISSING_ROUTE }
+        val bots = FakeBots().apply { writeError = REFUSED }
         val vm = NewBotViewModel(bots, this)
         vm.state.value.form.name.setTextAndPlaceCursorAtEnd("Meal planner")
         vm.create()
         advanceUntilIdle()
         assertNull(vm.state.value.created)
         assertEquals("Meal planner", vm.state.value.form.name.text.toString())
-        assertEquals(NO_ROUTE_TEXT, vm.state.value.form.error)
+        assertEquals(REFUSED_TEXT, vm.state.value.form.error)
         assertTrue(vm.state.value.form.canSubmit, "it can be tried again")
     }
 
@@ -283,5 +401,59 @@ class NewBotViewModelTest {
     fun eachLookPreviewDrawsItsOwnBody() {
         assertEquals(listOf(0, 2, 1, 3), AvatarLooks.map { it.family })
         AvatarLooks.forEach { assertEquals(it.family, avatarFamily(avatarSeed(it.previewId))) }
+    }
+}
+
+class ArchivedBotsViewModelTest {
+    @Test
+    fun listsTheArchivedBots() = runTest {
+        val vm = ArchivedBotsViewModel(FakeBots(), this)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.loading)
+        assertEquals(listOf("Travel planner", "Researcher"), vm.state.value.bots.map { it.name })
+    }
+
+    @Test
+    fun restoreTakesTheBotOffTheListAndSaysSo() = runTest {
+        val bots = FakeBots()
+        val vm = ArchivedBotsViewModel(bots, this)
+        advanceUntilIdle()
+        val travel = vm.state.value.bots.first()
+        vm.restore(travel)
+        assertTrue(travel.id in vm.state.value.restoring)
+        vm.restore(travel)
+        advanceUntilIdle()
+        assertEquals(listOf("b7"), bots.restoredIds, "a second tap while it works sends nothing")
+        assertEquals(listOf("Researcher"), vm.state.value.bots.map { it.name })
+        assertEquals("Travel planner", vm.state.value.restored)
+        assertEquals(1, vm.state.value.restoredCount)
+        vm.dismissRestored()
+        assertNull(vm.state.value.restored)
+    }
+
+    @Test
+    fun aFailedRestoreKeepsTheBotAndExplains() = runTest {
+        val bots = FakeBots()
+        val vm = ArchivedBotsViewModel(bots, this)
+        advanceUntilIdle()
+        bots.writeError = REFUSED
+        vm.restore(vm.state.value.bots.first())
+        advanceUntilIdle()
+        assertEquals(2, vm.state.value.bots.size)
+        assertEquals(REFUSED_TEXT, vm.state.value.notice)
+        assertTrue(vm.state.value.restoring.isEmpty())
+    }
+
+    @Test
+    fun aFailedLoadCanBeTriedAgain() = runTest {
+        val bots = FakeBots().apply { archivedList = Nadi2Result.Failure(Nadi2Error.Network("offline")) }
+        val vm = ArchivedBotsViewModel(bots, this)
+        advanceUntilIdle()
+        assertEquals(BotMessage.Known(Res.string.bot_error_network), vm.state.value.error)
+        bots.archivedList = Nadi2Result.Success(emptyList())
+        vm.load()
+        advanceUntilIdle()
+        assertNull(vm.state.value.error)
+        assertTrue(vm.state.value.bots.isEmpty())
     }
 }

@@ -75,6 +75,10 @@ import com.nadi2.client.ui.components.PaneHeader
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.SheetHeader
+import com.nadi2.client.ui.components.ConfirmDialog
+import com.nadi2.client.ui.resources.bot_archive_title
+import com.nadi2.client.ui.resources.bot_archive_body
+import com.nadi2.client.ui.resources.bot_archive_confirm
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.theme.Nadi2Brand
@@ -126,21 +130,10 @@ import com.nadi2.client.ui.resources.common_cancel
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** The names a screen reader gives the New bot colours, in the order of [Nadi2Brand.botColorValues]. */
-private val ColorNames: List<StringResource> = listOf(
-    Res.string.bot_colour_teal,
-    Res.string.bot_colour_amber,
-    Res.string.bot_colour_indigo,
-    Res.string.bot_colour_violet,
-    Res.string.bot_colour_blue,
-    Res.string.bot_colour_orange,
-    Res.string.bot_colour_pink,
-)
-
 /**
  * The bot profile, wired to its [BotProfileViewModel]: the inspector at the right of the wide
  * layout, or a pushed page on a phone. [onChanged] runs after each saved change, so the chat list
- * can pick up a new name or colour.
+ * can pick up a new name or colour; [onArchived] after the bot was archived from its edit form.
  */
 @Composable
 fun BotProfilePane(
@@ -150,6 +143,7 @@ fun BotProfilePane(
     onClose: () -> Unit,
     onMessage: (BotProfile) -> Unit,
     onChanged: () -> Unit,
+    onArchived: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
@@ -168,20 +162,40 @@ fun BotProfilePane(
         onRetry = viewModel::load,
         modifier = modifier,
     )
+    LaunchedEffect(state.archived) {
+        if (state.archived) onArchived()
+    }
     state.editing?.let { form ->
         BotFormHost(
             title = stringResource(Res.string.bot_edit_title),
             confirmLabel = stringResource(Res.string.bot_save),
             form = form,
+            catalog = state.catalog,
             avatarId = botId,
-            onColor = viewModel::setEditColor,
-            onLook = {},
-            onConfirm = viewModel::saveEdit,
-            onDismiss = viewModel::cancelEdit,
+            actions = BotFormActions(
+                onColor = viewModel::setEditColor,
+                onPhoto = viewModel::setEditPhoto,
+                onProblem = viewModel::showEditProblem,
+                onModel = viewModel::setEditModel,
+                onThinking = viewModel::setEditThinking,
+                onConfirm = viewModel::saveEdit,
+                onDismiss = viewModel::cancelEdit,
+                onArchive = viewModel::askArchive,
+            ),
+        )
+    }
+    if (state.confirmingArchive) {
+        val name = state.profile?.name.orEmpty()
+        ConfirmDialog(
+            title = stringResource(Res.string.bot_archive_title, name),
+            message = stringResource(Res.string.bot_archive_body, name),
+            confirmLabel = stringResource(Res.string.bot_archive_confirm),
+            onConfirm = viewModel::archive,
+            onDismiss = viewModel::cancelArchive,
         )
     }
     if (state.choosingModel) {
-        ModelPickerHost(state.catalog, state.profile, onChoose = viewModel::chooseModel, onDismiss = viewModel::closeModels)
+        ModelPickerHost(state.catalog, state.profile?.modelChoice, onChoose = viewModel::chooseModel, onDismiss = viewModel::closeModels)
     }
 }
 
@@ -357,210 +371,32 @@ fun NewBotFlow(repository: BotRepository, onDismiss: () -> Unit, onCreated: (Bot
         title = stringResource(Res.string.bot_new_title),
         confirmLabel = stringResource(Res.string.bot_create),
         form = state.form,
+        catalog = state.catalog,
         avatarId = null,
-        onColor = viewModel::setColor,
-        onLook = viewModel::setLook,
-        onConfirm = viewModel::create,
-        onDismiss = {
-            viewModel.consumeCreated()
-            onDismiss()
-        },
+        actions = BotFormActions(
+            onColor = viewModel::setColor,
+            onLook = viewModel::setLook,
+            onPhoto = viewModel::setPhoto,
+            onProblem = viewModel::showProblem,
+            onModel = viewModel::setModel,
+            onThinking = viewModel::setThinking,
+            onConfirm = viewModel::create,
+            onDismiss = {
+                viewModel.consumeCreated()
+                onDismiss()
+            },
+        ),
     )
 }
 
-/** The bot form in a dialog (computer) or a bottom sheet (phone). */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun BotFormHost(
-    title: String,
-    confirmLabel: String,
-    form: BotForm,
-    avatarId: String?,
-    onColor: (String) -> Unit,
-    onLook: (Int) -> Unit,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    if (Nadi2Theme.isDesktop) {
-        Nadi2Dialog(onDismiss) { BotFormCard(title, confirmLabel, form, avatarId, onColor, onLook, onConfirm, onDismiss) }
-    } else {
-        Nadi2BottomSheet(onDismiss) { BotFormSheetContent(title, confirmLabel, form, avatarId, onColor, onLook, onConfirm, onDismiss) }
-    }
-}
-
-/** The bot form as a desktop dialog card: title and close, then the fields, Cancel and the action. */
-@Composable
-fun BotFormCard(
-    title: String,
-    confirmLabel: String,
-    form: BotForm,
-    avatarId: String?,
-    onColor: (String) -> Unit,
-    onLook: (Int) -> Unit,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = Nadi2Theme.colors
-    DialogSurface(modifier, width = 440.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f).semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.headline)
-            CloseButton(onDismiss)
-        }
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            FormAvatar(form, avatarId)
-            Nadi2TextField(form.name, stringResource(Res.string.bot_name))
-            BotFormChoices(form, avatarId, onColor, onLook)
-            FormFields(form)
-            FormError(form.error)
-        }
-        Spacer(Modifier.height(20.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
-            Nadi2Button(stringResource(Res.string.common_cancel), onDismiss, variant = ButtonVariant.SECONDARY)
-            Nadi2Button(if (form.busy) stringResource(Res.string.bot_busy, confirmLabel) else confirmLabel, onConfirm, enabled = form.canSubmit)
-        }
-    }
-}
-
-/** The bot form as a phone sheet: Cancel and the title on top, a wide action at the bottom. */
-@Composable
-fun BotFormSheetContent(
-    title: String,
-    confirmLabel: String,
-    form: BotForm,
-    avatarId: String?,
-    onColor: (String) -> Unit,
-    onLook: (Int) -> Unit,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier.fillMaxWidth().imePadding()) {
-        SheetHeader(title, onDismiss)
-        // The sheet is nearly full height, so the action sits at its bottom edge, as in the mockup.
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-            FormAvatar(form, avatarId)
-            Nadi2TextField(form.name, stringResource(Res.string.bot_name), textStyle = Nadi2Theme.type.title.copy(textAlign = TextAlign.Center))
-            BotFormChoices(form, avatarId, onColor, onLook)
-            FormFields(form)
-        }
-        // Outside the scroll, so a failed save is read next to the button, not below the fold.
-        Box(Modifier.padding(horizontal = 20.dp)) { FormError(form.error) }
-        Nadi2Button(
-            if (form.busy) stringResource(Res.string.bot_busy, confirmLabel) else confirmLabel,
-            onConfirm,
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = Nadi2Spacing.lg, bottom = Nadi2Spacing.lg),
-            enabled = form.canSubmit,
-            pill = true,
-        )
-    }
-}
-
-@Composable
-private fun FormAvatar(form: BotForm, avatarId: String?) {
-    val id = avatarId ?: AvatarLooks[form.look ?: DEFAULT_LOOK].previewId
-    Box(Modifier.fillMaxWidth().padding(vertical = Nadi2Spacing.xl), contentAlignment = Alignment.Center) {
-        BotAvatar(form.color, id, 88.dp)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BotFormChoices(form: BotForm, avatarId: String?, onColor: (String) -> Unit, onLook: (Int) -> Unit) {
-    val palette = form.colors
-    FormLabel(stringResource(Res.string.bot_colour))
-    // Wraps when a bot's own colour joins the seven, so no swatch is cut off on a phone.
-    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(if (Nadi2Theme.isDesktop) Nadi2Spacing.sm else 2.dp)) {
-        palette.forEach { value ->
-            val index = Nadi2Brand.botColorValues.indexOfFirst { it.equals(value, ignoreCase = true) }
-            ColorSwatch(
-                color = botColor(value, value),
-                name = stringResource(ColorNames.getOrNull(index) ?: Res.string.bot_colour_current),
-                selected = value.equals(form.color, ignoreCase = true),
-                onClick = { onColor(value) },
-            )
-        }
-    }
-    if (avatarId == null && form.look != null) {
-        FormLabel(stringResource(Res.string.bot_look))
-        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-            AvatarLooks.forEachIndexed { index, look ->
-                LookTile(look, form.color, selected = index == form.look, onClick = { onLook(index) })
-            }
-        }
-    }
-}
-
-@Composable
-private fun FormFields(form: BotForm) {
-    FormLabel(stringResource(Res.string.bot_what_it_does))
-    Nadi2TextField(form.description, stringResource(Res.string.bot_what_it_does_placeholder), singleLine = false, minHeight = 72.dp)
-    form.instructions?.let { instructions ->
-        FormLabel(stringResource(Res.string.bot_instructions))
-        Nadi2TextField(instructions, stringResource(Res.string.bot_instructions_placeholder), singleLine = false, minHeight = 120.dp)
-    }
-}
-
-@Composable
-private fun FormLabel(text: String) {
-    Text(
-        text,
-        Modifier.padding(top = 20.dp, bottom = Nadi2Spacing.sm),
-        color = Nadi2Theme.colors.mutedForeground,
-        style = Nadi2Theme.type.secondary,
-    )
-}
-
-@Composable
-private fun FormError(error: BotMessage?) {
-    AnimatedVisibility(error != null, enter = fadeIn(tween(Nadi2Motion.COLOR_MS)), exit = fadeOut(tween(Nadi2Motion.COLOR_MS))) {
-        Text(error?.text().orEmpty(), Modifier.padding(top = Nadi2Spacing.md), color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.caption)
-    }
-}
-
-/** One colour of the palette: a filled circle, ringed when chosen. At least 44 points on touch. */
-@Composable
-private fun ColorSwatch(color: Color, name: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val desktop = Nadi2Theme.isDesktop
-    val ring by animateColorAsState(if (selected) colors.foreground else Color.Transparent, tween(Nadi2Motion.COLOR_MS))
-    val outer: Dp = if (desktop) 36.dp else Nadi2Layout.touchTarget
-    Box(
-        Modifier
-            .size(outer)
-            .clip(CircleShape)
-            .selectable(selected, role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = name }
-            .border(2.dp, ring, CircleShape)
-            .padding(if (desktop) 4.dp else 5.dp)
-            .clip(CircleShape)
-            .background(color),
-    )
-}
-
-/** One look: the body drawn in the chosen colour, on a soft tile when chosen. */
-@Composable
-private fun LookTile(look: AvatarLook, color: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val label = stringResource(look.label)
-    val fill by animateColorAsState(if (selected) colors.secondary else Color.Transparent, tween(Nadi2Motion.COLOR_MS))
-    Box(
-        Modifier
-            .size(if (Nadi2Theme.isDesktop) 52.dp else 56.dp)
-            .clip(RoundedCornerShape(Nadi2Radius.card))
-            .background(fill)
-            .selectable(selected, role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        BotAvatar(color, look.previewId, 36.dp)
-    }
-}
+/** The bot's model as the model list checks it. */
+private val BotProfile.modelChoice: ModelChange
+    get() = if (followsDefaultModel) ModelChange.Default else ModelChange.To(modelProvider!!, modelId!!)
 
 /** The model list in a dialog (computer) or sheet (phone). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ModelPickerHost(catalog: ModelCatalog, profile: BotProfile?, onChoose: (ModelChange) -> Unit, onDismiss: () -> Unit) {
+internal fun ModelPickerHost(catalog: ModelCatalog, chosen: ModelChange?, onChoose: (ModelChange) -> Unit, onDismiss: () -> Unit) {
     if (Nadi2Theme.isDesktop) {
         Nadi2Dialog(onDismiss) {
             DialogSurface(width = 420.dp) {
@@ -569,13 +405,13 @@ private fun ModelPickerHost(catalog: ModelCatalog, profile: BotProfile?, onChoos
                     CloseButton(onDismiss)
                 }
                 Spacer(Modifier.height(Nadi2Spacing.md))
-                ModelList(catalog, profile, onChoose, Modifier.heightIn(max = ModelListMaxHeight))
+                ModelList(catalog, chosen, onChoose, Modifier.heightIn(max = ModelListMaxHeight))
             }
         }
     } else {
         Nadi2BottomSheet(onDismiss) {
             SheetHeader(stringResource(Res.string.bot_model), onDismiss)
-            ModelList(catalog, profile, onChoose, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(bottom = Nadi2Spacing.xl).heightIn(max = ModelListMaxHeight))
+            ModelList(catalog, chosen, onChoose, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(bottom = Nadi2Spacing.xl).heightIn(max = ModelListMaxHeight))
         }
     }
 }
@@ -587,12 +423,12 @@ private const val MODEL_SEARCH_FROM = 12
 private val ModelListMaxHeight = 520.dp
 
 /**
- * The account's default first, then each model; the one the bot runs on is checked. A server can
+ * The account's default first, then each model; [chosen] is checked. A server can
  * offer well over a thousand models, so the list is lazy, keyed by provider and id, and searchable.
  * A name more than one provider offers carries the provider under it.
  */
 @Composable
-fun ModelList(catalog: ModelCatalog, profile: BotProfile?, onChoose: (ModelChange) -> Unit, modifier: Modifier = Modifier) {
+fun ModelList(catalog: ModelCatalog, chosen: ModelChange?, onChoose: (ModelChange) -> Unit, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val query = rememberTextFieldState()
@@ -614,7 +450,7 @@ fun ModelList(catalog: ModelCatalog, profile: BotProfile?, onChoose: (ModelChang
                     ModelRow(
                         title = stringResource(Res.string.bot_model_account_default),
                         subtitle = catalog.default?.label,
-                        chosen = profile?.followsDefaultModel == true,
+                        chosen = chosen == ModelChange.Default,
                         first = true,
                         onClick = { onChoose(ModelChange.Default) },
                     )
@@ -624,7 +460,7 @@ fun ModelList(catalog: ModelCatalog, profile: BotProfile?, onChoose: (ModelChang
                 ModelRow(
                     title = model.label,
                     subtitle = if (model.label in catalog.sharedLabels) model.providerName else null,
-                    chosen = profile?.followsDefaultModel == false && profile.modelProvider == model.provider && profile.modelId == model.id,
+                    chosen = chosen == ModelChange.To(model.provider, model.id),
                     first = searching && index == 0,
                     onClick = { onChoose(ModelChange.To(model.provider, model.id)) },
                 )
@@ -670,7 +506,7 @@ private fun ModelRow(title: String, subtitle: String?, chosen: Boolean, first: B
 
 /** The words for a [BotMessage]: the app's own for a known case, the server's as it came. */
 @Composable
-private fun BotMessage.text(): String = when (this) {
+internal fun BotMessage.text(): String = when (this) {
     is BotMessage.Known -> stringResource(text)
     is BotMessage.Server -> text
 }

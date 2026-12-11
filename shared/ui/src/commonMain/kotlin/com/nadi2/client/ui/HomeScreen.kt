@@ -28,6 +28,9 @@ import com.nadi2.client.data.bots.AppApiBotRepository
 import com.nadi2.client.data.bots.BotProfile
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.CompositionLocalProvider
+import com.nadi2.client.data.bots.ArchivedBot
+import com.nadi2.client.ui.photo.BotPhotos
+import com.nadi2.client.ui.photo.LocalBotPhotos
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -182,7 +185,12 @@ fun HomeScreen(
     DisposableEffect(owner) {
         onDispose { owner.viewModelStore.clear() }
     }
-    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+    // Bot photos are read with this session's token, and kept while it lasts.
+    val photos = remember(signedIn) {
+        val transport = session.appTransport()
+        BotPhotos(transport::bytes)
+    }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides owner, LocalBotPhotos provides photos) {
         HomeContent(session, signedIn, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands)
     }
 }
@@ -231,6 +239,30 @@ private fun HomeContent(
     // The bot whose profile is open (the inspector on a computer, a page on a phone), and the New bot form.
     var profileBot by remember { mutableStateOf(start.profileOfBot) }
     var newBot by remember { mutableStateOf(start.newBot) }
+    // The archived bots: their count ends the chat list, and the list replaces it when open.
+    val archived = viewModel(key = "archived") { ArchivedBotsViewModel(bots) }
+    val archivedState by archived.state.collectAsStateWithLifecycle()
+    var showArchived by remember { mutableStateOf(false) }
+    // The archived bot whose chat is open to read (computer), and the chat to open once it is restored from there.
+    var archivedOpen by remember { mutableStateOf<ArchivedBot?>(null) }
+    var reopenAfterRestore by remember { mutableStateOf<ChatRow?>(null) }
+    val openArchived: () -> Unit = {
+        showArchived = true
+        archivedOpen = null
+        archived.load()
+    }
+    val closeArchived: () -> Unit = {
+        showArchived = false
+        archivedOpen = null
+    }
+    val onRestored: () -> Unit = {
+        scope.launch { store.refresh() }
+        reopenAfterRestore?.let {
+            openChat = it
+            reopenAfterRestore = null
+            closeArchived()
+        }
+    }
     // The start chat opens once, as soon as the list has it.
     var startChatPending by remember { mutableStateOf(start.chatWithBot != null) }
     LaunchedEffect(state.list, startChatPending) {
@@ -271,6 +303,12 @@ private fun HomeContent(
                 if (!wide) profileBot = null
             },
             onChanged = { scope.launch { store.refresh() } },
+            onArchived = {
+                profileBot = null
+                if (openChat?.kind == ChatRow.Kind.BOT && openChat?.id == botId) openChat = null
+                scope.launch { store.refresh() }
+                archived.load()
+            },
             modifier = modifier,
         )
     }
@@ -339,7 +377,8 @@ private fun HomeContent(
             var lastProfileId by remember { mutableStateOf(profileId) }
             if (profileId != null) lastProfileId = profileId
             val profileShown by animateFloatAsState(if (profileId != null) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "bot profile")
-            val toggleProfile: (() -> Unit)? = open?.takeIf { it.kind == ChatRow.Kind.BOT }?.let { row -> { profileBot = if (profileBot == row.id) null else row.id } }
+            val readingArchived = archivedOpen?.takeIf { showArchived && destination == Destination.CHATS }
+            val toggleProfile: (() -> Unit)? = if (readingArchived != null) null else open?.takeIf { it.kind == ChatRow.Kind.BOT }?.let { row -> { profileBot = if (profileBot == row.id) null else row.id } }
             Column(Modifier.fillMaxSize().background(colors.rail)) {
                 WindowStrip(
                     // The chat's name starts over the right pane, and follows the divider as it is dragged.
@@ -356,7 +395,8 @@ private fun HomeContent(
                     },
                 ) {
                     if (destination == Destination.CHATS) {
-                        if (open != null) ChatTitle(open.header(), 24.dp, toggleProfile) else if (chatPaneHeader != null) ChatTitle(chatPaneHeader, 24.dp, null)
+                        if (readingArchived != null) ChatTitle(readingArchived.toChatRow().header(), 24.dp, null)
+                        else if (open != null) ChatTitle(open.header(), 24.dp, toggleProfile) else if (chatPaneHeader != null) ChatTitle(chatPaneHeader, 24.dp, null)
                     }
                 }
                 Row(Modifier.weight(1f).fillMaxWidth().padding(end = gap, bottom = gap)) {
@@ -398,19 +438,43 @@ private fun HomeContent(
                                 ) { profile(id, true, Modifier) }
                             },
                             {
-                                ChatListPane(
-                                    store,
-                                    openMenu = {},
-                                    wide = true,
-                                    onNewBot = openNewBot,
-                                    selected = open?.key,
-                                    onOpenChat = showChat,
-                                    searchFocus = searchFocus,
-                                    focusSearch = focusSearch,
-                                )
+                                if (showArchived) {
+                                    ArchivedPane(
+                                        archived,
+                                        wide = true,
+                                        onBack = closeArchived,
+                                        onRestored = onRestored,
+                                        selected = archivedOpen?.id,
+                                        onOpen = { archivedOpen = it },
+                                    )
+                                } else {
+                                    ChatListPane(
+                                        store,
+                                        openMenu = {},
+                                        wide = true,
+                                        onNewBot = openNewBot,
+                                        selected = open?.key,
+                                        onOpenChat = showChat,
+                                        searchFocus = searchFocus,
+                                        focusSearch = focusSearch,
+                                        archivedCount = archivedState.bots.size,
+                                        onOpenArchived = openArchived,
+                                    )
+                                }
                             },
                             {
                                 when {
+                                    readingArchived != null -> OpenChat(
+                                        session, signedIn, readingArchived.toChatRow(), wide = true,
+                                        onBack = { archivedOpen = null },
+                                        onOpenProfile = null,
+                                        replaceComposer = {
+                                            ArchivedBanner(busy = readingArchived.id in archivedState.restoring) {
+                                                reopenAfterRestore = readingArchived.toChatRow()
+                                                archived.restore(readingArchived)
+                                            }
+                                        },
+                                    )
                                     open != null -> chat(open, true)
                                     chatPane != null -> chatPane()
                                     else -> ChatPane(
@@ -466,8 +530,18 @@ private fun HomeContent(
                             profile(profileBot!!, false, Modifier)
                         } else if (open != null) {
                             chat(open, false)
+                        } else if (showArchived) {
+                            ArchivedPane(archived, wide = false, onBack = closeArchived, onRestored = onRestored)
                         } else {
-                            ChatListPane(store, openMenu = { scope.launch { drawer.open() } }, wide = false, onNewBot = openNewBot, onOpenChat = { openChat = it })
+                            ChatListPane(
+                                store,
+                                openMenu = { scope.launch { drawer.open() } },
+                                wide = false,
+                                onNewBot = openNewBot,
+                                onOpenChat = { openChat = it },
+                                archivedCount = archivedState.bots.size,
+                                onOpenArchived = openArchived,
+                            )
                         }
                         Destination.SETTINGS -> settingsPage()
                         // The phone's menu does not lead to these yet.
@@ -501,6 +575,7 @@ private fun OpenChat(
     wide: Boolean,
     onBack: () -> Unit,
     onOpenProfile: (() -> Unit)?,
+    replaceComposer: (@Composable () -> Unit)? = null,
 ) {
     key(row.key) {
         val scope = rememberCoroutineScope()
@@ -512,7 +587,7 @@ private fun OpenChat(
             onDispose { store.stop() }
         }
         // On a computer the window's top strip shows the chat's name.
-        ChatScreen(store, row.header(), wide, onBack, onOpenProfile = onOpenProfile, showHeader = !wide)
+        ChatScreen(store, row.header(), wide, onBack, onOpenProfile = onOpenProfile, showHeader = !wide, replaceComposer = replaceComposer)
     }
 }
 
@@ -633,6 +708,19 @@ private fun ChatList.botRow(botId: String): ChatRow? =
     sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.kind == ChatRow.Kind.BOT && it.id == botId } }
 
 /** A chat row for a bot the list may not have yet, such as one just created. */
+/** An archived bot as a chat row, for its read-only chat. */
+internal fun ArchivedBot.toChatRow() = ChatRow(
+    id = id,
+    kind = ChatRow.Kind.BOT,
+    name = name,
+    preview = preview,
+    updatedAt = null,
+    color = color,
+    memberColors = emptyList(),
+    pinned = false,
+    unread = false,
+)
+
 internal fun BotProfile.toChatRow() = ChatRow(
     id = id,
     kind = ChatRow.Kind.BOT,

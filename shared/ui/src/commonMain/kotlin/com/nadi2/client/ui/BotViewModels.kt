@@ -6,13 +6,15 @@ import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.data.bots.BotChanges
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChange
 import com.nadi2.client.data.bots.NewBot
-import com.nadi2.client.data.bots.isMissingRoute
+import com.nadi2.client.data.bots.ThinkingChange
+import com.nadi2.client.data.bots.isBotPhoto
 import com.nadi2.client.ui.components.avatarFamily
 import com.nadi2.client.ui.components.avatarSeed
 import com.nadi2.client.ui.theme.Nadi2Brand
@@ -27,11 +29,11 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_error_network
-import com.nadi2.client.ui.resources.bot_error_no_route
 import com.nadi2.client.ui.resources.bot_look_cloud
 import com.nadi2.client.ui.resources.bot_look_drop
 import com.nadi2.client.ui.resources.bot_look_flower
 import com.nadi2.client.ui.resources.bot_look_round
+import com.nadi2.client.ui.resources.bot_photo_refused
 
 /** What the bot profile shows. */
 @Immutable
@@ -48,6 +50,10 @@ data class BotProfileUiState(
     val choosingModel: Boolean = false,
     /** The edit form, while it is open. */
     val editing: BotForm? = null,
+    /** "Archive Writer?" is asked. */
+    val confirmingArchive: Boolean = false,
+    /** The bot was archived: the app closes its profile and chat. */
+    val archived: Boolean = false,
     /** Counts saved changes, so the app can reload the chat list after each. */
     val savedChanges: Int = 0,
 ) {
@@ -65,19 +71,26 @@ data class BotProfileUiState(
     val modelIsDefault: Boolean get() = profile?.followsDefaultModel == true
 }
 
+/** The thinking levels the forms offer, in menu order; null leaves it to the model. */
+val ThinkingLevels: List<String> = listOf("off", "low", "medium", "high")
+
 /**
  * The fields of the New bot and Edit bot forms. The text fields are hoisted here so the view model
- * reads exactly what the person typed; colour and look are chosen from fixed lists.
+ * reads exactly what the person typed; the rest is chosen.
  */
 @Stable
 class BotForm private constructor(
     val name: TextFieldState,
-    val description: TextFieldState,
-    /** Null in the New bot form, which leaves instructions for later. */
-    val instructions: TextFieldState?,
+    val instructions: TextFieldState,
     val color: String,
     /** The look's index in [AvatarLooks]; null when editing, since a bot's body comes from its id. */
     val look: Int?,
+    /** The photo, which replaces the colour and look: a new `data:` URL, or the bot's own. */
+    val photo: String?,
+    /** The bot's own model; null follows the account's default. */
+    val model: ModelChange.To?,
+    /** How hard [model] thinks; null leaves it to the model. */
+    val thinking: String?,
     val busy: Boolean,
     val error: BotMessage?,
     /** The colours on offer, fixed when the form opens: the palette, led by the bot's own colour if it is not in it. */
@@ -85,17 +98,29 @@ class BotForm private constructor(
 ) {
     constructor(
         name: String = "",
-        description: String = "",
-        instructions: String? = null,
+        instructions: String = "",
         color: String,
         look: Int?,
-    ) : this(TextFieldState(name), TextFieldState(description), instructions?.let(::TextFieldState), color, look, busy = false, error = null, colors = colorsFor(color))
+        photo: String? = null,
+        model: ModelChange.To? = null,
+        thinking: String? = null,
+    ) : this(TextFieldState(name), TextFieldState(instructions), color, look, photo, model, thinking, busy = false, error = null, colors = colorsFor(color))
 
     val canSubmit: Boolean get() = !busy && name.text.isNotBlank()
 
+    /** What the bot's avatar value becomes: the photo, or else the colour. */
+    val avatarValue: String get() = photo ?: color
+
     /** The same text fields (and what is typed in them) with other choices. */
-    fun copy(color: String = this.color, look: Int? = this.look, busy: Boolean = this.busy, error: BotMessage? = this.error): BotForm =
-        BotForm(name, description, instructions, color, look, busy, error, colors)
+    fun copy(
+        color: String = this.color,
+        look: Int? = this.look,
+        photo: String? = this.photo,
+        model: ModelChange.To? = this.model,
+        thinking: String? = this.thinking,
+        busy: Boolean = this.busy,
+        error: BotMessage? = this.error,
+    ): BotForm = BotForm(name, instructions, color, look, photo, model, thinking, busy, error, colors)
 
     private companion object {
         fun colorsFor(own: String): List<String> = Nadi2Brand.botColorValues.let { palette ->
@@ -133,9 +158,12 @@ val AvatarLooks: List<AvatarLook> = listOf(
 /** The look the New bot form starts with. */
 const val DEFAULT_LOOK: Int = 3
 
-/** What a failed save says. */
-internal fun Nadi2Error.botWriteText(): BotMessage = when {
-    isMissingRoute -> BotMessage.Known(Res.string.bot_error_no_route)
+/**
+ * What a failed save says. A photo the server refuses (400, such as one over its size limit) gets
+ * the app's own words; anything else is a failed load's text.
+ */
+internal fun Nadi2Error.botWriteText(sentPhoto: Boolean = false): BotMessage = when {
+    sentPhoto && this is Nadi2Error.Http && status == 400 -> BotMessage.Known(Res.string.bot_photo_refused)
     else -> botLoadText()
 }
 
@@ -146,9 +174,9 @@ internal fun Nadi2Error.botLoadText(): BotMessage = when (this) {
 }
 
 /**
- * The bot profile: loads the bot and the models, and saves changes (notifications, model,
- * name, colour, description and instructions). A switch or model change shows at once and is
- * put back if the server refuses it.
+ * The bot profile: loads the bot and the models, saves changes (notifications, model, and the
+ * edit form's name, photo or colour, instructions and model), and archives the bot. A switch or
+ * model change shows at once and is put back if the server refuses it.
  */
 class BotProfileViewModel(
     private val repository: BotRepository,
@@ -202,12 +230,34 @@ class BotProfileViewModel(
 
     fun startEdit() {
         val profile = state.value.profile ?: return
+        val model = if (profile.followsDefaultModel) null else ModelChange.To(profile.modelProvider!!, profile.modelId!!)
         mutableState.update {
-            it.copy(editing = BotForm(profile.name, profile.description, profile.instructions, profile.color ?: Nadi2Brand.botColorValues.first(), look = null))
+            it.copy(
+                editing = BotForm(
+                    name = profile.name,
+                    instructions = profile.instructions,
+                    color = profile.color?.takeUnless(::isBotPhoto) ?: Nadi2Brand.botColorValues.first(),
+                    look = null,
+                    photo = profile.photo,
+                    model = model,
+                    thinking = profile.thinkingLevel.takeIf { model != null },
+                ),
+            )
         }
     }
 
-    fun setEditColor(color: String) = mutableState.update { it.copy(editing = it.editing?.copy(color = color)) }
+    fun setEditColor(color: String) = editForm { it.copy(color = color) }
+
+    /** A new photo (`data:` URL), or null to go back to the colour. */
+    fun setEditPhoto(photo: String?) = editForm { it.copy(photo = photo, error = null) }
+
+    /** The bot's own model, or null for the account's default (which also clears the thinking level). */
+    fun setEditModel(model: ModelChange.To?) = editForm { it.copy(model = model, thinking = if (model == null) null else it.thinking) }
+
+    fun setEditThinking(level: String?) = editForm { it.copy(thinking = level) }
+
+    /** A problem with a picked photo, shown in the form. */
+    fun showEditProblem(problem: BotMessage) = editForm { it.copy(error = problem) }
 
     fun cancelEdit() = mutableState.update { it.copy(editing = null) }
 
@@ -217,14 +267,20 @@ class BotProfileViewModel(
         val profile = state.value.profile ?: return
         if (!form.canSubmit) return
         val name = form.name.text.toString().trim()
-        val description = form.description.text.toString().trim()
-        val instructions = form.instructions?.text?.toString()?.trim()
+        val instructions = form.instructions.text.toString().trim()
+        val model: ModelChange? = when {
+            form.model == null && !profile.followsDefaultModel -> ModelChange.Default
+            form.model != null && (form.model.provider != profile.modelProvider || form.model.id != profile.modelId) -> form.model
+            else -> null
+        }
+        val thinking = form.thinking.takeIf { form.model != null }
         val changes = BotChanges(
             name = name.takeIf { it != profile.name },
-            description = description.takeIf { it != profile.description },
-            instructions = instructions?.takeIf { it != profile.instructions },
-            expectedInstructions = profile.instructions.takeIf { instructions != null && instructions != profile.instructions },
-            color = form.color.takeIf { it != profile.color },
+            instructions = instructions.takeIf { it != profile.instructions },
+            expectedInstructions = profile.instructions.takeIf { instructions != profile.instructions },
+            color = form.avatarValue.takeIf { it != profile.color },
+            model = model,
+            thinking = ThinkingChange(thinking).takeIf { thinking != profile.thinkingLevel && (form.model != null || profile.thinkingLevel != null) },
         )
         if (changes.isEmpty) {
             cancelEdit()
@@ -236,12 +292,35 @@ class BotProfileViewModel(
                 is Nadi2Result.Success -> mutableState.update {
                     it.copy(profile = result.value, editing = null, notice = null, savedChanges = it.savedChanges + 1)
                 }
-                is Nadi2Result.Failure -> mutableState.update { it.copy(editing = it.editing?.copy(busy = false, error = result.error.botWriteText())) }
+                is Nadi2Result.Failure -> {
+                    val sentPhoto = changes.color?.let(::isBotPhoto) == true
+                    editForm { it.copy(busy = false, error = result.error.botWriteText(sentPhoto)) }
+                }
+            }
+        }
+    }
+
+    fun askArchive() = mutableState.update { it.copy(confirmingArchive = true) }
+
+    fun cancelArchive() = mutableState.update { it.copy(confirmingArchive = false) }
+
+    /** Archives the bot; on success the app closes the profile and the chat. */
+    fun archive() {
+        mutableState.update { it.copy(confirmingArchive = false, editing = it.editing?.copy(busy = true, error = null)) }
+        scope.launch {
+            when (val result = repository.archive(botId)) {
+                is Nadi2Result.Success -> mutableState.update { it.copy(archived = true, editing = null) }
+                is Nadi2Result.Failure -> mutableState.update { state ->
+                    val text = result.error.botWriteText()
+                    if (state.editing != null) state.copy(editing = state.editing.copy(busy = false, error = text)) else state.copy(notice = text)
+                }
             }
         }
     }
 
     fun dismissNotice() = mutableState.update { it.copy(notice = null) }
+
+    private fun editForm(change: (BotForm) -> BotForm) = mutableState.update { state -> state.copy(editing = state.editing?.let(change)) }
 
     private fun save(changes: BotChanges, optimistic: BotProfile) {
         val before = state.value.profile ?: return
@@ -264,11 +343,16 @@ class BotProfileViewModel(
 @Immutable
 data class NewBotUiState(
     val form: BotForm = BotForm(color = Nadi2Brand.botColorValues.first(), look = DEFAULT_LOOK),
+    /** The models for the Models list, loaded when the form opens. */
+    val catalog: ModelCatalog = ModelCatalog.EMPTY,
     /** The bot the server created; the app opens its chat, then calls [NewBotViewModel.consumeCreated]. */
     val created: BotProfile? = null,
 )
 
-/** The New bot form: name, colour, look and what it does; Create asks the server for the bot. */
+/**
+ * The New bot form: photo or colour and look, name, instructions and model; Create asks the
+ * server for the bot.
+ */
 class NewBotViewModel(
     private val repository: BotRepository,
     /** Where the work runs; closed with the view model. Tests pass their own. */
@@ -278,28 +362,112 @@ class NewBotViewModel(
 
     val state: StateFlow<NewBotUiState> = mutableState.asStateFlow()
 
-    fun setColor(color: String) = mutableState.update { it.copy(form = it.form.copy(color = color)) }
+    init {
+        scope.launch {
+            (repository.models() as? Nadi2Result.Success)?.let { result -> mutableState.update { it.copy(catalog = result.value) } }
+        }
+    }
 
-    fun setLook(look: Int) = mutableState.update { it.copy(form = it.form.copy(look = look)) }
+    fun setColor(color: String) = form { it.copy(color = color) }
+
+    fun setLook(look: Int) = form { it.copy(look = look) }
+
+    /** A new photo (`data:` URL), or null to go back to the colour and look. */
+    fun setPhoto(photo: String?) = form { it.copy(photo = photo, error = null) }
+
+    fun setModel(model: ModelChange.To?) = form { it.copy(model = model, thinking = if (model == null) null else it.thinking) }
+
+    fun setThinking(level: String?) = form { it.copy(thinking = level) }
+
+    fun showProblem(problem: BotMessage) = form { it.copy(error = problem) }
 
     fun create() {
         val form = state.value.form
         if (!form.canSubmit) return
         val bot = NewBot(
             name = form.name.text.toString().trim(),
-            description = form.description.text.toString().trim(),
-            color = form.color,
-            avatarFamily = form.look?.let { AvatarLooks[it].family },
+            color = form.avatarValue,
+            // A photo replaces the body, so the look is not sent with one.
+            avatarFamily = form.look?.takeIf { form.photo == null }?.let { AvatarLooks[it].family },
+            instructions = form.instructions.text.toString().trim(),
+            model = form.model,
+            thinkingLevel = form.thinking.takeIf { form.model != null },
         )
         mutableState.update { it.copy(form = form.copy(busy = true, error = null)) }
         scope.launch {
             when (val result = repository.create(bot)) {
                 is Nadi2Result.Success -> mutableState.update { it.copy(form = it.form.copy(busy = false), created = result.value) }
-                is Nadi2Result.Failure -> mutableState.update { it.copy(form = it.form.copy(busy = false, error = result.error.botWriteText())) }
+                is Nadi2Result.Failure -> form { it.copy(busy = false, error = result.error.botWriteText(sentPhoto = form.photo != null)) }
             }
         }
     }
 
-    /** Starts a fresh form after the created bot was opened. */
-    fun consumeCreated() = mutableState.update { NewBotUiState() }
+    /** Starts a fresh form after the created bot was opened; the models stay loaded. */
+    fun consumeCreated() = mutableState.update { NewBotUiState(catalog = it.catalog) }
+
+    private fun form(change: (BotForm) -> BotForm) = mutableState.update { it.copy(form = change(it.form)) }
+}
+
+/** What the archived list shows. */
+@Immutable
+data class ArchivedBotsUiState(
+    val loading: Boolean = true,
+    val bots: List<ArchivedBot> = emptyList(),
+    /** The list could not be loaded; shown with Try again. */
+    val error: BotMessage? = null,
+    /** A restore failed; shown above the list. */
+    val notice: BotMessage? = null,
+    /** Bots being restored, whose Restore button waits. */
+    val restoring: Set<String> = emptySet(),
+    /** The name of the bot just restored, for the "restored" toast. */
+    val restored: String? = null,
+    /** Counts restores, so the app can reload the chat list after each. */
+    val restoredCount: Int = 0,
+)
+
+/** The archived bots, each with Restore. */
+class ArchivedBotsViewModel(
+    private val repository: BotRepository,
+    /** Where the work runs; closed with the view model. Tests pass their own. */
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) : ViewModel(scope) {
+    private val mutableState = MutableStateFlow(ArchivedBotsUiState())
+
+    val state: StateFlow<ArchivedBotsUiState> = mutableState.asStateFlow()
+
+    init {
+        load()
+    }
+
+    fun load() {
+        mutableState.update { it.copy(loading = true, error = null) }
+        scope.launch {
+            when (val result = repository.archived()) {
+                is Nadi2Result.Success -> mutableState.update { it.copy(loading = false, bots = result.value) }
+                is Nadi2Result.Failure -> mutableState.update { it.copy(loading = false, error = result.error.botLoadText()) }
+            }
+        }
+    }
+
+    fun restore(bot: ArchivedBot) {
+        if (bot.id in state.value.restoring) return
+        mutableState.update { it.copy(restoring = it.restoring + bot.id, notice = null) }
+        scope.launch {
+            when (val result = repository.restore(bot.id)) {
+                is Nadi2Result.Success -> mutableState.update {
+                    it.copy(
+                        bots = it.bots.filterNot { b -> b.id == bot.id },
+                        restoring = it.restoring - bot.id,
+                        restored = bot.name,
+                        restoredCount = it.restoredCount + 1,
+                    )
+                }
+                is Nadi2Result.Failure -> mutableState.update {
+                    it.copy(restoring = it.restoring - bot.id, notice = result.error.botWriteText())
+                }
+            }
+        }
+    }
+
+    fun dismissRestored() = mutableState.update { it.copy(restored = null) }
 }
