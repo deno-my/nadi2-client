@@ -89,6 +89,22 @@ object Nadi2Icons {
         )
     }
 
+    val CalendarDays: ImageVector by lazy {
+        lucide(
+            "CalendarDays",
+            "M8 2v3",
+            "M16 2v3",
+            "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+            "M3 9h18",
+            "M8 13L8.01 13",
+            "M12 13L12.01 13",
+            "M16 13L16.01 13",
+            "M8 17L8.01 17",
+            "M12 17L12.01 17",
+            "M16 17L16.01 17",
+        )
+    }
+
     val Camera: ImageVector by lazy {
         lucide(
             "Camera",
@@ -125,6 +141,14 @@ object Nadi2Icons {
         )
     }
 
+    val ChevronsUpDown: ImageVector by lazy {
+        lucide(
+            "ChevronsUpDown",
+            "m7 15 5 5 5-5",
+            "m7 9 5-5 5 5",
+        )
+    }
+
     val CircleAlert: ImageVector by lazy {
         lucide(
             "CircleAlert",
@@ -142,12 +166,30 @@ object Nadi2Icons {
         )
     }
 
+    val CircleQuestionMark: ImageVector by lazy {
+        lucide(
+            "CircleQuestionMark",
+            "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+            "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3",
+            "M12 17L12.01 17",
+        )
+    }
+
     val CircleUser: ImageVector by lazy {
         lucide(
             "CircleUser",
             "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
             "M9 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
             "M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662",
+        )
+    }
+
+    val CircleX: ImageVector by lazy {
+        lucide(
+            "CircleX",
+            "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+            "m15 9-6 6",
+            "m9 9 6 6",
         )
     }
 
@@ -172,6 +214,14 @@ object Nadi2Icons {
             "Copy",
             "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2Z",
             "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2",
+        )
+    }
+
+    val CornerUpLeft: ImageVector by lazy {
+        lucide(
+            "CornerUpLeft",
+            "M20 20v-7a4 4 0 0 0-4-4H4",
+            "M9 14 4 9l5-5",
         )
     }
 
@@ -568,6 +618,14 @@ object Nadi2Icons {
         lucide(
             "Shield",
             "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
+        )
+    }
+
+    val ShieldCheck: ImageVector by lazy {
+        lucide(
+            "ShieldCheck",
+            "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
+            "m9 12 2 2 4-4",
         )
     }
 

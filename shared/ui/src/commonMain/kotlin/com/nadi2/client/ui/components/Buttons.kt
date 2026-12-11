@@ -57,6 +57,9 @@ enum class ButtonVariant {
     /** Deleting or signing out: the destructive fill under white text. */
     DESTRUCTIVE,
 
+    /** A second choice on a card: the dialog colour with a thin outline. */
+    OUTLINE,
+
     /** Text only, for Cancel and links that act like buttons. */
     GHOST,
 }
@@ -91,6 +94,7 @@ fun Nadi2Button(
         ButtonVariant.PRIMARY -> (if (!enabled) colors.primaryDisabled else if (active) colors.primaryHover else colors.primary) to colors.primaryForeground
         ButtonVariant.SECONDARY -> (if (active) colors.accent else colors.secondary) to colors.foreground
         ButtonVariant.DESTRUCTIVE -> colors.destructiveFill to colors.destructiveForeground
+        ButtonVariant.OUTLINE -> (if (active) colors.accent else colors.dialog) to colors.foreground
         ButtonVariant.GHOST -> (if (active) colors.accent else Color.Transparent) to colors.foreground
     }
     val animatedFill by animateColorAsState(fill, tween(Nadi2Motion.COLOR_MS))
@@ -102,6 +106,7 @@ fun Nadi2Button(
             .height(height ?: if (small) dimens.buttonSmallHeight else dimens.buttonHeight)
             .clip(shape)
             .background(animatedFill)
+            .then(if (variant == ButtonVariant.OUTLINE) Modifier.hairline(colors.cardOutline, shape) else Modifier)
             .hoverable(interaction, enabled)
             .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (small) dimens.buttonSmallPadding else dimens.buttonPadding)

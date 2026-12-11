@@ -124,6 +124,12 @@ fun main(args: Array<String>) {
             shot("composer", ready = if (phone) ({ true }) else loaded) {
                 ChatScreen(phone, alignBottom = true, bot = Bot.WRITER, composerText = "Use these for the trip summary", attachments = true) { GroupHistory() }
             }
+            for ((screen, cards) in CARD_SCREENS) {
+                val bot = if (cards.bot == FakeBots.NADI) Bot.NADI else Bot.TRAVEL
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = cards.json() }) {
+                    Home(HomeStart(chatWithBot = bot.id))
+                }
+            }
             shot("newbot", ready = loaded) {
                 val form = remember { BotForm(name = "Meal planner", color = Nadi2Brand.botColorValues.first(), look = DEFAULT_LOOK) }
                 Box(Modifier.fillMaxSize()) {
@@ -172,7 +178,7 @@ fun main(args: Array<String>) {
     for (shot in shots) {
         if (only != null && !shot.fileName.startsWith(only)) continue
         val png = render(out, shot)
-        val reference = mockups?.let { File(it, "${shot.screen}-${shot.device.label}-${if (shot.dark) "dark" else "light"}.png") }
+        val reference = mockups?.let { File(it, "${if (shot.screen in CARD_SCREENS) "04-" else ""}${shot.screen}-${shot.device.label}-${if (shot.dark) "dark" else "light"}.png") }
         if (png != null && reference != null && reference.isFile) {
             compare(reference, png, File(out, "compare/${shot.fileName}"))
         }
