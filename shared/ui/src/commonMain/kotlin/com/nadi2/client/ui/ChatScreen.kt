@@ -272,7 +272,7 @@ fun ChatScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .then(if (canAttach) Modifier.attachmentDropTarget(onHover = { dragging = it }, onDrop = { files?.add(it) }) else Modifier)
+            .then(if (canAttach) Modifier.attachmentDropTarget(onHover = { dragging = it }, onDrop = { files.add(it) }) else Modifier)
             .onPreviewKeyEvent { event ->
                 // Command O opens the file chooser on a computer.
                 if (canAttach && wide && event.type == KeyEventType.KeyDown && event.key == Key.O && (event.isMetaPressed || event.isCtrlPressed) &&
@@ -392,7 +392,7 @@ fun ChatScreen(
                                 // Paste attaches copied files or a copied picture; copied text pastes as usual.
                                 canAttach && wide && event.type == KeyEventType.KeyDown && event.key == Key.V &&
                                     (event.isMetaPressed || event.isCtrlPressed) && clipboardHoldsAttachments() -> {
-                                    scope.launch { clipboardAttachments()?.takeIf { it.isNotEmpty() }?.let { files?.add(it) } }
+                                    scope.launch { clipboardAttachments()?.takeIf { it.isNotEmpty() }?.let { files.add(it) } }
                                     true
                                 }
                                 else -> false
