@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
+import java.awt.EventQueue
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.Image
@@ -64,21 +65,37 @@ actual fun rememberAttachmentPicker(onPicked: (List<AttachmentFile>) -> Unit, on
         object : AttachmentPicker {
             override val sources = listOf(AttachSource.FILES, AttachSource.PHOTOS, AttachSource.PASTE)
 
+            /** True while a chooser is open, so a second ⌘O or menu click does not open another. */
+            private var choosing = false
+
+            /**
+             * The chooser is modal and runs its own event loop on the AWT thread. Opening it from inside a
+             * Compose coroutine or key handler lets that loop re-enter Compose, so it is opened from a plain
+             * AWT event instead, and the files are prepared off the UI thread afterwards.
+             */
+            private fun choose(title: String, directory: File?, extensions: Set<String>?) {
+                if (choosing) return
+                choosing = true
+                EventQueue.invokeLater {
+                    val files = try {
+                        chooseFiles(title, directory, extensions)
+                    } finally {
+                        choosing = false
+                    }
+                    if (files.isNotEmpty()) {
+                        scope.launch { picked(withContext(Dispatchers.IO) { Transfer.Files(files).attachments() }) }
+                    }
+                }
+            }
+
             override fun pick(source: AttachSource, room: Int) {
-                scope.launch {
-                    when (source) {
-                        // The chooser is modal and runs on the UI thread, as AWT requires.
-                        AttachSource.FILES -> chooseFiles(filesTitle, null, null).takeIf { it.isNotEmpty() }?.let { files ->
-                            picked(withContext(Dispatchers.IO) { files.map(::attachmentFromFile) })
-                        }
-                        AttachSource.PHOTOS -> chooseFiles(photosTitle, picturesFolder(), PHOTO_EXTENSIONS).takeIf { it.isNotEmpty() }?.let { files ->
-                            picked(withContext(Dispatchers.IO) { files.map(::attachmentFromFile) })
-                        }
-                        AttachSource.PASTE -> {
-                            val files = clipboardAttachments()
-                            if (files.isNullOrEmpty()) nothing() else picked(files)
-                        }
-                        AttachSource.CAMERA -> Unit
+                when (source) {
+                    AttachSource.FILES -> choose(filesTitle, null, null)
+                    AttachSource.PHOTOS -> choose(photosTitle, picturesFolder(), PHOTO_EXTENSIONS)
+                    AttachSource.CAMERA -> Unit
+                    AttachSource.PASTE -> scope.launch {
+                        val files = clipboardAttachments()
+                        if (files.isNullOrEmpty()) nothing() else picked(files)
                     }
                 }
             }
@@ -101,9 +118,11 @@ actual fun Modifier.attachmentDropTarget(onHover: (Boolean) -> Unit, onDrop: (Li
 
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 hover(false)
-                val transferable = event.awtTransferable
+                // AWT lets the dropped data be read only while the drop is being handled, so read it now
+                // and leave the slow part (shrinking pictures, thumbnails) to a background thread.
+                val transfer = readTransfer(event.awtTransferable, preferText = false) ?: return false
                 scope.launch {
-                    withContext(Dispatchers.IO) { transferAttachments(transferable, preferText = false) }?.takeIf { it.isNotEmpty() }?.let(drop)
+                    withContext(Dispatchers.IO) { transfer.attachments() }.takeIf { it.isNotEmpty() }?.let(drop)
                 }
                 return true
             }
@@ -132,20 +151,33 @@ actual fun clipboardHoldsAttachments(): Boolean = runCatching {
  * The files of a drop or the clipboard, or a copied picture. With [preferText], a copy that also
  * holds text (as rich text from a page or a document does) counts as text, not a picture.
  */
-private fun transferAttachments(transferable: Transferable, preferText: Boolean): List<AttachmentFile>? = runCatching {
+private sealed interface Transfer {
+    fun attachments(): List<AttachmentFile>
+
+    class Files(private val files: List<File>) : Transfer {
+        override fun attachments() = files.mapNotNull { runCatching { attachmentFromFile(it) }.getOrNull() }
+    }
+
+    class Picture(private val image: Image) : Transfer {
+        override fun attachments() = listOfNotNull(runCatching { attachmentFromImage(image) }.getOrNull())
+    }
+}
+
+private fun readTransfer(transferable: Transferable, preferText: Boolean): Transfer? = runCatching {
     if (transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
         @Suppress("UNCHECKED_CAST")
-        val files = transferable.getTransferData(DataFlavor.javaFileListFlavor) as List<File>
-        val regular = files.filter { it.isFile }
-        if (regular.isNotEmpty()) return@runCatching regular.map(::attachmentFromFile)
+        val files = (transferable.getTransferData(DataFlavor.javaFileListFlavor) as List<File>).filter { it.isFile }
+        if (files.isNotEmpty()) return@runCatching Transfer.Files(files)
     }
     if (preferText && transferable.isDataFlavorSupported(DataFlavor.stringFlavor)) return@runCatching null
     if (transferable.isDataFlavorSupported(DataFlavor.imageFlavor)) {
-        val image = transferable.getTransferData(DataFlavor.imageFlavor) as Image
-        return@runCatching listOfNotNull(attachmentFromImage(image))
+        return@runCatching Transfer.Picture(transferable.getTransferData(DataFlavor.imageFlavor) as Image)
     }
     null
 }.getOrNull()
+
+private fun transferAttachments(transferable: Transferable, preferText: Boolean): List<AttachmentFile>? =
+    readTransfer(transferable, preferText)?.attachments()
 
 private fun chooseFiles(title: String, directory: File?, extensions: Set<String>?): List<File> {
     val dialog = FileDialog(null as Frame?, title, FileDialog.LOAD).apply {
