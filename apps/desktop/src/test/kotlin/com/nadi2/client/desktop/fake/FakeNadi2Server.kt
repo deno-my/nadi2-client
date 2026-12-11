@@ -49,12 +49,18 @@ import kotlin.time.Duration.Companion.minutes
  * arrives), which Stop cuts short.
  */
 class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) {
+    /** A chat to serve in place of the usual opening exchange, as `GET /thread` JSON. */
+    @Volatile
+    var thread: String? = null
+    val threadsServed = AtomicInteger()
     val spacesServed = AtomicInteger()
     val live = AtomicInteger()
     val eventsAsked = AtomicInteger()
     val botsServed = AtomicInteger()
 
     fun reset() {
+        thread = null
+        threadsServed.set(0)
         spacesServed.set(0)
         live.set(0)
         eventsAsked.set(0)
@@ -100,7 +106,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             val query = request.url.parameters
             when (request.url.encodedPath) {
-                "/api/app/thread" -> respond(threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)
+                "/api/app/thread" -> respond(thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)
                 "/api/app/thread/messages" -> respond("""{"threadId":"t","olderCursor":null,"messages":[]}""", HttpStatusCode.OK, json)
                 "/api/app/thread/events" -> {
                     val channel = ByteChannel()

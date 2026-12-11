@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
@@ -68,6 +69,7 @@ fun Nadi2TextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     textStyle: TextStyle = Nadi2Theme.type.body,
     minHeight: androidx.compose.ui.unit.Dp = 0.dp,
+    inputTransformation: InputTransformation? = null,
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -81,7 +83,7 @@ fun Nadi2TextField(
             .padding(Nadi2Theme.dimens.fieldPadding)
             .alpha(if (enabled) 1f else 0.6f),
     ) {
-        PlainTextField(state, placeholder, textStyle, Modifier.fillMaxWidth(), enabled, singleLine, keyboardOptions)
+        PlainTextField(state, placeholder, textStyle, Modifier.fillMaxWidth(), enabled, singleLine, keyboardOptions, inputTransformation = inputTransformation)
     }
 }
 
@@ -96,6 +98,7 @@ internal fun PlainTextField(
     singleLine: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     placeholderColor: androidx.compose.ui.graphics.Color = Nadi2Theme.colors.faintForeground,
+    inputTransformation: InputTransformation? = null,
 ) {
     val colors = Nadi2Theme.colors
     Box(modifier, contentAlignment = Alignment.CenterStart) {
@@ -103,6 +106,7 @@ internal fun PlainTextField(
         BasicTextField(
             state = state,
             enabled = enabled,
+            inputTransformation = inputTransformation,
             lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
             keyboardOptions = keyboardOptions,
             textStyle = style.copy(color = colors.foreground),

@@ -1,0 +1,185 @@
+package com.nadi2.client.ui.cards
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.runComposeUiTest
+import com.nadi2.client.data.thread.AskAction
+import com.nadi2.client.data.thread.CardAccess
+import com.nadi2.client.data.thread.CardError
+import com.nadi2.client.data.thread.CardSend
+import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.data.thread.ToolField
+import com.nadi2.client.data.thread.ToolQuestionStatus
+import com.nadi2.client.ui.ChatTimeLabels
+import com.nadi2.client.ui.theme.Nadi2FormFactor
+import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.JsonObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+@OptIn(ExperimentalTestApi::class)
+class CardsUiTest {
+    private val approval = MessagePart.Ask(
+        "Allow Gmail send email?", approval = true, detail = "To: team@example.com", detailIsCode = true,
+        actions = listOf(AskAction("allow", "Allow"), AskAction("always", "Always allow"), AskAction("deny", "Deny")),
+    )
+    private val question = MessagePart.Ask("Which hotel?", actions = listOf(AskAction("a1", "Areca"), AskAction("b1", "Seven Terraces")))
+
+    private fun ComposeUiTest.show(content: @Composable () -> Unit) =
+        setContent { Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) { content() } }
+
+    private fun ComposeUiTest.ask(ask: MessagePart.Ask, access: CardAccess = CardAccess.OPEN, sent: CardSend? = null): List<String> {
+        val answers = mutableListOf<String>()
+        show { AskCard(ask, access, sent, { answers += it }, { answers += "dismissed" }) }
+        return answers
+    }
+
+    @Test
+    fun anApprovalSendsTheActionPressed() = runComposeUiTest {
+        val answers = ask(approval)
+        onNodeWithText("To: team@example.com").assertExists()
+        onNodeWithText("Always allow this tool").performClick()
+        onNodeWithText("Deny").performClick()
+        onNodeWithText("Allow once").performClick()
+        assertEquals(listOf("always", "deny", "allow"), answers)
+    }
+
+    @Test
+    fun aQuestionSendsTheOptionAndPointsToTheComposer() = runComposeUiTest {
+        val answers = ask(question)
+        onNodeWithText("Or type your own answer below.").assertExists()
+        onNodeWithText("Seven Terraces").performClick()
+        assertEquals(listOf("b1"), answers)
+    }
+
+    @Test
+    fun aTextQuestionIsAnsweredInTheComposer() = runComposeUiTest {
+        ask(MessagePart.Ask("What is her name?"))
+        onNodeWithText("Answer in the message box below.").assertExists()
+        onNodeWithContentDescription("Dismiss").assertDoesNotExist()
+    }
+
+    @Test
+    fun aQuestionThatStaysOpenCanBeDismissed() = runComposeUiTest {
+        val answers = ask(question.copy(staysOpen = true))
+        onNodeWithText("Or type your own answer below.").assertExists()
+        onNodeWithContentDescription("Dismiss").performClick()
+        assertEquals(listOf("dismissed"), answers)
+    }
+
+    @Test
+    fun whileSendingNothingElseCanBePressed() = runComposeUiTest {
+        ask(approval, sent = CardSend("allow"))
+        onNodeWithText("Allow once").assertIsNotEnabled()
+        onNodeWithText("Sending").assertExists()
+    }
+
+    @Test
+    fun aFailedAnswerSaysSoAndCanBePressedAgain() = runComposeUiTest {
+        val answers = ask(approval, sent = CardSend("allow", CardError.Offline))
+        onNodeWithText("Not sent. Check your connection and try again.").assertExists()
+        onNodeWithText("Allow once").performClick()
+        assertEquals(listOf("allow"), answers)
+    }
+
+    @Test
+    fun anAnsweredApprovalShowsOnlyHowItEnded() = runComposeUiTest {
+        ask(approval.copy(answered = true, answer = "allow"), access = CardAccess.CLOSED)
+        onNodeWithText("Allowed once").assertExists()
+        onNodeWithText("Deny").assertDoesNotExist()
+        onNodeWithText("No longer active").assertDoesNotExist()
+    }
+
+    @Test
+    fun aCardWhoseReplyEndedHasNoButtons() = runComposeUiTest {
+        ask(approval, access = CardAccess.CLOSED)
+        onNodeWithText("No longer active").assertExists()
+        onNodeWithText("Allow once").assertDoesNotExist()
+    }
+
+    private val fields = listOf(
+        ToolField.Text("title", "Title", null, true, null, 80, null),
+        ToolField.Choice("remind", "Reminder", null, true, listOf("30" to "30 minutes before", "60" to "1 hour before"), null),
+        ToolField.YesNo("call", "Add a video call", null, true, null),
+    )
+
+    private fun tool(status: ToolQuestionStatus = ToolQuestionStatus.PENDING, left: Int = 10) =
+        MessagePart.ToolQuestion("Google Calendar", "Fill in the details.", fields, status, Clock.System.now() + left.minutes - 5.seconds)
+
+    @Test
+    fun aToolFormChecksThenSendsItsValues() = runComposeUiTest {
+        val sent = mutableListOf<JsonObject?>()
+        val form = ToolFormState(fields, TimeZone.UTC)
+        show { ToolQuestionCard(tool(), CardAccess.OPEN, null, { form }, { sent += it }) }
+        onNodeWithText("Google Calendar needs a few details").assertExists()
+        onNodeWithText("Expires in 10 minutes").assertExists()
+
+        onNodeWithText("Accept").performClick()
+        onNodeWithText("Fill this in.").assertExists()
+        assertEquals(0, sent.size)
+
+        onNode(hasSetTextAction()).performTextReplacement("Dinner")
+        onNodeWithContentDescription("Reminder").performClick()
+        onNodeWithText("1 hour before").performClick()
+        onNodeWithText("Add a video call").performClick()
+        onNodeWithText("Accept").performClick()
+        assertEquals("""{"title":"Dinner","remind":"60","call":true}""", sent.single().toString())
+        onNodeWithText("Fill this in.").assertDoesNotExist()
+    }
+
+    @Test
+    fun aToolFormCanBeDeclinedUnfilled() = runComposeUiTest {
+        val sent = mutableListOf<JsonObject?>()
+        show { ToolQuestionCard(tool(), CardAccess.OPEN, null, { ToolFormState(fields, it) }, { sent += it }) }
+        onNodeWithText("Decline").performClick()
+        assertEquals(listOf<JsonObject?>(null), sent)
+    }
+
+    @Test
+    fun aDateIsPickedFromTheCalendar() = runComposeUiTest {
+        val date = listOf(ToolField.Text("day", "Day", null, true, "date", 2000, "2026-12-13"))
+        val form = ToolFormState(date, TimeZone.UTC)
+        show { ToolQuestionCard(tool().copy(fields = date), CardAccess.OPEN, null, { form }, {}) }
+        onNodeWithText("Sun 13 Dec 2026").assertExists()
+        onNodeWithContentDescription("Day").performClick()
+        onNodeWithContentDescription("Next month").performClick()
+        onNode(hasContentDescription("Fri 1 Jan 2027")).performClick()
+        assertEquals("""{"day":"2027-01-01"}""", form.submit().toString())
+    }
+
+    @Test
+    fun anExpiredOrDeclinedFormIsClosed() = runComposeUiTest {
+        show {
+            androidx.compose.foundation.layout.Column {
+                ToolQuestionCard(tool(left = -1), CardAccess.OPEN, null, { ToolFormState(fields, it) }, {})
+                ToolQuestionCard(tool(ToolQuestionStatus.DECLINED), CardAccess.CLOSED, null, { ToolFormState(fields, it) }, {})
+            }
+        }
+        onNodeWithText("Expired").assertExists()
+        onNodeWithText("Declined").assertExists()
+        onNodeWithText("Accept").assertDoesNotExist()
+    }
+
+    @Test
+    fun smallRules() {
+        val now = Clock.System.now()
+        assertEquals(1, minutesLeft(now + 5.seconds, now))
+        assertEquals(10, minutesLeft(now + 10.minutes, now))
+        assertEquals("b1", chosenOption(question.copy(answer = " seven terraces "))?.id)
+        assertEquals(null, chosenOption(question.copy(answer = "somewhere else")))
+        assertEquals("Sat 12 Dec 2026", formatDay(LocalDate(2026, 12, 12), ChatTimeLabels()))
+    }
+}
