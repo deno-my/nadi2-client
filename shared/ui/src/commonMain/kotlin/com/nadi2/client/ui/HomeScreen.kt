@@ -31,6 +31,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.ui.photo.BotPhotos
 import com.nadi2.client.ui.photo.LocalBotPhotos
+import com.nadi2.client.api.downloadFile
+import com.nadi2.client.data.thread.ChatFileCache
+import com.nadi2.client.ui.files.ChatFiles
+import com.nadi2.client.ui.files.ImageViewerHost
+import com.nadi2.client.ui.files.ImageViewerLayer
+import com.nadi2.client.ui.files.LocalChatFiles
+import com.nadi2.client.ui.files.LocalImageViewerHost
+import com.nadi2.client.ui.files.platformFileCacheDisk
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -194,8 +202,29 @@ fun HomeScreen(
         val transport = session.appTransport()
         BotPhotos(transport::bytes)
     }
-    CompositionLocalProvider(LocalViewModelStoreOwner provides owner, LocalBotPhotos provides photos) {
-        HomeContent(session, signedIn, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands)
+    // Chat files are read with this session's token and kept on disk by id; signing out empties the store.
+    val chatFiles = remember(signedIn) {
+        val transport = session.appTransport()
+        platformFileCacheDisk()?.let { disk ->
+            ChatFiles(
+                ChatFileCache(disk, { id, target, onChunk -> transport.downloadFile(id, target.botId, target.groupId, onChunk = onChunk) }),
+            )
+        }
+    }
+    DisposableEffect(chatFiles) {
+        onDispose { if (session.state.value !is SessionState.SignedIn) chatFiles?.clear() }
+    }
+    val viewer = remember(signedIn) { ImageViewerHost() }
+    CompositionLocalProvider(
+        LocalViewModelStoreOwner provides owner,
+        LocalBotPhotos provides photos,
+        LocalChatFiles provides chatFiles,
+        LocalImageViewerHost provides viewer,
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            HomeContent(session, signedIn, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands)
+            ImageViewerLayer(viewer)
+        }
     }
 }
 

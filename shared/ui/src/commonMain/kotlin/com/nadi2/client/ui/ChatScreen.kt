@@ -117,6 +117,24 @@ import com.nadi2.client.ui.resources.chat_sending
 import com.nadi2.client.ui.resources.chat_thinking
 import com.nadi2.client.ui.resources.chat_try_again
 import com.nadi2.client.ui.resources.chat_writing
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.nadi2.client.ui.files.ChatFileHost
+import com.nadi2.client.ui.files.FileCard
+import com.nadi2.client.ui.files.ImageViewerHost
+import com.nadi2.client.ui.files.ImageViewerLayer
+import com.nadi2.client.ui.files.LocalChatFileHost
+import com.nadi2.client.ui.files.LocalChatFiles
+import com.nadi2.client.ui.files.LocalImageViewerHost
+import com.nadi2.client.ui.files.PictureGrid
+import com.nadi2.client.ui.files.ViewerImage
+import com.nadi2.client.ui.files.ViewerRequest
+import com.nadi2.client.ui.resources.viewer_by
+import com.nadi2.client.ui.resources.viewer_you
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -253,6 +271,31 @@ fun ChatScreen(
             attachNotice = null
         }
     }
+    var fileNotice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(fileNotice) {
+        if (fileNotice != null) {
+            delay(3_500)
+            fileNotice = null
+        }
+    }
+    val windowViewer = LocalImageViewerHost.current
+    val paneViewer = remember { ImageViewerHost() }
+    val viewer = windowViewer ?: paneViewer
+    val you = stringResource(Res.string.viewer_you)
+    val captionFormat = stringResource(Res.string.viewer_by)
+    val latestHeader by rememberUpdatedState(header)
+    val latestMembers by rememberUpdatedState(members)
+    val latestLabels by rememberUpdatedState(timeLabels)
+    val fileHost = remember(store.target, viewer, you, captionFormat) {
+        ChatFileHost(
+            target = store.target,
+            onOpenImage = { id ->
+                val pictures = viewerImages(store.state.value.messages, latestHeader, latestMembers, you, captionFormat, Clock.System.now(), zone, latestLabels)
+                viewer.open(ViewerRequest(pictures, pictures.indexOfFirst { it.artifactId == id }.coerceAtLeast(0), store.target))
+            },
+            onNotice = { fileNotice = it },
+        )
+    }
     val canAttach = files != null && replaceComposer == null && picker.sources.isNotEmpty()
     val room = filesState.limits.maxCount - filesState.files.size
     var attachMenuOpen by remember { mutableStateOf(false) }
@@ -269,6 +312,7 @@ fun ChatScreen(
         if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
 
+    CompositionLocalProvider(LocalChatFileHost provides fileHost) {
     Box(
         Modifier
             .fillMaxSize()
@@ -422,7 +466,56 @@ fun ChatScreen(
             }
         }
         if (dragging) DropTargetOverlay(filesState.limits)
+        fileNotice?.let { FileNoticeToast(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp)) }
+        if (windowViewer == null) ImageViewerLayer(paneViewer)
     }
+    }
+}
+
+/** A short line after opening or saving a file, over the bottom of the chat. */
+@Composable
+private fun FileNoticeToast(text: String, modifier: Modifier) {
+    Text(
+        text,
+        modifier
+            .padding(horizontal = Nadi2Spacing.lg)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xE6202124))
+            .padding(horizontal = 18.dp, vertical = 12.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        color = Color.White,
+        style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.Medium),
+        textAlign = TextAlign.Center,
+    )
+}
+
+/**
+ * Every picture in the chat, oldest first, for the viewer: its file, its name, and who sent it
+ * when, such as "You, today 09:30". Pictures still being sent have no file yet and are left out.
+ */
+fun viewerImages(
+    messages: List<ChatMessage>,
+    header: ChatHeader,
+    members: Map<String, ChatMember>,
+    you: String,
+    captionFormat: String,
+    now: Instant,
+    zone: TimeZone,
+    labels: ChatTimeLabels = ChatTimeLabels(),
+): List<ViewerImage> = messages.flatMap { message ->
+    val images = message.parts.filterIsInstance<MessagePart.Image>().filter { it.artifactId.isNotEmpty() }
+    if (images.isEmpty()) return@flatMap emptyList()
+    val who = when (message.role) {
+        MessageRole.USER -> you
+        else -> message.botId?.let { members[it]?.name }?.takeIf { it.isNotBlank() } ?: message.authorName ?: header.title
+    }
+    val time = message.createdAt?.let { t ->
+        val text = formatDateSeparator(t, now, zone, labels)
+        // "Today 09:30" reads "today 09:30" after a name.
+        if (text.startsWith(labels.today) || text.startsWith(labels.yesterday)) text.replaceFirstChar { it.lowercase() } else text
+    }
+    val caption = if (time == null) who else captionFormat.replace("%1\$s", who).replace("%2\$s", time)
+    images.map { ViewerImage(it.artifactId, it.name, caption) }
 }
 
 /** The chat's avatar and name; for a bot it opens the bot's profile. */
@@ -590,23 +683,43 @@ private fun CardTable(card: MessagePart.Card) {
     }
 }
 
-/** Images and files of a message, as tiles on its side. */
+/**
+ * Images and files of a message, on its side: the pictures as one grid that opens the viewer, then
+ * each file as a card that opens or saves it. Outside a chat (previews), or where the platform
+ * cannot read files yet, they show as name tiles.
+ */
 @Composable
 private fun Attachments(parts: List<MessagePart>, alignment: Alignment) {
     if (parts.none { it is MessagePart.Image || it is MessagePart.File }) return
     val labels = attachmentLabels()
+    val host = LocalChatFileHost.current
+    if (host == null || LocalChatFiles.current == null) {
+        for (part in parts) {
+            when (part) {
+                is MessagePart.Image -> MessageSlot(0.8f, alignment) { AttachmentTile(part.name, describe(part.mimeType, null, image = true, labels), image = true) }
+                is MessagePart.File -> MessageSlot(0.8f, alignment) { AttachmentTile(part.name, describe(part.mimeType, part.size, image = false, labels), image = false) }
+                else -> Unit
+            }
+        }
+        return
+    }
+    val images = parts.filterIsInstance<MessagePart.Image>()
+    if (images.isNotEmpty()) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = alignment) {
+            PictureGrid(images, host.target, host.onOpenImage, Modifier.fillMaxWidth(0.8f))
+        }
+    }
     for (part in parts) {
-        when (part) {
-            is MessagePart.Image -> MessageSlot(0.8f, alignment) { AttachmentTile(part.name, describe(part.mimeType, null, image = true, labels), image = true) }
-            is MessagePart.File -> MessageSlot(0.8f, alignment) { AttachmentTile(part.name, describe(part.mimeType, part.size, image = false, labels), image = false) }
-            else -> Unit
+        if (part is MessagePart.File) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = alignment) {
+                FileCard(part, describe(part.mimeType, part.size, image = false, labels), host.target, Modifier.fillMaxWidth(0.8f))
+            }
         }
     }
 }
 
 /**
- * An attachment: an icon tile, the name, and its kind and size. The App API does not serve the
- * files themselves yet, so images show as tiles too.
+ * An attachment: an icon tile, the name, and its kind and size, where the file itself cannot be shown.
  */
 @Composable
 fun AttachmentTile(name: String, detail: String, image: Boolean, modifier: Modifier = Modifier) {
