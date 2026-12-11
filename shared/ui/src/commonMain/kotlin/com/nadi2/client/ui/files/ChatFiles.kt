@@ -134,6 +134,12 @@ expect fun platformFileCacheDisk(): FileCacheDisk?
 enum class SaveOutcome { SAVED, SAVED_TO_PHOTOS, PHOTOS_DENIED, CANCELLED, FAILED }
 
 /** What the platform does with a stored file: open it in its own app, save a copy, share it. */
+/**
+ * How a save ended, and [savedAs], the name the person chose in the save dialog when it is known.
+ * It can differ from the name the app offered.
+ */
+data class SaveResult(val outcome: SaveOutcome, val savedAs: String? = null)
+
 @Stable
 interface FileActions {
     /** Whether [share] opens the platform's share sheet here. */
@@ -146,7 +152,7 @@ interface FileActions {
      * Saves a copy under [name]: a save dialog on a computer; on a phone a picture goes to Photos
      * and any other file to the Files app.
      */
-    fun save(path: String, name: String, picture: Boolean, done: (SaveOutcome) -> Unit)
+    fun save(path: String, name: String, picture: Boolean, done: (SaveResult) -> Unit)
 
     /** Opens the share sheet for the file. */
     fun share(path: String, name: String)

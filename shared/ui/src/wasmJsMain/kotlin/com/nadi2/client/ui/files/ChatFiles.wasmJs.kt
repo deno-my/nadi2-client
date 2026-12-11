@@ -11,7 +11,7 @@ private object NoFileActions : FileActions {
 
     override fun open(path: String, name: String, onFailed: () -> Unit) = onFailed()
 
-    override fun save(path: String, name: String, picture: Boolean, done: (SaveOutcome) -> Unit) = done(SaveOutcome.FAILED)
+    override fun save(path: String, name: String, picture: Boolean, done: (SaveResult) -> Unit) = done(SaveResult(SaveOutcome.FAILED))
 
     override fun share(path: String, name: String) = Unit
 }

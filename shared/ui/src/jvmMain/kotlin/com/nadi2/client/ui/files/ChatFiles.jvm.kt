@@ -117,7 +117,7 @@ actual fun rememberFileActions(): FileActions {
             }
 
             /** The save dialog is modal with its own event loop, so it opens from a plain AWT event. */
-            override fun save(path: String, name: String, picture: Boolean, done: (SaveOutcome) -> Unit) {
+            override fun save(path: String, name: String, picture: Boolean, done: (SaveResult) -> Unit) {
                 EventQueue.invokeLater {
                     val dialog = FileDialog(null as Frame?, title, FileDialog.SAVE).apply {
                         // Start in Downloads; left alone the dialog opens in the app's cache folder.
@@ -128,14 +128,15 @@ actual fun rememberFileActions(): FileActions {
                     val folder = dialog.directory
                     val chosen = dialog.file
                     if (folder == null || chosen == null) {
-                        done(SaveOutcome.CANCELLED)
+                        done(SaveResult(SaveOutcome.CANCELLED))
                         return@invokeLater
                     }
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) {
                             runCatching { Files.copy(File(path).toPath(), File(folder, chosen).toPath(), StandardCopyOption.REPLACE_EXISTING) }.isSuccess
                         }
-                        done(if (ok) SaveOutcome.SAVED else SaveOutcome.FAILED)
+                        // The name typed in the dialog, which may not be the one offered.
+                        done(SaveResult(if (ok) SaveOutcome.SAVED else SaveOutcome.FAILED, chosen))
                     }
                 }
             }
