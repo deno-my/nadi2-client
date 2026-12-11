@@ -32,6 +32,10 @@ kotlin {
             api(libs.androidx.lifecycle.viewmodel.compose)
             implementation(libs.androidx.lifecycle.runtime.compose)
         }
+        // The Mac share menu (NSSharingServicePicker) is called through JNA.
+        jvmMain.dependencies {
+            implementation(libs.jna)
+        }
         commonTest.dependencies {
             implementation(libs.kotlinx.coroutines.test)
         }

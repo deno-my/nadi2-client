@@ -3,6 +3,7 @@ package com.nadi2.client.ui.files
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -133,13 +134,13 @@ expect fun platformFileCacheDisk(): FileCacheDisk?
 /** How a save ended, for the line the app shows after it. */
 enum class SaveOutcome { SAVED, SAVED_TO_PHOTOS, PHOTOS_DENIED, CANCELLED, FAILED }
 
-/** What the platform does with a stored file: open it in its own app, save a copy, share it. */
 /**
  * How a save ended, and [savedAs], the name the person chose in the save dialog when it is known.
  * It can differ from the name the app offered.
  */
 data class SaveResult(val outcome: SaveOutcome, val savedAs: String? = null)
 
+/** What the platform does with a stored file: open it in its own app, save a copy, share it. */
 @Stable
 interface FileActions {
     /** Whether [share] opens the platform's share sheet here. */
@@ -154,8 +155,12 @@ interface FileActions {
      */
     fun save(path: String, name: String, picture: Boolean, done: (SaveResult) -> Unit)
 
-    /** Opens the share sheet for the file. */
-    fun share(path: String, name: String)
+    /**
+     * Opens the share sheet for the file. On a computer the share menu opens below [anchor]: the
+     * Share button, in dp from the top left of the window's content. Null opens it unanchored where
+     * the platform allows.
+     */
+    fun share(path: String, name: String, anchor: Rect?)
 }
 
 /** The platform's [FileActions]. */
