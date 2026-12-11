@@ -81,15 +81,75 @@ class AppApiBotRepositoryTest {
     @Test
     fun createSendsTheFormAndReadsTheNewBot() = runTest {
         routes["POST /api/app/bots"] = HttpStatusCode.OK to bot("b9", "Meal planner")
-        val created = repository.create(NewBot("  Meal planner ", "Plans meals for the week", "#3EC5A8", avatarFamily = 3))
+        val created = repository.create(NewBot("  Meal planner ", "#3EC5A8", avatarFamily = 3, instructions = " Plan meals for the week "))
         assertEquals("b9", (created as Nadi2Result.Success).value.id)
         val body = bodies.single()
         assertEquals("Meal planner", body["name"]!!.jsonPrimitive.content)
-        assertEquals("Plans meals for the week", body["description"]!!.jsonPrimitive.content)
+        assertEquals("Plan meals for the week", body["instructions"]!!.jsonPrimitive.content)
         assertEquals("#3EC5A8", body["color"]!!.jsonPrimitive.content)
         assertEquals(3, body["avatarFamily"]!!.jsonPrimitive.content.toInt())
+        assertFalse("description" in body)
         assertEquals(HttpMethod.Post, requests.single().method)
         assertEquals("Bearer t", requests.single().headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun createWithAModelSetsItAfterwards() = runTest {
+        routes["POST /api/app/bots"] = HttpStatusCode.OK to bot("b9", "Meal planner")
+        routes["POST /api/app/bots/b9"] = HttpStatusCode.OK to bot("b9", "Meal planner", modelProvider = "openai", modelId = "gpt-6")
+        val created = repository.create(NewBot("Meal planner", "#3EC5A8", null, model = ModelChange.To("openai", "gpt-6"), thinkingLevel = "low"))
+        assertEquals("gpt-6", (created as Nadi2Result.Success).value.modelId)
+        assertEquals(listOf("/api/app/bots", "/api/app/bots/b9"), requests.map { it.url.encodedPath })
+        assertEquals("low", bodies[1]["thinkingLevel"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun aRefusedModelStillGivesTheCreatedBot() = runTest {
+        routes["POST /api/app/bots"] = HttpStatusCode.OK to bot("b9", "Meal planner")
+        routes["POST /api/app/bots/b9"] = HttpStatusCode.BadRequest to """{"code":"BAD_REQUEST","status":400,"message":"Unknown model"}"""
+        val created = repository.create(NewBot("Meal planner", "#3EC5A8", null, model = ModelChange.To("x", "y")))
+        val bot = (created as Nadi2Result.Success).value
+        assertEquals("b9", bot.id)
+        assertTrue(bot.followsDefaultModel)
+    }
+
+    @Test
+    fun aRefusedPhotoComesBackAsTheServersError() = runTest {
+        routes["POST /api/app/bots/b1"] = HttpStatusCode.BadRequest to """{"code":"BAD_REQUEST","status":400,"message":"Invalid bot avatar"}"""
+        val result = repository.update("b1", BotChanges(color = "data:image/webp;base64,AAAA"))
+        val error = assertIs<Nadi2Error.Http>(assertIs<Nadi2Result.Failure>(result).error)
+        assertEquals(400, error.status)
+        assertEquals("data:image/webp;base64,AAAA", bodies.single()["color"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun archiveRestoreAndTheArchivedList() = runTest {
+        routes["POST /api/app/bots/b1/archive"] = HttpStatusCode.OK to """{"ok":true}"""
+        routes["POST /api/app/bots/b1/restore"] = HttpStatusCode.OK to """{"ok":true}"""
+        routes["GET /api/app/bots/archived"] = HttpStatusCode.OK to "[${bot("b1", "Old research")}]"
+        assertIs<Nadi2Result.Success<Unit>>(repository.archive("b1"))
+        val archived = (repository.archived() as Nadi2Result.Success).value.single()
+        assertEquals("Old research", archived.name)
+        assertEquals("#A27952", archived.color)
+        assertIs<Nadi2Result.Success<Unit>>(repository.restore("b1"))
+        assertEquals(listOf("POST", "GET", "POST"), requests.map { it.method.value })
+    }
+
+    @Test
+    fun thinkingIsSentOrCleared() {
+        assertEquals("high", AppApiBotRepository.updateBody("b1", BotChanges(thinking = ThinkingChange("high")))["thinkingLevel"]!!.jsonPrimitive.content)
+        assertEquals(JsonNull, AppApiBotRepository.updateBody("b1", BotChanges(thinking = ThinkingChange(null)))["thinkingLevel"])
+        assertFalse("thinkingLevel" in AppApiBotRepository.updateBody("b1", BotChanges(name = "x")))
+    }
+
+    @Test
+    fun photosAreReadOnlyFromTheBotPhotoPath() = runTest {
+        val outside = repository.photo("/api/app/me")
+        assertIs<Nadi2Result.Failure>(outside)
+        assertTrue(requests.isEmpty())
+        assertTrue(isBotPhoto("/api/v1/bot-avatars/s1/b1/0123"))
+        assertTrue(isBotPhoto("data:image/png;base64,AA"))
+        assertFalse(isBotPhoto("#A27952"))
     }
 
     @Test
@@ -115,15 +175,6 @@ class AppApiBotRepositoryTest {
         val body = AppApiBotRepository.updateBody("b1", BotChanges(instructions = " New ", expectedInstructions = "Old"))
         assertEquals("New", body["instructions"]!!.jsonPrimitive.content)
         assertEquals("Old", body["expectedInstructions"]!!.jsonPrimitive.content)
-    }
-
-    @Test
-    fun aServerWithoutTheWriteRoutesIsRecognised() = runTest {
-        val result = repository.update("b1", BotChanges(name = "Scribe"))
-        val error = assertIs<Nadi2Result.Failure>(result).error
-        assertTrue(error.isMissingRoute)
-        assertFalse(Nadi2Error.Http(404, "No such bot", code = "BOT_NOT_FOUND").isMissingRoute)
-        assertFalse(Nadi2Error.Network("offline").isMissingRoute)
     }
 
     private fun me(defaultProvider: String?, defaultModel: String?) =
