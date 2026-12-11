@@ -2,7 +2,6 @@ package com.nadi2.client.ui
 
 import org.jetbrains.compose.resources.stringResource
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.home_new_chat
 import com.nadi2.client.ui.resources.home_menu
 import com.nadi2.client.ui.resources.home_chats
 import com.nadi2.client.ui.resources.home_bots
@@ -189,14 +188,14 @@ fun ChatListPane(
                     maxLines = 1,
                 )
                 // A new chat starts with a new bot in this version.
-                Nadi2IconButton(Nadi2Icons.SquarePen, stringResource(Res.string.home_new_chat), onNewBot, tint = colors.mutedForeground, square = true)
+                Nadi2IconButton(Nadi2Icons.Plus, stringResource(Res.string.home_new_bot), onNewBot, tint = colors.mutedForeground, square = true)
             }
             SearchField(search, Modifier.padding(start = Nadi2Spacing.md, end = Nadi2Spacing.md, bottom = 6.dp).focusRequester(searchFocus))
             if (offline) OfflineBanner(stringResource(Res.string.home_offline_list), Modifier.padding(bottom = Nadi2Spacing.xs), onRetry = retry)
         } else {
             TopBar(
                 leading = { Nadi2IconButton(Nadi2Icons.Menu, stringResource(Res.string.home_menu), openMenu) },
-                trailing = { Nadi2IconButton(Nadi2Icons.SquarePen, stringResource(Res.string.home_new_chat), onNewBot, iconSize = 21.dp) },
+                trailing = { Nadi2IconButton(Nadi2Icons.Plus, stringResource(Res.string.home_new_bot), onNewBot, iconSize = 21.dp) },
                 center = { TopBarTitle(stringResource(Res.string.home_chats)) },
             )
             SearchField(search, Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.xs, bottom = Nadi2Spacing.sm))

@@ -3,7 +3,6 @@
 <resources>
     <string name="home_chats">Chats</string>
     <string name="home_menu">Menu</string>
-    <string name="home_new_chat">New chat</string>
     <string name="home_new_bot">New bot</string>
     <string name="home_bots">Bots</string>
     <string name="home_pinned">Pinned</string>

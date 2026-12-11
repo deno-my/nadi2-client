@@ -28,7 +28,7 @@
     <string name="common_cancel">Cancel</string>
     <string name="common_close">Close</string>
     <string name="menu_chats">Chats</string>
-    <string name="menu_new_chat">New Chat</string>
+    <string name="menu_new_chat">New Bot</string>
     <string name="menu_find">Find</string>
     <string name="menu_view">View</string>
     <string name="menu_toggle_sidebar">Show or Hide Sidebar</string>

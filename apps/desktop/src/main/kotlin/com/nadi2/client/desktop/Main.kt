@@ -84,7 +84,7 @@ fun main() {
 }
 
 /**
- * The menu bar, with the Mac's keyboard shortcuts: New Chat (Command-N), Find (Command-F),
+ * The menu bar, with the Mac's keyboard shortcuts: New Bot (Command-N), Find (Command-F),
  * Settings (Command-comma), and Show or Hide Sidebar (Control-Command-S). Sending is Return in
  * the message field, or Command-Return.
  */
