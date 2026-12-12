@@ -1,15 +1,21 @@
 package com.nadi2.client.data.chats
 
 import com.nadi2.client.api.LiveUpdate
+import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.api.notificationUpdates
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.map
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import com.nadi2.client.api.app.ThreadsMarkReadRequest
 import com.nadi2.client.api.app.ThreadsMarkUnreadRequest
+import com.nadi2.client.api.snoozeThread
+import com.nadi2.client.data.bots.AppApiBotRepository
+import com.nadi2.client.data.bots.BotChanges
 import com.nadi2.client.data.notify.ChatAlert
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -22,6 +28,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.Instant
 
 /** What the chat list screen shows. */
 data class ChatListState(
@@ -52,10 +59,15 @@ data class ChatListState(
  * notification stream and loads again when the server signals a change, and after every reconnect
  * to catch up on what was missed.
  *
+ * Changes to a chat (read, pinned, snoozed, archived) show at once and go to the server one at a
+ * time, in the order they were made. Until the server has one, lists loaded meanwhile show it too;
+ * when the server refuses it, the chat goes back to what the server last said.
+ *
+ * @param transportIn The App API acting in the space with that id, or in the one the session opened for null.
  * @param onSessionRefused Called when the server refuses the session, so the app can sign out.
  */
 class ChatListStore(
-    private val api: Nadi2AppApi,
+    private val transportIn: (String?) -> AppApiTransport,
     private val scope: CoroutineScope,
     private val onSessionRefused: suspend () -> Unit = {},
     private val refreshDebounceMillis: Long = 300,
@@ -63,6 +75,12 @@ class ChatListStore(
     private val mutableState = MutableStateFlow(ChatListState())
     private val mutableAlerts = MutableSharedFlow<ChatAlert>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val loadLock = Mutex()
+    private val sendLock = Mutex()
+    private val transports = HashMap<String?, AppApiTransport>()
+    private val api = Nadi2AppApi(transports.getOrPut(null) { transportIn(null) })
+    /** The list as the server last gave it, and the changes on top of it. */
+    private var serverList = ChatList.EMPTY
+    private val edits = mutableListOf<Edit>()
     private var watchJob: Job? = null
 
     val state: StateFlow<ChatListState> = mutableState.asStateFlow()
@@ -70,30 +88,61 @@ class ChatListStore(
     /** The server's chat alerts (a bot replied, failed or needs help) as they arrive, for system notifications. */
     val alerts: SharedFlow<ChatAlert> = mutableAlerts.asSharedFlow()
 
-    /**
-     * Marks a chat read or unread at once, then on the server (`POST /thread/read` or
-     * `/thread/unread`). When the server refuses, the mark goes back and the failure is returned.
-     */
-    suspend fun setUnread(row: ChatRow, unread: Boolean): Nadi2Result<Unit> {
-        fun mark(value: Boolean) = mutableState.update { s -> s.copy(list = s.list.withUnread(row.kind, row.id, value)) }
-        val before = state.value.list.sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.kind == row.kind && it.id == row.id } }?.unread ?: row.unread
-        mark(unread)
-        val botId = row.id.takeIf { row.kind == ChatRow.Kind.BOT }
-        val groupId = row.id.takeIf { row.kind == ChatRow.Kind.GROUP }
-        val result = if (unread) {
-            api.threadsMarkUnread(ThreadsMarkUnreadRequest(botId = botId, groupId = groupId))
+    /** Marks a chat read or unread (`POST /thread/read` or `/thread/unread`). */
+    suspend fun setUnread(row: ChatRow, unread: Boolean): Nadi2Result<Unit> = change(row, { it.copy(unread = unread) }) { transport ->
+        val api = Nadi2AppApi(transport)
+        if (unread) {
+            api.threadsMarkUnread(ThreadsMarkUnreadRequest(botId = row.botId, groupId = row.groupId)).map { }
         } else {
-            api.threadsMarkRead(ThreadsMarkReadRequest(botId = botId, groupId = groupId))
-        }
-        return when (result) {
-            is Nadi2Result.Success -> Nadi2Result.Success(Unit)
-            is Nadi2Result.Failure -> {
-                mark(before)
-                if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
-                result
-            }
+            api.threadsMarkRead(ThreadsMarkReadRequest(botId = row.botId, groupId = row.groupId)).map { }
         }
     }
+
+    /** Puts a bot's chat among the pinned ones, or takes it out (`POST /bots/{botId}`). */
+    suspend fun setPinned(row: ChatRow, pinned: Boolean): Nadi2Result<Unit> = change(row, { it.copy(pinned = pinned) }) { transport ->
+        AppApiBotRepository(transport).update(row.id, BotChanges(pinned = pinned)).map { }
+    }
+
+    /** Puts a chat away until [until], or brings it back now with null (`POST /thread/snooze`). */
+    suspend fun snooze(row: ChatRow, until: Instant?): Nadi2Result<Unit> = change(row, { it.copy(snoozedUntil = until) }) { transport ->
+        transport.snoozeThread(row.botId, row.groupId, until?.toString())
+    }
+
+    /** Takes a bot out of the list; its chat and memories are kept (`POST /bots/{botId}/archive`). */
+    suspend fun archive(row: ChatRow): Nadi2Result<Unit> = change(row, { null }) { transport ->
+        AppApiBotRepository(transport).archive(row.id)
+    }
+
+    private val ChatRow.botId get() = id.takeIf { kind == ChatRow.Kind.BOT }
+    private val ChatRow.groupId get() = id.takeIf { kind == ChatRow.Kind.GROUP }
+
+    /** A change shown before the server has it. */
+    private class Edit(val apply: (ChatList) -> ChatList)
+
+    /** Runs in the store's scope, so leaving the list does not cut a change short. */
+    private suspend fun change(row: ChatRow, edit: (ChatRow) -> ChatRow?, send: suspend (AppApiTransport) -> Nadi2Result<Unit>): Nadi2Result<Unit> = scope.async {
+        val shown = Edit { it.withRow(row.kind, row.id, edit) }
+        edits += shown
+        showList()
+        val result = sendLock.withLock { send(transports.getOrPut(row.spaceId) { transportIn(row.spaceId) }) }
+        when (result) {
+            // A load that started before the server had the change finishes with the old list, so wait for it.
+            is Nadi2Result.Success -> loadLock.withLock {
+                serverList = shown.apply(serverList)
+                edits -= shown
+                showList()
+            }
+            is Nadi2Result.Failure -> {
+                edits -= shown
+                showList()
+                if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
+            }
+        }
+        result
+    }.await()
+
+    /** Shows the server's list with the changes it does not have yet. */
+    private fun showList() = mutableState.update { it.copy(list = edits.fold(serverList) { list, edit -> edit.apply(list) }) }
 
     /**
      * Loads the list once. [userInitiated] marks a refresh the person asked for, so the screen
@@ -103,8 +152,10 @@ class ChatListStore(
     suspend fun refresh(userInitiated: Boolean = false) = loadLock.withLock {
         if (userInitiated) mutableState.update { it.copy(refreshing = true) }
         when (val result = api.spacesList()) {
-            is Nadi2Result.Success -> mutableState.update {
-                it.copy(list = ChatList.from(result.value), loading = false, refreshing = false, error = null, unreachable = false)
+            is Nadi2Result.Success -> {
+                serverList = ChatList.from(result.value)
+                showList()
+                mutableState.update { it.copy(loading = false, refreshing = false, error = null, unreachable = false) }
             }
             is Nadi2Result.Failure -> {
                 val error = result.error

@@ -1,7 +1,6 @@
 package com.nadi2.client.data.notify
 
 import com.nadi2.client.api.AppApiTransport
-import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.chats.ChatListStore
@@ -50,7 +49,8 @@ class ChatAlertsTest {
                 }
             }
         }
-        return ChatListStore(Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)), backgroundScope, refreshDebounceMillis = 10)
+        val transport = AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)
+        return ChatListStore({ transport }, backgroundScope, refreshDebounceMillis = 10)
     }
 
     @Test
