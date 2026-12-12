@@ -67,6 +67,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
         botsServed.set(0)
         bots.clear()
         bots.putAll(FakeBotProfile.initial().associateBy { it.id })
+        removedGroups.clear()
         chats.clear()
         chats.putAll(FakeChat.initial())
     }
@@ -97,6 +98,8 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
 
     /** The bots, as their profiles show them; a bot made with New bot joins them. */
     val bots = ConcurrentHashMap(FakeBotProfile.initial().associateBy { it.id })
+    /** The groups deleted with a bot, by name. */
+    private val removedGroups = ConcurrentHashMap.newKeySet<String>()
     private val seededBotIds = FakeBotProfile.initial().map { it.id }.toSet()
 
     /** An id whose avatar draws body [family], as the real server picks one for a new bot. */
@@ -153,7 +156,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
                 "/api/app/bots/archived" -> respond(bots.values.filter { chats[it.id]?.archived == true }.joinToString(",", "[", "]") { it.json() }, HttpStatusCode.OK, json)
                 "/api/app/spaces" -> {
                     spacesServed.incrementAndGet()
-                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats), HttpStatusCode.OK, json)
+                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, removedGroups), HttpStatusCode.OK, json)
                 }
                 "/api/app/me" -> respond(ME_JSON, HttpStatusCode.OK, json)
                 "/api/app/models" -> respond(MODELS_JSON, HttpStatusCode.OK, json)
@@ -195,6 +198,16 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
                     if (action == "archive" || action == "restore") {
                         changeChat(id) { it.copy(archived = action == "archive") }
                         return@addHandler respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                    }
+                    if (bots.containsKey(id) && (action == "remove" || action == "remove-preview")) {
+                        // Every made-up group has two bots, so it goes with either.
+                        val going = FakeGroups.membersByName.filterValues { id in it }.keys - removedGroups
+                        if (action == "remove-preview") {
+                            return@addHandler respond(going.joinToString(",", "[", "]") { """{"id":"$it","name":"$it"}""" }, HttpStatusCode.OK, json)
+                        }
+                        bots.remove(id)
+                        removedGroups += going
+                        return@addHandler respond("""{"ok":true,"removedGroupIds":[${going.joinToString(",") { "\"$it\"" }}]}""", HttpStatusCode.OK, json)
                     }
                     val bot = bots[id] ?: return@addHandler respond("""{"code":"BOT_NOT_FOUND","status":404,"message":"No such bot"}""", HttpStatusCode.NotFound, json)
                     if (request.method.value == "POST") {
@@ -375,19 +388,26 @@ object FakeBots {
     const val RESEARCHER_COLOR = "#2A92FE"
 }
 
+/** The made-up groups, whose names are also their ids, and their bots. */
+private object FakeGroups {
+    const val FAMILY = "Family"
+    const val LAUNCH = "Launch team"
+    val membersByName = mapOf(FAMILY to setOf(FakeBots.TRAVEL, FakeBots.WRITER), LAUNCH to setOf(FakeBots.WRITER, FakeBots.RESEARCHER))
+}
+
 private fun emptySpacesJson(): String {
     val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":false,"bots":[],"groups":[],
         "externalConversations":[],"botSections":[]}"""
     return """{"current":{"id":"personal","name":"Personal","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[$personal]}"""
 }
 
-private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, chats: Map<String, FakeChat>): String {
+private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, chats: Map<String, FakeChat>, removedGroups: Set<String>): String {
     val now = Clock.System.now()
     fun at(ago: kotlin.time.Duration) = (now - ago).toString()
 
     fun bot(id: String, space: String, name: String, color: String, preview: String, ago: kotlin.time.Duration): String? {
         val chat = chats[id] ?: FakeChat()
-        if (chat.archived) return null
+        if (chat.archived || profiles.none { it.id == id }) return null
         return """{"id":"$id","spaceId":"$space","name":"$name","title":"","color":"$color","notifyOnFinish":false,"pinned":${chat.pinned},
             "sectionId":null,"unread":${chat.unread},"snoozedUntil":${chat.snoozedUntil?.let { "\"$it\"" }},"parentBotId":null,"preview":"$preview","status":"${if (id in working) "running" else "idle"}","updatedAt":"${at(ago)}"}"""
     }
@@ -415,18 +435,18 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
         bot(FakeBots.TRAVEL, "personal", name(FakeBots.TRAVEL, "Travel planner"), color(FakeBots.TRAVEL, travel), "Your Penang day plan is ready.", 4.days + 3.hours),
     ) + made
     val family = group(
-        "family", "personal", "Family",
+        FakeGroups.FAMILY, "personal", FakeGroups.FAMILY,
         "${member(FakeBots.TRAVEL, "Travel planner", travel)},${member(FakeBots.WRITER, "Writer", writer)}",
         "Travel planner: Dinner is at 7:30 on Saturday", 1.days + 1.hours, pinned = true,
     )
     val launch = group(
-        "launch", "work", "Launch team",
+        FakeGroups.LAUNCH, "work", FakeGroups.LAUNCH,
         "${member(FakeBots.WRITER, "Writer", writer)},${member(FakeBots.RESEARCHER, "Researcher", researcher)}",
         "Writer: The first draft is in the doc.", 10.days,
     )
     val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":true,"bots":[${personalBots.filterNotNull().joinToString(",")}],
-        "groups":[$family],"externalConversations":[],"botSections":[]}"""
+        "groups":[${family.takeUnless { FakeGroups.FAMILY in removedGroups }.orEmpty()}],"externalConversations":[],"botSections":[]}"""
     val work = """{"id":"work","name":"Work","isDefault":false,"hasContent":true,"bots":[],
-        "groups":[$launch],"externalConversations":[],"botSections":[]}"""
+        "groups":[${launch.takeUnless { FakeGroups.LAUNCH in removedGroups }.orEmpty()}],"externalConversations":[],"botSections":[]}"""
     return """{"current":{"id":"personal","name":"Personal","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[$personal,$work]}"""
 }

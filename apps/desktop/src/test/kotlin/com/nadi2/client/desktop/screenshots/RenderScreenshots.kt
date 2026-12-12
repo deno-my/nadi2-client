@@ -85,7 +85,8 @@ import kotlin.time.Clock
  * (Mac), empty, offline (the real screens);
  * list-menu, list-snooze, list-shelf, list-shelf-open, list-archive, archived, archived-restored,
  * archived-empty, archived-chat, and on iPhone list-swipe-read and list-swipe (a chat's actions,
- * the snoozed and the archived chats);
+ * the snoozed and the archived chats); list-delete, list-delete-groups, list-deleted, and on Mac
+ * archived-delete (deleting a bot);
  * chat, chatting, composer, newbot (specimens built from the components, until those screens
  * exist); components (every component on one sheet).
  *
@@ -172,6 +173,20 @@ fun main(args: Array<String>) {
                 scene.openRowMenu("Writer", touch = phone)
                 scene.press("Archive")
             }
+            // Nadi is in no group, and Writer is in two.
+            listShot("list-delete") { scene ->
+                scene.openRowMenu("Nadi", touch = phone)
+                scene.press("Delete")
+            }
+            listShot("list-delete-groups") { scene ->
+                scene.openRowMenu("Writer", touch = phone)
+                scene.press("Delete")
+            }
+            listShot("list-deleted") { scene ->
+                scene.openRowMenu("Nadi", touch = phone)
+                scene.press("Delete")
+                scene.press("Delete")
+            }
             listShot("archived") { scene -> scene.press("Archived") }
             // On a Mac, Restore is in the banner over the open chat.
             val restore = { scene: ImageComposeScene ->
@@ -188,6 +203,11 @@ fun main(args: Array<String>) {
             if (!phone) listShot("archived-chat") { scene ->
                 scene.press("Archived")
                 scene.press("Travel planner")
+            }
+            if (!phone) listShot("archived-delete") { scene ->
+                scene.press("Archived")
+                scene.press("Travel planner")
+                scene.press("Delete")
             }
             if (!phone) shot("sidebar-collapsed", ready = loaded) { Home(listOpen = false, start = HomeStart(chatWithBot = FakeBots.WRITER)) }
             if (!phone) shot("comingsoon", ready = loaded) { Home(Destination.USAGE) }
@@ -513,9 +533,9 @@ private fun ImageComposeScene.click(at: Offset) {
     render(clock)
 }
 
-/** Where the chat list shows the chat named [name]. */
+/** Where the chat list shows the chat named [name], which a Mac's top strip can name too. */
 private fun ImageComposeScene.row(name: String) =
-    nodes().first { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == name } }.boundsInRoot
+    nodes().first { n -> SemanticsActions.CustomActions in n.config && n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == name } }.boundsInRoot
 
 /** Right-clicks a chat in the list, or with [touch] presses and holds it. */
 private fun ImageComposeScene.openRowMenu(name: String, touch: Boolean) = openMenuAt(row(name).center, touch)
