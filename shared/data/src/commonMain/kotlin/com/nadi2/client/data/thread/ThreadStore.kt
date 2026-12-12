@@ -53,6 +53,10 @@ data class LiveRun(
     val botId: String? = null,
     val text: String = "",
     val activity: String? = null,
+    /** The tools it used so far, in order; the last one is the one it is on. */
+    val steps: List<ToolStep> = emptyList(),
+    /** The newest event [steps] has counted, so a replayed one is not counted twice. */
+    val stepsSeq: Long = -1,
     /** It stopped at a question and goes on once that is answered. */
     val waiting: Boolean = false,
     /** Whose request it works on, when the server says. Only they can answer its cards. */
@@ -181,7 +185,9 @@ class ThreadStore(
                 val thread = result.value
                 if (cursor == null || thread.cursor > cursor!!) cursor = thread.cursor
                 olderCursor = thread.olderCursor
-                val loaded = thread.messages.map { it.toChatMessage() }
+                val (live, saved) = thread.messages.partition { LiveRow.isLive(it.id) }
+                val loaded = saved.map { it.toChatMessage() }
+                val liveRows = live.associate { it.id to LiveRow(it.blocks) }
                 mutableState.update { s ->
                     s.copy(
                         messages = merge(loaded, s.messages, keepOlderThan = loaded.firstOrNull()?.seq),
@@ -191,7 +197,7 @@ class ThreadStore(
                         unreachable = false,
                         members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color) },
                         runs = thread.activeRuns.orEmpty().filter { it.status in ACTIVE }.map { run ->
-                            (s.runs.firstOrNull { it.runId == run.id } ?: LiveRun(run.id, run.botId))
+                            caughtUp(s.runs.firstOrNull { it.runId == run.id }, LiveRun(run.id, run.botId), liveRows[LiveRow.idOf(run.id)], loaded, thread.cursor)
                                 .copy(waiting = run.status == WAITING, userId = run.userId)
                         },
                         failures = thread.run?.takeIf { it.status == "failed" }
@@ -280,7 +286,7 @@ class ThreadStore(
                     s.copy(
                         messages = upsert(s.messages, message),
                         // The bot's message replaces what streamed in so far for its run.
-                        runs = s.runs.map { if (it.runId == event.runId && message.role == MessageRole.BOT) it.copy(text = "", activity = null) else it },
+                        runs = s.runs.map { if (it.runId == event.runId && message.role == MessageRole.BOT) it.copy(text = "", activity = null, steps = if (message.hasSteps) emptyList() else it.steps) else it },
                         failures = if (message.role == MessageRole.USER) emptyList() else s.failures,
                     )
                 }
@@ -312,6 +318,16 @@ class ThreadStore(
                 mutableState.update { s ->
                     val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
                     val next = progressed(run, payload).copy(waiting = false)
+                    s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
+                }
+            }
+            "agent.tool.called" -> {
+                val runId = event.runId ?: return
+                val name = payload.string("name").orEmpty()
+                mutableState.update { s ->
+                    val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
+                    if (runId in endedRuns || event.seq <= run.stepsSeq) return@update s
+                    val next = run.copy(steps = run.steps.plusCall(name), stepsSeq = event.seq)
                     s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
                 }
             }
@@ -570,6 +586,24 @@ class ThreadStore(
 
         private val ChatMessage.hasOpenCard: Boolean
             get() = parts.any { (it is MessagePart.Ask && !it.answered) || (it is MessagePart.Secret && !it.answered) || (it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING) }
+
+        private val ChatMessage.hasSteps: Boolean get() = parts.any { it is MessagePart.Steps }
+
+        /**
+         * A reply being written after a load: [known] is what the app showed, [row] what the
+         * server holds of it at [cursor]. Text is taken only for a reply the app just learned of,
+         * as the live connection carries on with the rest. The longer list of steps wins, since
+         * either side can be ahead.
+         */
+        private fun caughtUp(known: LiveRun?, fresh: LiveRun, row: LiveRow?, loaded: List<ChatMessage>, cursor: Long): LiveRun {
+            val run = known ?: fresh.copy(text = row?.text.orEmpty(), activity = row?.activity)
+            return when {
+                row != null && row.steps.callCount >= run.steps.callCount -> run.copy(steps = row.steps, stepsSeq = maxOf(run.stepsSeq, cursor))
+                // The reply is saved with its steps; the run only has to end.
+                row == null && loaded.any { it.runId == run.runId && it.hasSteps } -> run.copy(steps = emptyList())
+                else -> run
+            }
+        }
 
         /** Run statuses that mean a bot is still on it. */
         private val ACTIVE = setOf("queued", "leased", "running", "waiting_input", "waiting_takeover")

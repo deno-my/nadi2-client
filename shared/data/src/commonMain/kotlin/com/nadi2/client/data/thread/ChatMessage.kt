@@ -40,6 +40,9 @@ sealed interface MessagePart {
     /** A small key and value table, such as a receipt. */
     data class Card(val lines: List<Pair<String, String>>) : MessagePart
 
+    /** The tools the bot used for a reply, in order. [durationMillis] is how long the whole reply took, when known. */
+    data class Steps(val steps: List<ToolStep>, val durationMillis: Long? = null) : MessagePart
+
     /** A line about the chat rather than a message: a hand-off, a note from another bot, a card the app cannot answer yet. */
     data class Notice(val text: String) : MessagePart
 
@@ -160,7 +163,7 @@ data class ChatMessage(
             runId = runId,
         )
 
-        /** One block as a part, or null for kinds the chat does not show (live progress, steps, internals). */
+        /** One block as a part, or null for kinds the chat does not show (live progress, internals). */
         fun partOf(block: JsonElement): MessagePart? {
             val o = block as? JsonObject ?: return null
             fun str(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
@@ -179,6 +182,7 @@ data class ChatMessage(
                     val k = l["k"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
                     k to (l["v"]?.jsonPrimitive?.contentOrNull ?: "")
                 }?.takeIf { it.isNotEmpty() }?.let { MessagePart.Card(it) }
+                "steps" -> stepsPart(o)
                 "ask" -> secretPart(o) ?: askPart(o) ?: str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
                 "tool_question" -> toolQuestionPart(o)
                     ?: (o["question"] as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
