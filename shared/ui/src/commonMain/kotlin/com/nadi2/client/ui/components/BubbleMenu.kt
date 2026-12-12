@@ -1,15 +1,12 @@
 package com.nadi2.client.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,9 +33,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -52,7 +46,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -79,9 +72,8 @@ private val MENU_WIDTH = 160.dp
 /** Between the menu and the button or bubble it opens from. */
 private val MENU_GAP = 8.dp
 
-/** The 3-dot button as it looks, about as tall as a line of text. On touch it is tapped over a larger area. */
-private val MORE_WIDTH = Nadi2Layout.controlHeightSm
-private val MORE_HEIGHT = 22.dp
+/** What a phone's 3-dot button adds under its bubble. It is tapped over more than that. */
+private val MORE_LINE = 22.dp
 
 /**
  * A bubble on its side of the transcript, no wider than [fraction] of it, with the message menu
@@ -130,7 +122,7 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     var roomBeside by remember { mutableStateOf(true) }
     // Level with the first line of the message.
     val lineHeight = with(LocalDensity.current) { Nadi2Theme.type.body.lineHeight.toDp() }
-    val moreTop = Nadi2Theme.dimens.bubblePadding.calculateTopPadding() + (lineHeight - MORE_HEIGHT) / 2
+    val moreTop = Nadi2Theme.dimens.bubblePadding.calculateTopPadding() + (lineHeight - Nadi2Layout.controlHeightSm) / 2
     val more: @Composable () -> Unit = {
         Box(
             Modifier
@@ -144,8 +136,8 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
                 },
         ) {
             MoreButton(Modifier, onClick = { open = true })
-            val beside = if (atEnd) -(MENU_WIDTH + MENU_GAP) else MORE_WIDTH + MENU_GAP
-            MessageMenu(open && roomBeside, copied, DpOffset(beside, -MORE_HEIGHT), close)
+            val beside = if (atEnd) -(MENU_WIDTH + MENU_GAP) else Nadi2Layout.controlHeightSm + MENU_GAP
+            MessageMenu(open && roomBeside, copied, DpOffset(beside, -Nadi2Layout.controlHeightSm), close)
         }
     }
     Row(Modifier.hoverable(interaction), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -180,10 +172,9 @@ private fun TouchBubble(copyText: String, atEnd: Boolean, moreUnderneath: Boolea
             MessageMenu(open, copyText, DpOffset(0.dp, MENU_GAP)) { open = false }
         }
         if (moreUnderneath) {
-            // The button as it looks ends at the bubble's edge; its tap area reaches past that and the line it takes.
-            val past = (Nadi2Layout.touchTarget - MORE_WIDTH) / 2
+            // Its glyph lines up near the bubble's edge, and its tap area reaches past the line it takes.
             MoreButton(
-                Modifier.offset(x = if (atEnd) past else -past).overlapping((Nadi2Layout.touchTarget - MORE_HEIGHT) / 2),
+                Modifier.offset(x = if (atEnd) 6.dp else (-6).dp).overlapping((Nadi2Layout.touchTarget - MORE_LINE) / 2),
                 onClick = { open = true },
             )
         }
@@ -192,26 +183,17 @@ private fun TouchBubble(copyText: String, atEnd: Boolean, moreUnderneath: Boolea
 
 @Composable
 private fun MoreButton(modifier: Modifier, onClick: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val pressed by interaction.collectIsPressedAsState()
-    val tapArea = if (Nadi2Theme.isDesktop) Modifier else Modifier.size(Nadi2Layout.touchTarget)
-    Box(
-        modifier
-            .then(tapArea)
-            .hoverable(interaction)
-            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .size(MORE_WIDTH, MORE_HEIGHT)
-                .clip(RoundedCornerShape(Nadi2Radius.control))
-                .background(if (hovered || pressed) colors.accent else Color.Transparent),
-            contentAlignment = Alignment.Center,
-        ) { Nadi2Icon(Nadi2Icons.Ellipsis, 14.dp, colors.mutedForeground, contentDescription = stringResource(Res.string.chat_message_options)) }
-    }
+    val desktop = Nadi2Theme.isDesktop
+    Nadi2IconButton(
+        Nadi2Icons.Ellipsis,
+        stringResource(Res.string.chat_message_options),
+        onClick,
+        modifier,
+        tint = Nadi2Theme.colors.mutedForeground,
+        iconSize = if (desktop) 16.dp else 18.dp,
+        size = if (desktop) Nadi2Layout.controlHeightSm else Nadi2Layout.touchTarget,
+        square = true,
+    )
 }
 
 @Suppress("DEPRECATION") // LocalClipboard needs a platform ClipEntry; the text clipboard works on every target.
