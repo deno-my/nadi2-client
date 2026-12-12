@@ -90,20 +90,26 @@ class ToolFormState(val fields: List<ToolField>, val zone: TimeZone) {
     }
 
     private val states = fields.associate { it.name to Field(it.initialDraft(zone)) }
-    var problems by mutableStateOf<Map<String, FieldProblem>>(emptyMap())
-        private set
+    private var problems by mutableStateOf<Map<String, FieldProblem>>(emptyMap())
+    private var checked = emptyMap<String, FieldDraft>()
 
     fun field(name: String): Field = states.getValue(name)
 
+    /** What is wrong with [field], until it is changed. */
+    fun problem(field: ToolField): FieldProblem? = problems[field.name]?.takeIf { draft(field) == checked[field.name] }
+
     /** The values to send, or null when something has to be put right first. */
     fun submit(): JsonObject? {
-        val drafts = fields.associate { field ->
-            val state = field(field.name)
-            field.name to FieldDraft(if (field.isChosen) state.choice else state.text.text.toString(), state.time.text.toString(), state.on)
-        }
+        val drafts = fields.associate { it.name to draft(it) }
         val result = toolFormValues(fields, drafts, zone)
+        checked = drafts
         problems = result.problems
         return result.values.takeIf { result.problems.isEmpty() }
+    }
+
+    private fun draft(field: ToolField): FieldDraft {
+        val state = field(field.name)
+        return FieldDraft(if (field.isChosen) state.choice else state.text.text.toString(), state.time.text.toString(), state.on)
     }
 
     private val ToolField.isChosen: Boolean
@@ -149,7 +155,7 @@ fun ToolQuestionCard(
                 if (card.message.isNotBlank()) CardText(card.message)
                 if (form.fields.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        for (field in form.fields) ToolFormField(field, form.field(field.name), form.problems[field.name], enabled = !busy)
+                        for (field in form.fields) ToolFormField(field, form.field(field.name), form.problem(field), enabled = !busy)
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
