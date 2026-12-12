@@ -2,9 +2,10 @@ package com.nadi2.client.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -87,7 +88,8 @@ fun BotAvatar(
             }
         }
         if (working) {
-            Canvas(Modifier.size(size + 8.dp).offset((-4).dp, (-4).dp)) {
+            // Larger than the avatar it goes around; a plain size would be held to the avatar's own.
+            Canvas(Modifier.align(Alignment.Center).requiredSize(size + 8.dp)) {
                 val stroke = 2.5.dp.toPx()
                 drawArc(
                     colors.statusWorking,
@@ -101,15 +103,15 @@ fun BotAvatar(
             }
         }
         if (workingDot) {
-            val dot = maxOf(10.dp, size * 0.2f)
+            val dot = maxOf(10.dp, size * 0.24f)
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .offset(1.dp, 1.dp)
+                    .offset(2.dp, 2.dp)
                     .size(dot)
-                    .clip(CircleShape)
-                    .background(colors.workingDot)
-                    .border(2.dp, colors.background, CircleShape),
+                    .background(colors.background, CircleShape)
+                    .padding(2.dp)
+                    .background(colors.workingDot, CircleShape),
             )
         }
     }
