@@ -21,8 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.components.BubbleList
+import com.nadi2.client.ui.components.BubbleTable
 import com.nadi2.client.ui.components.BubbleText
 import com.nadi2.client.ui.components.CodeBlock
 import com.nadi2.client.ui.components.inlineMarkdown
@@ -39,7 +41,13 @@ sealed interface MdBlock {
     data class Code(val language: String, val code: String) : MdBlock
     data class Quote(val text: String) : MdBlock
     data object Rule : MdBlock
+
+    /** Every row has as many cells as the [header]. */
+    data class Table(val header: List<String>, val alignments: List<MdAlign>, val rows: List<List<String>>) : MdBlock
 }
+
+/** The side a table column's text keeps to. */
+enum class MdAlign { START, CENTER, END }
 
 private val HEADING = Regex("^(#{1,6})\\s+(.*?)\\s*#*\\s*$")
 private val BULLET = Regex("^\\s{0,3}[-*+]\\s+(.*)$")
@@ -47,10 +55,54 @@ private val NUMBERED = Regex("^\\s{0,3}\\d{1,9}[.)]\\s+(.*)$")
 private val FENCE = Regex("^\\s{0,3}(```+|~~~+)\\s*([\\w+#.-]*).*$")
 private val RULE = Regex("^\\s{0,3}([-*_])(\\s*\\1){2,}\\s*$")
 private val QUOTE = Regex("^\\s{0,3}>\\s?(.*)$")
+private val TABLE_RULE_CELL = Regex("^:?-+:?$")
+private val LINE_BREAK_TAG = Regex("\\s*<br\\s*/?>\\s*", RegexOption.IGNORE_CASE)
+
+/** The cells of a table line. `\|` is a pipe inside a cell, also in code, as on GitHub. */
+private fun tableCells(line: String): List<String> {
+    val cells = mutableListOf<String>()
+    val cell = StringBuilder()
+    val text = line.trim().removePrefix("|")
+    var i = 0
+    while (i < text.length) {
+        when {
+            text.startsWith("\\|", i) -> {
+                cell.append('|')
+                i++
+            }
+            text[i] == '|' -> {
+                cells += cell.toString()
+                cell.clear()
+            }
+            else -> cell.append(text[i])
+        }
+        i++
+    }
+    // What follows the last pipe is a cell only when something is there.
+    if (cell.isNotBlank() || cells.isEmpty()) cells += cell.toString()
+    return cells.map { it.trim().replace(LINE_BREAK_TAG, "\n") }
+}
+
+/** The column alignments when [rule] is the `|---|:-:|` line that makes [header] a table's header, else null. */
+private fun tableAlignments(header: String, rule: String?): List<MdAlign>? {
+    if (rule == null || '|' !in header || '-' !in rule || ('|' !in rule && ':' !in rule)) return null
+    val marks = tableCells(rule)
+    if (marks.size != tableCells(header).size || marks.any { !TABLE_RULE_CELL.matches(it) }) return null
+    return marks.map {
+        when {
+            !it.endsWith(':') -> MdAlign.START
+            it.startsWith(':') -> MdAlign.CENTER
+            else -> MdAlign.END
+        }
+    }
+}
+
+private fun startsOtherBlock(line: String): Boolean =
+    line.isBlank() || listOf(FENCE, RULE, HEADING, BULLET, NUMBERED, QUOTE).any { it.matches(line) }
 
 /**
  * Splits message Markdown into blocks: paragraphs, headings, bulleted and numbered lists, fenced
- * code, quotes and rules. Lines of one paragraph keep their line breaks. A fence left open runs to
+ * code, quotes, rules and tables. Lines of one paragraph keep their line breaks. A fence left open runs to
  * the end, which is how a reply still being written looks.
  */
 fun parseMarkdown(source: String): List<MdBlock> {
@@ -116,6 +168,19 @@ fun parseMarkdown(source: String): List<MdBlock> {
                 blocks += MdBlock.Quote(quoted.joinToString("\n"))
                 continue
             }
+            tableAlignments(line, lines.getOrNull(i + 1)) != null -> {
+                flushParagraph()
+                val header = tableCells(line)
+                val alignments = tableAlignments(line, lines[i + 1])!!
+                val rows = mutableListOf<List<String>>()
+                i += 2
+                while (i < lines.size && !startsOtherBlock(lines[i])) {
+                    val cells = tableCells(lines[i++])
+                    rows += List(header.size) { cells.getOrElse(it) { "" } }
+                }
+                blocks += MdBlock.Table(header, alignments, rows)
+                continue
+            }
             else -> paragraph += line.trimEnd()
         }
         i++
@@ -149,6 +214,17 @@ fun MarkdownContent(source: String) {
                     Text(inlineMarkdown(block.text), color = colors.mutedForeground, style = type.body)
                 }
             }
+            is MdBlock.Table -> BubbleTable(
+                block.header.map { inlineMarkdown(it) },
+                block.rows.map { row -> row.map { inlineMarkdown(it) } },
+                block.alignments.map {
+                    when (it) {
+                        MdAlign.START -> TextAlign.Start
+                        MdAlign.CENTER -> TextAlign.Center
+                        MdAlign.END -> TextAlign.End
+                    }
+                },
+            )
             MdBlock.Rule -> HorizontalDivider(Modifier.padding(vertical = Nadi2Spacing.xs), thickness = Nadi2Layout.hairline, color = colors.border)
         }
     }
