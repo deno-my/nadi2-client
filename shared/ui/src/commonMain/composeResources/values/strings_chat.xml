@@ -19,6 +19,9 @@
     <string name="chat_failure_stopped_title">Reply stopped</string>
     <string name="chat_failure_stopped_text">You can ask again, or try again.</string>
     <string name="chat_failure_unfinished_title">The reply did not finish</string>
+    <string name="chat_copy">Copy</string>
+    <string name="chat_copied">Copied</string>
+    <string name="chat_message_options">Message options</string>
     <string name="chat_copy_code">Copy code</string>
     <string name="chat_tool_done">Done</string>
     <string name="chat_tool_failed">Failed</string>
