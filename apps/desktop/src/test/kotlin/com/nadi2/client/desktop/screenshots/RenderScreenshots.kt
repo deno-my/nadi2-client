@@ -75,7 +75,7 @@ import java.io.File
  * Everything runs against [FakeNadi2Server], an in-memory server on a Ktor MockEngine, so no
  * network and no real account is involved. Test scope only.
  *
- * Screens: signin, chatlist, menu (iPhone), settings, signout, sidebar-collapsed and comingsoon
+ * Screens: signin, chatlist, working (bots at work in the chat list), menu (iPhone), settings, signout, sidebar-collapsed and comingsoon
  * (Mac), empty, offline (the real screens);
  * chat, chatting, composer, newbot (specimens built from the components, until those screens
  * exist); components (every component on one sheet).
@@ -103,6 +103,9 @@ fun main(args: Array<String>) {
                 SignInScreen(session, session.config, browserSignInAvailable = true)
             }
             shot("chatlist", ready = loaded) { Home() }
+            shot("working", ready = loaded, setup = { server.working = setOf(FakeBots.NADI, FakeBots.WRITER, FakeBots.RESEARCHER) }) {
+                Home(HomeStart(chatWithBot = if (phone) null else FakeBots.RESEARCHER))
+            }
             if (phone) {
                 shot("menu", ready = loaded, interact = { scene ->
                     // The menu button: 8 points in from the left, in the middle of the 52-point bar under the status bar.
@@ -335,6 +338,7 @@ private fun MacFrame(content: @Composable () -> Unit) {
 private fun render(out: File, shot: Shot): File? {
     server.reset()
     server.empty = false
+    server.working = emptySet()
     server.offline = false
     shot.setup()
     val width = shot.device.width
