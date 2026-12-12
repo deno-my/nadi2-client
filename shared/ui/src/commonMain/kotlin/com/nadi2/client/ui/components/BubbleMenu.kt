@@ -1,32 +1,21 @@
 package com.nadi2.client.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.rememberSelectionState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,13 +27,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -53,7 +39,6 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -63,7 +48,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -73,7 +57,6 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -83,9 +66,7 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy
 import com.nadi2.client.ui.resources.chat_message_options
 import com.nadi2.client.ui.theme.Nadi2Layout
-import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.theme.menuShadow
 import org.jetbrains.compose.resources.stringResource
 
 /** Told after a message was copied, to say so. */
@@ -235,7 +216,6 @@ private fun MoreButton(modifier: Modifier, onClick: () -> Unit) {
 @Composable
 private fun MessageMenu(expanded: Boolean, copyText: String, offset: DpOffset, onDismiss: () -> Unit) {
     if (!expanded) return
-    val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val clipboard = LocalClipboardManager.current
     val onCopied = LocalOnCopied.current
@@ -244,7 +224,6 @@ private fun MessageMenu(expanded: Boolean, copyText: String, offset: DpOffset, o
     val position = with(density) {
         MenuPosition(IntOffset(offset.x.roundToPx(), offset.y.roundToPx()), margin = (if (desktop) 8.dp else 48.dp).roundToPx())
     }
-    val shape = RoundedCornerShape(if (desktop) Nadi2Radius.inset else Nadi2Radius.card)
     Popup(popupPositionProvider = position, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         // The menu takes the focus to hear Escape and the arrow keys: Android's Popup has no key handler of its own.
         val focus = LocalFocusManager.current
@@ -254,11 +233,7 @@ private fun MessageMenu(expanded: Boolean, copyText: String, offset: DpOffset, o
             Modifier
                 .width(if (desktop) MENU_WIDTH else TOUCH_MENU_WIDTH)
                 .testTag(MENU_TAG)
-                .menuShadow(shape)
-                .clip(shape)
-                .background(colors.dialog)
-                .border(Nadi2Layout.hairline, colors.border, shape)
-                .padding(if (desktop) 5.dp else 0.dp)
+                .menuSurface()
                 .onKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                     when (event.key) {
@@ -272,40 +247,12 @@ private fun MessageMenu(expanded: Boolean, copyText: String, offset: DpOffset, o
                 .focusRequester(keys)
                 .focusable(),
         ) {
-            MenuRow(Nadi2Icons.Copy, stringResource(Res.string.chat_copy)) {
+            MenuChoice(Nadi2Icons.Copy, stringResource(Res.string.chat_copy)) {
                 onDismiss()
                 clipboard.setText(AnnotatedString(copyText))
                 onCopied()
             }
         }
-    }
-}
-
-/** One choice in the menu: the icon before the word on a computer, after it on touch. */
-@Composable
-private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val desktop = Nadi2Theme.isDesktop
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val pressed by interaction.collectIsPressedAsState()
-    val focused by interaction.collectIsFocusedAsState()
-    val body = Nadi2Theme.type.body
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = if (desktop) Nadi2Layout.controlHeightXs else Nadi2Layout.touchTarget)
-            .clip(RoundedCornerShape(if (desktop) Nadi2Radius.mark else 0.dp))
-            .background(if (hovered || pressed || focused) colors.accent else Color.Transparent)
-            .hoverable(interaction)
-            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = if (desktop) 6.dp else 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (desktop) Nadi2Icon(icon, 14.dp, colors.foreground, contentDescription = null)
-        Text(label, Modifier.weight(1f), color = colors.foreground, style = if (desktop) body.copy(fontSize = 13.sp, lineHeight = 16.sp) else body)
-        if (!desktop) Nadi2Icon(icon, 20.dp, colors.foreground, contentDescription = null)
     }
 }
 
@@ -336,41 +283,6 @@ private fun Modifier.beforePress(action: () -> Unit): Modifier {
         awaitPointerEventScope {
             while (true) {
                 if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) latest()
-            }
-        }
-    }
-}
-
-/** Takes the right-click before the text selection does, which would open a menu of its own. */
-@Composable
-private fun Modifier.onSecondaryPress(action: () -> Unit): Modifier {
-    val latest by rememberUpdatedState(action)
-    return pointerInput(Unit) {
-        awaitPointerEventScope {
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                    event.changes.forEach { it.consume() }
-                    latest()
-                }
-            }
-        }
-    }
-}
-
-/** A long press anywhere, also on a link or a button inside, which then does not act on the release. */
-@Composable
-private fun Modifier.onLongPress(action: () -> Unit): Modifier {
-    val latest by rememberUpdatedState(action)
-    return pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            if (awaitLongPressOrCancellation(down.id) != null) {
-                latest()
-                do {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    event.changes.forEach { it.consume() }
-                } while (event.changes.any { it.pressed })
             }
         }
     }

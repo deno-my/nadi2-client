@@ -26,6 +26,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.bots.AppApiBotRepository
 import com.nadi2.client.data.bots.BotProfile
+import com.nadi2.client.data.bots.BotRepository
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.CompositionLocalProvider
 import com.nadi2.client.data.bots.ArchivedBot
@@ -119,7 +120,10 @@ import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.EmptyState
+import com.nadi2.client.ui.components.LocalMenuHost
 import com.nadi2.client.ui.components.LocalWindowChrome
+import com.nadi2.client.ui.components.MenuHost
+import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.components.MenuRow
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
@@ -216,18 +220,21 @@ fun HomeScreen(
         onDispose { if (session.state.value !is SessionState.SignedIn) chatFiles?.clear() }
     }
     val viewer = remember(signedIn) { ImageViewerHost() }
+    val menus = remember(signedIn) { MenuHost() }
     CompositionLocalProvider(
         LocalViewModelStoreOwner provides owner,
         LocalBotPhotos provides photos,
         LocalChatFiles provides chatFiles,
         LocalImageViewerHost provides viewer,
+        LocalMenuHost provides menus,
     ) {
         Box(Modifier.fillMaxSize()) {
-            // While the viewer is open, a screen reader reads only the viewer.
-            Box(if (viewer.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
+            // While the viewer or a menu is open, a screen reader reads only that.
+            Box(if (viewer.request != null || menus.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
                 HomeContent(session, signedIn, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands)
             }
             ImageViewerLayer(viewer)
+            MenuLayer(menus)
         }
     }
 }
@@ -272,7 +279,11 @@ private fun HomeContent(
     val splitWidthsState by splitWidths.state.collectAsStateWithLifecycle()
     var destination by remember { mutableStateOf(initialDestination) }
     var openChat by remember { mutableStateOf<ChatRow?>(null) }
-    val bots = remember(signedIn) { AppApiBotRepository(session.appTransport()) }
+    // The bots of each space, as a change to a bot names its space.
+    val botsIn = remember(signedIn) {
+        val spaces = HashMap<String?, BotRepository>();
+        { space: String? -> spaces.getOrPut(space) { AppApiBotRepository(session.appTransport { space }) } }
+    }
     // How many files a message may carry and how large, as the server says; its defaults until it answers.
     var attachmentLimits by remember(signedIn) { mutableStateOf(AttachmentLimits()) }
     LaunchedEffect(signedIn) {
@@ -282,9 +293,16 @@ private fun HomeContent(
     }
     // The bot whose profile is open (the inspector on a computer, a page on a phone), and the New bot form.
     var profileBot by remember { mutableStateOf(start.profileOfBot) }
+    // The bot whose profile opens with its edit form, from the chat list's menu.
+    var editBot by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(profileBot) { if (profileBot != editBot) editBot = null }
     var newBot by remember { mutableStateOf(start.newBot) }
     // The archived bots: their count ends the chat list, and the list replaces it when open.
-    val archived = viewModel(key = "archived") { ArchivedBotsViewModel(bots) }
+    val archived = viewModel(key = "archived") {
+        ArchivedBotsViewModel(botsIn, spaces = { store.state.value.list.sections.map { it.spaceId }.ifEmpty { listOf(null) } })
+    }
+    val spaceIds = state.list.sections.map { it.spaceId }
+    LaunchedEffect(spaceIds) { if (spaceIds.size > 1) archived.load() }
     val archivedState by archived.state.collectAsStateWithLifecycle()
     var showArchived by remember { mutableStateOf(false) }
     // The archived bot whose chat is open to read (computer), and the chat to open once it is restored from there.
@@ -336,9 +354,15 @@ private fun HomeContent(
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
         )
     }
+    val onArchived: (String) -> Unit = { botId ->
+        if (profileBot == botId) profileBot = null
+        if (openChat?.kind == ChatRow.Kind.BOT && openChat?.id == botId) openChat = null
+        scope.launch { store.refresh() }
+        archived.load()
+    }
     val profile: @Composable (String, Boolean, Modifier) -> Unit = { botId, wide, modifier ->
         BotProfilePane(
-            bots,
+            botsIn(state.list.botRow(botId)?.spaceId),
             botId,
             wide,
             onClose = { profileBot = null },
@@ -348,12 +372,9 @@ private fun HomeContent(
                 if (!wide) profileBot = null
             },
             onChanged = { scope.launch { store.refresh() } },
-            onArchived = {
-                profileBot = null
-                if (openChat?.kind == ChatRow.Kind.BOT && openChat?.id == botId) openChat = null
-                scope.launch { store.refresh() }
-                archived.load()
-            },
+            onArchived = { onArchived(botId) },
+            openEdit = editBot == botId,
+            onEditOpened = { editBot = null },
             modifier = modifier,
         )
     }
@@ -504,6 +525,12 @@ private fun HomeContent(
                                         focusSearch = focusSearch,
                                         archivedCount = archivedState.bots.size,
                                         onOpenArchived = openArchived,
+                                        onEditProfile = { row ->
+                                            showChat(row)
+                                            profileBot = row.id
+                                            editBot = row.id
+                                        },
+                                        onArchived = { onArchived(it.id) },
                                     )
                                 }
                             },
@@ -514,7 +541,7 @@ private fun HomeContent(
                                         limits = attachmentLimits,
                                         onBack = { archivedOpen = null },
                                         onOpenProfile = null,
-                                        replaceComposer = {
+                                        readOnlyBanner = {
                                             ArchivedBanner(busy = readingArchived.id in archivedState.restoring) {
                                                 reopenAfterRestore = readingArchived.toChatRow()
                                                 archived.restore(readingArchived)
@@ -587,6 +614,7 @@ private fun HomeContent(
                                 onOpenChat = { openChat = it },
                                 archivedCount = archivedState.bots.size,
                                 onOpenArchived = openArchived,
+                                onArchived = { onArchived(it.id) },
                             )
                         }
                         Destination.SETTINGS -> settingsPage()
@@ -600,7 +628,7 @@ private fun HomeContent(
 
     if (newBot) {
         NewBotFlow(
-            bots,
+            botsIn(null),
             onDismiss = { newBot = false },
             onCreated = { bot ->
                 newBot = false
@@ -622,19 +650,22 @@ private fun OpenChat(
     limits: AttachmentLimits,
     onBack: () -> Unit,
     onOpenProfile: (() -> Unit)?,
-    replaceComposer: (@Composable () -> Unit)? = null,
+    readOnlyBanner: (@Composable () -> Unit)? = null,
 ) {
     key(row.key) {
         val scope = rememberCoroutineScope()
         val currentLimits by rememberUpdatedState(limits)
         val store = remember {
             // A read-only chat (an archived one) takes no files.
-            val files = if (replaceComposer == null) {
-                ComposerFiles(row.target, scope, appApiFileUploader(session.appTransport()), limits = { currentLimits })
+            val files = if (readOnlyBanner == null) {
+                ComposerFiles(row.target, scope, appApiFileUploader(session.appTransport { row.spaceId }), limits = { currentLimits })
             } else {
                 null
             }
-            ThreadStore(session.appApi(), row.target, scope, onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = files)
+            ThreadStore(
+                session.appApi { row.spaceId }, row.target, scope,
+                onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = files, readOnly = readOnlyBanner != null,
+            )
         }
         LaunchedEffect(limits) { store.files?.refreshLimits() }
         DisposableEffect(store) {
@@ -642,7 +673,7 @@ private fun OpenChat(
             onDispose { store.stop() }
         }
         // On a computer the window's top strip shows the chat's name.
-        ChatScreen(store, row.header(), wide, onBack, onOpenProfile = onOpenProfile, showHeader = !wide, replaceComposer = replaceComposer)
+        ChatScreen(store, row.header(), wide, onBack, onOpenProfile = onOpenProfile, showHeader = !wide, readOnlyBanner = readOnlyBanner)
     }
 }
 
@@ -774,6 +805,7 @@ internal fun ArchivedBot.toChatRow() = ChatRow(
     memberColors = emptyList(),
     pinned = false,
     unread = false,
+    spaceId = spaceId,
 )
 
 internal fun BotProfile.toChatRow() = ChatRow(

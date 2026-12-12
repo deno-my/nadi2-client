@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -38,7 +38,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
@@ -50,9 +49,11 @@ import kotlinx.datetime.TimeZone
 import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ChatRowItem
+import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.SectionHeader
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.TopBarTitle
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -66,7 +67,12 @@ import com.nadi2.client.ui.resources.archived_restore_bot
 import com.nadi2.client.ui.resources.archived_restored
 import com.nadi2.client.ui.resources.archived_row
 import com.nadi2.client.ui.resources.archived_title
+import com.nadi2.client.ui.resources.bot_archive_body
+import com.nadi2.client.ui.resources.bot_archive_confirm
+import com.nadi2.client.ui.resources.bot_archive_title
 import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.theme.LocalReduceMotion
+import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -78,27 +84,22 @@ import kotlin.time.Instant
 /** How long the "restored" toast stays. */
 private const val RESTORED_TOAST_MS = 2_500L
 
-/** The last row of the chat list: Archived, how many, and a chevron. */
+/** The last row of the chat list: Archived, how many, and a chevron, as the Snoozed shelf above it. */
 @Composable
 internal fun ArchivedRow(count: Int, onClick: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val desktop = Nadi2Theme.isDesktop
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Nadi2Theme.dimens.chatRowInset, vertical = Nadi2Spacing.xs)
-            .clip(RoundedCornerShape(if (desktop) Nadi2Radius.row else 0.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = if (desktop) 36.dp else 48.dp)
-            .padding(horizontal = Nadi2Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
-    ) {
-        Nadi2Icon(Nadi2Icons.Archive, if (desktop) 16.dp else 19.dp, colors.mutedForeground)
-        Text(stringResource(Res.string.archived_row), Modifier.weight(1f), color = colors.mutedForeground, style = Nadi2Theme.type.body)
-        Text(count.toString(), color = colors.faintForeground, style = Nadi2Theme.type.secondary)
-        Nadi2Icon(Nadi2Icons.ChevronRight, 14.dp, colors.faintForeground)
-    }
+    SectionHeader(stringResource(Res.string.archived_row), collapsible = true, folded = true, count = count, onClick = onClick)
+}
+
+/** "Archive Writer?", before a bot is archived, wherever that is asked from. */
+@Composable
+internal fun ArchiveConfirm(name: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    ConfirmDialog(
+        title = stringResource(Res.string.bot_archive_title, name),
+        message = stringResource(Res.string.bot_archive_body, name),
+        confirmLabel = stringResource(Res.string.bot_archive_confirm),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
 }
 
 /**
@@ -178,7 +179,7 @@ fun ArchivedPane(
                             ChatRowItem(
                                 name = bot.name,
                                 preview = bot.preview,
-                                time = if (wide) time else "",
+                                time = time,
                                 unread = false,
                                 modifier = Modifier.weight(1f),
                                 selected = wide && selected == bot.id,
@@ -219,34 +220,42 @@ private fun RestorePill(name: String, busy: Boolean, onClick: () -> Unit, modifi
     }
 }
 
-/** "Travel planner restored", dark and rounded, near the bottom. */
+/** "Travel planner restored" with a check, on a pill near the bottom. */
 @Composable
 internal fun RestoredToast(name: String?, modifier: Modifier = Modifier) {
+    val colors = Nadi2Theme.colors
     // Keeps the last name while the toast fades out.
     var shown by remember { mutableStateOf(name) }
     if (name != null) shown = name
-    AnimatedVisibility(name != null, modifier, enter = fadeIn(tween(160)), exit = fadeOut(tween(220))) {
-        Text(
-            stringResource(Res.string.archived_restored, shown.orEmpty()),
+    val fade = if (LocalReduceMotion.current) 0 else 1
+    AnimatedVisibility(name != null, modifier, enter = fadeIn(tween(160 * fade)), exit = fadeOut(tween(220 * fade))) {
+        Row(
             Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xE6202124))
-                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .clip(CircleShape)
+                .background(colors.primary)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
-            color = Color.White,
-            style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.Medium),
-            textAlign = TextAlign.Center,
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
+        ) {
+            Nadi2Icon(Nadi2Icons.Check, 16.dp, colors.primaryForeground)
+            Text(stringResource(Res.string.archived_restored, shown.orEmpty()), color = colors.primaryForeground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.Medium))
+        }
     }
 }
 
-/** In place of an archived chat's composer: it is archived, and Restore brings it back. */
+/** Above an archived chat: it is archived, and Restore brings it back. */
 @Composable
 internal fun ArchivedBanner(busy: Boolean, onRestore: () -> Unit) {
     val colors = Nadi2Theme.colors
-    val shape = RoundedCornerShape(Nadi2Radius.card)
+    val shape = RoundedCornerShape(Nadi2Radius.row)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(colors.secondary).padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.sm, top = Nadi2Spacing.sm, bottom = Nadi2Spacing.sm),
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.dialog)
+            .border(Nadi2Layout.hairline, colors.cardOutline, shape)
+            .padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.md, top = Nadi2Spacing.sm, bottom = Nadi2Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
     ) {

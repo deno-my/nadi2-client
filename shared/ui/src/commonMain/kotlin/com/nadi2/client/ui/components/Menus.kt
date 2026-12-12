@@ -1,0 +1,471 @@
+package com.nadi2.client.ui.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.theme.LocalReduceMotion
+import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Motion
+import com.nadi2.client.ui.theme.Nadi2Radius
+import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.menuShadow
+import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
+
+/** One choice of a menu. With [children] it opens those instead of doing something. */
+class MenuItem(
+    val label: String,
+    val icon: ImageVector? = null,
+    /** Said at the end of the row, such as the time a snooze ends. */
+    val detail: String? = null,
+    /** On a computer, a line parts this choice from the one before. */
+    val startsGroup: Boolean = false,
+    val children: List<MenuItem> = emptyList(),
+    val onClick: () -> Unit = {},
+)
+
+/** A menu to show over the app. */
+class MenuRequest(
+    /** What the menu is for, said by screen readers. */
+    val title: String,
+    val items: List<MenuItem>,
+    /** What it opens from, in the root's coordinates. */
+    val anchor: Rect,
+    /** On a computer, where the pointer was. */
+    val at: Offset = anchor.bottomLeft,
+    /** On touch, what was pressed, shown above the menu. */
+    val preview: (@Composable () -> Unit)? = null,
+    /** On touch, the choice whose [MenuItem.children] show first. */
+    val openAt: MenuItem? = null,
+    /** Names what the menu is open for, so it can be marked meanwhile. */
+    val key: Any? = null,
+)
+
+/** Holds the menu that is open, if any. [MenuLayer] draws it. */
+class MenuHost {
+    var request: MenuRequest? by mutableStateOf(null)
+        private set
+
+    fun open(menu: MenuRequest) {
+        request = menu
+    }
+
+    fun close() {
+        request = null
+    }
+}
+
+val LocalMenuHost = staticCompositionLocalOf { MenuHost() }
+
+internal const val MENU_LAYER_TAG = "menu-layer"
+
+private val MENU_WIDTH = 188.dp
+private val SUBMENU_WIDTH = 178.dp
+private val TOUCH_MENU_WIDTH = 250.dp
+
+/** The card every menu sits on. */
+@Composable
+internal fun Modifier.menuSurface(): Modifier {
+    val desktop = Nadi2Theme.isDesktop
+    val shape = RoundedCornerShape(if (desktop) Nadi2Radius.inset else Nadi2Radius.card)
+    return menuShadow(shape)
+        .clip(shape)
+        .background(Nadi2Theme.colors.dialog)
+        .border(Nadi2Layout.hairline, Nadi2Theme.colors.border, shape)
+        .padding(if (desktop) 5.dp else 0.dp)
+}
+
+/**
+ * One row of a menu: the icon before the words on a computer, after them on touch. The row under
+ * the pointer, pressed or focused takes the accent fill, or the one a menu with keys of its own has
+ * [highlighted].
+ */
+@Composable
+internal fun MenuChoice(
+    icon: ImageVector?,
+    label: String,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+    opensMore: Boolean = false,
+    highlighted: Boolean? = null,
+    onClick: () -> Unit,
+) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val body = Nadi2Theme.type.body
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = if (desktop) Nadi2Layout.controlHeightXs else Nadi2Layout.touchTarget)
+            .clip(RoundedCornerShape(if (desktop) Nadi2Radius.mark else 0.dp))
+            .background(if (pressed || (highlighted ?: (hovered || focused))) colors.accent else Color.Transparent)
+            .hoverable(interaction)
+            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (desktop) 6.dp else 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (desktop) 6.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (desktop && icon != null) Nadi2Icon(icon, 14.dp, colors.foreground, contentDescription = null)
+        Text(label, Modifier.weight(1f), color = colors.foreground, style = if (desktop) body.copy(fontSize = 13.sp, lineHeight = 16.sp) else body, maxLines = 1)
+        if (detail != null) Text(detail, color = colors.mutedForeground, style = if (desktop) Nadi2Theme.type.caption else Nadi2Theme.type.secondary, maxLines = 1)
+        if (opensMore) Nadi2Icon(Nadi2Icons.ChevronRight, if (desktop) 12.dp else 15.dp, colors.faintForeground)
+        if (!desktop && icon != null) Nadi2Icon(icon, 20.dp, colors.foreground, contentDescription = null)
+    }
+}
+
+/**
+ * The open menu over the whole app, until a choice, a press outside or Escape closes it. On a
+ * computer it opens at the pointer, with a submenu beside it and the arrow keys working. On touch
+ * the app dims, what was pressed stays bright, and the menu is under it; a submenu takes the
+ * menu's place, with a way back.
+ */
+@Composable
+fun MenuLayer(host: MenuHost) {
+    val request = host.request ?: return
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val focus = remember { FocusRequester() }
+    val still = LocalReduceMotion.current || Nadi2Theme.isDesktop
+    val shown = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, tween(Nadi2Motion.DIALOG_MS)) }
+    LaunchedEffect(request) { focus.requestFocus() }
+    val keys = remember(request) { MenuKeys(request.items) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .testTag(MENU_LAYER_TAG)
+            .onGloballyPositioned { origin = it.positionInRoot() }
+            .graphicsLayer { alpha = shown.value }
+            .semantics { paneTitle = request.title }
+            .onKeyEvent { if (it.type == KeyEventType.KeyDown) keys.press(it.key, host::close) else false }
+            .focusRequester(focus)
+            .focusable()
+            .pointerInput(host) {
+                awaitEachGesture {
+                    if (!awaitFirstDown().isConsumed) host.close()
+                }
+            }
+            .then(if (Nadi2Theme.isDesktop) Modifier else Modifier.background(Nadi2Theme.colors.overlay)),
+    ) {
+        if (Nadi2Theme.isDesktop) PointerMenu(request, origin, keys, host::close) else TouchMenu(request, origin, host::close)
+    }
+}
+
+/** Which row the keys or the pointer are on, and whether the submenu is open. */
+private class MenuKeys(private val items: List<MenuItem>) {
+    var row by mutableStateOf<Int?>(null)
+    var opened by mutableStateOf<Int?>(null)
+    var subRow by mutableStateOf<Int?>(null)
+
+    fun over(index: Int) {
+        row = index
+        opened = index.takeIf { items[it].children.isNotEmpty() }
+        subRow = null
+    }
+
+    fun press(key: Key, close: () -> Unit): Boolean {
+        val children = opened?.let { items[it].children }
+        val inSubmenu = children != null && subRow != null
+        when (key) {
+            Key.Escape -> close()
+            Key.DirectionDown, Key.DirectionUp -> {
+                val step = if (key == Key.DirectionDown) 1 else -1
+                if (inSubmenu) {
+                    subRow = (subRow!! + step).mod(children.size)
+                } else {
+                    opened = null
+                    row = row?.let { (it + step).mod(items.size) } ?: if (step > 0) 0 else items.lastIndex
+                }
+            }
+            Key.DirectionRight -> openSubmenu()
+            Key.DirectionLeft -> {
+                opened = null
+                subRow = null
+            }
+            Key.Enter, Key.NumPadEnter, Key.Spacebar -> when {
+                inSubmenu -> {
+                    close()
+                    children[subRow!!].onClick()
+                }
+                row != null && items[row!!].children.isNotEmpty() -> openSubmenu()
+                row != null -> {
+                    close()
+                    items[row!!].onClick()
+                }
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun openSubmenu() {
+        val on = row?.takeIf { items[it].children.isNotEmpty() } ?: return
+        opened = on
+        subRow = 0
+    }
+}
+
+/** Keeps presses on a panel from closing the menu. */
+private fun Modifier.keepsMenuOpen() = pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } }
+
+@Composable
+private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, close: () -> Unit) {
+    var submenuTop by remember(request) { mutableStateOf(0f) }
+    // The keys move the highlight themselves; the rows take no focus of their own.
+    val row = Modifier.focusProperties { canFocus = false }
+    val opened = keys.opened?.let { request.items[it] }
+    Layout(
+        content = {
+            Column(Modifier.width(MENU_WIDTH).testTag(MENU_TAG).keepsMenuOpen().menuSurface()) {
+                request.items.forEachIndexed { i, item ->
+                    if (item.startsGroup) HorizontalDivider(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), Nadi2Layout.hairline, Nadi2Theme.colors.border)
+                    MenuChoice(
+                        item.icon, item.label,
+                        row.onPointerEnter { keys.over(i) }.onPlaced { if (item.children.isNotEmpty()) submenuTop = it.positionInParent().y },
+                        detail = item.detail, opensMore = item.children.isNotEmpty(), highlighted = keys.row == i,
+                    ) {
+                        if (item.children.isEmpty()) {
+                            close()
+                            item.onClick()
+                        } else {
+                            keys.over(i)
+                        }
+                    }
+                }
+            }
+            if (opened != null) {
+                Column(Modifier.width(SUBMENU_WIDTH).keepsMenuOpen().menuSurface()) {
+                    opened.children.forEachIndexed { i, item ->
+                        MenuChoice(item.icon, item.label, row.onPointerEnter { keys.subRow = i }, detail = item.detail, highlighted = keys.subRow == i) {
+                            close()
+                            item.onClick()
+                        }
+                    }
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val panels = measurables.map { it.measure(Constraints()) }
+        val margin = 8.dp.roundToPx()
+        val (width, height) = constraints.maxWidth to constraints.maxHeight
+        fun top(y: Float, panelHeight: Int) = y.roundToInt().coerceAtMost(height - margin - panelHeight).coerceAtLeast(margin)
+        layout(width, height) {
+            val menu = panels[0]
+            val at = request.at - origin
+            val left = at.x.roundToInt().let { if (it + menu.width + margin <= width) it else it - menu.width }.coerceAtLeast(margin)
+            val top = top(at.y, menu.height)
+            menu.place(left, top)
+            panels.getOrNull(1)?.let { submenu ->
+                val gap = 2.dp.roundToPx()
+                val beside = left + menu.width + gap
+                val x = if (beside + submenu.width + margin <= width) beside else (left - gap - submenu.width).coerceAtLeast(margin)
+                // Its first row is level with the row it opens from.
+                submenu.place(x, top(top + submenuTop, submenu.height))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TouchMenu(request: MenuRequest, origin: Offset, close: () -> Unit) {
+    val colors = Nadi2Theme.colors
+    var submenu by remember(request) { mutableStateOf(request.openAt) }
+    Layout(
+        content = {
+            val shape = RoundedCornerShape(Nadi2Radius.card + 2.dp)
+            Box(Modifier.keepsMenuOpen().clip(shape).background(colors.dialog)) { request.preview?.invoke() }
+            Column(Modifier.width(TOUCH_MENU_WIDTH).testTag(MENU_TAG).keepsMenuOpen().menuSurface()) {
+                val open = submenu
+                if (open != null) {
+                    val back = stringResource(Res.string.common_back)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(Nadi2Layout.touchTarget)
+                            .clickable(role = Role.Button) { submenu = null }
+                            .semantics { contentDescription = "$back, ${open.label}" }
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Nadi2Icon(Nadi2Icons.ChevronLeft, 16.dp, colors.mutedForeground)
+                        Text(open.label, color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+                    }
+                }
+                (open?.children ?: request.items).forEachIndexed { i, item ->
+                    if (i > 0 || open != null) HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
+                    MenuChoice(item.icon, item.label, detail = item.detail, opensMore = item.children.isNotEmpty()) {
+                        if (item.children.isEmpty()) {
+                            close()
+                            item.onClick()
+                        } else {
+                            submenu = item
+                        }
+                    }
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val side = 12.dp.roundToPx()
+        // Clear of the status bar and the home indicator.
+        val margin = 48.dp.roundToPx()
+        val gap = 10.dp.roundToPx()
+        val preview = measurables[0].measure(Constraints.fixedWidth((constraints.maxWidth - side * 2).coerceAtLeast(0)))
+        val menu = measurables[1].measure(Constraints())
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val lowest = constraints.maxHeight - margin - menu.height - gap - preview.height
+            val top = (request.anchor.top - origin.y).roundToInt().coerceAtMost(lowest).coerceAtLeast(margin)
+            preview.place(side, top)
+            menu.place(side, top + preview.height + gap)
+        }
+    }
+}
+
+/**
+ * Opens a menu for what this is on: from a right-click on a computer, from a long press on touch.
+ * [open] gets the bounds it opens from and where it was pressed, in the root's coordinates.
+ */
+@Composable
+internal fun Modifier.opensMenu(label: String, open: (anchor: Rect, at: Offset) -> Unit): Modifier {
+    val latest by rememberUpdatedState(open)
+    val haptics = LocalHapticFeedback.current
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    fun openAt(position: Offset?) {
+        val on = place[0]?.takeIf { it.isAttached } ?: return
+        val bounds = on.boundsInRoot()
+        latest(bounds, position?.let(on::localToRoot) ?: bounds.center)
+    }
+    return onGloballyPositioned { place[0] = it }
+        .semantics { onLongClick(label) { openAt(null); true } }
+        .then(
+            if (Nadi2Theme.isDesktop) {
+                Modifier.onSecondaryPress { openAt(it) }
+            } else {
+                Modifier.onLongPress {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    openAt(null)
+                }
+            },
+        )
+}
+
+@Composable
+private fun Modifier.onPointerEnter(action: () -> Unit): Modifier {
+    val latest by rememberUpdatedState(action)
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) if (awaitPointerEvent().type == PointerEventType.Enter) latest()
+        }
+    }
+}
+
+/** Takes the right-click before what is inside does, such as a text selection with a menu of its own. */
+@Composable
+internal fun Modifier.onSecondaryPress(action: (Offset) -> Unit): Modifier {
+    val latest by rememberUpdatedState(action)
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                    event.changes.forEach { it.consume() }
+                    latest(event.changes.first().position)
+                }
+            }
+        }
+    }
+}
+
+/** A long press anywhere, also on a link or a button inside, which then does not act on the release. */
+@Composable
+internal fun Modifier.onLongPress(action: () -> Unit): Modifier {
+    val latest by rememberUpdatedState(action)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (awaitLongPressOrCancellation(down.id) != null) {
+                latest()
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+            }
+        }
+    }
+}

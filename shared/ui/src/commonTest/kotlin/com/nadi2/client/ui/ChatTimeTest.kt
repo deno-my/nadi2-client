@@ -115,4 +115,15 @@ class ChatTimeTest {
         assertEquals("19:30", at("2026-12-09T11:30:00Z"))
         assertEquals("10 Dec", at("2026-12-10T04:00:00Z"))
     }
+
+    @Test
+    fun wakeTimesSayTheDayOnlyWhenItIsNotToday() {
+        val now = Instant.parse("2026-12-11T01:41:00Z")
+        val kl = TimeZone.of("UTC+8")
+        fun wake(at: String) = formatWakeTime(Instant.parse(at), now, kl)
+        assertEquals("10:41", wake("2026-12-11T02:41:00Z"))
+        assertEquals("Sat 9:00", wake("2026-12-12T01:00:00Z"))
+        assertEquals("Thu 9:05", wake("2026-12-17T01:05:00Z"))
+        assertEquals("18 Dec 9:00", wake("2026-12-18T01:00:00Z"))
+    }
 }

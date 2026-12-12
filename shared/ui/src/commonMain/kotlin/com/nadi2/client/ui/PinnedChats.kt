@@ -1,6 +1,7 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -61,6 +62,10 @@ fun PinnedChats(
     selected: ChatKey?,
     onOpenChat: (ChatRow) -> Unit,
     modifier: Modifier = Modifier,
+    /** Added to each chat: what opens its menu. */
+    itemModifier: @Composable (ChatRow) -> Modifier = { Modifier },
+    /** The chat whose menu is open. */
+    menuOpen: ChatKey? = null,
 ) {
     val dimens = Nadi2Theme.dimens
     val desktop = Nadi2Theme.isDesktop
@@ -70,14 +75,14 @@ fun PinnedChats(
         horizontalArrangement = Arrangement.spacedBy(if (desktop) Nadi2Spacing.xxs else Nadi2Spacing.xs, Alignment.CenterHorizontally),
     ) {
         items(rows, key = { "${it.kind}-${it.id}" }) { row ->
-            PinnedChat(row, selected == row.key, dimens.pinnedAvatar, dimens.pinnedItemWidth, onClick = { onOpenChat(row) })
+            PinnedChat(row, selected == row.key, dimens.pinnedAvatar, dimens.pinnedItemWidth, menuOpen == row.key, onClick = { onOpenChat(row) }, itemModifier(row))
         }
     }
 }
 
 /** One pinned chat: the avatar, and the name (with the unread dot) under it. */
 @Composable
-private fun PinnedChat(row: ChatRow, selected: Boolean, avatar: Dp, width: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PinnedChat(row: ChatRow, selected: Boolean, avatar: Dp, width: Dp, menuOpen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     val desktop = Nadi2Theme.isDesktop
@@ -104,6 +109,7 @@ private fun PinnedChat(row: ChatRow, selected: Boolean, avatar: Dp, width: Dp, o
                     else -> Color.Transparent
                 },
             )
+            .then(if (menuOpen) Modifier.border(2.dp, colors.link, RoundedCornerShape(Nadi2Radius.row)) else Modifier)
             .hoverable(interaction)
             .followedByAvatars(pointer)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)

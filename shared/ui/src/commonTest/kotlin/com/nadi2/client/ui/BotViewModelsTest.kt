@@ -407,7 +407,7 @@ class NewBotViewModelTest {
 class ArchivedBotsViewModelTest {
     @Test
     fun listsTheArchivedBots() = runTest {
-        val vm = ArchivedBotsViewModel(FakeBots(), this)
+        val vm = ArchivedBotsViewModel({ FakeBots() }, scope = this)
         advanceUntilIdle()
         assertFalse(vm.state.value.loading)
         assertEquals(listOf("Travel planner", "Researcher"), vm.state.value.bots.map { it.name })
@@ -416,7 +416,7 @@ class ArchivedBotsViewModelTest {
     @Test
     fun restoreTakesTheBotOffTheListAndSaysSo() = runTest {
         val bots = FakeBots()
-        val vm = ArchivedBotsViewModel(bots, this)
+        val vm = ArchivedBotsViewModel({ bots }, scope = this)
         advanceUntilIdle()
         val travel = vm.state.value.bots.first()
         vm.restore(travel)
@@ -434,7 +434,7 @@ class ArchivedBotsViewModelTest {
     @Test
     fun aFailedRestoreKeepsTheBotAndExplains() = runTest {
         val bots = FakeBots()
-        val vm = ArchivedBotsViewModel(bots, this)
+        val vm = ArchivedBotsViewModel({ bots }, scope = this)
         advanceUntilIdle()
         bots.writeError = REFUSED
         vm.restore(vm.state.value.bots.first())
@@ -447,7 +447,7 @@ class ArchivedBotsViewModelTest {
     @Test
     fun aFailedLoadCanBeTriedAgain() = runTest {
         val bots = FakeBots().apply { archivedList = Nadi2Result.Failure(Nadi2Error.Network("offline")) }
-        val vm = ArchivedBotsViewModel(bots, this)
+        val vm = ArchivedBotsViewModel({ bots }, scope = this)
         advanceUntilIdle()
         assertEquals(BotMessage.Known(Res.string.bot_error_network), vm.state.value.error)
         bots.archivedList = Nadi2Result.Success(emptyList())
