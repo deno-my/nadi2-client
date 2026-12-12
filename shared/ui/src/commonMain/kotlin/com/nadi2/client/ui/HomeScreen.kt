@@ -708,9 +708,8 @@ private fun BotChatScreen(
     val models = viewModel(key = "bot-models-${row.id}") { BotModelsViewModel(bots, row.id) }
     val modelsState by models.state.collectAsStateWithLifecycle()
     var picking by remember { mutableStateOf(false) }
-    // They may have changed on the web since this chat or its picker was last open.
+    // They may have changed on the web since this chat was last open; the picker reads them itself.
     LaunchedEffect(Unit) { if (modelsState.models != null) models.load() }
-    LaunchedEffect(picking) { if (picking) models.load() }
     LaunchedEffect(commands) {
         commands?.commands?.collect { command ->
             when (command) {

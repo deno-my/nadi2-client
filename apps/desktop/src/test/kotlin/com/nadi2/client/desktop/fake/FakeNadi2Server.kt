@@ -161,6 +161,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
                 }
                 "/api/app/me" -> respond(ME_JSON, HttpStatusCode.OK, json)
                 "/api/app/models" -> respond(MODELS_JSON, HttpStatusCode.OK, json)
+                "/api/app/models/credentials" -> respond(CREDENTIALS_JSON, HttpStatusCode.OK, json)
                 // Creating and changing bots: the routes the app asks for, which the real server does not have yet.
                 "/api/app/bots" -> if (request.method.value == "POST") {
                     val body = Json.parseToJsonElement(bodyText(request)).jsonObject
@@ -328,6 +329,8 @@ private fun threadJson(botId: String?, groupId: String?, fresh: Boolean = false)
 private const val ME_JSON = """{"userId":"u1","email":"aina@example.com","name":"Aina Rahman","spaceId":"personal",
     "needsModel":false,"ticketBoardEnabled":false,"canChooseHostComputer":false,"sandboxProvider":"none",
     "avatarStyle":"organic","billingEnabled":false,"defaultProvider":"anthropic","defaultModel":"claude-sonnet-5-5"}"""
+
+private const val CREDENTIALS_JSON = """[{"id":"c1","provider":"openrouter","label":"OpenRouter"},{"id":"c2","provider":"deepseek","label":"DeepSeek"}]"""
 
 private val MODELS_JSON = run {
     fun model(provider: String, id: String, label: String, name: String, credit: Boolean) =

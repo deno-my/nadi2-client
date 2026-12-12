@@ -122,6 +122,62 @@ class AppApiBotRepositoryTest {
         assertEquals("[]", bodies.single()["models"].toString())
     }
 
+    private fun accounts(catalog: Nadi2Result<ModelCatalog>, inUse: Set<String> = emptySet()) =
+        (catalog as Nadi2Result.Success).value.accountsToPick(inUse).map { it.name }
+
+    private fun connect(vararg providers: String) {
+        routes["GET /api/app/models/credentials"] = HttpStatusCode.OK to
+            providers.mapIndexed { i, it -> """{"id":"c$i","provider":"$it","label":"Work"}""" }.joinToString(",", "[", "]")
+    }
+
+    private fun threeProviders() {
+        routes["GET /api/app/models"] = HttpStatusCode.OK to
+            listOf("anthropic", "openai", "deepseek").joinToString(",", "[", "]") { """{"provider":"$it","id":"m","label":"M","billing":"Uses your key"}""" }
+        routes["GET /api/app/me"] = HttpStatusCode.OK to me("anthropic", "m")
+        routes["GET /api/app/bots"] = HttpStatusCode.OK to "[${bot("b1", "Writer", modelProvider = "openai", modelId = "m")}]"
+    }
+
+    @Test
+    fun modelsComeWithTheConnectedProviders() = runTest {
+        threeProviders()
+        connect("deepseek", "deepseek")
+        val models = repository.models()
+        assertEquals(ConnectedProviders(setOf("deepseek"), known = true), (models as Nadi2Result.Success).value.connected)
+        assertEquals(listOf("DeepSeek"), accounts(models, inUse = setOf("openai")), "neither the default's nor a bot's provider is guessed")
+        assertTrue(requests.none { it.url.encodedPath == "/api/app/bots" })
+    }
+
+    @Test
+    fun aProviderConnectedMeanwhileShowsAtOnce() = runTest {
+        threeProviders()
+        connect("deepseek")
+        repository.models()
+        repository.models()
+        fun reads() = requests.count { it.url.encodedPath == "/api/app/models" }
+        assertEquals(1, reads(), "the list is kept while the connections stay the same")
+        connect("openai", "deepseek")
+        assertEquals(listOf("DeepSeek", "OpenAI"), accounts(repository.models()))
+        assertEquals(2, reads())
+    }
+
+    @Test
+    fun aServerWithoutTheCredentialsRouteLeavesTheGuess() = runTest {
+        threeProviders()
+        val models = repository.models()
+        assertEquals(ConnectedProviders(setOf("openai"), known = false), (models as Nadi2Result.Success).value.connected)
+        assertEquals(listOf("Anthropic", "OpenAI"), accounts(models))
+        assertEquals(listOf("Anthropic", "DeepSeek", "OpenAI"), accounts(models, inUse = setOf("deepseek")))
+    }
+
+    @Test
+    fun theConnectionsReadLastAreKeptWhenTheyCannotBeReadAgain() = runTest {
+        threeProviders()
+        connect("deepseek")
+        repository.models()
+        routes["GET /api/app/models/credentials"] = HttpStatusCode.InternalServerError to "{}"
+        assertEquals(listOf("DeepSeek"), accounts(repository.models()))
+    }
+
     @Test
     fun modelsStillLoadWithoutTheAccount() = runTest {
         routes["GET /api/app/models"] = HttpStatusCode.OK to """[{"provider":"openai","id":"gpt-6","label":"GPT-6","billing":"credits"}]"""

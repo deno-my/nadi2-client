@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.data.bots.BotProfile
@@ -325,11 +326,15 @@ fun NewBotFlow(repository: BotRepository, onDismiss: () -> Unit, onCreated: (Bot
             viewModel.consumeCreated()
         }
     }
+    LifecycleResumeEffect(viewModel) {
+        viewModel.loadModels()
+        onPauseOrDispose { }
+    }
     BotFormHost(
         title = stringResource(Res.string.bot_new_title),
         confirmLabel = stringResource(Res.string.bot_create),
         form = state.form,
-        models = NewBotModels(state.catalog, state.providers),
+        models = NewBotModels(state.catalog),
         avatarId = null,
         actions = BotFormActions(
             onColor = viewModel::setColor,

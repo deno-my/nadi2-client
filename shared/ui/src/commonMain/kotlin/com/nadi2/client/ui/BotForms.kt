@@ -283,7 +283,7 @@ private fun FormInstructions(form: BotForm) {
 
 /** What the New bot form needs to offer models. */
 @Immutable
-data class NewBotModels(val catalog: ModelCatalog, val providers: Set<String> = emptySet())
+data class NewBotModels(val catalog: ModelCatalog)
 
 /** The new bot's model, as its profile will show it, with the model picker. */
 @Composable
@@ -297,7 +297,7 @@ private fun FormModel(form: BotForm, models: NewBotModels, actions: BotFormActio
         }
         if (picking) {
             ModelPicker(
-                ModelPickerState(models.catalog, models.providers + setOfNotNull(model?.provider), model, onDefault = model == null, thinking = form.thinking, thinkingOnDefault = false),
+                ModelPickerState(models.catalog, setOfNotNull(model?.provider), model, onDefault = model == null, thinking = form.thinking, thinkingOnDefault = false),
                 ModelPickerActions(
                     onModel = { actions.onModel(ModelChange.To(it.provider, it.id)) },
                     onDefault = { actions.onModel(null) },

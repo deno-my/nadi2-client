@@ -2,9 +2,12 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -17,6 +20,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.bots.BotModels
+import com.nadi2.client.data.bots.ConnectedProviders
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.CoroutineScope
@@ -27,13 +31,18 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class ModelPickerUiTest {
-    private fun ComposeUiTest.show(bots: ModelBots, target: ModelTarget? = ModelTarget.Main) {
+    private fun ComposeUiTest.show(bots: ModelBots, target: ModelTarget? = ModelTarget.Main, opened: MutableList<String> = mutableListOf()) {
         val vm = BotModelsViewModel(bots, "b1", CoroutineScope(Dispatchers.Unconfined))
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
                 val state by vm.state.collectAsState()
-                Box(Modifier.requiredSize(900.dp, 700.dp)) {
-                    if (target == null) BackupModelsContent(vm, state, "Writer") else BotModelPicker(vm, state, "Writer", target, onDismiss = {})
+                val browser = object : UriHandler {
+                    override fun openUri(uri: String) { opened += uri }
+                }
+                CompositionLocalProvider(LocalUriHandler provides browser, LocalModelSettingsUrl provides "https://example.test/models") {
+                    Box(Modifier.requiredSize(900.dp, 700.dp)) {
+                        if (target == null) BackupModelsContent(vm, state, "Writer") else BotModelPicker(vm, state, "Writer", target, onDismiss = {})
+                    }
                 }
             }
         }
@@ -91,6 +100,44 @@ class ModelPickerUiTest {
         waitForIdle()
         onNodeWithText("Your key, 1 model").assertExists()
         assertEquals("large", bots.server.main?.modelId)
+    }
+
+    @Test
+    fun aConnectedProviderNoBotUsesIsListed() = runComposeUiTest {
+        val bots = ModelBots().apply { connected = ConnectedProviders(setOf("deepseek", "mistral"), known = true) }
+        show(bots)
+        onNodeWithText("Mistral").performClick()
+        onNodeWithText("Your key, 1 model").assertExists()
+        onNodeWithText("Mistral Large").performClick()
+        waitForIdle()
+        assertEquals("large", bots.server.main?.modelId)
+    }
+
+    @Test
+    fun aProviderThatIsNotConnectedOpensTheWebInsteadOfItsModels() = runComposeUiTest {
+        val bots = ModelBots().apply { connected = ConnectedProviders(setOf("deepseek"), known = true) }
+        val opened = mutableListOf<String>()
+        show(bots, opened = opened)
+        onNodeWithText("Mistral").assertDoesNotExist()
+        onNode(hasSetTextAction()).performTextInput("mistral")
+        onNodeWithText("Mistral Large").assertDoesNotExist()
+        onNodeWithContentDescription("Add a provider").performClick()
+        onNodeWithText("Mistral").performClick()
+        assertEquals(listOf("https://example.test/models"), opened)
+        onNodeWithText("Mistral Large").assertDoesNotExist()
+        assertTrue(bots.saves.isEmpty())
+    }
+
+    @Test
+    fun theDefaultCanBePickedWithNothingConnected() = runComposeUiTest {
+        val bots = ModelBots(BotModels(OWN.main)).apply {
+            connected = ConnectedProviders(emptySet(), known = true)
+            offered = offered.map { it.copy(credit = false, managed = false) }
+        }
+        show(bots)
+        onNodeWithText("Default (Claude Sonnet 5.5)").performClick()
+        waitForIdle()
+        assertTrue(bots.saves.single().followsDefault)
     }
 
     @Test

@@ -127,8 +127,24 @@ data class ModelChoice(
     }
 }
 
-/** The models on offer and which one the account uses by default. */
-data class ModelCatalog(val models: List<ModelChoice>, val defaultProvider: String?, val defaultModel: String?) {
+/** The providers whose models the person can run with a connection of their own. */
+data class ConnectedProviders(
+    val ids: Set<String>,
+    /** False when the server does not list connections, so [ids] is a guess: the providers the space's bots use. */
+    val known: Boolean,
+) {
+    companion object {
+        val UNKNOWN = ConnectedProviders(emptySet(), known = false)
+    }
+}
+
+/** The models on offer, which one the account uses by default, and the providers it has connected. */
+data class ModelCatalog(
+    val models: List<ModelChoice>,
+    val defaultProvider: String?,
+    val defaultModel: String?,
+    val connected: ConnectedProviders = ConnectedProviders.UNKNOWN,
+) {
     fun find(provider: String?, id: String?): ModelChoice? {
         if (provider == null || id == null) return null
         return byId[canonicalProvider(provider) to id]
@@ -146,14 +162,20 @@ data class ModelCatalog(val models: List<ModelChoice>, val defaultProvider: Stri
     }
 
     /**
-     * The accounts to pick models from, given the [providers] known to be connected. The server
-     * does not say which are, so an account shows when the server runs it itself, the default model
-     * is on it, or one of [providers] is it.
+     * The accounts to pick models from: Nadi2 Credit and the connected providers. Of a provider
+     * that is not connected, only the models the server runs without a key are offered.
+     *
+     * When the server does not say what is connected, a provider also counts when the default
+     * model is on it or it is one of [inUse], the providers the bot itself uses.
      */
-    fun accountsFor(providers: Set<String>): List<ModelAccount> {
-        val known = providers.mapTo(HashSet()) { canonicalProvider(it) }
-        val default = default?.accountId
-        return accounts.filter { account -> account.isCredit || account.id == default || account.id in known || account.models.any { it.managed } }
+    fun accountsToPick(inUse: Set<String> = emptySet()): List<ModelAccount> {
+        val ids = (if (connected.known) connected.ids else connected.ids + inUse).mapTo(HashSet()) { canonicalProvider(it) }
+        if (!connected.known) default?.let { ids += it.accountId }
+        return accounts.mapNotNull { account ->
+            if (account.isCredit || account.id in ids) return@mapNotNull account
+            if (!connected.known) return@mapNotNull account.takeIf { it.models.any(ModelChoice::managed) }
+            account.models.filter { it.managed }.ifEmpty { null }?.let { account.copy(models = it) }
+        }
     }
 
     fun accountOf(provider: String, id: String): ModelAccount? {
@@ -230,6 +252,7 @@ data class BotChanges(
 interface BotRepository {
     suspend fun profile(botId: String): Nadi2Result<BotProfile>
 
+    /** The models on offer, with the providers that are connected now. */
     suspend fun models(): Nadi2Result<ModelCatalog>
 
     /** The bot's main model and its backups. */
@@ -237,9 +260,6 @@ interface BotRepository {
 
     /** Replaces the bot's whole list of models: the main one and the backups. */
     suspend fun saveModels(botId: String, models: BotModels): Nadi2Result<BotModels>
-
-    /** The providers the bots of the space are set to, which shows they are connected. */
-    suspend fun providersInUse(): Nadi2Result<Set<String>>
 
     suspend fun create(bot: NewBot): Nadi2Result<BotProfile>
 
@@ -268,7 +288,7 @@ interface BotRepository {
 }
 
 /**
- * Bots over the App API: `GET /bots/{botId}`, `GET /models` and `GET /me` to read; `POST /bots`,
+ * Bots over the App API: `GET /bots/{botId}`, `GET /models`, `GET /models/credentials` and `GET /me` to read; `POST /bots`,
  * `POST /bots/{botId}`, `/archive` and `/restore` to change; `GET /bots/archived`;
  * `GET /bots/{botId}/remove-preview` and `POST /bots/{botId}/remove` to delete. The bodies of
  * creating and updating are built by hand, because a change sends `null` to clear a model and leaves out
@@ -282,10 +302,34 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
     private val catalogLock = Mutex()
     private var catalog: Pair<TimeMark, ModelCatalog>? = null
 
-    /** The list is long and every open chat asks for it, so it is kept for a minute. */
+    /**
+     * The list is long and every open chat asks for it, so it is kept for a minute. The connected
+     * providers are read each time, and a change in them reads the list again, as a connection can
+     * bring models of its own.
+     */
     override suspend fun models(): Nadi2Result<ModelCatalog> = catalogLock.withLock {
-        catalog?.takeIf { (at, _) -> at.elapsedNow() < CATALOG_AGE }?.let { return@withLock Nadi2Result.Success(it.second) }
-        loadModels().also { if (it is Nadi2Result.Success && it.value.defaultModel != null) catalog = TimeSource.Monotonic.markNow() to it.value }
+        coroutineScope {
+            val connecting = async { connectedProviders() }
+            val kept = catalog?.takeIf { (at, _) -> at.elapsedNow() < CATALOG_AGE }?.second
+            val loading = if (kept == null) async { loadModels() } else null
+            val connected = connecting.await()
+            if (kept != null && kept.connected == connected) return@coroutineScope Nadi2Result.Success(kept)
+            (loading?.await() ?: loadModels()).map { it.copy(connected = connected) }.also {
+                if (it is Nadi2Result.Success && it.value.defaultModel != null) catalog = TimeSource.Monotonic.markNow() to it.value
+            }
+        }
+    }
+
+    /**
+     * What the server lists. When that fails it is what it listed last, or, as on a server without
+     * the route, the providers the space's bots use.
+     */
+    private suspend fun connectedProviders(): ConnectedProviders = when (val result = api.modelsCredentials()) {
+        is Nadi2Result.Success -> ConnectedProviders(result.value.mapTo(LinkedHashSet()) { it.provider }, known = true)
+        is Nadi2Result.Failure -> catalog?.second?.connected?.takeIf { it.known } ?: run {
+            val bots = (api.botsList() as? Nadi2Result.Success)?.value.orEmpty()
+            ConnectedProviders(bots.mapNotNullTo(LinkedHashSet()) { it.modelProvider }, known = false)
+        }
     }
 
     private suspend fun loadModels(): Nadi2Result<ModelCatalog> {
@@ -324,9 +368,6 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
     private fun botModelsOf(provider: String?, id: String?, credentialId: String?, thinking: String?, backups: List<BotModel>): BotModels =
         if (provider == null || id == null) BotModels(main = null, defaultThinking = thinking)
         else BotModels(BotModel(provider, id, credentialId, thinking), backups)
-
-    override suspend fun providersInUse(): Nadi2Result<Set<String>> =
-        api.botsList().map { bots -> bots.mapNotNullTo(LinkedHashSet()) { it.modelProvider } }
 
     /**
      * Creates the bot, then sets its model, which `POST /bots` does not take. The bot exists once

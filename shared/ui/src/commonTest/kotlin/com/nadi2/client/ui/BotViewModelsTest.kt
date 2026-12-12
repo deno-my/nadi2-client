@@ -83,8 +83,6 @@ private class FakeBots : BotRepository {
 
     override suspend fun saveModels(botId: String, models: BotModels): Nadi2Result<BotModels> = Nadi2Result.Success(models)
 
-    override suspend fun providersInUse(): Nadi2Result<Set<String>> = Nadi2Result.Success(setOf("openai"))
-
     override suspend fun create(bot: NewBot): Nadi2Result<BotProfile> {
         created += bot
         writeError?.let { return Nadi2Result.Failure(it) }

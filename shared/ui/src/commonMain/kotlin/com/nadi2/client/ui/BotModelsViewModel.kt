@@ -30,8 +30,6 @@ data class BotModelsUiState(
     /** Null until they are loaded; nothing can be changed before that, as a save replaces the whole list. */
     val models: BotModels? = null,
     val catalog: ModelCatalog = ModelCatalog.EMPTY,
-    /** Providers known to be connected: the space's bots use them. */
-    val providers: Set<String> = emptySet(),
     /** They could not be loaded; shown with Try again. */
     val error: BotMessage? = null,
     /** A change could not be saved and was put back. */
@@ -44,8 +42,8 @@ data class BotModelsUiState(
     /** The name of the model the bot runs on. Null while it is not known, or when the server does not name the default. */
     val modelName: String? get() = running?.name ?: models?.main?.modelId ?: catalog.defaultModel.takeIf { models?.followsDefault == true }
 
-    /** The providers whose accounts the picker shows, with the bot's own. */
-    val connected: Set<String> get() = providers + models?.toSave.orEmpty().map { it.provider }
+    /** The providers the bot uses, which the picker counts as connected when the server does not say. */
+    val inUse: Set<String> get() = models?.toSave.orEmpty().mapTo(LinkedHashSet()) { it.provider }
 }
 
 /**
@@ -84,9 +82,6 @@ class BotModelsViewModel(
                 is Nadi2Result.Success -> mutableState.update { it.copy(catalog = result.value) }
                 is Nadi2Result.Failure -> mutableState.update { it.copy(error = if (it.catalog === ModelCatalog.EMPTY) result.error.botLoadText() else null) }
             }
-        }
-        scope.launch {
-            (repository.providersInUse() as? Nadi2Result.Success)?.let { result -> mutableState.update { it.copy(providers = it.providers + result.value) } }
         }
         // What is being saved is newer than anything read now.
         if (saving?.isActive == true) return

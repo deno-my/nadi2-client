@@ -8,6 +8,7 @@ import com.nadi2.client.data.bots.BotModel
 import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.bots.ConnectedProviders
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.bots.NewBot
@@ -42,7 +43,11 @@ internal class ModelBots(var server: BotModels = OWN) : BotRepository {
     /** When set, a save waits for it. */
     var gate: CompletableDeferred<Unit>? = null
 
-    override suspend fun models() = Nadi2Result.Success(ModelCatalog(listOf(SONNET, OPUS, GEMINI, DEEPSEEK, MISTRAL), "openrouter", "sonnet"))
+    /** A server that does not list connections, unless a test says what is connected. */
+    var connected = ConnectedProviders.UNKNOWN
+    var offered = listOf(SONNET, OPUS, GEMINI, DEEPSEEK, MISTRAL)
+
+    override suspend fun models() = Nadi2Result.Success(ModelCatalog(offered, "openrouter", "sonnet", connected))
 
     override suspend fun botModels(botId: String): Nadi2Result<BotModels> = loads?.let { Nadi2Result.Failure(it) } ?: Nadi2Result.Success(server)
 
@@ -53,8 +58,6 @@ internal class ModelBots(var server: BotModels = OWN) : BotRepository {
         server = if (models.followsDefault) BotModels(null) else models
         return Nadi2Result.Success(server)
     }
-
-    override suspend fun providersInUse(): Nadi2Result<Set<String>> = Nadi2Result.Success(emptySet())
 
     override suspend fun update(botId: String, changes: BotChanges): Nadi2Result<BotProfile> {
         updates += changes
@@ -208,8 +211,14 @@ class BotModelsViewModelTest {
     }
 
     @Test
-    fun theBotsOwnProvidersCountAsConnected() = runTest {
-        val vm = loaded(ModelBots())
-        assertEquals(listOf("Nadi2 Credit", "DeepSeek"), vm.state.value.let { it.catalog.accountsFor(it.connected) }.map { it.name })
+    fun theBotsOwnProvidersCountAsConnectedWhenTheServerDoesNotSay() = runTest {
+        val bots = ModelBots()
+        val vm = loaded(bots)
+        fun accounts() = vm.state.value.let { it.catalog.accountsToPick(it.inUse) }.map { it.name }
+        assertEquals(listOf("Nadi2 Credit", "DeepSeek"), accounts())
+        bots.connected = ConnectedProviders(setOf("mistral"), known = true)
+        vm.load()
+        advanceUntilIdle()
+        assertEquals(listOf("Nadi2 Credit", "Mistral"), accounts())
     }
 }

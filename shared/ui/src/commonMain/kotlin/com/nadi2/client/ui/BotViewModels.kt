@@ -294,8 +294,6 @@ data class NewBotUiState(
     val form: BotForm = BotForm(color = Nadi2Brand.botColorValues.first(), look = DEFAULT_LOOK),
     /** The models for the Models list, loaded when the form opens. */
     val catalog: ModelCatalog = ModelCatalog.EMPTY,
-    /** Providers known to be connected, for the model picker. */
-    val providers: Set<String> = emptySet(),
     /** The bot the server created; the app opens its chat, then calls [NewBotViewModel.consumeCreated]. */
     val created: BotProfile? = null,
 )
@@ -313,10 +311,8 @@ class NewBotViewModel(
 
     val state: StateFlow<NewBotUiState> = mutableState.asStateFlow()
 
-    init {
-        scope.launch {
-            (repository.providersInUse() as? Nadi2Result.Success)?.let { result -> mutableState.update { it.copy(providers = it.providers + result.value) } }
-        }
+    /** Reads the models and the connected providers again, as when the form opens or the app is back in front. */
+    fun loadModels() {
         scope.launch {
             (repository.models() as? Nadi2Result.Success)?.let { result -> mutableState.update { it.copy(catalog = result.value) } }
         }
@@ -357,7 +353,7 @@ class NewBotViewModel(
     }
 
     /** Starts a fresh form after the created bot was opened; the models stay loaded. */
-    fun consumeCreated() = mutableState.update { NewBotUiState(catalog = it.catalog, providers = it.providers) }
+    fun consumeCreated() = mutableState.update { NewBotUiState(catalog = it.catalog) }
 
     private fun form(change: (BotForm) -> BotForm) = mutableState.update { it.copy(form = change(it.form)) }
 }

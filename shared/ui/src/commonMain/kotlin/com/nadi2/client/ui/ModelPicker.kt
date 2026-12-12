@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.nadi2.client.data.bots.BotModel
 import com.nadi2.client.data.bots.ModelAccount
 import com.nadi2.client.data.bots.ModelCatalog
@@ -89,6 +90,7 @@ import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.ModelMarks
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.bot_model
 import com.nadi2.client.ui.resources.bot_model_default
 import com.nadi2.client.ui.resources.bot_model_default_named
 import com.nadi2.client.ui.resources.bot_model_now
@@ -126,8 +128,8 @@ val LocalModelSettingsUrl = staticCompositionLocalOf<String?> { null }
 @Immutable
 data class ModelPickerState(
     val catalog: ModelCatalog,
-    /** Providers known to be connected, whose accounts are listed. */
-    val connected: Set<String>,
+    /** The providers the bot uses, which count as connected when the server does not say what is. */
+    val inUse: Set<String> = emptySet(),
     /** The chosen model; null when none is, or the default is. */
     val selected: BotModel? = null,
     /** Offers the person's default model first; a backup has no such choice. */
@@ -182,11 +184,16 @@ internal fun BotModelPicker(
     showShortcuts: Boolean = false,
 ) {
     val models = state.models
+    // Read again on opening and on coming back, as from connecting a provider on the web.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.load()
+        onPauseOrDispose { }
+    }
     var askingDefault by remember { mutableStateOf(false) }
     val backup = (target as? ModelTarget.Backup)?.let { models?.backups?.getOrNull(it.index) }
     val picker = when (target) {
         ModelTarget.Main -> ModelPickerState(
-            state.catalog, state.connected,
+            state.catalog, state.inUse,
             selected = models?.main,
             onDefault = models?.followsDefault == true,
             thinking = models?.thinking,
@@ -195,7 +202,7 @@ internal fun BotModelPicker(
             showShortcuts = showShortcuts,
         )
         is ModelTarget.Backup -> ModelPickerState(
-            state.catalog, state.connected,
+            state.catalog, state.inUse,
             selected = backup,
             offersDefault = false,
             taken = models?.toSave.orEmpty().filterNot { it == backup },
@@ -292,13 +299,16 @@ internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerAct
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val catalog = state.catalog
-    // Opened from "+ Provider": listed while the picker is open, and for good once a bot uses them.
+    // Opened from "+ Provider" on a server that does not say what is connected: listed while the
+    // picker is open, and for good once a bot uses them.
     var added by remember { mutableStateOf(emptySet<String>()) }
-    val connected = remember(catalog, state.connected) { catalog.accountsFor(state.connected) }
-    val accounts = remember(catalog, state.connected, added) { catalog.accountsFor(state.connected + added) }
+    val connected = remember(catalog, state.inUse) { catalog.accountsToPick(state.inUse) }
+    val accounts = remember(catalog, state.inUse, added) { catalog.accountsToPick(state.inUse + added) }
     val others = remember(catalog, accounts) { catalog.accounts - accounts.toSet() }
     var picked by remember { mutableStateOf<String?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    var addPressed by remember { mutableStateOf(false) }
+    // With no account and no default to show, connecting a provider is all there is to do.
+    val adding = addPressed || catalog !== ModelCatalog.EMPTY && accounts.isEmpty() && !state.offersDefault
     val query = rememberTextFieldState()
     val search = remember { FocusRequester() }
     // Typing searches at once on a computer; on a phone the keyboard would cover the models.
@@ -313,12 +323,12 @@ internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerAct
                 adding = adding && !searching,
                 onSelect = {
                     query.clearText()
-                    adding = false
+                    addPressed = false
                     picked = it
                 },
                 onAdd = if (others.isEmpty()) null else ({
                     query.clearText()
-                    adding = true
+                    addPressed = true
                 }),
             )
             VerticalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
@@ -327,7 +337,7 @@ internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerAct
                     title = when {
                         searching -> stringResource(Res.string.models_results)
                         adding -> stringResource(Res.string.models_provider_add)
-                        else -> shown?.name.orEmpty()
+                        else -> shown?.name ?: stringResource(Res.string.bot_model)
                     },
                     subtitle = when {
                         searching -> ""
@@ -346,12 +356,14 @@ internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerAct
                     catalog === ModelCatalog.EMPTY -> if (state.problem == null) Spinner()
                     catalog.models.isEmpty() -> PickerNote(stringResource(Res.string.bot_models_none))
                     searching -> SearchResults(state, accounts, query.text.toString(), actions.onModel)
-                    adding -> OtherProviders(others) { account ->
+                    // A provider has to be connected before its models can be picked. A server that does
+                    // not say which are gets the pick, and refuses it when the provider is not.
+                    adding -> OtherProviders(others, onPick = if (catalog.connected.known) null else ({ account ->
                         added = added + account.models.first().provider
                         picked = account.id
-                        adding = false
-                    }
-                    shown != null -> key(shown.id) { AccountModels(state, shown, actions) }
+                        addPressed = false
+                    }))
+                    else -> key(shown?.id) { AccountModels(state, shown?.models.orEmpty(), actions) }
                 }
             }
         }
@@ -455,8 +467,8 @@ private fun PickerHead(title: String, subtitle: String, onDone: () -> Unit) {
 
 /** One account's models, with the person's default over them. A long list opens at the chosen model. */
 @Composable
-private fun AccountModels(state: ModelPickerState, account: ModelAccount, actions: ModelPickerActions) {
-    val models = remember(account, state.taken) { account.models.filterNot { it.isOneOf(state.taken) } }
+private fun AccountModels(state: ModelPickerState, all: List<ModelChoice>, actions: ModelPickerActions) {
+    val models = remember(all, state.taken) { all.filterNot { it.isOneOf(state.taken) } }
     val list = rememberLazyListState(
         initialFirstVisibleItemIndex = models.indexOfFirst { state.selected != null && it.isOneOf(listOf(state.selected)) }.let { if (it > 5) it - 2 else 0 },
     )
@@ -491,8 +503,8 @@ private fun ModelChoice.isOneOf(models: List<BotModel>): Boolean = models.isNotE
 private fun SearchResults(state: ModelPickerState, accounts: List<ModelAccount>, query: String, onModel: (ModelChoice) -> Unit) {
     val desktop = Nadi2Theme.isDesktop
     val found = remember(state.catalog, state.taken, accounts, query) {
-        val matches = state.catalog.search(query).filterNot { it.isOneOf(state.taken) }.groupBy { it.accountId }
-        accounts.mapNotNull { account -> matches[account.id]?.let { account to it } }
+        val matches = state.catalog.search(query).filterNot { it.isOneOf(state.taken) }.toSet()
+        accounts.map { account -> account to account.models.filter { it in matches } }.filter { (_, models) -> models.isNotEmpty() }
     }
     if (found.isEmpty()) return PickerNote(stringResource(Res.string.bot_models_no_match))
     LazyColumn(Modifier.fillMaxWidth().selectableGroup()) {
@@ -512,24 +524,25 @@ private fun SearchResults(state: ModelPickerState, accounts: List<ModelAccount>,
     }
 }
 
-/** The providers not among the accounts yet, and where to connect one. */
+/** The providers not connected yet, and where to connect one. Without [onPick] each opens that page. */
 @Composable
-private fun OtherProviders(accounts: List<ModelAccount>, onPick: (ModelAccount) -> Unit) {
+private fun OtherProviders(accounts: List<ModelAccount>, onPick: ((ModelAccount) -> Unit)?) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val url = LocalModelSettingsUrl.current
     val browser = LocalUriHandler.current
+    val connect: () -> Unit = { if (url != null) runCatching { browser.openUri(url) } }
     LazyColumn(Modifier.fillMaxWidth()) {
         if (url != null) {
             item(key = "connect") {
-                PickerRow(stringResource(Res.string.models_provider_connect), onClick = { runCatching { browser.openUri(url) } }) {
+                PickerRow(stringResource(Res.string.models_provider_connect), onClick = connect) {
                     Nadi2Icon(Nadi2Icons.ExternalLink, if (desktop) 15.dp else 18.dp, colors.mutedForeground)
                 }
                 HorizontalDivider(Modifier.padding(horizontal = if (desktop) 8.dp else 10.dp, vertical = 4.dp), thickness = Nadi2Layout.hairline, color = colors.border)
             }
         }
         items(accounts, key = { it.id }) { account ->
-            PickerRow(account.name, onClick = { onPick(account) }) { AccountMark(account.id, if (desktop) 15.dp else 18.dp) }
+            PickerRow(account.name, onClick = { if (onPick != null) onPick(account) else connect() }) { AccountMark(account.id, if (desktop) 15.dp else 18.dp) }
         }
     }
 }

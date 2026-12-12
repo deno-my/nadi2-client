@@ -39,6 +39,25 @@ class ModelCatalogTest {
     }
 
     @Test
+    fun onlyConnectedProvidersAndWhatNeedsNoKeyAreOffered() {
+        val models = listOf(
+            ModelChoice("anthropic", "credit", "Sonnet", recommended = false, credit = true),
+            ModelChoice("azure", "gpt-6", "GPT-6", recommended = false),
+            ModelChoice("groq", "hosted", "Hosted", recommended = false, managed = true),
+            ModelChoice("groq", "own", "Own", recommended = false),
+            ModelChoice("mistral", "large", "Large", recommended = false),
+        )
+        fun offered(connected: ConnectedProviders) =
+            ModelCatalog(models, "mistral", "large", connected).accountsToPick(setOf("mistral")).map { account -> account.id to account.models.map { it.id } }
+        assertEquals(
+            listOf(ModelAccount.CREDIT to listOf("credit"), "azure" to listOf("gpt-6"), "groq" to listOf("hosted")),
+            offered(ConnectedProviders(setOf("azure-openai-responses", "elevenlabs"), known = true)),
+        )
+        assertEquals(listOf(ModelAccount.CREDIT to listOf("credit"), "groq" to listOf("hosted")), offered(ConnectedProviders(emptySet(), known = true)))
+        assertEquals(listOf(ModelAccount.CREDIT, "groq", "mistral"), offered(ConnectedProviders.UNKNOWN).map { it.first })
+    }
+
+    @Test
     fun creditIsTheFirstAccountAndKeepsTheServersOrder() {
         val catalog = ModelCatalog(
             listOf(
