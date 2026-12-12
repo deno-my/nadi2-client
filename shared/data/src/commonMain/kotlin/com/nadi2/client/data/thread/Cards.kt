@@ -172,8 +172,8 @@ fun toolFormValues(fields: List<ToolField>, drafts: Map<String, FieldDraft>, zon
 }
 
 /**
- * An `ask` block as a card, or null for the kinds this app does not answer yet: passwords, API
- * keys and one-time codes, and notes about a change already made.
+ * An `ask` block as a card, or null for the kinds that are not a question or a permission: what
+ * [secretPart] reads, and notes about a change already made.
  */
 internal fun askPart(o: JsonObject): MessagePart.Ask? {
     if (o.str("input") == "secret" || o["settingsUpdate"] is JsonObject) return null
@@ -187,7 +187,7 @@ internal fun askPart(o: JsonObject): MessagePart.Ask? {
     val approval = effect && ANSWER_ALLOW in ids && ANSWER_DENY in ids && APPROVAL_IDS.containsAll(ids)
     // A permission in a shape this app does not know is never offered as a plain question.
     if (!approval && (effect || instructions != null)) return null
-    val text = o.str("text").orEmpty().replace(ESCAPED, "$1")
+    val text = unescaped(o.str("text").orEmpty())
     val detail = o.str("detail")?.takeIf { it.isNotBlank() }
     if (text.isBlank() && detail == null) return null
     return MessagePart.Ask(
@@ -221,6 +221,9 @@ internal fun askPart(o: JsonObject): MessagePart.Ask? {
         readOutsideContent = o["outsideContent"] is JsonObject,
     )
 }
+
+/** A card's words without the server's markdown escapes: they are drawn as plain text. */
+internal fun unescaped(text: String): String = text.replace(ESCAPED, "$1")
 
 private val ESCAPED = Regex("""\\([\\`*_{}\[\]()#+\-.!|>~<])""")
 
@@ -284,11 +287,20 @@ sealed interface CardError {
 
     /** The server refused it and said why, such as a field that is not valid. */
     data class Refused(val reason: String) : CardError
+
+    /** The saved login or key this replaces is blocked for bots. */
+    data object VaultBlocked : CardError
+
+    /** The saved login or key this replaces is kept for other bots. */
+    data object VaultOtherBots : CardError
+
+    /** The Vault has no room for another item. */
+    data object VaultFull : CardError
 }
 
 /**
  * An answer on its way from a card. It stays after it was sent ([error] null), so the card cannot
- * be answered twice before the chat shows the recorded answer.
+ * be answered twice before the chat shows the recorded answer. [answer] is empty for a secret.
  */
 data class CardSend(val answer: String, val error: CardError? = null) {
     val busy: Boolean get() = error == null

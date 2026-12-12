@@ -75,6 +75,32 @@ sealed interface MessagePart {
             if (draft != null && action.id == ANSWER_ALLOW) JsonObject(mapOf("outgoingDraft" to draft.values)).toString() else action.id
     }
 
+    /**
+     * A request for a login, an API key or a one-time code. What is typed goes only to the server's
+     * answer route: the chat and this app keep no copy.
+     */
+    data class Secret(
+        val kind: SecretKind,
+        val text: String,
+        /** The site it is for, such as `https://api.example.com`. */
+        val origin: String? = null,
+        /** What a login asks for; empty for the other kinds, which are one masked value. */
+        val fields: List<LoginField> = emptyList(),
+        /** The bot's own words about a code, such as where it was sent. */
+        val detail: String? = null,
+        /** The site of the saved login this one replaces. */
+        val replaces: String? = null,
+        /** The site stays signed in for everyone in the bot's space. */
+        val sharedBrowser: Boolean = false,
+        val answered: Boolean = false,
+        val dismissed: Boolean = false,
+        /** False when a login was used once instead of saved. */
+        val remembered: Boolean = true,
+    ) : MessagePart {
+        /** The site as a person knows it, such as `penanghotels.example`. */
+        val site: String? get() = origin?.let { siteHost(it, full = kind == SecretKind.CODE) }
+    }
+
     /** A small form a connected tool asks to have filled in while it works. */
     data class ToolQuestion(
         val source: String,
@@ -153,7 +179,7 @@ data class ChatMessage(
                     val k = l["k"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
                     k to (l["v"]?.jsonPrimitive?.contentOrNull ?: "")
                 }?.takeIf { it.isNotEmpty() }?.let { MessagePart.Card(it) }
-                "ask" -> askPart(o) ?: str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
+                "ask" -> secretPart(o) ?: askPart(o) ?: str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
                 "tool_question" -> toolQuestionPart(o)
                     ?: (o["question"] as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
                 // The onboarding card: the App API has no route to answer it.

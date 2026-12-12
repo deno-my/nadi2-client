@@ -242,7 +242,7 @@ private fun ToolFormField(field: ToolField, state: ToolFormState.Field, problem:
 }
 
 @Composable
-private fun FieldLabel(text: String) {
+internal fun FieldLabel(text: String) {
     val type = Nadi2Theme.type
     Text(
         text,
