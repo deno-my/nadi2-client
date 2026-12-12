@@ -63,6 +63,7 @@ import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
+import com.nadi2.client.data.thread.copyText
 import com.nadi2.client.data.thread.ComposerFilesState
 import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.attachmentDropTarget
@@ -76,6 +77,7 @@ import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.Composer
 import com.nadi2.client.ui.components.ErrorCard
+import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.WorkingLabel
 import com.nadi2.client.ui.components.DateSeparator
@@ -104,6 +106,7 @@ import com.nadi2.client.ui.resources.chat_attachment_text
 import com.nadi2.client.ui.resources.chat_bot_fallback_name
 import com.nadi2.client.ui.resources.chat_bot_profile
 import com.nadi2.client.ui.resources.chat_composer_placeholder
+import com.nadi2.client.ui.resources.chat_copied
 import com.nadi2.client.ui.resources.chat_delete
 import com.nadi2.client.ui.resources.chat_failure_stopped_text
 import com.nadi2.client.ui.resources.chat_failure_stopped_title
@@ -279,6 +282,8 @@ fun ChatScreen(
         }
     }
     var fileNotice by remember { mutableStateOf<String?>(null) }
+    val copied = stringResource(Res.string.chat_copied)
+    val onCopied = remember(copied) { { fileNotice = copied } }
     LaunchedEffect(fileNotice) {
         if (fileNotice != null) {
             delay(3_500)
@@ -346,7 +351,7 @@ fun ChatScreen(
         if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
 
-    CompositionLocalProvider(LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps) {
+    CompositionLocalProvider(LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied) {
     Box(
         Modifier
             .fillMaxSize()
@@ -511,7 +516,7 @@ fun ChatScreen(
     }
 }
 
-/** A short line after opening or saving a file, over the bottom of the chat. */
+/** A short line after opening or saving a file or copying a message, over the bottom of the chat. */
 @Composable
 private fun FileNoticeToast(text: String, modifier: Modifier) {
     Text(
@@ -592,7 +597,7 @@ private fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, Cha
             }
             ToolSteps(run.steps, durationMillis = null, running = true, messageId = null, runId = run.runId)
             if (run.text.isNotBlank()) {
-                BotBubble { MarkdownContent(run.text) }
+                BotBubble(copyText = run.text, written = false) { MarkdownContent(run.text) }
                 WorkingLabel(run.activity ?: stringResource(Res.string.chat_writing))
             } else {
                 WorkingLabel(run.activity ?: stringResource(Res.string.chat_thinking), Modifier.padding(top = if (run.steps.isEmpty()) 6.dp else 0.dp))
@@ -667,7 +672,7 @@ internal fun UserMessage(message: ChatMessage, header: ChatHeader) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Attachments(message.parts, Alignment.CenterEnd)
         val text = message.plainText
-        if (text.isNotBlank()) UserBubble(text, bubble)
+        if (text.isNotBlank()) UserBubble(text, bubble, copyText = text)
     }
 }
 
@@ -701,7 +706,7 @@ internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, t
     val inBubble = parts.filter { it is MessagePart.Text || it is MessagePart.Notice || it is MessagePart.Card }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (inBubble.isNotEmpty()) {
-            BotBubble {
+            BotBubble(copyText = parts.copyText()) {
                 for (part in inBubble) {
                     when (part) {
                         is MessagePart.Text -> MarkdownContent(part.text)
