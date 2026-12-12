@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -379,7 +380,7 @@ private fun AccountColumn(accounts: List<ModelAccount>, selected: String?, addin
         if (onAdd != null) {
             if (accounts.isNotEmpty()) HorizontalDivider(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), thickness = Nadi2Layout.hairline, color = colors.border)
             val add = stringResource(Res.string.models_provider_add)
-            AccountItem(stringResource(Res.string.models_provider), adding, ink = colors.mutedForeground, onClick = onAdd, modifier = Modifier.semantics { contentDescription = add }) {
+            AccountItem(stringResource(Res.string.models_provider), adding, ink = colors.mutedForeground, onClick = onAdd, spoken = add) {
                 Nadi2Icon(Nadi2Icons.Plus, if (desktop) 15.dp else 18.dp, colors.mutedForeground)
             }
         }
@@ -391,20 +392,21 @@ private fun AccountItem(
     name: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
     ink: Color = Nadi2Theme.colors.foreground,
+    /** What screen readers say, when [name] alone would not be clear. */
+    spoken: String = name,
     mark: @Composable () -> Unit,
 ) {
     val desktop = Nadi2Theme.isDesktop
     Row(
-        modifier.pickable(selected, RoundedCornerShape(9.dp), Role.Tab, onClick).heightIn(min = if (desktop) 36.dp else 44.dp).padding(start = 6.dp, end = if (desktop) 6.dp else 0.dp, top = 2.dp, bottom = 2.dp),
+        Modifier.pickable(selected, RoundedCornerShape(9.dp), Role.Tab, onClick).heightIn(min = if (desktop) 36.dp else 44.dp).padding(start = 6.dp, end = if (desktop) 6.dp else 0.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (desktop) 8.dp else 6.dp),
     ) {
         Box(Modifier.size(if (desktop) 24.dp else 28.dp).clip(CircleShape).background(Nadi2Theme.colors.muted), contentAlignment = Alignment.Center) { mark() }
         Text(
             name,
-            Modifier.weight(1f),
+            Modifier.weight(1f).then(if (spoken == name) Modifier else Modifier.clearAndSetSemantics { contentDescription = spoken }),
             color = ink,
             style = (if (desktop) sized(13, 17) else sized(14, 18)).copy(fontWeight = FontWeight.Medium),
             maxLines = 2,
@@ -647,7 +649,6 @@ internal fun ModelChip(name: String, onClick: () -> Unit, modifier: Modifier = M
             .background(if (hovered) colors.accent else Color.Transparent)
             .hoverable(interaction)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = label }
             .padding(start = 8.dp, end = if (desktop) 8.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (desktop) 4.dp else 3.dp),
@@ -656,7 +657,7 @@ internal fun ModelChip(name: String, onClick: () -> Unit, modifier: Modifier = M
         Text(
             // A phone has little room beside the buttons, so the maker's word goes: "Sonnet 5.5".
             if (desktop) name else name.removePrefix("Claude "),
-            Modifier.weight(1f, fill = false),
+            Modifier.weight(1f, fill = false).clearAndSetSemantics { contentDescription = label },
             color = colors.mutedForeground,
             style = (if (desktop) sized(12, 16) else sized(13, 16)).copy(fontWeight = FontWeight.Medium),
             maxLines = 1,
