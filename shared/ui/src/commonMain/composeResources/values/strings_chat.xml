@@ -22,6 +22,21 @@
     <string name="chat_copy_code">Copy code</string>
     <string name="chat_tool_done">Done</string>
     <string name="chat_tool_failed">Failed</string>
+    <!-- The tools a reply used: "5 steps, 1 failed, 12s" over the reply, then one row for each tool. -->
+    <plurals name="chat_steps_count">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
+    <string name="chat_steps_failed">%1$d failed</string>
+    <string name="chat_steps_seconds">%1$ds</string>
+    <string name="chat_steps_minutes">%1$dm %2$ds</string>
+    <string name="chat_steps_show">Show steps</string>
+    <string name="chat_steps_hide">Hide steps</string>
+    <!-- The same tool used %1$d times in a row; always 2 or more. -->
+    <string name="chat_step_times">%1$d times</string>
+    <string name="chat_step_running">Running</string>
+    <string name="chat_step_stopped">Stopped</string>
+    <string name="chat_step_some_failed">%1$d of %2$d failed</string>
     <string name="chat_page">Page</string>
     <string name="chat_uploading">Uploading</string>
     <string name="chat_attach">Attach</string>
