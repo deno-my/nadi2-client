@@ -410,7 +410,7 @@ fun ChatScreen(
                 when {
                     state.loading && state.messages.isEmpty() -> Spinner()
                     state.error != null && state.messages.isEmpty() -> RetryLine(state.error!!.userText(), retry)
-                    state.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> Text(
+                    state.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> if (readOnlyBanner == null) Text(
                         stringResource(Res.string.chat_say_hello, header.title),
                         Modifier.fillMaxWidth().padding(top = 120.dp),
                         color = colors.faintForeground,
