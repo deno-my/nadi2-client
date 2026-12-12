@@ -31,9 +31,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.home_working
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * A list heading such as "Pinned" or a space's name: muted, semibold on touch and medium on
@@ -77,7 +80,8 @@ fun SectionHeader(
 /**
  * One chat in a list: avatar, name, the time on the right, and the last message below. An
  * unread chat shows a blue dot after the time and its last message in full colour. On desktop
- * the row is an inset pill that takes the selected fill when [selected].
+ * the row is an inset pill that takes the selected fill when [selected]. While the bot is
+ * [working] the last message gives way to "Working".
  */
 @Composable
 fun ChatRowItem(
@@ -87,6 +91,7 @@ fun ChatRowItem(
     unread: Boolean,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    working: Boolean = false,
     onClick: () -> Unit = {},
     avatar: @Composable () -> Unit,
 ) {
@@ -131,9 +136,13 @@ fun ChatRowItem(
             }
             if (!desktop) Spacer(Modifier.height(Nadi2Spacing.xxs))
             Text(
-                preview,
-                color = if (showUnread) colors.foreground else colors.mutedForeground,
-                style = type.secondary,
+                if (working) stringResource(Res.string.home_working) else preview,
+                color = when {
+                    working -> colors.statusWorking
+                    showUnread -> colors.foreground
+                    else -> colors.mutedForeground
+                },
+                style = if (working) type.secondary.copy(fontWeight = FontWeight.SemiBold) else type.secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

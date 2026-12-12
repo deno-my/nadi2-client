@@ -46,6 +46,8 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.home_pinned
 import com.nadi2.client.ui.resources.home_pinned_unread
+import com.nadi2.client.ui.resources.home_pinned_unread_working
+import com.nadi2.client.ui.resources.home_pinned_working
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -56,8 +58,9 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * The pinned chats at the top of the chat list: big avatars with the name below, side by side in
  * one row that scrolls sideways once they no longer fit. A few are centred, as in the mockup.
- * Each avatar carries a small pin badge, and an unread chat a dot beside its name. On a computer
- * the avatars are smaller and the open chat ([selected]) takes the selected fill.
+ * Each avatar carries a small pin badge, a working bot's a ring, and an unread chat a dot beside
+ * its name. On a computer the avatars are smaller and the open chat ([selected]) takes the
+ * selected fill.
  */
 @Composable
 fun PinnedChats(
@@ -88,7 +91,14 @@ private fun PinnedChat(row: ChatRow, selected: Boolean, avatar: Dp, width: Dp, o
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val unread = row.unread && !selected
-    val state = stringResource(if (unread) Res.string.home_pinned_unread else Res.string.home_pinned)
+    val state = stringResource(
+        when {
+            row.working && unread -> Res.string.home_pinned_unread_working
+            row.working -> Res.string.home_pinned_working
+            unread -> Res.string.home_pinned_unread
+            else -> Res.string.home_pinned
+        },
+    )
     Column(
         modifier
             .width(width)
@@ -110,7 +120,8 @@ private fun PinnedChat(row: ChatRow, selected: Boolean, avatar: Dp, width: Dp, o
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(avatar)) {
-            ChatAvatar(row, avatar)
+            // The pin badge has the corner where the working dot would go, so only the ring shows.
+            ChatAvatar(row, avatar, working = row.working)
             PinBadge(row, Modifier.align(Alignment.BottomEnd).offset(if (desktop) 3.dp else 4.dp, if (desktop) 3.dp else 2.dp))
         }
         Spacer(Modifier.height(if (desktop) 6.dp else Nadi2Spacing.sm))
