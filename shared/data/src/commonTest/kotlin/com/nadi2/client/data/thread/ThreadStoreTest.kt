@@ -102,6 +102,21 @@ class ThreadStoreTest {
     }
 
     @Test
+    fun anArchivedChatIsLoadedButNotFollowedOrMarkedRead() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 0, "user", "Hi"))))
+        val store = ThreadStore(server.api, target, backgroundScope, readOnly = true)
+
+        store.start()
+        runCurrent()
+
+        assertEquals(listOf("Hi"), store.state.value.messages.map { it.plainText })
+        assertEquals(false, store.state.value.offline)
+        assertEquals(listOf("/api/app/thread"), server.requests.map { it.url.encodedPath })
+        store.stop()
+    }
+
+    @Test
     fun pagesBackToOlderMessages() = runTest {
         val server = FakeThreadServer(this)
         server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m3", 3, "user", "Third"), FakeThreadServer.message("m4", 4, "bot", "Fourth")), olderCursor = 3))

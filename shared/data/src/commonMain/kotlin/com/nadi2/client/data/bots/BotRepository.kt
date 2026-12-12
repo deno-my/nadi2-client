@@ -54,6 +54,8 @@ data class ArchivedBot(
     val preview: String,
     /** When its chat last changed, as the server wrote it (ISO 8601). */
     val updatedAt: String?,
+    /** The space the bot is in; restoring it or reading its chat names it. */
+    val spaceId: String? = null,
 )
 
 /** A model the bot can run on, from `GET /models`. */
@@ -151,6 +153,7 @@ data class BotChanges(
     val model: ModelChange? = null,
     val thinking: ThinkingChange? = null,
     val notifyOnFinish: Boolean? = null,
+    val pinned: Boolean? = null,
     /** The instructions the editor opened, so a change made elsewhere meanwhile is not overwritten. */
     val expectedInstructions: String? = null,
 ) {
@@ -229,7 +232,7 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
     override suspend fun restore(botId: String): Nadi2Result<Unit> = api.botsRestore(botId).map { }
 
     override suspend fun archived(): Nadi2Result<List<ArchivedBot>> = api.botsListArchived().map { list ->
-        list.map { ArchivedBot(it.id, it.name, it.color.ifBlank { null }, it.preview, it.updatedAt) }.sortedByDescending { it.updatedAt }
+        list.map { ArchivedBot(it.id, it.name, it.color.ifBlank { null }, it.preview, it.updatedAt, it.spaceId) }.sortedByDescending { it.updatedAt }
     }
 
     override suspend fun photo(path: String): Nadi2Result<ByteArray> = transport.bytes(path)
@@ -252,6 +255,7 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
             changes.expectedInstructions?.let { put("expectedInstructions", it) }
             changes.color?.let { put("color", it) }
             changes.notifyOnFinish?.let { put("notifyOnFinish", it) }
+            changes.pinned?.let { put("pinned", it) }
             when (val model = changes.model) {
                 null -> Unit
                 ModelChange.Default -> {
