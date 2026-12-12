@@ -6,6 +6,9 @@ import com.nadi2.client.data.chats.ChatSection
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 class ChatGroupsTest {
     private fun row(id: String, name: String, pinned: Boolean = false, preview: String = "") =
@@ -46,5 +49,32 @@ class ChatGroupsTest {
         assertEquals(listOf("c"), launch.pinned.map { it.id })
         assertEquals(emptyList(), launch.groups)
         assertTrue(chatListLayout(list, "nothing like this").isEmpty)
+    }
+
+    @Test
+    fun snoozedChatsAreApartUntilTheyComeBack() {
+        val nine = Instant.parse("2026-12-13T01:00:00Z")
+        val snoozed = ChatList(
+            listOf(
+                ChatSection(
+                    "s1", "Personal", isCurrent = true,
+                    rows = listOf(
+                        row("a", "Nadi", pinned = true).copy(snoozedUntil = nine + 1.hours),
+                        row("b", "Writer").copy(snoozedUntil = nine),
+                        row("c", "Coach"),
+                    ),
+                ),
+            ),
+            emptyList(),
+        )
+        val before = chatListLayout(snoozed, now = nine - 1.minutes)
+        assertEquals(emptyList(), before.pinned)
+        assertEquals(listOf("c"), before.groups.single().rows.map { it.id })
+        assertEquals(listOf("b", "a"), before.snoozed.map { it.id })
+        assertEquals(listOf("b"), chatListLayout(snoozed, "writ", nine - 1.minutes).snoozed.map { it.id })
+
+        val after = chatListLayout(snoozed, now = nine)
+        assertEquals(listOf("b", "c"), after.groups.single().rows.map { it.id })
+        assertEquals(listOf("a"), after.snoozed.map { it.id })
     }
 }

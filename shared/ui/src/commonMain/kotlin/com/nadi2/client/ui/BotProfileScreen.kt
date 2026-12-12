@@ -75,10 +75,6 @@ import com.nadi2.client.ui.components.PaneHeader
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.SheetHeader
-import com.nadi2.client.ui.components.ConfirmDialog
-import com.nadi2.client.ui.resources.bot_archive_title
-import com.nadi2.client.ui.resources.bot_archive_body
-import com.nadi2.client.ui.resources.bot_archive_confirm
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.theme.Nadi2Brand
@@ -144,6 +140,9 @@ fun BotProfilePane(
     onMessage: (BotProfile) -> Unit,
     onChanged: () -> Unit,
     onArchived: () -> Unit = {},
+    /** Opens the edit form as soon as the bot has loaded, then [onEditOpened] runs. */
+    openEdit: Boolean = false,
+    onEditOpened: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
@@ -162,6 +161,12 @@ fun BotProfilePane(
         onRetry = viewModel::load,
         modifier = modifier,
     )
+    LaunchedEffect(openEdit, state.profile != null) {
+        if (openEdit && state.profile != null) {
+            viewModel.startEdit()
+            onEditOpened()
+        }
+    }
     LaunchedEffect(state.archived) {
         if (state.archived) onArchived()
     }
@@ -185,14 +190,7 @@ fun BotProfilePane(
         )
     }
     if (state.confirmingArchive) {
-        val name = state.profile?.name.orEmpty()
-        ConfirmDialog(
-            title = stringResource(Res.string.bot_archive_title, name),
-            message = stringResource(Res.string.bot_archive_body, name),
-            confirmLabel = stringResource(Res.string.bot_archive_confirm),
-            onConfirm = viewModel::archive,
-            onDismiss = viewModel::cancelArchive,
-        )
+        ArchiveConfirm(state.profile?.name.orEmpty(), onConfirm = viewModel::archive, onDismiss = viewModel::cancelArchive)
     }
     if (state.choosingModel) {
         ModelPickerHost(state.catalog, state.profile?.modelChoice, onChoose = viewModel::chooseModel, onDismiss = viewModel::closeModels)

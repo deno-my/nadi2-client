@@ -30,4 +30,19 @@
     <string name="rail_label">Main sections</string>
     <string name="coming_soon_title">Coming soon</string>
     <string name="coming_soon_body">%1$s is not ready yet. It will arrive in an update.</string>
+    <string name="home_read">Read</string>
+    <string name="home_pin">Pin</string>
+    <string name="home_unpin">Unpin</string>
+    <string name="home_snooze">Snooze</string>
+    <string name="home_unsnooze">Unsnooze</string>
+    <string name="home_snoozed">Snoozed</string>
+    <string name="home_snoozed_until">Snoozed until %1$s</string>
+    <string name="home_edit_profile">Edit profile</string>
+    <string name="home_chat_actions">Actions for %1$s</string>
+    <string name="snooze_one_hour">1 hour</string>
+    <string name="snooze_three_hours">3 hours</string>
+    <string name="snooze_tomorrow">Tomorrow</string>
+    <string name="snooze_next_week">Next week</string>
+    <string name="list_folded">Folded</string>
+    <string name="list_open">Open</string>
 </resources>

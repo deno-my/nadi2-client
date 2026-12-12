@@ -246,8 +246,8 @@ fun ChatScreen(
     onOpenProfile: (() -> Unit)? = null,
     /** False when the window draws the chat's name itself, as the computer's top strip does. */
     showHeader: Boolean = true,
-    /** Shown in place of the composer, as an archived chat's banner is; the chat can then only be read. */
-    replaceComposer: (@Composable () -> Unit)? = null,
+    /** Shown above the messages, as an archived chat's banner is; the chat can then only be read. */
+    readOnlyBanner: (@Composable () -> Unit)? = null,
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -308,7 +308,7 @@ fun ChatScreen(
             onNotice = { fileNotice = it },
         )
     }
-    val canAttach = files != null && replaceComposer == null && picker.sources.isNotEmpty()
+    val canAttach = files != null && readOnlyBanner == null && picker.sources.isNotEmpty()
     val room = filesState.limits.maxCount - filesState.files.size
     var attachMenuOpen by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
@@ -318,7 +318,7 @@ fun ChatScreen(
     val openSteps = remember(store) { OpenSteps() }
     // The login card whose form is open. The form is drawn here, not in the list, so a row leaving the screen does not close it.
     var loginFor by remember(store) { mutableStateOf<String?>(null) }
-    val cardHost = if (replaceComposer != null) null else CardHost(
+    val cardHost = if (readOnlyBanner != null) null else CardHost(
         access = state::cardAccess,
         sent = state.answers::get,
         onAnswer = { id, answer -> scope.launch { store.answer(id, answer) } },
@@ -390,10 +390,14 @@ fun ChatScreen(
                     center = {
                         ChatTitle(
                             header, 28.dp, onOpenProfile,
-                            sub = if (state.waitingForApproval && replaceComposer == null) stringResource(Res.string.card_waiting_for_you) else null,
+                            sub = if (state.waitingForApproval && readOnlyBanner == null) stringResource(Res.string.card_waiting_for_you) else null,
                         )
                     },
                 )
+            }
+            if (readOnlyBanner != null) {
+                val inset = if (wide) Nadi2Spacing.lg else Nadi2Spacing.md
+                Box(Modifier.fillMaxWidth().padding(start = inset, end = inset, top = Nadi2Spacing.md)) { readOnlyBanner() }
             }
             if (state.offline) {
                 OfflineBanner(
@@ -462,9 +466,7 @@ fun ChatScreen(
                 (state.notice ?: attachNotice)?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
-                if (replaceComposer != null) {
-                    Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) { replaceComposer() }
-                } else Composer(
+                if (readOnlyBanner == null) Composer(
                     composerText,
                     placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
                     onSend = send,

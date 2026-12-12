@@ -6,6 +6,7 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_months
 import com.nadi2.client.ui.resources.chat_today
 import com.nadi2.client.ui.resources.chat_weekdays
+import com.nadi2.client.ui.resources.chat_weekdays_short
 import com.nadi2.client.ui.resources.chat_yesterday
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.Month
@@ -26,7 +27,10 @@ data class ChatTimeLabels(
     val yesterday: String = "Yesterday",
     val weekdays: List<String> = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"),
     val months: List<String> = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+    val weekdaysShort: List<String> = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
 ) {
+    internal fun weekdayShort(day: DayOfWeek) = weekdaysShort.getOrNull(day.isoDayNumber - 1) ?: ENGLISH.weekdaysShort[day.isoDayNumber - 1]
+
     internal fun weekday(day: DayOfWeek) = weekdays.getOrNull(day.isoDayNumber - 1) ?: ENGLISH.weekdays[day.isoDayNumber - 1]
 
     internal fun month(m: Month) = months.getOrNull(m.ordinal) ?: ENGLISH.months[m.ordinal]
@@ -46,7 +50,8 @@ fun chatTimeLabels(): ChatTimeLabels {
     val yesterday = stringResource(Res.string.chat_yesterday)
     val weekdays = stringArrayResource(Res.array.chat_weekdays)
     val months = stringArrayResource(Res.array.chat_months)
-    return remember(today, yesterday, weekdays, months) { ChatTimeLabels(today, yesterday, weekdays, months) }
+    val weekdaysShort = stringArrayResource(Res.array.chat_weekdays_short)
+    return remember(today, yesterday, weekdays, months, weekdaysShort) { ChatTimeLabels(today, yesterday, weekdays, months, weekdaysShort) }
 }
 
 /**
@@ -89,6 +94,20 @@ fun formatDateSeparator(time: Instant, now: Instant, zone: TimeZone, labels: Cha
         else -> if (date.year == today.year) "${date.day} ${labels.month(date.month)}" else "${date.day} ${labels.month(date.month)} ${date.year}"
     }
     return "$day $clock"
+}
+
+/**
+ * When a snoozed chat comes back: `10:41` today, `Sat 9:00` within a week, else `30 Nov 9:00`.
+ * The one form for wake times, in the snooze choices and beside the snoozed chats.
+ */
+fun formatWakeTime(wake: Instant, now: Instant, zone: TimeZone, labels: ChatTimeLabels = ChatTimeLabels()): String {
+    val local = wake.toLocalDateTime(zone)
+    val clock = "${local.hour}:${pad(local.minute)}"
+    return when (now.toLocalDateTime(zone).date.daysUntil(local.date)) {
+        0 -> clock
+        in 1..6 -> "${labels.weekdayShort(local.date.dayOfWeek)} $clock"
+        else -> "${local.date.day} ${labels.month(local.date.month)} $clock"
+    }
 }
 
 private fun pad(n: Int) = n.toString().padStart(2, '0')
