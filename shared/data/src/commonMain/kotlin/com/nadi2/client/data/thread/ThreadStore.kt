@@ -137,6 +137,7 @@ data class ThreadState(
  * the chat read. After a reconnect it loads again to catch up, as the App API docs advise.
  *
  * @param onSessionRefused Called when the server refuses the session, so the app can sign out.
+ * @param readOnly An archived chat: it is loaded, but not followed or marked read, which the server refuses.
  * @param files The composer's files, sent with the next message; null where attaching is off.
  */
 class ThreadStore(
@@ -146,6 +147,7 @@ class ThreadStore(
     private val onSessionRefused: suspend () -> Unit = {},
     private val retryMillis: Long = 3_000,
     val files: ComposerFiles? = null,
+    private val readOnly: Boolean = false,
 ) {
     private val mutableState = MutableStateFlow(ThreadState())
     private val loadLock = Mutex()
@@ -172,7 +174,7 @@ class ThreadStore(
                     delay(retryMillis)
                 }
             }
-            follow(cursor!!)
+            if (!readOnly) follow(cursor!!)
         }
     }
 
@@ -210,7 +212,7 @@ class ThreadStore(
                     )
                 }
                 learnUser()
-                markRead()
+                if (!readOnly) markRead()
             }
             is Nadi2Result.Failure -> failed(result.error)
         }
