@@ -35,7 +35,7 @@ private const val CODE = """{"kind":"ask","text":"Code for penanghotels.example"
     """"oneTimeCode":{"origin":"https://penanghotels.example"}"""
 private const val ANSWERED = """"status":"answered","answer":"""""
 
-private fun said(text: String) = """{"kind":"text","text":${JsonPrimitive(text)}}"""
+internal fun said(text: String) = """{"kind":"text","text":${JsonPrimitive(text)}}"""
 
 /** The secret cards, by the names of their mockups. What is typed in them is made up. */
 internal val SECRET_SCREENS = linkedMapOf(
