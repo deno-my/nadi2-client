@@ -582,7 +582,7 @@ internal fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() ->
 }
 
 /**
- * A reply being written: the bot's avatar with the working ring, its steps and the reply so far,
+ * A reply being written: the bot's avatar at work, its steps and the reply so far,
  * and what the bot is doing ("Writing" while text streams in).
  */
 @Composable

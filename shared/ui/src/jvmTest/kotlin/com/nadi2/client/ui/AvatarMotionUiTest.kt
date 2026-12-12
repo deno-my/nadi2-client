@@ -1,0 +1,253 @@
+package com.nadi2.client.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.unit.Density
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.ui.components.BotAvatar
+import com.nadi2.client.ui.components.ChatRowItem
+import com.nadi2.client.ui.components.LocalAvatarClock
+import com.nadi2.client.ui.theme.Nadi2FormFactor
+import com.nadi2.client.ui.theme.Nadi2Theme
+import androidx.compose.ui.unit.dp
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+/** Looks at what is drawn, frame by frame, on a clock the test sets. */
+class AvatarMotionUiTest {
+    private var now by mutableStateOf(10_000L)
+    private var frame = 0L
+    private var scene: ImageComposeScene? = null
+
+    @AfterTest
+    fun close() {
+        scene?.close()
+    }
+
+    private fun show(reduceMotion: Boolean = false, form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, content: @Composable () -> Unit) {
+        scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) {
+            CompositionLocalProvider(LocalAvatarClock provides { now }) {
+                Nadi2Theme(darkTheme = false, formFactor = form, reduceMotion = reduceMotion) {
+                    Column(Modifier.fillMaxSize().background(Color.White)) { content() }
+                }
+            }
+        }
+        picture()
+    }
+
+    /** Runs [millis] of frames, then returns the pixels. */
+    private fun picture(millis: Int = 300): List<Int> {
+        var image = scene!!.render(frame)
+        repeat(millis / 16 + 1) {
+            frame += 16_000_000
+            image = scene!!.render(frame)
+        }
+        val pixels = image.toComposeImageBitmap().toPixelMap()
+        return (0 until HEIGHT).flatMap { y -> (0 until WIDTH).map { x -> pixels[x, y].hashCode() } }
+    }
+
+    /** The eye's dark pixels in the avatar of the row at [rows]: their middle. */
+    private fun eyes(rows: IntRange): Offset {
+        picture()
+        val pixels = scene!!.render(frame).toComposeImageBitmap().toPixelMap()
+        val dark = rows.flatMap { y -> (0 until AVATAR_COLUMNS).filter { x -> pixels[x, y].run { red + green + blue < 0.4f } }.map { x -> Offset(x.toFloat(), y.toFloat()) } }
+        assertTrue(dark.isNotEmpty(), "no eyes in $rows")
+        return dark.reduce(Offset::plus) / dark.size.toFloat()
+    }
+
+    private fun pointAt(x: Float, y: Float, type: PointerType = PointerType.Mouse) =
+        scene!!.sendPointerEvent(PointerEventType.Move, Offset(x, y), type = type)
+
+    @Composable
+    private fun Row(id: String, working: Boolean = false) =
+        ChatRowItem("", "", "", unread = false, working = working) { BotAvatar("#FF781C", id, 36.dp, working = working) }
+
+    @Test
+    fun aWorkingBotMovesAndARestingOneHoldsStill() {
+        var working by mutableStateOf(true)
+        show { BotAvatar("#FF781C", NADI, 36.dp, working = working) }
+        val first = picture()
+        now += 900
+        assertNotEquals(first, picture())
+
+        working = false
+        val resting = picture()
+        assertFalse(scene!!.hasInvalidations(), "a resting bot asks for no frames")
+        now += 900
+        assertEquals(resting, picture())
+    }
+
+    @Test
+    fun withReduceMotionAWorkingBotLooksLikeARestingOne() {
+        var working by mutableStateOf(false)
+        show(reduceMotion = true) { BotAvatar("#FF781C", NADI, 36.dp, working = working) }
+        val resting = picture()
+        working = true
+        assertEquals(resting, picture())
+        now += 900
+        assertEquals(resting, picture())
+        assertFalse(scene!!.hasInvalidations())
+    }
+
+    @Test
+    fun turningReduceMotionOnStopsABotAtWork() {
+        var reduce by mutableStateOf(false)
+        scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP, reduceMotion = reduce) { BotAvatar("#FF781C", NADI, 36.dp, working = true) }
+        }
+        picture()
+        assertTrue(scene!!.hasInvalidations())
+        reduce = true
+        picture()
+        assertFalse(scene!!.hasInvalidations())
+    }
+
+    @Test
+    fun aHiddenWindowStopsTheMotion() {
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this)
+        }
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        show { CompositionLocalProvider(LocalLifecycleOwner provides owner) { BotAvatar("#FF781C", NADI, 36.dp, working = true) } }
+        assertTrue(scene!!.hasInvalidations())
+        owner.lifecycle.currentState = Lifecycle.State.CREATED
+        picture()
+        assertFalse(scene!!.hasInvalidations())
+    }
+
+    @Test
+    fun aMovingAvatarDoesNotComposeItsRowAgain() {
+        var composed = 0
+        show {
+            ChatRowItem("Nadi", "", "", unread = false, working = true) {
+                SideEffect { composed++ }
+                BotAvatar("#FF781C", NADI, 36.dp, working = true)
+            }
+        }
+        val before = composed
+        now += 900
+        picture(millis = 1000)
+        assertEquals(before, composed)
+    }
+
+    @Test
+    fun theEyesOfTheHoveredRowFollowThePointerUntilItLeaves() {
+        show {
+            Row(NADI)
+            Row(WRITER)
+        }
+        val first = 0 until ROW
+        val second = ROW until ROW * 2
+        val front = eyes(first)
+        val other = eyes(second)
+
+        pointAt(120f, ROW / 2f)
+        val right = eyes(first)
+        assertTrue(right.x > front.x + 2, "eyes at $right, $front before")
+        assertFalse(scene!!.hasInvalidations(), "a pointer at rest asks for no frames")
+        assertEquals(other, eyes(second), "only the hovered row's bot turns")
+
+        pointAt(10f, ROW / 2f)
+        assertTrue(eyes(first).x < front.x - 1)
+
+        pointAt(120f, ROW * 1.5f)
+        assertEquals(front, eyes(first))
+        assertTrue(eyes(second).x > other.x + 2)
+
+        pointAt(120f, HEIGHT - 5f)
+        assertEquals(front, eyes(first))
+        assertEquals(other, eyes(second))
+    }
+
+    @Test
+    fun aPointerThatKeepsMovingIsFollowedOnTheWay() {
+        show { Row(NADI) }
+        val front = eyes(0 until ROW)
+        for (x in 60..120 step 3) {
+            pointAt(x.toFloat(), ROW / 2f)
+            frame += 16_000_000
+            scene!!.render(frame)
+        }
+        val pixels = scene!!.render(frame).toComposeImageBitmap().toPixelMap()
+        val dark = (0 until ROW).flatMap { y -> (0 until AVATAR_COLUMNS).filter { x -> pixels[x, y].run { red + green + blue < 0.4f } } }
+        assertTrue(dark.average() > front.x + 2)
+    }
+
+    @Test
+    fun noTurnWithReduceMotionOrTouchOrAtWork() {
+        show(reduceMotion = true) { Row(NADI) }
+        val front = eyes(0 until ROW)
+        pointAt(120f, ROW / 2f)
+        assertEquals(front, eyes(0 until ROW))
+        scene!!.close()
+
+        show { Row(NADI) }
+        scene!!.sendPointerEvent(PointerEventType.Press, Offset(120f, ROW / 2f), type = PointerType.Touch)
+        assertEquals(front, eyes(0 until ROW))
+        scene!!.close()
+
+        show { Row(NADI, working = true) }
+        val atWork = eyes(0 until ROW)
+        pointAt(120f, ROW / 2f)
+        assertEquals(atWork, eyes(0 until ROW))
+    }
+
+    @Test
+    fun aPhoneHasNoHover() {
+        show(form = Nadi2FormFactor.TOUCH) { Row(NADI) }
+        val front = eyes(0 until ROW)
+        pointAt(120f, ROW / 2f)
+        assertEquals(front, eyes(0 until ROW))
+    }
+
+    @Test
+    fun aPinnedBotTurnsTooAndHasNoPinBadge() {
+        fun row(working: Boolean) = ChatRow(NADI, ChatRow.Kind.BOT, "", "", null, "#FF781C", emptyList(), pinned = true, unread = false, working = working)
+        var working by mutableStateOf(false)
+        show { PinnedChats(listOf(row(working)), selected = null, onOpenChat = {}) }
+        val green = { picture().count { it == Color(0xFF3FA266).hashCode() } }
+        assertEquals(0, green())
+        val resting = picture()
+        pointAt(WIDTH / 2f + 20, 20f)
+        assertNotEquals(resting, picture())
+        pointAt(5f, HEIGHT - 5f)
+        assertEquals(resting, picture())
+
+        working = true
+        assertTrue(green() > 20, "a pinned bot at work has the green dot")
+    }
+
+    private companion object {
+        const val NADI = "bot-nadi-225"
+        const val WRITER = "bot-writer-13"
+        const val WIDTH = 300
+        const val HEIGHT = 200
+
+        /** Left of the row's text. */
+        const val AVATAR_COLUMNS = 60
+        const val ROW = 52
+    }
+}

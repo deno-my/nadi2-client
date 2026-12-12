@@ -81,7 +81,8 @@ fun SectionHeader(
  * One chat in a list: avatar, name, the time on the right, and the last message below. An
  * unread chat shows a blue dot after the time and its last message in full colour. On desktop
  * the row is an inset pill that takes the selected fill when [selected]. While the bot is
- * [working] the last message gives way to "Working".
+ * [working] the last message gives way to "Working". A resting bot in [avatar] turns toward the
+ * pointer while it is over the row.
  */
 @Composable
 fun ChatRowItem(
@@ -101,6 +102,7 @@ fun ChatRowItem(
     val desktop = Nadi2Theme.isDesktop
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val pointer = remember { HoverPointer() }
     val fill = when {
         selected -> colors.sidebarAccent
         hovered && desktop -> colors.sidebarHover
@@ -116,11 +118,12 @@ fun ChatRowItem(
             .clip(RoundedCornerShape(if (desktop) Nadi2Radius.row else 0.dp))
             .background(fill)
             .hoverable(interaction)
+            .followedByAvatars(pointer)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(dimens.chatRowPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        avatar()
+        HoverFollow(pointer, avatar)
         Spacer(Modifier.width(dimens.chatRowGap))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

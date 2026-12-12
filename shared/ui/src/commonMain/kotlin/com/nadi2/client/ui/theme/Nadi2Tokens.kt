@@ -73,7 +73,7 @@ data class Nadi2Colors(
     val link: Color,
     val success: Color,
     val warning: Color,
-    /** The ring around a bot that is working, and the "Writing" sparkle. */
+    /** "Working" in the chat list, a running step, and the "Writing" sparkle. */
     val statusWorking: Color,
     /** Unread dot: the one blue in the inbox. */
     val unread: Color,
