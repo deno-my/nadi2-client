@@ -30,7 +30,7 @@ data class BotModelsUiState(
     /** Null until they are loaded; nothing can be changed before that, as a save replaces the whole list. */
     val models: BotModels? = null,
     val catalog: ModelCatalog = ModelCatalog.EMPTY,
-    /** Providers known to be connected: the space's bots use them, or the person picked them with "+ Provider". */
+    /** Providers known to be connected: the space's bots use them. */
     val providers: Set<String> = emptySet(),
     /** They could not be loaded; shown with Try again. */
     val error: BotMessage? = null,
@@ -103,9 +103,6 @@ class BotModelsViewModel(
             }
         }
     }
-
-    /** Shows a provider among the accounts; the server says so if it is not connected. */
-    fun addProvider(provider: String) = mutableState.update { it.copy(providers = it.providers + provider) }
 
     fun setMain(model: ModelChoice) = change { it.withMain(BotModel(model.provider, model.id)) }
 

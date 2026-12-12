@@ -46,6 +46,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -152,8 +155,6 @@ class ModelPickerActions(
     val onModel: (ModelChoice) -> Unit = {},
     val onDefault: () -> Unit = {},
     val onThinking: (String) -> Unit = {},
-    /** A provider picked with "+ Provider", to list among the accounts. */
-    val onProvider: (String) -> Unit = {},
 )
 
 /** Which model the picker changes. */
@@ -216,7 +217,6 @@ internal fun BotModelPicker(
                 is ModelTarget.Backup -> viewModel.setBackupThinking(target.index, level)
             }
         },
-        onProvider = viewModel::addProvider,
     )
     ModelPicker(picker, actions, onDismiss, above)
     if (askingDefault) {
@@ -244,7 +244,7 @@ internal fun BotModelPicker(
 fun ModelPicker(state: ModelPickerState, actions: ModelPickerActions, onDismiss: () -> Unit, above: Boolean = false) {
     if (Nadi2Theme.isDesktop) {
         val density = LocalDensity.current
-        val place = remember(density, above) { with(density) { BesideAnchor(gap = 8.dp.roundToPx(), margin = 12.dp.roundToPx(), above = above) } }
+        val place = remember(density, above) { with(density) { BesideAnchor(gap = (if (above) 2.dp else 8.dp).roundToPx(), margin = 12.dp.roundToPx(), above = above) } }
         Popup(place, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
             val shape = RoundedCornerShape(12.dp)
             Column(
@@ -291,11 +291,17 @@ internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerAct
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val catalog = state.catalog
-    val accounts = remember(catalog, state.connected) { catalog.accountsFor(state.connected) }
+    // Opened from "+ Provider": listed while the picker is open, and for good once a bot uses them.
+    var added by remember { mutableStateOf(emptySet<String>()) }
+    val connected = remember(catalog, state.connected) { catalog.accountsFor(state.connected) }
+    val accounts = remember(catalog, state.connected, added) { catalog.accountsFor(state.connected + added) }
     val others = remember(catalog, accounts) { catalog.accounts - accounts.toSet() }
     var picked by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
     val query = rememberTextFieldState()
+    val search = remember { FocusRequester() }
+    // Typing searches at once on a computer; on a phone the keyboard would cover the models.
+    LaunchedEffect(desktop) { if (desktop) search.requestFocus() }
     val searching = query.text.isNotBlank()
     val shown = accounts.firstOrNull { it.id == picked } ?: accounts.firstOrNull { it.id == state.running?.accountId } ?: accounts.firstOrNull()
     Column(Modifier.fillMaxWidth()) {
@@ -327,20 +333,20 @@ internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerAct
                         adding -> stringResource(Res.string.models_provider_help)
                         shown == null -> ""
                         else -> {
-                            val count = shown.models.size
-                            val ownKey = !shown.isCredit && shown.models.none { it.managed || it.signsIn }
+                            val count = shown.models.count { !it.isOneOf(state.taken) }
+                            val ownKey = shown in connected && !shown.isCredit && shown.models.none { it.managed || it.signsIn }
                             pluralStringResource(if (ownKey) Res.plurals.models_count_your_key else Res.plurals.models_count, count, count)
                         }
                     },
                     onDone = onDone,
                 )
-                SearchField(query, Modifier.padding(bottom = if (desktop) 6.dp else 8.dp), placeholder = stringResource(Res.string.models_search), onClear = { query.clearText() })
+                SearchField(query, Modifier.padding(bottom = if (desktop) 6.dp else 8.dp).focusRequester(search), placeholder = stringResource(Res.string.models_search), onClear = { query.clearText() })
                 when {
                     catalog === ModelCatalog.EMPTY -> if (state.problem == null) Spinner()
                     catalog.models.isEmpty() -> PickerNote(stringResource(Res.string.bot_models_none))
                     searching -> SearchResults(state, accounts, query.text.toString(), actions.onModel)
                     adding -> OtherProviders(others) { account ->
-                        actions.onProvider(account.models.first().provider)
+                        added = added + account.models.first().provider
                         picked = account.id
                         adding = false
                     }

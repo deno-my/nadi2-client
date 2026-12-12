@@ -338,7 +338,6 @@ fun NewBotFlow(repository: BotRepository, onDismiss: () -> Unit, onCreated: (Bot
             onProblem = viewModel::showProblem,
             onModel = viewModel::setModel,
             onThinking = viewModel::setThinking,
-            onProvider = viewModel::addProvider,
             onConfirm = viewModel::create,
             onDismiss = {
                 viewModel.consumeCreated()

@@ -116,7 +116,6 @@ class BotFormActions(
     val onProblem: (BotMessage) -> Unit = {},
     val onModel: (ModelChange.To?) -> Unit = {},
     val onThinking: (String?) -> Unit = {},
-    val onProvider: (String) -> Unit = {},
     val onConfirm: () -> Unit = {},
     val onDismiss: () -> Unit = {},
     val onArchive: (() -> Unit)? = null,
@@ -303,7 +302,6 @@ private fun FormModel(form: BotForm, models: NewBotModels, actions: BotFormActio
                     onModel = { actions.onModel(ModelChange.To(it.provider, it.id)) },
                     onDefault = { actions.onModel(null) },
                     onThinking = { level -> actions.onThinking(models.catalog.find(model?.provider, model?.modelId)?.savedThinking(level)) },
-                    onProvider = actions.onProvider,
                 ),
                 onDismiss = { picking = false },
             )

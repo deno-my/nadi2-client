@@ -210,9 +210,6 @@ class BotModelsViewModelTest {
     @Test
     fun theBotsOwnProvidersCountAsConnected() = runTest {
         val vm = loaded(ModelBots())
-        fun accounts() = vm.state.value.let { it.catalog.accountsFor(it.connected) }.map { it.name }
-        assertEquals(listOf("Nadi2 Credit", "DeepSeek"), accounts())
-        vm.addProvider("mistral")
-        assertEquals(listOf("Nadi2 Credit", "DeepSeek", "Mistral"), accounts())
+        assertEquals(listOf("Nadi2 Credit", "DeepSeek"), vm.state.value.let { it.catalog.accountsFor(it.connected) }.map { it.name })
     }
 }

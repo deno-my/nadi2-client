@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -68,6 +69,7 @@ class ModelPickerUiTest {
         val bots = ModelBots()
         show(bots)
         onNodeWithText("DeepSeek V4").assertDoesNotExist()
+        onNode(hasSetTextAction()).assertIsFocused()
         onNode(hasSetTextAction()).performTextInput("deepseek")
         onNodeWithText("Results from all accounts").assertExists()
         onNodeWithText("Default (Claude Sonnet 5.5)").assertDoesNotExist()
@@ -79,11 +81,25 @@ class ModelPickerUiTest {
     }
 
     @Test
+    fun aProviderIsOnlyCalledYoursOnceItsModelIsSaved() = runComposeUiTest {
+        val bots = ModelBots()
+        show(bots)
+        onNodeWithContentDescription("Add a provider").performClick()
+        onNodeWithText("Mistral").performClick()
+        onNodeWithText("1 model").assertExists()
+        onNodeWithText("Mistral Large").performClick()
+        waitForIdle()
+        onNodeWithText("Your key, 1 model").assertExists()
+        assertEquals("large", bots.server.main?.modelId)
+    }
+
+    @Test
     fun aBackupIsAddedFromThePage() = runComposeUiTest {
         val bots = ModelBots()
         show(bots, target = null)
         onNodeWithText("Add model").performClick()
         onNodeWithText("Claude Opus 5.5").assertDoesNotExist()
+        onNodeWithText("1 model").assertExists()
         onNodeWithText("Claude Sonnet 5.5").performClick()
         waitForIdle()
         assertEquals(listOf("gemini", "v4", "sonnet"), bots.server.backups.map { it.modelId })

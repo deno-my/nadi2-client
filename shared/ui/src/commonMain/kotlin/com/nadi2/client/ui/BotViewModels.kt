@@ -333,8 +333,6 @@ class NewBotViewModel(
 
     fun setThinking(level: String?) = form { it.copy(thinking = level) }
 
-    fun addProvider(provider: String) = mutableState.update { it.copy(providers = it.providers + provider) }
-
     fun showProblem(problem: BotMessage) = form { it.copy(error = problem) }
 
     fun create() {
