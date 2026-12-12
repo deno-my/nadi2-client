@@ -302,7 +302,7 @@ fun ComponentSheet() {
                 BotAvatar(FakeBots.NADI_COLOR, FakeBots.NADI, 44.dp)
                 BotAvatar(FakeBots.WRITER_COLOR, FakeBots.WRITER, 44.dp)
                 BotAvatar(FakeBots.TRAVEL_COLOR, FakeBots.TRAVEL, 44.dp, working = true)
-                BotAvatar(FakeBots.RESEARCHER_COLOR, FakeBots.RESEARCHER, 44.dp, workingDot = true)
+                BotAvatar(FakeBots.RESEARCHER_COLOR, FakeBots.RESEARCHER, 44.dp, working = true, workingDot = true)
                 GroupAvatar(listOf(AvatarMember(FakeBots.TRAVEL, FakeBots.TRAVEL_COLOR), AvatarMember(FakeBots.WRITER, FakeBots.WRITER_COLOR)), 44.dp)
                 PersonAvatar("Aina", 40.dp)
                 BrandMark(40.dp)
