@@ -38,7 +38,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nadi2.client.data.auth.SessionState
+import com.nadi2.client.data.chats.SnoozePreset
 import com.nadi2.client.desktop.fake.FakeBots
+import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.ui.ChatHeader
 import com.nadi2.client.ui.Destination
@@ -68,7 +70,9 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
+import kotlinx.datetime.TimeZone
 import java.io.File
+import kotlin.time.Clock
 
 /**
  * Renders the app's screens and the design-system components offscreen and writes PNGs, at the
@@ -79,6 +83,9 @@ import java.io.File
  * Screens: signin, chatlist, working (bots at work in the chat list), working-reduced (the same with
  * Reduce Motion on), hover (the pointer over a resting bot's row, Mac), menu (iPhone), settings, signout, sidebar-collapsed and comingsoon
  * (Mac), empty, offline (the real screens);
+ * list-menu, list-snooze, list-shelf, list-shelf-open, list-archive, archived, archived-restored,
+ * archived-empty, archived-chat, and on iPhone list-swipe-read and list-swipe (a chat's actions,
+ * the snoozed and the archived chats);
  * chat, chatting, composer, newbot (specimens built from the components, until those screens
  * exist); components (every component on one sheet).
  *
@@ -136,6 +143,51 @@ fun main(args: Array<String>) {
                     Home(Destination.SETTINGS)
                     DialogScrim(onDismiss = {}) { SignOutConfirm() }
                 }
+            }
+            // Researcher put away until tomorrow or later, Travel planner archived.
+            val putAway = {
+                server.chats[FakeBots.RESEARCHER] = FakeChat(snoozedUntil = SnoozePreset.TOMORROW.wakeTime(Clock.System.now(), TimeZone.currentSystemDefault()))
+                server.chats[FakeBots.TRAVEL] = FakeChat(archived = true)
+            }
+            fun listShot(screen: String, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = loaded, setup = putAway, interact = interact) { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.NADI)) }
+            listShot("list-menu") { scene -> scene.openRowMenu("Writer", touch = phone) }
+            listShot("list-snooze") { scene ->
+                scene.openRowMenu("Writer", touch = phone)
+                scene.press("Snooze")
+            }
+            listShot("list-shelf")
+            listShot("list-shelf-open") { scene ->
+                scene.press("Snoozed")
+                if (!phone) {
+                    scene.sendPointerEvent(PointerEventType.Move, scene.row("Researcher").center)
+                    scene.settle(millis = 300)
+                }
+            }
+            if (phone) {
+                listShot("list-swipe-read") { scene -> scene.drag("Writer", 88f) }
+                listShot("list-swipe") { scene -> scene.drag("Writer", -240f, release = true) }
+            }
+            listShot("list-archive") { scene ->
+                scene.openRowMenu("Writer", touch = phone)
+                scene.press("Archive")
+            }
+            listShot("archived") { scene -> scene.press("Archived") }
+            // On a Mac, Restore is in the banner over the open chat.
+            val restore = { scene: ImageComposeScene ->
+                scene.press("Archived")
+                if (!phone) scene.press("Travel planner")
+                scene.press("Restore")
+            }
+            listShot("archived-restored", restore)
+            shot("archived-empty", ready = loaded, setup = putAway, interact = { scene ->
+                restore(scene)
+                // Past the notice that says it was restored.
+                scene.settle(millis = 5_000)
+            }) { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.NADI)) }
+            if (!phone) listShot("archived-chat") { scene ->
+                scene.press("Archived")
+                scene.press("Travel planner")
             }
             if (!phone) shot("sidebar-collapsed", ready = loaded) { Home(listOpen = false, start = HomeStart(chatWithBot = FakeBots.WRITER)) }
             if (!phone) shot("comingsoon", ready = loaded) { Home(Destination.USAGE) }
@@ -397,6 +449,10 @@ private fun render(out: File, shot: Shot): File? {
         file.writeBytes(bytes)
         println("  ${shot.fileName}  ${image.width}x${image.height}px  ${bytes.size / 1024} KiB")
         file
+    } catch (e: Throwable) {
+        // Closing a scene that failed can throw too, which would hide why it failed.
+        println("  ${shot.fileName}  failed: $e")
+        throw e
     } finally {
         scene.close()
     }
@@ -457,11 +513,35 @@ private fun ImageComposeScene.click(at: Offset) {
     render(clock)
 }
 
+/** Where the chat list shows the chat named [name]. */
+private fun ImageComposeScene.row(name: String) =
+    nodes().first { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == name } }.boundsInRoot
+
+/** Right-clicks a chat in the list, or with [touch] presses and holds it. */
+private fun ImageComposeScene.openRowMenu(name: String, touch: Boolean) = openMenuAt(row(name).center, touch)
+
+/** Moves a finger [points] to the side over a chat in the list, and lifts it with [release]. */
+private fun ImageComposeScene.drag(name: String, points: Float, release: Boolean = false) {
+    val from = row(name).center + Offset(if (points < 0) 150 * DENSITY else 0f, 0f)
+    sendPointerEvent(PointerEventType.Press, from, type = PointerType.Touch)
+    render(clock)
+    val steps = 20
+    for (i in 1..steps) {
+        sendPointerEvent(PointerEventType.Move, from + Offset((points + if (points < 0) -18 else 18) * DENSITY * i / steps, 0f), type = PointerType.Touch)
+        settle(millis = 16)
+    }
+    if (release) sendPointerEvent(PointerEventType.Release, from + Offset((points - 18) * DENSITY, 0f), type = PointerType.Touch)
+    settle(millis = 700)
+}
+
 /** Right-clicks the message that starts with [text], or with [touch] presses and holds it. */
 private fun ImageComposeScene.openMessageMenu(text: String, touch: Boolean) {
     // The last one is in the chat; the list beside it can show the same words.
     val node = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }
-    val at = node.boundsInRoot.center
+    openMenuAt(node.boundsInRoot.center, touch)
+}
+
+private fun ImageComposeScene.openMenuAt(at: Offset, touch: Boolean) {
     if (touch) {
         sendPointerEvent(PointerEventType.Press, at, type = PointerType.Touch)
         settle(millis = 900)
