@@ -2,7 +2,6 @@ package com.nadi2.client.data
 
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.Nadi2Json
-import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.api.app.SpacesListResponse
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.chats.ChatList
@@ -103,8 +102,8 @@ class ChatListTest {
                 }
             }
         }
-        val api = Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine))
-        return ChatListStore(api, backgroundScope, refreshDebounceMillis = 100) to events
+        val transport = AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)
+        return ChatListStore({ transport }, backgroundScope, refreshDebounceMillis = 100) to events
     }
 
     private fun ChatListStore.working() = state.value.list.sections.single().rows.first { it.id == "b1" }.working
@@ -149,8 +148,8 @@ class ChatListTest {
             }
             }
         }
-        val api = Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine))
-        val store = ChatListStore(api, backgroundScope, refreshDebounceMillis = 100)
+        val transport = AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)
+        val store = ChatListStore({ transport }, backgroundScope, refreshDebounceMillis = 100)
 
         store.start()
         runCurrent()
@@ -188,8 +187,8 @@ class ChatListTest {
                 }
             }
         }
-        val api = Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine))
-        return ChatListStore(api, backgroundScope, refreshDebounceMillis = 100)
+        val transport = AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)
+        return ChatListStore({ transport }, backgroundScope, refreshDebounceMillis = 100)
     }
 
     private val ok: () -> io.ktor.client.engine.mock.MockRequestHandleScope.() -> io.ktor.client.request.HttpResponseData =
@@ -260,8 +259,8 @@ class ChatListTest {
             dispatcher = StandardTestDispatcher(testScheduler)
             addHandler { respond("""{"code":"UNAUTHORIZED","status":401,"message":"Sign in again."}""", HttpStatusCode.Unauthorized, headersOf(HttpHeaders.ContentType, "application/json")) }
         }
-        val api = Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine))
-        ChatListStore(api, backgroundScope, onSessionRefused = { refused++ }).refresh()
+        val transport = AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)
+        ChatListStore({ transport }, backgroundScope, onSessionRefused = { refused++ }).refresh()
         assertEquals(1, refused)
     }
 }

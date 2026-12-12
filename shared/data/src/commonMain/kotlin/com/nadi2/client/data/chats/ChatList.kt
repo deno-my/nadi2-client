@@ -23,8 +23,14 @@ data class ChatRow(
     val unread: Boolean,
     /** The bot is busy with a reply or about to start one. Always false for groups, which have no status. */
     val working: Boolean = false,
+    /** The space the chat is in; a change to the chat names it. Null is the space the session opened. */
+    val spaceId: String? = null,
+    /** The person put this bot's chat away until then. Once it has passed, the chat is back in the list. */
+    val snoozedUntil: Instant? = null,
 ) {
     enum class Kind { BOT, GROUP }
+
+    fun isSnoozed(now: Instant): Boolean = snoozedUntil != null && snoozedUntil > now
 }
 
 /** The chats of one space under its name. */
@@ -37,10 +43,14 @@ data class BotEntry(val id: String, val name: String, val color: String?)
 data class ChatList(val sections: List<ChatSection>, val bots: List<BotEntry>) {
     val isEmpty: Boolean get() = sections.all { it.rows.isEmpty() }
 
-    /** This list with one chat marked read or unread. */
-    fun withUnread(kind: ChatRow.Kind, id: String, unread: Boolean): ChatList = copy(
-        sections = sections.map { s -> s.copy(rows = s.rows.map { if (it.kind == kind && it.id == id) it.copy(unread = unread) else it }) },
-    )
+    /** This list with one chat changed, in its new place, or without it when [change] answers null. */
+    internal fun withRow(kind: ChatRow.Kind, id: String, change: (ChatRow) -> ChatRow?): ChatList = copy(
+        sections = sections.map { s ->
+            s.copy(rows = s.rows.mapNotNull { if (it.kind == kind && it.id == id) change(it) else it }.sortedWith(ROW_ORDER))
+        },
+    ).let { list ->
+        if (kind == ChatRow.Kind.BOT && list.sections.none { s -> s.rows.any { it.kind == kind && it.id == id } }) list.copy(bots = bots.filterNot { it.id == id }) else list
+    }
 
     companion object {
         val EMPTY = ChatList(emptyList(), emptyList())
@@ -66,6 +76,8 @@ data class ChatList(val sections: List<ChatSection>, val bots: List<BotEntry>) {
                         pinned = bot.pinned,
                         unread = bot.unread,
                         working = bot.status in WORKING_STATUSES,
+                        spaceId = space.id,
+                        snoozedUntil = bot.snoozedUntil?.let(::parseInstant),
                     )
                 }
                 val groups = space.groups.map { group ->
@@ -81,6 +93,7 @@ data class ChatList(val sections: List<ChatSection>, val bots: List<BotEntry>) {
                         memberNames = group.members.map { it.name },
                         pinned = group.pinned,
                         unread = group.unread,
+                        spaceId = space.id,
                     )
                 }
                 ChatSection(

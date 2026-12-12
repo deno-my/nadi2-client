@@ -247,7 +247,7 @@ private fun HomeContent(
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(signedIn) {
-        ChatListStore(session.appApi(), scope, onSessionRefused = { session.onSessionRefused(signedIn.token) })
+        ChatListStore({ space -> session.appTransport { space } }, scope, onSessionRefused = { session.onSessionRefused(signedIn.token) })
     }
     DisposableEffect(store) {
         store.start()
