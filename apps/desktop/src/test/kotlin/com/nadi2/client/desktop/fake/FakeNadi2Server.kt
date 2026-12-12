@@ -214,13 +214,16 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
             emit("run.started", "{}")
             emit("thread.progress", """{"text":"Thinking","activity":true}""")
             delay(1_200)
-            emit("thread.progress", """{"text":"Looking up places in George Town","activity":true}""")
-            delay(1_200)
+            for (tool in listOf("web_search", "web_fetch", "web_fetch")) {
+                emit("agent.tool.called", """{"name":"$tool","executionId":"x-${seq.get()}"}""")
+                emit("thread.progress", """{"text":"Looking up places in George Town","activity":true}""")
+                delay(900)
+            }
             for (piece in CANNED_REPLY.split(Regex("(?<= )"))) {
                 emit("thread.progress", """{"delta":${JsonPrimitive(piece)},"streaming":true}""")
                 delay(90)
             }
-            emit("thread.message.created", """{"role":"bot","messageId":"m-$runId-b","blocks":[{"kind":"text","text":${JsonPrimitive(CANNED_REPLY)}}]}""")
+            emit("thread.message.created", """{"role":"bot","messageId":"m-$runId-b","blocks":[$CANNED_STEPS,{"kind":"text","text":${JsonPrimitive(CANNED_REPLY)}}]}""")
             emit("run.completed", "{}")
             finished = true
         } finally {
@@ -229,6 +232,8 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
     }
 
     companion object {
+        private const val CANNED_STEPS = """{"kind":"steps","durationMs":9000,"steps":[{"label":"Web search","count":1,"outcomes":{"succeeded":1}},""" +
+            """{"label":"Web fetch","count":2,"outcomes":{"succeeded":1,"failed":1}}]}"""
         private val CANNED_REPLY = """Here is a relaxed day in **George Town**:
 
 1. **08:30** breakfast at a kopitiam on Lebuh Chulia
