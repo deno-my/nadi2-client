@@ -273,8 +273,9 @@ fun ChatListPane(
                                 time = row.updatedAt?.let { formatChatTime(it, now, zone, timeLabels) }.orEmpty(),
                                 unread = row.unread,
                                 selected = wide && selected == row.key,
+                                working = row.working,
                                 onClick = { onOpenChat(row) },
-                            ) { ChatAvatar(row, Nadi2Theme.dimens.chatAvatar) }
+                            ) { ChatAvatar(row, Nadi2Theme.dimens.chatAvatar, working = row.working, workingDot = row.working) }
                         }
                         if (wide) item() else SwipeToMarkRead(row.unread, onToggle = { toggleRead(row) }, content = item)
                     }
@@ -323,11 +324,11 @@ fun ChatRow.header(): ChatHeader = ChatHeader(
     avatar = { size -> ChatAvatar(this, size) },
 )
 
-/** A chat's avatar: the bot, or the group's members. */
+/** A chat's avatar: the bot, with its ring and dot while [working] and [workingDot], or the group's members. */
 @Composable
-fun ChatAvatar(row: ChatRow, size: androidx.compose.ui.unit.Dp) {
+fun ChatAvatar(row: ChatRow, size: androidx.compose.ui.unit.Dp, working: Boolean = false, workingDot: Boolean = false) {
     when (row.kind) {
-        ChatRow.Kind.BOT -> BotAvatar(row.color, row.id, size)
+        ChatRow.Kind.BOT -> BotAvatar(row.color, row.id, size, working = working, workingDot = workingDot)
         ChatRow.Kind.GROUP -> GroupAvatar(
             row.memberColors.mapIndexed { i, c -> AvatarMember(row.memberIds.getOrNull(i) ?: "${row.id}-$i", c) },
             size,

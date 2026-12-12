@@ -21,6 +21,8 @@ data class ChatRow(
     val memberNames: List<String> = emptyList(),
     val pinned: Boolean,
     val unread: Boolean,
+    /** The bot is busy with a reply or about to start one. Always false for groups, which have no status. */
+    val working: Boolean = false,
 ) {
     enum class Kind { BOT, GROUP }
 }
@@ -63,6 +65,7 @@ data class ChatList(val sections: List<ChatSection>, val bots: List<BotEntry>) {
                         memberColors = emptyList(),
                         pinned = bot.pinned,
                         unread = bot.unread,
+                        working = bot.status in WORKING_STATUSES,
                     )
                 }
                 val groups = space.groups.map { group ->
@@ -93,6 +96,12 @@ data class ChatList(val sections: List<ChatSection>, val bots: List<BotEntry>) {
                 .map { BotEntry(it.id, it.name, it.color) }
             return ChatList(sections, currentBots)
         }
+
+        /**
+         * The run states that count as working: waiting in line, starting and running. A bot that
+         * waits for the person (`waiting_input`, `waiting_takeover`) is not.
+         */
+        private val WORKING_STATUSES = setOf("queued", "leased", "running")
 
         private val ROW_ORDER = compareByDescending<ChatRow> { it.pinned }
             .thenByDescending { it.updatedAt ?: Instant.DISTANT_PAST }
