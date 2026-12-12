@@ -24,8 +24,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -153,6 +155,18 @@ fun main(args: Array<String>) {
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = steps.json() }, interact = { scene ->
                     if (steps.open) scene.press(steps.line)
                 }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+            }
+            for ((screen, messages) in MESSAGE_SCREENS) {
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = messages.json() }, interact = { scene ->
+                    when (screen) {
+                        "message-menu" -> scene.openMessageMenu("Thank you for all", touch = phone)
+                        "message-menu-yours" -> scene.openMessageMenu("Draft a short", touch = phone)
+                        "message-copied" -> {
+                            scene.openMessageMenu("Thank you for all", touch = phone)
+                            scene.press("Copy")
+                        }
+                    }
+                }) { Home(HomeStart(chatWithBot = messages.bot)) }
             }
             shot("newbot", ready = loaded) {
                 val form = remember { BotForm(name = "Meal planner", color = Nadi2Brand.botColorValues.first(), look = DEFAULT_LOOK) }
@@ -414,4 +428,23 @@ private fun ImageComposeScene.click(at: Offset) {
     render(clock)
     sendPointerEvent(PointerEventType.Release, at)
     render(clock)
+}
+
+/** Right-clicks the message that starts with [text], or with [touch] presses and holds it. */
+private fun ImageComposeScene.openMessageMenu(text: String, touch: Boolean) {
+    // The last one is in the chat; the list beside it can show the same words.
+    val node = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }
+    val at = node.boundsInRoot.center
+    if (touch) {
+        sendPointerEvent(PointerEventType.Press, at, type = PointerType.Touch)
+        settle(millis = 900)
+        sendPointerEvent(PointerEventType.Release, at, type = PointerType.Touch)
+    } else {
+        sendPointerEvent(PointerEventType.Move, at)
+        render(clock)
+        sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isSecondaryPressed = true), button = PointerButton.Secondary)
+        render(clock)
+        sendPointerEvent(PointerEventType.Release, at, button = PointerButton.Secondary)
+    }
+    settle(millis = 700)
 }
