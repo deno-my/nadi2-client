@@ -30,7 +30,7 @@ class ToolStepsUiTest {
         ToolStep("Browser navigate", 1, failed = 1),
         ToolStep("Save page", 1, succeeded = 1),
     )
-    private val live = listOf(ToolStep("Web search", 1), ToolStep("Web fetch", 2), ToolStep("Browser navigate", 1))
+    private val live = listOf(ToolStep("Web search", 1, succeeded = 1), ToolStep("Web fetch", 2, failed = 2), ToolStep("Browser navigate", 1, running = 1))
 
     private fun ComposeUiTest.show(form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, content: @Composable () -> Unit) =
         setContent { Nadi2Theme(darkTheme = false, formFactor = form) { Column { content() } } }
@@ -57,13 +57,19 @@ class ToolStepsUiTest {
     }
 
     @Test
-    fun whileRunningTheFoldedLineNamesTheStepAndOnlyThatStepHasAWord() = runComposeUiTest {
-        show { ToolSteps(live, durationMillis = null, running = true, messageId = null, runId = "r1") }
-        onNodeWithContentDescription("4 steps, Browser navigate, Running").performClick()
+    fun whileRunningEachStepSaysHowItStands() = runComposeUiTest {
+        var steps by mutableStateOf(live)
+        show { ToolSteps(steps, durationMillis = null, running = true, messageId = null, runId = "r1") }
+        // Opened, the list itself shows which step is running.
+        onNodeWithContentDescription("4 steps, 2 failed, Browser navigate, Running").performClick()
+        onNodeWithText("Done").assertExists()
+        onNodeWithText("Failed").assertExists()
         onNodeWithText("Running").assertExists()
-        onNodeWithText("Web search").assertExists()
-        onNodeWithText("Done").assertDoesNotExist()
-        onNodeWithText("Failed").assertDoesNotExist()
+
+        steps = live.dropLast(1) + ToolStep("Browser navigate", 1, succeeded = 1)
+        onNodeWithText("Running").assertDoesNotExist()
+        onAllNodesWithText("Done").assertCountEquals(2)
+        onNodeWithContentDescription("4 steps, 2 failed").assertExists()
     }
 
     @Test
@@ -91,7 +97,7 @@ class ToolStepsUiTest {
                 }
             }
         }
-        onNodeWithContentDescription("4 steps, Browser navigate, Running").performClick()
+        onNodeWithContentDescription("4 steps, 2 failed, Browser navigate, Running").performClick()
         finished = true
         onNodeWithText("Save page").assertExists()
         onNodeWithContentDescription("5 steps, 1 failed, 12s").performClick()

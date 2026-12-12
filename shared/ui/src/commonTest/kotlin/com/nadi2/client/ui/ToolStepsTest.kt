@@ -11,7 +11,7 @@ class ToolStepsTest {
         ToolStep("Browser navigate", 1, failed = 1),
         ToolStep("Save page", 1, succeeded = 1),
     )
-    private val live = listOf(ToolStep("Web search", 1), ToolStep("Web fetch", 2), ToolStep("Browser navigate", 1))
+    private val live = listOf(ToolStep("Web search", 1, succeeded = 1), ToolStep("Web fetch", 2, succeeded = 1, failed = 1), ToolStep("Browser navigate", 1, running = 1))
 
     @Test
     fun aFinishedReplyCountsEveryCallAndEveryFailure() {
@@ -19,13 +19,28 @@ class ToolStepsTest {
     }
 
     @Test
-    fun aReplyBeingWrittenNamesTheStepInProgressAndNothingElse() {
-        assertEquals(StepsSummary(count = 4, failed = 0, seconds = null, current = "Browser navigate"), stepsSummary(live, null, running = true))
+    fun aReplyBeingWrittenCountsFailuresSoFarAndNamesTheStepInProgress() {
+        assertEquals(StepsSummary(count = 4, failed = 1, seconds = null, current = "Browser navigate"), stepsSummary(live, null, running = true))
     }
 
     @Test
-    fun onlyTheLastStepOfAReplyBeingWrittenSaysHowItStands() {
-        assertEquals(listOf(StepState.NONE, StepState.NONE, StepState.RUNNING), stepStates(live, running = true))
+    fun betweenStepsNoneIsNamedAsInProgress() {
+        assertEquals(null, stepsSummary(live.dropLast(1), null, running = true).current)
+    }
+
+    @Test
+    fun aReplyBeingWrittenSaysHowEachStepStands() {
+        assertEquals(listOf(StepState.DONE, StepState.SOME_FAILED, StepState.RUNNING), stepStates(live, running = true))
+        // Calls made at once run side by side, and a step runs until its last call ends.
+        assertEquals(
+            listOf(StepState.RUNNING, StepState.RUNNING),
+            stepStates(listOf(ToolStep("a", 2, failed = 1, running = 1), ToolStep("b", 1, running = 1)), running = true),
+        )
+    }
+
+    @Test
+    fun aStepWithACallOfUnknownResultIsNotCalledDoneWhileTheReplyIsWritten() {
+        assertEquals(listOf(StepState.NONE, StepState.NONE), stepStates(listOf(ToolStep("a", 1), ToolStep("b", 2, succeeded = 1)), running = true))
     }
 
     @Test

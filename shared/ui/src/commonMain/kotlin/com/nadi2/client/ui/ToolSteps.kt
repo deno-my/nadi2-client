@@ -60,32 +60,33 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** How a step stands. [NONE] claims nothing: how it ended is not known, or not shown yet. */
+/** How a step stands. [NONE] claims nothing: how it ended is not known. */
 enum class StepState { RUNNING, NONE, DONE, SOME_FAILED, FAILED, STOPPED }
 
 /**
- * How each step stands. While the reply is [running] only the last step has a state: how the
- * others ended shows once the reply is saved.
+ * How each step stands. A step of several calls runs until the last of them ends. While the reply
+ * is [running], a step is Done only once every call is known to have gone well, so that it never
+ * turns from Done to Failed.
  */
-fun stepStates(steps: List<ToolStep>, running: Boolean): List<StepState> = steps.mapIndexed { index, step ->
+fun stepStates(steps: List<ToolStep>, running: Boolean): List<StepState> = steps.map { step ->
     when {
-        running -> if (index == steps.lastIndex) StepState.RUNNING else StepState.NONE
+        running && step.running > 0 -> StepState.RUNNING
         step.failed >= step.count -> StepState.FAILED
         step.failed > 0 -> StepState.SOME_FAILED
         step.stopped > 0 -> StepState.STOPPED
-        step.succeeded > 0 -> StepState.DONE
+        step.succeeded >= step.count || (!running && step.succeeded > 0) -> StepState.DONE
         else -> StepState.NONE
     }
 }
 
-/** What the folded line says: "5 steps, 1 failed, 12s", or while running "4 steps" and the [current] one. */
+/** What the folded line says: "5 steps, 1 failed, 12s", or while running "4 steps, 1 failed" and the [current] one, if any is going on. */
 data class StepsSummary(val count: Int, val failed: Int, val seconds: Long?, val current: String?)
 
 fun stepsSummary(steps: List<ToolStep>, durationMillis: Long?, running: Boolean): StepsSummary = StepsSummary(
     count = steps.callCount,
-    failed = if (running) 0 else steps.sumOf { it.failed },
+    failed = steps.sumOf { it.failed },
     seconds = durationMillis?.takeIf { !running && it >= 0 }?.let { ((it + 500) / 1_000).coerceAtLeast(1) },
-    current = if (running) steps.lastOrNull()?.label else null,
+    current = if (running) steps.lastOrNull { it.running > 0 }?.label else null,
 )
 
 /**

@@ -214,10 +214,13 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
             emit("run.started", "{}")
             emit("thread.progress", """{"text":"Thinking","activity":true}""")
             delay(1_200)
-            for (tool in listOf("web_search", "web_fetch", "web_fetch")) {
-                emit("agent.tool.called", """{"name":"$tool","executionId":"x-${seq.get()}"}""")
+            for ((tool, outcome) in listOf("web_search" to "succeeded", "web_fetch" to "succeeded", "web_fetch" to "error")) {
+                val call = "x-${seq.get()}"
+                emit("agent.tool.called", """{"name":"$tool","executionId":"$call"}""")
                 emit("thread.progress", """{"text":"Looking up places in George Town","activity":true}""")
                 delay(900)
+                emit("agent.tool.completed", """{"name":"$tool","executionId":"$call","durationMs":900,"outcome":"$outcome"}""")
+                delay(250)
             }
             for (piece in CANNED_REPLY.split(Regex("(?<= )"))) {
                 emit("thread.progress", """{"delta":${JsonPrimitive(piece)},"streaming":true}""")
