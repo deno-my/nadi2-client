@@ -1,0 +1,245 @@
+package com.nadi2.client.ui.components
+
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawTransform
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.center
+import androidx.compose.ui.unit.toOffset
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nadi2.client.ui.theme.LocalReduceMotion
+import com.nadi2.client.ui.theme.Nadi2Brand
+import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlin.time.Clock
+
+/**
+ * The clock every working avatar reads, in milliseconds. It is the wall clock, so each copy of a
+ * bot is at the same point of its motion. The screenshots stop it at a fixed moment.
+ */
+val LocalAvatarClock = staticCompositionLocalOf<() -> Long> { { Clock.System.now().toEpochMilliseconds() } }
+
+/**
+ * The mouse or pen over a row, for the avatars inside it. Set by [followedByAvatars] on the row
+ * and handed to its avatars by [HoverFollow].
+ */
+@Stable
+class HoverPointer {
+    internal var row: LayoutCoordinates? = null
+
+    /** Where the pointer is in [row], or null when it is not over it. */
+    internal var position: Offset? by mutableStateOf(null)
+
+    /** How far the pointer is from the middle of [avatar], in pixels. */
+    internal fun from(avatar: LayoutCoordinates?): Offset? {
+        val at = position ?: return null
+        val row = row?.takeIf { it.isAttached } ?: return null
+        if (avatar == null || !avatar.isAttached) return null
+        return avatar.localPositionOf(row, at) - avatar.size.center.toOffset()
+    }
+}
+
+private val LocalHoverPointer = compositionLocalOf<HoverPointer?> { null }
+
+/** Tells [pointer] where the mouse or pen is while it is over this element. Touch has no hover. */
+fun Modifier.followedByAvatars(pointer: HoverPointer): Modifier =
+    onPlaced { pointer.row = it }.pointerInput(pointer) {
+        try {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.first()
+                    pointer.position = change.position.takeIf { event.type != PointerEventType.Exit && change.type != PointerType.Touch }
+                }
+            }
+        } finally {
+            pointer.position = null
+        }
+    }
+
+/** Resting bots in [content] turn toward [pointer] on a computer. */
+@Composable
+fun HoverFollow(pointer: HoverPointer, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalHoverPointer provides pointer.takeIf { Nadi2Theme.isDesktop }, content = content)
+}
+
+/**
+ * The drawn body and eyes, and their motion. The motion is read only while drawing, so a frame
+ * draws this one avatar again and composes nothing. A resting avatar asks for no frames.
+ */
+@Composable
+internal fun DrawnBot(color: Color, id: String, size: Dp, working: Boolean) {
+    val still = LocalReduceMotion.current
+    val clock = LocalAvatarClock.current
+    val bot = remember(id, clock) { BotMotion(avatarSeed(id), clock, working && !still) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(bot, working, still, lifecycle) {
+        if (still) bot.rest() else bot.work(working, lifecycle)
+    }
+
+    val pointer = LocalHoverPointer.current
+    val density = LocalDensity.current.density
+    LaunchedEffect(bot, pointer, working, still, size, density) {
+        bot.gaze = AvatarGaze.Front
+        if (pointer == null || working || still || size.value < GAZE_MIN_SIZE) return@LaunchedEffect
+        bot.follow {
+            pointer.from(bot.place)?.let { avatarGaze(it.x / density, it.y / density, size.value) } ?: AvatarGaze.Front
+        }
+    }
+
+    Canvas(Modifier.onPlaced { bot.place = it }.size(size).graphicsLayer()) {
+        val time = if (bot.effort > 0f) bot.time else 0L
+        val body = PartPose.Rest.toward(workingBody(bot.family, time), bot.effort)
+        val eyes = PartPose.Rest.toward(workingEyes(bot.eyePattern, time), bot.effort)
+        val gaze = bot.gaze
+        val unit = this.size.width / AVATAR_VIEWBOX_SIZE
+        withTransform({
+            scale(unit, unit, pivot = Offset.Zero)
+            translate(-AVATAR_VIEWBOX_MIN, -AVATAR_VIEWBOX_MIN)
+        }) {
+            withTransform({
+                move(gaze.head, bot.headPivot)
+                move(body, bot.bodyPivot)
+            }) {
+                drawPath(bot.outline.at(bot.outline.shiftAt(time) * bot.effort), color)
+            }
+            withTransform({
+                move(gaze.eyes, Offset.Zero)
+                rotate(bot.eyeTilt, pivot = Offset.Zero)
+                move(eyes, Offset.Zero)
+            }) {
+                for (cx in EYE_CENTERS) {
+                    drawRoundRect(
+                        Nadi2Brand.botEye,
+                        topLeft = Offset(cx - EYE_WIDTH / 2, -EYE_HEIGHT / 2),
+                        size = Size(EYE_WIDTH, EYE_HEIGHT),
+                        cornerRadius = CornerRadius(EYE_WIDTH / 2),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val EYE_CENTERS = floatArrayOf(-EYE_CENTER_X, EYE_CENTER_X)
+
+private fun DrawTransform.move(pose: PartPose, pivot: Offset) {
+    if (pose == PartPose.Rest) return
+    translate(pivot.x, pivot.y)
+    rotate(pose.rotation, pivot = Offset.Zero)
+    translate(pose.x, pose.y)
+    scale(pose.scaleX, pose.scaleY, pivot = Offset.Zero)
+    translate(-pivot.x, -pivot.y)
+}
+
+/** One avatar's motion: its shape's loops, and where it is in them. */
+@Stable
+internal class BotMotion(seed: Long, private val clock: () -> Long, working: Boolean) {
+    val family = avatarFamily(seed)
+    val eyePattern = avatarEyePattern(seed)
+    val eyeTilt = avatarEyeTilt(seed)
+    val outline = AvatarOutline(seed)
+    val bodyPivot = bodyPivot(family)
+
+    // The web turns every resting head about the same point, the bell's too.
+    val headPivot = bodyPivot(0)
+    private val phaseMs = avatarPhaseMs(seed)
+
+    /** Where the loops are. It moves only while the bot works. */
+    var time by mutableLongStateOf(clock() + phaseMs)
+        private set
+
+    /** 0 at rest, 1 at work, between the two while one look gives way to the other. */
+    var effort by mutableFloatStateOf(if (working) 1f else 0f)
+        private set
+
+    var gaze by mutableStateOf(AvatarGaze.Front)
+
+    /** Where the avatar is on screen. */
+    var place: LayoutCoordinates? = null
+
+    fun rest() {
+        effort = 0f
+    }
+
+    /**
+     * Runs the loops while the bot is [working] and the window can be seen, and lets them fade out
+     * when it stops.
+     */
+    suspend fun work(working: Boolean, lifecycle: Lifecycle) {
+        if (!working && effort == 0f) return
+        lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged().collectLatest { seen ->
+            if (seen) coroutineScope {
+                val loops = launch {
+                    while (true) withInfiniteAnimationFrameMillis { time = clock() + phaseMs }
+                }
+                val target = if (working) 1f else 0f
+                if (effort != target) {
+                    animate(effort, target, animationSpec = tween(WORKING_FADE_MS, easing = WorkingFadeEasing)) { value, _ -> effort = value }
+                }
+                if (!working) loops.cancel()
+            }
+        }
+    }
+
+    /**
+     * Eases toward [target] each time it changes. A turn under way goes on from where it is, so a
+     * pointer that keeps moving is followed. No frame is asked for while the target holds.
+     */
+    suspend fun follow(target: () -> AvatarGaze) {
+        var from = gaze
+        var to = gaze
+        var started = 0L
+        var last: Long? = null
+        while (true) {
+            if (last == null) snapshotFlow(target).first { it != to }
+            withFrameMillis { now ->
+                val wanted = target()
+                if (wanted != to) {
+                    from = gaze
+                    to = wanted
+                    started = last ?: now
+                }
+                val share = ((now - started).toFloat() / GAZE_MS).coerceIn(0f, 1f)
+                gaze = from.toward(to, GazeEasing.transform(share))
+                last = now.takeIf { share < 1f }
+            }
+        }
+    }
+}

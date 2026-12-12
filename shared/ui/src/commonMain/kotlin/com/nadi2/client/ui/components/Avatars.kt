@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -14,15 +13,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,8 +36,10 @@ import com.nadi2.client.ui.theme.botColor
 
 /**
  * A bot: its drawn body in the bot's colour with two bar eyes, the same shape the other Nadi2 apps
- * draw for this [id]. A [working] bot gets a ring in the working colour, and [workingDot] adds the
- * small green dot at the bottom right.
+ * draw for this [id]. A [working] bot moves, as on the web: its body and outline shift and its eyes
+ * look around. [workingDot] adds the small green dot at the bottom right. A resting bot holds still,
+ * but turns toward the pointer while its row is hovered (see [followedByAvatars]). With Reduce
+ * Motion on nothing moves.
  */
 @Composable
 fun BotAvatar(
@@ -56,9 +52,6 @@ fun BotAvatar(
 ) {
     val colors = Nadi2Theme.colors
     val body = botColor(color, id)
-    val seed = remember(id) { avatarSeed(id) }
-    val path = remember(seed) { avatarBodyPath(seed) }
-    val tilt = avatarEyeTilt(seed)
     // A photo replaces the body once it has loaded; the body shows until then, or if it fails.
     val photos = LocalBotPhotos.current
     val photoValue = color?.takeIf(::isBotPhoto)
@@ -69,38 +62,8 @@ fun BotAvatar(
         val image = photo
         if (image != null) {
             Image(image, contentDescription = null, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
-        } else Canvas(Modifier.size(size)) {
-            val unit = this.size.width / AVATAR_VIEWBOX_SIZE
-            scale(unit, unit, pivot = Offset.Zero) {
-                translate(-AVATAR_VIEWBOX_MIN, -AVATAR_VIEWBOX_MIN) {
-                    drawPath(path, body)
-                    rotate(tilt, pivot = Offset.Zero) {
-                        for (cx in listOf(-EYE_CENTER_X, EYE_CENTER_X)) {
-                            drawRoundRect(
-                                Nadi2Brand.botEye,
-                                topLeft = Offset(cx - EYE_WIDTH / 2, -EYE_HEIGHT / 2),
-                                size = Size(EYE_WIDTH, EYE_HEIGHT),
-                                cornerRadius = CornerRadius(EYE_WIDTH / 2),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (working) {
-            // Larger than the avatar it goes around; a plain size would be held to the avatar's own.
-            Canvas(Modifier.align(Alignment.Center).requiredSize(size + 8.dp)) {
-                val stroke = 2.5.dp.toPx()
-                drawArc(
-                    colors.statusWorking,
-                    startAngle = 135f,
-                    sweepAngle = 180f,
-                    useCenter = false,
-                    topLeft = Offset(stroke / 2, stroke / 2),
-                    size = Size(this.size.width - stroke, this.size.height - stroke),
-                    style = Stroke(stroke),
-                )
-            }
+        } else {
+            DrawnBot(body, id, size, working)
         }
         if (workingDot) {
             val dot = maxOf(10.dp, size * 0.24f)
