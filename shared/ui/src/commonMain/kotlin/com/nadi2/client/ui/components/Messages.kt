@@ -71,12 +71,13 @@ fun DateSeparator(text: String, modifier: Modifier = Modifier) {
 /**
  * Your own message: right-aligned, in [colors] (the bot's colour in a bot's chat, the neutral
  * grey in a group, see [com.nadi2.client.ui.theme.userBubbleColors]), at most 82% of the width
- * on touch and 70% on desktop. [copyText] gives it the message menu, which copies that.
+ * on touch and 70% on desktop. [copyText] gives it the message menu, which copies that; on touch
+ * the menu's button sits under the bubble.
  */
 @Composable
 fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier, copyText: String? = null) {
     val dimens = Nadi2Theme.dimens
-    BubbleSlot(dimens.userBubbleMaxFraction, atEnd = true, copyText, moreUnderneath = false, modifier) {
+    BubbleSlot(dimens.userBubbleMaxFraction, atEnd = true, copyText, moreUnderneath = true, modifier) {
         Box(
             Modifier
                 .clip(RoundedCornerShape(Nadi2Radius.bubble))
