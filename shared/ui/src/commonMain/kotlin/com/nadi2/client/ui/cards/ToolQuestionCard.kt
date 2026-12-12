@@ -202,8 +202,9 @@ private fun ToolFormField(field: ToolField, state: ToolFormState.Field, problem:
                         val time = stringResource(Res.string.card_field_time)
                         FieldLabel(time)
                         Nadi2TextField(
-                            state.time, "19:30", Modifier.semantics { contentDescription = "$label, $time" }, enabled,
+                            state.time, "19:30", enabled = enabled,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                            label = "$label, $time",
                         )
                     }
                 }
@@ -260,7 +261,7 @@ private fun ProblemLine(problem: FieldProblem?) {
 @Composable
 private fun TypedField(label: String, state: TextFieldState, enabled: Boolean, maxLength: Int, keyboard: KeyboardType) {
     Nadi2TextField(
-        state, "", Modifier.semantics { contentDescription = label }, enabled,
+        state, "", enabled = enabled, label = label,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         inputTransformation = InputTransformation.maxLength(maxLength),
     )
