@@ -98,6 +98,8 @@ A bot's body is drawn from its id: the id picks one of ten shapes (cloud, drop, 
 
 A bot at work moves, with the web app's values (`AvatarMotion.kt`): each shape bobs, stretches, sways or turns in its own way, its outline shifts, and its eyes look around and blink. A resting bot holds still. On a computer it turns toward the pointer while the pointer is over its row in the chat list, and back when it leaves. Nothing moves under Reduce Motion (`LocalReduceMotion`), while the window is hidden, or off screen; the green dot and "Working" still show. The motion is read only while drawing, so it does not compose the row again.
 
+On a computer, Compose draws the whole window for every frame anything asks for, and a moving dot costs about as much as a whole avatar. So what moves while a bot works shares one 30 frames a second clock (`workingFrames`): the avatars and the spinner of a running step. Use it for anything else that moves for long. Compose's endless animations and Material's spinner ask for every frame of the display, and one of them on screen undoes the limit.
+
 ## Seeing it
 
 `./gradlew :apps:desktop:renderScreenshots` draws every screen and a sheet of every component at iPhone and Mac size, light and dark; see [development.md](development.md).

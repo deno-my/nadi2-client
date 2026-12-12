@@ -196,11 +196,21 @@ internal class AvatarOutline(seed: Long) {
 
 /** A resting bot's turn toward the pointer: the body a little, the eyes further. */
 internal data class AvatarGaze(val head: PartPose, val eyes: PartPose) {
-    fun toward(other: AvatarGaze, fraction: Float) = AvatarGaze(head.toward(other.head, fraction), eyes.toward(other.eyes, fraction))
-
     companion object {
         val Front = AvatarGaze(PartPose.Rest, PartPose.Rest)
     }
+}
+
+/** How many frames a second a bot at work is drawn. */
+internal const val AVATAR_FRAMES_PER_SECOND = 30
+
+/**
+ * How long after [nowMs] the next frame of the bots at work is due. The frames are at fixed points
+ * of the clock, so all the bots change in the same one and the window is drawn once for them.
+ */
+internal fun untilAvatarFrame(nowMs: Long): Long {
+    val next = (nowMs * AVATAR_FRAMES_PER_SECOND).floorDiv(1000L) + 1
+    return (next * 1000 + AVATAR_FRAMES_PER_SECOND - 1).floorDiv(AVATAR_FRAMES_PER_SECOND.toLong()) - nowMs
 }
 
 /** An avatar smaller than this (in points) is too small to read as a face and does not turn. */
