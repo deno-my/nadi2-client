@@ -1,18 +1,24 @@
 package com.nadi2.client.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -20,10 +26,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.rememberSelectionState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,8 +38,19 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
@@ -43,15 +59,24 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.overlapping
 import com.nadi2.client.ui.resources.Res
@@ -60,14 +85,20 @@ import com.nadi2.client.ui.resources.chat_message_options
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.menuShadow
 import org.jetbrains.compose.resources.stringResource
 
 /** Told after a message was copied, to say so. */
 val LocalOnCopied = staticCompositionLocalOf<() -> Unit> { {} }
 
 internal const val BUBBLE_TAG = "bubble"
+internal const val MENU_TAG = "message-menu"
 
-private val MENU_WIDTH = 160.dp
+/** The menu on a computer, sized as a macOS context menu. */
+private val MENU_WIDTH = 120.dp
+
+/** The menu on touch, sized by the iOS system menu's rows. */
+private val TOUCH_MENU_WIDTH = 180.dp
 
 /** Between the menu and the button or bubble it opens from. */
 private val MENU_GAP = 8.dp
@@ -196,37 +227,103 @@ private fun MoreButton(modifier: Modifier, onClick: () -> Unit) {
     )
 }
 
+/**
+ * The message menu: Copy, as compact as the system's own context menu. Material's dropdown menu
+ * cannot be used for it, as its rows are at least 48 points and it pads them by 8 above and below.
+ */
 @Suppress("DEPRECATION") // LocalClipboard needs a platform ClipEntry; the text clipboard works on every target.
 @Composable
 private fun MessageMenu(expanded: Boolean, copyText: String, offset: DpOffset, onDismiss: () -> Unit) {
+    if (!expanded) return
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val clipboard = LocalClipboardManager.current
     val onCopied = LocalOnCopied.current
-    DropdownMenu(
-        expanded,
-        onDismissRequest = onDismiss,
-        offset = offset,
-        containerColor = colors.dialog,
-        border = BorderStroke(Nadi2Layout.hairline, colors.border),
-        shape = RoundedCornerShape(if (desktop) 12.dp else Nadi2Radius.card),
-        modifier = Modifier.width(if (desktop) MENU_WIDTH else 230.dp),
-    ) {
-        DropdownMenuItem(
-            text = {
-                Text(
-                    stringResource(Res.string.chat_copy),
-                    color = colors.foreground,
-                    style = if (desktop) Nadi2Theme.type.body else Nadi2Theme.type.title.copy(fontWeight = FontWeight.Normal),
-                )
-            },
-            leadingIcon = if (desktop) ({ Nadi2Icon(Nadi2Icons.Copy, 17.dp, colors.foreground) }) else null,
-            trailingIcon = if (desktop) null else ({ Nadi2Icon(Nadi2Icons.Copy, 21.dp, colors.foreground) }),
-            onClick = {
+    val density = LocalDensity.current
+    // On touch the menu also stays clear of the status bar and the home indicator.
+    val position = with(density) {
+        MenuPosition(IntOffset(offset.x.roundToPx(), offset.y.roundToPx()), margin = (if (desktop) 8.dp else 48.dp).roundToPx())
+    }
+    val shape = RoundedCornerShape(if (desktop) Nadi2Radius.inset else Nadi2Radius.card)
+    Popup(popupPositionProvider = position, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        // The menu takes the focus to hear Escape and the arrow keys: Android's Popup has no key handler of its own.
+        val focus = LocalFocusManager.current
+        val keys = remember { FocusRequester() }
+        LaunchedEffect(Unit) { keys.requestFocus() }
+        Column(
+            Modifier
+                .width(if (desktop) MENU_WIDTH else TOUCH_MENU_WIDTH)
+                .testTag(MENU_TAG)
+                .menuShadow(shape)
+                .clip(shape)
+                .background(colors.dialog)
+                .border(Nadi2Layout.hairline, colors.border, shape)
+                .padding(if (desktop) 5.dp else 0.dp)
+                .onKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    when (event.key) {
+                        Key.Escape -> onDismiss()
+                        Key.DirectionDown -> focus.moveFocus(FocusDirection.Next)
+                        Key.DirectionUp -> focus.moveFocus(FocusDirection.Previous)
+                        else -> return@onKeyEvent false
+                    }
+                    true
+                }
+                .focusRequester(keys)
+                .focusable(),
+        ) {
+            MenuRow(Nadi2Icons.Copy, stringResource(Res.string.chat_copy)) {
                 onDismiss()
                 clipboard.setText(AnnotatedString(copyText))
                 onCopied()
-            },
+            }
+        }
+    }
+}
+
+/** One choice in the menu: the icon before the word on a computer, after it on touch. */
+@Composable
+private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val body = Nadi2Theme.type.body
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = if (desktop) Nadi2Layout.controlHeightXs else Nadi2Layout.touchTarget)
+            .clip(RoundedCornerShape(if (desktop) Nadi2Radius.mark else 0.dp))
+            .background(if (hovered || pressed || focused) colors.accent else Color.Transparent)
+            .hoverable(interaction)
+            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (desktop) 6.dp else 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (desktop) Nadi2Icon(icon, 14.dp, colors.foreground, contentDescription = null)
+        Text(label, Modifier.weight(1f), color = colors.foreground, style = if (desktop) body.copy(fontSize = 13.sp, lineHeight = 16.sp) else body)
+        if (!desktop) Nadi2Icon(icon, 20.dp, colors.foreground, contentDescription = null)
+    }
+}
+
+/**
+ * [offset] from the bottom left of what the menu opens from, and kept in the window, [margin] from
+ * its top and bottom. A menu meant to open underneath goes above when there is no room there.
+ */
+private class MenuPosition(private val offset: IntOffset, private val margin: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val (width, height) = popupContentSize
+        val start = anchorBounds.left + offset.x
+        val x = if (start + width <= windowSize.width) start else anchorBounds.right - width
+        val under = anchorBounds.bottom + offset.y
+        val above = offset.y > 0 && under + height > windowSize.height - margin
+        val y = if (above) anchorBounds.top - offset.y - height else under
+        return IntOffset(
+            x.coerceIn(0, (windowSize.width - width).coerceAtLeast(0)),
+            y.coerceIn(margin, (windowSize.height - margin - height).coerceAtLeast(margin)),
         )
     }
 }

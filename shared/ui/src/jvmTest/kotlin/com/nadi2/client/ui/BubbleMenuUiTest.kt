@@ -4,10 +4,12 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.width
 import com.nadi2.client.ui.components.BUBBLE_TAG
 import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.LocalOnCopied
+import com.nadi2.client.ui.components.MENU_TAG
 import com.nadi2.client.ui.components.UserBubble
 import com.nadi2.client.ui.theme.BubbleColors
 import com.nadi2.client.ui.theme.Nadi2FormFactor
@@ -264,5 +267,63 @@ class BubbleMenuUiTest {
         val bounds = button.getUnclippedBoundsInRoot()
         val line = onNodeWithText("First line").getUnclippedBoundsInRoot()
         assertEquals((line.top + line.bottom) / 2, (bounds.top + bounds.bottom) / 2)
+    }
+
+    /** As a macOS context menu: one 24-point row with 5 points around it, the icon before the word. */
+    @Test
+    fun aComputerMenuIsCompact() = runComposeUiTest {
+        reply(Nadi2FormFactor.DESKTOP)
+        onNodeWithText("Here is a plan").performMouseInput { rightClick() }
+        onNodeWithTag(MENU_TAG).assertWidthIsEqualTo(120.dp).assertHeightIsEqualTo(34.dp)
+        onNodeWithText("Copy").assertHeightIsEqualTo(24.dp)
+        val row = onNodeWithText("Copy").getUnclippedBoundsInRoot()
+        val word = onNodeWithText("Copy", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(26.dp, word.left - row.left, "6 of padding, a 14-point icon, 6 to the word")
+    }
+
+    /** As the iOS system menu: a 44-point row with nothing above or below it, the icon after the word. */
+    @Test
+    fun aPhoneMenuIsOneTouchRow() = runComposeUiTest {
+        reply(Nadi2FormFactor.TOUCH)
+        onNodeWithContentDescription("Message options").performClick()
+        onNodeWithTag(MENU_TAG).assertWidthIsEqualTo(180.dp).assertHeightIsEqualTo(44.dp)
+        onNodeWithText("Copy").assertHeightIsEqualTo(44.dp)
+        val row = onNodeWithText("Copy").getUnclippedBoundsInRoot()
+        val word = onNodeWithText("Copy", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(16.dp, word.left - row.left)
+    }
+
+    @Test
+    fun withNoRoomUnderTheMessageThePhoneMenuOpensAboveIt() = runComposeUiTest {
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.TOUCH) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) { BotBubble(copyText = reply) { MarkdownContent(reply) } }
+            }
+        }
+        onNodeWithText("Here is a plan").performTouchInput { longClick() }
+        val menu = onNodeWithTag(MENU_TAG).getUnclippedBoundsInRoot()
+        val bubble = onNodeWithTag(BUBBLE_TAG).getUnclippedBoundsInRoot()
+        assertTrue(menu.bottom <= bubble.top, "menu $menu, bubble $bubble")
+    }
+
+    @Test
+    fun escapeClosesTheMenu() = runComposeUiTest {
+        reply(Nadi2FormFactor.DESKTOP)
+        onNodeWithText("Here is a plan").performMouseInput { rightClick() }
+        onNodeWithTag(MENU_TAG).performKeyInput { pressKey(Key.Escape) }
+        onNodeWithTag(MENU_TAG).assertDoesNotExist()
+        assertEquals(null, clipboard.copied)
+    }
+
+    @Test
+    fun theArrowKeysReachCopy() = runComposeUiTest {
+        reply(Nadi2FormFactor.DESKTOP)
+        onNodeWithText("Here is a plan").performMouseInput { rightClick() }
+        onNodeWithTag(MENU_TAG).performKeyInput {
+            pressKey(Key.DirectionDown)
+            pressKey(Key.Enter)
+        }
+        waitForIdle()
+        assertEquals(reply, clipboard.copied)
     }
 }
