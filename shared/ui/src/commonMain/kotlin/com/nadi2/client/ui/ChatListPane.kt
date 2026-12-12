@@ -31,9 +31,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -45,10 +42,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import com.nadi2.client.core.Nadi2Result
-import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.resources.home_mark_failed
-import com.nadi2.client.ui.resources.home_mark_read
-import com.nadi2.client.ui.resources.home_mark_unread
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
@@ -72,7 +66,6 @@ import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ChatRowItem
 import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.GroupAvatar
-import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
@@ -81,13 +74,33 @@ import com.nadi2.client.ui.components.SectionHeader
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.TopBarTitle
 import com.nadi2.client.ui.icons.Nadi2Icons
-import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Density
+import com.nadi2.client.ui.components.LocalMenuHost
+import com.nadi2.client.ui.components.MenuRequest
+import com.nadi2.client.ui.components.OpenSwipe
+import com.nadi2.client.ui.components.SwipeRow
+import com.nadi2.client.ui.components.opensMenu
+import com.nadi2.client.ui.resources.home_chat_actions
+import com.nadi2.client.ui.resources.home_snoozed
+import com.nadi2.client.ui.resources.home_unsnooze
+import com.nadi2.client.ui.resources.list_folded
+import com.nadi2.client.ui.resources.list_open
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 /** One space's heading in the chat list and its chats that are not pinned. */
 @Immutable
@@ -98,25 +111,51 @@ data class ChatGroup(
     val rows: List<ChatRow>,
 )
 
-/** The chat list as it is shown: the pinned chats in one row at the top, then each space's other chats. */
+/**
+ * The chat list as it is shown: the pinned chats in one row at the top, then each space's other
+ * chats, then the snoozed ones, the first to come back first.
+ */
 @Immutable
-data class ChatListLayout(val pinned: List<ChatRow>, val groups: List<ChatGroup>) {
-    val isEmpty: Boolean get() = pinned.isEmpty() && groups.isEmpty()
+data class ChatListLayout(val pinned: List<ChatRow>, val groups: List<ChatGroup>, val snoozed: List<ChatRow> = emptyList()) {
+    val isEmpty: Boolean get() = pinned.isEmpty() && groups.isEmpty() && snoozed.isEmpty()
 }
 
 /**
  * Lays the chat list out as the list shows it: every space's pinned chats first, in one row,
  * then each space's other chats under the space's name. Only chats whose name or last message
- * contains [query] are kept, and spaces left with no chats are dropped.
+ * contains [query] are kept, and spaces left with no chats are dropped. Chats still snoozed at
+ * [now] are apart from the others, pinned or not.
  */
-fun chatListLayout(list: ChatList, query: String = ""): ChatListLayout {
+fun chatListLayout(list: ChatList, query: String = "", now: Instant = Instant.DISTANT_FUTURE): ChatListLayout {
     val needle = query.trim()
     fun matches(row: ChatRow) = needle.isEmpty() || row.name.contains(needle, ignoreCase = true) || row.preview.contains(needle, ignoreCase = true)
-    val pinned = list.sections.flatMap { s -> s.rows.filter { it.pinned && matches(it) } }
+    fun listed(row: ChatRow) = !row.isSnoozed(now) && matches(row)
+    val pinned = list.sections.flatMap { s -> s.rows.filter { it.pinned && listed(it) } }
     val groups = list.sections
-        .map { s -> ChatGroup(s.spaceId, s.title, rows = s.rows.filter { !it.pinned && matches(it) }) }
+        .map { s -> ChatGroup(s.spaceId, s.title, rows = s.rows.filter { !it.pinned && listed(it) }) }
         .filter { it.rows.isNotEmpty() }
-    return ChatListLayout(pinned, groups)
+    val snoozed = list.sections.flatMap { s -> s.rows.filter { it.isSnoozed(now) && matches(it) } }.sortedBy { it.snoozedUntil }
+    return ChatListLayout(pinned, groups, snoozed)
+}
+
+/**
+ * Keeps the last [footer] items at the bottom of a list too short to fill its height. A longer
+ * list scrolls as usual.
+ */
+internal class FooterAtBottom(private val footer: Int) : Arrangement.Vertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        var y = 0
+        val spare = (totalSize - sizes.sum()).coerceAtLeast(0)
+        sizes.forEachIndexed { i, size ->
+            if (i == sizes.size - footer) y += spare
+            outPositions[i] = y
+            y += size
+        }
+    }
+
+    override fun equals(other: Any?) = other is FooterAtBottom && other.footer == footer
+
+    override fun hashCode() = footer
 }
 
 /**
@@ -140,34 +179,116 @@ fun ChatListPane(
     /** How many bots are archived; the list ends with an Archived row that opens them when above zero. */
     archivedCount: Int = 0,
     onOpenArchived: () -> Unit = {},
+    /** Opens a bot's profile to edit it, from the menu on a computer. */
+    onEditProfile: (ChatRow) -> Unit = {},
+    /** A bot was archived from the list. */
+    onArchived: (ChatRow) -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
     val search = rememberTextFieldState()
     val collapsed = remember { mutableStateListOf<String>() }
-    val now by produceState(Clock.System.now()) {
+    // Each minute, for the times shown, and when the next snoozed chat comes back.
+    val now by produceState(Clock.System.now(), state.list) {
         while (true) {
-            delay(60_000)
             value = Clock.System.now()
+            val wake = state.list.sections.flatMap { it.rows }.mapNotNull { it.snoozedUntil }.filter { it > value }.minOrNull()
+            delay(minOf(1.minutes, wake?.let { it - value } ?: 1.minutes) + 1.milliseconds)
         }
     }
     val zone = remember { TimeZone.currentSystemDefault() }
     val timeLabels = chatTimeLabels()
     val query = search.text.toString()
-    val layout = remember(state.list, query) { chatListLayout(state.list, query) }
+    val layout = remember(state.list, query, now) { chatListLayout(state.list, query, now) }
     val offline = state.offline
     val empty = state.empty
     val retry: () -> Unit = { scope.launch { store.refresh(userInitiated = true) } }
-    var markFailed by remember { mutableStateOf(false) }
-    val toggleRead: (ChatRow) -> Unit = { row ->
-        scope.launch { markFailed = store.setUnread(row, !row.unread) is Nadi2Result.Failure }
+    var changeFailed by remember { mutableStateOf(false) }
+    // The chat that "Archive Writer?" asks about.
+    var archiving by remember { mutableStateOf<ChatRow?>(null) }
+    val change: (suspend () -> Nadi2Result<Unit>) -> Unit = { send -> scope.launch { changeFailed = send() is Nadi2Result.Failure } }
+    val edit by rememberUpdatedState(onEditProfile)
+    val actions = remember(store, wide) {
+        ChatActions(
+            toggleRead = { row -> change { store.setUnread(row, !row.unread) } },
+            togglePinned = { row -> change { store.setPinned(row, !row.pinned) } },
+            snooze = { row, until -> change { store.snooze(row, until) } },
+            archive = { row -> archiving = row },
+            editProfile = if (wide) ({ row -> edit(row) }) else null,
+        )
     }
-    // The notice that a read or unread change failed goes away by itself.
-    LaunchedEffect(markFailed) {
-        if (markFailed) {
-            delay(MARK_FAILED_NOTICE_MS)
-            markFailed = false
+    val labels = chatActionLabels()
+    val menus = LocalMenuHost.current
+    val openSwipe = remember { OpenSwipe() }
+    val listState = rememberLazyListState()
+    LaunchedEffect(listState.isScrollInProgress) { if (listState.isScrollInProgress) openSwipe.key = null }
+    var snoozedFolded by remember { mutableStateOf(true) }
+    // The notice that a change failed goes away by itself.
+    LaunchedEffect(changeFailed) {
+        if (changeFailed) {
+            delay(CHANGE_FAILED_NOTICE_MS)
+            changeFailed = false
+        }
+    }
+    val rowItem: @Composable (ChatRow, Boolean, Modifier, Boolean) -> Unit = { row, snoozed, modifier, preview ->
+        ChatRowItem(
+            name = row.name,
+            preview = row.preview,
+            time = if (snoozed) {
+                row.snoozedUntil?.let { formatWakeTime(it, now, zone, timeLabels) }.orEmpty()
+            } else {
+                row.updatedAt?.let { formatChatTime(it, now, zone, timeLabels) }.orEmpty()
+            },
+            unread = row.unread,
+            modifier = modifier,
+            selected = wide && selected == row.key,
+            working = row.working,
+            menuOpen = wide && menus.request?.key == row.key,
+            hoverAction = if (snoozed) ({ UnsnoozeButton { actions.snooze(row, null) } }) else null,
+            onClick = { if (!preview) onOpenChat(row) },
+        ) { ChatAvatar(row, Nadi2Theme.dimens.chatAvatar, working = row.working) }
+    }
+    val openMenuFor: (ChatRow, String, Rect, Offset, Boolean) -> Unit = { row, title, anchor, at, toSnooze ->
+        val opened = Clock.System.now()
+        val items = chatMenuItems(row, labels, timeLabels, opened, zone, actions)
+        openSwipe.key = null
+        menus.open(
+            MenuRequest(
+                title, items, anchor, at,
+                preview = { rowItem(row, row.isSnoozed(opened), Modifier, true) },
+                openAt = if (toSnooze) items.firstOrNull { it.children.isNotEmpty() } else null,
+                key = row.key,
+            ),
+        )
+    }
+    // Only bots' chats have the menu; groups keep the swipe that marks them read.
+    val menuModifier: @Composable (ChatRow) -> Modifier = { row ->
+        if (row.kind == ChatRow.Kind.BOT) {
+            val title = stringResource(Res.string.home_chat_actions, row.name)
+            Modifier
+                .opensMenu(title) { anchor, at -> openMenuFor(row, title, anchor, at, false) }
+                .semantics { customActions = accessibilityActions(chatMenuItems(row, labels, timeLabels, Clock.System.now(), zone, actions)) }
+        } else {
+            Modifier.semantics { customActions = listOf(CustomAccessibilityAction(labels.readChange(row)) { actions.toggleRead(row); true }) }
+        }
+    }
+    val chatRow: @Composable (ChatRow, Boolean) -> Unit = { row, snoozed ->
+        if (wide) {
+            rowItem(row, snoozed, menuModifier(row), false)
+        } else {
+            val title = stringResource(Res.string.home_chat_actions, row.name)
+            val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+            val trailing = if (row.kind == ChatRow.Kind.BOT) {
+                chatSwipes(row, labels, snoozed, actions) {
+                    place[0]?.takeIf { it.isAttached }?.boundsInRoot()?.let { openMenuFor(row, title, it, it.center, true) }
+                }
+            } else {
+                emptyList()
+            }
+            SwipeRow(row.key, openSwipe, readSwipe(row, labels, colors.unread, actions), trailing, Modifier.onGloballyPositioned { place[0] = it }) {
+                rowItem(row, snoozed, menuModifier(row), false)
+            }
         }
     }
     LaunchedEffect(focusSearch) {
@@ -201,7 +322,7 @@ fun ChatListPane(
             SearchField(search, Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.xs, bottom = Nadi2Spacing.sm))
             if (offline) OfflineBanner(stringResource(Res.string.home_offline_list), onRetry = retry)
         }
-        if (markFailed) OfflineBanner(stringResource(Res.string.home_mark_failed), onRetry = null)
+        if (changeFailed) OfflineBanner(stringResource(Res.string.home_mark_failed), onRetry = null)
 
         if (empty && query.isBlank()) {
             if (wide) {
@@ -227,7 +348,12 @@ fun ChatListPane(
             onRefresh = retry,
             modifier = Modifier.fillMaxSize(),
         ) {
-        LazyColumn(Modifier.fillMaxSize()) {
+        val shelf = layout.snoozed.isNotEmpty()
+        // While searching, a snoozed chat that matches shows without unfolding.
+        val shelfOpen = shelf && (!snoozedFolded || query.isNotBlank())
+        val archivedShown = archivedCount > 0 && query.isBlank()
+        val footer = (if (shelf) 1 else 0) + (if (shelfOpen) layout.snoozed.size else 0) + (if (archivedShown) 1 else 0) + 1
+        LazyColumn(Modifier.fillMaxSize(), listState, verticalArrangement = if (wide) FooterAtBottom(footer) else Arrangement.Top) {
             state.error?.let { error ->
                 item { RetryLine(error.userText(), retry) }
             }
@@ -252,6 +378,8 @@ fun ChatListPane(
                         selected = if (wide) selected else null,
                         onOpenChat = onOpenChat,
                         modifier = Modifier.padding(top = if (wide) Nadi2Spacing.xs else Nadi2Spacing.md, bottom = Nadi2Spacing.xs),
+                        itemModifier = menuModifier,
+                        menuOpen = if (wide) menus.request?.key as? ChatKey else null,
                     )
                 }
             }
@@ -261,33 +389,53 @@ fun ChatListPane(
                     SectionHeader(
                         group.title,
                         collapsible = true,
+                        folded = folded,
                         onClick = { if (folded) collapsed.remove(group.key) else collapsed.add(group.key) },
                     )
                 }
                 if (!folded) {
-                    items(group.rows, key = { "${group.key}-${it.kind}-${it.id}" }, contentType = { "chat" }) { row ->
-                        val item: @Composable () -> Unit = {
-                            ChatRowItem(
-                                name = row.name,
-                                preview = row.preview,
-                                time = row.updatedAt?.let { formatChatTime(it, now, zone, timeLabels) }.orEmpty(),
-                                unread = row.unread,
-                                selected = wide && selected == row.key,
-                                working = row.working,
-                                onClick = { onOpenChat(row) },
-                            ) { ChatAvatar(row, Nadi2Theme.dimens.chatAvatar, working = row.working) }
-                        }
-                        if (wide) item() else SwipeToMarkRead(row.unread, onToggle = { toggleRead(row) }, content = item)
-                    }
+                    items(group.rows, key = { "${group.key}-${it.kind}-${it.id}" }, contentType = { "chat" }) { row -> chatRow(row, false) }
                 }
             }
-            if (archivedCount > 0 && query.isBlank()) {
-                item(key = "archived", contentType = "archived") { ArchivedRow(archivedCount, onOpenArchived) }
+            if (shelf) {
+                item(key = "snoozed", contentType = "header") {
+                    val said = stringResource(if (shelfOpen) Res.string.list_open else Res.string.list_folded)
+                    SectionHeader(
+                        stringResource(Res.string.home_snoozed),
+                        Modifier.semantics { stateDescription = said },
+                        collapsible = true,
+                        folded = !shelfOpen,
+                        count = layout.snoozed.size,
+                        onClick = { snoozedFolded = !snoozedFolded },
+                    )
+                }
+                if (shelfOpen) {
+                    items(layout.snoozed, key = { "snoozed-${it.kind}-${it.id}" }, contentType = { "chat" }) { row -> chatRow(row, true) }
+                }
+            }
+            if (archivedShown) {
+                item(key = "archived", contentType = "header") { ArchivedRow(archivedCount, onOpenArchived) }
             }
             item { Spacer(Modifier.height(Nadi2Spacing.xl)) }
         }
         }
     }
+    archiving?.let { row ->
+        ArchiveConfirm(
+            row.name,
+            onConfirm = {
+                archiving = null
+                change { store.archive(row).also { if (it is Nadi2Result.Success) onArchived(row) } }
+            },
+            onDismiss = { archiving = null },
+        )
+    }
+}
+
+/** "Unsnooze" in a snoozed chat's row, while the pointer is over it. */
+@Composable
+private fun UnsnoozeButton(onClick: () -> Unit) {
+    Nadi2Button(stringResource(Res.string.home_unsnooze), onClick, variant = ButtonVariant.OUTLINE, size = ButtonSize.SMALL)
 }
 
 /**
@@ -353,41 +501,5 @@ internal fun Spinner() {
     }
 }
 
-/**
- * A phone's chat row that a swipe from the leading edge marks read, or unread, as Mail does. The
- * row springs back; the same action is offered to screen readers.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SwipeToMarkRead(unread: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val label = stringResource(if (unread) Res.string.home_mark_read else Res.string.home_mark_unread)
-    val toggle by rememberUpdatedState(onToggle)
-    val state = rememberSwipeToDismissBoxState()
-    LaunchedEffect(state.currentValue) {
-        if (state.currentValue == SwipeToDismissBoxValue.StartToEnd) {
-            toggle()
-            state.snapTo(SwipeToDismissBoxValue.Settled)
-        }
-    }
-    SwipeToDismissBox(
-        state,
-        modifier = modifier.semantics { customActions = listOf(CustomAccessibilityAction(label) { toggle(); true }) },
-        enableDismissFromEndToStart = false,
-        backgroundContent = {
-            Row(
-                Modifier.fillMaxSize().background(colors.unread).padding(horizontal = Nadi2Spacing.xl),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
-            ) {
-                Nadi2Icon(if (unread) Nadi2Icons.Check else Nadi2Icons.Mail, 20.dp, colors.background)
-                Text(label, color = colors.background, style = Nadi2Theme.type.secondary)
-            }
-        },
-    ) {
-        Box(Modifier.background(colors.background)) { content() }
-    }
-}
-
-/** How long the notice that marking a chat read or unread failed stays up. */
-private const val MARK_FAILED_NOTICE_MS = 4_000L
+/** How long the notice that a change to a chat failed stays up. */
+private const val CHANGE_FAILED_NOTICE_MS = 4_000L

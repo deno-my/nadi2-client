@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Chatting with a bot: your message shows at once and is sent with a client nonce; a reply streams in as the bot writes it, with its avatar moving beside it and what it is doing ("Thinking", "Writing", or the bot's own words). Stop ends the reply. A reply that fails shows an error card with Details, and Try again when the server marked it retryable. A message that could not be sent says why and offers Try again and Delete. On a computer Return sends and Shift+Return starts a new line.
 - Copying a message: right-click it on a computer, or press and hold it on a phone, or use its "..." button. A reply is copied with its markdown. On a computer the text in a bubble can also be selected with the mouse, and Copy then takes only the selected text.
 - The chat list shows which bots are working: the avatar moves as on the web, with a green dot and "Working" in place of the last message, kept current over live updates. A pinned bot moves and has the green dot. Resting bots hold still. Bots with a photo have the same dot, also beside a reply being written.
+- Actions on a bot's chat in the list: mark as read or unread, pin, snooze (1 hour, 3 hours, tomorrow 9:00 or Monday 9:00) and archive. On a computer they are in the right-click menu, with Edit profile and the arrow keys working; on a phone in the menu of a long press and behind swipes, right for Read and left for Pin, Snooze and Archive. Archiving asks first.
+- Snoozed chats leave the list for a folded Snoozed shelf at its end, with when each comes back, and return by themselves. On a computer Unsnooze shows in the row under the pointer.
+- The chat list ends with Archived and how many there are, from every space.
 - On a computer, a resting bot turns its eyes toward the pointer while it is over the bot's row in the chat list.
 - With Reduce Motion on (macOS, iOS and the web) or animations off (Android), bots do not move.
 - Tables in replies, with column alignment and formatting in the cells. A wide table scrolls sideways inside its bubble.
@@ -28,6 +31,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- An archived chat on a computer has its banner with Restore at the top. The chat is loaded without following it live, which the server refuses for archived bots, so it no longer shows as offline.
+- Changes to a chat or a bot name the space they are in, so they also work outside the default space.
 - On a Mac, the light theme is a soft grey: grey window, light grey panels, and Settings groups with a visible outline. The Settings sections open 290 wide, and a Settings page is up to 990 wide, left-aligned with room before it, shrinking to 480 in a narrow window.
 - On a Mac, Bots and Settings are each one rounded panel: the chat list and the chat (or the sections and the page) are parted by a thin line instead of a gap. Drag the line to make the list wider or narrower, double-click it to go back to the default; Bots and Settings each remember their width.
 - The Mac window is more compact: a strip across the top holds the sidebar button, the open chat's name and the profile button; the icon bar under it is narrower, with icons only and a tooltip for each; the chat list, the chat and the bot profile are rounded panels on a grey window with no lines between them. Settings clears the strip to a close button and shows the section's name as a large title.

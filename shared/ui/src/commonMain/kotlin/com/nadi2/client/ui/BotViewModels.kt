@@ -20,6 +20,9 @@ import com.nadi2.client.ui.components.avatarSeed
 import com.nadi2.client.ui.theme.Nadi2Brand
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -425,13 +428,17 @@ data class ArchivedBotsUiState(
     val restoredCount: Int = 0,
 )
 
-/** The archived bots, each with Restore. */
+/** The archived bots of every space, each with Restore. */
 class ArchivedBotsViewModel(
-    private val repository: BotRepository,
+    /** The bots of the space with that id, or of the one the session opened for null. */
+    private val botsIn: (String?) -> BotRepository,
+    /** The spaces to look in. */
+    private val spaces: () -> List<String?> = { listOf(null) },
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(ArchivedBotsUiState())
+    private var loading: Job? = null
 
     val state: StateFlow<ArchivedBotsUiState> = mutableState.asStateFlow()
 
@@ -440,11 +447,15 @@ class ArchivedBotsViewModel(
     }
 
     fun load() {
+        loading?.cancel()
         mutableState.update { it.copy(loading = true, error = null) }
-        scope.launch {
-            when (val result = repository.archived()) {
-                is Nadi2Result.Success -> mutableState.update { it.copy(loading = false, bots = result.value) }
-                is Nadi2Result.Failure -> mutableState.update { it.copy(loading = false, error = result.error.botLoadText()) }
+        loading = scope.launch {
+            val results = spaces().map { space -> async { botsIn(space).archived() } }.awaitAll()
+            // One space that cannot be read does not hide the others.
+            val bots = results.filterIsInstance<Nadi2Result.Success<List<ArchivedBot>>>().flatMap { it.value }.distinctBy { it.id }.sortedByDescending { it.updatedAt }
+            val failure = results.firstNotNullOfOrNull { it as? Nadi2Result.Failure }
+            mutableState.update {
+                if (failure != null && bots.isEmpty()) it.copy(loading = false, error = failure.error.botLoadText()) else it.copy(loading = false, bots = bots)
             }
         }
     }
@@ -453,7 +464,7 @@ class ArchivedBotsViewModel(
         if (bot.id in state.value.restoring) return
         mutableState.update { it.copy(restoring = it.restoring + bot.id, notice = null) }
         scope.launch {
-            when (val result = repository.restore(bot.id)) {
+            when (val result = botsIn(bot.spaceId).restore(bot.id)) {
                 is Nadi2Result.Success -> mutableState.update {
                     it.copy(
                         bots = it.bots.filterNot { b -> b.id == bot.id },
