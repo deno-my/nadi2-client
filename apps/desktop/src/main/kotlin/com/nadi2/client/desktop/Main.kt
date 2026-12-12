@@ -1,18 +1,127 @@
 package com.nadi2.client.desktop
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyShortcut
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.FrameWindowScope
+import androidx.compose.ui.window.MenuBar
+import com.nadi2.client.data.notify.AppNotifications
+import com.nadi2.client.ui.AppCommand
+import com.nadi2.client.ui.AppCommands
+import com.nadi2.client.ui.AppMenuLabels
+import java.awt.Frame
+import java.awt.event.WindowEvent
+import java.awt.event.WindowFocusListener
+import javax.swing.SwingUtilities
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.nadi2.client.core.AppInfo
+import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.auth.InMemorySecureStore
+import com.nadi2.client.data.auth.KeyringSecureStore
+import com.nadi2.client.data.auth.LoopbackBrowserAuthLauncher
+import com.nadi2.client.data.prefs.JavaLocalPreferences
 import com.nadi2.client.ui.Nadi2App
+import com.nadi2.client.ui.Nadi2Environment
+import java.awt.Desktop
+import java.net.URI
 
-fun main() = application {
-    Window(
-        onCloseRequest = ::exitApplication,
-        title = AppInfo.NAME,
-        state = rememberWindowState(width = 900.dp, height = 640.dp),
-    ) {
-        Nadi2App()
+fun main() {
+    // The tray icon is drawn as a shape; macOS then colours it to suit a light or dark menu bar.
+    System.setProperty("apple.awt.enableTemplateImages", "true")
+    val commands = AppCommands()
+    // Focused while any window of the app is the active one; notifications wait for the background.
+    val appActive = MutableStateFlow(true)
+    var bringToFront: () -> Unit = {}
+    val notifier = TrayNotifier { alert ->
+        bringToFront()
+        commands.send(AppCommand.OpenChat(alert.botId, alert.groupId))
+    }
+    val environment = Nadi2Environment(
+        secureStore = KeyringSecureStore.createOrNull() ?: InMemorySecureStore().also {
+            System.err.println("Nadi2: no OS keyring found; your sign-in is kept only until the app quits.")
+        },
+        // Sign-in returns to a loopback port, so it works the same in the packaged app, in
+        // `./gradlew run`, and on every desktop system, with no URL scheme to register.
+        browser = LoopbackBrowserAuthLauncher { url -> openInBrowser(url) },
+        defaultConfig = serverFromEnvironment(),
+        preferences = JavaLocalPreferences(),
+        notifications = AppNotifications(appActive, notifier),
+        commands = commands,
+    )
+
+    application {
+        Window(
+            onCloseRequest = ::exitApplication,
+            title = AppInfo.NAME,
+            state = rememberWindowState(width = 1280.dp, height = 800.dp),
+        ) {
+            window.minimumSize = java.awt.Dimension(720, 480)
+            DisposableEffect(window) {
+                val focus = object : WindowFocusListener {
+                    override fun windowGainedFocus(e: WindowEvent?) { appActive.value = true }
+                    override fun windowLostFocus(e: WindowEvent?) { appActive.value = false }
+                }
+                window.addWindowFocusListener(focus)
+                bringToFront = {
+                    SwingUtilities.invokeLater {
+                        if (window.extendedState and Frame.ICONIFIED != 0) window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
+                        window.toFront()
+                        window.requestFocus()
+                    }
+                }
+                onDispose { window.removeWindowFocusListener(focus) }
+            }
+            NativeWindowChrome {
+                Nadi2App(environment, menu = { labels -> AppMenuBar(labels, commands) })
+            }
+        }
     }
 }
+
+/**
+ * The menu bar, with the Mac's keyboard shortcuts: New Bot (Command-N), Find (Command-F),
+ * Settings (Command-comma), and Show or Hide Sidebar (Control-Command-S). Sending is Return in
+ * the message field, or Command-Return.
+ */
+@Composable
+private fun FrameWindowScope.AppMenuBar(labels: AppMenuLabels, commands: AppCommands) {
+    MenuBar {
+        Menu(labels.chats) {
+            Item(labels.newChat, shortcut = KeyShortcut(Key.N, meta = true), onClick = { commands.send(AppCommand.NewChat) })
+            Item(labels.find, shortcut = KeyShortcut(Key.F, meta = true), onClick = { commands.send(AppCommand.Search) })
+            Separator()
+            Item(labels.settings, shortcut = KeyShortcut(Key.Comma, meta = true), onClick = { commands.send(AppCommand.Settings) })
+        }
+        Menu(labels.view) {
+            Item(labels.toggleSidebar, shortcut = KeyShortcut(Key.S, meta = true, ctrl = true), onClick = { commands.send(AppCommand.ToggleSidebar) })
+        }
+    }
+}
+
+/** `-Dnadi2.server=...` or `NADI2_SERVER`, for example http://127.0.0.1:3100; nadi2.com otherwise. */
+private fun serverFromEnvironment(): Nadi2Config {
+    val value = System.getProperty("nadi2.server") ?: System.getenv("NADI2_SERVER") ?: return Nadi2Config()
+    return runCatching { Nadi2Config.fromUserInput(value) }.getOrElse {
+        System.err.println("Nadi2: ignoring server \"$value\": ${it.message}")
+        Nadi2Config()
+    }
+}
+
+/**
+ * Opens [url] in the system browser, or with the `BROWSER` command when it is set (the usual
+ * convention for command-line tools; handy for running sign-in from a script).
+ */
+private fun openInBrowser(url: String): Boolean = runCatching {
+    System.getenv("BROWSER")?.takeIf { it.isNotBlank() }?.let { command ->
+        ProcessBuilder(command, url).inheritIO().start()
+        return true
+    }
+    if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) return false
+    Desktop.getDesktop().browse(URI(url))
+    true
+}.getOrDefault(false)

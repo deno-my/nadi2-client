@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_open_picture">Open picture %1$s</string>
+    <string name="files_more_pictures">%1$d more pictures</string>
+    <string name="files_open_file">Open %1$s</string>
+    <string name="files_save_file">Save %1$s</string>
+    <string name="files_loading">Loading</string>
+    <string name="files_picture_failed">Picture did not load. Tap to try again</string>
+    <string name="files_open_failed">Could not open %1$s.</string>
+    <string name="files_save_failed">Could not save %1$s.</string>
+    <string name="files_saved">Saved %1$s</string>
+    <string name="files_saved_photos">Saved to Photos</string>
+    <string name="files_photos_denied">Allow Nadi2 to add photos in Settings to save pictures.</string>
+    <string name="files_save_title">Save file</string>
+    <string name="viewer_count">%1$d of %2$d</string>
+    <string name="viewer_close">Close</string>
+    <string name="viewer_save">Save</string>
+    <string name="viewer_share">Share</string>
+    <string name="viewer_open">Open</string>
+    <string name="viewer_zoom_in">Zoom in</string>
+    <string name="viewer_zoom_out">Zoom out</string>
+    <string name="viewer_zoom_level">Zoom %1$d%%</string>
+    <string name="viewer_previous">Previous picture</string>
+    <string name="viewer_next">Next picture</string>
+    <string name="viewer_show_picture">Show picture %1$d</string>
+    <string name="viewer_double_tap_fit">Double tap to fit</string>
+    <string name="viewer_you">You</string>
+    <string name="viewer_by">%1$s, %2$s</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Attaching files in the composer: the attach menu, the file chips, drop and paste. Malay is in values-ms. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="attach_choose_files">Choose files…</string>
+    <string name="attach_photos">Photos</string>
+    <string name="attach_photo_library">Photo library</string>
+    <string name="attach_camera">Camera</string>
+    <string name="attach_file">File</string>
+    <string name="attach_paste">Paste image</string>
+    <!-- %1$d is how many files a message can carry, %2$s the size of each, such as 10 MB. -->
+    <string name="attach_drop_hint">Or drop files on the chat. Up to %1$d, %2$s each.</string>
+    <string name="attach_drop_title">Drop to attach</string>
+    <string name="attach_drop_limits">Up to %1$d files, %2$s each</string>
+    <string name="attach_files_title">Choose files</string>
+    <string name="attach_photos_title">Choose photos</string>
+    <string name="attach_nothing_to_paste">There is no image or file to paste.</string>
+    <string name="attach_failed">Upload failed. Retry</string>
+    <string name="attach_retry">Upload %1$s again</string>
+    <string name="attach_uploading_name">Uploading %1$s</string>
+    <string name="attach_skipped_too_large">Skipped %1$s (over %2$s)</string>
+    <string name="attach_skipped_type">Skipped %1$s (this type of file can't be sent)</string>
+    <string name="attach_skipped_too_many">Skipped %1$s (up to %2$d files a message)</string>
+    <string name="attach_skipped_empty">Skipped %1$s (the file is empty)</string>
+    <string name="attach_dismiss">Dismiss</string>
+</resources>

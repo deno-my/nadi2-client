@@ -4,5 +4,27 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>UILaunchScreen</key>
+	<dict>
+		<!-- The brand mark on the app's background, as the shared app's start-up screen draws it, so a cold start never shows an empty screen. -->
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>LaunchMark</string>
+		<key>UIImageRespectsSafeAreaInsets</key>
+		<true/>
+	</dict>
+	<!-- Asked the first time someone takes a bot photo with the camera. The photo library and Files need no permission. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo to use for a bot.</string>
+	<!-- Asked the first time someone saves a picture from a chat. Only adding is asked for, never reading the library. -->
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save pictures from your chats to Photos.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- Lets a development build reach a Nadi2 server on this Mac over http (127.0.0.1, localhost). -->
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

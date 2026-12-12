@@ -4,6 +4,13 @@ plugins {
 }
 
 kotlin {
+    // Compose resources (the bundled font) are packed as Android resources on Android.
+    android {
+        androidResources {
+            enable = true
+        }
+    }
+
     // The iOS app in apps/ios links this module as a static framework named Nadi2UI.
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
         target.binaries.framework {
@@ -15,12 +22,36 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":shared:core"))
+            api(project(":shared:data"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
+            implementation(libs.compose.components.resources)
+            implementation(libs.kotlinx.datetime)
+            api(libs.androidx.lifecycle.viewmodel.compose)
+            implementation(libs.androidx.lifecycle.runtime.compose)
+        }
+        // The Mac share menu (NSSharingServicePicker) is called through JNA.
+        jvmMain.dependencies {
+            implementation(libs.jna)
+        }
+        commonTest.dependencies {
+            implementation(libs.kotlinx.coroutines.test)
+        }
+        // Compose UI tests (the split panel's divider) run on the JVM, which draws with Skia here.
+        jvmTest.dependencies {
+            implementation(libs.compose.ui.test)
+            implementation(compose.desktop.currentOs)
         }
     }
+}
+
+// The bundled Inter font lives in src/commonMain/composeResources and is read through the generated
+// `Res` class in com.nadi2.client.ui.resources.
+compose.resources {
+    packageOfResClass = "com.nadi2.client.ui.resources"
+    publicResClass = false
 }
 
 // Compose for the web needs a browser (Skiko loads browser APIs), so the Node.js test run cannot

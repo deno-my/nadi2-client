@@ -1,0 +1,74 @@
+package com.nadi2.client.desktop.screenshots
+
+import com.nadi2.client.desktop.fake.FakeBots
+import kotlinx.serialization.json.JsonPrimitive
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+
+/** A chat whose last reply waits on a card, as the server sends it. */
+internal class CardScreen(val bot: String, val asked: String, val blocks: List<String>, val status: String? = "waiting_input") {
+    fun json(): String {
+        val now = Clock.System.now()
+        fun message(seq: Int, role: String, block: String, run: String) =
+            """{"id":"c$seq","threadId":"t","seq":$seq,"role":"$role","botId":"$bot","runId":"$run","createdAt":"$now",""" +
+                """"blocks":[${block.replace("EXPIRES", (now + 10.minutes).toString())}]}"""
+        val messages = listOf(message(1, "user", """{"kind":"text","text":${JsonPrimitive(asked)}}""", "r")) +
+            blocks.mapIndexed { i, block -> message(i + 2, "bot", block, "r") }
+        val run = status?.let {
+            """{"id":"r","userId":"u1","botId":"$bot","threadId":"t","taskId":"k","status":"$it","trigger":"user","createdAt":"$now"}"""
+        }.orEmpty()
+        return """{"threadId":"t","botId":"$bot","cursor":9,"olderCursor":null,"messages":[${messages.joinToString(",")}],"activeRuns":[$run]}"""
+    }
+}
+
+private const val HOTEL = """{"kind":"ask","text":"Which hotel should I book?","detail":"2 adults, 2 nights from Saturday.","actions":[""" +
+    """{"id":"a","label":"Areca Hotel, RM 320 a night"},{"id":"b","label":"Seven Terraces, RM 540 a night"},{"id":"c","label":"Show me more options"}]"""
+private const val ACTIONS = """"actions":[{"id":"allow","label":"Allow once"},{"id":"always","label":"Always allow this tool"},{"id":"deny","label":"Deny"}]"""
+private const val EMAIL = """{"kind":"ask","text":"Allow Gmail send email → team@example.com?","approvalEffectId":"e",$ACTIONS,""" +
+    """"detail":"To: team@example.com\nSubject: Penang trip plan\nBody: Hi all, here is the plan for Saturday...""""
+
+private const val LOGIN = """{"kind":"ask","text":"Sign in to Penang Hotels","input":"secret","purpose":"password",""" +
+    """"credential":{"name":"hotel","origin":"https://penanghotels.example","auth":{"type":"login"}}"""
+private const val API_KEY = """{"kind":"ask","text":"API key for Weather Data","input":"secret","purpose":"api_key",""" +
+    """"credential":{"name":"weather","origin":"https://api.weatherdata.example","auth":{"type":"bearer"}}"""
+private const val CODE = """{"kind":"ask","text":"Code for penanghotels.example","input":"secret","purpose":"otp","detail":"Sent by text to your phone.",""" +
+    """"oneTimeCode":{"origin":"https://penanghotels.example"}"""
+private const val ANSWERED = """"status":"answered","answer":"""""
+
+private fun said(text: String) = """{"kind":"text","text":${JsonPrimitive(text)}}"""
+
+/** The secret cards, by the names of their mockups. What is typed in them is made up. */
+internal val SECRET_SCREENS = linkedMapOf(
+    "login-card" to CardScreen(FakeBots.TRAVEL, "Check my booking on Penang Hotels.", listOf(said("I need to sign in to Penang Hotels to see your booking."), "$LOGIN}")),
+    "login-form" to CardScreen(FakeBots.TRAVEL, "Check my booking on Penang Hotels.", listOf(said("I need to sign in to Penang Hotels to see your booking."), "$LOGIN}")),
+    "apikey" to CardScreen(FakeBots.NADI, "Get the weather for Penang this weekend.", listOf(said("The weather service needs an API key. You can get one from your account page on their site."), "$API_KEY}")),
+    "code" to CardScreen(FakeBots.TRAVEL, "Check my booking on Penang Hotels.", listOf(said("I signed in. The site sent a code to finish."), "$CODE}")),
+    "answered" to CardScreen(
+        FakeBots.TRAVEL, "Check my booking on Penang Hotels.",
+        listOf("$LOGIN,$ANSWERED}", "$API_KEY,$ANSWERED}", "$CODE,$ANSWERED}", "$LOGIN,$ANSWERED,\"dismissed\":true}"), status = null,
+    ),
+)
+
+/** The mockups' card screens, by mockup name. */
+internal val CARD_SCREENS = linkedMapOf(
+    "ask-approval" to CardScreen(FakeBots.NADI, "Email the Penang plan to the team.", listOf("$EMAIL}")),
+    "ask-choice" to CardScreen(FakeBots.TRAVEL, "Find us a hotel in George Town.", listOf("$HOTEL}")),
+    "ask-text" to CardScreen(FakeBots.TRAVEL, "Book the Areca Hotel for us.", listOf("""{"kind":"ask","text":"What name should the booking be under?"}""")),
+    "ask-toolquestion" to CardScreen(
+        FakeBots.NADI, "Put dinner with the family on my calendar for Saturday.",
+        listOf(
+            """{"kind":"tool_question","status":"pending","publicKey":"k","expiresAt":"EXPIRES","question":{"source":"Google Calendar",""" +
+                """"message":"Fill in the details for the new event.","fields":[""" +
+                """{"name":"title","label":"Title","required":true,"type":"text","maxLength":200,"default":"Dinner with the family"},""" +
+                """{"name":"start","label":"Date","required":true,"type":"text","format":"date-time","maxLength":60,"default":"2026-12-12T19:30:00"},""" +
+                """{"name":"remind","label":"Reminder","required":true,"type":"choice","options":[{"value":"30","label":"30 minutes before"},{"value":"60","label":"1 hour before"}]},""" +
+                """{"name":"call","label":"Add a video call","description":"For family members who cannot come.","required":true,"type":"boolean","default":true}]}}""",
+        ),
+        status = "running",
+    ),
+    "ask-answered" to CardScreen(
+        FakeBots.TRAVEL, "Find us a hotel in George Town.",
+        listOf("""$HOTEL,"status":"answered","answer":"a"}""", """$EMAIL,"status":"answered","answer":"allow"}""", """{"kind":"ask","text":"Run on your computer?","approvalEffectId":"e",$ACTIONS,"detail":"hostname"}"""),
+        status = null,
+    ),
+)

@@ -1,0 +1,289 @@
+package com.nadi2.client.data.bots
+
+import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.api.app.BotsGetResponse
+import com.nadi2.client.api.app.MeResponse
+import com.nadi2.client.api.app.ModelsListItem
+import com.nadi2.client.api.app.Nadi2AppApi
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.map
+import io.ktor.http.encodeURLPathPart
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** A bot as its profile shows it. */
+data class BotProfile(
+    val id: String,
+    val name: String,
+    val description: String,
+    val instructions: String,
+    /** The stored avatar value: `#RRGGBB`, or a photo (see [isBotPhoto]). */
+    val color: String?,
+    /** The bot's own model; both null when it follows the account's default. */
+    val modelProvider: String?,
+    val modelId: String?,
+    /** How hard the model thinks (`off`, `low`, `medium`, `high`, ...); null leaves it to the model. */
+    val thinkingLevel: String? = null,
+    /** Tell the person when a reply finishes. */
+    val notifyOnFinish: Boolean,
+) {
+    val followsDefaultModel: Boolean get() = modelProvider == null || modelId == null
+
+    /** The bot's photo, when it has one instead of a colour. */
+    val photo: String? get() = color?.takeIf(::isBotPhoto)
+}
+
+/** Where the server serves bot photos; the roster sends a photo as a path under it. */
+const val BOT_PHOTO_PATH: String = "/api/v1/bot-avatars/"
+
+/** The longest avatar value the server stores (`BOT_AVATAR_VALUE_MAX_LENGTH`): a photo must shrink to fit. */
+const val BOT_PHOTO_MAX_LENGTH: Int = 200_000
+
+/** True when a bot's avatar value is a photo: a `data:image/...` URL, or the server's file path for one. */
+fun isBotPhoto(value: String): Boolean = value.startsWith("data:image/") || value.startsWith(BOT_PHOTO_PATH)
+
+/** A bot that was archived: it left the chat list, and its chat and memories are kept. */
+data class ArchivedBot(
+    val id: String,
+    val name: String,
+    val color: String?,
+    /** The last message of its chat. */
+    val preview: String,
+    /** When its chat last changed, as the server wrote it (ISO 8601). */
+    val updatedAt: String?,
+)
+
+/** A model the bot can run on, from `GET /models`. */
+data class ModelChoice(val provider: String, val id: String, val label: String, val recommended: Boolean) {
+    /** Unique within a catalog, for list keys. */
+    val key: String get() = "$provider/$id"
+
+    /** The provider as a person reads it: "Amazon Bedrock" for `amazon-bedrock`. */
+    val providerName: String get() = providerNames[provider] ?: provider.split('-', '_').joinToString(" ") { part -> words[part] ?: part.replaceFirstChar(Char::uppercaseChar) }
+
+    private companion object {
+        val providerNames = mapOf(
+            "openrouter" to "OpenRouter",
+            "github-copilot" to "GitHub Copilot",
+            "huggingface" to "Hugging Face",
+            "xai" to "xAI",
+            "deepseek" to "DeepSeek",
+            "ilmu" to "ILMU",
+            "nvidia" to "NVIDIA",
+            "vercel-ai-gateway" to "Vercel AI Gateway",
+        )
+
+        /** How the words of other provider ids are written: "openai-codex" is "OpenAI Codex". */
+        val words = mapOf(
+            "ai" to "AI",
+            "openai" to "OpenAI",
+            "opencode" to "OpenCode",
+            "minimax" to "MiniMax",
+            "moonshotai" to "Moonshot AI",
+            "zai" to "Z.ai",
+            "xiaomi" to "Xiaomi",
+            "cn" to "CN",
+            "ams" to "AMS",
+            "sgp" to "SGP",
+        )
+    }
+}
+
+/** The models on offer and which one the account uses by default. */
+data class ModelCatalog(val models: List<ModelChoice>, val defaultProvider: String?, val defaultModel: String?) {
+    fun find(provider: String?, id: String?): ModelChoice? = models.firstOrNull { it.provider == provider && it.id == id }
+
+    /** The model a bot that follows the default runs on, when the account names one. */
+    val default: ModelChoice? get() = find(defaultProvider, defaultModel)
+
+    /** Labels that more than one provider offers, which a list must tell apart by provider. */
+    val sharedLabels: Set<String> by lazy { models.groupingBy { it.label }.eachCount().filterValues { it > 1 }.keys }
+
+    /** The models whose name or provider has every word of [query] in it, in catalog order. */
+    fun search(query: String): List<ModelChoice> {
+        val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return models
+        return models.filter { model ->
+            val text = "${model.label} ${model.providerName} ${model.id}".lowercase()
+            words.all { it in text }
+        }
+    }
+
+    companion object {
+        val EMPTY = ModelCatalog(emptyList(), null, null)
+    }
+}
+
+/** What the New bot form sends. */
+data class NewBot(
+    val name: String,
+    /** A `#RRGGBB` colour, or a photo as a `data:image/...` URL. */
+    val color: String,
+    /** The body family (0-9) of the organic avatar; the server picks an id that draws it. */
+    val avatarFamily: Int?,
+    val instructions: String = "",
+    /** The bot's own model; null follows the account's default. */
+    val model: ModelChange.To? = null,
+    /** How hard [model] thinks; null leaves it to the model. */
+    val thinkingLevel: String? = null,
+)
+
+/** A model change: back to the account's default, or one model. */
+sealed interface ModelChange {
+    data object Default : ModelChange
+
+    data class To(val provider: String, val id: String) : ModelChange
+}
+
+/** A thinking change: [level] is `off`, `low`, `medium` or `high`, or null to leave it to the model. */
+data class ThinkingChange(val level: String?)
+
+/** Changes to a bot; null fields stay as they are. */
+data class BotChanges(
+    val name: String? = null,
+    val description: String? = null,
+    val instructions: String? = null,
+    /** A `#RRGGBB` colour or a photo `data:image/...` URL; either replaces the other. */
+    val color: String? = null,
+    val model: ModelChange? = null,
+    val thinking: ThinkingChange? = null,
+    val notifyOnFinish: Boolean? = null,
+    /** The instructions the editor opened, so a change made elsewhere meanwhile is not overwritten. */
+    val expectedInstructions: String? = null,
+) {
+    val isEmpty: Boolean get() = this == BotChanges()
+}
+
+/** Reads and changes bots. */
+interface BotRepository {
+    suspend fun profile(botId: String): Nadi2Result<BotProfile>
+
+    suspend fun models(): Nadi2Result<ModelCatalog>
+
+    suspend fun create(bot: NewBot): Nadi2Result<BotProfile>
+
+    suspend fun update(botId: String, changes: BotChanges): Nadi2Result<BotProfile>
+
+    /** Takes the bot out of the chat list; its chat and memories are kept. */
+    suspend fun archive(botId: String): Nadi2Result<Unit>
+
+    /** Puts an archived bot back in the chat list. */
+    suspend fun restore(botId: String): Nadi2Result<Unit>
+
+    /** The archived bots of the space, newest change first. */
+    suspend fun archived(): Nadi2Result<List<ArchivedBot>>
+
+    /** A bot photo the server serves at [path] (under [BOT_PHOTO_PATH]), read with the session's token. */
+    suspend fun photo(path: String): Nadi2Result<ByteArray>
+}
+
+/**
+ * Bots over the App API: `GET /bots/{botId}`, `GET /models` and `GET /me` to read; `POST /bots`,
+ * `POST /bots/{botId}`, `/archive` and `/restore` to change; `GET /bots/archived`. The bodies of
+ * the two writes are built by hand, because a change sends `null` to clear a model and leaves out
+ * what does not change, which the generated request classes cannot tell apart.
+ */
+class AppApiBotRepository(private val transport: AppApiTransport) : BotRepository {
+    private val api = Nadi2AppApi(transport)
+
+    override suspend fun profile(botId: String): Nadi2Result<BotProfile> = api.botsGet(botId).map { it.toProfile() }
+
+    override suspend fun models(): Nadi2Result<ModelCatalog> {
+        val models = when (val result = api.modelsList()) {
+            is Nadi2Result.Success -> result.value
+            is Nadi2Result.Failure -> return result
+        }
+        // The default model is a nicety: without /me the picker still works.
+        val me = (api.me() as? Nadi2Result.Success<MeResponse>)?.value
+        return Nadi2Result.Success(ModelCatalog(models.toChoices(), me?.defaultProvider, me?.defaultModel))
+    }
+
+    /**
+     * Creates the bot, then sets its model, which `POST /bots` does not take. The bot exists once
+     * the first call succeeds, so a model the server then refuses does not fail the whole: the bot
+     * comes back on the account's default, and its profile shows that.
+     */
+    override suspend fun create(bot: NewBot): Nadi2Result<BotProfile> {
+        val created = when (val result = transport.send("POST", "/bots", emptyList(), createBody(bot), JsonObject.serializer(), BotsGetResponse.serializer())) {
+            is Nadi2Result.Success -> result.value.toProfile()
+            is Nadi2Result.Failure -> return result
+        }
+        val model = bot.model ?: return Nadi2Result.Success(created)
+        val changes = BotChanges(model = model, thinking = bot.thinkingLevel?.let(::ThinkingChange))
+        return when (val result = update(created.id, changes)) {
+            is Nadi2Result.Success -> result
+            is Nadi2Result.Failure -> Nadi2Result.Success(created)
+        }
+    }
+
+    override suspend fun update(botId: String, changes: BotChanges): Nadi2Result<BotProfile> {
+        val body = updateBody(botId, changes)
+        return transport.send("POST", "/bots/${botId.encodeURLPathPart()}", emptyList(), body, JsonObject.serializer(), BotsGetResponse.serializer()).map { it.toProfile() }
+    }
+
+    override suspend fun archive(botId: String): Nadi2Result<Unit> = api.botsArchive(botId).map { }
+
+    override suspend fun restore(botId: String): Nadi2Result<Unit> = api.botsRestore(botId).map { }
+
+    override suspend fun archived(): Nadi2Result<List<ArchivedBot>> = api.botsListArchived().map { list ->
+        list.map { ArchivedBot(it.id, it.name, it.color.ifBlank { null }, it.preview, it.updatedAt) }.sortedByDescending { it.updatedAt }
+    }
+
+    override suspend fun photo(path: String): Nadi2Result<ByteArray> = transport.bytes(path)
+
+    companion object {
+        /** The `bots.create` input for [bot]. */
+        fun createBody(bot: NewBot): JsonObject = buildJsonObject {
+            put("name", bot.name.trim())
+            put("color", bot.color)
+            bot.instructions.trim().takeIf { it.isNotEmpty() }?.let { put("instructions", it) }
+            bot.avatarFamily?.let { put("avatarFamily", it) }
+        }
+
+        /** The `bots.update` input for [changes]: only the fields that change, and both model fields together. */
+        fun updateBody(botId: String, changes: BotChanges): JsonObject = buildJsonObject {
+            put("botId", botId)
+            changes.name?.let { put("name", it.trim()) }
+            changes.description?.let { put("description", it.trim()) }
+            changes.instructions?.let { put("instructions", it.trim()) }
+            changes.expectedInstructions?.let { put("expectedInstructions", it) }
+            changes.color?.let { put("color", it) }
+            changes.notifyOnFinish?.let { put("notifyOnFinish", it) }
+            when (val model = changes.model) {
+                null -> Unit
+                ModelChange.Default -> {
+                    put("modelProvider", JsonNull)
+                    put("modelId", JsonNull)
+                }
+                is ModelChange.To -> {
+                    put("modelProvider", JsonPrimitive(model.provider))
+                    put("modelId", JsonPrimitive(model.id))
+                }
+            }
+            changes.thinking?.let { put("thinkingLevel", it.level?.let(::JsonPrimitive) ?: JsonNull) }
+        }
+
+        /** Chat models a person can pick: no placeholders or decision-only models, recommended first. */
+        fun List<ModelsListItem>.toChoices(): List<ModelChoice> = asSequence()
+            .filter { it.placeholder != true && it.protocol != "decisions" }
+            .map { ModelChoice(it.provider, it.id, it.label, it.recommended == true) }
+            .distinctBy { it.provider to it.id }
+            .sortedWith(compareByDescending<ModelChoice> { it.recommended }.thenBy { it.label.lowercase() })
+            .toList()
+    }
+}
+
+internal fun BotsGetResponse.toProfile() = BotProfile(
+    id = id,
+    name = name,
+    description = description,
+    instructions = instructions,
+    color = color.ifBlank { null },
+    modelProvider = modelProvider,
+    modelId = modelId,
+    thinkingLevel = thinkingLevel,
+    notifyOnFinish = notifyOnFinish,
+)

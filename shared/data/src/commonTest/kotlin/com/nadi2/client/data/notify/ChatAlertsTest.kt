@@ -1,0 +1,116 @@
+package com.nadi2.client.data.notify
+
+import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.api.app.Nadi2AppApi
+import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.chats.ChatListStore
+import com.nadi2.client.data.chats.ChatRow
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+
+class ChatAlertsTest {
+    private val json = headersOf(HttpHeaders.ContentType, "application/json")
+
+    private val spaces = """
+        {"current":{"id":"home","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},
+         "spaces":[{"id":"home","name":"Home","isDefault":true,"hasContent":true,"groups":[],"externalConversations":[],"botSections":[],"bots":[
+           {"id":"b1","spaceId":"home","name":"Writer","title":"","color":"#2A92FE","notifyOnFinish":true,"pinned":false,"sectionId":null,"unread":false,"parentBotId":null,"preview":"hi","status":"idle","updatedAt":"2026-12-10T01:00:00.000Z"}
+         ]}]}
+    """.trimIndent()
+
+    private fun TestScope.store(events: String = "", markStatus: HttpStatusCode = HttpStatusCode.OK, marks: MutableList<String> = mutableListOf()): ChatListStore {
+        val engine = MockEngine.create {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { request ->
+                when (val path = request.url.encodedPath) {
+                    "/api/app/spaces" -> respond(spaces, HttpStatusCode.OK, json)
+                    "/api/app/notifications/events" -> respond(ByteReadChannel(events), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                    "/api/app/thread/read", "/api/app/thread/unread" -> {
+                        marks += "$path ${(request.body as io.ktor.http.content.TextContent).text}"
+                        if (markStatus == HttpStatusCode.OK) respond("""{"ok":true}""", markStatus, json)
+                        else respond("""{"code":"INTERNAL","status":500,"message":"Boom"}""", markStatus, json)
+                    }
+                    else -> respond("", HttpStatusCode.NotFound)
+                }
+            }
+        }
+        return ChatListStore(Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)), backgroundScope, refreshDebounceMillis = 10)
+    }
+
+    @Test
+    fun alertSignalsBecomeChatAlerts() = runTest {
+        val events = "data: {\"type\":\"alert\",\"alert\":{\"kind\":\"completion\",\"title\":\"Writer\",\"body\":\"Done.\",\"spaceId\":\"home\",\"botId\":\"b1\",\"threadId\":\"t1\"}}\n\n" +
+            "data: {\"type\":\"alert\",\"alert\":{\"kind\":\"something-new\",\"title\":\"X\",\"body\":\"Y\",\"spaceId\":\"home\",\"botId\":\"b1\",\"threadId\":\"t1\"}}\n\n" +
+            "data: {\"type\":\"roster\"}\n\n"
+        val store = store(events)
+        val seen = mutableListOf<ChatAlert>()
+        backgroundScope.launch { store.alerts.collect { seen += it } }
+        runCurrent()
+        store.start()
+        runCurrent()
+        assertEquals(listOf(ChatAlert(ChatAlert.Kind.REPLY, "Writer", "Done.", "b1")), seen)
+        store.stop()
+    }
+
+    @Test
+    fun markingUnreadShowsAtOnceAndAsksTheServer() = runTest {
+        val marks = mutableListOf<String>()
+        val store = store(marks = marks)
+        store.refresh()
+        val row = store.state.value.list.sections[0].rows[0]
+        assertIs<Nadi2Result.Success<Unit>>(store.setUnread(row, unread = true))
+        assertEquals(true, store.state.value.list.sections[0].rows[0].unread)
+        assertIs<Nadi2Result.Success<Unit>>(store.setUnread(row, unread = false))
+        assertEquals(false, store.state.value.list.sections[0].rows[0].unread)
+        assertEquals(listOf("/api/app/thread/unread {\"botId\":\"b1\"}", "/api/app/thread/read {\"botId\":\"b1\"}"), marks)
+    }
+
+    @Test
+    fun aRefusedMarkGoesBack() = runTest {
+        val store = store(markStatus = HttpStatusCode.InternalServerError)
+        store.refresh()
+        val row = store.state.value.list.sections[0].rows[0]
+        assertIs<Nadi2Result.Failure>(store.setUnread(row, unread = true))
+        assertEquals(false, store.state.value.list.sections[0].rows[0].unread)
+    }
+
+    @Test
+    fun notifiesOnlyWhileTheAppIsInTheBackground() = runTest {
+        val active = MutableStateFlow(true)
+        val shown = mutableListOf<ChatAlert>()
+        val alerts = MutableSharedFlow<ChatAlert>()
+        backgroundScope.launch { AppNotifications(active, { shown += it }).deliver(alerts) }
+        runCurrent()
+        val reply = ChatAlert(ChatAlert.Kind.REPLY, "Writer", "Done.", "b1")
+        alerts.emit(reply)
+        assertEquals(emptyList(), shown, "in front: the list already shows it")
+        active.value = false
+        alerts.emit(reply.copy(body = "Later."))
+        assertEquals(listOf(reply.copy(body = "Later.")), shown)
+    }
+
+    @Test
+    fun readsTheServersAlertKinds() {
+        assertEquals(ChatAlert.Kind.REPLY, ChatAlert.kindOf("completion"))
+        assertEquals(ChatAlert.Kind.FAILURE, ChatAlert.kindOf("failure"))
+        assertEquals(ChatAlert.Kind.HELP, ChatAlert.kindOf("help"))
+        assertEquals(ChatAlert.Kind.TAKEOVER, ChatAlert.kindOf("takeover"))
+        assertNull(ChatAlert.kindOf("other"))
+    }
+}

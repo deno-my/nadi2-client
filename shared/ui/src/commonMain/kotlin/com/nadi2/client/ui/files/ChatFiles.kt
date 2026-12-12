@@ -1,0 +1,181 @@
+package com.nadi2.client.ui.files
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.thread.ChatFileCache
+import com.nadi2.client.data.thread.ChatTarget
+import com.nadi2.client.data.thread.FileCacheDisk
+import com.nadi2.client.ui.photo.decodePhoto
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * The chat files of the signed-in session: each file read once and kept on disk by id
+ * ([ChatFileCache]), and pictures decoded for the chat (small) and the viewer (whole), the most
+ * recent kept in memory.
+ */
+@Stable
+class ChatFiles(val cache: ChatFileCache) {
+    private val small = Lru<String, ImageBitmap>(MAX_SMALL)
+    private val whole = Lru<String, ImageBitmap>(MAX_WHOLE)
+    private val decodeLock = Mutex()
+
+    /** The picture for a chat bubble, at most [THUMBNAIL_EDGE] pixels on its longest edge, if already decoded. */
+    fun cachedThumbnail(artifactId: String): ImageBitmap? = small[artifactId]
+
+    /** The picture for the viewer, if already decoded. */
+    fun cachedImage(artifactId: String): ImageBitmap? = whole[artifactId]
+
+    /** The picture for a chat bubble; null when it cannot be read or is not a picture. */
+    suspend fun thumbnail(artifactId: String, target: ChatTarget): ImageBitmap? {
+        small[artifactId]?.let { return it }
+        val image = whole[artifactId] ?: decoded(artifactId, target) ?: return null
+        val thumb = withContext(Dispatchers.Default) { shrink(image, THUMBNAIL_EDGE) }
+        small[artifactId] = thumb
+        return thumb
+    }
+
+    /** The whole picture for the viewer, at most [VIEWER_EDGE] pixels on its longest edge. */
+    suspend fun image(artifactId: String, target: ChatTarget): ImageBitmap? {
+        whole[artifactId]?.let { return it }
+        val image = decoded(artifactId, target) ?: return null
+        whole[artifactId] = image
+        return image
+    }
+
+    /** Where the file is on this device, reading it first when needed. */
+    suspend fun path(artifactId: String, target: ChatTarget): Nadi2Result<String> = cache.file(artifactId, target)
+
+    /** Forgets every file and picture, as signing out does. */
+    fun clear() {
+        small.clear()
+        whole.clear()
+        cache.clear()
+    }
+
+    private suspend fun decoded(artifactId: String, target: ChatTarget): ImageBitmap? {
+        val path = (cache.file(artifactId, target) as? Nadi2Result.Success)?.value ?: return null
+        // One big decode at a time keeps memory steady when a chat opens with many pictures.
+        return decodeLock.withLock {
+            withContext(Dispatchers.Default) {
+                cache.read(path)?.let(::decodePhoto)?.let { shrink(it, VIEWER_EDGE) }
+            }
+        }
+    }
+
+    companion object {
+        /** Longest edge of a picture in a chat bubble: sharp at 2x for the largest tile. */
+        const val THUMBNAIL_EDGE: Int = 640
+
+        /** Longest edge of a picture in the viewer. */
+        const val VIEWER_EDGE: Int = 4096
+
+        private const val MAX_SMALL = 80
+        private const val MAX_WHOLE = 4
+    }
+}
+
+/** [image] drawn smaller so its longest edge is at most [edge]; the same image when it already fits. */
+fun shrink(image: ImageBitmap, edge: Int): ImageBitmap {
+    val longest = max(image.width, image.height)
+    if (longest <= edge) return image
+    val scale = edge.toFloat() / longest
+    val width = (image.width * scale).roundToInt().coerceAtLeast(1)
+    val height = (image.height * scale).roundToInt().coerceAtLeast(1)
+    val out = ImageBitmap(width, height)
+    Canvas(out).drawImageRect(
+        image,
+        srcOffset = IntOffset.Zero,
+        srcSize = IntSize(image.width, image.height),
+        dstOffset = IntOffset.Zero,
+        dstSize = IntSize(width, height),
+        paint = Paint().apply {
+            isAntiAlias = true
+            filterQuality = FilterQuality.High
+        },
+    )
+    return out
+}
+
+/** A small map that forgets its least recently used entry past [capacity]. */
+private class Lru<K, V>(private val capacity: Int) {
+    private val map = LinkedHashMap<K, V>()
+
+    operator fun get(key: K): V? = map.remove(key)?.also { map[key] = it }
+
+    operator fun set(key: K, value: V) {
+        map.remove(key)
+        map[key] = value
+        while (map.size > capacity) map.remove(map.keys.first())
+    }
+
+    fun clear() = map.clear()
+}
+
+/** The chat files of the signed-in session; null in previews and tests, which then show file cards. */
+val LocalChatFiles = staticCompositionLocalOf<ChatFiles?> { null }
+
+/** The app's cache folder for chat files on this platform; null where there is none yet. */
+expect fun platformFileCacheDisk(): FileCacheDisk?
+
+/** How a save ended, for the line the app shows after it. */
+enum class SaveOutcome { SAVED, SAVED_TO_PHOTOS, PHOTOS_DENIED, CANCELLED, FAILED }
+
+/**
+ * How a save ended, and [savedAs], the name the person chose in the save dialog when it is known.
+ * It can differ from the name the app offered.
+ */
+data class SaveResult(val outcome: SaveOutcome, val savedAs: String? = null)
+
+/** What the platform does with a stored file: open it in its own app, save a copy, share it. */
+@Stable
+interface FileActions {
+    /** Whether [share] opens the platform's share sheet here. */
+    val canShare: Boolean
+
+    /** Opens the file at [path] in the app the system picks for it, under its [name]. */
+    fun open(path: String, name: String, onFailed: () -> Unit)
+
+    /**
+     * Saves a copy under [name]: a save dialog on a computer; on a phone a picture goes to Photos
+     * and any other file to the Files app.
+     */
+    fun save(path: String, name: String, picture: Boolean, done: (SaveResult) -> Unit)
+
+    /**
+     * Opens the share sheet for the file. On a computer the share menu opens below [anchor]: the
+     * Share button, in dp from the top left of the window's content. Null opens it unanchored where
+     * the platform allows.
+     */
+    fun share(path: String, name: String, anchor: Rect?)
+}
+
+/** The platform's [FileActions]. */
+@Composable
+expect fun rememberFileActions(): FileActions
+
+/** While this is in the composition, the system's status bar draws light on dark, as over the viewer. */
+@Composable
+expect fun DarkSystemBars()
+
+/** A safe file name from [name]: no folders, no control characters, not empty. */
+fun safeFileName(name: String, fallback: String = "file"): String {
+    val clean = name.substringAfterLast('/').substringAfterLast('\\')
+        .filter { it >= ' ' && it != ':' && it.code != 0x7f }
+        .trim().trimStart('.')
+        .take(120)
+    return clean.ifEmpty { fallback }
+}

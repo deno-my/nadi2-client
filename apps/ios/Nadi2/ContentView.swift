@@ -15,6 +15,7 @@ struct ContentView: View {
     var body: some View {
         ComposeView()
             .ignoresSafeArea()
-            .background(Color.black)
+            // The launch screen's colour, so nothing flashes between it and the first frame.
+            .background(Color("LaunchBackground"))
     }
 }

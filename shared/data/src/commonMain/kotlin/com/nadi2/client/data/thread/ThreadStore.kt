@@ -1,0 +1,699 @@
+package com.nadi2.client.data.thread
+
+import com.nadi2.client.api.LiveUpdate
+import com.nadi2.client.api.app.Nadi2AppApi
+import com.nadi2.client.api.app.ThreadsAnswerRequest
+import com.nadi2.client.api.app.ThreadsAnswerToolQuestionRequest
+import com.nadi2.client.api.app.ThreadsGetResponse
+import com.nadi2.client.api.app.ThreadsMarkReadRequest
+import com.nadi2.client.api.app.ThreadsRetryRequest
+import com.nadi2.client.api.app.ThreadsSendRequest
+import com.nadi2.client.api.app.ThreadsStopRequest
+import com.nadi2.client.api.app.ThreadsSubscribeEvent
+import com.nadi2.client.api.threadUpdates
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.getOrNull
+import com.nadi2.client.core.secureRandomBytes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlin.time.Clock
+
+/** Which chat: a bot's (by [botId]) or a group's (by [groupId]), never both. */
+data class ChatTarget(val botId: String? = null, val groupId: String? = null) {
+    init {
+        require((botId == null) != (groupId == null)) { "A chat is a bot's or a group's." }
+    }
+
+    val isGroup: Boolean get() = groupId != null
+}
+
+/** A bot in a group chat, for its messages' name and avatar. */
+data class ChatMember(val botId: String, val name: String, val color: String)
+
+/**
+ * A bot at work on a reply. [text] is the reply so far as it streams in; [activity] is what the
+ * bot is doing while there is no text yet, such as "Searching the web".
+ */
+data class LiveRun(
+    val runId: String,
+    val botId: String? = null,
+    val text: String = "",
+    val activity: String? = null,
+    /** The tool calls so far. */
+    val calls: LiveCalls = LiveCalls(),
+    /** The newest event [calls] has counted, so a replayed one is not counted twice. */
+    val stepsSeq: Long = -1,
+    /** It stopped at a question and goes on once that is answered. */
+    val waiting: Boolean = false,
+    /** Whose request it works on, when the server says. Only they can answer its cards. */
+    val userId: String? = null,
+) {
+    /** The tools it used so far, in order, with how each call ended as soon as the server says. */
+    val steps: List<ToolStep> get() = calls.steps
+}
+
+/** A reply that failed, shown as an error card; [retryable] (as the server marked it) offers Try again. */
+data class RunFailure(val runId: String, val botId: String?, val message: String, val retryable: Boolean = false)
+
+/** What a chat screen shows. */
+data class ThreadState(
+    /** Oldest first. */
+    val messages: List<ChatMessage> = emptyList(),
+    /** True until the first load answers. */
+    val loading: Boolean = true,
+    val loadingOlder: Boolean = false,
+    /** More messages exist before the first one shown. */
+    val hasOlder: Boolean = false,
+    /** The last load failed for a reason other than the connection. */
+    val error: Nadi2Error? = null,
+    /** The server could not be reached on the last load. */
+    val unreachable: Boolean = false,
+    /** The chat's live connection is open. */
+    val live: Boolean = false,
+    /** The live connection dropped and is being opened again (not merely not open yet). */
+    val reconnecting: Boolean = false,
+    /** Group members, empty for a bot's chat. */
+    val members: List<ChatMember> = emptyList(),
+    /** Replies being written, oldest first. */
+    val runs: List<LiveRun> = emptyList(),
+    /** Replies that failed since the last message. */
+    val failures: List<RunFailure> = emptyList(),
+    /** Stop was pressed and the server has not ended the replies yet. */
+    val stopping: Boolean = false,
+    /** A short line about an action that did not work (stop, try again), until the next action. */
+    val notice: String? = null,
+    /** Answers sent from cards, by message id. */
+    val answers: Map<String, CardSend> = emptyMap(),
+    /** The signed-in person, once a card needed to know. */
+    val userId: String? = null,
+) {
+    val offline: Boolean get() = unreachable || reconnecting
+
+    /** A bot is working on a reply, so the composer offers Stop. One waiting for an answer is not. */
+    val working: Boolean get() = runs.any { !it.waiting }
+
+    /** The replies to show as being written: not those that stand still until a card is answered. */
+    val writing: List<LiveRun>
+        get() = runs.filter { run -> !run.waiting && (run.text.isNotEmpty() || messages.none { m -> m.runId == run.runId && waitsOnForm(m) }) }
+
+    private fun waitsOnForm(message: ChatMessage): Boolean =
+        answers[message.id]?.busy != true && message.parts.any { it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING }
+
+    /** A request for permission, or for a login, key or code, waits for this person. */
+    val waitingForApproval: Boolean
+        get() = messages.any { m -> m.parts.any { ((it is MessagePart.Ask && it.approval && !it.answered) || (it is MessagePart.Secret && !it.answered)) && cardAccess(m, it) == CardAccess.OPEN } }
+
+    /**
+     * Whether [card], a part of [message] without an answer yet, can take one. A question waits
+     * with its reply stopped; a tool's form is answered while the reply is going on.
+     */
+    fun cardAccess(message: ChatMessage, card: MessagePart): CardAccess {
+        val run = runs.firstOrNull { it.runId == message.runId } ?: return CardAccess.CLOSED
+        return when {
+            run.userId != null && userId != null && run.userId != userId -> CardAccess.SOMEONE_ELSE
+            run.waiting == (card !is MessagePart.ToolQuestion) -> CardAccess.OPEN
+            else -> CardAccess.BUSY
+        }
+    }
+}
+
+/**
+ * One open chat: loads its newest messages with `GET /thread`, pages back with
+ * `GET /thread/messages?before=`, follows `GET /thread/events` from the loaded cursor, and marks
+ * the chat read. After a reconnect it loads again to catch up, as the App API docs advise.
+ *
+ * @param onSessionRefused Called when the server refuses the session, so the app can sign out.
+ * @param files The composer's files, sent with the next message; null where attaching is off.
+ */
+class ThreadStore(
+    private val api: Nadi2AppApi,
+    val target: ChatTarget,
+    private val scope: CoroutineScope,
+    private val onSessionRefused: suspend () -> Unit = {},
+    private val retryMillis: Long = 3_000,
+    val files: ComposerFiles? = null,
+) {
+    private val mutableState = MutableStateFlow(ThreadState())
+    private val loadLock = Mutex()
+    private var olderCursor: Long? = null
+    private var cursor: Long? = null
+    private var job: Job? = null
+    private var readJob: Job? = null
+    /** Runs the stream has seen end, so a late send or retry answer does not bring them back. */
+    private val endedRuns = HashSet<String>()
+    /** The files of messages being sent, by message id, until the server has the message. */
+    private val outgoingFiles = HashMap<String, List<OutgoingFile>>()
+
+    val state: StateFlow<ThreadState> = mutableState.asStateFlow()
+
+    /** Loads the chat and follows it until [stop]. Calling it again does nothing while it runs. */
+    fun start() {
+        if (job?.isActive == true) return
+        job = scope.launch {
+            // Until the first load works (offline at open), try again every few seconds.
+            while (cursor == null) {
+                load()
+                if (cursor == null) {
+                    if (state.value.error is Nadi2Error.Unauthorized) return@launch
+                    delay(retryMillis)
+                }
+            }
+            follow(cursor!!)
+        }
+    }
+
+    fun stop() {
+        job?.cancel()
+        job = null
+    }
+
+    /** Loads the newest page again, keeping messages still being sent. */
+    suspend fun load() = loadLock.withLock {
+        when (val result = api.threadsGet(botId = target.botId, groupId = target.groupId)) {
+            is Nadi2Result.Success -> {
+                val thread = result.value
+                if (cursor == null || thread.cursor > cursor!!) cursor = thread.cursor
+                olderCursor = thread.olderCursor
+                val (live, saved) = thread.messages.partition { LiveRow.isLive(it.id) }
+                val loaded = saved.map { it.toChatMessage() }
+                val liveRows = live.associate { it.id to LiveRow(it.blocks) }
+                mutableState.update { s ->
+                    s.copy(
+                        messages = merge(loaded, s.messages, keepOlderThan = loaded.firstOrNull()?.seq),
+                        loading = false,
+                        hasOlder = thread.olderCursor != null || s.messages.any { m -> loaded.firstOrNull()?.let { m.seq < it.seq } == true },
+                        error = null,
+                        unreachable = false,
+                        members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color) },
+                        runs = thread.activeRuns.orEmpty().filter { it.status in ACTIVE }.map { run ->
+                            caughtUp(s.runs.firstOrNull { it.runId == run.id }, LiveRun(run.id, run.botId), liveRows[LiveRow.idOf(run.id)], loaded, thread.cursor)
+                                .copy(waiting = run.status == WAITING, userId = run.userId)
+                        },
+                        failures = thread.run?.takeIf { it.status == "failed" }
+                            ?.let { listOf(RunFailure(it.id, it.botId, it.error ?: FAILED_REPLY, it.retryable == true)) }
+                            .orEmpty(),
+                        stopping = s.stopping && thread.activeRuns.orEmpty().any { it.status in ACTIVE },
+                    )
+                }
+                learnUser()
+                markRead()
+            }
+            is Nadi2Result.Failure -> failed(result.error)
+        }
+    }
+
+    /** In a shared space a card may wait for someone else; `GET /me` says who is asking. */
+    private suspend fun learnUser() {
+        val s = state.value
+        if (s.userId != null || s.runs.none { it.userId != null } || s.messages.none { it.hasOpenCard }) return
+        val me = api.me().getOrNull()?.userId ?: return
+        mutableState.update { it.copy(userId = me) }
+    }
+
+    /** Loads the page before the oldest message shown. */
+    suspend fun loadOlder() {
+        val before = olderCursor ?: return
+        if (state.value.loadingOlder) return
+        mutableState.update { it.copy(loadingOlder = true) }
+        when (val result = api.threadsMessages(botId = target.botId, groupId = target.groupId, before = before)) {
+            is Nadi2Result.Success -> {
+                olderCursor = result.value.olderCursor
+                val older = result.value.messages.map {
+                    ChatMessage.from(it.id, it.seq, it.role, it.blocks, it.createdAt, it.botId, it.author?.name, it.runId)
+                }
+                mutableState.update { s ->
+                    s.copy(
+                        messages = merge(older, s.messages, keepOlderThan = null),
+                        loadingOlder = false,
+                        hasOlder = result.value.olderCursor != null,
+                    )
+                }
+            }
+            is Nadi2Result.Failure -> {
+                mutableState.update { it.copy(loadingOlder = false) }
+                failed(result.error, quiet = true)
+            }
+        }
+    }
+
+    private suspend fun follow(from: Long) {
+        var connectedBefore = false
+        api.threadUpdates(from, target.botId, target.groupId).collect { update ->
+            when (update) {
+                LiveUpdate.Connected -> {
+                    mutableState.update { it.copy(live = true, reconnecting = false) }
+                    if (connectedBefore) scope.launch { load() }
+                    connectedBefore = true
+                }
+                is LiveUpdate.Event -> apply(update.value)
+                is LiveUpdate.Reconnecting -> mutableState.update { it.copy(live = false, reconnecting = true) }
+                is LiveUpdate.Stopped -> {
+                    mutableState.update { it.copy(live = false) }
+                    onSessionRefused()
+                }
+            }
+        }
+    }
+
+    /** Applies one live event to the state. Internal so tests can feed events directly. */
+    internal fun apply(event: ThreadsSubscribeEvent) {
+        val payload = event.payload
+        when (event.type) {
+            "thread.message.created" -> {
+                val id = payload.string("messageId") ?: event.id
+                val message = ChatMessage.from(
+                    id = id,
+                    seq = payload.long("seq") ?: nextSeq(),
+                    role = payload.string("role") ?: "system",
+                    blocks = ChatMessage.blocksOf(payload),
+                    createdAt = event.createdAt,
+                    botId = event.botId.takeIf { payload.string("role") == "bot" },
+                    authorName = (payload["author"] as? JsonObject)?.string("name"),
+                    runId = event.runId,
+                )
+                mutableState.update { s ->
+                    s.copy(
+                        messages = upsert(s.messages, message),
+                        // The bot's message replaces what streamed in so far for its run.
+                        runs = s.runs.map { if (it.runId == event.runId && message.role == MessageRole.BOT) it.copy(text = "", activity = null, calls = if (message.hasSteps) LiveCalls() else it.calls) else it },
+                        failures = if (message.role == MessageRole.USER) emptyList() else s.failures,
+                    )
+                }
+                if (message.role == MessageRole.BOT) scheduleRead()
+                if (message.hasOpenCard && state.value.userId == null) scope.launch { learnUser() }
+            }
+            "thread.message.updated" -> {
+                val id = payload.string("messageId") ?: return
+                val parts = ChatMessage.blocksOf(payload).mapNotNull(ChatMessage::partOf)
+                mutableState.update { s ->
+                    s.copy(messages = s.messages.map { if (it.id == id) it.copy(parts = parts) else it })
+                }
+            }
+            "run.started", "run.waiting_input" -> {
+                val runId = event.runId ?: return
+                val waiting = event.type == "run.waiting_input"
+                mutableState.update { s ->
+                    val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
+                    val next = run.copy(botId = run.botId ?: event.botId, waiting = waiting, userId = payload.string("userId") ?: run.userId)
+                    s.copy(
+                        runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next,
+                        failures = s.failures.filter { it.runId != runId },
+                    )
+                }
+                if (waiting && state.value.userId == null) scope.launch { learnUser() }
+            }
+            "thread.progress" -> {
+                val runId = event.runId ?: return
+                mutableState.update { s ->
+                    val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
+                    val next = progressed(run, payload).copy(waiting = false)
+                    s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
+                }
+            }
+            "agent.tool.called" -> {
+                val runId = event.runId ?: return
+                val name = payload.string("name").orEmpty()
+                mutableState.update { s ->
+                    val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
+                    if (runId in endedRuns || event.seq <= run.stepsSeq) return@update s
+                    val next = run.copy(calls = run.calls.called(name, payload.string("executionId")), stepsSeq = event.seq)
+                    s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
+                }
+            }
+            "agent.tool.completed" -> {
+                val runId = event.runId ?: return
+                val id = payload.string("executionId") ?: return
+                val failed = when (payload.string("outcome")) {
+                    "succeeded" -> false
+                    "error" -> true
+                    // "paused": the call waits for an answer and has not ended.
+                    else -> return
+                }
+                // Not checked against stepsSeq: a load can be ahead of the stream, and has no results.
+                mutableState.update { s ->
+                    if (runId in endedRuns) return@update s
+                    val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
+                    val next = run.copy(calls = run.calls.ended(payload.string("name").orEmpty(), id, failed))
+                    s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
+                }
+            }
+            "run.completed", "run.cancelled", "run.failed" -> {
+                val runId = event.runId ?: return
+                endedRuns += runId
+                mutableState.update { s ->
+                    val ended = s.runs.firstOrNull { it.runId == runId }
+                    val runs = s.runs.filter { it.runId != runId }
+                    val failure = if (event.type == "run.failed") {
+                        RunFailure(
+                            runId,
+                            ended?.botId ?: event.botId,
+                            payload.string("error")?.takeIf { it.isNotBlank() } ?: FAILED_REPLY,
+                            // The server takes a retry only for a failure it marked retryable.
+                            (payload["retryable"] as? JsonPrimitive)?.booleanOrNull == true,
+                        )
+                    } else {
+                        null
+                    }
+                    s.copy(
+                        runs = runs,
+                        failures = s.failures.filter { it.runId != runId } + listOfNotNull(failure),
+                        stopping = s.stopping && runs.isNotEmpty(),
+                    )
+                }
+            }
+            "thread.cleared" -> {
+                mutableState.update { it.copy(messages = it.messages.filter { m -> m.delivery != Delivery.SENT }, hasOlder = false) }
+                olderCursor = null
+            }
+        }
+        cursor = maxOf(cursor ?: event.seq, event.seq)
+    }
+
+    /**
+     * Sends [text] as your message, with the composer's [files]. It shows at once as being sent;
+     * the server's copy replaces it when it arrives. Files still uploading are waited for, and a
+     * failed one is tried once more. Returns false when there is neither text nor a file.
+     */
+    fun send(text: String): Boolean {
+        val body = text.trim()
+        val attached = if (files?.state?.value?.files.isNullOrEmpty()) emptyList() else files!!.take()
+        if (body.isEmpty() && attached.isEmpty()) return false
+        val nonce = secureRandomBytes(16).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+        val message = ChatMessage(
+            id = "local-$nonce",
+            seq = Long.MAX_VALUE,
+            role = MessageRole.USER,
+            parts = attached.map { file ->
+                if (file.image) MessagePart.Image("", file.name, file.mimeType) else MessagePart.File("", file.name, file.mimeType, file.size)
+            } + listOfNotNull(body.takeIf { it.isNotEmpty() }?.let { MessagePart.Text(it) }),
+            createdAt = Clock.System.now(),
+            delivery = Delivery.SENDING,
+            clientNonce = nonce,
+        )
+        if (attached.isNotEmpty()) outgoingFiles[message.id] = attached
+        mutableState.update { it.copy(messages = it.messages + message, notice = null) }
+        scope.launch { deliver(message) }
+        return true
+    }
+
+    /** Sends a message that could not be sent again, with the same nonce so the server keeps one copy. */
+    fun resend(messageId: String) {
+        val message = state.value.messages.firstOrNull { it.id == messageId && it.delivery == Delivery.FAILED } ?: return
+        val sending = message.copy(delivery = Delivery.SENDING, sendError = null)
+        mutableState.update { s -> s.copy(messages = s.messages.map { if (it.id == messageId) sending else it }, notice = null) }
+        scope.launch { deliver(sending) }
+    }
+
+    /** Removes a message that could not be sent. */
+    fun discard(messageId: String) {
+        if (state.value.messages.any { it.id == messageId && it.delivery == Delivery.FAILED }) {
+            outgoingFiles.remove(messageId)?.forEach { it.discard() }
+        }
+        mutableState.update { s -> s.copy(messages = s.messages.filterNot { it.id == messageId && it.delivery == Delivery.FAILED }) }
+    }
+
+    private suspend fun deliver(message: ChatMessage) {
+        val attached = outgoingFiles[message.id].orEmpty()
+        val fileIds = ArrayList<String>(attached.size)
+        for (file in attached) {
+            when (val uploaded = file.fileId()) {
+                is Nadi2Result.Success -> fileIds += uploaded.value
+                is Nadi2Result.Failure -> {
+                    val why = when (val error = uploaded.error) {
+                        is Nadi2Error.Network -> "${file.name} did not upload. Check your connection."
+                        else -> "${file.name} did not upload: ${error.message.ifBlank { "refused" }}"
+                    }
+                    mutableState.update { s ->
+                        s.copy(messages = s.messages.map { if (it.id == message.id) it.copy(delivery = Delivery.FAILED, sendError = why) else it })
+                    }
+                    if (uploaded.error is Nadi2Error.Unauthorized) onSessionRefused()
+                    return
+                }
+            }
+        }
+        val request = ThreadsSendRequest(
+            botId = target.botId,
+            groupId = target.groupId,
+            text = message.plainText.takeIf { it.isNotBlank() },
+            artifactIds = fileIds.takeIf { it.isNotEmpty() },
+            clientNonce = message.clientNonce,
+        )
+        when (val result = api.threadsSend(request)) {
+            is Nadi2Result.Success -> {
+                outgoingFiles.remove(message.id)?.forEach { it.discard() }
+                val runIds = result.value.runIds?.takeIf { it.isNotEmpty() } ?: listOf(result.value.runId)
+                mutableState.update { s ->
+                    s.copy(
+                        // A typed answer sets the waiting reply going again.
+                        runs = s.runs.map { if (it.runId in runIds) it.copy(waiting = false) else it } + runIds.filter { id -> id !in endedRuns && s.runs.none { it.runId == id } }.map { LiveRun(it, target.botId) },
+                        failures = emptyList(),
+                    )
+                }
+            }
+            is Nadi2Result.Failure -> {
+                val why = when (val error = result.error) {
+                    is Nadi2Error.Network -> "Not sent. Check your connection."
+                    else -> error.message.ifBlank { "Not sent." }
+                }
+                mutableState.update { s ->
+                    s.copy(messages = s.messages.map { if (it.id == message.id) it.copy(delivery = Delivery.FAILED, sendError = why) else it })
+                }
+                if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
+            }
+        }
+    }
+
+    /** Asks the server to stop the replies being written. */
+    suspend fun stopReplies() {
+        if (!state.value.working) return
+        mutableState.update { it.copy(stopping = true, notice = null) }
+        when (val result = api.threadsStop(ThreadsStopRequest(botId = target.botId, groupId = target.groupId))) {
+            is Nadi2Result.Success -> Unit
+            is Nadi2Result.Failure -> {
+                mutableState.update { it.copy(stopping = false, notice = "Could not stop: ${result.error.message}") }
+                if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
+            }
+        }
+    }
+
+    /** Runs a failed reply again. */
+    suspend fun retry(runId: String) {
+        val failure = state.value.failures.firstOrNull { it.runId == runId } ?: return
+        mutableState.update { s -> s.copy(failures = s.failures - failure, notice = null) }
+        when (val result = api.threadsRetry(ThreadsRetryRequest(botId = target.botId, groupId = target.groupId, runId = runId))) {
+            is Nadi2Result.Success -> mutableState.update { s ->
+                val id = result.value.runId
+                s.copy(runs = if (id in endedRuns || s.runs.any { it.runId == id }) s.runs else s.runs + LiveRun(id, failure.botId))
+            }
+            is Nadi2Result.Failure -> {
+                mutableState.update { s -> s.copy(failures = s.failures + failure, notice = "Could not try again: ${result.error.message}") }
+                if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
+            }
+        }
+    }
+
+    /** Answers the question or request on message [messageId] with an action id, an option id or a draft. */
+    suspend fun answer(messageId: String, answer: String): Boolean = sendAnswer(messageId, answer) { runId ->
+        api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer))
+    }
+
+    /** Turns down a question that can be dismissed. */
+    suspend fun dismiss(messageId: String): Boolean = sendAnswer(messageId, "") { runId ->
+        api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer = "", dismiss = true))
+    }
+
+    /** Sends the key, password or code a card asked for. Returns whether the server took it. */
+    suspend fun answerSecret(messageId: String, value: String): Boolean = sendAnswer(messageId, "", secret = true) { runId ->
+        api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, value))
+    }
+
+    /** Sends a login, to save in the Vault or, without [remember], to use this once. Returns whether the server took it. */
+    suspend fun answerLogin(messageId: String, values: List<LoginValue>, remember: Boolean): Boolean = sendAnswer(messageId, "", secret = true) { runId ->
+        api.threadsAnswer(
+            ThreadsAnswerRequest(
+                target.botId, target.groupId, runId, messageId, answer = "",
+                fields = values.map { ThreadsAnswerRequest.FieldsItem(it.label, it.value, it.hidden) },
+                remember = if (remember) null else false,
+            ),
+        )
+    }
+
+    /** Sends a tool's form back filled in ([values]), or declines it (null). */
+    suspend fun answerToolQuestion(messageId: String, values: JsonObject?) {
+        val action = if (values == null) "decline" else "accept"
+        sendAnswer(messageId, action) {
+            api.threadsAnswerToolQuestion(ThreadsAnswerToolQuestionRequest(target.botId, target.groupId, messageId, action, values))
+        }
+    }
+
+    /** Sends a card's answer once, then loads the chat, which shows it as the server recorded it. */
+    private suspend fun sendAnswer(messageId: String, answer: String, secret: Boolean = false, send: suspend (runId: String) -> Nadi2Result<*>): Boolean {
+        val s = state.value
+        if (s.answers[messageId]?.busy == true) return false
+        val runId = s.messages.firstOrNull { it.id == messageId }?.runId ?: return false
+        mutableState.update { it.copy(answers = it.answers + (messageId to CardSend(answer)), notice = null) }
+        return when (val result = send(runId)) {
+            is Nadi2Result.Success<*> -> {
+                load()
+                true
+            }
+            is Nadi2Result.Failure -> {
+                val error = result.error
+                val closed = error is Nadi2Error.Http && error.status == 409
+                val why = when {
+                    error is Nadi2Error.Network -> CardError.Offline
+                    secret && secretError(error.message) !is CardError.Refused -> secretError(error.message)
+                    closed -> CardError.Closed
+                    secret -> secretError(error.message)
+                    else -> CardError.Refused(error.message)
+                }
+                mutableState.update { it.copy(answers = it.answers + (messageId to CardSend(answer, why))) }
+                if (error is Nadi2Error.Unauthorized) onSessionRefused()
+                // Someone answered it elsewhere, or it ended: show how it stands now.
+                if (closed) load()
+                false
+            }
+        }
+    }
+
+    private fun nextSeq(): Long = (state.value.messages.maxOfOrNull { it.seq } ?: -1) + 1
+
+    private fun scheduleRead() {
+        readJob?.cancel()
+        readJob = scope.launch {
+            delay(READ_DEBOUNCE_MILLIS)
+            markRead()
+        }
+    }
+
+    private suspend fun markRead() {
+        api.threadsMarkRead(ThreadsMarkReadRequest(botId = target.botId, groupId = target.groupId))
+    }
+
+    private suspend fun failed(error: Nadi2Error, quiet: Boolean = false) {
+        mutableState.update {
+            when {
+                error is Nadi2Error.Network -> it.copy(loading = false, unreachable = true)
+                quiet -> it
+                else -> it.copy(loading = false, error = error, unreachable = false)
+            }
+        }
+        if (error is Nadi2Error.Unauthorized) onSessionRefused()
+    }
+
+    private fun ThreadsGetResponse.MessagesItem.toChatMessage() =
+        ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId)
+
+    internal companion object {
+        const val READ_DEBOUNCE_MILLIS = 800L
+        const val FAILED_REPLY = "The bot could not finish this reply."
+
+        const val WAITING = "waiting_input"
+
+        private val ChatMessage.hasOpenCard: Boolean
+            get() = parts.any { (it is MessagePart.Ask && !it.answered) || (it is MessagePart.Secret && !it.answered) || (it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING) }
+
+        private val ChatMessage.hasSteps: Boolean get() = parts.any { it is MessagePart.Steps }
+
+        /**
+         * A reply being written after a load: [known] is what the app showed, [row] what the
+         * server holds of it at [cursor]. Text is taken only for a reply the app just learned of,
+         * as the live connection carries on with the rest. The longer list of steps wins, since
+         * either side can be ahead.
+         */
+        private fun caughtUp(known: LiveRun?, fresh: LiveRun, row: LiveRow?, loaded: List<ChatMessage>, cursor: Long): LiveRun {
+            val run = known ?: fresh.copy(text = row?.text.orEmpty(), activity = row?.activity)
+            return when {
+                row != null && row.calls.size >= run.calls.calls.size -> run.copy(calls = run.calls.caughtUp(row.calls), stepsSeq = maxOf(run.stepsSeq, cursor))
+                // The reply is saved with its steps; the run only has to end.
+                row == null && loaded.any { it.runId == run.runId && it.hasSteps } -> run.copy(calls = LiveCalls())
+                else -> run
+            }
+        }
+
+        /** Run statuses that mean a bot is still on it. */
+        private val ACTIVE = setOf("queued", "leased", "running", "waiting_input", "waiting_takeover")
+
+        /**
+         * One `thread.progress` payload applied to a run: `delta` appends to the reply, `text` with
+         * `streaming` replaces it, `reset` clears it first, and text with `activity` (or without
+         * `streaming`) says what the bot is doing.
+         */
+        fun progressed(run: LiveRun, payload: JsonObject): LiveRun {
+            val text = payload.string("text")
+            val delta = payload.string("delta")
+            val streaming = payload.bool("streaming")
+            val activity = payload.bool("activity")
+            val base = if (payload.bool("reset")) run.copy(text = "", activity = null) else run
+            return when {
+                delta != null -> base.copy(text = base.text + delta, activity = null)
+                text != null && streaming && !activity -> base.copy(text = text, activity = null)
+                text != null -> base.copy(activity = text.takeIf { it.isNotBlank() })
+                else -> base
+            }
+        }
+
+        /**
+         * Puts [incoming] in [current]: a message with the same id is replaced; your own message
+         * still being sent is replaced by the server's copy with the same text. Sorted by seq.
+         */
+        fun upsert(current: List<ChatMessage>, incoming: ChatMessage): List<ChatMessage> {
+            val pendingMatch = if (incoming.role == MessageRole.USER) {
+                current.indexOfFirst { it.delivery == Delivery.SENDING && sameMessage(it, incoming) }
+            } else {
+                -1
+            }
+            val without = current.filterIndexed { i, m -> m.id != incoming.id && i != pendingMatch }
+            return sortForShow(without + incoming)
+        }
+
+        /**
+         * Merges a loaded page into what is shown: loaded messages win, shown messages the page
+         * does not cover stay (older pages, newer live ones, and messages being sent).
+         */
+        fun merge(loaded: List<ChatMessage>, shown: List<ChatMessage>, keepOlderThan: Long?): List<ChatMessage> {
+            val ids = loaded.mapTo(HashSet()) { it.id }
+            val loadedMine = loaded.filter { it.role == MessageRole.USER }.toMutableList()
+            val kept = shown.filter { m ->
+                when {
+                    m.id in ids -> false
+                    m.delivery == Delivery.SENDING -> loadedMine.firstOrNull { sameMessage(m, it) }?.let { loadedMine.remove(it) } != true
+                    m.delivery == Delivery.FAILED -> true
+                    keepOlderThan == null -> true
+                    else -> m.seq < keepOlderThan || m.seq > (loaded.lastOrNull()?.seq ?: Long.MAX_VALUE)
+                }
+            }
+            return sortForShow(loaded + kept)
+        }
+
+        /** Whether the server's [stored] message is the copy of [sending]: the same text and as many files. */
+        private fun sameMessage(sending: ChatMessage, stored: ChatMessage): Boolean =
+            sending.plainText.trim() == stored.plainText.trim() && sending.fileCount == stored.fileCount
+
+        private val ChatMessage.fileCount: Int get() = parts.count { it is MessagePart.Image || it is MessagePart.File }
+
+        /** Sent messages by seq; messages being sent or not sent stay at the end in the order written. */
+        private fun sortForShow(messages: List<ChatMessage>): List<ChatMessage> {
+            val (sent, local) = messages.partition { it.delivery == Delivery.SENT }
+            return sent.sortedBy { it.seq } + local
+        }
+
+        private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+        private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
+        private fun JsonObject.bool(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull == true
+    }
+}

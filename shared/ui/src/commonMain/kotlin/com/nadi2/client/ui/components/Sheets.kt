@@ -1,0 +1,218 @@
+package com.nadi2.client.ui.components
+
+import org.jetbrains.compose.resources.stringResource
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.common_cancel
+import com.nadi2.client.ui.resources.common_close
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Radius
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.dialogDrawsOwnScrim
+import com.nadi2.client.ui.theme.nadi2DialogProperties
+
+/** The sheet's drag handle: 36 by 5 points in the input grey, 6 points from the top. */
+@Composable
+fun SheetHandle(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(Nadi2Theme.colors.input))
+    }
+}
+
+/**
+ * The header row of a sheet: Cancel on the left, the title centred, and an optional action on
+ * the right, 48 points tall.
+ */
+@Composable
+fun SheetHeader(title: String, onCancel: () -> Unit, modifier: Modifier = Modifier, action: @Composable RowScope.() -> Unit = {}) {
+    Box(modifier.fillMaxWidth().height(48.dp).padding(horizontal = Nadi2Spacing.sm)) {
+        Text(
+            title,
+            Modifier.align(Alignment.Center),
+            color = Nadi2Theme.colors.foreground,
+            style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.SemiBold),
+        )
+        Nadi2Button(stringResource(Res.string.common_cancel), onCancel, Modifier.align(Alignment.CenterStart), variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, content = action)
+    }
+}
+
+/**
+ * A bottom sheet (touch): the dialog colour, 28-point top corners, the drag handle, and the
+ * token scrim behind it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Nadi2BottomSheet(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = Nadi2Theme.colors
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = Nadi2Radius.sheet, topEnd = Nadi2Radius.sheet),
+        containerColor = colors.dialog,
+        contentColor = colors.foreground,
+        tonalElevation = 0.dp,
+        scrimColor = colors.overlay,
+        dragHandle = { SheetHandle() },
+        content = content,
+    )
+}
+
+/**
+ * The surface of a sheet or dialog drawn in place, without a window: what [Nadi2BottomSheet] and
+ * [Nadi2Dialog] show, for layouts that host it themselves and for previews.
+ */
+@Composable
+fun SheetSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = Nadi2Radius.sheet, topEnd = Nadi2Radius.sheet))
+            .background(Nadi2Theme.colors.dialog),
+    ) {
+        SheetHandle()
+        content()
+    }
+}
+
+/**
+ * A dialog's card: the dialog colour, with 20-point corners and a hairline on desktop and
+ * 28-point corners on touch.
+ */
+@Composable
+fun DialogSurface(modifier: Modifier = Modifier, width: Dp? = null, padding: PaddingValues? = null, content: @Composable ColumnScope.() -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val shape = RoundedCornerShape(if (desktop) Nadi2Radius.dialog else Nadi2Radius.sheet)
+    Column(
+        modifier
+            .then(if (width != null) Modifier.width(width) else Modifier.widthIn(max = 400.dp))
+            .clip(shape)
+            .background(colors.dialog)
+            .then(if (desktop) Modifier.hairline(colors.border, shape) else Modifier)
+            .padding(padding ?: if (desktop) PaddingValues(start = Nadi2Spacing.xl, end = Nadi2Spacing.xl, top = 22.dp, bottom = 20.dp) else PaddingValues(Nadi2Spacing.xl)),
+        content = content,
+    )
+}
+
+/** A centred modal dialog over the token scrim; a tap on the scrim dismisses it. */
+@Composable
+fun Nadi2Dialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = nadi2DialogProperties()) {
+        DialogScrim(onDismiss, drawScrim = dialogDrawsOwnScrim, content = content)
+    }
+}
+
+/** The scrim and centring of a dialog; also used to draw a dialog in place in previews. */
+@Composable
+fun DialogScrim(onDismiss: () -> Unit, drawScrim: Boolean = true, content: @Composable () -> Unit) {
+    val colors = Nadi2Theme.colors
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(if (drawScrim) Modifier.background(colors.overlay) else Modifier)
+            // A tap outside the card dismisses. Plain tap handling rather than `clickable`, so
+            // neither the scrim nor the card becomes a screen-sized, unnamed button to assistive
+            // technology, in front of the dialog's own buttons. Escape or Back still dismisses.
+            .pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
+            .padding(horizontal = 36.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Taps on the card itself must not reach the scrim.
+        Box(Modifier.pointerInput(Unit) { detectTapGestures { } }) { content() }
+    }
+}
+
+/**
+ * A confirmation, such as "Sign out?": a title, what will happen, and Cancel beside the action.
+ * A [destructive] action takes the destructive fill (a pill on touch).
+ */
+@Composable
+fun ConfirmContent(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    destructive: Boolean = false,
+) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    DialogSurface(width = if (desktop) 380.dp else null) {
+        Text(title, color = colors.foreground, style = Nadi2Theme.type.headline)
+        Spacer(Modifier.height(if (desktop) Nadi2Spacing.sm else 10.dp))
+        Text(message, color = colors.mutedForeground, style = if (desktop) Nadi2Theme.type.body else Nadi2Theme.type.secondary)
+        Spacer(Modifier.height(if (desktop) 20.dp else 22.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
+            Nadi2Button(
+                stringResource(Res.string.common_cancel), onDismiss,
+                variant = if (desktop) ButtonVariant.SECONDARY else ButtonVariant.GHOST,
+                height = if (desktop) null else 40.dp,
+            )
+            Nadi2Button(
+                confirmLabel, onConfirm,
+                variant = if (destructive) ButtonVariant.DESTRUCTIVE else ButtonVariant.PRIMARY,
+                pill = !desktop,
+                height = if (desktop) null else 40.dp,
+            )
+        }
+    }
+}
+
+/** [ConfirmContent] in a [Nadi2Dialog]. */
+@Composable
+fun ConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    destructive: Boolean = false,
+) {
+    Nadi2Dialog(onDismiss) { ConfirmContent(title, message, confirmLabel, onConfirm, onDismiss, destructive) }
+}
+
+/** The close button of a desktop dialog or inspector. */
+@Composable
+fun CloseButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.common_close), onClick, modifier, tint = Nadi2Theme.colors.mutedForeground, iconSize = 17.dp, size = Nadi2Layout.controlHeight, square = true)
+}

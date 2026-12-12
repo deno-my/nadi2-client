@@ -10,10 +10,18 @@
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name=".android.MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Browser sign-in returns here: a scheme of this app's own, apart from the older app's nadi2://. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nadi2app" android:host="auth" android:path="/callback" />
             </intent-filter>
         </activity>
     </application>
