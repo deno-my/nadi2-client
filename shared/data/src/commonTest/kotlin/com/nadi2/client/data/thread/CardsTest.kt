@@ -12,6 +12,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.UtcOffset
+import kotlinx.datetime.asTimeZone
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -25,7 +27,8 @@ import kotlin.test.assertTrue
 
 class CardsTest {
     private val target = ChatTarget(botId = "b1")
-    private val kl = TimeZone.of("Asia/Kuala_Lumpur")
+    // An offset, not a name: the web target has no time zone names in tests.
+    private val kl: TimeZone = UtcOffset(hours = 8).asTimeZone()
 
     private fun part(json: String) = ChatMessage.partOf(Nadi2Json.parseToJsonElement(json))
 
