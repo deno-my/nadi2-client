@@ -96,6 +96,8 @@ The window is `rail` grey (`#E8E8EB` / `#0F0F0F`). Bots and Settings are each on
 
 A bot's body is drawn from its id: the id picks one of ten shapes (cloud, drop, round, star and others), its wobble and its eye tilt, so the same bot looks the same everywhere. The colour is the bot's own. Group avatars stack two or three members, or show `+N`.
 
+A bot at work moves, with the web app's values (`AvatarMotion.kt`): each shape bobs, stretches, sways or turns in its own way, its outline shifts, and its eyes look around and blink. A resting bot holds still. On a computer it turns toward the pointer while the pointer is over its row in the chat list, and back when it leaves. Nothing moves under Reduce Motion (`LocalReduceMotion`), while the window is hidden, or off screen; the green dot and "Working" still show. The motion is read only while drawing, so it does not compose the row again.
+
 ## Seeing it
 
 `./gradlew :apps:desktop:renderScreenshots` draws every screen and a sheet of every component at iPhone and Mac size, light and dark; see [development.md](development.md).

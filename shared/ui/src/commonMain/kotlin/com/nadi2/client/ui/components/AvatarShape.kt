@@ -1,7 +1,6 @@
 package com.nadi2.client.ui.components
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -40,9 +39,12 @@ fun avatarEyeTilt(seed: Long): Float = ((seed % 9) - 4).toFloat()
 /** The body family for this seed. */
 fun avatarFamily(seed: Long): Int = (seed % AVATAR_FAMILY_COUNT).toInt()
 
-/** The body outline as points in the view box, smoothed, before it is turned into curves. */
-internal fun avatarBodyPoints(seed: Long): List<Offset> {
-    val phase = ((seed % 360).toDouble() * PI) / 180
+/**
+ * The body outline as points in the view box, smoothed, before it is turned into curves. A
+ * [phaseOffset] gives another outline of the same family, which a working body shifts to and back.
+ */
+internal fun avatarBodyPoints(seed: Long, phaseOffset: Double = 0.0): List<Offset> {
+    val phase = ((seed % 360).toDouble() * PI) / 180 + phaseOffset
     val family = avatarFamily(seed)
     val xScale = 1 + sin(phase) * 0.035
     val yScale = 1 + cos(phase) * 0.025
@@ -60,25 +62,29 @@ internal fun avatarBodyPoints(seed: Long): List<Offset> {
     return points
 }
 
-/** The body as a closed curve through the smoothed points (Catmull-Rom as cubic Béziers). */
-fun avatarBodyPath(seed: Long): Path {
-    val points = avatarBodyPoints(seed)
+/**
+ * The closed curve through the smoothed [points] (Catmull-Rom as cubic Béziers): the x and y of the
+ * start, then of the two controls and the end of each curve.
+ */
+internal fun avatarBodyCurves(points: List<Offset>): FloatArray {
     val n = points.size
-    return Path().apply {
-        moveTo(points[0].x, points[0].y)
-        for (i in 0 until n) {
-            val before = points[(i - 1 + n) % n]
-            val current = points[i]
-            val next = points[(i + 1) % n]
-            val after = points[(i + 2) % n]
-            cubicTo(
-                current.x + (next.x - before.x) / 6, current.y + (next.y - before.y) / 6,
-                next.x - (after.x - current.x) / 6, next.y - (after.y - current.y) / 6,
-                next.x, next.y,
-            )
-        }
-        close()
+    val curves = FloatArray(2 + n * 6)
+    var at = 0
+    fun add(x: Float, y: Float) {
+        curves[at++] = x
+        curves[at++] = y
     }
+    add(points[0].x, points[0].y)
+    for (i in 0 until n) {
+        val before = points[(i - 1 + n) % n]
+        val current = points[i]
+        val next = points[(i + 1) % n]
+        val after = points[(i + 2) % n]
+        add(current.x + (next.x - before.x) / 6, current.y + (next.y - before.y) / 6)
+        add(next.x - (after.x - current.x) / 6, next.y - (after.y - current.y) / 6)
+        add(next.x, next.y)
+    }
+    return curves
 }
 
 private fun ring(count: Int, radius: (Double) -> Double): List<Pair<Double, Double>> = List(count) { i ->
