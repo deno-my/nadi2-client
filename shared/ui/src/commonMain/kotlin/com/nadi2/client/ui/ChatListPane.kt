@@ -328,7 +328,7 @@ fun ChatRow.header(): ChatHeader = ChatHeader(
 @Composable
 fun ChatAvatar(row: ChatRow, size: androidx.compose.ui.unit.Dp, working: Boolean = false) {
     when (row.kind) {
-        ChatRow.Kind.BOT -> BotAvatar(row.color, row.id, size, working = working, workingDot = working)
+        ChatRow.Kind.BOT -> BotAvatar(row.color, row.id, size, working = working)
         ChatRow.Kind.GROUP -> GroupAvatar(
             row.memberColors.mapIndexed { i, c -> AvatarMember(row.memberIds.getOrNull(i) ?: "${row.id}-$i", c) },
             size,
