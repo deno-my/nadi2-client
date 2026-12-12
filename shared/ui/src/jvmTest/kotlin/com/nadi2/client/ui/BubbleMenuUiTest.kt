@@ -3,6 +3,7 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -16,11 +17,16 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.NativeClipboard
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.NativeClipboard
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -30,13 +36,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import com.nadi2.client.ui.components.BUBBLE_TAG
 import com.nadi2.client.ui.components.BotBubble
@@ -178,5 +185,84 @@ class BubbleMenuUiTest {
         onNodeWithText(long).performMouseInput { rightClick() }
         val bubble = onNodeWithTag(BUBBLE_TAG).getUnclippedBoundsInRoot()
         assertTrue(onNodeWithText("Copy").getUnclippedBoundsInRoot().top >= bubble.bottom)
+    }
+
+    private val message = "First line\n\nSecond line"
+
+    private fun ComposeUiTest.doubleClickTheFirstWord() = onNodeWithText("First line").performMouseInput { doubleClick(Offset(8f, centerY)) }
+
+    @Test
+    fun rightClickWithTextSelectedCopiesOnlyTheSelection() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP) { BotBubble(copyText = message) { MarkdownContent(message) } }
+        doubleClickTheFirstWord()
+        onNodeWithText("First line").performMouseInput { rightClick() }
+        copyFromTheMenu("First")
+    }
+
+    @Test
+    fun theMoreButtonCopiesTheSelectionToo() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP) { UserBubble(message, BubbleColors(Color.Black, Color.White), copyText = message) }
+        onNodeWithText(message).performMouseInput { doubleClick(Offset(8f, 8f)) }
+        onNodeWithContentDescription("Message options").performClick()
+        copyFromTheMenu("First")
+    }
+
+    @Test
+    fun aSelectionOverSeveralLinesIsCopiedAsTheKeyboardCopiesIt() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP) { BotBubble(copyText = "**First** line\n\nSecond line") { MarkdownContent("**First** line\n\nSecond line") } }
+        onNodeWithTag(BUBBLE_TAG).performMouseInput {
+            moveTo(Offset(15f, 12f))
+            press()
+            moveTo(Offset(60f, 30f))
+            moveTo(Offset(width - 1f, height - 1f))
+            release()
+        }
+        onNodeWithText("Second line").performMouseInput { rightClick() }
+        copyFromTheMenu("First line\nSecond line")
+    }
+
+    @Test
+    fun aClearedSelectionLeavesTheWholeMessageToCopy() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP) { BotBubble(copyText = message) { MarkdownContent(message) } }
+        doubleClickTheFirstWord()
+        // Long enough after that the next click does not count as a third one.
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("Second line").performMouseInput { click(centerRight) }
+        onNodeWithText("First line").performMouseInput { rightClick() }
+        copyFromTheMenu(message)
+    }
+
+    @Test
+    fun aPhoneMessageOfYoursHasItsMoreButtonUnderTheBubble() = runComposeUiTest {
+        show(Nadi2FormFactor.TOUCH) { UserBubble("Plan my week", BubbleColors(Color.Black, Color.White), copyText = "Plan my week") }
+        val button = onNodeWithContentDescription("Message options").getUnclippedBoundsInRoot()
+        val bubble = onNodeWithTag(BUBBLE_TAG).getUnclippedBoundsInRoot()
+        assertTrue((button.top + button.bottom) / 2 > bubble.bottom, "button $button, bubble $bubble")
+        assertTrue((button.left + button.right) / 2 > (bubble.left + bubble.right) / 2, "button $button, bubble $bubble")
+        onNodeWithContentDescription("Message options").performClick()
+        copyFromTheMenu("Plan my week")
+    }
+
+    /** It adds 22 points under the bubble and no more, yet can be tapped over 44. */
+    @Test
+    fun aPhoneMoreButtonTakesOneLineAndAFingertipOfTaps() = runComposeUiTest {
+        show(Nadi2FormFactor.TOUCH) { Column { BotBubble(Modifier.testTag("slot"), copyText = reply) { MarkdownContent(reply) } } }
+        val button = onNodeWithContentDescription("Message options")
+        button.assertWidthIsEqualTo(44.dp).assertHeightIsEqualTo(44.dp)
+        val slot = onNodeWithTag("slot").getUnclippedBoundsInRoot()
+        val bubble = onNodeWithTag(BUBBLE_TAG).getUnclippedBoundsInRoot()
+        assertEquals(22.dp, slot.height - bubble.height)
+        button.performTouchInput { click(bottomCenter - Offset(0f, 2f)) }
+        onNodeWithText("Copy").assertExists()
+    }
+
+    @Test
+    fun aComputerMoreButtonSitsBesideTheFirstLine() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP) { BotBubble(copyText = message) { MarkdownContent(message) } }
+        val button = onNodeWithContentDescription("Message options")
+        button.assertWidthIsEqualTo(28.dp).assertHeightIsEqualTo(22.dp)
+        val bounds = button.getUnclippedBoundsInRoot()
+        val line = onNodeWithText("First line").getUnclippedBoundsInRoot()
+        assertEquals((line.top + line.bottom) / 2, (bounds.top + bounds.bottom) / 2)
     }
 }
