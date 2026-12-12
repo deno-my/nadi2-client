@@ -8,7 +8,6 @@
     <string name="bot_edit">Sunting</string>
     <string name="bot_model">Model</string>
     <string name="bot_model_default">Lalai</string>
-    <string name="bot_model_account_default">Lalai akaun</string>
     <string name="bot_instructions">Arahan</string>
     <string name="bot_instructions_empty">Belum ada arahan. Beritahu bot cara bekerja, contohnya nada penulisan.</string>
     <string name="bot_edit_instructions">Sunting arahan</string>
@@ -39,7 +38,6 @@
     <string name="bot_what_it_does">Apa yang ia lakukan</string>
     <string name="bot_what_it_does_placeholder">Merancang hidangan untuk minggu ini dan membuat senarai belian</string>
     <string name="bot_instructions_placeholder">Cara bot patut bekerja, contohnya nada penulisan</string>
-    <string name="bot_search_models">Cari model</string>
     <string name="bot_models_none">Tiada model untuk dipilih pada pelayan ini.</string>
     <string name="bot_models_no_match">Tiada model yang sepadan.</string>
     <string name="bot_photo_add">Tambah foto</string>
@@ -68,14 +66,7 @@
     <string name="bot_photo_refused">Pelayan tidak menerima foto ini. Cuba gambar yang lebih kecil atau gambar lain.</string>
     <string name="bot_photo_nothing_to_paste">Tiada gambar untuk ditampal.</string>
     <string name="bot_photo">Foto bot</string>
-    <string name="bot_models">Model</string>
     <string name="bot_models_add">Tambah model</string>
-    <string name="bot_models_help">Bot menggunakan model ini. Jika kosong, model lalai anda digunakan.</string>
-    <string name="bot_model_main">Utama</string>
-    <string name="bot_model_main_thinking">Utama. Pemikiran: %1$s</string>
-    <string name="bot_model_more">Lagi untuk %1$s</string>
-    <string name="bot_model_change">Tukar model</string>
-    <string name="bot_model_remove">Buang</string>
     <string name="bot_thinking">Pemikiran</string>
     <string name="bot_thinking_off">Tutup</string>
     <string name="bot_thinking_low">Rendah</string>

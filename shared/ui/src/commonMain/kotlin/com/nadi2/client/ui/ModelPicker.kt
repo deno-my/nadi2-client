@@ -1,0 +1,661 @@
+package com.nadi2.client.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.nadi2.client.data.bots.BotModel
+import com.nadi2.client.data.bots.ModelAccount
+import com.nadi2.client.data.bots.ModelCatalog
+import com.nadi2.client.data.bots.ModelChoice
+import com.nadi2.client.data.bots.defaultThinking
+import com.nadi2.client.data.bots.thinkingOptions
+import com.nadi2.client.ui.components.ConfirmDialog
+import com.nadi2.client.ui.components.Nadi2BottomSheet
+import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.SearchField
+import com.nadi2.client.ui.components.Segment
+import com.nadi2.client.ui.components.SegmentedControl
+import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.icons.ModelMarks
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.bot_model_default
+import com.nadi2.client.ui.resources.bot_model_default_named
+import com.nadi2.client.ui.resources.bot_model_now
+import com.nadi2.client.ui.resources.bot_models_no_match
+import com.nadi2.client.ui.resources.bot_models_none
+import com.nadi2.client.ui.resources.bot_thinking
+import com.nadi2.client.ui.resources.models_accounts
+import com.nadi2.client.ui.resources.models_count
+import com.nadi2.client.ui.resources.models_count_your_key
+import com.nadi2.client.ui.resources.models_default_body
+import com.nadi2.client.ui.resources.models_default_confirm
+import com.nadi2.client.ui.resources.models_default_title
+import com.nadi2.client.ui.resources.models_done
+import com.nadi2.client.ui.resources.models_provider
+import com.nadi2.client.ui.resources.models_provider_add
+import com.nadi2.client.ui.resources.models_provider_connect
+import com.nadi2.client.ui.resources.models_provider_help
+import com.nadi2.client.ui.resources.models_results
+import com.nadi2.client.ui.resources.models_saved_for
+import com.nadi2.client.ui.resources.models_search
+import com.nadi2.client.ui.resources.models_shortcuts
+import com.nadi2.client.ui.resources.models_uses_default
+import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Radius
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.menuShadow
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+
+/** The web app's page for connecting model providers, which these apps cannot do yet. */
+val LocalModelSettingsUrl = staticCompositionLocalOf<String?> { null }
+
+/** What the model picker shows. */
+@Immutable
+data class ModelPickerState(
+    val catalog: ModelCatalog,
+    /** Providers known to be connected, whose accounts are listed. */
+    val connected: Set<String>,
+    /** The chosen model; null when none is, or the default is. */
+    val selected: BotModel? = null,
+    /** Offers the person's default model first; a backup has no such choice. */
+    val offersDefault: Boolean = true,
+    /** The default is the one chosen. */
+    val onDefault: Boolean = false,
+    /** Models that cannot be picked, as the bot has them already. */
+    val taken: List<BotModel> = emptyList(),
+    /** The saved thinking level; null when it is left to the model. */
+    val thinking: String? = null,
+    /** The bot's name, for "Saved for Writer"; null when nothing is saved yet. */
+    val botName: String? = null,
+    /** Why the last change was put back, or the models could not be loaded. */
+    val problem: BotMessage? = null,
+    /** A bot on the default can have a thinking level of its own; one not made yet cannot. */
+    val thinkingOnDefault: Boolean = true,
+    /** The keys that open the picker and step through the levels work here. */
+    val showShortcuts: Boolean = false,
+) {
+    /** The model the thinking level is for. */
+    val running: ModelChoice? get() = if (onDefault) catalog.default else selected?.let { catalog.find(it.provider, it.modelId) }
+}
+
+@Immutable
+class ModelPickerActions(
+    val onModel: (ModelChoice) -> Unit = {},
+    val onDefault: () -> Unit = {},
+    val onThinking: (String) -> Unit = {},
+    /** A provider picked with "+ Provider", to list among the accounts. */
+    val onProvider: (String) -> Unit = {},
+)
+
+/** Which model the picker changes. */
+sealed interface ModelTarget {
+    data object Main : ModelTarget
+
+    /** The backup at [index], or a new one when that is one past the last. */
+    data class Backup(val index: Int) : ModelTarget
+}
+
+/**
+ * The picker for one model of a bot, wired to its [BotModelsViewModel]. Going back to the default
+ * asks first when the bot has backups, as they go with its model.
+ */
+@Composable
+internal fun BotModelPicker(
+    viewModel: BotModelsViewModel,
+    state: BotModelsUiState,
+    botName: String,
+    target: ModelTarget,
+    onDismiss: () -> Unit,
+    /** On a computer: opens over the anchor rather than under it. */
+    above: Boolean = false,
+    showShortcuts: Boolean = false,
+) {
+    val models = state.models
+    var askingDefault by remember { mutableStateOf(false) }
+    val backup = (target as? ModelTarget.Backup)?.let { models?.backups?.getOrNull(it.index) }
+    val picker = when (target) {
+        ModelTarget.Main -> ModelPickerState(
+            state.catalog, state.connected,
+            selected = models?.main,
+            onDefault = models?.followsDefault == true,
+            thinking = models?.thinking,
+            botName = botName,
+            problem = state.notice ?: state.error,
+            showShortcuts = showShortcuts,
+        )
+        is ModelTarget.Backup -> ModelPickerState(
+            state.catalog, state.connected,
+            selected = backup,
+            offersDefault = false,
+            taken = models?.toSave.orEmpty().filterNot { it == backup },
+            thinking = backup?.thinking,
+            botName = botName.takeIf { backup != null },
+            problem = state.notice ?: state.error,
+        )
+    }
+    val actions = ModelPickerActions(
+        onModel = { model ->
+            when (target) {
+                ModelTarget.Main -> viewModel.setMain(model)
+                is ModelTarget.Backup -> viewModel.setBackup(target.index, model)
+            }
+        },
+        onDefault = { if (models?.backups.isNullOrEmpty()) viewModel.useDefault() else askingDefault = true },
+        onThinking = { level ->
+            when (target) {
+                ModelTarget.Main -> viewModel.setThinking(level)
+                is ModelTarget.Backup -> viewModel.setBackupThinking(target.index, level)
+            }
+        },
+        onProvider = viewModel::addProvider,
+    )
+    ModelPicker(picker, actions, onDismiss, above)
+    if (askingDefault) {
+        val count = models?.backups.orEmpty().size
+        ConfirmDialog(
+            stringResource(Res.string.models_default_title),
+            pluralStringResource(Res.plurals.models_default_body, count, count, botName),
+            stringResource(Res.string.models_default_confirm),
+            onConfirm = {
+                askingDefault = false
+                viewModel.useDefault()
+            },
+            onDismiss = { askingDefault = false },
+            destructive = true,
+        )
+    }
+}
+
+/**
+ * The model picker: beside the control it is called in on a computer, and a sheet on a phone. It
+ * stays open after a pick, so the thinking level can follow.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ModelPicker(state: ModelPickerState, actions: ModelPickerActions, onDismiss: () -> Unit, above: Boolean = false) {
+    if (Nadi2Theme.isDesktop) {
+        val density = LocalDensity.current
+        val place = remember(density, above) { with(density) { BesideAnchor(gap = 8.dp.roundToPx(), margin = 12.dp.roundToPx(), above = above) } }
+        Popup(place, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+            val shape = RoundedCornerShape(12.dp)
+            Column(
+                Modifier
+                    .padding(vertical = 12.dp)
+                    .width(470.dp)
+                    .heightIn(max = 430.dp)
+                    .fillMaxHeight()
+                    .menuShadow(shape)
+                    .clip(shape)
+                    .background(Nadi2Theme.colors.dialog)
+                    .hairline(Nadi2Theme.colors.border, shape),
+            ) { ModelPickerContent(state, actions, onDismiss) }
+        }
+    } else {
+        Nadi2BottomSheet(onDismiss) {
+            Column(Modifier.fillMaxWidth().imePadding().padding(top = Nadi2Spacing.sm).height(546.dp)) { ModelPickerContent(state, actions, onDismiss) }
+        }
+    }
+}
+
+/**
+ * Over or under the anchor, from its start, or the other side when there is no room, and always
+ * inside the window. The popup's own vertical padding is part of [margin].
+ */
+private class BesideAnchor(private val gap: Int, private val margin: Int, private val above: Boolean) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val over = anchorBounds.top - gap - popupContentSize.height + margin
+        val under = anchorBounds.bottom + gap - margin
+        val fitsOver = over >= 0
+        val fitsUnder = under + popupContentSize.height <= windowSize.height
+        val y = if (above) (if (fitsOver || !fitsUnder) over else under) else (if (fitsUnder || !fitsOver) under else over)
+        val x = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.left else anchorBounds.right - popupContentSize.width
+        return IntOffset(
+            x.coerceIn(margin, (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin)),
+            y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
+        )
+    }
+}
+
+/** The accounts at the left, the chosen one's models at the right, and the thinking level under both. */
+@Composable
+internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerActions, onDone: () -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val catalog = state.catalog
+    val accounts = remember(catalog, state.connected) { catalog.accountsFor(state.connected) }
+    val others = remember(catalog, accounts) { catalog.accounts - accounts.toSet() }
+    var picked by remember { mutableStateOf<String?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    val query = rememberTextFieldState()
+    val searching = query.text.isNotBlank()
+    val shown = accounts.firstOrNull { it.id == picked } ?: accounts.firstOrNull { it.id == state.running?.accountId } ?: accounts.firstOrNull()
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            AccountColumn(
+                accounts,
+                selected = shown?.id.takeUnless { searching || adding },
+                adding = adding && !searching,
+                onSelect = {
+                    query.clearText()
+                    adding = false
+                    picked = it
+                },
+                onAdd = if (others.isEmpty()) null else ({
+                    query.clearText()
+                    adding = true
+                }),
+            )
+            VerticalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
+            Column(Modifier.weight(1f).fillMaxHeight().padding(if (desktop) 8.dp else 0.dp).padding(horizontal = if (desktop) 0.dp else 8.dp, vertical = if (desktop) 0.dp else 4.dp)) {
+                PickerHead(
+                    title = when {
+                        searching -> stringResource(Res.string.models_results)
+                        adding -> stringResource(Res.string.models_provider_add)
+                        else -> shown?.name.orEmpty()
+                    },
+                    subtitle = when {
+                        searching -> ""
+                        adding -> stringResource(Res.string.models_provider_help)
+                        shown == null -> ""
+                        else -> {
+                            val count = shown.models.size
+                            val ownKey = !shown.isCredit && shown.models.none { it.managed || it.signsIn }
+                            pluralStringResource(if (ownKey) Res.plurals.models_count_your_key else Res.plurals.models_count, count, count)
+                        }
+                    },
+                    onDone = onDone,
+                )
+                SearchField(query, Modifier.padding(bottom = if (desktop) 6.dp else 8.dp), placeholder = stringResource(Res.string.models_search), onClear = { query.clearText() })
+                when {
+                    catalog === ModelCatalog.EMPTY -> if (state.problem == null) Spinner()
+                    catalog.models.isEmpty() -> PickerNote(stringResource(Res.string.bot_models_none))
+                    searching -> SearchResults(state, accounts, query.text.toString(), actions.onModel)
+                    adding -> OtherProviders(others) { account ->
+                        actions.onProvider(account.models.first().provider)
+                        picked = account.id
+                        adding = false
+                    }
+                    shown != null -> key(shown.id) { AccountModels(state, shown, actions) }
+                }
+            }
+        }
+        PickerFoot(state, actions.onThinking)
+    }
+}
+
+@Composable
+private fun AccountColumn(accounts: List<ModelAccount>, selected: String?, adding: Boolean, onSelect: (String) -> Unit, onAdd: (() -> Unit)?) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val label = stringResource(Res.string.models_accounts)
+    Column(
+        Modifier
+            .width(if (desktop) 148.dp else 136.dp)
+            .fillMaxHeight()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 6.dp, vertical = if (desktop) 8.dp else 4.dp)
+            .selectableGroup()
+            .semantics { contentDescription = label },
+        verticalArrangement = Arrangement.spacedBy(if (desktop) 2.dp else 4.dp),
+    ) {
+        for (account in accounts) {
+            AccountItem(account.name, account.id == selected, onClick = { onSelect(account.id) }) { AccountMark(account.id, if (desktop) 14.dp else 16.dp) }
+        }
+        if (onAdd != null) {
+            if (accounts.isNotEmpty()) HorizontalDivider(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), thickness = Nadi2Layout.hairline, color = colors.border)
+            val add = stringResource(Res.string.models_provider_add)
+            AccountItem(stringResource(Res.string.models_provider), adding, ink = colors.mutedForeground, onClick = onAdd, modifier = Modifier.semantics { contentDescription = add }) {
+                Nadi2Icon(Nadi2Icons.Plus, if (desktop) 15.dp else 18.dp, colors.mutedForeground)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountItem(
+    name: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    ink: Color = Nadi2Theme.colors.foreground,
+    mark: @Composable () -> Unit,
+) {
+    val desktop = Nadi2Theme.isDesktop
+    Row(
+        modifier.pickable(selected, RoundedCornerShape(9.dp), Role.Tab, onClick).heightIn(min = if (desktop) 36.dp else 44.dp).padding(start = 6.dp, end = if (desktop) 6.dp else 0.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (desktop) 8.dp else 6.dp),
+    ) {
+        Box(Modifier.size(if (desktop) 24.dp else 28.dp).clip(CircleShape).background(Nadi2Theme.colors.muted), contentAlignment = Alignment.Center) { mark() }
+        Text(
+            name,
+            Modifier.weight(1f),
+            color = ink,
+            style = (if (desktop) sized(13, 17) else sized(14, 18)).copy(fontWeight = FontWeight.Medium),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** The mark of an account: Nadi2 Credit's coin, the provider's own, or a chip when there is none. */
+@Composable
+internal fun AccountMark(accountId: String, size: Dp, modifier: Modifier = Modifier) {
+    val colors = Nadi2Theme.colors
+    if (accountId == ModelAccount.CREDIT) return Nadi2Icon(Nadi2Icons.CircleDollarSign, size, colors.success, modifier)
+    val mark = ModelMarks.ofProvider(accountId) ?: return Nadi2Icon(Nadi2Icons.Cpu, size, colors.mutedForeground, modifier)
+    Nadi2Icon(mark.icon, size, if (mark.tinted) colors.foreground else Color.Unspecified, modifier)
+}
+
+@Composable
+private fun PickerHead(title: String, subtitle: String, onDone: () -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    Row(
+        // The same height with and without the second line, so the list does not jump when a search starts.
+        (if (desktop) Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp) else Modifier.padding(start = 6.dp, top = 2.dp, bottom = 10.dp))
+            .heightIn(min = if (desktop) 35.dp else 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                Modifier.semantics { heading() },
+                color = colors.foreground,
+                style = (if (desktop) sized(14, 19) else sized(17, 22)).copy(fontWeight = FontWeight.SemiBold),
+                maxLines = if (subtitle.isEmpty()) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle.isNotEmpty()) Text(subtitle, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (!desktop) {
+            Box(Modifier.clip(RoundedCornerShape(Nadi2Radius.card)).clickable(role = Role.Button, onClick = onDone).height(44.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(Res.string.models_done), color = colors.foreground, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium))
+            }
+        }
+    }
+}
+
+/** One account's models, with the person's default over them. A long list opens at the chosen model. */
+@Composable
+private fun AccountModels(state: ModelPickerState, account: ModelAccount, actions: ModelPickerActions) {
+    val models = remember(account, state.taken) { account.models.filterNot { it.isOneOf(state.taken) } }
+    val list = rememberLazyListState(
+        initialFirstVisibleItemIndex = models.indexOfFirst { state.selected != null && it.isOneOf(listOf(state.selected)) }.let { if (it > 5) it - 2 else 0 },
+    )
+    LazyColumn(Modifier.fillMaxWidth().selectableGroup(), state = list) {
+        if (state.offersDefault) {
+            item(key = "default") {
+                Column {
+                    val name = state.catalog.default?.name ?: state.catalog.defaultModel
+                    ModelOption(
+                        if (name == null) stringResource(Res.string.bot_model_default) else stringResource(Res.string.bot_model_default_named, name),
+                        state.onDefault,
+                        actions.onDefault,
+                    )
+                    HorizontalDivider(Modifier.padding(horizontal = if (Nadi2Theme.isDesktop) 8.dp else 10.dp, vertical = 4.dp), thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
+                }
+            }
+        }
+        modelOptions(state, models, actions.onModel)
+    }
+}
+
+private fun LazyListScope.modelOptions(state: ModelPickerState, models: List<ModelChoice>, onModel: (ModelChoice) -> Unit) {
+    items(models, key = { it.key }) { model ->
+        ModelOption(model.name, selected = state.selected != null && model.isOneOf(listOf(state.selected)), onClick = { onModel(model) })
+    }
+}
+
+private fun ModelChoice.isOneOf(models: List<BotModel>): Boolean = models.isNotEmpty() && BotModel(provider, id).let { model -> models.any { it.sameModel(model) } }
+
+/** The models of every account that match, under their account. */
+@Composable
+private fun SearchResults(state: ModelPickerState, accounts: List<ModelAccount>, query: String, onModel: (ModelChoice) -> Unit) {
+    val desktop = Nadi2Theme.isDesktop
+    val found = remember(state.catalog, state.taken, accounts, query) {
+        val matches = state.catalog.search(query).filterNot { it.isOneOf(state.taken) }.groupBy { it.accountId }
+        accounts.mapNotNull { account -> matches[account.id]?.let { account to it } }
+    }
+    if (found.isEmpty()) return PickerNote(stringResource(Res.string.bot_models_no_match))
+    LazyColumn(Modifier.fillMaxWidth().selectableGroup()) {
+        found.forEachIndexed { index, (account, models) ->
+            item(key = "account-${account.id}") {
+                Row(
+                    Modifier.padding(start = if (desktop) 8.dp else 10.dp, end = 8.dp, top = if (index == 0) 4.dp else if (desktop) 8.dp else 12.dp, bottom = 4.dp).semantics { heading() },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AccountMark(account.id, if (desktop) 13.dp else 15.dp)
+                    Text(account.name, color = Nadi2Theme.colors.mutedForeground, style = (if (desktop) sized(12, 16) else sized(13, 18)).copy(fontWeight = FontWeight.SemiBold))
+                }
+            }
+            modelOptions(state, models, onModel)
+        }
+    }
+}
+
+/** The providers not among the accounts yet, and where to connect one. */
+@Composable
+private fun OtherProviders(accounts: List<ModelAccount>, onPick: (ModelAccount) -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val url = LocalModelSettingsUrl.current
+    val browser = LocalUriHandler.current
+    LazyColumn(Modifier.fillMaxWidth()) {
+        if (url != null) {
+            item(key = "connect") {
+                PickerRow(stringResource(Res.string.models_provider_connect), onClick = { runCatching { browser.openUri(url) } }) {
+                    Nadi2Icon(Nadi2Icons.ExternalLink, if (desktop) 15.dp else 18.dp, colors.mutedForeground)
+                }
+                HorizontalDivider(Modifier.padding(horizontal = if (desktop) 8.dp else 10.dp, vertical = 4.dp), thickness = Nadi2Layout.hairline, color = colors.border)
+            }
+        }
+        items(accounts, key = { it.id }) { account ->
+            PickerRow(account.name, onClick = { onPick(account) }) { AccountMark(account.id, if (desktop) 15.dp else 18.dp) }
+        }
+    }
+}
+
+@Composable
+private fun PickerRow(text: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    val desktop = Nadi2Theme.isDesktop
+    Row(
+        Modifier.pickable(false, RoundedCornerShape(8.dp), Role.Button, onClick).heightIn(min = if (desktop) 32.dp else 46.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        icon()
+        Text(text, Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = if (desktop) sized(13, 18) else sized(14, 20), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** One model, or the default, with a radio button. */
+@Composable
+private fun ModelOption(name: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    Row(
+        Modifier
+            .pickable(selected, RoundedCornerShape(8.dp), Role.RadioButton, onClick)
+            .heightIn(min = if (desktop) 32.dp else 46.dp)
+            .padding(horizontal = if (desktop) 8.dp else 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (desktop) 10.dp else 8.dp),
+    ) {
+        val size = if (desktop) 16.dp else 22.dp
+        Box(Modifier.size(size).hairline(if (selected) colors.primary else colors.input, CircleShape, 1.5.dp), contentAlignment = Alignment.Center) {
+            if (selected) Box(Modifier.size(if (desktop) 8.dp else 12.dp).clip(CircleShape).background(colors.primary))
+        }
+        Text(name, Modifier.weight(1f), color = colors.foreground, style = if (desktop) sized(13, 18) else sized(14, 20), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A row that can be picked: the accent fill when it is, or is under the pointer. */
+@Composable
+private fun Modifier.pickable(selected: Boolean, shape: RoundedCornerShape, role: Role, onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val colors = Nadi2Theme.colors
+    val base = fillMaxWidth().clip(shape).background(if (selected) colors.accent else if (hovered) colors.accent.copy(alpha = colors.accent.alpha * 0.5f) else Color.Transparent).hoverable(interaction)
+    return if (role == Role.Button) base.clickable(role = role, onClick = onClick) else base.selectable(selected, role = role, onClick = onClick)
+}
+
+@Composable
+private fun PickerNote(text: String) {
+    Text(text, Modifier.padding(8.dp), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
+}
+
+/** The thinking level of the chosen model, what the choice applies to, and why a change failed. */
+@Composable
+private fun PickerFoot(state: ModelPickerState, onThinking: (String) -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val running = state.running
+    val level = state.thinking ?: running?.defaultThinking()
+    val levels = if (state.onDefault && !state.thinkingOnDefault) emptyList() else running?.thinkingOptions(level).orEmpty()
+    val note = when {
+        state.onDefault -> stringResource(Res.string.models_uses_default)
+        state.botName != null && state.selected != null -> stringResource(Res.string.models_saved_for, state.botName)
+        else -> null
+    }
+    val problem = state.problem?.text()
+    if (levels.isEmpty() && note == null && problem == null) return
+    HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
+    Column(
+        Modifier.fillMaxWidth().padding(if (desktop) PaddingValues(14.dp, 10.dp, 14.dp, 11.dp) else PaddingValues(16.dp, 12.dp, 16.dp, 8.dp)),
+        verticalArrangement = Arrangement.spacedBy(if (desktop) 8.dp else 10.dp),
+    ) {
+        if (problem != null) {
+            Text(problem, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.destructive, style = Nadi2Theme.type.caption)
+        }
+        if (levels.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                Text(stringResource(Res.string.bot_thinking), Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.secondary)
+                SegmentedControl(
+                    levels.map { Segment(it, thinkingName(it)) },
+                    selected = level.orEmpty(),
+                    onSelect = onThinking,
+                    // Equal segments wide enough for the longest name in any language.
+                    modifier = Modifier.widthIn(min = if (desktop) 236.dp else 252.dp).width(IntrinsicSize.Max),
+                    labelStyle = if (desktop) sized(12, 18) else sized(13, 18),
+                )
+            }
+        }
+        if (note != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(note, Modifier.weight(1f), color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (desktop && state.showShortcuts) {
+                    Text(stringResource(Res.string.models_shortcuts, "⇧⌘M", "⇧⌘E"), color = colors.faintForeground, style = Nadi2Theme.type.footnote, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** A text size of the picker's own, from its mockups, on the theme's typeface. */
+@Composable
+internal fun sized(size: Int, line: Int): TextStyle = Nadi2Theme.type.body.copy(fontSize = size.sp, lineHeight = line.sp)
+
+/** The model button of the message box: which model the bot runs on, and the picker when pressed. */
+@Composable
+internal fun ModelChip(name: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val label = stringResource(Res.string.bot_model_now, name)
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Row(
+        modifier
+            .heightIn(min = if (desktop) 28.dp else 34.dp)
+            .clip(CircleShape)
+            .background(if (hovered) colors.accent else Color.Transparent)
+            .hoverable(interaction)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = label }
+            .padding(start = 8.dp, end = if (desktop) 8.dp else 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (desktop) 4.dp else 3.dp),
+    ) {
+        Nadi2Icon(Nadi2Icons.Cpu, if (desktop) 13.dp else 14.dp, colors.mutedForeground)
+        Text(
+            // A phone has little room beside the buttons, so the maker's word goes: "Sonnet 5.5".
+            if (desktop) name else name.removePrefix("Claude "),
+            Modifier.weight(1f, fill = false),
+            color = colors.mutedForeground,
+            style = (if (desktop) sized(12, 16) else sized(13, 16)).copy(fontWeight = FontWeight.Medium),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Nadi2Icon(Nadi2Icons.ChevronDown, if (desktop) 12.dp else 13.dp, colors.mutedForeground)
+    }
+}

@@ -3,6 +3,7 @@ package com.nadi2.client.ui.components
 import org.jetbrains.compose.resources.stringResource
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.home_search
+import com.nadi2.client.ui.resources.models_search_clear
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +39,7 @@ import com.nadi2.client.ui.theme.Nadi2Theme
  * with row corners on touch, 32 with control corners on desktop.
  */
 @Composable
-fun SearchField(state: TextFieldState, modifier: Modifier = Modifier, placeholder: String = stringResource(Res.string.home_search)) {
+fun SearchField(state: TextFieldState, modifier: Modifier = Modifier, placeholder: String = stringResource(Res.string.home_search), /** Shows a button that clears the field while it has text. */ onClear: (() -> Unit)? = null) {
     val colors = Nadi2Theme.colors
     val dimens = Nadi2Theme.dimens
     val desktop = Nadi2Theme.isDesktop
@@ -54,6 +55,12 @@ fun SearchField(state: TextFieldState, modifier: Modifier = Modifier, placeholde
     ) {
         Nadi2Icon(Nadi2Icons.Search, if (desktop) 15.dp else 17.dp, colors.mutedForeground)
         PlainTextField(state, placeholder, Nadi2Theme.type.body, Modifier.weight(1f), placeholderColor = colors.mutedForeground)
+        if (onClear != null && state.text.isNotEmpty()) {
+            Nadi2IconButton(
+                Nadi2Icons.CircleX, stringResource(Res.string.models_search_clear), onClear, tint = colors.faintForeground,
+                iconSize = if (desktop) 14.dp else 17.dp, size = if (desktop) 22.dp else 32.dp,
+            )
+        }
     }
 }
 

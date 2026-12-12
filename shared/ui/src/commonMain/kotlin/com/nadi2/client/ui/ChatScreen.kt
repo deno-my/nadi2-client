@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -248,6 +247,12 @@ fun ChatScreen(
     showHeader: Boolean = true,
     /** Shown above the messages, as an archived chat's banner is; the chat can then only be read. */
     readOnlyBanner: (@Composable () -> Unit)? = null,
+    /** A bot's chat: the button in the message box that shows and changes its model. */
+    modelButton: @Composable () -> Unit = {},
+    /** What [modelButton] opens. */
+    modelMenu: @Composable () -> Unit = {},
+    /** Why a change of model made here was put back. */
+    modelNotice: String? = null,
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -463,7 +468,7 @@ fun ChatScreen(
                 Modifier.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide) 18.dp else 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                (state.notice ?: attachNotice)?.let {
+                (state.notice ?: attachNotice ?: modelNotice)?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
                 if (readOnlyBanner == null) Composer(
@@ -502,6 +507,8 @@ fun ChatScreen(
                             onDismiss = { attachMenuOpen = false },
                         )
                     },
+                    model = modelButton,
+                    modelMenu = modelMenu,
                     above = {
                         if (files != null) {
                             ComposerFileChips(filesState.files, onRemove = files::remove, onRetry = files::retry)

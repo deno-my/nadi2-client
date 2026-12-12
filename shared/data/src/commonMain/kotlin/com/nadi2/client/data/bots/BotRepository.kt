@@ -13,11 +13,16 @@ import com.nadi2.client.core.map
 import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** A bot as its profile shows it. */
 data class BotProfile(
@@ -79,6 +84,8 @@ data class ModelChoice(
     val serverProviderName: String? = null,
     /** The thinking levels it can run at; empty when it has none or the server does not say. */
     val thinkingLevels: List<String> = emptyList(),
+    /** The provider is used by signing in to it, not with a key. */
+    val signsIn: Boolean = false,
 ) {
     /** Unique within a catalog, for list keys. */
     val key: String get() = "$provider/$id"
@@ -136,6 +143,17 @@ data class ModelCatalog(val models: List<ModelChoice>, val defaultProvider: Stri
         models.groupBy { it.accountId }
             .map { (id, models) -> ModelAccount(id, if (id == ModelAccount.CREDIT) CREDIT_NAME else models.first().providerName, models) }
             .sortedWith(compareByDescending<ModelAccount> { it.isCredit }.thenBy { it.name.lowercase() })
+    }
+
+    /**
+     * The accounts to pick models from, given the [providers] known to be connected. The server
+     * does not say which are, so an account shows when the server runs it itself, the default model
+     * is on it, or one of [providers] is it.
+     */
+    fun accountsFor(providers: Set<String>): List<ModelAccount> {
+        val known = providers.mapTo(HashSet()) { canonicalProvider(it) }
+        val default = default?.accountId
+        return accounts.filter { account -> account.isCredit || account.id == default || account.id in known || account.models.any { it.managed } }
     }
 
     fun accountOf(provider: String, id: String): ModelAccount? {
@@ -261,7 +279,16 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
 
     override suspend fun profile(botId: String): Nadi2Result<BotProfile> = api.botsGet(botId).map { it.toProfile() }
 
-    override suspend fun models(): Nadi2Result<ModelCatalog> {
+    private val catalogLock = Mutex()
+    private var catalog: Pair<TimeMark, ModelCatalog>? = null
+
+    /** The list is long and every open chat asks for it, so it is kept for a minute. */
+    override suspend fun models(): Nadi2Result<ModelCatalog> = catalogLock.withLock {
+        catalog?.takeIf { (at, _) -> at.elapsedNow() < CATALOG_AGE }?.let { return@withLock Nadi2Result.Success(it.second) }
+        loadModels().also { if (it is Nadi2Result.Success && it.value.defaultModel != null) catalog = TimeSource.Monotonic.markNow() to it.value }
+    }
+
+    private suspend fun loadModels(): Nadi2Result<ModelCatalog> {
         val models = when (val result = api.modelsList()) {
             is Nadi2Result.Success -> result.value
             is Nadi2Result.Failure -> return result
@@ -345,6 +372,8 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
     override suspend fun photo(path: String): Nadi2Result<ByteArray> = transport.bytes(path)
 
     companion object {
+        private val CATALOG_AGE = 1.minutes
+
         /** The `bots.create` input for [bot]. */
         fun createBody(bot: NewBot): JsonObject = buildJsonObject {
             put("name", bot.name.trim())
@@ -389,6 +418,7 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
                     it.provider, it.id, it.label, it.recommended == true, credit,
                     managed = credit || it.managed == true,
                     serverProviderName = it.ownKeyProviderName ?: it.providerName,
+                    signsIn = it.auth == "oauth" || it.auth == "cli",
                     thinkingLevels = it.thinkingLevels ?: it.defaultCapabilities?.thinkingLevels.orEmpty(),
                 )
             }

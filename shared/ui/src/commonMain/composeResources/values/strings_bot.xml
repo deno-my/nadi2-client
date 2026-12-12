@@ -8,7 +8,6 @@
     <string name="bot_edit">Edit</string>
     <string name="bot_model">Model</string>
     <string name="bot_model_default">Default</string>
-    <string name="bot_model_account_default">Account default</string>
     <string name="bot_instructions">Instructions</string>
     <string name="bot_instructions_empty">No instructions yet. Tell the bot how to work, for example the tone to write in.</string>
     <string name="bot_edit_instructions">Edit instructions</string>
@@ -39,7 +38,6 @@
     <string name="bot_what_it_does">What it does</string>
     <string name="bot_what_it_does_placeholder">Plans meals for the week and makes a shopping list</string>
     <string name="bot_instructions_placeholder">How the bot should work, for example the tone to write in</string>
-    <string name="bot_search_models">Search models</string>
     <string name="bot_models_none">No models to choose from on this server.</string>
     <string name="bot_models_no_match">No models match.</string>
     <string name="bot_photo_add">Add photo</string>
@@ -68,14 +66,7 @@
     <string name="bot_photo_refused">The server did not accept this photo. Try a smaller or different picture.</string>
     <string name="bot_photo_nothing_to_paste">There is no image to paste.</string>
     <string name="bot_photo">Bot photo</string>
-    <string name="bot_models">Models</string>
     <string name="bot_models_add">Add model</string>
-    <string name="bot_models_help">The bot runs on this model. Empty uses your default.</string>
-    <string name="bot_model_main">Main</string>
-    <string name="bot_model_main_thinking">Main. Thinking: %1$s</string>
-    <string name="bot_model_more">More for %1$s</string>
-    <string name="bot_model_change">Change model</string>
-    <string name="bot_model_remove">Remove</string>
     <string name="bot_thinking">Thinking</string>
     <string name="bot_thinking_off">Off</string>
     <string name="bot_thinking_low">Low</string>

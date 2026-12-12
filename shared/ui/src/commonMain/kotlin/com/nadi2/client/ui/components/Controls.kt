@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -112,6 +113,7 @@ fun <T> SegmentedControl(
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    labelStyle: TextStyle = Nadi2Theme.type.secondary,
 ) {
     val colors = Nadi2Theme.colors
     val dimens = Nadi2Theme.dimens
@@ -137,13 +139,14 @@ fun <T> SegmentedControl(
                     .then(if (on && !colors.isDark) Modifier.dropShadow(shape, Nadi2Elevation.segment) else Modifier)
                     .clip(shape)
                     .background(fill)
-                    .selectable(on, role = Role.Tab, onClick = { onSelect(segment.value) }),
+                    .selectable(on, role = Role.Tab, onClick = { onSelect(segment.value) })
+                    .padding(horizontal = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val ink = if (on) colors.foreground else colors.mutedForeground
                 segment.icon?.let { Nadi2Icon(it, 15.dp, ink) }
-                Text(segment.label, color = ink, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.Medium), maxLines = 1)
+                Text(segment.label, color = ink, style = labelStyle.copy(fontWeight = FontWeight.Medium), maxLines = 1)
             }
         }
     }

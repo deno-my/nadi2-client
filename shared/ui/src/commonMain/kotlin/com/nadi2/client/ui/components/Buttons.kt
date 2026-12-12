@@ -196,8 +196,8 @@ fun SendButton(
 }
 
 /** A thin outline, for cards and fields that sit on the page. */
-fun Modifier.hairline(color: Color, shape: androidx.compose.ui.graphics.Shape): Modifier =
-    border(com.nadi2.client.ui.theme.Nadi2Layout.hairline, color, shape)
+fun Modifier.hairline(color: Color, shape: androidx.compose.ui.graphics.Shape, width: Dp = com.nadi2.client.ui.theme.Nadi2Layout.hairline): Modifier =
+    border(width, color, shape)
 
 /** Keeps a control at least as large as a fingertip on touch screens. */
 @Composable

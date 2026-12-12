@@ -50,7 +50,6 @@ import com.nadi2.client.ui.HomeStart
 import com.nadi2.client.ui.BotForm
 import com.nadi2.client.ui.BotFormActions
 import com.nadi2.client.ui.BotFormCard
-import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.ui.BotFormSheetContent
 import com.nadi2.client.ui.DEFAULT_LOOK
 import com.nadi2.client.ui.components.SheetSurface
@@ -248,6 +247,46 @@ fun main(args: Array<String>) {
                     if (steps.open) scene.press(steps.line)
                 }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
             }
+            // Travel planner, on a model of its own with two backups, on the default, or with no backups.
+            val ownModel = {
+                server.bots.computeIfPresent(FakeBots.TRAVEL) { _, bot ->
+                    bot.copy(
+                        modelProvider = "anthropic", modelId = "claude-opus-5-5",
+                        backups = listOf("""{"provider":"anthropic","modelId":"gemini-3-pro","thinkingLevel":"low"}""", """{"provider":"anthropic","modelId":"claude-haiku-5-5","thinkingLevel":"off"}"""),
+                    )
+                }
+                Unit
+            }
+            val noBackups = {
+                server.bots.computeIfPresent(FakeBots.TRAVEL) { _, bot -> bot.copy(modelProvider = "anthropic", modelId = "claude-opus-5-5") }
+                Unit
+            }
+            fun pickerShot(screen: String, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = setup, interact = { scene ->
+                    scene.pressNamed("Model: ")
+                    interact(scene)
+                }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+            pickerShot("models-default")
+            pickerShot("models-own", ownModel)
+            pickerShot("models-other", ownModel) { it.press("OpenRouter") }
+            pickerShot("models-warning", ownModel) { it.press("Default (Claude Sonnet 5.5)") }
+            pickerShot("models-search", ownModel) { scene -> scene.typeInto("", "claude") }
+            pickerShot("models-provider", ownModel) { it.pressNamed("Add a provider") }
+            fun profileShot(screen: String, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { loaded() && server.botsServed.get() > 0 }, setup = setup, interact = interact) {
+                    Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL, profileOfBot = FakeBots.TRAVEL))
+                }
+            profileShot("models-section", ownModel)
+            profileShot("models-section-none", noBackups)
+            profileShot("models-section-pick", ownModel) { it.press("Model") }
+            profileShot("models-backups", ownModel) { it.press("Backup models") }
+            profileShot("models-backups-add", ownModel) { scene ->
+                scene.press("Backup models")
+                scene.press("Add model")
+            }
+            profileShot("models-backups-empty", noBackups) { it.press("Backup models") }
+            profileShot("models-backups-default") { it.press("Backup models") }
+            if (!phone) shot("models-newbot", ready = loaded, interact = { it.press("Model") }) { Home(HomeStart(newBot = true)) }
             for ((screen, messages) in MESSAGE_SCREENS) {
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = messages.json() }, interact = { scene ->
                     when (screen) {
@@ -267,11 +306,11 @@ fun main(args: Array<String>) {
                         Home()
                         Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.overlay))
                         SheetSurface(Modifier.align(Alignment.BottomCenter).padding(top = (58 - STATUS_BAR).dp)) {
-                            BotFormSheetContent("New bot", "Create", form, ModelCatalog.EMPTY, null, BotFormActions(), modifier = Modifier.fillMaxSize())
+                            BotFormSheetContent("New bot", "Create", form, null, BotFormActions(), modifier = Modifier.fillMaxSize())
                         }
                     } else {
                         Home(HomeStart(chatWithBot = FakeBots.NADI))
-                        DialogScrim(onDismiss = {}) { BotFormCard("New bot", "Create", form, ModelCatalog.EMPTY, null, BotFormActions()) }
+                        DialogScrim(onDismiss = {}) { BotFormCard("New bot", "Create", form, null, BotFormActions()) }
                     }
                 }
             }
@@ -288,10 +327,10 @@ fun main(args: Array<String>) {
                     if (phone) {
                         Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.overlay))
                         SheetSurface(Modifier.align(Alignment.BottomCenter).padding(top = (58 - STATUS_BAR).dp)) {
-                            BotFormSheetContent("Edit bot", "Save", form, ModelCatalog.EMPTY, FakeBots.WRITER, BotFormActions(onArchive = {}), modifier = Modifier.fillMaxSize())
+                            BotFormSheetContent("Edit bot", "Save", form, FakeBots.WRITER, BotFormActions(onArchive = {}), modifier = Modifier.fillMaxSize())
                         }
                     } else {
-                        DialogScrim(onDismiss = {}) { BotFormCard("Edit bot", "Save", form, ModelCatalog.EMPTY, FakeBots.WRITER, BotFormActions(onArchive = {})) }
+                        DialogScrim(onDismiss = {}) { BotFormCard("Edit bot", "Save", form, FakeBots.WRITER, BotFormActions(onArchive = {})) }
                     }
                 }
             }
@@ -490,9 +529,16 @@ private fun ImageComposeScene.press(text: String) {
     settle(millis = 700)
 }
 
-/** Puts [text] in the field named [label], and the cursor with it. */
+/** Presses the button whose name for screen readers starts with [name]. */
+private fun ImageComposeScene.pressNamed(name: String) {
+    val node = nodes().last { n -> SemanticsActions.OnClick in n.config && n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(name) } }
+    node.config[SemanticsActions.OnClick].action?.invoke()
+    settle(millis = 700)
+}
+
+/** Puts [text] in the field named [label], or the last one when it is empty, and the cursor with it. */
 private fun ImageComposeScene.typeInto(label: String, text: String) {
-    val config = nodes().last { n -> SemanticsActions.SetText in n.config && label in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.config
+    val config = nodes().last { n -> SemanticsActions.SetText in n.config && (label.isEmpty() || label in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()) }.config
     config[SemanticsActions.RequestFocus].action?.invoke()
     config[SemanticsActions.SetText].action?.invoke(AnnotatedString(text))
     settle(millis = 200)

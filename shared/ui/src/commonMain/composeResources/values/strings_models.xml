@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The model picker and the Backup models page. Malay is in values-ms. -->
+<resources>
+    <string name="bot_model_default_named">Default (%1$s)</string>
+    <string name="bot_model_choose">Choose a model</string>
+    <string name="bot_model_now">Model: %1$s</string>
+    <string name="bot_model_in_account">%1$s / %2$s</string>
+    <string name="models_accounts">Accounts</string>
+    <string name="models_provider">Provider</string>
+    <string name="models_provider_add">Add a provider</string>
+    <string name="models_provider_help">Connect it on the web first.</string>
+    <string name="models_provider_connect">Connect on the web</string>
+    <string name="models_search">Search all accounts</string>
+    <string name="models_results">Results from all accounts</string>
+    <string name="models_search_clear">Clear search</string>
+    <string name="models_done">Done</string>
+    <string name="models_uses_default">Uses your default model</string>
+    <string name="models_saved_for">Saved for %1$s</string>
+    <string name="models_shortcuts">%1$s model   %2$s thinking</string>
+    <string name="models_default_title">Use your default model?</string>
+    <string name="models_default_confirm">Use default</string>
+    <string name="models_load_failed">Could not load the models.</string>
+    <string name="backups_title">Backup models</string>
+    <string name="backups_none">None</string>
+    <string name="backups_help">Tried in order, top first. Up to 5 backups.</string>
+    <string name="backups_limit">Up to 5 backups.</string>
+    <string name="backups_empty">No backup models</string>
+    <string name="backups_empty_body">If %1$s fails or hits a limit, %2$s stops and tells you why.</string>
+    <string name="backups_default">Using your default: %1$s</string>
+    <string name="backups_default_unnamed">Using your default model</string>
+    <string name="backups_default_body">Your default backups apply too. Choose a model for %1$s to give it its own.</string>
+    <string name="backups_thinking">Thinking: %1$s</string>
+    <string name="backups_up">Move %1$s up</string>
+    <string name="backups_down">Move %1$s down</string>
+    <string name="backups_remove">Remove %1$s</string>
+    <plurals name="models_count">
+        <item quantity="one">%1$d model</item>
+        <item quantity="other">%1$d models</item>
+    </plurals>
+    <plurals name="models_count_your_key">
+        <item quantity="one">Your key, %1$d model</item>
+        <item quantity="other">Your key, %1$d models</item>
+    </plurals>
+    <plurals name="models_default_body">
+        <item quantity="one">%2$s's %1$d backup will be removed.</item>
+        <item quantity="other">%2$s's %1$d backups will be removed.</item>
+    </plurals>
+</resources>

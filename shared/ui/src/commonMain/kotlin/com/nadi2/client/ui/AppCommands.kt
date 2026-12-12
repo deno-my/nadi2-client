@@ -6,6 +6,8 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.menu_chats
 import com.nadi2.client.ui.resources.menu_find
 import com.nadi2.client.ui.resources.menu_new_chat
+import com.nadi2.client.ui.resources.menu_model_picker
+import com.nadi2.client.ui.resources.menu_next_thinking
 import com.nadi2.client.ui.resources.menu_settings
 import com.nadi2.client.ui.resources.menu_toggle_sidebar
 import com.nadi2.client.ui.resources.menu_view
@@ -27,6 +29,12 @@ sealed interface AppCommand {
     data object ToggleSidebar : AppCommand
 
     data object Settings : AppCommand
+
+    /** Open or close the model picker of the open chat. */
+    data object ModelPicker : AppCommand
+
+    /** Step the open chat's bot to its next thinking level. */
+    data object NextThinking : AppCommand
 
     /** Open a chat, such as the one a notification was about. */
     data class OpenChat(val botId: String, val groupId: String?) : AppCommand
@@ -52,6 +60,8 @@ data class AppMenuLabels(
     val view: String,
     val toggleSidebar: String,
     val settings: String,
+    val modelPicker: String,
+    val nextThinking: String,
 )
 
 @Composable
@@ -62,4 +72,6 @@ fun appMenuLabels(): AppMenuLabels = AppMenuLabels(
     view = stringResource(Res.string.menu_view),
     toggleSidebar = stringResource(Res.string.menu_toggle_sidebar),
     settings = stringResource(Res.string.menu_settings),
+    modelPicker = stringResource(Res.string.menu_model_picker),
+    nextThinking = stringResource(Res.string.menu_next_thinking),
 )

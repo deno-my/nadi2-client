@@ -1,0 +1,95 @@
+package com.nadi2.client.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.bots.BotModels
+import com.nadi2.client.ui.theme.Nadi2FormFactor
+import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class ModelPickerUiTest {
+    private fun ComposeUiTest.show(bots: ModelBots, target: ModelTarget? = ModelTarget.Main) {
+        val vm = BotModelsViewModel(bots, "b1", CoroutineScope(Dispatchers.Unconfined))
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                val state by vm.state.collectAsState()
+                Box(Modifier.requiredSize(900.dp, 700.dp)) {
+                    if (target == null) BackupModelsContent(vm, state, "Writer") else BotModelPicker(vm, state, "Writer", target, onDismiss = {})
+                }
+            }
+        }
+        waitForIdle()
+    }
+
+    @Test
+    fun theDefaultAsksBeforeItRemovesBackups() = runComposeUiTest {
+        val bots = ModelBots()
+        show(bots)
+        onNodeWithText("Default (Claude Sonnet 5.5)").performClick()
+        onNodeWithText("Writer's 2 backups will be removed.").assertExists()
+        onNodeWithText("Cancel").performClick()
+        assertTrue(bots.saves.isEmpty())
+        onNodeWithText("Default (Claude Sonnet 5.5)").performClick()
+        onNodeWithText("Use default").performClick()
+        waitForIdle()
+        assertTrue(bots.saves.single().followsDefault)
+        onNodeWithText("Default (Claude Sonnet 5.5)").assertIsSelected()
+    }
+
+    @Test
+    fun theDefaultIsTakenAtOnceWithNoBackups() = runComposeUiTest {
+        val bots = ModelBots(BotModels(OWN.main))
+        show(bots)
+        onNodeWithText("Default (Claude Sonnet 5.5)").performClick()
+        waitForIdle()
+        assertTrue(bots.saves.single().followsDefault)
+    }
+
+    @Test
+    fun aSearchLooksInEveryAccount() = runComposeUiTest {
+        val bots = ModelBots()
+        show(bots)
+        onNodeWithText("DeepSeek V4").assertDoesNotExist()
+        onNode(hasSetTextAction()).performTextInput("deepseek")
+        onNodeWithText("Results from all accounts").assertExists()
+        onNodeWithText("Default (Claude Sonnet 5.5)").assertDoesNotExist()
+        onNodeWithText("DeepSeek V4").performClick()
+        waitForIdle()
+        assertEquals("v4", bots.saves.single().main?.modelId)
+        onNodeWithContentDescription("Clear search").performClick()
+        onNodeWithText("Your key, 1 model").assertExists()
+    }
+
+    @Test
+    fun aBackupIsAddedFromThePage() = runComposeUiTest {
+        val bots = ModelBots()
+        show(bots, target = null)
+        onNodeWithText("Add model").performClick()
+        onNodeWithText("Claude Opus 5.5").assertDoesNotExist()
+        onNodeWithText("Claude Sonnet 5.5").performClick()
+        waitForIdle()
+        assertEquals(listOf("gemini", "v4", "sonnet"), bots.server.backups.map { it.modelId })
+        onNodeWithText("Off").performClick()
+        waitForIdle()
+        assertEquals("off", bots.server.backups.last().thinking)
+        assertEquals(OWN.main, bots.server.main)
+    }
+}

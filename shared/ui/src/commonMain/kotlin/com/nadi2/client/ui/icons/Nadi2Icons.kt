@@ -196,6 +196,23 @@ object Nadi2Icons {
         )
     }
 
+    val ArrowLeftRight: ImageVector by lazy {
+        lucide("ArrowLeftRight", "m16 3 4 4-4 4", "M20 7H4", "m8 21-4-4 4-4", "M4 17h16")
+    }
+
+    val ChevronUp: ImageVector by lazy {
+        lucide("ChevronUp", "m18 15-6-6-6 6")
+    }
+
+    val CircleDollarSign: ImageVector by lazy {
+        lucide(
+            "CircleDollarSign",
+            "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z",
+            "M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8",
+            "M12 18V6",
+        )
+    }
+
     val CircleX: ImageVector by lazy {
         lucide(
             "CircleX",

@@ -3,6 +3,7 @@ package com.nadi2.client.ui
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.bot_model
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.rail_usage
@@ -60,17 +61,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalNavigationDrawer
@@ -79,22 +75,18 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -103,9 +95,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.nadi2.client.api.app.MeResponse
-import com.nadi2.client.core.AppInfo
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
@@ -117,25 +106,15 @@ import com.nadi2.client.data.thread.ComposerFiles
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.appApiFileUploader
 import com.nadi2.client.ui.components.BotAvatar
-import com.nadi2.client.ui.components.ButtonVariant
-import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.LocalMenuHost
-import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.components.MenuRow
-import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
-import com.nadi2.client.ui.components.PaneHeader
 import com.nadi2.client.ui.components.PersonAvatar
-import com.nadi2.client.ui.components.Segment
-import com.nadi2.client.ui.components.SegmentedControl
-import com.nadi2.client.ui.components.SettingsSection
-import com.nadi2.client.ui.components.SettingsTrailing
-import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.ui.theme.Nadi2Layout
@@ -227,6 +206,7 @@ fun HomeScreen(
         LocalChatFiles provides chatFiles,
         LocalImageViewerHost provides viewer,
         LocalMenuHost provides menus,
+        LocalModelSettingsUrl provides "${signedIn.config.baseUrl.trimEnd('/')}/app?settings=models",
     ) {
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
@@ -352,6 +332,8 @@ private fun HomeContent(
             limits = attachmentLimits,
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
+            bots = botsIn(row.spaceId),
+            commands = commands,
         )
     }
     val onArchived: (String) -> Unit = { botId ->
@@ -411,6 +393,8 @@ private fun HomeContent(
                     sidebar.setExpanded(true)
                 }
                 AppCommand.Settings -> destination = Destination.SETTINGS
+                // The open chat answers these.
+                AppCommand.ModelPicker, AppCommand.NextThinking -> Unit
                 is AppCommand.OpenChat -> {
                     val row = if (command.groupId != null) {
                         state.list.sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.kind == ChatRow.Kind.GROUP && it.id == command.groupId } }
@@ -677,6 +661,9 @@ private fun OpenChat(
     onBack: () -> Unit,
     onOpenProfile: (() -> Unit)?,
     readOnlyBanner: (@Composable () -> Unit)? = null,
+    /** Reads and changes the bot's models; null when the chat is only read. */
+    bots: BotRepository? = null,
+    commands: AppCommands? = null,
 ) {
     key(row.key) {
         val scope = rememberCoroutineScope()
@@ -699,8 +686,50 @@ private fun OpenChat(
             onDispose { store.stop() }
         }
         // On a computer the window's top strip shows the chat's name.
-        ChatScreen(store, row.header(), wide, onBack, onOpenProfile = onOpenProfile, showHeader = !wide, readOnlyBanner = readOnlyBanner)
+        if (bots == null || row.kind != ChatRow.Kind.BOT) {
+            ChatScreen(store, row.header(), wide, onBack, onOpenProfile = onOpenProfile, showHeader = !wide, readOnlyBanner = readOnlyBanner)
+        } else {
+            BotChatScreen(store, row, wide, onBack, onOpenProfile, bots, commands)
+        }
     }
+}
+
+/** A bot's chat with its model in the message box, and the picker the button or Shift-Command-M opens. */
+@Composable
+private fun BotChatScreen(
+    store: ThreadStore,
+    row: ChatRow,
+    wide: Boolean,
+    onBack: () -> Unit,
+    onOpenProfile: (() -> Unit)?,
+    bots: BotRepository,
+    commands: AppCommands?,
+) {
+    val models = viewModel(key = "bot-models-${row.id}") { BotModelsViewModel(bots, row.id) }
+    val modelsState by models.state.collectAsStateWithLifecycle()
+    var picking by remember { mutableStateOf(false) }
+    // They may have changed on the web since this chat or its picker was last open.
+    LaunchedEffect(Unit) { if (modelsState.models != null) models.load() }
+    LaunchedEffect(picking) { if (picking) models.load() }
+    LaunchedEffect(commands) {
+        commands?.commands?.collect { command ->
+            when (command) {
+                AppCommand.ModelPicker -> picking = !picking
+                AppCommand.NextThinking -> models.nextThinking()
+                else -> Unit
+            }
+        }
+    }
+    ChatScreen(
+        store, row.header(), wide, onBack,
+        onOpenProfile = onOpenProfile,
+        showHeader = !wide,
+        modelButton = { ModelChip(modelsState.modelName ?: stringResource(Res.string.bot_model), onClick = { picking = true }) },
+        modelMenu = {
+            if (picking) BotModelPicker(models, modelsState, row.name, ModelTarget.Main, onDismiss = { picking = false }, above = true, showShortcuts = true)
+        },
+        modelNotice = modelsState.notice.takeUnless { picking }?.text(),
+    )
 }
 
 /** The phone's side menu: the account, the bots, New bot, and Settings at the bottom. */

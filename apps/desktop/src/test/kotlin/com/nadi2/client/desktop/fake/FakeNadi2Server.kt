@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.ConcurrentHashMap
@@ -176,7 +177,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
                     bots[id] = bot
                     respond(bot.json(), HttpStatusCode.OK, json)
                 } else {
-                    respond("[]", HttpStatusCode.OK, json)
+                    respond(bots.values.joinToString(",", "[", "]") { it.json() }, HttpStatusCode.OK, json)
                 }
                 "/api/app/notifications/events" -> {
                     eventsAsked.incrementAndGet()
@@ -210,6 +211,14 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
                         return@addHandler respond("""{"ok":true,"removedGroupIds":[${going.joinToString(",") { "\"$it\"" }}]}""", HttpStatusCode.OK, json)
                     }
                     val bot = bots[id] ?: return@addHandler respond("""{"code":"BOT_NOT_FOUND","status":404,"message":"No such bot"}""", HttpStatusCode.NotFound, json)
+                    if (action == "models") {
+                        val saved = if (request.method.value != "POST") bot else {
+                            val list = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("models").jsonArray.map { it.jsonObject }
+                            fun text(key: String) = list.firstOrNull()?.get(key)?.jsonPrimitive?.contentOrNull
+                            bot.copy(modelProvider = text("provider"), modelId = text("modelId"), thinkingLevel = text("thinkingLevel"), backups = list.drop(1).map { it.toString() }).also { bots[id] = it }
+                        }
+                        return@addHandler respond("""{"bot":${saved.json()},"fallbacks":[${saved.backups.joinToString(",")}]}""", HttpStatusCode.OK, json)
+                    }
                     if (request.method.value == "POST") {
                         val body = Json.parseToJsonElement(bodyText(request)).jsonObject
                         fun text(key: String) = body[key]?.let { if (it is kotlinx.serialization.json.JsonNull) null else it.jsonPrimitive.contentOrNull }
@@ -221,6 +230,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
                             notifyOnFinish = text("notifyOnFinish")?.toBooleanStrictOrNull() ?: bot.notifyOnFinish,
                             modelProvider = if ("modelProvider" in body) text("modelProvider") else bot.modelProvider,
                             modelId = if ("modelId" in body) text("modelId") else bot.modelId,
+                            thinkingLevel = if ("thinkingLevel" in body) text("thinkingLevel") else bot.thinkingLevel,
                         )
                         bots[id] = updated
                         text("pinned")?.toBooleanStrictOrNull()?.let { pinned -> changeChat(id) { it.copy(pinned = pinned) } }
@@ -319,12 +329,17 @@ private const val ME_JSON = """{"userId":"u1","email":"aina@example.com","name":
     "needsModel":false,"ticketBoardEnabled":false,"canChooseHostComputer":false,"sandboxProvider":"none",
     "avatarStyle":"organic","billingEnabled":false,"defaultProvider":"anthropic","defaultModel":"claude-sonnet-5-5"}"""
 
-private const val MODELS_JSON = """[
-    {"provider":"anthropic","id":"claude-sonnet-5-5","label":"Claude Sonnet 5.5","billing":"credits","recommended":true},
-    {"provider":"anthropic","id":"claude-opus-5-5","label":"Claude Opus 5.5","billing":"credits"},
-    {"provider":"anthropic","id":"claude-haiku-5-5","label":"Claude Haiku 5.5","billing":"credits"},
-    {"provider":"openai","id":"gpt-6","label":"GPT-6","billing":"credits"}
-]"""
+private val MODELS_JSON = run {
+    fun model(provider: String, id: String, label: String, name: String, credit: Boolean) =
+        """{"provider":"$provider","id":"$id","label":"$label","thinkingLevels":["off","low","medium","high"],""" +
+            if (credit) """"billing":"Uses Nadi2 credits","managed":true,"providerName":"Nadi2 Credit","ownKeyProviderName":"$name"}""" else """"billing":"Uses your key","providerName":"$name"}"""
+    val credit = listOf("claude-sonnet-5-5" to "Claude Sonnet 5.5", "claude-opus-5-5" to "Claude Opus 5.5", "claude-haiku-5-5" to "Claude Haiku 5.5", "gemini-3-pro" to "Gemini 3 Pro", "gpt-5-2" to "GPT-5.2")
+        .map { (id, label) -> model("anthropic", id, label, "Anthropic", credit = true) }
+    val openRouter = listOf("anthropic/claude-sonnet-5.5" to "Anthropic: Claude Sonnet 5.5", "anthropic/claude-opus-5.5" to "Anthropic: Claude Opus 5.5", "qwen/qwen-max" to "Qwen: Qwen Max", "x-ai/grok-5" to "xAI: Grok 5")
+        .map { (id, label) -> model("openrouter", id, label, "OpenRouter", credit = false) }
+    val others = listOf(model("deepseek", "deepseek-v4", "DeepSeek V4", "DeepSeek", credit = false), model("openai", "gpt-6", "GPT-6", "OpenAI", credit = false), model("mistral", "mistral-large", "Mistral Large", "Mistral", credit = false))
+    (credit + openRouter + others).joinToString(",", "[", "]")
+}
 
 /** A made-up bot as `GET /bots/{botId}` answers it. */
 data class FakeBotProfile(
@@ -336,6 +351,9 @@ data class FakeBotProfile(
     val notifyOnFinish: Boolean = true,
     val modelProvider: String? = null,
     val modelId: String? = null,
+    val thinkingLevel: String? = null,
+    /** Its backups, as the JSON objects `GET /bots/{botId}/models` lists. */
+    val backups: List<String> = emptyList(),
     val createdAt: kotlin.time.Instant? = null,
     /** Its last message, as the archived list shows it. */
     val preview: String = "",
@@ -346,7 +364,7 @@ data class FakeBotProfile(
             "color":"$color","notifyOnFinish":$notifyOnFinish,"pinned":false,"sectionId":null,"archivedAt":null,"unread":false,
             "parentBotId":null,"memoryScope":null,"threadId":"t-$id","preview":${q(preview)},"status":"idle","computerMode":"team",
             "updatedAt":"2026-12-10T08:15:00Z","createdAt":"2026-12-01T08:15:00Z","voiceId":null,"autoSpeak":false,
-            "modelProvider":${q(modelProvider)},"modelId":${q(modelId)},"thinkingLevel":null,"teamChatAmbientEnabled":false,
+            "modelProvider":${q(modelProvider)},"modelId":${q(modelId)},"thinkingLevel":${q(thinkingLevel)},"teamChatAmbientEnabled":false,
             "teamChatRules":"","webhookConfigured":false}"""
     }
 
@@ -357,7 +375,10 @@ data class FakeBotProfile(
                 FakeBots.WRITER, "Writer", "Drafts emails, posts and notes in your voice",
                 "Write in a warm, plain voice. Keep emails under 150 words. Sign off with my first name, Aina.", FakeBots.WRITER_COLOR,
             ),
-            FakeBotProfile(FakeBots.RESEARCHER, "Researcher", "Finds good sources and sums them up", "Cite every source with a link.", FakeBots.RESEARCHER_COLOR, modelProvider = "anthropic", modelId = "claude-opus-5-5"),
+            FakeBotProfile(
+                FakeBots.RESEARCHER, "Researcher", "Finds good sources and sums them up", "Cite every source with a link.", FakeBots.RESEARCHER_COLOR,
+                modelProvider = "openrouter", modelId = "anthropic/claude-opus-5.5", backups = listOf("""{"provider":"deepseek","modelId":"deepseek-v4"}"""),
+            ),
             FakeBotProfile(FakeBots.TRAVEL, "Travel planner", "Plans trips, days out and the ferry times", "", FakeBots.TRAVEL_COLOR, notifyOnFinish = false, preview = "Your Penang day plan is ready."),
         )
     }

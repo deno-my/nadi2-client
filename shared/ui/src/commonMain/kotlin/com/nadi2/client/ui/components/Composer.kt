@@ -7,11 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
@@ -30,8 +27,8 @@ import com.nadi2.client.ui.resources.chat_stop
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The message composer: attach on the left, the text, then dictation and send on the right. It
- * sits on the glass fill with a hairline and composer corners (22). While a reply is [streaming]
+ * The message composer: the text, and under it attach and the bot's [model] on the left, dictation
+ * and send on the right. It sits on the glass fill with a hairline and composer corners (22). While a reply is [streaming]
  * the send button becomes a stop button. [above] draws over it, such as the files waiting to go
  * out; [hasFiles] lets a message of only files be sent. [attachMenu] is drawn beside the attach
  * button, so a menu it opens hangs from the button.
@@ -49,6 +46,10 @@ fun Composer(
     onStop: () -> Unit = {},
     hasFiles: Boolean = false,
     attachMenu: @Composable () -> Unit = {},
+    /** The button that shows and changes the bot's model; a group has none. */
+    model: @Composable () -> Unit = {},
+    /** What [model] opens, drawn over the row of buttons so that it starts at the box's edge. */
+    modelMenu: @Composable () -> Unit = {},
     above: @Composable ColumnScope.() -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
@@ -56,47 +57,52 @@ fun Composer(
     val shape = RoundedCornerShape(Nadi2Radius.composer)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         above()
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 46.dp)
                 .clip(shape)
                 .background(colors.glassFill)
                 .hairline(colors.glassStroke, shape)
                 .padding(if (desktop) 6.dp else 5.dp),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(if (desktop) 2.dp else 0.dp),
         ) {
-            if (onAttach != null) {
-                Box {
-                    Nadi2IconButton(
-                        Nadi2Icons.Plus, stringResource(Res.string.chat_attach), onAttach,
-                        size = if (desktop) 32.dp else 36.dp, iconSize = if (desktop) 19.dp else 22.dp,
-                    )
-                    attachMenu()
-                }
-            } else {
-                Spacer(Modifier.width(6.dp))
-            }
             PlainTextField(
                 state, placeholder, Nadi2Theme.type.body,
-                Modifier.weight(1f).heightIn(min = if (desktop) 32.dp else 36.dp).padding(horizontal = if (desktop) 4.dp else 2.dp, vertical = if (desktop) 6.dp else 7.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (desktop) 8.dp else 10.dp)
+                    .padding(top = if (desktop) 6.dp else 7.dp, bottom = if (desktop) 2.dp else 4.dp),
                 singleLine = false,
             )
-            if (streaming) {
-                SendButton(Nadi2Icons.Square, stringResource(Res.string.chat_stop), onStop, iconSize = 18.dp, filledIcon = true)
-            } else {
-                if (onDictate != null) {
-                    Nadi2IconButton(
-                        Nadi2Icons.Mic, stringResource(Res.string.chat_dictate), onDictate, tint = colors.mutedForeground,
-                        size = if (desktop) 32.dp else 34.dp, iconSize = if (desktop) 17.dp else 19.dp,
-                    )
+            Box {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (onAttach != null) {
+                        Box {
+                            Nadi2IconButton(
+                                Nadi2Icons.Plus, stringResource(Res.string.chat_attach), onAttach,
+                                size = if (desktop) 32.dp else 36.dp, iconSize = if (desktop) 18.dp else 21.dp,
+                            )
+                            attachMenu()
+                        }
+                    }
+                    Box(Modifier.weight(1f)) { model() }
+                    if (streaming) {
+                        SendButton(Nadi2Icons.Square, stringResource(Res.string.chat_stop), onStop, iconSize = 18.dp, filledIcon = true)
+                    } else {
+                        if (onDictate != null) {
+                            Nadi2IconButton(
+                                Nadi2Icons.Mic, stringResource(Res.string.chat_dictate), onDictate, tint = colors.mutedForeground,
+                                size = if (desktop) 32.dp else 34.dp, iconSize = if (desktop) 17.dp else 19.dp,
+                            )
+                        }
+                        SendButton(
+                            Nadi2Icons.ArrowUp, stringResource(Res.string.chat_send), onSend,
+                            enabled = state.text.isNotBlank() || hasFiles,
+                            iconSize = if (desktop) 17.dp else 18.dp,
+                        )
+                    }
                 }
-                SendButton(
-                    Nadi2Icons.ArrowUp, stringResource(Res.string.chat_send), onSend,
-                    enabled = state.text.isNotBlank() || hasFiles,
-                    iconSize = if (desktop) 17.dp else 18.dp,
-                )
+                modelMenu()
             }
         }
     }

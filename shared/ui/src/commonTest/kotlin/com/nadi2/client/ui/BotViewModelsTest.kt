@@ -4,6 +4,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.bots.BotChanges
+import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
 import com.nadi2.client.data.bots.ModelCatalog
@@ -16,7 +17,6 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_error_network
 import com.nadi2.client.ui.resources.bot_photo_refused
 import com.nadi2.client.data.bots.ArchivedBot
-import com.nadi2.client.data.bots.ThinkingChange
 import com.nadi2.client.ui.theme.Nadi2Brand
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -79,6 +79,12 @@ private class FakeBots : BotRepository {
 
     override suspend fun models(): Nadi2Result<ModelCatalog> = Nadi2Result.Success(CATALOG)
 
+    override suspend fun botModels(botId: String): Nadi2Result<BotModels> = Nadi2Result.Success(BotModels(null))
+
+    override suspend fun saveModels(botId: String, models: BotModels): Nadi2Result<BotModels> = Nadi2Result.Success(models)
+
+    override suspend fun providersInUse(): Nadi2Result<Set<String>> = Nadi2Result.Success(setOf("openai"))
+
     override suspend fun create(bot: NewBot): Nadi2Result<BotProfile> {
         created += bot
         writeError?.let { return Nadi2Result.Failure(it) }
@@ -115,18 +121,10 @@ class BotProfileViewModelTest {
         BotProfileViewModel(bots, "b1", this).also { advanceUntilIdle() }
 
     @Test
-    fun loadsTheBotAndNamesTheDefaultModel() = runTest {
+    fun loadsTheBot() = runTest {
         val state = loaded().state.value
         assertFalse(state.loading)
         assertEquals("Writer", state.profile?.name)
-        assertEquals("Claude Sonnet 5.5", state.modelLabel)
-        assertTrue(state.modelIsDefault)
-    }
-
-    @Test
-    fun aDefaultTheServerDoesNotNameIsLeftToTheScreen() = runTest {
-        val state = loaded().state.value.copy(catalog = ModelCatalog.EMPTY)
-        assertNull(state.modelLabel)
     }
 
     @Test
@@ -171,25 +169,6 @@ class BotProfileViewModelTest {
         assertTrue(vm.state.value.profile!!.notifyOnFinish)
         assertEquals(REFUSED_TEXT, vm.state.value.notice)
         assertEquals(0, vm.state.value.savedChanges)
-    }
-
-    @Test
-    fun choosingAModelClosesTheListAndSaves() = runTest {
-        val bots = FakeBots()
-        val vm = loaded(bots)
-        vm.openModels()
-        assertTrue(vm.state.value.choosingModel)
-        vm.chooseModel(ModelChange.To("openai", "gpt-6"))
-        assertFalse(vm.state.value.choosingModel)
-        advanceUntilIdle()
-        assertEquals("GPT-6", vm.state.value.modelLabel)
-        assertFalse(vm.state.value.modelIsDefault)
-        // Choosing the default again when it is already the default sends nothing.
-        vm.chooseModel(ModelChange.Default)
-        advanceUntilIdle()
-        vm.chooseModel(ModelChange.Default)
-        advanceUntilIdle()
-        assertEquals(2, bots.updates.size)
     }
 
     @Test
@@ -291,26 +270,6 @@ class BotProfileViewModelTest {
         advanceUntilIdle()
         assertEquals(BotMessage.Known(Res.string.bot_photo_refused), vm.state.value.editing?.error)
         assertEquals(PHOTO, vm.state.value.editing?.photo, "the photo stays picked, to try again or remove")
-    }
-
-    @Test
-    fun theModelAndThinkingAreSavedFromTheForm() = runTest {
-        val bots = FakeBots()
-        val vm = loaded(bots)
-        vm.startEdit()
-        vm.setEditModel(ModelChange.To("openai", "gpt-6"))
-        vm.setEditThinking("medium")
-        vm.saveEdit()
-        advanceUntilIdle()
-        assertEquals(BotChanges(model = ModelChange.To("openai", "gpt-6"), thinking = ThinkingChange("medium")), bots.updates.single())
-        // Removing the model goes back to the default and clears the thinking level.
-        vm.startEdit()
-        assertEquals("medium", vm.state.value.editing!!.thinking)
-        vm.setEditModel(null)
-        assertNull(vm.state.value.editing!!.thinking)
-        vm.saveEdit()
-        advanceUntilIdle()
-        assertEquals(BotChanges(model = ModelChange.Default, thinking = ThinkingChange(null)), bots.updates.last())
     }
 
     @Test
