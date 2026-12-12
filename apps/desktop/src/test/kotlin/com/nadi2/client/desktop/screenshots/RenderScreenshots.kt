@@ -57,6 +57,7 @@ import com.nadi2.client.ui.SidebarViewModel
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.ui.SignInScreen
 import com.nadi2.client.ui.components.DialogScrim
+import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.WindowChrome
 import com.nadi2.client.ui.theme.Nadi2FormFactor
@@ -75,7 +76,8 @@ import java.io.File
  * Everything runs against [FakeNadi2Server], an in-memory server on a Ktor MockEngine, so no
  * network and no real account is involved. Test scope only.
  *
- * Screens: signin, chatlist, working (bots at work in the chat list), menu (iPhone), settings, signout, sidebar-collapsed and comingsoon
+ * Screens: signin, chatlist, working (bots at work in the chat list), working-reduced (the same with
+ * Reduce Motion on), hover (the pointer over a resting bot's row, Mac), menu (iPhone), settings, signout, sidebar-collapsed and comingsoon
  * (Mac), empty, offline (the real screens);
  * chat, chatting, composer, newbot (specimens built from the components, until those screens
  * exist); components (every component on one sheet).
@@ -105,6 +107,21 @@ fun main(args: Array<String>) {
             shot("chatlist", ready = loaded) { Home() }
             shot("working", ready = loaded, setup = { server.working = setOf(FakeBots.NADI, FakeBots.WRITER, FakeBots.RESEARCHER) }) {
                 Home(HomeStart(chatWithBot = if (phone) null else FakeBots.RESEARCHER))
+            }
+            add(
+                Shot(
+                    screen = "working-reduced", device = device, dark = dark, ready = loaded, interact = {}, reduceMotion = true,
+                    setup = { server.working = setOf(FakeBots.NADI, FakeBots.WRITER, FakeBots.RESEARCHER) },
+                    content = { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.RESEARCHER)) },
+                ),
+            )
+            if (!phone) {
+                shot("hover", ready = loaded, interact = { scene ->
+                    // Over the end of Writer's row, so its bot looks to the right.
+                    val row = scene.nodes().first { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Writer" } }.boundsInRoot
+                    scene.sendPointerEvent(PointerEventType.Move, Offset(row.left + 150 * DENSITY, row.center.y))
+                    scene.settle(millis = 500)
+                }) { Home(HomeStart(chatWithBot = FakeBots.NADI)) }
             }
             if (phone) {
                 shot("menu", ready = loaded, interact = { scene ->
@@ -241,12 +258,16 @@ class Shot(
     val setup: () -> Unit,
     val interact: (ImageComposeScene) -> Unit,
     val heightOverride: Int? = null,
+    val reduceMotion: Boolean = false,
     val content: @Composable () -> Unit,
 ) {
     val fileName: String get() = "$screen-${device.label}-${if (dark) "dark" else "light"}.png"
 }
 
 private const val DENSITY = 2f
+
+/** The moment working bots are drawn at, so a shot comes out the same each time. */
+private const val AVATAR_TIME = 1_000L
 
 /** The iPhone status bar and home indicator the mockups draw, in points. */
 private const val STATUS_BAR = 47
@@ -348,12 +369,14 @@ private fun render(out: File, shot: Shot): File? {
         height = (height * DENSITY).toInt(),
         density = Density(DENSITY),
     ) {
-        Nadi2Theme(darkTheme = shot.dark, formFactor = shot.device.formFactor) {
-            Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
-                when {
-                    shot.heightOverride != null -> shot.content()
-                    shot.device == Device.IPHONE -> PhoneFrame(shot.content)
-                    else -> MacFrame(shot.content)
+        CompositionLocalProvider(LocalAvatarClock provides { AVATAR_TIME }) {
+            Nadi2Theme(darkTheme = shot.dark, formFactor = shot.device.formFactor, reduceMotion = shot.reduceMotion) {
+                Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
+                    when {
+                        shot.heightOverride != null -> shot.content()
+                        shot.device == Device.IPHONE -> PhoneFrame(shot.content)
+                        else -> MacFrame(shot.content)
+                    }
                 }
             }
         }
