@@ -101,14 +101,16 @@ class AvatarMotionUiTest {
     }
 
     @Test
-    fun withReduceMotionAWorkingBotLooksLikeARestingOne() {
+    fun withReduceMotionAWorkingBotHoldsStillAndHasTheDot() {
         var working by mutableStateOf(false)
         show(reduceMotion = true) { BotAvatar("#FF781C", NADI, 36.dp, working = working) }
         val resting = picture()
         working = true
-        assertEquals(resting, picture())
+        val atWork = picture()
+        val changed = resting.indices.filter { resting[it] != atWork[it] }
+        assertTrue(changed.isNotEmpty() && changed.all { it % WIDTH >= 26 && it / WIDTH >= 26 }, "only the dot's corner changes")
         now += 900
-        assertEquals(resting, picture())
+        assertEquals(atWork, picture())
         assertFalse(scene!!.hasInvalidations())
     }
 
