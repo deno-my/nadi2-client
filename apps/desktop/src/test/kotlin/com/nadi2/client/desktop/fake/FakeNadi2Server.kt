@@ -83,6 +83,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
         return session
     }
 
+    /** The bots that are working, by id, as `/spaces` reports them. */
+    var working: Set<String> = emptySet()
+
     /** The bots, as their profiles show them; a bot made with New bot joins them. */
     val bots = ConcurrentHashMap(FakeBotProfile.initial().associateBy { it.id })
     private val seededBotIds = FakeBotProfile.initial().map { it.id }.toSet()
@@ -131,7 +134,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
                 "/api/app/thread/read" -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 "/api/app/spaces" -> {
                     spacesServed.incrementAndGet()
-                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList()), HttpStatusCode.OK, json)
+                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working), HttpStatusCode.OK, json)
                 }
                 "/api/app/me" -> respond(ME_JSON, HttpStatusCode.OK, json)
                 "/api/app/models" -> respond(MODELS_JSON, HttpStatusCode.OK, json)
@@ -339,13 +342,13 @@ private fun emptySpacesJson(): String {
     return """{"current":{"id":"personal","name":"Personal","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[$personal]}"""
 }
 
-private fun spacesJson(profiles: List<FakeBotProfile>): String {
+private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>): String {
     val now = Clock.System.now()
     fun at(ago: kotlin.time.Duration) = (now - ago).toString()
 
     fun bot(id: String, space: String, name: String, color: String, preview: String, ago: kotlin.time.Duration, pinned: Boolean = false, unread: Boolean = false) =
         """{"id":"$id","spaceId":"$space","name":"$name","title":"","color":"$color","notifyOnFinish":false,"pinned":$pinned,
-            "sectionId":null,"unread":$unread,"parentBotId":null,"preview":"$preview","status":"idle","updatedAt":"${at(ago)}"}"""
+            "sectionId":null,"unread":$unread,"parentBotId":null,"preview":"$preview","status":"${if (id in working) "running" else "idle"}","updatedAt":"${at(ago)}"}"""
 
     fun member(id: String, name: String, color: String) = """{"botId":"$id","name":"$name","color":"$color"}"""
 
