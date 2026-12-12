@@ -260,7 +260,7 @@ class BubbleMenuUiTest {
     fun aComputerMoreButtonSitsBesideTheFirstLine() = runComposeUiTest {
         show(Nadi2FormFactor.DESKTOP) { BotBubble(copyText = message) { MarkdownContent(message) } }
         val button = onNodeWithContentDescription("Message options")
-        button.assertWidthIsEqualTo(28.dp).assertHeightIsEqualTo(22.dp)
+        button.assertWidthIsEqualTo(28.dp).assertHeightIsEqualTo(28.dp)
         val bounds = button.getUnclippedBoundsInRoot()
         val line = onNodeWithText("First line").getUnclippedBoundsInRoot()
         assertEquals((line.top + line.bottom) / 2, (bounds.top + bounds.bottom) / 2)
