@@ -93,6 +93,8 @@ class MenuItem(
     val detail: String? = null,
     /** On a computer, a line parts this choice from the one before. */
     val startsGroup: Boolean = false,
+    /** Cannot be undone: in red, and on touch set apart from the choices above. */
+    val destructive: Boolean = false,
     val children: List<MenuItem> = emptyList(),
     val onClick: () -> Unit = {},
 )
@@ -161,6 +163,7 @@ internal fun MenuChoice(
     detail: String? = null,
     opensMore: Boolean = false,
     highlighted: Boolean? = null,
+    destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = Nadi2Theme.colors
@@ -170,6 +173,7 @@ internal fun MenuChoice(
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
     val body = Nadi2Theme.type.body
+    val ink = if (destructive) colors.destructive else colors.foreground
     Row(
         modifier
             .fillMaxWidth()
@@ -182,11 +186,11 @@ internal fun MenuChoice(
         horizontalArrangement = Arrangement.spacedBy(if (desktop) 6.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (desktop && icon != null) Nadi2Icon(icon, 14.dp, colors.foreground, contentDescription = null)
-        Text(label, Modifier.weight(1f), color = colors.foreground, style = if (desktop) body.copy(fontSize = 13.sp, lineHeight = 16.sp) else body, maxLines = 1)
+        if (desktop && icon != null) Nadi2Icon(icon, 14.dp, ink, contentDescription = null)
+        Text(label, Modifier.weight(1f), color = ink, style = if (desktop) body.copy(fontSize = 13.sp, lineHeight = 16.sp) else body, maxLines = 1)
         if (detail != null) Text(detail, color = colors.mutedForeground, style = if (desktop) Nadi2Theme.type.caption else Nadi2Theme.type.secondary, maxLines = 1)
         if (opensMore) Nadi2Icon(Nadi2Icons.ChevronRight, if (desktop) 12.dp else 15.dp, colors.faintForeground)
-        if (!desktop && icon != null) Nadi2Icon(icon, 20.dp, colors.foreground, contentDescription = null)
+        if (!desktop && icon != null) Nadi2Icon(icon, 20.dp, ink, contentDescription = null)
     }
 }
 
@@ -298,7 +302,7 @@ private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, cl
                     MenuChoice(
                         item.icon, item.label,
                         row.onPointerEnter { keys.over(i) }.onPlaced { if (item.children.isNotEmpty()) submenuTop = it.positionInParent().y },
-                        detail = item.detail, opensMore = item.children.isNotEmpty(), highlighted = keys.row == i,
+                        detail = item.detail, opensMore = item.children.isNotEmpty(), highlighted = keys.row == i, destructive = item.destructive,
                     ) {
                         if (item.children.isEmpty()) {
                             close()
@@ -369,8 +373,12 @@ private fun TouchMenu(request: MenuRequest, origin: Offset, close: () -> Unit) {
                     }
                 }
                 (open?.children ?: request.items).forEachIndexed { i, item ->
-                    if (i > 0 || open != null) HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
-                    MenuChoice(item.icon, item.label, detail = item.detail, opensMore = item.children.isNotEmpty()) {
+                    if (item.destructive) {
+                        HorizontalDivider(thickness = 8.dp, color = colors.secondary)
+                    } else if (i > 0 || open != null) {
+                        HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
+                    }
+                    MenuChoice(item.icon, item.label, detail = item.detail, opensMore = item.children.isNotEmpty(), destructive = item.destructive) {
                         if (item.children.isEmpty()) {
                             close()
                             item.onClick()

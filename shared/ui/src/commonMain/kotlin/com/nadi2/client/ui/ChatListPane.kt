@@ -183,6 +183,8 @@ fun ChatListPane(
     onEditProfile: (ChatRow) -> Unit = {},
     /** A bot was archived from the list. */
     onArchived: (ChatRow) -> Unit = {},
+    /** Asks whether to delete a bot. */
+    onDelete: (ChatRow) -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -209,12 +211,14 @@ fun ChatListPane(
     var archiving by remember { mutableStateOf<ChatRow?>(null) }
     val change: (suspend () -> Nadi2Result<Unit>) -> Unit = { send -> scope.launch { changeFailed = send() is Nadi2Result.Failure } }
     val edit by rememberUpdatedState(onEditProfile)
+    val delete by rememberUpdatedState(onDelete)
     val actions = remember(store, wide) {
         ChatActions(
             toggleRead = { row -> change { store.setUnread(row, !row.unread) } },
             togglePinned = { row -> change { store.setPinned(row, !row.pinned) } },
             snooze = { row, until -> change { store.snooze(row, until) } },
             archive = { row -> archiving = row },
+            delete = { row -> delete(row) },
             editProfile = if (wide) ({ row -> edit(row) }) else null,
         )
     }

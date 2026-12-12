@@ -4,9 +4,14 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -19,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -29,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.theme.Nadi2Elevation
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Radius
@@ -56,6 +63,38 @@ fun Nadi2Switch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: 
             .padding(inset),
     ) {
         Box(Modifier.offset(x = x).size(dimens.switchThumb).clip(CircleShape).background(Color.White))
+    }
+}
+
+/** A checkbox with what it is for, and more about that under it. The whole row can be pressed. */
+@Composable
+fun CheckRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, detail: String? = null, enabled: Boolean = true) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val shape = RoundedCornerShape(if (desktop) 4.dp else 6.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    Row(
+        modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.6f)
+            // The box's outline shows the pointer and the focus, as a fill behind the row would have hard edges.
+            .toggleable(checked, interaction, indication = null, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier
+                .size(if (desktop) 16.dp else 22.dp)
+                .clip(shape)
+                .then(if (checked) Modifier.background(colors.primary) else Modifier.hairline(if (hovered || focused) colors.foreground else colors.input, shape)),
+            contentAlignment = Alignment.Center,
+        ) { if (checked) Nadi2Icon(Nadi2Icons.Check, if (desktop) 11.dp else 15.dp, colors.primaryForeground) }
+        Column(Modifier.weight(1f)) {
+            Text(label, color = colors.foreground, style = Nadi2Theme.type.body)
+            detail?.let { Text(it, color = colors.mutedForeground, style = Nadi2Theme.type.caption) }
+        }
     }
 }
 

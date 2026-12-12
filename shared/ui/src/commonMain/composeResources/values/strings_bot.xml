@@ -85,6 +85,13 @@
     <string name="bot_archive_title">Archive %1$s?</string>
     <string name="bot_archive_body">%1$s leaves your chat list and stops working on routines. Its chat and memories are kept. You can restore it from Archived chats.</string>
     <string name="bot_archive_confirm">Archive</string>
+    <string name="bot_delete_title">Delete %1$s?</string>
+    <string name="bot_delete_body">Its chat, files and routines will be deleted for good. Bots it created stay in your list.</string>
+    <string name="bot_delete_group">The group %1$s will be deleted too, with its messages, files and pages.</string>
+    <string name="bot_delete_groups">These groups will be deleted too, with their messages, files and pages: %1$s.</string>
+    <string name="bot_delete_groups_unknown">Groups left with fewer than two active bots will be deleted too, with their messages, files and pages.</string>
+    <string name="bot_delete_memories">Also delete its memories</string>
+    <string name="bot_delete_memories_detail">Otherwise they move to your shared memory.</string>
     <string name="archived_title">Archived</string>
     <string name="archived_row">Archived</string>
     <string name="archived_restore">Restore</string>

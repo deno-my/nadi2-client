@@ -33,6 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -164,7 +167,8 @@ fun DialogScrim(onDismiss: () -> Unit, drawScrim: Boolean = true, content: @Comp
 
 /**
  * A confirmation, such as "Sign out?": a title, what will happen, and Cancel beside the action.
- * A [destructive] action takes the destructive fill (a pill on touch).
+ * A [destructive] action takes the destructive fill (a pill on touch). [content] goes under the
+ * message. While [busy] nothing can be pressed; [error] says why the action failed.
  */
 @Composable
 fun ConfirmContent(
@@ -174,6 +178,10 @@ fun ConfirmContent(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     destructive: Boolean = false,
+    confirmEnabled: Boolean = true,
+    busy: Boolean = false,
+    error: String? = null,
+    content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -181,16 +189,23 @@ fun ConfirmContent(
         Text(title, color = colors.foreground, style = Nadi2Theme.type.headline)
         Spacer(Modifier.height(if (desktop) Nadi2Spacing.sm else 10.dp))
         Text(message, color = colors.mutedForeground, style = if (desktop) Nadi2Theme.type.body else Nadi2Theme.type.secondary)
+        content()
+        if (error != null) {
+            Spacer(Modifier.height(Nadi2Spacing.md))
+            Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.destructive, style = Nadi2Theme.type.secondary)
+        }
         Spacer(Modifier.height(if (desktop) 20.dp else 22.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
             Nadi2Button(
                 stringResource(Res.string.common_cancel), onDismiss,
                 variant = if (desktop) ButtonVariant.SECONDARY else ButtonVariant.GHOST,
+                enabled = !busy,
                 height = if (desktop) null else 40.dp,
             )
             Nadi2Button(
                 confirmLabel, onConfirm,
                 variant = if (destructive) ButtonVariant.DESTRUCTIVE else ButtonVariant.PRIMARY,
+                enabled = confirmEnabled && !busy,
                 pill = !desktop,
                 height = if (desktop) null else 40.dp,
             )

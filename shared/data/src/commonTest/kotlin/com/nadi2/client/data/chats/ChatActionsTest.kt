@@ -33,7 +33,7 @@ class ChatActionsTest {
             "unread":false,"snoozedUntil":${snoozedUntil?.let { "\"$it\"" }},"parentBotId":null,"preview":"hi","status":"idle","updatedAt":"$updatedAt"}"""
 
     private fun space(id: String, bots: String) =
-        """{"id":"$id","name":"$id","isDefault":true,"hasContent":true,"groups":[],"externalConversations":[],"botSections":[],"bots":[$bots]}"""
+        """{"id":"$id","name":"$id","isDefault":true,"hasContent":true,"groups":[${if (id == "home") FAMILY else ""}],"externalConversations":[],"botSections":[],"bots":[$bots]}"""
 
     private val spaces = """{"current":{"id":"home","name":"home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[
         ${space("home", listOf(bot("writer", "2026-12-12T02:00:00Z"), bot("nadi", "2026-12-12T01:00:00Z"), bot("coach", "2026-12-11T01:00:00Z", "2026-12-13T01:00:00.000Z")).joinToString(","))},
@@ -57,6 +57,7 @@ class ChatActionsTest {
                 hold?.await()
                 when {
                     refuse -> respond("""{"code":"INTERNAL","status":500,"message":"Boom"}""", HttpStatusCode.InternalServerError, json)
+                    path.endsWith("/remove") -> respond("""{"ok":true,"removedGroupIds":["family"]}""", HttpStatusCode.OK, json)
                     path.startsWith("/bots/") && !path.endsWith("/archive") -> respond(PROFILE, HttpStatusCode.OK, json)
                     else -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 }
@@ -94,9 +95,9 @@ class ChatActionsTest {
     @Test
     fun pinningMovesTheChatFirstAndChangesNothingElse() = runTest {
         val store = store().apply { refresh() }
-        assertEquals(listOf("writer", "nadi", "coach"), store.ids())
+        assertEquals(listOf("writer", "nadi", "coach", "family"), store.ids())
         assertIs<Nadi2Result.Success<Unit>>(store.setPinned(store.row("nadi")!!, true))
-        assertEquals(listOf("nadi", "writer", "coach"), store.ids())
+        assertEquals(listOf("nadi", "writer", "coach", "family"), store.ids())
         assertEquals("/bots/nadi", calls.single().path)
         assertEquals("""{"botId":"nadi","pinned":true}""", calls.single().body)
     }
@@ -120,13 +121,36 @@ class ChatActionsTest {
     }
 
     @Test
+    fun aDeletedBotLeavesTheListWithItsGroupsOnceTheServerAnswers() = runTest {
+        val store = store().apply { refresh() }
+        val answer = CompletableDeferred<Unit>().also { hold = it }
+        val removal = async { store.remove(store.row("nadi")!!, deleteMemories = false) }
+        runCurrent()
+        assertEquals("/bots/nadi/remove", calls.single().path)
+        assertEquals("home", calls.single().space)
+        assertTrue(store.row("nadi") != null && store.row("family") != null)
+        answer.complete(Unit)
+        assertEquals(Nadi2Result.Success(setOf("family")), removal.await())
+        assertEquals(listOf("writer", "coach"), store.ids())
+        assertEquals(listOf("coach", "writer"), store.state.value.list.bots.map { it.id })
+    }
+
+    @Test
+    fun aRefusedDeleteKeepsTheBot() = runTest {
+        refuse = true
+        val store = store().apply { refresh() }
+        assertIs<Nadi2Result.Failure>(store.remove(store.row("nadi")!!, deleteMemories = true))
+        assertTrue(store.row("nadi") != null)
+    }
+
+    @Test
     fun aRefusedChangeGoesBack() = runTest {
         refuse = true
         val store = store().apply { refresh() }
         assertIs<Nadi2Result.Failure>(store.archive(store.row("nadi")!!))
         assertIs<Nadi2Result.Failure>(store.setPinned(store.row("nadi")!!, true))
         assertIs<Nadi2Result.Failure>(store.snooze(store.row("nadi")!!, wake))
-        assertEquals(listOf("writer", "nadi", "coach"), store.ids())
+        assertEquals(listOf("writer", "nadi", "coach", "family"), store.ids())
         assertNull(store.row("nadi")!!.snoozedUntil)
     }
 
@@ -174,6 +198,7 @@ class ChatActionsTest {
     }
 
     private companion object {
+        const val FAMILY = """{"id":"family","spaceId":"home","name":"family","pinned":false,"sectionId":null,"members":[],"preview":"hi","unread":false,"updatedAt":"2026-12-01T01:00:00Z"}"""
         const val PROFILE = """{"id":"nadi","spaceId":"home","name":"nadi","title":"","description":"","instructions":"","color":"#2A92FE",
             "notifyOnFinish":true,"pinned":true,"sectionId":null,"archivedAt":null,"unread":false,"parentBotId":null,"memoryScope":null,
             "threadId":"t","preview":"","status":"idle","computerMode":"team","updatedAt":"2026-12-10T08:15:00Z","createdAt":"2026-12-01T08:15:00Z",

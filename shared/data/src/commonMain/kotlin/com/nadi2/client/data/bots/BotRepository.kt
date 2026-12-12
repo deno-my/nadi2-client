@@ -2,9 +2,11 @@ package com.nadi2.client.data.bots
 
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.app.BotsGetResponse
+import com.nadi2.client.api.app.BotsRemoveRequest
 import com.nadi2.client.api.app.MeResponse
 import com.nadi2.client.api.app.ModelsListItem
 import com.nadi2.client.api.app.Nadi2AppApi
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import io.ktor.http.encodeURLPathPart
@@ -179,14 +181,24 @@ interface BotRepository {
     /** The archived bots of the space, newest change first. */
     suspend fun archived(): Nadi2Result<List<ArchivedBot>>
 
+    /** The names of the groups that [remove] would delete too, as too few bots would be left in them. */
+    suspend fun removePreview(botId: String): Nadi2Result<List<String>>
+
+    /**
+     * Deletes the bot for good, archived or not, and answers the ids of the groups deleted with
+     * it. Its memories are kept unless [deleteMemories]. A bot that is already gone is a success.
+     */
+    suspend fun remove(botId: String, deleteMemories: Boolean): Nadi2Result<Set<String>>
+
     /** A bot photo the server serves at [path] (under [BOT_PHOTO_PATH]), read with the session's token. */
     suspend fun photo(path: String): Nadi2Result<ByteArray>
 }
 
 /**
  * Bots over the App API: `GET /bots/{botId}`, `GET /models` and `GET /me` to read; `POST /bots`,
- * `POST /bots/{botId}`, `/archive` and `/restore` to change; `GET /bots/archived`. The bodies of
- * the two writes are built by hand, because a change sends `null` to clear a model and leaves out
+ * `POST /bots/{botId}`, `/archive` and `/restore` to change; `GET /bots/archived`;
+ * `GET /bots/{botId}/remove-preview` and `POST /bots/{botId}/remove` to delete. The bodies of
+ * creating and updating are built by hand, because a change sends `null` to clear a model and leaves out
  * what does not change, which the generated request classes cannot tell apart.
  */
 class AppApiBotRepository(private val transport: AppApiTransport) : BotRepository {
@@ -234,6 +246,16 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
     override suspend fun archived(): Nadi2Result<List<ArchivedBot>> = api.botsListArchived().map { list ->
         list.map { ArchivedBot(it.id, it.name, it.color.ifBlank { null }, it.preview, it.updatedAt, it.spaceId) }.sortedByDescending { it.updatedAt }
     }
+
+    override suspend fun removePreview(botId: String): Nadi2Result<List<String>> =
+        api.botsRemovePreview(botId).map { groups -> groups.map { it.name } }.orIfGone(emptyList())
+
+    override suspend fun remove(botId: String, deleteMemories: Boolean): Nadi2Result<Set<String>> =
+        api.botsRemove(BotsRemoveRequest(deleteMemories = deleteMemories), botId).map { it.removedGroupIds.orEmpty().toSet() }.orIfGone(emptySet())
+
+    /** [value] when the server does not know the bot, as after it was deleted on another device. */
+    private fun <T> Nadi2Result<T>.orIfGone(value: T): Nadi2Result<T> =
+        if (((this as? Nadi2Result.Failure)?.error as? Nadi2Error.Http)?.status == 404) Nadi2Result.Success(value) else this
 
     override suspend fun photo(path: String): Nadi2Result<ByteArray> = transport.bytes(path)
 
