@@ -586,7 +586,7 @@ internal fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() ->
  * and what the bot is doing ("Writing" while text streams in).
  */
 @Composable
-private fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, ChatMember>) {
+internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, ChatMember>) {
     val member = run.botId?.let { members[it] }
     val color = if (header.group) member?.color else header.botColor
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
