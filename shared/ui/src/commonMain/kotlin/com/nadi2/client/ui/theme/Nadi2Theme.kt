@@ -143,12 +143,14 @@ val Nadi2Shapes = Shapes(
 
 /**
  * Light and dark themes from the design tokens; follows the system setting by default. The
- * [formFactor] picks the type scale and control sizes; it defaults to the platform's own.
+ * [formFactor] picks the type scale and control sizes; it defaults to the platform's own. Nothing
+ * decorative moves while [reduceMotion] is set, by default as the system says.
  */
 @Composable
 fun Nadi2Theme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     formFactor: Nadi2FormFactor = platformFormFactor,
+    reduceMotion: Boolean = systemReducesMotion(),
     content: @Composable () -> Unit,
 ) {
     val colors = nadi2Colors(darkTheme, formFactor)
@@ -159,6 +161,7 @@ fun Nadi2Theme(
         LocalNadi2TextStyles provides styles,
         LocalNadi2Dimens provides Nadi2DimensSets.of(formFactor),
         LocalNadi2FormFactor provides formFactor,
+        LocalReduceMotion provides reduceMotion,
     ) {
         MaterialTheme(colorScheme = colors.toColorScheme(), typography = styles.toTypography(), shapes = Nadi2Shapes) {
             CompositionLocalProvider(
