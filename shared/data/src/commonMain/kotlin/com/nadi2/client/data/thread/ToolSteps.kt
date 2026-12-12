@@ -9,8 +9,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 
 /**
- * A tool the bot used, [count] times in a row. How the calls ended is taken from the saved reply,
- * so while a reply is being written (and in old ones) [succeeded], [failed] and [stopped] are all 0.
+ * A tool the bot used, [count] times in a row, and how those calls stand. A call in none of the
+ * numbers is one whose result is not known, as in old replies.
  */
 data class ToolStep(
     /** The tool's name as the server shows it, such as "Web search". */
@@ -19,6 +19,8 @@ data class ToolStep(
     val succeeded: Int = 0,
     val failed: Int = 0,
     val stopped: Int = 0,
+    /** Calls still going on; always 0 in a saved reply. */
+    val running: Int = 0,
 )
 
 /** How many tool calls the steps stand for. */
@@ -43,13 +45,69 @@ internal fun stepsPart(block: JsonObject): MessagePart.Steps? {
     return MessagePart.Steps(steps, (block["durationMs"] as? JsonPrimitive)?.longOrNull)
 }
 
-/** The steps with one more call of [toolName] (its raw name), joined to the last step when it is the same tool. */
-internal fun List<ToolStep>.plusCall(toolName: String): List<ToolStep> {
-    // A question to the person shows as its own card.
-    if (toolName.isBlank() || toolName == ASK_USER) return this
-    val label = stepLabel(toolName)
-    val last = lastOrNull()
-    return if (last?.label == label) dropLast(1) + last.copy(count = last.count + 1) else this + ToolStep(label, 1)
+/** A tool call of a reply being written. [failed] is null until its result is known. */
+data class LiveCall(
+    val label: String,
+    /** The server's id of the call. Null for one the app learned of from a load, which has no ids. */
+    val id: String? = null,
+    val failed: Boolean? = null,
+)
+
+/** The tool calls of a reply being written, in order, with the results that have arrived. */
+data class LiveCalls(
+    val calls: List<LiveCall> = emptyList(),
+    /** Whether each call that ended failed, by id. A result can arrive before its call does. */
+    private val results: Map<String, Boolean> = emptyMap(),
+) {
+    /** The calls as steps. Of the calls without an id, only the newest can be said to be running. */
+    val steps: List<ToolStep> = calls.foldIndexed(emptyList()) { index, steps, call ->
+        val running = call.failed == null && (call.id != null || index == calls.lastIndex)
+        val one = ToolStep(
+            call.label,
+            count = 1,
+            succeeded = if (call.failed == false) 1 else 0,
+            failed = if (call.failed == true) 1 else 0,
+            running = if (running) 1 else 0,
+        )
+        val last = steps.lastOrNull()
+        if (last?.label != one.label) {
+            steps + one
+        } else {
+            steps.dropLast(1) + last.copy(
+                count = last.count + 1,
+                succeeded = last.succeeded + one.succeeded,
+                failed = last.failed + one.failed,
+                running = last.running + one.running,
+            )
+        }
+    }
+
+    /** With a call of [toolName] (its raw name). One that goes on after waiting for an answer is announced again with the same [id]. */
+    internal fun called(toolName: String, id: String?): LiveCalls {
+        // A question to the person shows as its own card.
+        if (toolName.isBlank() || toolName == ASK_USER) return this
+        if (id != null && calls.any { it.id == id }) return this
+        return copy(calls = calls + LiveCall(stepLabel(toolName), id, failed = id?.let { results[it] }))
+    }
+
+    /** With the result of the call [id]. When that call came without its id, it is taken to be the newest one of the tool without a result. */
+    internal fun ended(toolName: String, id: String, failed: Boolean): LiveCalls {
+        if (id in results) return this
+        val label = stepLabel(toolName)
+        val index = calls.indexOfFirst { it.id == id }.takeIf { it >= 0 }
+            ?: calls.indexOfLast { it.id == null && it.failed == null && it.label == label }
+        return LiveCalls(
+            calls.mapIndexed { i, call -> if (i == index) call.copy(id = id, failed = failed) else call },
+            results + (id to failed),
+        )
+    }
+
+    /** These calls after a load that found [names], keeping the results known here. The longer list wins, since either side can be ahead. */
+    internal fun caughtUp(names: List<String>): LiveCalls {
+        if (names.size < calls.size) return this
+        val known = if (calls.map { it.label } == names.take(calls.size)) calls else emptyList()
+        return copy(calls = known + names.drop(known.size).map { LiveCall(it) })
+    }
 }
 
 private const val ASK_USER = "ask_user"
@@ -63,7 +121,8 @@ private fun stepLabel(toolName: String): String =
  * reply is saved. The chat shows it as the run's [LiveRun], never as a message.
  */
 internal class LiveRow(blocks: List<JsonElement>) {
-    val steps: List<ToolStep>
+    /** The name of each tool call so far, as its step shows it. */
+    val calls: List<String>
     val text: String
     val activity: String?
 
@@ -73,7 +132,7 @@ internal class LiveRow(blocks: List<JsonElement>) {
         val progress = objects.filter { it.text("kind") == "progress" }
         // Tools called in the middle of a sentence wait here until it ends.
         val waiting = progress.flatMap { (it["pendingToolNames"] as? JsonArray).orEmpty() }.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-        steps = waiting.fold(saved) { all, name -> all.plusCall(name) }
+        calls = saved.flatMap { step -> List(step.count) { step.label } } + waiting.filter { it.isNotBlank() && it != ASK_USER }.map(::stepLabel)
         val (doing, writing) = objects.filter { it.text("kind") == "text" || it.text("kind") == "progress" }
             .partition { (it["activity"] as? JsonPrimitive)?.contentOrNull == "true" }
         text = writing.joinToString("") { it.text("text").orEmpty() }

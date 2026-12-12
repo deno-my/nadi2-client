@@ -53,15 +53,18 @@ data class LiveRun(
     val botId: String? = null,
     val text: String = "",
     val activity: String? = null,
-    /** The tools it used so far, in order; the last one is the one it is on. */
-    val steps: List<ToolStep> = emptyList(),
-    /** The newest event [steps] has counted, so a replayed one is not counted twice. */
+    /** The tool calls so far. */
+    val calls: LiveCalls = LiveCalls(),
+    /** The newest event [calls] has counted, so a replayed one is not counted twice. */
     val stepsSeq: Long = -1,
     /** It stopped at a question and goes on once that is answered. */
     val waiting: Boolean = false,
     /** Whose request it works on, when the server says. Only they can answer its cards. */
     val userId: String? = null,
-)
+) {
+    /** The tools it used so far, in order, with how each call ended as soon as the server says. */
+    val steps: List<ToolStep> get() = calls.steps
+}
 
 /** A reply that failed, shown as an error card; [retryable] (as the server marked it) offers Try again. */
 data class RunFailure(val runId: String, val botId: String?, val message: String, val retryable: Boolean = false)
@@ -286,7 +289,7 @@ class ThreadStore(
                     s.copy(
                         messages = upsert(s.messages, message),
                         // The bot's message replaces what streamed in so far for its run.
-                        runs = s.runs.map { if (it.runId == event.runId && message.role == MessageRole.BOT) it.copy(text = "", activity = null, steps = if (message.hasSteps) emptyList() else it.steps) else it },
+                        runs = s.runs.map { if (it.runId == event.runId && message.role == MessageRole.BOT) it.copy(text = "", activity = null, calls = if (message.hasSteps) LiveCalls() else it.calls) else it },
                         failures = if (message.role == MessageRole.USER) emptyList() else s.failures,
                     )
                 }
@@ -327,7 +330,24 @@ class ThreadStore(
                 mutableState.update { s ->
                     val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
                     if (runId in endedRuns || event.seq <= run.stepsSeq) return@update s
-                    val next = run.copy(steps = run.steps.plusCall(name), stepsSeq = event.seq)
+                    val next = run.copy(calls = run.calls.called(name, payload.string("executionId")), stepsSeq = event.seq)
+                    s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
+                }
+            }
+            "agent.tool.completed" -> {
+                val runId = event.runId ?: return
+                val id = payload.string("executionId") ?: return
+                val failed = when (payload.string("outcome")) {
+                    "succeeded" -> false
+                    "error" -> true
+                    // "paused": the call waits for an answer and has not ended.
+                    else -> return
+                }
+                // Not checked against stepsSeq: a load can be ahead of the stream, and has no results.
+                mutableState.update { s ->
+                    if (runId in endedRuns) return@update s
+                    val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
+                    val next = run.copy(calls = run.calls.ended(payload.string("name").orEmpty(), id, failed))
                     s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
                 }
             }
@@ -598,9 +618,9 @@ class ThreadStore(
         private fun caughtUp(known: LiveRun?, fresh: LiveRun, row: LiveRow?, loaded: List<ChatMessage>, cursor: Long): LiveRun {
             val run = known ?: fresh.copy(text = row?.text.orEmpty(), activity = row?.activity)
             return when {
-                row != null && row.steps.callCount >= run.steps.callCount -> run.copy(steps = row.steps, stepsSeq = maxOf(run.stepsSeq, cursor))
+                row != null && row.calls.size >= run.calls.calls.size -> run.copy(calls = run.calls.caughtUp(row.calls), stepsSeq = maxOf(run.stepsSeq, cursor))
                 // The reply is saved with its steps; the run only has to end.
-                row == null && loaded.any { it.runId == run.runId && it.hasSteps } -> run.copy(steps = emptyList())
+                row == null && loaded.any { it.runId == run.runId && it.hasSteps } -> run.copy(calls = LiveCalls())
                 else -> run
             }
         }
