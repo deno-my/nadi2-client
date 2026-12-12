@@ -119,7 +119,7 @@ fun SheetSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope
  * 28-point corners on touch.
  */
 @Composable
-fun DialogSurface(modifier: Modifier = Modifier, width: Dp? = null, content: @Composable ColumnScope.() -> Unit) {
+fun DialogSurface(modifier: Modifier = Modifier, width: Dp? = null, padding: PaddingValues? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val shape = RoundedCornerShape(if (desktop) Nadi2Radius.dialog else Nadi2Radius.sheet)
@@ -129,7 +129,7 @@ fun DialogSurface(modifier: Modifier = Modifier, width: Dp? = null, content: @Co
             .clip(shape)
             .background(colors.dialog)
             .then(if (desktop) Modifier.hairline(colors.border, shape) else Modifier)
-            .padding(if (desktop) PaddingValues(start = Nadi2Spacing.xl, end = Nadi2Spacing.xl, top = 22.dp, bottom = 20.dp) else PaddingValues(Nadi2Spacing.xl)),
+            .padding(padding ?: if (desktop) PaddingValues(start = Nadi2Spacing.xl, end = Nadi2Spacing.xl, top = 22.dp, bottom = 20.dp) else PaddingValues(Nadi2Spacing.xl)),
         content = content,
     )
 }

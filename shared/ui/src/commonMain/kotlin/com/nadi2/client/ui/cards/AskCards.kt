@@ -71,6 +71,8 @@ class CardHost(
     val onAnswer: (messageId: String, answer: String) -> Unit,
     val onDismiss: (messageId: String) -> Unit,
     val onToolAnswer: (messageId: String, values: JsonObject?) -> Unit,
+    val onSecret: (messageId: String, value: String) -> Unit,
+    val onOpenLogin: (messageId: String) -> Unit,
     /** What is filled in so far, kept while a card is scrolled out of view. */
     val forms: MutableMap<String, ToolFormState>,
 )
@@ -81,7 +83,7 @@ val LocalCardHost = staticCompositionLocalOf<CardHost?> { null }
 /** The cards of a bot's message, under its text. */
 @Composable
 internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
-    val cards = message.parts.filter { it is MessagePart.Ask || it is MessagePart.ToolQuestion }
+    val cards = message.parts.filter { it is MessagePart.Ask || it is MessagePart.Secret || it is MessagePart.ToolQuestion }
     if (cards.isEmpty()) return
     val host = LocalCardHost.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
@@ -90,6 +92,12 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
             val sent = host?.sent?.invoke(message.id)
             when (card) {
                 is MessagePart.Ask -> AskCard(card, access, sent, onAnswer = { host?.onAnswer?.invoke(message.id, it) }, onDismiss = { host?.onDismiss?.invoke(message.id) })
+                is MessagePart.Secret -> SecretCard(
+                    card, access, sent,
+                    onOpenLogin = { host?.onOpenLogin?.invoke(message.id) },
+                    onSend = { host?.onSecret?.invoke(message.id, it) },
+                    onDismiss = { host?.onDismiss?.invoke(message.id) },
+                )
                 is MessagePart.ToolQuestion -> ToolQuestionCard(
                     card, access, sent,
                     formOf = { zone -> host?.forms?.getOrPut(message.id) { ToolFormState(card.fields, zone) } ?: ToolFormState(card.fields, zone) },
@@ -331,7 +339,7 @@ private fun routineValue(change: RoutineChange, after: Boolean): String {
 
 // ---- the parts every card is made of ----
 
-/** A card's frame: an icon tile, the title and a line under it, then [content]. */
+/** A card's frame: an icon tile (or [tile] in its place), the title and a line under it, then [content]. */
 @Composable
 internal fun CardShell(
     icon: ImageVector,
@@ -339,6 +347,7 @@ internal fun CardShell(
     sub: String,
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null,
+    tile: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Nadi2Theme.colors
@@ -356,7 +365,7 @@ internal fun CardShell(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(if (desktop) 30.dp else 34.dp).clip(RoundedCornerShape(9.dp)).background(colors.muted), contentAlignment = Alignment.Center) {
-                Nadi2Icon(icon, 17.dp, colors.mutedForeground)
+                if (tile != null) tile() else Nadi2Icon(icon, 17.dp, colors.mutedForeground)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xxs)) {
                 if (title.isNotBlank()) {
@@ -436,6 +445,9 @@ internal fun CardSendLine(sent: CardSend?) {
         null -> stringResource(Res.string.card_sending)
         CardError.Offline -> stringResource(Res.string.card_error_offline)
         CardError.Closed -> stringResource(Res.string.card_error_closed)
+        CardError.VaultBlocked -> stringResource(Res.string.secret_error_blocked)
+        CardError.VaultOtherBots -> stringResource(Res.string.secret_error_other_bots)
+        CardError.VaultFull -> stringResource(Res.string.secret_error_full)
         is CardError.Refused -> if (error.reason.isBlank()) stringResource(Res.string.card_error_again) else stringResource(Res.string.card_error_refused, error.reason)
     }
     Text(

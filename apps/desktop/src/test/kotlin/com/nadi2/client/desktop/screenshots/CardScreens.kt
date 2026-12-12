@@ -27,6 +27,28 @@ private const val ACTIONS = """"actions":[{"id":"allow","label":"Allow once"},{"
 private const val EMAIL = """{"kind":"ask","text":"Allow Gmail send email → team@example.com?","approvalEffectId":"e",$ACTIONS,""" +
     """"detail":"To: team@example.com\nSubject: Penang trip plan\nBody: Hi all, here is the plan for Saturday...""""
 
+private const val LOGIN = """{"kind":"ask","text":"Sign in to Penang Hotels","input":"secret","purpose":"password",""" +
+    """"credential":{"name":"hotel","origin":"https://penanghotels.example","auth":{"type":"login"}}"""
+private const val API_KEY = """{"kind":"ask","text":"API key for Weather Data","input":"secret","purpose":"api_key",""" +
+    """"credential":{"name":"weather","origin":"https://api.weatherdata.example","auth":{"type":"bearer"}}"""
+private const val CODE = """{"kind":"ask","text":"Code for penanghotels.example","input":"secret","purpose":"otp","detail":"Sent by text to your phone.",""" +
+    """"oneTimeCode":{"origin":"https://penanghotels.example"}"""
+private const val ANSWERED = """"status":"answered","answer":"""""
+
+private fun said(text: String) = """{"kind":"text","text":${JsonPrimitive(text)}}"""
+
+/** The secret cards, by the names of their mockups. What is typed in them is made up. */
+internal val SECRET_SCREENS = linkedMapOf(
+    "login-card" to CardScreen(FakeBots.TRAVEL, "Check my booking on Penang Hotels.", listOf(said("I need to sign in to Penang Hotels to see your booking."), "$LOGIN}")),
+    "login-form" to CardScreen(FakeBots.TRAVEL, "Check my booking on Penang Hotels.", listOf(said("I need to sign in to Penang Hotels to see your booking."), "$LOGIN}")),
+    "apikey" to CardScreen(FakeBots.NADI, "Get the weather for Penang this weekend.", listOf(said("The weather service needs an API key. You can get one from your account page on their site."), "$API_KEY}")),
+    "code" to CardScreen(FakeBots.TRAVEL, "Check my booking on Penang Hotels.", listOf(said("I signed in. The site sent a code to finish."), "$CODE}")),
+    "answered" to CardScreen(
+        FakeBots.TRAVEL, "Check my booking on Penang Hotels.",
+        listOf("$LOGIN,$ANSWERED}", "$API_KEY,$ANSWERED}", "$CODE,$ANSWERED}", "$LOGIN,$ANSWERED,\"dismissed\":true}"), status = null,
+    ),
+)
+
 /** The mockups' card screens, by mockup name. */
 internal val CARD_SCREENS = linkedMapOf(
     "ask-approval" to CardScreen(FakeBots.NADI, "Email the Penang plan to the team.", listOf("$EMAIL}")),

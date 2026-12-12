@@ -106,9 +106,9 @@ data class ThreadState(
     private fun waitsOnForm(message: ChatMessage): Boolean =
         answers[message.id]?.busy != true && message.parts.any { it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING }
 
-    /** A request for permission waits for this person. */
+    /** A request for permission, or for a login, key or code, waits for this person. */
     val waitingForApproval: Boolean
-        get() = messages.any { m -> m.parts.any { it is MessagePart.Ask && it.approval && !it.answered && cardAccess(m, it) == CardAccess.OPEN } }
+        get() = messages.any { m -> m.parts.any { ((it is MessagePart.Ask && it.approval && !it.answered) || (it is MessagePart.Secret && !it.answered)) && cardAccess(m, it) == CardAccess.OPEN } }
 
     /**
      * Whether [card], a part of [message] without an answer yet, can take one. A question waits
@@ -118,7 +118,7 @@ data class ThreadState(
         val run = runs.firstOrNull { it.runId == message.runId } ?: return CardAccess.CLOSED
         return when {
             run.userId != null && userId != null && run.userId != userId -> CardAccess.SOMEONE_ELSE
-            run.waiting == (card is MessagePart.Ask) -> CardAccess.OPEN
+            run.waiting == (card !is MessagePart.ToolQuestion) -> CardAccess.OPEN
             else -> CardAccess.BUSY
         }
     }
@@ -471,13 +471,29 @@ class ThreadStore(
     }
 
     /** Answers the question or request on message [messageId] with an action id, an option id or a draft. */
-    suspend fun answer(messageId: String, answer: String) = sendAnswer(messageId, answer) { runId ->
+    suspend fun answer(messageId: String, answer: String): Boolean = sendAnswer(messageId, answer) { runId ->
         api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer))
     }
 
     /** Turns down a question that can be dismissed. */
-    suspend fun dismiss(messageId: String) = sendAnswer(messageId, "") { runId ->
+    suspend fun dismiss(messageId: String): Boolean = sendAnswer(messageId, "") { runId ->
         api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer = "", dismiss = true))
+    }
+
+    /** Sends the key, password or code a card asked for. Returns whether the server took it. */
+    suspend fun answerSecret(messageId: String, value: String): Boolean = sendAnswer(messageId, "", secret = true) { runId ->
+        api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, value))
+    }
+
+    /** Sends a login, to save in the Vault or, without [remember], to use this once. Returns whether the server took it. */
+    suspend fun answerLogin(messageId: String, values: List<LoginValue>, remember: Boolean): Boolean = sendAnswer(messageId, "", secret = true) { runId ->
+        api.threadsAnswer(
+            ThreadsAnswerRequest(
+                target.botId, target.groupId, runId, messageId, answer = "",
+                fields = values.map { ThreadsAnswerRequest.FieldsItem(it.label, it.value, it.hidden) },
+                remember = if (remember) null else false,
+            ),
+        )
     }
 
     /** Sends a tool's form back filled in ([values]), or declines it (null). */
@@ -489,25 +505,31 @@ class ThreadStore(
     }
 
     /** Sends a card's answer once, then loads the chat, which shows it as the server recorded it. */
-    private suspend fun sendAnswer(messageId: String, answer: String, send: suspend (runId: String) -> Nadi2Result<*>) {
+    private suspend fun sendAnswer(messageId: String, answer: String, secret: Boolean = false, send: suspend (runId: String) -> Nadi2Result<*>): Boolean {
         val s = state.value
-        if (s.answers[messageId]?.busy == true) return
-        val runId = s.messages.firstOrNull { it.id == messageId }?.runId ?: return
+        if (s.answers[messageId]?.busy == true) return false
+        val runId = s.messages.firstOrNull { it.id == messageId }?.runId ?: return false
         mutableState.update { it.copy(answers = it.answers + (messageId to CardSend(answer)), notice = null) }
-        when (val result = send(runId)) {
-            is Nadi2Result.Success<*> -> load()
+        return when (val result = send(runId)) {
+            is Nadi2Result.Success<*> -> {
+                load()
+                true
+            }
             is Nadi2Result.Failure -> {
                 val error = result.error
                 val closed = error is Nadi2Error.Http && error.status == 409
                 val why = when {
                     error is Nadi2Error.Network -> CardError.Offline
+                    secret && secretError(error.message) !is CardError.Refused -> secretError(error.message)
                     closed -> CardError.Closed
+                    secret -> secretError(error.message)
                     else -> CardError.Refused(error.message)
                 }
                 mutableState.update { it.copy(answers = it.answers + (messageId to CardSend(answer, why))) }
                 if (error is Nadi2Error.Unauthorized) onSessionRefused()
                 // Someone answered it elsewhere, or it ended: show how it stands now.
                 if (closed) load()
+                false
             }
         }
     }
@@ -547,7 +569,7 @@ class ThreadStore(
         const val WAITING = "waiting_input"
 
         private val ChatMessage.hasOpenCard: Boolean
-            get() = parts.any { (it is MessagePart.Ask && !it.answered) || (it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING) }
+            get() = parts.any { (it is MessagePart.Ask && !it.answered) || (it is MessagePart.Secret && !it.answered) || (it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING) }
 
         /** Run statuses that mean a bot is still on it. */
         private val ACTIVE = setOf("queued", "leased", "running", "waiting_input", "waiting_takeover")

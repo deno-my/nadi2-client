@@ -76,9 +76,9 @@ class CardsTest {
     }
 
     @Test
-    fun secretsAndCardsItDoesNotKnowStayPlainLines() {
-        assertEquals(MessagePart.Notice("Sign in"), part("""{"kind":"ask","text":"Sign in","input":"secret","credential":{"name":"x","auth":{"type":"login"}}}"""))
-        assertEquals(MessagePart.Notice("Code"), part("""{"kind":"ask","text":"Code","input":"secret","oneTimeCode":{"origin":"https://x.example"}}"""))
+    fun cardsItDoesNotKnowStayPlainLines() {
+        assertEquals(MessagePart.Notice("Card"), part("""{"kind":"ask","text":"Card","input":"secret","credential":{"name":"x","auth":{"type":"card"}}}"""))
+        assertEquals(MessagePart.Notice("Deploy key"), part("""{"kind":"ask","text":"Deploy key","input":"secret","credential":{"name":"x","auth":{"type":"command"}}}"""))
         // A permission with an action this app does not know must not look like a harmless question.
         assertEquals(MessagePart.Notice("Allow?"), part("""{"kind":"ask","text":"Allow?","approvalEffectId":"e","actions":[{"id":"allow","label":""},{"id":"burn","label":""}]}"""))
         assertEquals(MessagePart.Notice("Changed"), part("""{"kind":"ask","text":"Changed","settingsUpdate":{"botId":"b","before":{},"after":{}}}"""))
