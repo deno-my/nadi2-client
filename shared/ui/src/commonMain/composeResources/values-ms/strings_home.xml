@@ -30,4 +30,19 @@
     <string name="rail_label">Bahagian utama</string>
     <string name="coming_soon_title">Akan datang</string>
     <string name="coming_soon_body">%1$s belum sedia lagi. Ia akan tiba dalam kemas kini.</string>
+    <string name="home_read">Dibaca</string>
+    <string name="home_pin">Semat</string>
+    <string name="home_unpin">Nyahsemat</string>
+    <string name="home_snooze">Tunda</string>
+    <string name="home_unsnooze">Batal tunda</string>
+    <string name="home_snoozed">Ditunda</string>
+    <string name="home_snoozed_until">Ditunda hingga %1$s</string>
+    <string name="home_edit_profile">Sunting profil</string>
+    <string name="home_chat_actions">Tindakan untuk %1$s</string>
+    <string name="snooze_one_hour">1 jam</string>
+    <string name="snooze_three_hours">3 jam</string>
+    <string name="snooze_tomorrow">Esok</string>
+    <string name="snooze_next_week">Minggu depan</string>
+    <string name="list_folded">Dilipat</string>
+    <string name="list_open">Dibuka</string>
 </resources>

@@ -1,6 +1,7 @@
 package com.nadi2.client.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -26,11 +28,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.home_working
 import com.nadi2.client.ui.theme.Nadi2Radius
@@ -40,7 +44,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * A list heading such as "Pinned" or a space's name: muted, semibold on touch and medium on
- * desktop, with an optional icon before it and a chevron after it for sections that fold.
+ * desktop, with an optional icon before it, and after it how many it holds ([count]) and a chevron
+ * for sections that fold: down when open, to the side when [folded].
  */
 @Composable
 fun SectionHeader(
@@ -48,6 +53,8 @@ fun SectionHeader(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     collapsible: Boolean = false,
+    folded: Boolean = false,
+    count: Int? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val colors = Nadi2Theme.colors
@@ -73,7 +80,10 @@ fun SectionHeader(
     ) {
         if (icon != null) Nadi2Icon(icon, iconSize, colors.mutedForeground)
         Text(title, color = colors.mutedForeground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (collapsible) Nadi2Icon(com.nadi2.client.ui.icons.Nadi2Icons.ChevronDown, iconSize, colors.faintForeground)
+        if (count != null) Text(count.toString(), color = colors.faintForeground, style = style.copy(fontWeight = FontWeight.Normal))
+        if (collapsible) {
+            Nadi2Icon(if (folded) Nadi2Icons.ChevronRight else Nadi2Icons.ChevronDown, iconSize, colors.faintForeground)
+        }
     }
 }
 
@@ -83,6 +93,9 @@ fun SectionHeader(
  * the row is an inset pill that takes the selected fill when [selected]. While the bot is
  * [working] the last message gives way to "Working". A resting bot in [avatar] turns toward the
  * pointer while it is over the row.
+ *
+ * On a computer [hoverAction] takes the time's place while the pointer is over the row, and
+ * [menuOpen] outlines the row whose menu is open.
  */
 @Composable
 fun ChatRowItem(
@@ -93,6 +106,8 @@ fun ChatRowItem(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     working: Boolean = false,
+    menuOpen: Boolean = false,
+    hoverAction: (@Composable () -> Unit)? = null,
     onClick: () -> Unit = {},
     avatar: @Composable () -> Unit,
 ) {
@@ -117,6 +132,7 @@ fun ChatRowItem(
             .padding(horizontal = dimens.chatRowInset)
             .clip(RoundedCornerShape(if (desktop) Nadi2Radius.row else 0.dp))
             .background(fill)
+            .then(if (menuOpen) Modifier.border(2.dp, colors.link, RoundedCornerShape(Nadi2Radius.row)) else Modifier)
             .hoverable(interaction)
             .followedByAvatars(pointer)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
@@ -128,7 +144,11 @@ fun ChatRowItem(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(name, Modifier.weight(1f), color = colors.foreground, style = nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (time.isNotEmpty()) {
+                if (hoverAction != null && hovered && desktop) {
+                    Spacer(Modifier.width(Nadi2Spacing.sm))
+                    // Taller than the line it is on; the row keeps its height.
+                    Box(Modifier.height(with(LocalDensity.current) { nameStyle.lineHeight.toDp() }).wrapContentHeight(unbounded = true)) { hoverAction() }
+                } else if (time.isNotEmpty()) {
                     Spacer(Modifier.width(Nadi2Spacing.sm))
                     Text(time, color = colors.faintForeground, style = timeStyle, maxLines = 1, softWrap = false)
                 }
