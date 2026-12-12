@@ -51,4 +51,16 @@ class ChatMessageTest {
         assertNull(message.createdAt)
         assertEquals(true, message.isEmpty)
     }
+
+    @Test
+    fun copyingAReplyTakesAllItsBubbleSaysWithTheMarkdown() {
+        val parts = listOf(
+            MessagePart.Text("**Here** you go"),
+            MessagePart.Page("p1", "Trip plan"),
+            MessagePart.Card(listOf("Hotel" to "Areca", "Price" to "RM 320")),
+            MessagePart.Text("| a |\n|---|\n| 1 |"),
+        )
+        assertEquals("**Here** you go\n\nHotel: Areca\nPrice: RM 320\n\n| a |\n|---|\n| 1 |", parts.copyText())
+        assertEquals("", listOf<MessagePart>(MessagePart.Page("p1", "Trip plan")).copyText())
+    }
 }

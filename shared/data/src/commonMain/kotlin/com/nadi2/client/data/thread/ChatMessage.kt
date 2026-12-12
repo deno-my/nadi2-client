@@ -206,3 +206,13 @@ data class ChatMessage(
         fun blocksOf(payload: JsonObject): List<JsonElement> = (payload["blocks"] as? JsonArray)?.toList().orEmpty()
     }
 }
+
+/** What copying a reply takes: everything its bubble says, with the Markdown as the bot wrote it. Empty when it has no bubble. */
+fun List<MessagePart>.copyText(): String = mapNotNull { part ->
+    when (part) {
+        is MessagePart.Text -> part.text
+        is MessagePart.Notice -> part.text
+        is MessagePart.Card -> part.lines.joinToString("\n") { (name, value) -> "$name: $value" }
+        else -> null
+    }
+}.filter { it.isNotBlank() }.joinToString("\n\n")

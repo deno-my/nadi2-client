@@ -233,7 +233,7 @@ private fun StepIcon(state: StepState) {
 private fun stepIconSize(): Dp = if (Nadi2Theme.isDesktop) 14.dp else 16.dp
 
 /** Takes [by] less room above and below than it is tall, so a tall tap area does not push its neighbours away. */
-private fun Modifier.overlapping(by: Dp): Modifier = layout { measurable, constraints ->
+internal fun Modifier.overlapping(by: Dp): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     val inset = by.roundToPx()
     layout(placeable.width, (placeable.height - inset * 2).coerceAtLeast(0)) { placeable.place(0, -inset) }
