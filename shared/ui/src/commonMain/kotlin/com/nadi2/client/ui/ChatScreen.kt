@@ -310,6 +310,7 @@ fun ChatScreen(
     // A reply that waits for an answer shows as its card, not as being written.
     val writing = state.writing
     val toolForms = remember(store) { HashMap<String, ToolFormState>() }
+    val openSteps = remember(store) { OpenSteps() }
     // The login card whose form is open. The form is drawn here, not in the list, so a row leaving the screen does not close it.
     var loginFor by remember(store) { mutableStateOf<String?>(null) }
     val cardHost = if (replaceComposer != null) null else CardHost(
@@ -345,7 +346,7 @@ fun ChatScreen(
         if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
 
-    CompositionLocalProvider(LocalChatFileHost provides fileHost, LocalCardHost provides cardHost) {
+    CompositionLocalProvider(LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps) {
     Box(
         Modifier
             .fillMaxSize()
@@ -576,8 +577,8 @@ internal fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() ->
 }
 
 /**
- * A reply being written: the bot's avatar with the working ring, the reply so far, and what the
- * bot is doing ("Writing" while text streams in).
+ * A reply being written: the bot's avatar with the working ring, its steps and the reply so far,
+ * and what the bot is doing ("Writing" while text streams in).
  */
 @Composable
 private fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, ChatMember>) {
@@ -589,11 +590,12 @@ private fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, Cha
             if (header.group && member != null) {
                 Text(member.name, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold))
             }
+            ToolSteps(run.steps, durationMillis = null, running = true, messageId = null, runId = run.runId)
             if (run.text.isNotBlank()) {
                 BotBubble { MarkdownContent(run.text) }
                 WorkingLabel(run.activity ?: stringResource(Res.string.chat_writing))
             } else {
-                WorkingLabel(run.activity ?: stringResource(Res.string.chat_thinking), Modifier.padding(top = 6.dp))
+                WorkingLabel(run.activity ?: stringResource(Res.string.chat_thinking), Modifier.padding(top = if (run.steps.isEmpty()) 6.dp else 0.dp))
             }
         }
     }
@@ -685,6 +687,9 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
             }
         }
         val indent = Modifier.padding(start = if (inGroup) 32.dp else 0.dp)
+        val steps = message.parts.filterIsInstance<MessagePart.Steps>()
+        // The server puts the whole reply's time on its last group of steps.
+        ToolSteps(steps.flatMap { it.steps }, steps.lastOrNull()?.durationMillis, running = false, messageId = message.id, runId = message.runId, modifier = indent.padding(bottom = Nadi2Spacing.sm))
         BotParts(message.parts, indent)
         MessageCards(message, indent)
     }

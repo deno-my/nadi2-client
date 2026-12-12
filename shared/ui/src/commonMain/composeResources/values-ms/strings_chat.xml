@@ -22,6 +22,18 @@
     <string name="chat_copy_code">Salin kod</string>
     <string name="chat_tool_done">Selesai</string>
     <string name="chat_tool_failed">Gagal</string>
+    <plurals name="chat_steps_count">
+        <item quantity="other">%1$d langkah</item>
+    </plurals>
+    <string name="chat_steps_failed">%1$d gagal</string>
+    <string name="chat_steps_seconds">%1$ds</string>
+    <string name="chat_steps_minutes">%1$dm %2$ds</string>
+    <string name="chat_steps_show">Tunjukkan langkah</string>
+    <string name="chat_steps_hide">Sembunyikan langkah</string>
+    <string name="chat_step_times">%1$d kali</string>
+    <string name="chat_step_running">Sedang berjalan</string>
+    <string name="chat_step_stopped">Dihentikan</string>
+    <string name="chat_step_some_failed">%1$d daripada %2$d gagal</string>
     <string name="chat_page">Halaman</string>
     <string name="chat_uploading">Memuat naik</string>
     <string name="chat_attach">Lampirkan</string>
