@@ -131,7 +131,7 @@ class CardsUiTest {
         onNodeWithText("Fill this in.").assertExists()
         assertEquals(0, sent.size)
 
-        onNode(hasSetTextAction()).performTextReplacement("Dinner")
+        onNode(hasSetTextAction() and hasContentDescription("Title")).performTextReplacement("Dinner")
         onNodeWithContentDescription("Reminder").performClick()
         onNodeWithText("1 hour before").performClick()
         onNodeWithText("Add a video call").performClick()

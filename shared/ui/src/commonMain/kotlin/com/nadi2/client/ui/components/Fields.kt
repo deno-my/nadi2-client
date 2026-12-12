@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -70,6 +72,8 @@ fun Nadi2TextField(
     textStyle: TextStyle = Nadi2Theme.type.body,
     minHeight: androidx.compose.ui.unit.Dp = 0.dp,
     inputTransformation: InputTransformation? = null,
+    /** The field's name for screen readers, when its label is drawn apart from it. */
+    label: String? = null,
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -83,7 +87,7 @@ fun Nadi2TextField(
             .padding(Nadi2Theme.dimens.fieldPadding)
             .alpha(if (enabled) 1f else 0.6f),
     ) {
-        PlainTextField(state, placeholder, textStyle, Modifier.fillMaxWidth(), enabled, singleLine, keyboardOptions, inputTransformation = inputTransformation)
+        PlainTextField(state, placeholder, textStyle, Modifier.fillMaxWidth(), enabled, singleLine, keyboardOptions, inputTransformation = inputTransformation, label = label)
     }
 }
 
@@ -99,6 +103,7 @@ internal fun PlainTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     placeholderColor: androidx.compose.ui.graphics.Color = Nadi2Theme.colors.faintForeground,
     inputTransformation: InputTransformation? = null,
+    label: String? = null,
 ) {
     val colors = Nadi2Theme.colors
     Box(modifier, contentAlignment = Alignment.CenterStart) {
@@ -111,7 +116,7 @@ internal fun PlainTextField(
             keyboardOptions = keyboardOptions,
             textStyle = style.copy(color = colors.foreground),
             cursorBrush = SolidColor(colors.foreground),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
         )
     }
 }
