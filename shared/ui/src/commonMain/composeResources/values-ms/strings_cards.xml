@@ -78,4 +78,23 @@
     <string name="card_previous_month">Bulan sebelumnya</string>
     <string name="card_next_month">Bulan seterusnya</string>
     <string name="card_clear_date">Kosongkan tarikh</string>
+    <string name="secret_continue">Teruskan</string>
+    <string name="secret_save">Simpan</string>
+    <string name="secret_done_saved">Disimpan</string>
+    <string name="secret_username">Nama pengguna</string>
+    <string name="secret_password">Kata laluan</string>
+    <string name="secret_api_key">Kunci API</string>
+    <string name="secret_code">Kod</string>
+    <string name="secret_vault">Simpan ke Vault</string>
+    <string name="secret_vault_note">Bot anda boleh log masuk semula tanpa bertanya.</string>
+    <string name="secret_login_note">Apa yang anda taip tidak akan dimasukkan ke dalam sembang.</string>
+    <string name="secret_key_note">Kekal tersembunyi dan tidak akan dimasukkan ke dalam sembang.</string>
+    <string name="secret_code_note">Digunakan sekali dan tidak disimpan.</string>
+    <string name="secret_code_only">Masukkan hanya kod yang dihantar oleh %1$s kepada anda.</string>
+    <string name="secret_dismiss_request">Tutup permintaan</string>
+    <string name="secret_shared">Pelayar bot kekal dilog masuk untuk semua orang dalam ruang ini.</string>
+    <string name="secret_replaces">Menggantikan log masuk yang disimpan untuk %1$s.</string>
+    <string name="secret_error_blocked">Item ini disekat untuk bot. Benarkannya dalam Vault, atau tutup permintaan ini.</string>
+    <string name="secret_error_other_bots">Bot ini tidak boleh menggunakan item ini. Ubahnya dalam Vault, atau tutup permintaan ini.</string>
+    <string name="secret_error_full">Vault anda penuh. Buang item yang tidak diperlukan lagi, kemudian cuba lagi.</string>
 </resources>

@@ -27,6 +27,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -129,6 +134,20 @@ fun main(args: Array<String>) {
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = cards.json() }) {
                     Home(HomeStart(chatWithBot = bot.id))
                 }
+            }
+            for ((screen, cards) in SECRET_SCREENS) {
+                val bot = if (cards.bot == FakeBots.NADI) Bot.NADI else Bot.TRAVEL
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = cards.json() }, interact = { scene ->
+                    when (screen) {
+                        "login-form" -> {
+                            scene.press("Continue")
+                            scene.typeInto("Username", "aina@example.com")
+                            scene.typeInto("Password", "x".repeat(12))
+                        }
+                        "apikey" -> scene.typeInto("API key", "x".repeat(if (phone) 24 else 32))
+                        "code" -> scene.typeInto("Code", "x".repeat(6))
+                    }
+                }) { Home(HomeStart(chatWithBot = bot.id)) }
             }
             shot("newbot", ready = loaded) {
                 val form = remember { BotForm(name = "Meal planner", color = Nadi2Brand.botColorValues.first(), look = DEFAULT_LOOK) }
@@ -335,6 +354,26 @@ private fun render(out: File, shot: Shot): File? {
     } finally {
         scene.close()
     }
+}
+
+private fun ImageComposeScene.nodes(): List<SemanticsNode> {
+    fun SemanticsNode.all(): List<SemanticsNode> = listOf(this) + children.flatMap { it.all() }
+    return semanticsOwners.flatMap { it.rootSemanticsNode.all() }
+}
+
+/** Presses the button that says [text]. */
+private fun ImageComposeScene.press(text: String) {
+    val node = nodes().last { n -> SemanticsActions.OnClick in n.config && (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == text } }
+    node.config[SemanticsActions.OnClick].action?.invoke()
+    settle(millis = 700)
+}
+
+/** Puts [text] in the field named [label], and the cursor with it. */
+private fun ImageComposeScene.typeInto(label: String, text: String) {
+    val config = nodes().last { n -> SemanticsActions.SetText in n.config && label in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.config
+    config[SemanticsActions.RequestFocus].action?.invoke()
+    config[SemanticsActions.SetText].action?.invoke(AnnotatedString(text))
+    settle(millis = 200)
 }
 
 /** The mockup on the left, the render on the right, on a neutral grey, same scale. */

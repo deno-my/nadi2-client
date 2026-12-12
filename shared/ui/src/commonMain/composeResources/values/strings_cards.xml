@@ -78,4 +78,23 @@
     <string name="card_previous_month">Previous month</string>
     <string name="card_next_month">Next month</string>
     <string name="card_clear_date">Clear date</string>
+    <string name="secret_continue">Continue</string>
+    <string name="secret_save">Save</string>
+    <string name="secret_done_saved">Saved</string>
+    <string name="secret_username">Username</string>
+    <string name="secret_password">Password</string>
+    <string name="secret_api_key">API key</string>
+    <string name="secret_code">Code</string>
+    <string name="secret_vault">Save to Vault</string>
+    <string name="secret_vault_note">Your bots can sign in again without asking.</string>
+    <string name="secret_login_note">What you type is never put in the chat.</string>
+    <string name="secret_key_note">Stays hidden and is never put in the chat.</string>
+    <string name="secret_code_note">Used once and never saved.</string>
+    <string name="secret_code_only">Only enter a code %1$s sent you.</string>
+    <string name="secret_dismiss_request">Dismiss request</string>
+    <string name="secret_shared">The bot's browser stays signed in for everyone in this space.</string>
+    <string name="secret_replaces">Replaces the login saved for %1$s.</string>
+    <string name="secret_error_blocked">This item is blocked for bots. Allow it in the Vault, or dismiss the request.</string>
+    <string name="secret_error_other_bots">This bot can't use this item. Change it in the Vault, or dismiss the request.</string>
+    <string name="secret_error_full">Your Vault is full. Remove items you no longer need, then try again.</string>
 </resources>

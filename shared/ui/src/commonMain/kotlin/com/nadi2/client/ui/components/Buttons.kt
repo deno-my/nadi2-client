@@ -69,7 +69,8 @@ enum class ButtonSize { DEFAULT, SMALL }
 
 /**
  * A text button, optionally with a leading icon. Touch buttons are 48 points tall with 14-point
- * corners; desktop buttons are 32 points with 8-point corners. [pill] rounds the ends fully.
+ * corners; desktop buttons are 32 points with 8-point corners. [pill] rounds the ends fully,
+ * [plain] sets the words in the regular weight and [ink] in another colour.
  */
 @Composable
 fun Nadi2Button(
@@ -82,6 +83,8 @@ fun Nadi2Button(
     enabled: Boolean = true,
     pill: Boolean = false,
     height: Dp? = null,
+    plain: Boolean = false,
+    ink: Color? = null,
 ) {
     val colors = Nadi2Theme.colors
     val dimens = Nadi2Theme.dimens
@@ -90,17 +93,18 @@ fun Nadi2Button(
     val hovered by interaction.collectIsHoveredAsState()
     val pressed by interaction.collectIsPressedAsState()
     val active = (hovered || pressed) && enabled
-    val (fill, ink) = when (variant) {
+    val (fill, variantInk) = when (variant) {
         ButtonVariant.PRIMARY -> (if (!enabled) colors.primaryDisabled else if (active) colors.primaryHover else colors.primary) to colors.primaryForeground
         ButtonVariant.SECONDARY -> (if (active) colors.accent else colors.secondary) to colors.foreground
         ButtonVariant.DESTRUCTIVE -> colors.destructiveFill to colors.destructiveForeground
         ButtonVariant.OUTLINE -> (if (active) colors.accent else colors.dialog) to colors.foreground
         ButtonVariant.GHOST -> (if (active) colors.accent else Color.Transparent) to colors.foreground
     }
+    val textInk = ink ?: variantInk
     val animatedFill by animateColorAsState(fill, tween(Nadi2Motion.COLOR_MS))
     val small = size == ButtonSize.SMALL
     val shape = if (pill) CircleShape else RoundedCornerShape(dimens.buttonRadius)
-    val textStyle = (if (small) type.secondary else type.body).copy(fontWeight = FontWeight.Medium)
+    val textStyle = (if (small) type.secondary else type.body).copy(fontWeight = if (plain) FontWeight.Normal else FontWeight.Medium)
     Row(
         modifier
             .height(height ?: if (small) dimens.buttonSmallHeight else dimens.buttonHeight)
@@ -114,8 +118,8 @@ fun Nadi2Button(
         horizontalArrangement = Arrangement.spacedBy(com.nadi2.client.ui.theme.Nadi2Spacing.sm, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) Nadi2Icon(icon, if (small) dimens.buttonIcon - 3.dp else dimens.buttonIcon, ink)
-        Text(text, color = ink, style = textStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (icon != null) Nadi2Icon(icon, if (small) dimens.buttonIcon - 3.dp else dimens.buttonIcon, textInk)
+        Text(text, color = textInk, style = textStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

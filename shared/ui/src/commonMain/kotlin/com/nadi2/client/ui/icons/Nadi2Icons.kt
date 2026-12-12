@@ -372,6 +372,14 @@ object Nadi2Icons {
         )
     }
 
+    val KeyRound: ImageVector by lazy {
+        lucide(
+            "KeyRound",
+            "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z",
+            "M16 7.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0",
+        )
+    }
+
     val Languages: ImageVector by lazy {
         lucide(
             "Languages",
@@ -641,6 +649,14 @@ object Nadi2Icons {
             "M21 5h-7",
             "M8 10v4",
             "M8 12H3",
+        )
+    }
+
+    val Smartphone: ImageVector by lazy {
+        lucide(
+            "Smartphone",
+            "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-16a2 2 0 0 1 2 -2Z",
+            "M12 18h.01",
         )
     }
 

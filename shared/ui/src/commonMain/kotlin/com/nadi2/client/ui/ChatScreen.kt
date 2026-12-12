@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.Delivery
@@ -126,6 +127,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.LocalCardHost
+import com.nadi2.client.ui.cards.LoginFormHost
 import com.nadi2.client.ui.cards.MessageCards
 import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.files.ChatFileHost
@@ -308,14 +310,29 @@ fun ChatScreen(
     // A reply that waits for an answer shows as its card, not as being written.
     val writing = state.writing
     val toolForms = remember(store) { HashMap<String, ToolFormState>() }
+    // The login card whose form is open. The form is drawn here, not in the list, so a row leaving the screen does not close it.
+    var loginFor by remember(store) { mutableStateOf<String?>(null) }
     val cardHost = if (replaceComposer != null) null else CardHost(
         access = state::cardAccess,
         sent = state.answers::get,
         onAnswer = { id, answer -> scope.launch { store.answer(id, answer) } },
         onDismiss = { id -> scope.launch { store.dismiss(id) } },
         onToolAnswer = { id, values -> scope.launch { store.answerToolQuestion(id, values) } },
+        onSecret = { id, value -> scope.launch { store.answerSecret(id, value) } },
+        onOpenLogin = { loginFor = it },
         forms = toolForms,
     )
+    val loginMessage = loginFor?.let { id -> state.messages.firstOrNull { it.id == id } }
+    val loginCard = loginMessage?.parts?.firstNotNullOfOrNull { it as? MessagePart.Secret }
+    if (cardHost != null && loginMessage != null && loginCard != null && !loginCard.answered && state.cardAccess(loginMessage, loginCard) == CardAccess.OPEN) {
+        val id = loginMessage.id
+        LoginFormHost(
+            loginCard, state.answers[id],
+            onSend = { values, remember -> scope.launch { if (store.answerLogin(id, values, remember)) loginFor = null } },
+            onDismissRequest = { scope.launch { if (store.dismiss(id)) loginFor = null } },
+            onClose = { loginFor = null },
+        )
+    }
     // Live rows after the messages, newest at the bottom: failed replies, then replies being written.
     val liveKeys = state.failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
 
