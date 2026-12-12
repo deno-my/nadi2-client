@@ -2,6 +2,7 @@ package com.nadi2.client.data.bots
 
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.app.BotsGetResponse
+import com.nadi2.client.api.app.BotsModelsSaveRequest
 import com.nadi2.client.api.app.BotsRemoveRequest
 import com.nadi2.client.api.app.MeResponse
 import com.nadi2.client.api.app.ModelsListItem
@@ -10,6 +11,8 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import io.ktor.http.encodeURLPathPart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -27,6 +30,8 @@ data class BotProfile(
     /** The bot's own model; both null when it follows the account's default. */
     val modelProvider: String?,
     val modelId: String?,
+    /** The connection its model runs on, when the server names it. */
+    val modelCredentialId: String? = null,
     /** How hard the model thinks (`off`, `low`, `medium`, `high`, ...); null leaves it to the model. */
     val thinkingLevel: String? = null,
     /** Tell the person when a reply finishes. */
@@ -61,12 +66,31 @@ data class ArchivedBot(
 )
 
 /** A model the bot can run on, from `GET /models`. */
-data class ModelChoice(val provider: String, val id: String, val label: String, val recommended: Boolean) {
+data class ModelChoice(
+    val provider: String,
+    val id: String,
+    val label: String,
+    val recommended: Boolean,
+    /** Runs on Nadi2 Credit rather than the person's own key. */
+    val credit: Boolean = false,
+    /** The server runs it without a key of the person's own. */
+    val managed: Boolean = credit,
+    /** The server's name for the provider. */
+    val serverProviderName: String? = null,
+    /** The thinking levels it can run at; empty when it has none or the server does not say. */
+    val thinkingLevels: List<String> = emptyList(),
+) {
     /** Unique within a catalog, for list keys. */
     val key: String get() = "$provider/$id"
 
+    /** The id of the [ModelAccount] it belongs to. */
+    val accountId: String get() = if (credit) ModelAccount.CREDIT else canonicalProvider(provider)
+
+    /** The label without the maker routers put before it: "Claude Opus 5.5" for "Anthropic: Claude Opus 5.5". */
+    val name: String get() = label.substringAfter(": ", "").ifBlank { label }
+
     /** The provider as a person reads it: "Amazon Bedrock" for `amazon-bedrock`. */
-    val providerName: String get() = providerNames[provider] ?: provider.split('-', '_').joinToString(" ") { part -> words[part] ?: part.replaceFirstChar(Char::uppercaseChar) }
+    val providerName: String get() = serverProviderName ?: providerNames[provider] ?: provider.split('-', '_').joinToString(" ") { part -> words[part] ?: part.replaceFirstChar(Char::uppercaseChar) }
 
     private companion object {
         val providerNames = mapOf(
@@ -98,7 +122,26 @@ data class ModelChoice(val provider: String, val id: String, val label: String, 
 
 /** The models on offer and which one the account uses by default. */
 data class ModelCatalog(val models: List<ModelChoice>, val defaultProvider: String?, val defaultModel: String?) {
-    fun find(provider: String?, id: String?): ModelChoice? = models.firstOrNull { it.provider == provider && it.id == id }
+    fun find(provider: String?, id: String?): ModelChoice? {
+        if (provider == null || id == null) return null
+        return byId[canonicalProvider(provider) to id]
+    }
+
+    private val byId: Map<Pair<String, String>, ModelChoice> by lazy {
+        HashMap<Pair<String, String>, ModelChoice>().also { map -> models.forEach { map.getOrPut(canonicalProvider(it.provider) to it.id) { it } } }
+    }
+
+    /** Every account with its models: Nadi2 Credit first, then the providers by name. */
+    val accounts: List<ModelAccount> by lazy {
+        models.groupBy { it.accountId }
+            .map { (id, models) -> ModelAccount(id, if (id == ModelAccount.CREDIT) CREDIT_NAME else models.first().providerName, models) }
+            .sortedWith(compareByDescending<ModelAccount> { it.isCredit }.thenBy { it.name.lowercase() })
+    }
+
+    fun accountOf(provider: String, id: String): ModelAccount? {
+        val account = find(provider, id)?.accountId ?: canonicalProvider(provider)
+        return accounts.firstOrNull { it.id == account }
+    }
 
     /** The model a bot that follows the default runs on, when the account names one. */
     val default: ModelChoice? get() = find(defaultProvider, defaultModel)
@@ -117,6 +160,9 @@ data class ModelCatalog(val models: List<ModelChoice>, val defaultProvider: Stri
     }
 
     companion object {
+        /** A product name, the same in every language. */
+        const val CREDIT_NAME: String = "Nadi2 Credit"
+
         val EMPTY = ModelCatalog(emptyList(), null, null)
     }
 }
@@ -168,6 +214,15 @@ interface BotRepository {
 
     suspend fun models(): Nadi2Result<ModelCatalog>
 
+    /** The bot's main model and its backups. */
+    suspend fun botModels(botId: String): Nadi2Result<BotModels>
+
+    /** Replaces the bot's whole list of models: the main one and the backups. */
+    suspend fun saveModels(botId: String, models: BotModels): Nadi2Result<BotModels>
+
+    /** The providers the bots of the space are set to, which shows they are connected. */
+    suspend fun providersInUse(): Nadi2Result<Set<String>>
+
     suspend fun create(bot: NewBot): Nadi2Result<BotProfile>
 
     suspend fun update(botId: String, changes: BotChanges): Nadi2Result<BotProfile>
@@ -215,6 +270,36 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
         val me = (api.me() as? Nadi2Result.Success<MeResponse>)?.value
         return Nadi2Result.Success(ModelCatalog(models.toChoices(), me?.defaultProvider, me?.defaultModel))
     }
+
+    override suspend fun botModels(botId: String): Nadi2Result<BotModels> = coroutineScope {
+        val bot = async { api.botsGet(botId) }
+        val backups = when (val result = api.botsModelsGet(botId)) {
+            is Nadi2Result.Success -> result.value.fallbacks.map { BotModel(it.provider, it.modelId, it.credentialId, it.thinkingLevel) }
+            is Nadi2Result.Failure -> {
+                bot.cancel()
+                return@coroutineScope result
+            }
+        }
+        bot.await().map { botModelsOf(it.modelProvider, it.modelId, it.modelCredentialId, it.thinkingLevel, backups) }
+    }
+
+    override suspend fun saveModels(botId: String, models: BotModels): Nadi2Result<BotModels> {
+        val items = models.toSave.map { BotsModelsSaveRequest.ModelsItem(it.provider, it.modelId, it.credentialId, it.thinking) }
+        return api.botsModelsSave(BotsModelsSaveRequest(items), botId).map { saved ->
+            val bot = saved.bot
+            botModelsOf(
+                bot.modelProvider, bot.modelId, bot.modelCredentialId ?: models.main?.credentialId, bot.thinkingLevel,
+                saved.fallbacks.map { BotModel(it.provider, it.modelId, it.credentialId, it.thinkingLevel) },
+            )
+        }
+    }
+
+    private fun botModelsOf(provider: String?, id: String?, credentialId: String?, thinking: String?, backups: List<BotModel>): BotModels =
+        if (provider == null || id == null) BotModels(main = null, defaultThinking = thinking)
+        else BotModels(BotModel(provider, id, credentialId, thinking), backups)
+
+    override suspend fun providersInUse(): Nadi2Result<Set<String>> =
+        api.botsList().map { bots -> bots.mapNotNullTo(LinkedHashSet()) { it.modelProvider } }
 
     /**
      * Creates the bot, then sets its model, which `POST /bots` does not take. The bot exists once
@@ -292,13 +377,24 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
             changes.thinking?.let { put("thinkingLevel", it.level?.let(::JsonPrimitive) ?: JsonNull) }
         }
 
-        /** Chat models a person can pick: no placeholders or decision-only models, recommended first. */
+        /**
+         * Chat models a person can pick: no placeholders or decision-only models. Those on Nadi2
+         * Credit come first, in the server's order, then the rest, recommended first.
+         */
         fun List<ModelsListItem>.toChoices(): List<ModelChoice> = asSequence()
             .filter { it.placeholder != true && it.protocol != "decisions" }
-            .map { ModelChoice(it.provider, it.id, it.label, it.recommended == true) }
+            .map {
+                val credit = it.ownKeyProviderName != null || it.creditOfferingId != null
+                ModelChoice(
+                    it.provider, it.id, it.label, it.recommended == true, credit,
+                    managed = credit || it.managed == true,
+                    serverProviderName = it.ownKeyProviderName ?: it.providerName,
+                    thinkingLevels = it.thinkingLevels ?: it.defaultCapabilities?.thinkingLevels.orEmpty(),
+                )
+            }
             .distinctBy { it.provider to it.id }
-            .sortedWith(compareByDescending<ModelChoice> { it.recommended }.thenBy { it.label.lowercase() })
-            .toList()
+            .partition { it.credit }
+            .let { (credit, own) -> credit + own.sortedWith(compareByDescending<ModelChoice> { it.recommended }.thenBy { it.label.lowercase() }) }
     }
 }
 
@@ -310,6 +406,7 @@ internal fun BotsGetResponse.toProfile() = BotProfile(
     color = color.ifBlank { null },
     modelProvider = modelProvider,
     modelId = modelId,
+    modelCredentialId = modelCredentialId,
     thinkingLevel = thinkingLevel,
     notifyOnFinish = notifyOnFinish,
 )

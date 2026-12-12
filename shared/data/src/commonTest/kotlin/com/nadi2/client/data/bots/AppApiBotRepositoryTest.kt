@@ -71,6 +71,58 @@ class AppApiBotRepositoryTest {
     }
 
     @Test
+    fun modelsKnowNadi2CreditAndTheirThinkingLevels() = runTest {
+        routes["GET /api/app/models"] = HttpStatusCode.OK to """[
+            {"provider":"deepseek","id":"v4","label":"DeepSeek V4","billing":"own","providerName":"DeepSeek"},
+            {"provider":"openrouter","id":"sonnet","label":"Claude Sonnet 5.5","billing":"Uses Nadi2 credits","managed":true,"providerName":"Nadi2 Credit","ownKeyProviderName":"OpenRouter","thinkingLevels":["off","low","medium","high"]},
+            {"provider":"openrouter","id":"haiku","label":"Claude Haiku 5.5","billing":"Uses Nadi2 credits","managed":true,"providerName":"Nadi2 Credit","ownKeyProviderName":"OpenRouter"}
+        ]"""
+        val catalog = (repository.models() as Nadi2Result.Success).value
+        assertEquals(listOf("sonnet", "haiku", "v4"), catalog.models.map { it.id })
+        assertEquals(listOf(true, true, false), catalog.models.map { it.credit })
+        assertEquals(listOf("off", "low", "medium", "high"), catalog.models.first().thinkingLevels)
+        assertEquals("OpenRouter", catalog.models.first().providerName)
+    }
+
+    @Test
+    fun botModelsReadTheMainModelAndTheBackups() = runTest {
+        routes["GET /api/app/bots/b1"] = HttpStatusCode.OK to bot("b1", "Writer", modelProvider = "anthropic", modelId = "opus")
+        routes["GET /api/app/bots/b1/models"] = HttpStatusCode.OK to
+            """{"fallbacks":[{"provider":"openai","modelId":"gpt-6","credentialId":"c2","thinkingLevel":"low"},{"provider":"deepseek","modelId":"v4"}]}"""
+        assertEquals(
+            BotModels(BotModel("anthropic", "opus"), listOf(BotModel("openai", "gpt-6", "c2", "low"), BotModel("deepseek", "v4"))),
+            (repository.botModels("b1") as Nadi2Result.Success).value,
+        )
+    }
+
+    @Test
+    fun botModelsFailWhenTheBackupsCannotBeRead() = runTest {
+        routes["GET /api/app/bots/b1"] = HttpStatusCode.OK to bot("b1", "Writer", modelProvider = "anthropic", modelId = "opus")
+        assertIs<Nadi2Result.Failure>(repository.botModels("b1"))
+    }
+
+    @Test
+    fun savingSendsTheWholeListMainFirst() = runTest {
+        val saved = bot("b1", "Writer", modelProvider = "anthropic", modelId = "opus")
+        routes["POST /api/app/bots/b1/models"] = HttpStatusCode.OK to """{"bot":$saved,"fallbacks":[{"provider":"openai","modelId":"gpt-6","credentialId":"c2","thinkingLevel":"low"}]}"""
+        val models = BotModels(BotModel("anthropic", "opus", "c1"), listOf(BotModel("openai", "gpt-6", "c2", "low")))
+        assertEquals(models, (repository.saveModels("b1", models) as Nadi2Result.Success).value)
+        val sent = bodies.single()["models"] as kotlinx.serialization.json.JsonArray
+        assertEquals(listOf("opus", "gpt-6"), sent.map { it.jsonObject["modelId"]!!.jsonPrimitive.content })
+        assertEquals(listOf("c1", "c2"), sent.map { it.jsonObject["credentialId"]!!.jsonPrimitive.content })
+        assertFalse("thinkingLevel" in sent[0].jsonObject)
+        assertEquals("low", sent[1].jsonObject["thinkingLevel"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun savingTheDefaultSendsAnEmptyList() = runTest {
+        routes["POST /api/app/bots/b1/models"] = HttpStatusCode.OK to """{"bot":${bot("b1", "Writer")},"fallbacks":[]}"""
+        val saved = (repository.saveModels("b1", BotModels(null)) as Nadi2Result.Success).value
+        assertTrue(saved.followsDefault)
+        assertEquals("[]", bodies.single()["models"].toString())
+    }
+
+    @Test
     fun modelsStillLoadWithoutTheAccount() = runTest {
         routes["GET /api/app/models"] = HttpStatusCode.OK to """[{"provider":"openai","id":"gpt-6","label":"GPT-6","billing":"credits"}]"""
         val catalog = (repository.models() as Nadi2Result.Success).value

@@ -37,4 +37,26 @@ class ModelCatalogTest {
         assertEquals(listOf("openai"), catalog.search("GPT").map { it.provider })
         assertEquals(emptyList(), catalog.search("haiku openai"))
     }
+
+    @Test
+    fun creditIsTheFirstAccountAndKeepsTheServersOrder() {
+        val catalog = ModelCatalog(
+            listOf(
+                ModelChoice("openrouter", "z", "Zed", recommended = false, credit = true, serverProviderName = "OpenRouter"),
+                ModelChoice("openrouter", "a", "Ace", recommended = false, credit = true, serverProviderName = "OpenRouter"),
+                ModelChoice("openrouter", "own", "Anthropic: Claude Opus 5.5", recommended = false),
+                ModelChoice("deepseek", "v4", "DeepSeek V4", recommended = false),
+                ModelChoice("azure", "gpt-6", "GPT-6", recommended = false),
+            ),
+            defaultProvider = "openrouter",
+            defaultModel = "a",
+        )
+        assertEquals(listOf("Nadi2 Credit", "Azure", "DeepSeek", "OpenRouter"), catalog.accounts.map { it.name })
+        assertEquals(listOf("Zed", "Ace"), catalog.accounts.first().models.map { it.name })
+        assertEquals("Nadi2 Credit", catalog.accountOf("openrouter", "a")?.name)
+        assertEquals("OpenRouter", catalog.accountOf("openrouter", "own")?.name)
+        assertEquals("DeepSeek", catalog.accountOf("deepseek", "retired-model")?.name)
+        assertEquals("GPT-6", catalog.find("azure-openai-responses", "gpt-6")?.label)
+        assertEquals("Claude Opus 5.5", catalog.find("openrouter", "own")?.name)
+    }
 }
