@@ -11,6 +11,7 @@ import com.nadi2.client.ui.components.SwipeAction
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_archive_confirm
+import com.nadi2.client.ui.resources.chat_delete
 import com.nadi2.client.ui.resources.home_edit_profile
 import com.nadi2.client.ui.resources.home_mark_read
 import com.nadi2.client.ui.resources.home_mark_unread
@@ -36,6 +37,7 @@ class ChatActions(
     /** Until a time, or null to bring the chat back now. */
     val snooze: (ChatRow, Instant?) -> Unit,
     val archive: (ChatRow) -> Unit,
+    val delete: (ChatRow) -> Unit,
     /** Only on a computer, where the menu has Edit profile. */
     val editProfile: ((ChatRow) -> Unit)? = null,
 )
@@ -53,6 +55,7 @@ data class ChatActionLabels(
     val unsnooze: String,
     val editProfile: String,
     val archive: String,
+    val delete: String,
     /** In the order of [SnoozePreset]. */
     val presets: List<String>,
 ) {
@@ -73,6 +76,7 @@ fun chatActionLabels() = ChatActionLabels(
     unsnooze = stringResource(Res.string.home_unsnooze),
     editProfile = stringResource(Res.string.home_edit_profile),
     archive = stringResource(Res.string.bot_archive_confirm),
+    delete = stringResource(Res.string.chat_delete),
     presets = listOf(
         stringResource(Res.string.snooze_one_hour),
         stringResource(Res.string.snooze_three_hours),
@@ -90,6 +94,7 @@ fun chatMenuItems(row: ChatRow, labels: ChatActionLabels, times: ChatTimeLabels,
     add(snoozeItem(row, labels, times, now, zone, actions))
     actions.editProfile?.let { edit -> add(MenuItem(labels.editProfile, Nadi2Icons.UserRound, startsGroup = true) { edit(row) }) }
     add(MenuItem(labels.archive, Nadi2Icons.Archive, startsGroup = true) { actions.archive(row) })
+    add(MenuItem(labels.delete, Nadi2Icons.Trash2, destructive = true) { actions.delete(row) })
 }
 
 /** Snooze, with how long and when that is; or Unsnooze for a chat that is snoozed. */

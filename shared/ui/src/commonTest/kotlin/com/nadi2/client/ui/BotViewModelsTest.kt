@@ -69,6 +69,10 @@ private class FakeBots : BotRepository {
 
     override suspend fun archived(): Nadi2Result<List<ArchivedBot>> = archivedList
 
+    override suspend fun removePreview(botId: String): Nadi2Result<List<String>> = Nadi2Result.Success(emptyList())
+
+    override suspend fun remove(botId: String, deleteMemories: Boolean): Nadi2Result<Set<String>> = Nadi2Result.Success(emptySet())
+
     override suspend fun photo(path: String): Nadi2Result<ByteArray> = Nadi2Result.Failure(Nadi2Error.Network("offline"))
 
     override suspend fun profile(botId: String) = profile
@@ -429,6 +433,18 @@ class ArchivedBotsViewModelTest {
         assertEquals(1, vm.state.value.restoredCount)
         vm.dismissRestored()
         assertNull(vm.state.value.restored)
+    }
+
+    @Test
+    fun aDeletedBotLeavesTheListAtOnce() = runTest {
+        val bots = FakeBots()
+        val vm = ArchivedBotsViewModel({ bots }, scope = this)
+        advanceUntilIdle()
+        bots.archivedList = Nadi2Result.Failure(Nadi2Error.Network("offline"))
+        vm.onDeleted("b7")
+        assertEquals(listOf("Researcher"), vm.state.value.bots.map { it.name })
+        advanceUntilIdle()
+        assertEquals(listOf("Researcher"), vm.state.value.bots.map { it.name })
     }
 
     @Test

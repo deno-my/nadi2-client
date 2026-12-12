@@ -113,6 +113,26 @@ class ChatListStore(
         AppApiBotRepository(transport).archive(row.id)
     }
 
+    /**
+     * Deletes a bot for good, archived or not (`POST /bots/{botId}/remove`), and answers the ids of
+     * the groups deleted with it. They leave the list once the server has deleted them, not before.
+     */
+    suspend fun remove(row: ChatRow, deleteMemories: Boolean): Nadi2Result<Set<String>> = scope.async {
+        val result = sendLock.withLock { AppApiBotRepository(transport(row.spaceId)).remove(row.id, deleteMemories) }
+        when (result) {
+            is Nadi2Result.Success -> loadLock.withLock {
+                serverList = result.value.fold(serverList.withRow(ChatRow.Kind.BOT, row.id) { null }) { list, group ->
+                    list.withRow(ChatRow.Kind.GROUP, group) { null }
+                }
+                showList()
+            }
+            is Nadi2Result.Failure -> if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
+        }
+        result
+    }.await()
+
+    private fun transport(space: String?) = transports.getOrPut(space) { transportIn(space) }
+
     private val ChatRow.botId get() = id.takeIf { kind == ChatRow.Kind.BOT }
     private val ChatRow.groupId get() = id.takeIf { kind == ChatRow.Kind.GROUP }
 
@@ -124,7 +144,7 @@ class ChatListStore(
         val shown = Edit { it.withRow(row.kind, row.id, edit) }
         edits += shown
         showList()
-        val result = sendLock.withLock { send(transports.getOrPut(row.spaceId) { transportIn(row.spaceId) }) }
+        val result = sendLock.withLock { send(transport(row.spaceId)) }
         when (result) {
             // A load that started before the server had the change finishes with the old list, so wait for it.
             is Nadi2Result.Success -> loadLock.withLock {

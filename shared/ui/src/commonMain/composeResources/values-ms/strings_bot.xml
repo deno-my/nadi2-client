@@ -85,6 +85,13 @@
     <string name="bot_archive_title">Arkibkan %1$s?</string>
     <string name="bot_archive_body">%1$s keluar dari senarai sembang anda dan berhenti menjalankan rutin. Sembang dan ingatannya disimpan. Anda boleh memulihkannya dari Sembang diarkib.</string>
     <string name="bot_archive_confirm">Arkibkan</string>
+    <string name="bot_delete_title">Padam %1$s?</string>
+    <string name="bot_delete_body">Sembang, fail dan rutinnya akan dipadam secara kekal. Bot yang diciptanya kekal dalam senarai anda.</string>
+    <string name="bot_delete_group">Kumpulan %1$s juga akan dipadam, termasuk mesej, fail dan halamannya.</string>
+    <string name="bot_delete_groups">Kumpulan ini juga akan dipadam, termasuk mesej, fail dan halamannya: %1$s.</string>
+    <string name="bot_delete_groups_unknown">Kumpulan yang tinggal kurang daripada dua bot aktif juga akan dipadam, termasuk mesej, fail dan halamannya.</string>
+    <string name="bot_delete_memories">Padam juga ingatannya</string>
+    <string name="bot_delete_memories_detail">Jika tidak, ingatannya dipindahkan ke ingatan kongsi anda.</string>
     <string name="archived_title">Diarkib</string>
     <string name="archived_row">Diarkib</string>
     <string name="archived_restore">Pulihkan</string>

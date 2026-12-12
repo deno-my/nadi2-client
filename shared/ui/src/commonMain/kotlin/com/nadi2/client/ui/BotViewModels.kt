@@ -480,5 +480,11 @@ class ArchivedBotsViewModel(
         }
     }
 
+    /** Takes a bot that was deleted off the list. */
+    fun onDeleted(botId: String) {
+        mutableState.update { it.copy(bots = it.bots.filterNot { b -> b.id == botId }) }
+        load()
+    }
+
     fun dismissRestored() = mutableState.update { it.copy(restored = null) }
 }

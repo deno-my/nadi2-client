@@ -136,6 +136,26 @@ class AppApiBotRepositoryTest {
     }
 
     @Test
+    fun deletingSaysWhetherMemoriesGoAndWhichGroupsWent() = runTest {
+        routes["GET /api/app/bots/b1/remove-preview"] = HttpStatusCode.OK to """[{"id":"g1","name":"Family"}]"""
+        routes["POST /api/app/bots/b1/remove"] = HttpStatusCode.OK to """{"ok":true,"removedGroupIds":["g1"]}"""
+        assertEquals(Nadi2Result.Success(listOf("Family")), repository.removePreview("b1"))
+        assertEquals(Nadi2Result.Success(setOf("g1")), repository.remove("b1", deleteMemories = true))
+        assertEquals("""{"deleteMemories":true}""", bodies.last().toString())
+    }
+
+    @Test
+    fun aBotThatIsAlreadyGoneCountsAsDeleted() = runTest {
+        val gone = HttpStatusCode.NotFound to """{"code":"NOT_FOUND","status":404,"message":"Not found"}"""
+        routes["GET /api/app/bots/b1/remove-preview"] = gone
+        routes["POST /api/app/bots/b1/remove"] = gone
+        assertEquals(Nadi2Result.Success(emptyList()), repository.removePreview("b1"))
+        assertEquals(Nadi2Result.Success(emptySet()), repository.remove("b1", deleteMemories = false))
+        routes["POST /api/app/bots/b1/remove"] = HttpStatusCode.Forbidden to """{"code":"FORBIDDEN","status":403,"message":"Only the owner can"}"""
+        assertIs<Nadi2Result.Failure>(repository.remove("b1", deleteMemories = false))
+    }
+
+    @Test
     fun thinkingIsSentOrCleared() {
         assertEquals("high", AppApiBotRepository.updateBody("b1", BotChanges(thinking = ThinkingChange("high")))["thinkingLevel"]!!.jsonPrimitive.content)
         assertEquals(JsonNull, AppApiBotRepository.updateBody("b1", BotChanges(thinking = ThinkingChange(null)))["thinkingLevel"])

@@ -360,6 +360,17 @@ private fun HomeContent(
         scope.launch { store.refresh() }
         archived.load()
     }
+    // The bot that "Delete Writer?" asks about.
+    var deleting by remember { mutableStateOf<ChatRow?>(null) }
+    // Its chat closes, as does the chat of a group deleted with it.
+    val onDeleted: (String, Set<String>) -> Unit = { botId, groupIds ->
+        deleting = null
+        if (profileBot == botId) profileBot = null
+        openChat?.let { if (if (it.kind == ChatRow.Kind.BOT) it.id == botId else it.id in groupIds) openChat = null }
+        if (archivedOpen?.id == botId) archivedOpen = null
+        scope.launch { store.refresh() }
+        archived.onDeleted(botId)
+    }
     val profile: @Composable (String, Boolean, Modifier) -> Unit = { botId, wide, modifier ->
         BotProfilePane(
             botsIn(state.list.botRow(botId)?.spaceId),
@@ -531,6 +542,7 @@ private fun HomeContent(
                                             editBot = row.id
                                         },
                                         onArchived = { onArchived(it.id) },
+                                        onDelete = { deleting = it },
                                     )
                                 }
                             },
@@ -542,10 +554,14 @@ private fun HomeContent(
                                         onBack = { archivedOpen = null },
                                         onOpenProfile = null,
                                         readOnlyBanner = {
-                                            ArchivedBanner(busy = readingArchived.id in archivedState.restoring) {
-                                                reopenAfterRestore = readingArchived.toChatRow()
-                                                archived.restore(readingArchived)
-                                            }
+                                            ArchivedBanner(
+                                                busy = readingArchived.id in archivedState.restoring,
+                                                onRestore = {
+                                                    reopenAfterRestore = readingArchived.toChatRow()
+                                                    archived.restore(readingArchived)
+                                                },
+                                                onDelete = { deleting = readingArchived.toChatRow() },
+                                            )
                                         },
                                     )
                                     open != null -> chat(open, true)
@@ -615,6 +631,7 @@ private fun HomeContent(
                                 archivedCount = archivedState.bots.size,
                                 onOpenArchived = openArchived,
                                 onArchived = { onArchived(it.id) },
+                                onDelete = { deleting = it },
                             )
                         }
                         Destination.SETTINGS -> settingsPage()
@@ -626,6 +643,15 @@ private fun HomeContent(
         }
     }
 
+    deleting?.let { row ->
+        DeleteBotDialog(
+            row.name,
+            groupsToo = { botsIn(row.spaceId).removePreview(row.id) },
+            delete = { deleteMemories -> store.remove(row, deleteMemories) },
+            onDeleted = { groupIds -> onDeleted(row.id, groupIds) },
+            onDismiss = { deleting = null },
+        )
+    }
     if (newBot) {
         NewBotFlow(
             botsIn(null),
