@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.data.thread.callCount
 import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.WorkingSpinner
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_step_running
@@ -220,7 +220,7 @@ private fun StepIcon(state: StepState) {
     val size = stepIconSize()
     Box(Modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         when (state) {
-            StepState.RUNNING -> CircularProgressIndicator(Modifier.size(size - 2.dp), color = colors.statusWorking, strokeWidth = 1.5.dp)
+            StepState.RUNNING -> WorkingSpinner(size - 2.dp, colors.statusWorking, strokeWidth = 1.5.dp)
             StepState.DONE -> Nadi2Icon(Nadi2Icons.Check, size, colors.success)
             StepState.FAILED, StepState.SOME_FAILED -> Nadi2Icon(Nadi2Icons.CircleAlert, size, colors.destructive)
             // A check would say it went well.

@@ -10,6 +10,7 @@ import com.nadi2.client.ui.components.avatarGaze
 import com.nadi2.client.ui.components.avatarPhaseMs
 import com.nadi2.client.ui.components.avatarSeed
 import com.nadi2.client.ui.components.bodyPivot
+import com.nadi2.client.ui.components.untilAvatarFrame
 import com.nadi2.client.ui.components.workingBody
 import com.nadi2.client.ui.components.workingEyes
 import androidx.compose.ui.geometry.Offset
@@ -105,6 +106,15 @@ class AvatarMotionTest {
             pivot.x + cos * pose.x - sin * pose.y - a * pivot.x - c * pivot.y,
             pivot.y + sin * pose.x + cos * pose.y - b * pivot.x - d * pivot.y,
         )
+    }
+
+    @Test
+    fun theFramesOfBotsAtWorkAreThirtyASecondAtTheSameMomentsForAll() {
+        val start = 1_765_000_000_000
+        val frames = generateSequence(start) { it + untilAvatarFrame(it) }.drop(1).takeWhile { it <= start + 10_000 }.toList()
+        assertEquals(300, frames.size)
+        // A bot that starts, or wakes late, joins the same frames.
+        for (late in start..start + 100) assertTrue(late + untilAvatarFrame(late) in frames, "from $late")
     }
 
     private fun assertMatrix(expected: List<Float>, actual: List<Float>, what: String) {

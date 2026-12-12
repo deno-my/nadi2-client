@@ -9,6 +9,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -23,12 +24,16 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ChatRowItem
 import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,10 +42,37 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /** Looks at what is drawn, frame by frame, on a clock the test sets. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class AvatarMotionUiTest {
     private var now by mutableStateOf(10_000L)
     private var frame = 0L
     private var scene: ImageComposeScene? = null
+
+    /** Delays in the scene pass with its frames, not with real time. */
+    private val scheduler = TestCoroutineScheduler()
+
+    private fun scene(content: @Composable () -> Unit) =
+        ImageComposeScene(WIDTH, HEIGHT, Density(1f), coroutineContext = UnconfinedTestDispatcher(scheduler), content = content).also { scene = it }
+
+    private fun nextRefresh() {
+        frame += REFRESH_MS * 1_000_000
+        scheduler.advanceTimeBy(REFRESH_MS)
+        scheduler.runCurrent()
+    }
+
+    /** The frames a 60 Hz window draws in [millis]: at each refresh, one if something asked for it. */
+    private fun framesDrawn(millis: Long): Int {
+        var drawn = 0
+        repeat((millis / REFRESH_MS).toInt()) {
+            now += REFRESH_MS
+            nextRefresh()
+            if (scene!!.hasInvalidations()) {
+                scene!!.render(frame)
+                drawn++
+            }
+        }
+        return drawn
+    }
 
     @AfterTest
     fun close() {
@@ -48,7 +80,7 @@ class AvatarMotionUiTest {
     }
 
     private fun show(reduceMotion: Boolean = false, form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, content: @Composable () -> Unit) {
-        scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) {
+        scene {
             CompositionLocalProvider(LocalAvatarClock provides { now }) {
                 Nadi2Theme(darkTheme = false, formFactor = form, reduceMotion = reduceMotion) {
                     Column(Modifier.fillMaxSize().background(Color.White)) { content() }
@@ -62,7 +94,7 @@ class AvatarMotionUiTest {
     private fun picture(millis: Int = 300): List<Int> {
         var image = scene!!.render(frame)
         repeat(millis / 16 + 1) {
-            frame += 16_000_000
+            nextRefresh()
             image = scene!!.render(frame)
         }
         val pixels = image.toComposeImageBitmap().toPixelMap()
@@ -95,8 +127,7 @@ class AvatarMotionUiTest {
 
         working = false
         val resting = picture()
-        assertFalse(scene!!.hasInvalidations(), "a resting bot asks for no frames")
-        now += 900
+        assertEquals(0, framesDrawn(900), "a resting bot asks for no frames")
         assertEquals(resting, picture())
     }
 
@@ -111,20 +142,44 @@ class AvatarMotionUiTest {
         assertTrue(changed.isNotEmpty() && changed.all { it % WIDTH >= 26 && it / WIDTH >= 26 }, "only the dot's corner changes")
         now += 900
         assertEquals(atWork, picture())
-        assertFalse(scene!!.hasInvalidations())
+        assertEquals(0, framesDrawn(500))
+    }
+
+    @Test
+    fun botsAtWorkShareThirtyFramesASecond() {
+        show {
+            Row(NADI, working = true)
+            Row(WRITER, working = true)
+            BotAvatar("#A97DFF", "bot-travel-7", 30.dp, working = true)
+        }
+        val drawn = framesDrawn(millis = 2_000)
+        assertTrue(drawn in 55..62, "$drawn frames in two seconds")
+    }
+
+    @Test
+    fun aStepThatIsRunningSharesTheBotsFrames() {
+        show {
+            Row(NADI, working = true)
+            ToolSteps(listOf(ToolStep("Web search", 1, running = 1)), durationMillis = null, running = true, messageId = null, runId = "r1")
+        }
+        val before = picture()
+        val drawn = framesDrawn(millis = 2_000)
+        assertTrue(drawn in 55..62, "$drawn frames in two seconds")
+        now += 300
+        assertNotEquals(before.drop(WIDTH * ROW), picture().drop(WIDTH * ROW), "its spinner turns")
     }
 
     @Test
     fun turningReduceMotionOnStopsABotAtWork() {
         var reduce by mutableStateOf(false)
-        scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) {
+        scene {
             Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP, reduceMotion = reduce) { BotAvatar("#FF781C", NADI, 36.dp, working = true) }
         }
         picture()
-        assertTrue(scene!!.hasInvalidations())
+        assertTrue(framesDrawn(500) > 0)
         reduce = true
         picture()
-        assertFalse(scene!!.hasInvalidations())
+        assertEquals(0, framesDrawn(500))
     }
 
     @Test
@@ -134,10 +189,10 @@ class AvatarMotionUiTest {
         }
         owner.lifecycle.currentState = Lifecycle.State.RESUMED
         show { CompositionLocalProvider(LocalLifecycleOwner provides owner) { BotAvatar("#FF781C", NADI, 36.dp, working = true) } }
-        assertTrue(scene!!.hasInvalidations())
+        assertTrue(framesDrawn(500) > 0)
         owner.lifecycle.currentState = Lifecycle.State.CREATED
         picture()
-        assertFalse(scene!!.hasInvalidations())
+        assertEquals(0, framesDrawn(500))
     }
 
     @Test
@@ -190,7 +245,7 @@ class AvatarMotionUiTest {
         val front = eyes(0 until ROW)
         for (x in 60..120 step 3) {
             pointAt(x.toFloat(), ROW / 2f)
-            frame += 16_000_000
+            nextRefresh()
             scene!!.render(frame)
         }
         val pixels = scene!!.render(frame).toComposeImageBitmap().toPixelMap()
@@ -215,6 +270,17 @@ class AvatarMotionUiTest {
         val atWork = eyes(0 until ROW)
         pointAt(120f, ROW / 2f)
         assertEquals(atWork, eyes(0 until ROW))
+    }
+
+    @Test
+    fun aRestingBotThatComesIntoViewAsksForNoFrames() {
+        var shown by mutableStateOf(false)
+        show { if (shown) Row(NADI) }
+        shown = true
+        Snapshot.sendApplyNotifications()
+        // One to show it, and one at most to settle.
+        val drawn = framesDrawn(500)
+        assertTrue(drawn in 1..2, "$drawn frames")
     }
 
     @Test
@@ -247,6 +313,7 @@ class AvatarMotionUiTest {
         const val WRITER = "bot-writer-13"
         const val WIDTH = 300
         const val HEIGHT = 200
+        const val REFRESH_MS = 16L
 
         /** Left of the row's text. */
         const val AVATAR_COLUMNS = 60

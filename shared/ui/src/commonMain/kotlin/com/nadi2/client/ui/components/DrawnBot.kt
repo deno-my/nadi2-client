@@ -1,5 +1,8 @@
 package com.nadi2.client.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector4D
+import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
@@ -18,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -41,10 +43,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
@@ -116,7 +119,7 @@ internal fun DrawnBot(color: Color, id: String, size: Dp, working: Boolean) {
     val pointer = LocalHoverPointer.current
     val density = LocalDensity.current.density
     LaunchedEffect(bot, pointer, working, still, size, density) {
-        bot.gaze = AvatarGaze.Front
+        bot.faceFront()
         if (pointer == null || working || still || size.value < GAZE_MIN_SIZE) return@LaunchedEffect
         bot.follow {
             pointer.from(bot.place)?.let { avatarGaze(it.x / density, it.y / density, size.value) } ?: AvatarGaze.Front
@@ -127,20 +130,19 @@ internal fun DrawnBot(color: Color, id: String, size: Dp, working: Boolean) {
         val time = if (bot.effort > 0f) bot.time else 0L
         val body = PartPose.Rest.toward(workingBody(bot.family, time), bot.effort)
         val eyes = PartPose.Rest.toward(workingEyes(bot.eyePattern, time), bot.effort)
-        val gaze = bot.gaze
         val unit = this.size.width / AVATAR_VIEWBOX_SIZE
         withTransform({
             scale(unit, unit, pivot = Offset.Zero)
             translate(-AVATAR_VIEWBOX_MIN, -AVATAR_VIEWBOX_MIN)
         }) {
             withTransform({
-                move(gaze.head, bot.headPivot)
+                move(bot.head.value, bot.headPivot)
                 move(body, bot.bodyPivot)
             }) {
                 drawPath(bot.outline.at(bot.outline.shiftAt(time) * bot.effort), color)
             }
             withTransform({
-                move(gaze.eyes, Offset.Zero)
+                move(bot.eyes.value, Offset.Zero)
                 rotate(bot.eyeTilt, pivot = Offset.Zero)
                 move(eyes, Offset.Zero)
             }) {
@@ -168,6 +170,25 @@ private fun DrawTransform.move(pose: PartPose, pivot: Offset) {
     translate(-pivot.x, -pivot.y)
 }
 
+/**
+ * Calls [onFrame] with the time for each frame of what moves while a bot works, at
+ * [AVATAR_FRAMES_PER_SECOND]. On a computer Compose draws the whole window for any frame that is
+ * asked for, even one that changes nothing, so this waits between frames and does not skip some.
+ */
+internal suspend fun workingFrames(clock: () -> Long, onFrame: (Long) -> Unit): Nothing {
+    while (true) {
+        withInfiniteAnimationFrameMillis { onFrame(clock()) }
+        delay(untilAvatarFrame(clock()))
+    }
+}
+
+/** Runs [block] each time the window comes into view, and stops it when the window is hidden. */
+internal suspend fun whileSeen(lifecycle: Lifecycle, block: suspend CoroutineScope.() -> Unit) {
+    lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged().collectLatest { seen ->
+        if (seen) coroutineScope(block)
+    }
+}
+
 /** One avatar's motion: its shape's loops, and where it is in them. */
 @Stable
 internal class BotMotion(seed: Long, private val clock: () -> Long, working: Boolean) {
@@ -189,7 +210,9 @@ internal class BotMotion(seed: Long, private val clock: () -> Long, working: Boo
     var effort by mutableFloatStateOf(if (working) 1f else 0f)
         private set
 
-    var gaze by mutableStateOf(AvatarGaze.Front)
+    /** The turn toward the pointer. */
+    val head = Animatable(PartPose.Rest, GazeVector)
+    val eyes = Animatable(PartPose.Rest, GazeVector)
 
     /** Where the avatar is on screen. */
     var place: LayoutCoordinates? = null
@@ -199,22 +222,18 @@ internal class BotMotion(seed: Long, private val clock: () -> Long, working: Boo
     }
 
     /**
-     * Runs the loops while the bot is [working] and the window can be seen, and lets them fade out
-     * when it stops.
+     * Runs the loops while the bot is [working] and the window can be seen, at
+     * [AVATAR_FRAMES_PER_SECOND], and lets them fade out when it stops.
      */
     suspend fun work(working: Boolean, lifecycle: Lifecycle) {
         if (!working && effort == 0f) return
-        lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged().collectLatest { seen ->
-            if (seen) coroutineScope {
-                val loops = launch {
-                    while (true) withInfiniteAnimationFrameMillis { time = clock() + phaseMs }
-                }
-                val target = if (working) 1f else 0f
-                if (effort != target) {
-                    animate(effort, target, animationSpec = tween(WORKING_FADE_MS, easing = WorkingFadeEasing)) { value, _ -> effort = value }
-                }
-                if (!working) loops.cancel()
+        whileSeen(lifecycle) {
+            val loops = launch { workingFrames(clock) { time = it + phaseMs } }
+            val target = if (working) 1f else 0f
+            if (effort != target) {
+                animate(effort, target, animationSpec = tween(WORKING_FADE_MS, easing = WorkingFadeEasing)) { value, _ -> effort = value }
             }
+            if (!working) loops.cancel()
         }
     }
 
@@ -222,24 +241,23 @@ internal class BotMotion(seed: Long, private val clock: () -> Long, working: Boo
      * Eases toward [target] each time it changes. A turn under way goes on from where it is, so a
      * pointer that keeps moving is followed. No frame is asked for while the target holds.
      */
-    suspend fun follow(target: () -> AvatarGaze) {
-        var from = gaze
-        var to = gaze
-        var started = 0L
-        var last: Long? = null
-        while (true) {
-            if (last == null) snapshotFlow(target).first { it != to }
-            withFrameMillis { now ->
-                val wanted = target()
-                if (wanted != to) {
-                    from = gaze
-                    to = wanted
-                    started = last ?: now
-                }
-                val share = ((now - started).toFloat() / GAZE_MS).coerceIn(0f, 1f)
-                gaze = from.toward(to, GazeEasing.transform(share))
-                last = now.takeIf { share < 1f }
-            }
+    suspend fun follow(target: () -> AvatarGaze) = coroutineScope {
+        snapshotFlow(target).collect { to ->
+            if (to.head != head.targetValue) launch { head.animateTo(to.head, GazeTurn) }
+            if (to.eyes != eyes.targetValue) launch { eyes.animateTo(to.eyes, GazeTurn) }
         }
     }
+
+    suspend fun faceFront() {
+        head.snapTo(PartPose.Rest)
+        eyes.snapTo(PartPose.Rest)
+    }
 }
+
+private val GazeTurn = tween<PartPose>(GAZE_MS, easing = GazeEasing)
+
+/** A pose of a turn toward the pointer, which never rotates. */
+private val GazeVector = TwoWayConverter<PartPose, AnimationVector4D>(
+    { AnimationVector4D(it.x, it.y, it.scaleX, it.scaleY) },
+    { PartPose(it.v1, it.v2, it.v3, it.v4) },
+)
