@@ -14,6 +14,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.writeStringUtf8
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -71,6 +72,60 @@ class ChatListTest {
         assertEquals("daily plan sent, Oakridge brief", rows[3].preview)
         // Helper bots started by another bot stay out of the list and the menu.
         assertEquals(listOf("Chief of Staff", "Customer Care", "Pinned Bot"), list.bots.map { it.name })
+    }
+
+    private fun spacesWith(status: String) = """
+        {"current":{"id":"work","name":"Work","bots":[],"groups":[],"externalConversations":[],"botSections":[]},
+         "spaces":[${space("work", "Work", listOf(bot("b1", "Nadi", "2026-12-09T07:42:00Z").replace("\"idle\"", "\"$status\"")), listOf(group("g1", "Launch team", "2026-12-09T08:00:00Z")))}]}
+    """.trimIndent()
+
+    @Test
+    fun aBotInLineStartingOrRunningIsWorking() {
+        fun working(status: String) = ChatList.from(Nadi2Json.decodeFromString(SpacesListResponse.serializer(), spacesWith(status)))
+            .sections.single().rows.associate { it.id to it.working }
+
+        for (status in listOf("queued", "leased", "running")) assertEquals(mapOf("g1" to false, "b1" to true), working(status), status)
+        for (status in listOf("idle", "waiting_input", "waiting_takeover", "failed", "something new")) {
+            assertEquals(mapOf("g1" to false, "b1" to false), working(status), status)
+        }
+    }
+
+    /** A store whose `/spaces` answers come from [answer], with the sender's end of its live event stream. */
+    private fun kotlinx.coroutines.test.TestScope.liveStore(answer: () -> String): Pair<ChatListStore, io.ktor.utils.io.ByteChannel> {
+        val events = io.ktor.utils.io.ByteChannel(autoFlush = true)
+        val engine = MockEngine.create {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { request ->
+                if (request.url.encodedPath == "/api/app/spaces") {
+                    respond(answer(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                } else {
+                    respond(events, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                }
+            }
+        }
+        val api = Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine))
+        return ChatListStore(api, backgroundScope, refreshDebounceMillis = 100) to events
+    }
+
+    private fun ChatListStore.working() = state.value.list.sections.single().rows.first { it.id == "b1" }.working
+
+    @Test
+    fun theWorkingMarkFollowsTheRunSignals() = runTest {
+        var status = "idle"
+        val (store, events) = liveStore { spacesWith(status) }
+        store.start()
+        runCurrent()
+        assertEquals(false, store.working())
+
+        for (next in listOf("running", "waiting_input", "running", "idle")) {
+            status = next
+            events.writeStringUtf8("data: {\"type\":\"runs\"}\n\n")
+            runCurrent()
+            advanceTimeBy(150)
+            runCurrent()
+            assertEquals(next == "running", store.working(), next)
+        }
+        store.stop()
     }
 
     @Test

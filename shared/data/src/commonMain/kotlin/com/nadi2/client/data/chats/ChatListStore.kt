@@ -165,9 +165,10 @@ class ChatListStore(
 
     private companion object {
         /**
-         * Notification types that can change names, order, previews or unread marks: `roster`
-         * (bots, groups, spaces; a chat read, unread or snoozed), `runs` and `alert` (a turn
-         * started or ended, so the preview changed), `pins` and `organizations`.
+         * Notification types that can change names, order, previews, unread or working marks:
+         * `roster` (bots, groups, spaces; a chat read, unread or snoozed; any event in a chat of
+         * any space, at most every 10 seconds), `runs` and `alert` (a turn of the current space
+         * started or ended, sent at once), `pins` and `organizations`.
          */
         val LIST_CHANGES = setOf("roster", "runs", "alert", "pins", "organizations")
     }
