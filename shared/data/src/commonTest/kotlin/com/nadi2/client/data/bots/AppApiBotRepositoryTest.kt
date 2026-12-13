@@ -164,6 +164,27 @@ class AppApiBotRepositoryTest {
     }
 
     @Test
+    fun aSecondAccountIsFoundOnlyOnceItIsListed() = runTest {
+        threeProviders()
+        suspend fun find(id: String) = (repository.models() as Nadi2Result.Success).value.let { it.accountOn(id, it.accountsToPick()) }
+        connect("deepseek")
+        assertEquals("deepseek", find("c0")?.id)
+        assertEquals(null, find("c1"), "the account already there is not the new one")
+        connect("deepseek", "deepseek")
+        assertEquals("c1", find("c1")?.credentialId)
+    }
+
+    @Test
+    fun accountsOfAProviderAreOrderedByNameAndBadgedToMatch() = runTest {
+        threeProviders()
+        routes["GET /api/app/models/credentials"] = HttpStatusCode.OK to listOf("DeepSeek 3", "DeepSeek 2", "DeepSeek").withIndex()
+            .joinToString(",", "[", "]") { (i, label) -> """{"id":"c$i","provider":"deepseek","label":"$label","hasKey":true,"isDefault":false}""" }
+        val accounts = (repository.models() as Nadi2Result.Success).value.accountsToPick()
+        assertEquals(listOf(null to null, "DeepSeek 2" to "2", "DeepSeek 3" to "3"), accounts.map { it.label to it.badge })
+        assertEquals(listOf(false, false, true), accounts.map { it.runsUnnamed })
+    }
+
+    @Test
     fun aCustomServerOffersTheModelsSwitchedOnForIt() = runTest {
         threeProviders()
         fun server(id: String, model: String, vararg enabled: String) =

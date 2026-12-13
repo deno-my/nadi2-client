@@ -163,7 +163,7 @@ internal fun ProviderSheet(viewModel: ProvidersViewModel, state: ProvidersUiStat
 
 /** [ProviderSheet] with a view model of its own, which lasts while the sheet is open. */
 @Composable
-internal fun ProviderSheetHost(repository: ProviderRepository, onConnected: (provider: String) -> Unit, onDismiss: () -> Unit) {
+internal fun ProviderSheetHost(repository: ProviderRepository, onConnected: (connectionId: String) -> Unit, onDismiss: () -> Unit) {
     val connected by rememberUpdatedState(onConnected)
     val dismiss by rememberUpdatedState(onDismiss)
     val viewModel = viewModel(key = "provider-sheet") {
@@ -174,7 +174,7 @@ internal fun ProviderSheetHost(repository: ProviderRepository, onConnected: (pro
     LaunchedEffect(state.connected) {
         state.connected?.let {
             viewModel.connectedSeen()
-            connected(it.provider)
+            connected(it.id)
             dismiss()
         }
     }

@@ -317,10 +317,10 @@ internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerAct
     val catalog = state.catalog
     val accounts = remember(catalog, state.inUse) { catalog.accountsToPick(state.inUse) }
     var picked by remember { mutableStateOf<String?>(null) }
-    // The provider just connected, shown as soon as the accounts have it.
+    // The connection just made, shown as soon as the accounts have it.
     var wanted by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(accounts, wanted) {
-        accounts.lastOrNull { it.provider == wanted }?.let {
+        wanted?.let { catalog.accountOn(it, accounts) }?.let {
             picked = it.id
             wanted = null
         }
@@ -385,10 +385,10 @@ internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerAct
     if (connecting && connect != null) {
         ProviderSheetHost(
             connect.repository,
-            onConnected = { provider ->
+            onConnected = { connectionId ->
                 picked = null
                 query.clearText()
-                wanted = provider
+                wanted = connectionId
                 actions.onConnected()
             },
             onDismiss = { connecting = false },
@@ -574,10 +574,10 @@ private fun LazyListScope.modelOptions(state: ModelPickerState, account: ModelAc
 /** "OpenRouter (Work)", where the provider has several connections. */
 private val ModelAccount.fullName: String get() = if (credentialId == null || label == null) name else if (label.orEmpty().startsWith(name)) label.orEmpty() else "$name ($label)"
 
-/** The chosen model is this one, on this account's connection. One with no connection named runs on the first. */
+/** The chosen model is this one, on this account's connection. One saved without a connection runs where the server puts it. */
 private fun ModelPickerState.chose(model: ModelChoice, account: ModelAccount?): Boolean {
     if (selected == null || !model.isOneOf(listOf(selected))) return false
-    return account?.credentialId == null || if (selected.credentialId == null) account.badge == null else selected.credentialId == account.credentialId
+    return account?.credentialId == null || if (selected.credentialId == null) account.runsUnnamed else selected.credentialId == account.credentialId
 }
 
 /** The bot's model runs on this account. */

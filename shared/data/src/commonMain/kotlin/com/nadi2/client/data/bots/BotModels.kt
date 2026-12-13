@@ -99,6 +99,8 @@ data class ModelAccount(
     val label: String? = null,
     /** Tells a provider's second and later connections apart on their logo. */
     val badge: String? = null,
+    /** The server runs a model saved without a connection on this one. */
+    val runsUnnamed: Boolean = true,
 ) {
     val isCredit: Boolean get() = id == CREDIT
 

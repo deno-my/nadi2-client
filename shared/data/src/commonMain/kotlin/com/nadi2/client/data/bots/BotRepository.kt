@@ -196,7 +196,9 @@ data class ModelCatalog(
         val own = connected.connections.filter { canonicalProvider(it.provider) == account.id }
         fun label(connection: ConnectedAccount) = connection.label.trim().takeUnless { it.isEmpty() || it == connection.provider || it == account.name }
         if (own.size < 2) return listOf(account.copy(label = own.firstOrNull()?.let(::label)))
-        return own.mapIndexed { index, connection ->
+        // The server lists the one changed last first, and runs a model with no connection named on it.
+        val unnamed = own.first()
+        return own.sortedWith(compareBy<ConnectedAccount> { label(it) != null }.thenBy { it.label.lowercase() }).mapIndexed { index, connection ->
             val label = label(connection)
             account.copy(
                 id = "${account.id} ${connection.id}",
@@ -205,8 +207,16 @@ data class ModelCatalog(
                 label = label,
                 // "2" for "OpenRouter 2", "W" for "Work".
                 badge = if (index == 0) null else (label?.removePrefix(account.name)?.trim()?.ifEmpty { null } ?: "${index + 1}").take(1).uppercase(),
+                runsUnnamed = connection === unnamed,
             )
         }
+    }
+
+    /** The one of [accounts] that runs on a connection; null until the catalog has that connection. */
+    fun accountOn(connectionId: String, accounts: List<ModelAccount>): ModelAccount? {
+        val connection = connected.connections.firstOrNull { it.id == connectionId } ?: return null
+        return accounts.firstOrNull { it.credentialId == connectionId }
+            ?: accounts.firstOrNull { it.credentialId == null && it.provider == canonicalProvider(connection.provider) }
     }
 
     fun accountOf(provider: String, id: String): ModelAccount? {
