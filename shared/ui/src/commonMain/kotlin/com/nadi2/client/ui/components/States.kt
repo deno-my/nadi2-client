@@ -36,7 +36,8 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 
 /**
  * A screen with nothing in it yet: an icon in a muted circle, a title, a line saying what will
- * appear here, and an optional action (a pill on touch).
+ * appear here, and an optional action (a pill on touch). [compact] is the smaller one for a list's
+ * narrow column.
  */
 @Composable
 fun EmptyState(
@@ -47,21 +48,38 @@ fun EmptyState(
     actionLabel: String? = null,
     actionIcon: ImageVector? = Nadi2Icons.Plus,
     onAction: () -> Unit = {},
+    compact: Boolean = false,
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
-    Column(modifier.padding(horizontal = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(64.dp).clip(CircleShape).background(colors.muted), contentAlignment = Alignment.Center) {
-            Nadi2Icon(icon, 28.dp, colors.mutedForeground)
+    val type = Nadi2Theme.type
+    val titleStyle = when {
+        !desktop -> type.headline
+        compact -> type.cardTitle.copy(fontWeight = FontWeight.SemiBold)
+        else -> type.title
+    }
+    val messageStyle = when {
+        !desktop -> type.secondary
+        compact -> type.caption
+        else -> type.body
+    }
+    val messageWidth = when {
+        compact -> 240.dp
+        desktop -> 420.dp
+        else -> 260.dp
+    }
+    Column(modifier.padding(horizontal = if (compact) 20.dp else 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(if (compact) 56.dp else 64.dp).clip(CircleShape).background(colors.muted), contentAlignment = Alignment.Center) {
+            Nadi2Icon(icon, if (compact) 24.dp else 28.dp, colors.mutedForeground)
         }
-        Spacer(Modifier.height(16.dp))
-        Text(title, color = colors.foreground, style = if (desktop) Nadi2Theme.type.title else Nadi2Theme.type.headline, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(if (compact) 14.dp else 16.dp))
+        Text(title, color = colors.foreground, style = titleStyle, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(if (compact) 8.dp else 10.dp))
         Text(
             message,
-            Modifier.widthIn(max = if (desktop) 420.dp else 260.dp),
+            Modifier.widthIn(max = messageWidth),
             color = colors.mutedForeground,
-            style = if (desktop) Nadi2Theme.type.body else Nadi2Theme.type.secondary,
+            style = messageStyle,
             textAlign = TextAlign.Center,
         )
         if (actionLabel != null) {

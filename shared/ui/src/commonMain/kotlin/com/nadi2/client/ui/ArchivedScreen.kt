@@ -164,12 +164,12 @@ fun ArchivedPane(
             when {
                 state.loading && state.bots.isEmpty() -> Spinner()
                 state.error != null && state.bots.isEmpty() -> RetryLine(state.error?.text() ?: stringResource(Res.string.archived_load_failed), viewModel::load)
-                state.bots.isEmpty() -> Box(Modifier.fillMaxSize().padding(top = if (wide) 80.dp else 150.dp), contentAlignment = Alignment.TopCenter) {
+                state.bots.isEmpty() -> Box(Modifier.fillMaxSize().padding(top = if (wide) 120.dp else 180.dp), contentAlignment = Alignment.TopCenter) {
                     EmptyState(
                         stringResource(Res.string.archived_empty),
                         stringResource(Res.string.archived_empty_body),
                         icon = Nadi2Icons.Archive,
-                        actionLabel = null,
+                        compact = true,
                     )
                 }
                 else -> LazyColumn(Modifier.fillMaxSize()) {

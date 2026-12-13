@@ -91,7 +91,7 @@
     <string name="archived_restore_bot">Pulihkan %1$s</string>
     <string name="archived_restored">%1$s dipulihkan</string>
     <string name="archived_empty">Tiada sembang diarkib</string>
-    <string name="archived_empty_body">Bot yang anda arkibkan dipaparkan di sini. Sembang dan ingatannya disimpan.</string>
+    <string name="archived_empty_body">Sembang yang anda arkibkan dipaparkan di sini. Pulihkan untuk mengembalikannya ke senarai anda.</string>
     <string name="archived_load_failed">Tidak dapat memuatkan sembang diarkib.</string>
     <string name="archived_banner">Sembang ini diarkibkan. Pulihkan untuk menghantar mesej.</string>
 </resources>
