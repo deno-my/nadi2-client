@@ -391,7 +391,7 @@ private fun KeyForm(viewModel: ProvidersViewModel, form: ProviderForm, variant: 
     RoutingFields(form)
     val label = stringResource(Res.string.provider_api_key)
     LabelledField(label, help = stringResource(Res.string.provider_key_help), error = form.error?.text()) {
-        ProviderField(form.key, label, placeholder = stringResource(Res.string.provider_key_placeholder), secret = true, enabled = !form.busy, failed = form.error != null, onSubmit = { viewModel.save(form) })
+        ProviderField(form.key, label, focuses = !offer.signsIn && form.routing.isEmpty(), placeholder = stringResource(Res.string.provider_key_placeholder), secret = true, enabled = !form.busy, failed = form.error != null, onSubmit = { viewModel.save(form) })
     }
     if (offer.models.isNotEmpty()) {
         val model = stringResource(Res.string.provider_model)
@@ -459,7 +459,7 @@ private fun ColumnScope.SignInSteps(viewModel: ProvidersViewModel, state: Provid
     }
     val setup = offer?.setup
     // Once the provider gave a code, its setting was on.
-    val setupDone = signIn.expired || attempt != null
+    val setupDone = signIn.begun || attempt != null
     Column {
         var number = 1
         if (setup != null) {
@@ -469,7 +469,7 @@ private fun ColumnScope.SignInSteps(viewModel: ProvidersViewModel, state: Provid
         }
         when {
             attempt == null -> {
-                SignInStep(number, if (signIn.submitting) SignInStepState.BUSY else SignInStepState.NOW, if (setup != null) stringResource(Res.string.provider_get_code) else label, last = true) {
+                SignInStep(number, if (signIn.submitting) SignInStepState.BUSY else if (setup != null && !setupDone) SignInStepState.NEXT else SignInStepState.NOW, if (setup != null) stringResource(Res.string.provider_get_code) else label, last = true) {
                     if (!signIn.submitting) StepAction { Nadi2Button(label, start, icon = Nadi2Icons.SquareArrowOutUpRight.takeIf { setup == null }, enabled = !signIn.starting) }
                 }
             }
@@ -503,7 +503,7 @@ private fun ColumnScope.SignInSteps(viewModel: ProvidersViewModel, state: Provid
                 SignInStep(number, if (signIn.submitting) SignInStepState.BUSY else SignInStepState.NOW, stringResource(Res.string.provider_paste_code_title), last = true) {
                     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val field = stringResource(Res.string.provider_paste_code)
-                        ProviderField(viewModel.pastedCode, field, placeholder = field, pastes = true, mono = true, enabled = !signIn.submitting, failed = signIn.error != null, onSubmit = viewModel::submitCode)
+                        ProviderField(viewModel.pastedCode, field, focuses = true, placeholder = field, pastes = true, mono = true, enabled = !signIn.submitting, failed = signIn.error != null, onSubmit = viewModel::submitCode)
                         signIn.error?.let { Text(it.text(), color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.caption) }
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Nadi2Button(stringResource(Res.string.provider_submit), viewModel::submitCode, enabled = !signIn.submitting && viewModel.pastedCode.text.isNotBlank())
@@ -541,7 +541,7 @@ private fun SignInStep(number: Int, state: SignInStepState, title: String, note:
             if (!last) Box(Modifier.padding(vertical = 6.dp).width(1.5.dp).weight(1f).background(colors.input))
         }
         Column(Modifier.weight(1f).padding(top = if (desktop) 1.dp else 2.dp, bottom = if (last) 0.dp else 24.dp)) {
-            Text(title, color = colors.foreground, style = (if (desktop) sized(14, 20) else sized(17, 22)).copy(fontWeight = FontWeight.SemiBold))
+            Text(title, color = if (state == SignInStepState.NEXT) colors.mutedForeground else colors.foreground, style = (if (desktop) sized(14, 20) else sized(17, 22)).copy(fontWeight = FontWeight.SemiBold))
             note?.let { Text(it, Modifier.padding(top = 4.dp), color = colors.mutedForeground, style = if (desktop) sized(13, 18) else sized(15, 20)) }
             content()
         }
@@ -615,15 +615,6 @@ private fun ServerForm(viewModel: ProvidersViewModel, form: ProviderForm) {
     }
     if (form.readyMade && unreachable != null) TryAgain { viewModel.probe(form) }
     ServerModel(form)
-    if (form.rows.size > 1) {
-        val rows = form.rows
-        SettingsSection(stringResource(Res.string.provider_enabled_models)) {
-            for (id in rows.take(MAX_SERVER_ROWS)) custom {
-                val main = id == form.serverModel
-                CheckRow(id, main || id in form.enabled, { form.setEnabled(id, it) }, Modifier.padding(horizontal = if (Nadi2Theme.isDesktop) 14.dp else 16.dp, vertical = if (Nadi2Theme.isDesktop) 9.dp else 11.dp), enabled = !main && !form.busy)
-            }
-        }
-    }
     AdvancedServer(form)
     form.error?.let { Text(it.text(), color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.caption) }
     PageButton(stringResource(if (form.busy) Res.string.provider_saving else Res.string.provider_save), { viewModel.save(form) }, enabled = form.ready, busy = form.busy)
@@ -671,6 +662,15 @@ private fun AdvancedServer(form: ProviderForm) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     var open by remember(form) { mutableStateOf(false) }
+    if (open && form.rows.size > 1) {
+        val rows = form.rows
+        SettingsSection(stringResource(Res.string.provider_enabled_models)) {
+            for (id in rows.take(MAX_SERVER_ROWS)) custom {
+                val main = id == form.serverModel
+                CheckRow(id, main || id in form.enabled, { form.setEnabled(id, it) }, Modifier.padding(horizontal = if (Nadi2Theme.isDesktop) 14.dp else 16.dp, vertical = if (Nadi2Theme.isDesktop) 9.dp else 11.dp), enabled = !main && !form.busy, style = monoField())
+            }
+        }
+    }
     Row(
         Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { open = !open }.heightIn(min = if (desktop) 24.dp else 44.dp).padding(end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -783,7 +783,7 @@ private fun NameRow(viewModel: ProvidersViewModel, state: ProvidersUiState, conn
         }
         LabelledField(label) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ProviderField(viewModel.newName, label, Modifier.weight(1f), enabled = !state.saving, onSubmit = { viewModel.rename(connection) })
+                ProviderField(viewModel.newName, label, Modifier.weight(1f), focuses = true, enabled = !state.saving, onSubmit = { viewModel.rename(connection) })
                 buttons()
             }
         }
@@ -808,6 +808,9 @@ private fun NameRow(viewModel: ProvidersViewModel, state: ProvidersUiState, conn
 /** How many models are listed before "Show all". */
 private const val SHOWN_MODELS = 8
 
+/** From how many models on they can be searched. */
+private const val SEARCHED_MODELS = 4
+
 @Composable
 private fun ConnectionModels(viewModel: ProvidersViewModel, connection: ProviderConnection) {
     val models = connection.models
@@ -822,10 +825,19 @@ private fun ConnectionModels(viewModel: ProvidersViewModel, connection: Provider
     val more = stringResource(Res.string.provider_show_all, found.size)
     Column(verticalArrangement = Arrangement.spacedBy(if (desktop) 8.dp else 10.dp)) {
         Text(stringResource(Res.string.settings_models), Modifier.padding(start = if (desktop) 0.dp else 16.dp).semantics { heading() }, color = if (desktop) colors.foreground else colors.mutedForeground, style = if (desktop) sized(14, 20).copy(fontWeight = FontWeight.SemiBold) else Nadi2Theme.type.caption)
-        if (models.size > SHOWN_MODELS) SearchField(query, placeholder = stringResource(Res.string.models_search), onClear = { query.clearText() })
+        if (models.size >= SEARCHED_MODELS) SearchField(query, placeholder = stringResource(Res.string.models_search), onClear = { query.clearText() })
         if (shown.isEmpty()) Text(stringResource(Res.string.bot_models_no_match), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
         else SettingsSection(null) {
-            for (model in shown) row(model.label, trailing = SettingsTrailing.Chevron, onClick = { viewModel.openModel(connection, model) })
+            for (model in shown) custom {
+                Row(
+                    Modifier.fillMaxWidth().clickable(role = Role.Button) { viewModel.openModel(connection, model) }.heightIn(min = if (desktop) 40.dp else 46.dp).padding(horizontal = Nadi2Spacing.lg, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
+                ) {
+                    Text(model.label, Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Nadi2Icon(Nadi2Icons.ChevronRight, if (desktop) 16.dp else 18.dp, colors.faintForeground)
+                }
+            }
             if (shown.size < found.size) row(more, titleColor = colors.link, onClick = { all = true })
         }
     }
@@ -837,7 +849,7 @@ private fun ReplaceKeyPage(viewModel: ProvidersViewModel, connection: ProviderCo
     RoutingFields(form)
     val label = stringResource(Res.string.provider_api_key)
     LabelledField(label, help = stringResource(Res.string.provider_replace_help), error = form.error?.text()) {
-        ProviderField(form.key, label, placeholder = stringResource(Res.string.provider_replace_placeholder), secret = true, enabled = !form.busy, failed = form.error != null, onSubmit = { viewModel.save(form) })
+        ProviderField(form.key, label, focuses = form.routing.isEmpty(), placeholder = stringResource(Res.string.provider_replace_placeholder), secret = true, enabled = !form.busy, failed = form.error != null, onSubmit = { viewModel.save(form) })
     }
     PageButton(stringResource(if (form.busy) Res.string.provider_checking else Res.string.provider_replace_key), { viewModel.save(form) }, enabled = form.ready, busy = form.busy)
 }

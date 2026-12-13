@@ -69,7 +69,7 @@ fun Nadi2Switch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: 
 
 /** A checkbox with what it is for, and more about that under it. The whole row can be pressed. */
 @Composable
-fun CheckRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, detail: String? = null, enabled: Boolean = true) {
+fun CheckRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, detail: String? = null, enabled: Boolean = true, style: TextStyle = Nadi2Theme.type.body) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val shape = RoundedCornerShape(if (desktop) 4.dp else 6.dp)
@@ -93,7 +93,7 @@ fun CheckRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit
             contentAlignment = Alignment.Center,
         ) { if (checked) Nadi2Icon(Nadi2Icons.Check, if (desktop) 11.dp else 15.dp, colors.primaryForeground) }
         Column(Modifier.weight(1f)) {
-            Text(label, color = colors.foreground, style = Nadi2Theme.type.body)
+            Text(label, color = colors.foreground, style = style)
             detail?.let { Text(it, color = colors.mutedForeground, style = Nadi2Theme.type.caption) }
         }
     }

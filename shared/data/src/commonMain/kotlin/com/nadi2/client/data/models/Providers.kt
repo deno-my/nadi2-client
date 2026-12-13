@@ -131,7 +131,8 @@ data class ProviderConnection(
     /** "OpenRouter (Work)", or the provider's name alone. */
     val name: String
         get() = when {
-            label == null -> providerName
+            // An account signed in is labelled by its email, which its page says under the name.
+            label == null || kind == ConnectionKind.SIGN_IN -> providerName
             label.startsWith(providerName, ignoreCase = true) -> label
             else -> "$providerName ($label)"
         }

@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -114,6 +116,8 @@ internal fun ProviderField(
     enabled: Boolean = true,
     failed: Boolean = false,
     number: Boolean = false,
+    /** Takes the cursor when its page opens. */
+    focuses: Boolean = false,
     onSubmit: (() -> Unit)? = null,
 ) {
     val colors = Nadi2Theme.colors
@@ -124,12 +128,14 @@ internal fun ProviderField(
     LaunchedEffect(empty) { if (empty) shown = false }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val focus = remember { FocusRequester() }
+    if (focuses) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val style = (if (mono) monoField() else Nadi2Theme.type.body).copy(color = colors.foreground)
     val hidden = secret && !shown
     FieldBox(modifier, focused, failed, enabled) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (empty && placeholder.isNotEmpty()) Text(placeholder, color = colors.faintForeground, style = style.copy(color = colors.faintForeground), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val input = Modifier.fillMaxWidth().semantics {
+            if (empty && placeholder.isNotEmpty()) Text(placeholder, color = colors.faintForeground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val input = Modifier.fillMaxWidth().focusRequester(focus).semantics {
                 contentDescription = label
                 if (hidden) {
                     // The field itself gives assistive technology the value behind the dots.
@@ -175,12 +181,12 @@ private fun FieldBox(modifier: Modifier, focused: Boolean, failed: Boolean, enab
             .fillMaxWidth()
             .heightIn(min = if (desktop) 36.dp else 48.dp)
             .clip(shape)
-            .then(if (desktop) Modifier else Modifier.background(colors.muted))
+            .background(if (desktop) colors.dialog else colors.secondary)
             .then(
                 when {
                     failed -> Modifier.border(1.5.dp, colors.destructive, shape)
-                    desktop -> Modifier.hairline(if (focused) colors.link else colors.input, shape)
-                    focused -> Modifier.border(1.5.dp, colors.link, shape)
+                    focused -> Modifier.border(1.5.dp, if (desktop) colors.link else colors.foreground, shape)
+                    desktop -> Modifier.hairline(colors.input, shape)
                     else -> Modifier
                 },
             )
@@ -270,7 +276,7 @@ internal fun LinkText(text: String, onClick: () -> Unit, modifier: Modifier = Mo
         text,
         modifier.clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = if (Nadi2Theme.isDesktop) 2.dp else 8.dp),
         color = Nadi2Theme.colors.link,
-        style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium),
+        style = (if (Nadi2Theme.isDesktop) sized(13, 18) else sized(15, 20)).copy(fontWeight = FontWeight.Medium),
     )
 }
 

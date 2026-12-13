@@ -331,7 +331,8 @@ data class ProviderSignInState(
     val attempt: ProviderSignIn? = null,
     /** The pasted code is being checked. */
     val submitting: Boolean = false,
-    val expired: Boolean = false,
+    /** The provider gave a code before it ended, so what it needs turned on was. */
+    val begun: Boolean = false,
     val error: BotMessage? = null,
     /** The connection it made. */
     val done: String? = null,
@@ -569,7 +570,7 @@ class ProvidersViewModel(
                         if (attempt.userCode == null) awaitCode(attempt) else awaitReady(attempt)
                     }
                     if (ready == true) finish(attempt)
-                    if (ready == null) endSignIn(attempt, ProviderSignInState(expired = true, error = BotMessage.Known(Res.string.provider_signin_expired)))
+                    if (ready == null) endSignIn(attempt, ProviderSignInState(error = BotMessage.Known(Res.string.provider_signin_expired)))
                 }
             }
         }
@@ -648,7 +649,7 @@ class ProvidersViewModel(
 
     private fun endSignIn(attempt: ProviderSignIn, state: ProviderSignInState) {
         pastedCode.forget()
-        mutableState.update { it.copy(signIn = state) }
+        mutableState.update { it.copy(signIn = state.copy(begun = true)) }
         scope.launch { repository.cancelSignIn(attempt.id, SignInStop.INTERRUPTED) }
     }
 
