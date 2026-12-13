@@ -72,6 +72,7 @@ import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 import kotlinx.datetime.TimeZone
 import java.io.File
+import kotlin.io.encoding.Base64
 import kotlin.time.Clock
 
 /**
@@ -112,13 +113,19 @@ fun main(args: Array<String>) {
                 SignInScreen(session, session.config, browserSignInAvailable = true)
             }
             shot("chatlist", ready = loaded) { Home() }
-            shot("working", ready = loaded, setup = { server.working = setOf(FakeBots.NADI, FakeBots.WRITER, FakeBots.RESEARCHER) }) {
+            // Writer has a photo; Travel planner rests, with a reply not read yet.
+            val botsAtWork = {
+                server.working = setOf(FakeBots.NADI, FakeBots.WRITER, FakeBots.RESEARCHER)
+                server.bots.computeIfPresent(FakeBots.WRITER) { _, bot -> bot.copy(color = madeUpPhoto) }
+                server.chats[FakeBots.TRAVEL] = FakeChat(unread = true)
+            }
+            shot("working", ready = loaded, setup = botsAtWork) {
                 Home(HomeStart(chatWithBot = if (phone) null else FakeBots.RESEARCHER))
             }
             add(
                 Shot(
                     screen = "working-reduced", device = device, dark = dark, ready = loaded, interact = {}, reduceMotion = true,
-                    setup = { server.working = setOf(FakeBots.NADI, FakeBots.WRITER, FakeBots.RESEARCHER) },
+                    setup = botsAtWork,
                     content = { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.RESEARCHER)) },
                 ),
             )
@@ -181,9 +188,16 @@ fun main(args: Array<String>) {
             }
             listShot("archived-restored", restore)
             shot("archived-empty", ready = loaded, setup = putAway, interact = { scene ->
-                restore(scene)
-                // Past the notice that says it was restored.
-                scene.settle(millis = 5_000)
+                if (phone) {
+                    restore(scene)
+                    // Past the notice that says it was restored.
+                    scene.settle(millis = 5_000)
+                } else {
+                    // Restoring on a Mac opens the chat, so here the last one was restored on another device.
+                    server.chats.remove(FakeBots.TRAVEL)
+                    scene.press("Archived")
+                    scene.settle(millis = 1_000)
+                }
             }) { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.NADI)) }
             if (!phone) listShot("archived-chat") { scene ->
                 scene.press("Archived")
@@ -317,6 +331,17 @@ class Shot(
 }
 
 private const val DENSITY = 2f
+
+/** A bot photo as the server stores one: a sun over a hill. */
+private val madeUpPhoto: String by lazy {
+    val surface = Surface.makeRasterN32Premul(96, 96)
+    fun paint(color: Long) = Paint().apply { this.color = color.toInt() }
+    surface.canvas.drawRect(Rect.makeWH(96f, 96f), paint(0xFF9CCBEB))
+    surface.canvas.drawCircle(62f, 34f, 13f, paint(0xFFFFD166))
+    surface.canvas.drawCircle(34f, 104f, 46f, paint(0xFF4E8F5B))
+    surface.canvas.drawCircle(84f, 110f, 40f, paint(0xFF37724A))
+    "data:image/png;base64," + Base64.encode(surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+}
 
 /** The moment working bots are drawn at, so a shot comes out the same each time. */
 private const val AVATAR_TIME = 1_000L
