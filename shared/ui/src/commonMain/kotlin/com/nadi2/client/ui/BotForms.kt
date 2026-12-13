@@ -116,6 +116,8 @@ class BotFormActions(
     val onProblem: (BotMessage) -> Unit = {},
     val onModel: (ModelChange.To?) -> Unit = {},
     val onThinking: (String?) -> Unit = {},
+    /** A provider was connected from the model picker. */
+    val onReloadModels: () -> Unit = {},
     val onConfirm: () -> Unit = {},
     val onDismiss: () -> Unit = {},
     val onArchive: (() -> Unit)? = null,
@@ -289,7 +291,7 @@ data class NewBotModels(val catalog: ModelCatalog)
 @Composable
 private fun FormModel(form: BotForm, models: NewBotModels, actions: BotFormActions) {
     var picking by remember { mutableStateOf(false) }
-    val model = form.model?.let { BotModel(it.provider, it.id) }
+    val model = form.model?.let { BotModel(it.provider, it.id, it.credentialId) }
     FormLabel(stringResource(Res.string.bot_model))
     Box {
         SettingsSection(null) {
@@ -299,9 +301,10 @@ private fun FormModel(form: BotForm, models: NewBotModels, actions: BotFormActio
             ModelPicker(
                 ModelPickerState(models.catalog, setOfNotNull(model?.provider), model, onDefault = model == null, thinking = form.thinking, thinkingOnDefault = false),
                 ModelPickerActions(
-                    onModel = { actions.onModel(ModelChange.To(it.provider, it.id)) },
+                    onModel = { choice, credentialId -> actions.onModel(ModelChange.To(choice.provider, choice.id, credentialId)) },
                     onDefault = { actions.onModel(null) },
                     onThinking = { level -> actions.onThinking(models.catalog.find(model?.provider, model?.modelId)?.savedThinking(level)) },
+                    onConnected = actions.onReloadModels,
                 ),
                 onDismiss = { picking = false },
             )

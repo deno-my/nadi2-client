@@ -309,6 +309,40 @@ object Nadi2Icons {
         )
     }
 
+    val EyeOff: ImageVector by lazy {
+        lucide(
+            "EyeOff",
+            "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49",
+            "M14.084 14.158a3 3 0 0 1-4.242-4.242",
+            "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143",
+            "m2 2 20 20",
+        )
+    }
+
+    val LoaderCircle: ImageVector by lazy {
+        lucide(
+            "LoaderCircle",
+            "M21 12a9 9 0 1 1-6.219-8.56",
+        )
+    }
+
+    val Link: ImageVector by lazy {
+        lucide(
+            "Link",
+            "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71",
+            "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
+        )
+    }
+
+    val SquareArrowOutUpRight: ImageVector by lazy {
+        lucide(
+            "SquareArrowOutUpRight",
+            "M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6",
+            "m21 3-9 9",
+            "M15 3h6v6",
+        )
+    }
+
     val FileText: ImageVector by lazy {
         lucide(
             "FileText",

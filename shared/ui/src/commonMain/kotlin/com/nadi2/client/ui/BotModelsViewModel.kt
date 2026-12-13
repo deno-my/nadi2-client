@@ -99,7 +99,8 @@ class BotModelsViewModel(
         }
     }
 
-    fun setMain(model: ModelChoice) = change { it.withMain(BotModel(model.provider, model.id)) }
+    /** [credentialId] names the connection to run it on, when its provider has several. */
+    fun setMain(model: ModelChoice, credentialId: String? = null) = change { it.withMain(BotModel(model.provider, model.id, credentialId)) }
 
     /** Back on the default model, which drops the bot's backups; the screen asks first when it has some. */
     fun useDefault() = change { it.withDefault() }
@@ -118,12 +119,12 @@ class BotModelsViewModel(
     }
 
     /** Puts a model at [index] of the backups, at the end when that is one past the last. */
-    fun setBackup(index: Int, model: ModelChoice) = change { models ->
-        val next = BotModel(model.provider, model.id)
+    fun setBackup(index: Int, model: ModelChoice, credentialId: String? = null) = change { models ->
+        val next = BotModel(model.provider, model.id, credentialId)
         val old = models.backups.getOrNull(index)
         when {
             old == null -> models.addBackup(next)
-            old.sameModel(next) -> models
+            old.sameModel(next) -> if (credentialId == null) models else models.replaceBackup(index, old.copy(credentialId = credentialId))
             else -> models.replaceBackup(index, next)
         }
     }

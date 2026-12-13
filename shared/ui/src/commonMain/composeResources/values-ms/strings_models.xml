@@ -8,8 +8,7 @@
     <string name="models_accounts">Akaun</string>
     <string name="models_provider">Penyedia</string>
     <string name="models_provider_add">Tambah penyedia</string>
-    <string name="models_provider_help">Sambungkan di web dahulu.</string>
-    <string name="models_provider_connect">Sambungkan di web</string>
+    <string name="models_account_count">%1$s, %2$s</string>
     <string name="models_search">Cari model</string>
     <string name="models_results">Hasil daripada semua penyedia</string>
     <string name="models_search_clear">Kosongkan carian</string>

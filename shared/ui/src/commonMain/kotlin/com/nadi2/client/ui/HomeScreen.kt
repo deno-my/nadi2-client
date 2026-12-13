@@ -75,6 +75,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -97,7 +98,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.core.currentClientKind
 import com.nadi2.client.data.auth.SessionState
+import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
@@ -200,18 +203,19 @@ fun HomeScreen(
     }
     val viewer = remember(signedIn) { ImageViewerHost() }
     val menus = remember(signedIn) { MenuHost() }
+    val connect = remember(signedIn) { ProviderConnect(AppApiProviderRepository(session.appTransport(), currentClientKind().removeSuffix("-native"))) }
     CompositionLocalProvider(
         LocalViewModelStoreOwner provides owner,
         LocalBotPhotos provides photos,
         LocalChatFiles provides chatFiles,
         LocalImageViewerHost provides viewer,
         LocalMenuHost provides menus,
-        LocalModelSettingsUrl provides "${signedIn.config.baseUrl.trimEnd('/')}/app?settings=models",
+        LocalProviderConnect provides connect,
     ) {
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
             Box(if (viewer.request != null || menus.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
-                HomeContent(session, signedIn, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands)
+                HomeContent(session, signedIn, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands)
             }
             ImageViewerLayer(viewer)
             MenuLayer(menus)
@@ -223,6 +227,7 @@ fun HomeScreen(
 private fun HomeContent(
     session: SessionManager,
     signedIn: SessionState.SignedIn,
+    connect: ProviderConnect,
     settings: AppSettingsStore,
     initialDestination: Destination,
     chatPane: (@Composable () -> Unit)?,
@@ -252,6 +257,7 @@ private fun HomeContent(
     }
     val settingsState by settingsModel.state.collectAsStateWithLifecycle()
     val account = settingsState.account
+    val providers = viewModel(key = "providers") { ProvidersViewModel(connect.repository) }
     val state by store.state.collectAsStateWithLifecycle()
     val sidebar = viewModel { SidebarViewModel(preferences) }
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
@@ -411,9 +417,18 @@ private fun HomeContent(
         }
     }
     val settingsPage: @Composable () -> Unit = {
-        SettingsScreen(settingsModel, onBack = { destination = Destination.CHATS })
+        SettingsScreen(settingsModel, providers, onBack = { destination = Destination.CHATS })
     }
 
+    // "+ Provider" on a computer leads here, and what the New bot form holds is kept.
+    SideEffect {
+        connect.openSettings = {
+            newBot = false
+            providers.startConnecting()
+            settingsModel.openPage(SettingsPage.MODELS)
+            destination = Destination.SETTINGS
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (WindowWidthClass.of(maxWidth) == WindowWidthClass.EXPANDED) {
             val colors = Nadi2Theme.colors
@@ -565,7 +580,13 @@ private fun HomeContent(
                             SplitScreen.SETTINGS,
                             page,
                             null,
-                            { SettingsSectionsSidebar(settingsState.pages, settingsState.shownPage, onSelect = settingsModel::openPage) },
+                            {
+                                SettingsSectionsSidebar(settingsState.pages, settingsState.shownPage, onSelect = {
+                                    // Models, pressed while one of its pages is open, goes back to its list.
+                                    if (it == SettingsPage.MODELS && settingsState.shownPage == it) providers.toRoot()
+                                    settingsModel.openPage(it)
+                                })
+                            },
                             { settingsPage() },
                         )
                     }

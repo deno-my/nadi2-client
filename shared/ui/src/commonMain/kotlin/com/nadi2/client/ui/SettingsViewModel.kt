@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.settings_general
+import com.nadi2.client.ui.resources.settings_models
 import org.jetbrains.compose.resources.StringResource
 import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.AppSettingsStore
@@ -27,11 +28,12 @@ data class Account(val name: String?, val email: String?, val server: String) {
 
 /**
  * A section of Settings: an entry of the sections list (the second sidebar on a computer, the
- * first page on a phone) that opens its own page. Only General exists so far; a new section is a
- * new entry here and its page in [SettingsScreen].
+ * first page on a phone) that opens its own page. A new section is a new entry here and its page in
+ * [SettingsScreen].
  */
 enum class SettingsPage(val title: StringResource) {
     GENERAL(Res.string.settings_general),
+    MODELS(Res.string.settings_models),
 }
 
 /** Everything the Settings screen shows. */
