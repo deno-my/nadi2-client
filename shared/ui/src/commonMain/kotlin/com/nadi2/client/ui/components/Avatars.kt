@@ -37,9 +37,9 @@ import com.nadi2.client.ui.theme.botColor
 /**
  * A bot: its drawn body in the bot's colour with two bar eyes, the same shape the other Nadi2 apps
  * draw for this [id]. A [working] bot moves, as on the web: its body and outline shift and its eyes
- * look around. Drawn or a photo, it has the small green dot at the bottom right. A resting bot holds
- * still, but turns toward the pointer while its row is hovered (see [followedByAvatars]). With
- * Reduce Motion on nothing moves.
+ * look around. A photo moves as that body does. Either has the small green dot at the bottom right.
+ * A resting bot holds still, but a drawn one turns toward the pointer while its row is hovered
+ * (see [followedByAvatars]). With Reduce Motion on nothing moves.
  */
 @Composable
 fun BotAvatar(
@@ -60,7 +60,7 @@ fun BotAvatar(
     Box(modifier.size(size)) {
         val image = photo
         if (image != null) {
-            Image(image, contentDescription = null, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+            Image(image, contentDescription = null, Modifier.size(size).movedAtWork(id, working).clip(CircleShape), contentScale = ContentScale.Crop)
         } else {
             DrawnBot(body, id, size, working)
         }
