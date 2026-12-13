@@ -2,9 +2,12 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -15,8 +18,11 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.runComposeUiTest
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.ui.components.ChatRowItem
+import com.nadi2.client.ui.components.LocalAvatarClock
+import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -38,6 +44,7 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import kotlin.io.encoding.Base64
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.test.Test
 
@@ -109,6 +116,38 @@ class WorkingMarkerUiTest {
         assertTrue(green() > 10)
         val pixels = onNodeWithTag("shown").captureToImage().toPixelMap()
         assertEquals(Color.Red, pixels[pixels.width / 2, pixels.height / 2], "the photo is shown, not the drawn body")
+    }
+
+    @Test
+    fun aPhotoMovesWhileItsBotWorks() = runComposeUiTest {
+        var working by mutableStateOf(true)
+        var still by mutableStateOf(false)
+        var now by mutableLongStateOf(0L)
+        val (photos, photo) = redPhoto()
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                CompositionLocalProvider(LocalBotPhotos provides photos, LocalReduceMotion provides still) {
+                    key(now) {
+                        CompositionLocalProvider(LocalAvatarClock provides { now }) {
+                            Box(Modifier.size(48.dp).testTag("shown"), contentAlignment = Alignment.Center) { BotAvatar(photo, "bot-nadi-225", 36.dp, working = working) }
+                        }
+                    }
+                }
+            }
+        }
+        fun at(time: Long): List<Boolean> {
+            now = time
+            mainClock.advanceTimeBy(500)
+            val pixels = onNodeWithTag("shown").captureToImage().toPixelMap()
+            return (0 until pixels.height).flatMap { y -> (0 until pixels.width).map { x -> pixels[x, y] == Color.Red } }
+        }
+        mainClock.autoAdvance = false
+        assertNotEquals(at(0), at(900), "half a loop apart")
+        still = true
+        assertEquals(at(0), at(900), "Reduce Motion holds it still")
+        still = false
+        working = false
+        assertEquals(at(0), at(900), "a resting photo holds still")
     }
 
     @Test
