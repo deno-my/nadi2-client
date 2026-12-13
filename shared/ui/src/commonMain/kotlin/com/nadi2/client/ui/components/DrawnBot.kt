@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -102,12 +103,9 @@ fun HoverFollow(pointer: HoverPointer, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalHoverPointer provides pointer.takeIf { Nadi2Theme.isDesktop }, content = content)
 }
 
-/**
- * The drawn body and eyes, and their motion. The motion is read only while drawing, so a frame
- * draws this one avatar again and composes nothing. A resting avatar asks for no frames.
- */
+/** The motion of the bot [id], which runs while it is [working] and can be seen. */
 @Composable
-internal fun DrawnBot(color: Color, id: String, size: Dp, working: Boolean) {
+private fun rememberBotMotion(id: String, working: Boolean): BotMotion {
     val still = LocalReduceMotion.current
     val clock = LocalAvatarClock.current
     val bot = remember(id, clock) { BotMotion(avatarSeed(id), clock, working && !still) }
@@ -115,6 +113,34 @@ internal fun DrawnBot(color: Color, id: String, size: Dp, working: Boolean) {
     LaunchedEffect(bot, working, still, lifecycle) {
         if (still) bot.rest() else bot.work(working, lifecycle)
     }
+    return bot
+}
+
+/**
+ * Moves a bot's photo as the drawn body of the same bot moves while it is [working]. As there, a
+ * frame only draws this avatar again.
+ */
+@Composable
+internal fun Modifier.movedAtWork(id: String, working: Boolean): Modifier {
+    val bot = rememberBotMotion(id, working)
+    return graphicsLayer().drawWithContent {
+        val body = if (bot.effort > 0f) PartPose.Rest.toward(workingBody(bot.family, bot.time), bot.effort) else PartPose.Rest
+        val unit = size.width / AVATAR_VIEWBOX_SIZE
+        val middle = Offset(-AVATAR_VIEWBOX_MIN, -AVATAR_VIEWBOX_MIN)
+        withTransform({ move(body.copy(x = body.x * unit, y = body.y * unit), (bot.bodyPivot + middle) * unit) }) {
+            this@drawWithContent.drawContent()
+        }
+    }
+}
+
+/**
+ * The drawn body and eyes, and their motion. The motion is read only while drawing, so a frame
+ * draws this one avatar again and composes nothing. A resting avatar asks for no frames.
+ */
+@Composable
+internal fun DrawnBot(color: Color, id: String, size: Dp, working: Boolean) {
+    val still = LocalReduceMotion.current
+    val bot = rememberBotMotion(id, working)
 
     val pointer = LocalHoverPointer.current
     val density = LocalDensity.current.density

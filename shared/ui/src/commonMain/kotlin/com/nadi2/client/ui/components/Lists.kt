@@ -89,7 +89,7 @@ fun SectionHeader(
 
 /**
  * One chat in a list: avatar, name, the time on the right, and the last message below. An
- * unread chat shows a blue dot after the time and its last message in full colour. On desktop
+ * unread chat shows a bolder name, a blue dot after the time and its last message in full colour. On desktop
  * the row is an inset pill that takes the selected fill when [selected]. While the bot is
  * [working] the last message gives way to "Working". A resting bot in [avatar] turns toward the
  * pointer while it is over the row.
@@ -124,7 +124,8 @@ fun ChatRowItem(
         else -> Color.Transparent
     }
     val showUnread = unread && !selected
-    val nameStyle = if (desktop) type.body.copy(fontWeight = FontWeight.Medium) else type.body.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+    val nameWeight = if (showUnread) FontWeight.SemiBold else FontWeight.Medium
+    val nameStyle = if (desktop) type.body.copy(fontWeight = nameWeight) else type.body.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = nameWeight)
     val timeStyle = if (desktop) type.footnote else type.caption
     Row(
         modifier

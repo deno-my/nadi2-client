@@ -152,8 +152,8 @@ internal fun Modifier.menuSurface(): Modifier {
 
 /**
  * One row of a menu: the icon before the words on a computer, after them on touch. The row under
- * the pointer, pressed or focused takes the accent fill, or the one a menu with keys of its own has
- * [highlighted].
+ * the pointer, pressed or focused is white on blue on a computer and takes the accent fill on touch, or the
+ * one a menu with keys of its own has [highlighted] does.
  */
 @Composable
 internal fun MenuChoice(
@@ -173,13 +173,15 @@ internal fun MenuChoice(
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
     val body = Nadi2Theme.type.body
-    val ink = if (destructive) colors.destructive else colors.foreground
+    val lit = pressed || (highlighted ?: (hovered || focused))
+    val onBlue = lit && desktop
+    val ink = if (onBlue) Color.White else if (destructive) colors.destructive else colors.foreground
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = if (desktop) Nadi2Layout.controlHeightXs else Nadi2Layout.touchTarget)
             .clip(RoundedCornerShape(if (desktop) Nadi2Radius.mark else 0.dp))
-            .background(if (pressed || (highlighted ?: (hovered || focused))) colors.accent else Color.Transparent)
+            .background(if (!lit) Color.Transparent else if (desktop) colors.menuHighlight else colors.accent)
             .hoverable(interaction)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (desktop) 6.dp else 16.dp),
@@ -188,8 +190,8 @@ internal fun MenuChoice(
     ) {
         if (desktop && icon != null) Nadi2Icon(icon, 14.dp, ink, contentDescription = null)
         Text(label, Modifier.weight(1f), color = ink, style = if (desktop) body.copy(fontSize = 13.sp, lineHeight = 16.sp) else body, maxLines = 1)
-        if (detail != null) Text(detail, color = colors.mutedForeground, style = if (desktop) Nadi2Theme.type.caption else Nadi2Theme.type.secondary, maxLines = 1)
-        if (opensMore) Nadi2Icon(Nadi2Icons.ChevronRight, if (desktop) 12.dp else 15.dp, colors.faintForeground)
+        if (detail != null) Text(detail, color = if (onBlue) ink else colors.mutedForeground, style = if (desktop) Nadi2Theme.type.caption else Nadi2Theme.type.secondary, maxLines = 1)
+        if (opensMore) Nadi2Icon(Nadi2Icons.ChevronRight, if (desktop) 12.dp else 15.dp, if (onBlue) ink else colors.faintForeground)
         if (!desktop && icon != null) Nadi2Icon(icon, 20.dp, ink, contentDescription = null)
     }
 }

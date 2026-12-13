@@ -89,7 +89,7 @@
     <string name="archived_restore_bot">Restore %1$s</string>
     <string name="archived_restored">%1$s restored</string>
     <string name="archived_empty">No archived chats</string>
-    <string name="archived_empty_body">Bots you archive show here. Their chats and memories are kept.</string>
+    <string name="archived_empty_body">Chats you archive show up here. Restore one to put it back in your list.</string>
     <string name="archived_load_failed">Could not load archived chats.</string>
     <string name="archived_banner">This chat is archived. Restore it to send messages.</string>
 </resources>
