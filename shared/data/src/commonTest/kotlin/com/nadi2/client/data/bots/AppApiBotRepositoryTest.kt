@@ -127,7 +127,7 @@ class AppApiBotRepositoryTest {
 
     private fun connect(vararg providers: String) {
         routes["GET /api/app/models/credentials"] = HttpStatusCode.OK to
-            providers.mapIndexed { i, it -> """{"id":"c$i","provider":"$it","label":"Work"}""" }.joinToString(",", "[", "]")
+            providers.mapIndexed { i, it -> """{"id":"c$i","provider":"$it","label":"Work","hasKey":true,"isDefault":false}""" }.joinToString(",", "[", "]")
     }
 
     private fun threeProviders() {
@@ -142,8 +142,11 @@ class AppApiBotRepositoryTest {
         threeProviders()
         connect("deepseek", "deepseek")
         val models = repository.models()
-        assertEquals(ConnectedProviders(setOf("deepseek"), known = true), (models as Nadi2Result.Success).value.connected)
-        assertEquals(listOf("DeepSeek"), accounts(models, inUse = setOf("openai")), "neither the default's nor a bot's provider is guessed")
+        val connected = (models as Nadi2Result.Success).value.connected
+        assertEquals(setOf("deepseek"), connected.ids)
+        assertTrue(connected.known)
+        // Once for each of its two connections.
+        assertEquals(listOf("DeepSeek", "DeepSeek"), accounts(models, inUse = setOf("openai")), "neither the default's nor a bot's provider is guessed")
         assertTrue(requests.none { it.url.encodedPath == "/api/app/bots" })
     }
 

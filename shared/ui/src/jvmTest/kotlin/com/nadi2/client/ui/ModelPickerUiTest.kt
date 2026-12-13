@@ -8,8 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -23,6 +21,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.bots.BotModels
+import com.nadi2.client.data.bots.ConnectedAccount
 import com.nadi2.client.data.bots.ConnectedProviders
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -35,15 +34,12 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class ModelPickerUiTest {
-    private fun ComposeUiTest.show(bots: ModelBots, target: ModelTarget? = ModelTarget.Main, opened: MutableList<String> = mutableListOf(), formFactor: Nadi2FormFactor = Nadi2FormFactor.DESKTOP) {
+    private fun ComposeUiTest.show(bots: ModelBots, target: ModelTarget? = ModelTarget.Main, connect: ProviderConnect? = ProviderConnect(FakeProviderRepository()), formFactor: Nadi2FormFactor = Nadi2FormFactor.DESKTOP) {
         val vm = BotModelsViewModel(bots, "b1", CoroutineScope(Dispatchers.Unconfined))
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = formFactor) {
                 val state by vm.state.collectAsState()
-                val browser = object : UriHandler {
-                    override fun openUri(uri: String) { opened += uri }
-                }
-                CompositionLocalProvider(LocalUriHandler provides browser, LocalModelSettingsUrl provides "https://example.test/models") {
+                CompositionLocalProvider(LocalProviderConnect provides connect) {
                     Box(Modifier.requiredSize(900.dp, 700.dp)) {
                         if (target == null) BackupModelsContent(vm, state, "Writer") else BotModelPicker(vm, state, "Writer", target, onDismiss = {})
                     }
@@ -114,19 +110,6 @@ class ModelPickerUiTest {
     }
 
     @Test
-    fun aServerThatDoesNotSayWhatIsConnectedTakesAnyProvidersModel() = runComposeUiTest {
-        val bots = ModelBots()
-        show(bots)
-        onNodeWithContentDescription("Add a provider").performClick()
-        onNodeWithText("Mistral").performClick()
-        onNodeWithText("1 model").assertExists()
-        onNodeWithText("Mistral Large").performClick()
-        waitForIdle()
-        onNodeWithText("1 model").assertExists()
-        assertEquals("large", bots.server.main?.modelId)
-    }
-
-    @Test
     fun aConnectedProviderNoBotUsesIsListed() = runComposeUiTest {
         val bots = ModelBots().apply { connected = ConnectedProviders(setOf("deepseek", "mistral"), known = true) }
         show(bots)
@@ -138,18 +121,33 @@ class ModelPickerUiTest {
     }
 
     @Test
-    fun aProviderThatIsNotConnectedOpensTheWebInsteadOfItsModels() = runComposeUiTest {
+    fun addingAProviderOpensSettingsOnAComputer() = runComposeUiTest {
         val bots = ModelBots().apply { connected = ConnectedProviders(setOf("deepseek"), known = true) }
-        val opened = mutableListOf<String>()
-        show(bots, opened = opened)
+        var opened = 0
+        show(bots, connect = ProviderConnect(FakeProviderRepository()).apply { openSettings = { opened++ } })
         onNodeWithText("Mistral").assertDoesNotExist()
         onNode(hasSetTextAction()).performTextInput("mistral")
         onNodeWithText("Mistral Large").assertDoesNotExist()
         onNodeWithContentDescription("Add a provider").performClick()
-        onNodeWithText("Mistral").performClick()
-        assertEquals(listOf("https://example.test/models"), opened)
-        onNodeWithText("Mistral Large").assertDoesNotExist()
+        assertEquals(1, opened)
         assertTrue(bots.saves.isEmpty())
+    }
+
+    @Test
+    fun twoAccountsOfAProviderAreToldApartAndPicked() = runComposeUiTest {
+        val bots = ModelBots().apply {
+            connected = ConnectedProviders(setOf("mistral"), known = true, connections = listOf(ConnectedAccount("k1", "mistral", "Mistral"), ConnectedAccount("k2", "mistral", "Work")))
+        }
+        show(bots, formFactor = Nadi2FormFactor.TOUCH)
+        onNodeWithContentDescription("Mistral (Work)").performClick()
+        onNodeWithText("Work, 1 model").assertExists()
+        onNodeWithText("Mistral Large").performClick()
+        waitForIdle()
+        assertEquals("k2", bots.server.main?.credentialId)
+        onNodeWithContentDescription("Mistral").performClick()
+        onNodeWithText("Mistral Large").performClick()
+        waitForIdle()
+        assertEquals("k1", bots.server.main?.credentialId)
     }
 
     @Test
