@@ -10,11 +10,10 @@
     <string name="models_provider_add">Add a provider</string>
     <string name="models_provider_help">Connect it on the web first.</string>
     <string name="models_provider_connect">Connect on the web</string>
-    <string name="models_search">Search all accounts</string>
-    <string name="models_results">Results from all accounts</string>
+    <string name="models_search">Search models</string>
+    <string name="models_results">Results from all providers</string>
     <string name="models_search_clear">Clear search</string>
     <string name="models_done">Done</string>
-    <string name="models_uses_default">Uses your default model</string>
     <string name="models_saved_for">Saved for %1$s</string>
     <string name="models_shortcuts">%1$s model   %2$s thinking</string>
     <string name="models_default_title">Use your default model?</string>
@@ -36,10 +35,6 @@
     <plurals name="models_count">
         <item quantity="one">%1$d model</item>
         <item quantity="other">%1$d models</item>
-    </plurals>
-    <plurals name="models_count_your_key">
-        <item quantity="one">Your key, %1$d model</item>
-        <item quantity="other">Your key, %1$d models</item>
     </plurals>
     <plurals name="models_default_body">
         <item quantity="one">%2$s's %1$d backup will be removed.</item>

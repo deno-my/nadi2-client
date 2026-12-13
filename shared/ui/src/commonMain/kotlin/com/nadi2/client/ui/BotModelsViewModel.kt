@@ -138,6 +138,8 @@ class BotModelsViewModel(
 
     fun removeBackup(index: Int) = change { it.removeBackup(index) }
 
+    fun clearNotice() = mutableState.update { it.copy(notice = null) }
+
     private fun change(edit: (BotModels) -> BotModels) {
         val now = state.value.models ?: return
         val next = edit(now)

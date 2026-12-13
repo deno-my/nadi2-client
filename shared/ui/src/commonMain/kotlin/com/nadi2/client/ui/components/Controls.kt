@@ -114,13 +114,15 @@ fun <T> SegmentedControl(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     labelStyle: TextStyle = Nadi2Theme.type.secondary,
+    /** The fill behind the segments; on a menu or sheet the secondary fill shows better. */
+    track: Color = Nadi2Theme.colors.muted,
 ) {
     val colors = Nadi2Theme.colors
     val dimens = Nadi2Theme.dimens
     Row(
         modifier
             .clip(RoundedCornerShape(Nadi2Radius.control))
-            .background(colors.muted)
+            .background(track)
             .padding(2.dp)
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(2.dp),

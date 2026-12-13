@@ -50,9 +50,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -99,7 +103,6 @@ import com.nadi2.client.ui.resources.bot_models_none
 import com.nadi2.client.ui.resources.bot_thinking
 import com.nadi2.client.ui.resources.models_accounts
 import com.nadi2.client.ui.resources.models_count
-import com.nadi2.client.ui.resources.models_count_your_key
 import com.nadi2.client.ui.resources.models_default_body
 import com.nadi2.client.ui.resources.models_default_confirm
 import com.nadi2.client.ui.resources.models_default_title
@@ -112,7 +115,6 @@ import com.nadi2.client.ui.resources.models_results
 import com.nadi2.client.ui.resources.models_saved_for
 import com.nadi2.client.ui.resources.models_search
 import com.nadi2.client.ui.resources.models_shortcuts
-import com.nadi2.client.ui.resources.models_uses_default
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -187,7 +189,8 @@ internal fun BotModelPicker(
     // Read again on opening and on coming back, as from connecting a provider on the web.
     LifecycleResumeEffect(viewModel) {
         viewModel.load()
-        onPauseOrDispose { }
+        // A refusal read here must not stay behind over the message box.
+        onPauseOrDispose { viewModel.clearNotice() }
     }
     var askingDefault by remember { mutableStateOf(false) }
     val backup = (target as? ModelTarget.Backup)?.let { models?.backups?.getOrNull(it.index) }
@@ -243,6 +246,9 @@ internal fun BotModelPicker(
     }
 }
 
+/** A window under this width has room for the picker's logos, not for the providers' names. */
+private val NARROW_WINDOW = 900.dp
+
 /**
  * The model picker: beside the control it is called in on a computer, and a sheet on a phone. It
  * stays open after a pick, so the thinking level can follow.
@@ -252,24 +258,25 @@ internal fun BotModelPicker(
 fun ModelPicker(state: ModelPickerState, actions: ModelPickerActions, onDismiss: () -> Unit, above: Boolean = false) {
     if (Nadi2Theme.isDesktop) {
         val density = LocalDensity.current
+        val logosOnly = with(density) { LocalWindowInfo.current.containerSize.width.toDp() } < NARROW_WINDOW
         val place = remember(density, above) { with(density) { BesideAnchor(gap = (if (above) 2.dp else 8.dp).roundToPx(), margin = 12.dp.roundToPx(), above = above) } }
         Popup(place, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
             val shape = RoundedCornerShape(12.dp)
             Column(
                 Modifier
                     .padding(vertical = 12.dp)
-                    .width(470.dp)
-                    .heightIn(max = 430.dp)
+                    .width(if (logosOnly) 366.dp else 480.dp)
+                    .heightIn(max = 440.dp)
                     .fillMaxHeight()
                     .menuShadow(shape)
                     .clip(shape)
                     .background(Nadi2Theme.colors.dialog)
                     .hairline(Nadi2Theme.colors.border, shape),
-            ) { ModelPickerContent(state, actions, onDismiss) }
+            ) { ModelPickerContent(state, actions, onDismiss, logosOnly) }
         }
     } else {
         Nadi2BottomSheet(onDismiss) {
-            Column(Modifier.fillMaxWidth().imePadding().padding(top = Nadi2Spacing.sm).height(546.dp)) { ModelPickerContent(state, actions, onDismiss) }
+            Column(Modifier.fillMaxWidth().imePadding().padding(top = Nadi2Spacing.sm).height(546.dp)) { ModelPickerContent(state, actions, onDismiss, logosOnly = true) }
         }
     }
 }
@@ -293,16 +300,15 @@ private class BesideAnchor(private val gap: Int, private val margin: Int, privat
     }
 }
 
-/** The accounts at the left, the chosen one's models at the right, and the thinking level under both. */
+/** The accounts at the left, by name or with [logosOnly] by logo, the chosen one's models at the right, and the thinking level under both. */
 @Composable
-internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerActions, onDone: () -> Unit) {
+internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerActions, onDone: () -> Unit, logosOnly: Boolean = !Nadi2Theme.isDesktop) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val catalog = state.catalog
     // Opened from "+ Provider" on a server that does not say what is connected: listed while the
     // picker is open, and for good once a bot uses them.
     var added by remember { mutableStateOf(emptySet<String>()) }
-    val connected = remember(catalog, state.inUse) { catalog.accountsToPick(state.inUse) }
     val accounts = remember(catalog, state.inUse, added) { catalog.accountsToPick(state.inUse + added) }
     val others = remember(catalog, accounts) { catalog.accounts - accounts.toSet() }
     var picked by remember { mutableStateOf<String?>(null) }
@@ -321,6 +327,7 @@ internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerAct
                 accounts,
                 selected = shown?.id.takeUnless { searching || adding },
                 adding = adding && !searching,
+                logosOnly = logosOnly,
                 onSelect = {
                     query.clearText()
                     addPressed = false
@@ -332,7 +339,7 @@ internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerAct
                 }),
             )
             VerticalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
-            Column(Modifier.weight(1f).fillMaxHeight().padding(if (desktop) 8.dp else 0.dp).padding(horizontal = if (desktop) 0.dp else 8.dp, vertical = if (desktop) 0.dp else 4.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(if (desktop) 8.dp else 0.dp).padding(horizontal = if (desktop) 0.dp else 10.dp, vertical = if (desktop) 0.dp else 4.dp)) {
                 PickerHead(
                     title = when {
                         searching -> stringResource(Res.string.models_results)
@@ -345,8 +352,7 @@ internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerAct
                         shown == null -> ""
                         else -> {
                             val count = shown.models.count { !it.isOneOf(state.taken) }
-                            val ownKey = shown in connected && !shown.isCredit && shown.models.none { it.managed || it.signsIn }
-                            pluralStringResource(if (ownKey) Res.plurals.models_count_your_key else Res.plurals.models_count, count, count)
+                            pluralStringResource(Res.plurals.models_count, count, count)
                         }
                     },
                     onDone = onDone,
@@ -372,33 +378,66 @@ internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerAct
 }
 
 @Composable
-private fun AccountColumn(accounts: List<ModelAccount>, selected: String?, adding: Boolean, onSelect: (String) -> Unit, onAdd: (() -> Unit)?) {
+private fun AccountColumn(accounts: List<ModelAccount>, selected: String?, adding: Boolean, logosOnly: Boolean, onSelect: (String) -> Unit, onAdd: (() -> Unit)?) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val label = stringResource(Res.string.models_accounts)
     Column(
         Modifier
-            .width(if (desktop) 148.dp else 136.dp)
+            .width(if (!logosOnly) 158.dp else if (desktop) 56.dp else 64.dp)
             .fillMaxHeight()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 6.dp, vertical = if (desktop) 8.dp else 4.dp)
             .selectableGroup()
             .semantics { contentDescription = label },
-        verticalArrangement = Arrangement.spacedBy(if (desktop) 2.dp else 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         for (account in accounts) {
-            AccountItem(account.name, account.id == selected, onClick = { onSelect(account.id) }) { AccountMark(account.id, if (desktop) 14.dp else 16.dp) }
+            val chosen = account.id == selected
+            if (logosOnly) {
+                AccountLogo(account.name, chosen, onClick = { onSelect(account.id) }) { AccountMark(account.id, account.name, if (desktop) 16.dp else 19.dp) }
+            } else {
+                AccountItem(account.name, chosen, onClick = { onSelect(account.id) }) { AccountMark(account.id, account.name, 13.dp) }
+            }
         }
         if (onAdd != null) {
-            if (accounts.isNotEmpty()) HorizontalDivider(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), thickness = Nadi2Layout.hairline, color = colors.border)
+            if (accounts.isNotEmpty()) HorizontalDivider(Modifier.padding(horizontal = 6.dp, vertical = 5.dp), thickness = Nadi2Layout.hairline, color = colors.border)
             val add = stringResource(Res.string.models_provider_add)
-            AccountItem(stringResource(Res.string.models_provider), adding, ink = colors.mutedForeground, onClick = onAdd, spoken = add) {
-                Nadi2Icon(Nadi2Icons.Plus, if (desktop) 15.dp else 18.dp, colors.mutedForeground)
+            if (logosOnly) {
+                AccountLogo(add, adding, onClick = onAdd, dashed = true) { Nadi2Icon(Nadi2Icons.Plus, if (desktop) 15.dp else 19.dp, colors.mutedForeground) }
+            } else {
+                AccountItem(stringResource(Res.string.models_provider), adding, ink = colors.mutedForeground, onClick = onAdd, spoken = add) {
+                    Nadi2Icon(Nadi2Icons.Plus, 15.dp, colors.mutedForeground)
+                }
             }
         }
     }
 }
 
+/** An account by its logo alone, named to screen readers; the chosen one has a ring on the accent fill. */
+@Composable
+private fun AccountLogo(name: String, selected: Boolean, onClick: () -> Unit, dashed: Boolean = false, mark: @Composable () -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    Box(
+        Modifier.pickable(selected, RoundedCornerShape(12.dp), Role.Tab, onClick).height(if (desktop) 42.dp else 52.dp).semantics { contentDescription = name },
+        contentAlignment = Alignment.Center,
+    ) {
+        val circle = if (desktop) 30.dp else 36.dp
+        if (selected && !dashed) Box(Modifier.size(circle + 4.dp).hairline(colors.primary, CircleShape, 2.dp))
+        val fill = if (dashed) {
+            Modifier.drawBehind {
+                val width = 1.5.dp.toPx()
+                drawCircle(colors.input, (size.minDimension - width) / 2, style = Stroke(width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))))
+            }
+        } else {
+            Modifier.clip(CircleShape).background(colors.secondary)
+        }
+        Box(Modifier.size(circle).then(fill), contentAlignment = Alignment.Center) { mark() }
+    }
+}
+
+/** An account by its logo and name, where there is room for both. */
 @Composable
 private fun AccountItem(
     name: String,
@@ -409,30 +448,36 @@ private fun AccountItem(
     spoken: String = name,
     mark: @Composable () -> Unit,
 ) {
-    val desktop = Nadi2Theme.isDesktop
     Row(
-        Modifier.pickable(selected, RoundedCornerShape(9.dp), Role.Tab, onClick).heightIn(min = if (desktop) 36.dp else 44.dp).padding(start = 6.dp, end = if (desktop) 6.dp else 0.dp, top = 2.dp, bottom = 2.dp),
+        Modifier.pickable(selected, RoundedCornerShape(9.dp), Role.Tab, onClick).heightIn(min = 36.dp).padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (desktop) 8.dp else 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(if (desktop) 24.dp else 28.dp).clip(CircleShape).background(Nadi2Theme.colors.muted), contentAlignment = Alignment.Center) { mark() }
+        Box(Modifier.size(24.dp).clip(CircleShape).background(Nadi2Theme.colors.secondary), contentAlignment = Alignment.Center) { mark() }
         Text(
             name,
             Modifier.weight(1f).then(if (spoken == name) Modifier else Modifier.clearAndSetSemantics { contentDescription = spoken }),
             color = ink,
-            style = (if (desktop) sized(13, 17) else sized(14, 18)).copy(fontWeight = FontWeight.Medium),
+            style = sized(13, 17).copy(fontWeight = FontWeight.Medium),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** The mark of an account: Nadi2 Credit's coin, the provider's own, or a chip when there is none. */
+/** The mark of an account: Nadi2 Credit's coin, the provider's own, or the first letter of its [name]. */
 @Composable
-internal fun AccountMark(accountId: String, size: Dp, modifier: Modifier = Modifier) {
+internal fun AccountMark(accountId: String, name: String, size: Dp, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     if (accountId == ModelAccount.CREDIT) return Nadi2Icon(Nadi2Icons.CircleDollarSign, size, colors.success, modifier)
-    val mark = ModelMarks.ofProvider(accountId) ?: return Nadi2Icon(Nadi2Icons.Cpu, size, colors.mutedForeground, modifier)
+    val mark = ModelMarks.ofProvider(accountId)
+    if (mark == null) {
+        Box(modifier.size(size).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+            val letter = with(LocalDensity.current) { (size * 0.9f).toSp() }
+            Text(name.take(1).uppercase(), color = colors.foreground, style = Nadi2Theme.type.body.copy(fontSize = letter, lineHeight = letter, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
+        }
+        return
+    }
     Nadi2Icon(mark.icon, size, if (mark.tinted) colors.foreground else Color.Unspecified, modifier)
 }
 
@@ -442,7 +487,7 @@ private fun PickerHead(title: String, subtitle: String, onDone: () -> Unit) {
     val desktop = Nadi2Theme.isDesktop
     Row(
         // The same height with and without the second line, so the list does not jump when a search starts.
-        (if (desktop) Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp) else Modifier.padding(start = 6.dp, top = 2.dp, bottom = 10.dp))
+        (if (desktop) Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp) else Modifier.padding(start = 8.dp, top = 2.dp, bottom = 10.dp))
             .heightIn(min = if (desktop) 35.dp else 44.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -458,7 +503,7 @@ private fun PickerHead(title: String, subtitle: String, onDone: () -> Unit) {
             if (subtitle.isNotEmpty()) Text(subtitle, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (!desktop) {
-            Box(Modifier.clip(RoundedCornerShape(Nadi2Radius.card)).clickable(role = Role.Button, onClick = onDone).height(44.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.clip(RoundedCornerShape(Nadi2Radius.card)).clickable(role = Role.Button, onClick = onDone).height(44.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(Res.string.models_done), color = colors.foreground, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium))
             }
         }
@@ -482,7 +527,7 @@ private fun AccountModels(state: ModelPickerState, all: List<ModelChoice>, actio
                         state.onDefault,
                         actions.onDefault,
                     )
-                    HorizontalDivider(Modifier.padding(horizontal = if (Nadi2Theme.isDesktop) 8.dp else 10.dp, vertical = 4.dp), thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
+                    HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
                 }
             }
         }
@@ -511,11 +556,11 @@ private fun SearchResults(state: ModelPickerState, accounts: List<ModelAccount>,
         found.forEachIndexed { index, (account, models) ->
             item(key = "account-${account.id}") {
                 Row(
-                    Modifier.padding(start = if (desktop) 8.dp else 10.dp, end = 8.dp, top = if (index == 0) 4.dp else if (desktop) 8.dp else 12.dp, bottom = 4.dp).semantics { heading() },
+                    Modifier.padding(start = 8.dp, end = 8.dp, top = if (index == 0) 4.dp else if (desktop) 8.dp else 12.dp, bottom = 4.dp).semantics { heading() },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    AccountMark(account.id, if (desktop) 13.dp else 15.dp)
+                    AccountMark(account.id, account.name, if (desktop) 13.dp else 15.dp)
                     Text(account.name, color = Nadi2Theme.colors.mutedForeground, style = (if (desktop) sized(12, 16) else sized(13, 18)).copy(fontWeight = FontWeight.SemiBold))
                 }
             }
@@ -538,11 +583,11 @@ private fun OtherProviders(accounts: List<ModelAccount>, onPick: ((ModelAccount)
                 PickerRow(stringResource(Res.string.models_provider_connect), onClick = connect) {
                     Nadi2Icon(Nadi2Icons.ExternalLink, if (desktop) 15.dp else 18.dp, colors.mutedForeground)
                 }
-                HorizontalDivider(Modifier.padding(horizontal = if (desktop) 8.dp else 10.dp, vertical = 4.dp), thickness = Nadi2Layout.hairline, color = colors.border)
+                HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), thickness = Nadi2Layout.hairline, color = colors.border)
             }
         }
         items(accounts, key = { it.id }) { account ->
-            PickerRow(account.name, onClick = { if (onPick != null) onPick(account) else connect() }) { AccountMark(account.id, if (desktop) 15.dp else 18.dp) }
+            PickerRow(account.name, onClick = { if (onPick != null) onPick(account) else connect() }) { AccountMark(account.id, account.name, if (desktop) 15.dp else 18.dp) }
         }
     }
 }
@@ -556,7 +601,7 @@ private fun PickerRow(text: String, onClick: () -> Unit, icon: @Composable () ->
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         icon()
-        Text(text, Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = if (desktop) sized(13, 18) else sized(14, 20), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = if (desktop) sized(13, 18) else sized(15, 21), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -569,15 +614,15 @@ private fun ModelOption(name: String, selected: Boolean, onClick: () -> Unit) {
         Modifier
             .pickable(selected, RoundedCornerShape(8.dp), Role.RadioButton, onClick)
             .heightIn(min = if (desktop) 32.dp else 46.dp)
-            .padding(horizontal = if (desktop) 8.dp else 6.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (desktop) 10.dp else 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val size = if (desktop) 16.dp else 22.dp
         Box(Modifier.size(size).hairline(if (selected) colors.primary else colors.input, CircleShape, 1.5.dp), contentAlignment = Alignment.Center) {
             if (selected) Box(Modifier.size(if (desktop) 8.dp else 12.dp).clip(CircleShape).background(colors.primary))
         }
-        Text(name, Modifier.weight(1f), color = colors.foreground, style = if (desktop) sized(13, 18) else sized(14, 20), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(name, Modifier.weight(1f), color = colors.foreground, style = if (desktop) sized(13, 18) else sized(15, 21), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -604,13 +649,10 @@ private fun PickerFoot(state: ModelPickerState, onThinking: (String) -> Unit) {
     val running = state.running
     val level = state.thinking ?: running?.defaultThinking()
     val levels = if (state.onDefault && !state.thinkingOnDefault) emptyList() else running?.thinkingOptions(level).orEmpty()
-    val note = when {
-        state.onDefault -> stringResource(Res.string.models_uses_default)
-        state.botName != null && state.selected != null -> stringResource(Res.string.models_saved_for, state.botName)
-        else -> null
-    }
+    val note = if (!state.onDefault && state.botName != null && state.selected != null) stringResource(Res.string.models_saved_for, state.botName) else null
+    val shortcuts = desktop && state.showShortcuts
     val problem = state.problem?.text()
-    if (levels.isEmpty() && note == null && problem == null) return
+    if (levels.isEmpty() && note == null && problem == null && !shortcuts) return
     HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
     Column(
         Modifier.fillMaxWidth().padding(if (desktop) PaddingValues(14.dp, 10.dp, 14.dp, 11.dp) else PaddingValues(16.dp, 12.dp, 16.dp, 8.dp)),
@@ -629,13 +671,14 @@ private fun PickerFoot(state: ModelPickerState, onThinking: (String) -> Unit) {
                     // Equal segments wide enough for the longest name in any language.
                     modifier = Modifier.widthIn(min = if (desktop) 236.dp else 252.dp).width(IntrinsicSize.Max),
                     labelStyle = if (desktop) sized(12, 18) else sized(13, 18),
+                    track = colors.secondary,
                 )
             }
         }
-        if (note != null) {
+        if (note != null || shortcuts) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(note, Modifier.weight(1f), color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (desktop && state.showShortcuts) {
+                Text(note.orEmpty(), Modifier.weight(1f), color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (shortcuts) {
                     Text(stringResource(Res.string.models_shortcuts, "⇧⌘M", "⇧⌘E"), color = colors.faintForeground, style = Nadi2Theme.type.footnote, maxLines = 1)
                 }
             }

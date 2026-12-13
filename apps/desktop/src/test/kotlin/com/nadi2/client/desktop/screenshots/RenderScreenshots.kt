@@ -282,7 +282,7 @@ fun main(args: Array<String>) {
                 }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
             pickerShot("models-default")
             pickerShot("models-own", ownModel)
-            pickerShot("models-other", ownModel) { it.press("OpenRouter") }
+            pickerShot("models-other", ownModel) { if (phone) it.pressNamed("OpenRouter") else it.press("OpenRouter") }
             pickerShot("models-warning", ownModel) { it.press("Default (Claude Sonnet 5.5)") }
             pickerShot("models-search", ownModel) { scene -> scene.typeInto("", "claude") }
             pickerShot("models-provider", ownModel) { it.pressNamed("Add a provider") }

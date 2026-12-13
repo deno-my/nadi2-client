@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.ConnectedProviders
 import com.nadi2.client.ui.theme.Nadi2FormFactor
@@ -27,14 +30,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class ModelPickerUiTest {
-    private fun ComposeUiTest.show(bots: ModelBots, target: ModelTarget? = ModelTarget.Main, opened: MutableList<String> = mutableListOf()) {
+    private fun ComposeUiTest.show(bots: ModelBots, target: ModelTarget? = ModelTarget.Main, opened: MutableList<String> = mutableListOf(), formFactor: Nadi2FormFactor = Nadi2FormFactor.DESKTOP) {
         val vm = BotModelsViewModel(bots, "b1", CoroutineScope(Dispatchers.Unconfined))
         setContent {
-            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+            Nadi2Theme(darkTheme = false, formFactor = formFactor) {
                 val state by vm.state.collectAsState()
                 val browser = object : UriHandler {
                     override fun openUri(uri: String) { opened += uri }
@@ -65,6 +69,26 @@ class ModelPickerUiTest {
     }
 
     @Test
+    fun aRefusalIsGoneOnceThePickerCloses() = runComposeUiTest {
+        val vm = BotModelsViewModel(ModelBots().apply { refuse = Nadi2Error.Http(400, "Connect that model provider first") }, "b1", CoroutineScope(Dispatchers.Unconfined))
+        var open by mutableStateOf(true)
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                val state by vm.state.collectAsState()
+                Box(Modifier.requiredSize(900.dp, 700.dp)) {
+                    if (open) BotModelPicker(vm, state, "Writer", ModelTarget.Main, onDismiss = {})
+                }
+            }
+        }
+        onNodeWithText("Default (Claude Sonnet 5.5)").performClick()
+        onNodeWithText("Use default").performClick()
+        onNodeWithText("Connect that model provider first").assertExists()
+        open = false
+        waitForIdle()
+        assertNull(vm.state.value.notice)
+    }
+
+    @Test
     fun theDefaultIsTakenAtOnceWithNoBackups() = runComposeUiTest {
         val bots = ModelBots(BotModels(OWN.main))
         show(bots)
@@ -80,17 +104,17 @@ class ModelPickerUiTest {
         onNodeWithText("DeepSeek V4").assertDoesNotExist()
         onNode(hasSetTextAction()).assertIsFocused()
         onNode(hasSetTextAction()).performTextInput("deepseek")
-        onNodeWithText("Results from all accounts").assertExists()
+        onNodeWithText("Results from all providers").assertExists()
         onNodeWithText("Default (Claude Sonnet 5.5)").assertDoesNotExist()
         onNodeWithText("DeepSeek V4").performClick()
         waitForIdle()
         assertEquals("v4", bots.saves.single().main?.modelId)
         onNodeWithContentDescription("Clear search").performClick()
-        onNodeWithText("Your key, 1 model").assertExists()
+        onNodeWithText("1 model").assertExists()
     }
 
     @Test
-    fun aProviderIsOnlyCalledYoursOnceItsModelIsSaved() = runComposeUiTest {
+    fun aServerThatDoesNotSayWhatIsConnectedTakesAnyProvidersModel() = runComposeUiTest {
         val bots = ModelBots()
         show(bots)
         onNodeWithContentDescription("Add a provider").performClick()
@@ -98,7 +122,7 @@ class ModelPickerUiTest {
         onNodeWithText("1 model").assertExists()
         onNodeWithText("Mistral Large").performClick()
         waitForIdle()
-        onNodeWithText("Your key, 1 model").assertExists()
+        onNodeWithText("1 model").assertExists()
         assertEquals("large", bots.server.main?.modelId)
     }
 
@@ -107,7 +131,7 @@ class ModelPickerUiTest {
         val bots = ModelBots().apply { connected = ConnectedProviders(setOf("deepseek", "mistral"), known = true) }
         show(bots)
         onNodeWithText("Mistral").performClick()
-        onNodeWithText("Your key, 1 model").assertExists()
+        onNodeWithText("1 model").assertExists()
         onNodeWithText("Mistral Large").performClick()
         waitForIdle()
         assertEquals("large", bots.server.main?.modelId)
@@ -154,5 +178,27 @@ class ModelPickerUiTest {
         waitForIdle()
         assertEquals("off", bots.server.backups.last().thinking)
         assertEquals(OWN.main, bots.server.main)
+    }
+
+    @Test
+    fun aPhoneShowsProvidersByLogoAlone() = runComposeUiTest {
+        val bots = ModelBots().apply { connected = ConnectedProviders(setOf("mistral"), known = true) }
+        show(bots, formFactor = Nadi2FormFactor.TOUCH)
+        onNodeWithText("Mistral").assertDoesNotExist()
+        onNodeWithContentDescription("Mistral").performClick()
+        onNodeWithContentDescription("Mistral").assertIsSelected()
+        onNodeWithText("Mistral").assertExists()
+        onNodeWithText("Mistral Large").assertExists()
+        onNodeWithContentDescription("Add a provider").assertExists()
+    }
+
+    @Test
+    fun theDefaultSaysNothingMoreUnderTheThinkingLevel() = runComposeUiTest {
+        show(ModelBots(BotModels(OWN.main)))
+        onNodeWithText("Saved for Writer").assertExists()
+        onNodeWithText("Default (Claude Sonnet 5.5)").performClick()
+        waitForIdle()
+        onNodeWithText("Saved for Writer").assertDoesNotExist()
+        onNodeWithText("Uses your default model").assertDoesNotExist()
     }
 }
