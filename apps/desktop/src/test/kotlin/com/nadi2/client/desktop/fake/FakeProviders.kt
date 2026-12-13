@@ -17,7 +17,7 @@ class FakeProviders {
 
     private val connections = mutableListOf(
         connection("c-chatgpt", "openai-codex", "aina@example.com", "oauth", reconnect = true),
-        connection("c-claude", "claude", "aina@example.com", "oauth"),
+        connection("c-claude", "anthropic", "aina@example.com", "oauth"),
         connection("c-openrouter", "openrouter", "Work", "api_key", retention = true),
         connection("c-mistral", "mistral", "Mistral", "api_key"),
         connection("c-cerebras", "cerebras", "Cerebras", "api_key"),
@@ -124,16 +124,15 @@ class FakeProviders {
 
         val MODELS = buildList {
             for ((id, label) in listOf("claude-sonnet-5-5" to "Claude Sonnet 5.5", "claude-opus-5-5" to "Claude Opus 5.5", "claude-haiku-5-5" to "Claude Haiku 5.5", "gemini-3-pro" to "Gemini 3 Pro", "gpt-5-2" to "GPT-5.2")) {
-                add(offer("anthropic", "Nadi2 Credit", id, label, ""","managed":true,"ownKeyProviderName":"Anthropic""""))
+                add(offer("anthropic", "Nadi2 Credit", id, label, ""","managed":true,"ownKeyProviderName":"Anthropic","auth":"both","subscriptionName":"Claude subscription","oauthLabel":"Sign in with Claude""""))
             }
             add(
                 offer(
                     "openai-codex", "ChatGPT subscription", "gpt-6-codex", "GPT-6 Codex",
-                    ""","auth":"oauth","subscription":true,"subscriptionName":"ChatGPT subscription","oauthLabel":"Sign in with ChatGPT","authHint":"Sign in with ChatGPT Plus or Pro. It uses your OpenAI plan, not Nadi2 Credit.",""" +
+                    ""","auth":"oauth","subscription":true,"subscriptionName":"ChatGPT subscription","oauthLabel":"Sign in with ChatGPT",""" +
                         """"signInSetup":{"label":"Turn on device code sign-in in ChatGPT security settings","url":"https://chatgpt.com/#settings/Security","note":"Workspace accounts need an admin to turn this on."}""",
                 ),
             )
-            add(offer("claude", "Claude", "claude-opus-5-5", "Claude Opus 5.5", ""","auth":"both","subscriptionName":"Claude subscription","oauthLabel":"Sign in with Claude","authHint":"Uses your Claude Pro or Max plan.""""))
             for ((id, label) in listOf("claude-haiku-5.5" to "Claude Haiku 5.5", "claude-opus-5.5" to "Claude Opus 5.5", "claude-sonnet-5.5" to "Claude Sonnet 5.5", "deepseek-v4" to "DeepSeek V4")) {
                 add(offer("openrouter", "OpenRouter", id, label, ""","dataRetentionControl":true,"contextWindow":200000,"maxTokens":64000"""))
             }

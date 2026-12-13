@@ -37,6 +37,8 @@
     <string name="provider_region">Region</string>
     <string name="provider_or_key">or use an API key</string>
     <string name="provider_sign_in_with">Sign in with %1$s</string>
+    <string name="provider_hint_claude">Uses your Claude Pro or Max plan.</string>
+    <string name="provider_hint_chatgpt">Sign in with ChatGPT Plus or Pro. It uses your OpenAI plan, not Nadi2 Credit.</string>
     <string name="provider_open_settings">Open settings</string>
     <string name="provider_get_code">Get a sign-in code</string>
     <string name="provider_enter_code">Enter this code at %1$s</string>

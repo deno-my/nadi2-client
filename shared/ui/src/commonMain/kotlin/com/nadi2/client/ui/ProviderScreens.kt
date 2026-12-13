@@ -357,10 +357,10 @@ private fun ColumnScope.ConnectPage(viewModel: ProvidersViewModel, state: Provid
     SignInProblem(signIn)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PageButton(
-            offer.signInLabel ?: stringResource(Res.string.provider_sign_in_with, offer.name), { viewModel.startSignIn(offer) },
+            signInLabel(offer, offer.name), { viewModel.startSignIn(offer) },
             icon = Nadi2Icons.SquareArrowOutUpRight.takeUnless { signIn.starting }, busy = signIn.starting, enabled = !form.busy,
         )
-        offer.signInHint?.let { Text(it, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption) }
+        if (offer.provider == ANTHROPIC) stringResource(Res.string.provider_hint_claude).let { Text(it, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption) }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         HorizontalDivider(Modifier.weight(1f), thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
@@ -423,6 +423,14 @@ private fun SwitchRow(title: String, on: Boolean, onChange: (Boolean) -> Unit, e
 
 // ---- signing in ----
 
+private const val ANTHROPIC = "anthropic"
+private const val CHATGPT = "openai-codex"
+
+/** "Sign in with Claude": the server says it in English only, so what follows "with" is taken from it. */
+@Composable
+private fun signInLabel(offer: ProviderOffer?, name: String): String =
+    stringResource(Res.string.provider_sign_in_with, offer?.signInLabel?.substringAfter("Sign in with ", "")?.ifBlank { null } ?: name)
+
 /** Opens a page of the provider's in the browser. */
 private fun UriHandler.open(url: String) {
     runCatching { openUri(url) }
@@ -449,13 +457,13 @@ private fun ColumnScope.SignInSteps(viewModel: ProvidersViewModel, state: Provid
     signIn.done?.let { return SignInDone(viewModel, state.connection(it), connection?.provider ?: offer?.provider.orEmpty()) }
     val attempt = signIn.attempt
     val name = connection?.providerName ?: offer?.name.orEmpty()
-    val label = offer?.signInLabel ?: stringResource(Res.string.provider_sign_in_with, name)
+    val label = signInLabel(offer, name)
     val start = { viewModel.startSignIn(offer, connection) }
     // A page that shows a code to paste opens by itself; one that asks for a code waits until it was seen.
     LaunchedEffect(attempt?.id) { viewModel.pageToOpen()?.let(browser::open) }
     if (attempt == null && !signIn.submitting) {
         SignInProblem(signIn)
-        if (signIn.error == null) offer?.signInHint?.let { Text(it, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.body) }
+        if (signIn.error == null && offer?.provider == CHATGPT) stringResource(Res.string.provider_hint_chatgpt).let { Text(it, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.body) }
     }
     val setup = offer?.setup
     // Once the provider gave a code, its setting was on.

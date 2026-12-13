@@ -230,7 +230,6 @@ private fun offerOf(entries: List<ModelsListItem>): ProviderOffer? {
         takesKey = first.auth != "oauth",
         signsIn = first.auth == "oauth" || first.auth == "both",
         signInLabel = first.oauthLabel,
-        signInHint = first.authHint,
         setup = first.signInSetup?.let { SignInSetup(it.label, it.url, it.note) },
         routing = RoutingField.entries.filter { it.wire in first.routingFields.orEmpty() },
         retentionControl = first.dataRetentionControl == true,

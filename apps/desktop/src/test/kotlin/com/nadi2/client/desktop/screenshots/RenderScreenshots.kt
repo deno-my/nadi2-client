@@ -327,10 +327,10 @@ fun main(args: Array<String>) {
                 scene.press("Connect")
             }
             connectShot("3d-api-key-extra-fields", "Cloudflare AI Gateway")
-            connectShot("4-sign-in-or-key", "Claude")
+            connectShot("4-sign-in-or-key", "Anthropic")
             connectShot("4b-sign-in-setup", "ChatGPT subscription")
             connectShot("4c-sign-in-waiting", "ChatGPT subscription") { it.press("Sign in with ChatGPT") }
-            connectShot("4d-sign-in-paste-code", "Claude") { it.press("Sign in with Claude") }
+            connectShot("4d-sign-in-paste-code", "Anthropic") { it.press("Sign in with Claude") }
             connectShot("4e-sign-in-done", "ChatGPT subscription", { signIn = FakeProviders.SignIn.READY }) { it.press("Sign in with ChatGPT") }
             connectShot("4f-sign-in-expired", "ChatGPT subscription", { signIn = FakeProviders.SignIn.EXPIRED }) { it.press("Sign in with ChatGPT") }
             connectShot("5-custom-server", "Custom server") { scene ->

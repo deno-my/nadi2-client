@@ -164,6 +164,21 @@ class AppApiBotRepositoryTest {
     }
 
     @Test
+    fun aCustomServerOffersTheModelsSwitchedOnForIt() = runTest {
+        threeProviders()
+        fun server(id: String, model: String, vararg enabled: String) =
+            """{"id":"$id","provider":"openai-compatible","label":"$id","hasKey":false,"isDefault":false,"modelId":"$model","enabledModelIds":${enabled.joinToString(",", "[", "]") { "\"$it\"" }}}"""
+        routes["GET /api/app/models/credentials"] = HttpStatusCode.OK to "[${server("Home", "qwen3-32b", "qwen3-32b", "gemma-3")}]"
+        val one = (repository.models() as Nadi2Result.Success).value.accountsToPick().single()
+        assertEquals(listOf("qwen3-32b", "gemma-3"), one.models.map { it.id })
+        assertEquals("OpenAI-compatible", one.name)
+
+        routes["GET /api/app/models/credentials"] = HttpStatusCode.OK to "[${server("Home", "qwen3-32b", "qwen3-32b")},${server("Office", "llama-4")}]"
+        val two = (repository.models() as Nadi2Result.Success).value.accountsToPick()
+        assertEquals(listOf("Home" to listOf("qwen3-32b"), "Office" to listOf("llama-4")), two.map { it.credentialId to it.models.map(ModelChoice::id) })
+    }
+
+    @Test
     fun aServerWithoutTheCredentialsRouteLeavesTheGuess() = runTest {
         threeProviders()
         val models = repository.models()

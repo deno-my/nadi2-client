@@ -37,6 +37,8 @@
     <string name="provider_region">Wilayah</string>
     <string name="provider_or_key">atau guna API key</string>
     <string name="provider_sign_in_with">Log masuk dengan %1$s</string>
+    <string name="provider_hint_claude">Menggunakan pelan Claude Pro atau Max anda.</string>
+    <string name="provider_hint_chatgpt">Log masuk dengan ChatGPT Plus atau Pro. Ia menggunakan pelan OpenAI anda, bukan Nadi2 Credit.</string>
     <string name="provider_open_settings">Buka tetapan</string>
     <string name="provider_get_code">Dapatkan kod log masuk</string>
     <string name="provider_enter_code">Masukkan kod ini di %1$s</string>

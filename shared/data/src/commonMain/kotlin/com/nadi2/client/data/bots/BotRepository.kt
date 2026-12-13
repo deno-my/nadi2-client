@@ -10,6 +10,7 @@ import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
+import com.nadi2.client.data.models.OPENAI_COMPATIBLE
 import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -128,7 +129,13 @@ data class ModelChoice(
 }
 
 /** One connection of a provider; [label] is what it is called. */
-data class ConnectedAccount(val id: String, val provider: String, val label: String)
+data class ConnectedAccount(
+    val id: String,
+    val provider: String,
+    val label: String,
+    /** The models switched on for a custom server, which `GET /models` does not list. */
+    val serverModels: List<String> = emptyList(),
+)
 
 /** The providers whose models the person can run with a connection of their own. */
 data class ConnectedProviders(
@@ -193,6 +200,7 @@ data class ModelCatalog(
             val label = label(connection)
             account.copy(
                 id = "${account.id} ${connection.id}",
+                models = if (connection.provider == OPENAI_COMPATIBLE) account.models.filter { it.id in connection.serverModels } else account.models,
                 credentialId = connection.id,
                 label = label,
                 // "2" for "OpenRouter 2", "W" for "Work".
@@ -338,7 +346,7 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
             val loading = if (kept == null) async { loadModels() } else null
             val connected = connecting.await()
             if (kept != null && kept.connected == connected) return@coroutineScope Nadi2Result.Success(kept)
-            (loading?.await() ?: loadModels()).map { it.copy(connected = connected) }.also {
+            (loading?.await() ?: loadModels()).map { it.copy(models = it.models + connected.serverChoices(), connected = connected) }.also {
                 if (it is Nadi2Result.Success && it.value.defaultModel != null) catalog = TimeSource.Monotonic.markNow() to it.value
             }
         }
@@ -351,13 +359,19 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
     private suspend fun connectedProviders(): ConnectedProviders = when (val result = api.modelsCredentials()) {
         is Nadi2Result.Success -> ConnectedProviders(
             result.value.mapTo(LinkedHashSet()) { it.provider }, known = true,
-            connections = result.value.map { ConnectedAccount(it.id, it.provider, it.label) },
+            connections = result.value.map {
+                val serverModels = if (it.provider == OPENAI_COMPATIBLE) (listOfNotNull(it.modelId) + it.enabledModelIds.orEmpty()).distinct() else emptyList()
+                ConnectedAccount(it.id, it.provider, it.label, serverModels)
+            },
         )
         is Nadi2Result.Failure -> catalog?.second?.connected?.takeIf { it.known } ?: run {
             val bots = (api.botsList() as? Nadi2Result.Success)?.value.orEmpty()
             ConnectedProviders(bots.mapNotNullTo(LinkedHashSet()) { it.modelProvider }, known = false)
         }
     }
+
+    private fun ConnectedProviders.serverChoices(): List<ModelChoice> = connections.flatMap { it.serverModels }.distinct()
+        .map { ModelChoice(OPENAI_COMPATIBLE, it, it, recommended = false, serverProviderName = "OpenAI-compatible") }
 
     private suspend fun loadModels(): Nadi2Result<ModelCatalog> {
         val models = when (val result = api.modelsList()) {

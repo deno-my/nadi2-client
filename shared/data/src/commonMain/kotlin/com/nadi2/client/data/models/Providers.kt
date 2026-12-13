@@ -66,8 +66,6 @@ data class ProviderOffer(
     val signsIn: Boolean = false,
     /** The words of its sign-in button, as the server has them. */
     val signInLabel: String? = null,
-    /** What signing in uses, as "Uses your Claude Pro or Max plan." */
-    val signInHint: String? = null,
     val setup: SignInSetup? = null,
     val routing: List<RoutingField> = emptyList(),
     /** It can be told to use only services that keep nothing. */
