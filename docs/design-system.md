@@ -53,6 +53,7 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | sidebar hover | `#78788029` | `#78788052` |
 | card outline (computer groups) | `#14141414` | `#FCFCFC14` |
 | link, working status | `#0C64C1` | `#459FFE` |
+| menu highlight (computer) | `#0C64C1` | `#0C64C1` |
 | success | `#007041` | `#3FA266` |
 | warning | `#885A07` | `#DB941E` |
 | unread dot | `#006CEB` | `#006CEB` |

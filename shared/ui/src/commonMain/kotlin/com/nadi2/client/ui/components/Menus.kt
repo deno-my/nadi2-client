@@ -178,7 +178,7 @@ internal fun MenuChoice(
             .fillMaxWidth()
             .heightIn(min = if (desktop) Nadi2Layout.controlHeightXs else Nadi2Layout.touchTarget)
             .clip(RoundedCornerShape(if (desktop) Nadi2Radius.mark else 0.dp))
-            .background(if (!lit) Color.Transparent else if (desktop) colors.link else colors.accent)
+            .background(if (!lit) Color.Transparent else if (desktop) colors.menuHighlight else colors.accent)
             .hoverable(interaction)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (desktop) 6.dp else 16.dp),

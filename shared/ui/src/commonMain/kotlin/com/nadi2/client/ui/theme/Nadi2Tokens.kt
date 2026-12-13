@@ -71,6 +71,8 @@ data class Nadi2Colors(
     /** The outline of a settings group (or a bot profile group) on a computer, and the lines between its rows. */
     val cardOutline: Color,
     val link: Color,
+    /** The fill of the lit menu row on a computer, under white words. */
+    val menuHighlight: Color,
     val success: Color,
     val warning: Color,
     /** "Working" in the chat list, a running step, and the "Writing" sparkle. */
@@ -129,6 +131,7 @@ val LightColors = Nadi2Colors(
     paneDivider = tokenColor("#EAEAEC"),
     cardOutline = tokenColor("#14141414"),
     link = tokenColor("#0C64C1"),
+    menuHighlight = tokenColor("#0C64C1"),
     success = tokenColor("#007041"),
     warning = tokenColor("#885A07"),
     statusWorking = tokenColor("#0C64C1"),
@@ -181,6 +184,7 @@ val DarkColors = Nadi2Colors(
     paneDivider = tokenColor("#262628"),
     cardOutline = tokenColor("#FCFCFC14"),
     link = tokenColor("#459FFE"),
+    menuHighlight = tokenColor("#0C64C1"),
     success = tokenColor("#3FA266"),
     warning = tokenColor("#DB941E"),
     statusWorking = tokenColor("#459FFE"),
