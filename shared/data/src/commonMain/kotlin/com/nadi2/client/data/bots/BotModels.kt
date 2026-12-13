@@ -49,7 +49,10 @@ data class BotModels(
      * thinking level. Picking the main model again changes nothing.
      */
     fun withMain(model: BotModel): BotModels {
-        if (main != null && main.sameModel(model)) return this
+        if (main != null && main.sameModel(model)) {
+            // The same model on another of the provider's connections keeps everything else.
+            return if (model.credentialId == null || model.credentialId == main.credentialId) this else copy(main = main.copy(credentialId = model.credentialId))
+        }
         val at = backups.indexOfFirst { it.sameModel(model) }
         return BotModels(
             main = model.copy(credentialId = model.credentialId ?: backups.getOrNull(at)?.credentialId, thinking = null),
@@ -88,6 +91,14 @@ data class ModelAccount(
     val id: String,
     val name: String,
     val models: List<ModelChoice>,
+    /** The provider's id, when [id] names one of its connections. */
+    val provider: String = id,
+    /** The connection its models run on; null when the provider has only one. */
+    val credentialId: String? = null,
+    /** What its connection is called, when it has a name of its own: "Work". */
+    val label: String? = null,
+    /** Tells a provider's second and later connections apart on their logo. */
+    val badge: String? = null,
 ) {
     val isCredit: Boolean get() = id == CREDIT
 

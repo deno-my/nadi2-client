@@ -127,11 +127,16 @@ data class ModelChoice(
     }
 }
 
+/** One connection of a provider; [label] is what it is called. */
+data class ConnectedAccount(val id: String, val provider: String, val label: String)
+
 /** The providers whose models the person can run with a connection of their own. */
 data class ConnectedProviders(
     val ids: Set<String>,
     /** False when the server does not list connections, so [ids] is a guess: the providers the space's bots use. */
     val known: Boolean,
+    /** Each connection, as a provider can have several; empty when they are not known. */
+    val connections: List<ConnectedAccount> = emptyList(),
 ) {
     companion object {
         val UNKNOWN = ConnectedProviders(emptySet(), known = false)
@@ -175,6 +180,24 @@ data class ModelCatalog(
             if (account.isCredit || account.id in ids) return@mapNotNull account
             if (!connected.known) return@mapNotNull account.takeIf { it.models.any(ModelChoice::managed) }
             account.models.filter { it.managed }.ifEmpty { null }?.let { account.copy(models = it) }
+        }.flatMap(::perConnection)
+    }
+
+    /** The account once for each of its provider's connections, named apart when there are several. */
+    private fun perConnection(account: ModelAccount): List<ModelAccount> {
+        if (account.isCredit) return listOf(account)
+        val own = connected.connections.filter { canonicalProvider(it.provider) == account.id }
+        fun label(connection: ConnectedAccount) = connection.label.trim().takeUnless { it.isEmpty() || it == connection.provider || it == account.name }
+        if (own.size < 2) return listOf(account.copy(label = own.firstOrNull()?.let(::label)))
+        return own.mapIndexed { index, connection ->
+            val label = label(connection)
+            account.copy(
+                id = "${account.id} ${connection.id}",
+                credentialId = connection.id,
+                label = label,
+                // "2" for "OpenRouter 2", "W" for "Work".
+                badge = if (index == 0) null else (label?.removePrefix(account.name)?.trim()?.ifEmpty { null } ?: "${index + 1}").take(1).uppercase(),
+            )
         }
     }
 
@@ -225,7 +248,8 @@ data class NewBot(
 sealed interface ModelChange {
     data object Default : ModelChange
 
-    data class To(val provider: String, val id: String) : ModelChange
+    /** [credentialId] names the connection, when its provider has several. */
+    data class To(val provider: String, val id: String, val credentialId: String? = null) : ModelChange
 }
 
 /** A thinking change: [level] is `off`, `low`, `medium` or `high`, or null to leave it to the model. */
@@ -325,7 +349,10 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
      * the route, the providers the space's bots use.
      */
     private suspend fun connectedProviders(): ConnectedProviders = when (val result = api.modelsCredentials()) {
-        is Nadi2Result.Success -> ConnectedProviders(result.value.mapTo(LinkedHashSet()) { it.provider }, known = true)
+        is Nadi2Result.Success -> ConnectedProviders(
+            result.value.mapTo(LinkedHashSet()) { it.provider }, known = true,
+            connections = result.value.map { ConnectedAccount(it.id, it.provider, it.label) },
+        )
         is Nadi2Result.Failure -> catalog?.second?.connected?.takeIf { it.known } ?: run {
             val bots = (api.botsList() as? Nadi2Result.Success)?.value.orEmpty()
             ConnectedProviders(bots.mapNotNullTo(LinkedHashSet()) { it.modelProvider }, known = false)
@@ -380,6 +407,11 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
             is Nadi2Result.Failure -> return result
         }
         val model = bot.model ?: return Nadi2Result.Success(created)
+        if (model.credentialId != null) {
+            // Only the list of models can name a connection.
+            val saved = saveModels(created.id, BotModels(BotModel(model.provider, model.id, model.credentialId, bot.thinkingLevel)))
+            return if (saved is Nadi2Result.Success) profile(created.id).let { if (it is Nadi2Result.Success) it else Nadi2Result.Success(created) } else Nadi2Result.Success(created)
+        }
         val changes = BotChanges(model = model, thinking = bot.thinkingLevel?.let(::ThinkingChange))
         return when (val result = update(created.id, changes)) {
             is Nadi2Result.Success -> result
