@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -69,6 +70,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
         bots.clear()
         bots.putAll(FakeBotProfile.initial().associateBy { it.id })
         removedGroups.clear()
+        providers = null
         chats.clear()
         chats.putAll(FakeChat.initial())
     }
@@ -97,6 +99,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
     /** How each bot's chat stands in the list, by id. */
     val chats = ConcurrentHashMap(FakeChat.initial())
 
+    /** Made-up providers to connect; null leaves the short lists the other screens use. */
+    var providers: FakeProviders? = null
+
     /** The bots, as their profiles show them; a bot made with New bot joins them. */
     val bots = ConcurrentHashMap(FakeBotProfile.initial().associateBy { it.id })
     /** The groups deleted with a bot, by name. */
@@ -121,6 +126,13 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
         addHandler { request ->
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             val query = request.url.parameters
+            providers?.let { providers ->
+                val path = request.url.encodedPath
+                if (!path.startsWith("/api/app/models") && path != "/api/app/billing/status") return@let
+                val body = if (request.method.value == "GET") JsonObject(emptyMap()) else Json.parseToJsonElement(bodyText(request)).jsonObject
+                if (providers.checking && path == "/api/app/models/credentials" && request.method.value == "POST") kotlinx.coroutines.awaitCancellation()
+                providers.answer(request.method.value, path, body)?.let { return@addHandler respond(it.body, HttpStatusCode.fromValue(it.status), json) }
+            }
             when (request.url.encodedPath) {
                 "/api/app/thread" -> respond(thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)
                 "/api/app/thread/messages" -> respond("""{"threadId":"t","olderCursor":null,"messages":[]}""", HttpStatusCode.OK, json)
@@ -330,7 +342,7 @@ private const val ME_JSON = """{"userId":"u1","email":"aina@example.com","name":
     "needsModel":false,"ticketBoardEnabled":false,"canChooseHostComputer":false,"sandboxProvider":"none",
     "avatarStyle":"organic","billingEnabled":false,"defaultProvider":"anthropic","defaultModel":"claude-sonnet-5-5"}"""
 
-private const val CREDENTIALS_JSON = """[{"id":"c1","provider":"openrouter","label":"OpenRouter"},{"id":"c2","provider":"deepseek","label":"DeepSeek"}]"""
+private const val CREDENTIALS_JSON = """[{"id":"c1","provider":"openrouter","label":"OpenRouter","hasKey":true,"isDefault":false},{"id":"c2","provider":"deepseek","label":"DeepSeek","hasKey":true,"isDefault":false}]"""
 
 private val MODELS_JSON = run {
     fun model(provider: String, id: String, label: String, name: String, credit: Boolean) =

@@ -42,6 +42,7 @@ import com.nadi2.client.data.chats.SnoozePreset
 import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeNadi2Server
+import com.nadi2.client.desktop.fake.FakeProviders
 import com.nadi2.client.ui.ChatHeader
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.components.BotAvatar
@@ -300,6 +301,80 @@ fun main(args: Array<String>) {
             }
             profileShot("models-backups-empty", noBackups) { it.press("Backup models") }
             profileShot("models-backups-default") { it.press("Backup models") }
+            // Connecting providers, each named as its mockup.
+            fun providerShot(screen: String, setup: FakeProviders.() -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { server.spacesServed.get() > 0 }, setup = { server.providers = FakeProviders().apply(setup) }, interact = { scene ->
+                    scene.press("Models")
+                    interact(scene)
+                }) { Home(Destination.SETTINGS) }
+            fun connectShot(screen: String, name: String?, setup: FakeProviders.() -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                providerShot(screen, setup) { scene ->
+                    scene.press("Connect provider")
+                    name?.let(scene::press)
+                    interact(scene)
+                }
+            val fakeKey = "x".repeat(28)
+            providerShot("1-providers")
+            connectShot("2-choose-provider", null)
+            connectShot("2b-choose-provider-search", null) { it.typeInto("", "open") }
+            connectShot("3-api-key", "OpenRouter")
+            connectShot("3b-api-key-checking", "OpenRouter", { checking = true }) { scene ->
+                scene.typeInto("API key", fakeKey)
+                scene.press("Connect")
+            }
+            connectShot("3c-api-key-error", "OpenRouter", { refuseKeys = true }) { scene ->
+                scene.typeInto("API key", fakeKey)
+                scene.press("Connect")
+            }
+            connectShot("3d-api-key-extra-fields", "Cloudflare AI Gateway")
+            connectShot("4-sign-in-or-key", "Claude")
+            connectShot("4b-sign-in-setup", "ChatGPT subscription")
+            connectShot("4c-sign-in-waiting", "ChatGPT subscription") { it.press("Sign in with ChatGPT") }
+            connectShot("4d-sign-in-paste-code", "Claude") { it.press("Sign in with Claude") }
+            connectShot("4e-sign-in-done", "ChatGPT subscription", { signIn = FakeProviders.SignIn.READY }) { it.press("Sign in with ChatGPT") }
+            connectShot("4f-sign-in-expired", "ChatGPT subscription", { signIn = FakeProviders.SignIn.EXPIRED }) { it.press("Sign in with ChatGPT") }
+            connectShot("5-custom-server", "Custom server") { scene ->
+                scene.typeInto("Server URL", "https://models.example.com/v1")
+                scene.settle(millis = 1_500)
+            }
+            connectShot("5b-custom-server-advanced", "Custom server") { scene ->
+                scene.typeInto("Server URL", "https://models.example.com/v1")
+                scene.settle(millis = 1_500)
+                scene.press("Advanced")
+                scene.press("Add header")
+                scene.typeInto("Name", "X-Team")
+                scene.typeInto("Value", "x".repeat(10))
+            }
+            connectShot("5c-custom-server-error", "Custom server", { serverAnswers = false }) { scene ->
+                scene.typeInto("Server URL", "https://models.example.com/v1")
+                scene.settle(millis = 1_500)
+            }
+            providerShot("6-provider-detail") { it.press("OpenRouter") }
+            providerShot("6b-rename") { scene ->
+                scene.press("OpenRouter")
+                scene.press("Name")
+            }
+            providerShot("6c-remove") { scene ->
+                scene.press("OpenRouter")
+                scene.press("Disconnect")
+            }
+            providerShot("6d-reconnect") { it.press("ChatGPT subscription") }
+            providerShot("6e-replace-key") { scene ->
+                scene.press("OpenRouter")
+                scene.press("Replace API key")
+            }
+            providerShot("6f-model-settings") { scene ->
+                scene.press("OpenAI-compatible")
+                scene.settle(millis = 800)
+                scene.press("qwen3-32b")
+            }
+            shot("7c-picker-second-account", ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
+                server.providers = FakeProviders().apply { addSecondAccount() }
+            }, interact = { it.pressNamed("Model: ") }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+            if (phone) shot("7e-picker-add-provider-sheet", ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.providers = FakeProviders() }, interact = { scene ->
+                scene.pressNamed("Model: ")
+                scene.pressNamed("Add a provider")
+            }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
             if (!phone) shot("models-newbot", ready = loaded, interact = { it.press("Model") }) { Home(HomeStart(newBot = true)) }
             for ((screen, messages) in MESSAGE_SCREENS) {
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = messages.json() }, interact = { scene ->
@@ -359,7 +434,7 @@ fun main(args: Array<String>) {
     }
 
     for (shot in shots) {
-        if (only != null && !shot.fileName.startsWith(only)) continue
+        if (only != null && only.split(',').none(shot.fileName::startsWith)) continue
         val png = render(out, shot)
         val reference = mockups?.let { File(it, "${if (shot.screen in CARD_SCREENS) "04-" else ""}${shot.screen.removePrefix("steps-")}-${shot.device.label}-${if (shot.dark) "dark" else "light"}.png") }
         if (png != null && reference != null && reference.isFile) {
