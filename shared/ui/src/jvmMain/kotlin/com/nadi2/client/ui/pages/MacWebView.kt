@@ -2,9 +2,13 @@ package com.nadi2.client.ui.pages
 
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.nadi2.client.ui.files.MacSharePicker
 import com.nadi2.client.ui.files.NSRect
+import com.nadi2.client.ui.video.MacVideo
 import com.sun.jna.Callback
+import com.sun.jna.CallbackReference
 import com.sun.jna.Library
 import com.sun.jna.Memory
 import com.sun.jna.Native
@@ -13,12 +17,15 @@ import com.sun.jna.Pointer
 import java.awt.Desktop
 import java.awt.Window
 import java.net.URI
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A WKWebView over the app's window, called through the Objective-C runtime with JNA. AppKit runs
  * on the process's main thread, so each call is queued there, in order. Call it from one thread.
+ * A [preview] is only for its picture: it opens no links and screen readers pass it by.
  */
-internal class MacWebView {
+internal class MacWebView(private val preview: Boolean = false) {
     // Main thread only.
     private var view: Pointer? = null
     private var parent: Pointer? = null
@@ -26,7 +33,7 @@ internal class MacWebView {
 
     fun load(html: String) = onMain {
         val web = view ?: create() ?: return@onMain
-        shown += web
+        if (!preview) shown += web
         send(web, "loadHTMLString:baseURL:", nsString(html), null)
     }
 
@@ -41,6 +48,31 @@ internal class MacWebView {
         o.objc_msgSend(web, sel("setHidden:"), if (hidden) 1 else 0)
     }
 
+    /** Whether any of the app's window can be seen, without which WebKit draws nothing. */
+    suspend fun windowShows(): Boolean = answer<Boolean> { done ->
+        val window = window()
+        done(window != null && Pointer.nativeValue(send(window, "occlusionState")) and WINDOW_VISIBLE != 0L)
+    } ?: false
+
+    /** The title of the document it shows. */
+    suspend fun title(): String? = answer { done -> done(view?.let { text(send(it, "title")) }) }
+
+    /** A picture of all it shows, [width] points wide at the screen's density; null when there is none. */
+    suspend fun picture(width: Double): ImageBitmap? = answer { done ->
+        val web = view ?: return@answer done(null)
+        val configuration = send(send(cls("WKSnapshotConfiguration"), "alloc"), "init")
+        send(configuration, "setSnapshotWidth:", o.objc_msgSend(cls("NSNumber"), sel("numberWithDouble:"), width))
+        val block = PictureBlock { image ->
+            done(
+                runCatching {
+                    image?.let { o.objc_msgSend(it, sel("CGImageForProposedRect:context:hints:"), null, null, null) }?.let { MacVideo.picture(it).toComposeImageBitmap() }
+                }.getOrNull(),
+            )
+        }
+        send(web, "takeSnapshotWithConfiguration:completionHandler:", configuration, block.pointer)
+        send(configuration, "release")
+    }
+
     fun close() = onMain {
         val web = view ?: return@onMain
         shown -= web
@@ -52,8 +84,7 @@ internal class MacWebView {
     }
 
     private fun create(): Pointer? {
-        val window = Window.getWindows().filterIsInstance<ComposeWindow>().firstOrNull { it.isShowing }?.windowHandle?.takeIf { it != 0L } ?: return null
-        val content = send(Pointer(window), "contentView") ?: return null
+        val content = send(window(), "contentView") ?: return null
         // Nothing the page stores outlives it.
         val configuration = send(send(cls("WKWebViewConfiguration"), "alloc"), "init") ?: return null
         send(configuration, "setWebsiteDataStore:", send(cls("WKWebsiteDataStore"), "nonPersistentDataStore"))
@@ -61,6 +92,7 @@ internal class MacWebView {
         send(configuration, "release")
         web ?: return null
         send(web, "setNavigationDelegate:", links)
+        if (preview) o.objc_msgSend(web, sel("setAccessibilityHidden:"), 1)
         send(content, "addSubview:", web)
         view = web
         parent = content
@@ -92,6 +124,23 @@ internal class MacWebView {
         private fun onMain(work: () -> Unit) {
             if (available) MacSharePicker.runOnMain(work)
         }
+
+        private fun window(): Pointer? =
+            Window.getWindows().filterIsInstance<ComposeWindow>().firstOrNull { it.isShowing }?.windowHandle?.takeIf { it != 0L }?.let(::Pointer)
+
+        /** What [work] answers from the main thread; null when it fails or WebKit stays silent. */
+        private suspend fun <T> answer(work: (done: (T?) -> Unit) -> Unit): T? = withTimeoutOrNull(ANSWER_MS) {
+            val answer = CompletableDeferred<T?>()
+            onMain { runCatching { work { answer.complete(it) } }.onFailure { answer.complete(null) } }
+            answer.await()
+        }
+
+        private fun text(string: Pointer?): String? = string?.let { send(it, "UTF8String") }?.getString(0, "UTF-8")
+
+        private const val ANSWER_MS = 5_000L
+
+        /** `NSWindowOcclusionStateVisible`. */
+        private const val WINDOW_VISIBLE = 2L
 
         private fun sel(name: String): Pointer = o.sel_registerName(name)
 
@@ -147,6 +196,52 @@ internal class MacWebView {
         }
     }
 
+    /**
+     * An Objective-C block that takes an NSImage and an NSError, for a snapshot. A block is a struct:
+     * its class, its flags, its function and its description. A global block is never copied or let
+     * go of, so this holds its memory until it has been called.
+     */
+    private class PictureBlock(private val work: (Pointer?) -> Unit) {
+        private val function = object : PictureTaken {
+            override fun invoke(block: Pointer?, image: Pointer?, error: Pointer?) {
+                try {
+                    work(image)
+                } finally {
+                    waiting -= this@PictureBlock
+                }
+            }
+        }
+        private val description = Memory(16).apply {
+            setLong(0, 0)
+            setLong(8, BLOCK_BYTES)
+        }
+        val pointer = Memory(BLOCK_BYTES).apply {
+            setPointer(0, NativeLibrary.getInstance("System").getGlobalVariableAddress("_NSConcreteGlobalBlock"))
+            setInt(8, GLOBAL_BLOCK)
+            setInt(12, 0)
+            setPointer(16, CallbackReference.getFunctionPointer(function))
+            setPointer(24, description)
+        }
+
+        init {
+            waiting += this
+        }
+
+        private companion object {
+            const val BLOCK_BYTES = 32L
+
+            /** `BLOCK_IS_GLOBAL`. */
+            const val GLOBAL_BLOCK = 1 shl 28
+
+            // Main thread only.
+            val waiting = HashSet<PictureBlock>()
+        }
+    }
+
+    internal interface PictureTaken : Callback {
+        fun invoke(block: Pointer?, image: Pointer?, error: Pointer?)
+    }
+
     internal interface DecidePolicy : Callback {
         fun invoke(self: Pointer?, selector: Pointer?, web: Pointer?, action: Pointer?, handler: Pointer?)
     }
@@ -169,6 +264,10 @@ internal class MacWebView {
         fun objc_msgSend(receiver: Pointer?, selector: Pointer, argument: Pointer?): Pointer?
 
         fun objc_msgSend(receiver: Pointer?, selector: Pointer, a: Pointer?, b: Pointer?): Pointer?
+
+        fun objc_msgSend(receiver: Pointer?, selector: Pointer, a: Pointer?, b: Pointer?, c: Pointer?): Pointer?
+
+        fun objc_msgSend(receiver: Pointer?, selector: Pointer, number: Double): Pointer?
 
         fun objc_msgSend(receiver: Pointer?, selector: Pointer, flag: Int): Pointer?
 

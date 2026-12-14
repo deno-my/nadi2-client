@@ -131,6 +131,12 @@ import com.nadi2.client.ui.pages.CoversNativeViews
 import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.pages.LocalPageHost
 import com.nadi2.client.ui.pages.PageHost
+import com.nadi2.client.ui.pages.ChatPagePreviews
+import com.nadi2.client.ui.pages.LocalAllPagePreviews
+import com.nadi2.client.ui.pages.LocalPagePreviews
+import com.nadi2.client.ui.pages.PagePreviews
+import com.nadi2.client.ui.pages.PageReads
+import com.nadi2.client.ui.pages.rememberPagePreviewRenderer
 import com.nadi2.client.ui.pages.PageMinWidth
 import com.nadi2.client.ui.pages.PagePanel
 import com.nadi2.client.ui.pages.PageRequest
@@ -251,7 +257,10 @@ fun HomeScreen(
     }
     val viewer = remember(signedIn) { ImageViewerHost() }
     val videos = remember(signedIn) { VideoHost() }
-    val pages = remember(signedIn) { PageHost { readPage(session.appTransport { it.spaceId }, it.pageId) } }
+    val pageReads = remember(signedIn) { PageReads { request -> readPage(session.appTransport { request.spaceId }, request.pageId) } }
+    val pages = remember(pageReads) { PageHost(pageReads) }
+    val previewRenderer = rememberPagePreviewRenderer()
+    val pagePreviews = remember(pageReads, previewRenderer) { previewRenderer?.let { PagePreviews(pageReads, it) } }
     val menus = remember(signedIn) { MenuHost() }
     CompositionLocalProvider(
         LocalViewModelStoreOwner provides owner,
@@ -260,6 +269,7 @@ fun HomeScreen(
         LocalImageViewerHost provides viewer,
         LocalVideoHost provides videos,
         LocalPageHost provides pages,
+        LocalAllPagePreviews provides pagePreviews,
         LocalMenuHost provides menus,
     ) {
         Box(Modifier.fillMaxSize()) {
@@ -798,7 +808,9 @@ private fun OpenChat(
         val pages = LocalPageHost.current
         DisposableEffect(pages) { onDispose { pages?.close() } }
         val openPage: ((String, String) -> Unit)? = if (pages != null && canReadPages) ({ id, title -> pages.open(PageRequest(id, title, row.spaceId)) }) else null
-        CompositionLocalProvider(LocalOpenPage provides openPage) {
+        val allPreviews = LocalAllPagePreviews.current
+        val previews = remember(allPreviews) { allPreviews?.let { ChatPagePreviews(it, row.spaceId) } }
+        CompositionLocalProvider(LocalOpenPage provides openPage, LocalPagePreviews provides previews) {
             BoxWithConstraints {
                 val beside = wide && pages?.request != null
                 val fits = maxWidth >= ChatWidthBesidePage + PageMinWidth

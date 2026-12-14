@@ -258,7 +258,12 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 else -> if (showcase && request.url.encodedPath.startsWith("/api/app/files/")) {
                     respond(Showcase.photo(request.url.encodedPath.last().digitToInt()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/jpeg"))
                 } else if (request.url.encodedPath.startsWith("/api/app/pages/")) {
-                    respond(Showcase.page(request.url.encodedPath.substringAfterLast('/')), HttpStatusCode.OK, json)
+                    if (Showcase.pageMode == "slow") delay(1.minutes)
+                    if (Showcase.pageMode == "missing") {
+                        respond("""{"error":"not_found"}""", HttpStatusCode.NotFound, json)
+                    } else {
+                        respond(Showcase.page(request.url.encodedPath.substringAfterLast('/')), HttpStatusCode.OK, json)
+                    }
                 } else if (request.url.encodedPath.startsWith("/api/app/bot-sections/")) {
                     val id = request.url.encodedPath.removePrefix("/api/app/bot-sections/").substringBefore('/')
                     if (request.url.encodedPath.endsWith("/remove")) sections.remove(id) else sections[id] = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("name").jsonPrimitive.content

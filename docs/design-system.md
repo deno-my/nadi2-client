@@ -103,7 +103,9 @@ Inside a Space the chats stand under their sections. A menu's actions are only t
 
 ## Pages and videos
 
-A saved page is a card in the chat. On a computer it opens at the right of the chat, which narrows to 380, with Download, Share, full size and close in a bar 44 high; with no room for both it covers the chat. On a phone it takes the messages' place, with the composer still there. The page is drawn by the system's web view with no session of the app's (`PageWeb`). On a Mac that view lies over the window, so anything drawn over the page must call `CoversNativeViews`.
+A saved page is a card in the chat (`PagePreviewCard`), up to 560 wide, with the top of the page over a footer with its icon, title and time. The preview is 630/1200 of the width high; the page is laid out at the card's width divided by 0.75 on a computer and 0.6 on touch, and fades out at the bottom while there is more. On a computer the wheel scrolls it, down to 1200 points; on touch it does not scroll. While it loads, grey shapes hold the card's final size. Pages are light in both themes for now. The preview is a picture: `PagePreviews` draws the page once in a web view out of sight and keeps the last 24. The web, Windows, Linux and Intel Macs have no preview, and the card is one line (`PageCard`).
+
+On a computer a page opens at the right of the chat, which narrows to 380, with Download, Share, full size and close in a bar 44 high; with no room for both it covers the chat. On a phone it takes the messages' place, with the composer still there. The page is drawn by the system's web view with no session of the app's (`PageWeb`). On a Mac that view lies over the window, so anything drawn over the page must call `CoversNativeViews`.
 
 A video shows its first picture, its length, name and size, and plays over the window (`VideoStage`). Space plays and pauses, the left and right arrows skip 5 seconds and Escape closes. At full screen the controls go away while it plays. macOS (Apple silicon) and iOS play videos in the app; elsewhere a video is a file card.
 

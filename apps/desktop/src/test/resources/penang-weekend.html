@@ -14,16 +14,21 @@ h2 { font-size: 18px; line-height: 26px; margin: 20px 0 6px; }
 table { width: 100%; border-collapse: collapse; }
 td { padding: 8px 0; border-bottom: 1px solid #E8E9EC; }
 td:first-child { width: 86px; }
+.tiles { display: flex; gap: 10px; margin-top: 12px; }
+.tiles div { flex: 1; padding: 10px 14px; border-radius: 8px; background: #F5F5F7; font-weight: 600; }
+.tiles span { display: block; color: #62666E; font-size: 12px; font-weight: 400; }
 @media (max-width: 480px) { body { font-size: 16px; } main { padding: 20px 22px; } }
 </style>
 <main>
 <h1>Penang weekend</h1>
 <p class="sub">Two days in George Town, 19 and 20 December</p>
 <figure><svg width="100%" height="100%" viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice" style="display:block"><defs><linearGradient id="s" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3D5A8A"/><stop offset=".6" stop-color="#F0B27E"/></linearGradient><linearGradient id="w" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#5D7F97"/><stop offset="1" stop-color="#1B3645"/></linearGradient></defs><rect width="960" height="540" fill="url(#s)"/><circle cx="640" cy="290" r="44" fill="#FFE7BD"/><path d="M0 310Q180 240 360 300T720 290T960 300V360H0Z" fill="#41576B"/><rect y="340" width="960" height="200" fill="url(#w)"/><g fill="#132530"><rect x="140" y="352" width="300" height="10"/><rect x="160" y="362" width="8" height="70"/><rect x="240" y="362" width="8" height="70"/><rect x="320" y="362" width="8" height="70"/><rect x="400" y="362" width="8" height="70"/><path d="M180 352v-44h90v44zM172 308l53-28 53 28z"/></g><path d="M600 420h110l-18 26h-74z" fill="#6B2A22"/></svg></figure>
+<div class="tiles"><div><span>Weather</span>31°, rain after 4 PM</div><div><span>Staying in</span>George Town</div><div><span>Budget for two</span>RM 640</div></div>
 <h2>Saturday</h2>
 <table><tr><td>8:00 AM<td>Ferry to the island<tr><td>9:30 AM<td>Walk along Armenian Street<tr><td>1:00 PM<td>Lunch at the hawker centre<tr><td>5:30 PM<td>Sunset at the jetty</table>
 <h2>Sunday</h2>
-<p>Bus to Batu Ferringhi, then a slow lunch by the beach before the flight home.</p>
+<table><tr><td>9:00 AM<td>Bus to Batu Ferringhi<tr><td>11:30 AM<td>Swim and a slow lunch<tr><td>3:00 PM<td>Back to George Town for the bags<tr><td>6:15 PM<td>Flight home</table>
+<p>If it rains, swap the beach for the museum on Farquhar Street.</p>
 <p><a href="https://example.com/ferry">Ferry times</a></p>
 </main>
 </html>
