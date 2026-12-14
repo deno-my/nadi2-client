@@ -3,6 +3,8 @@ package com.nadi2.client.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -167,6 +169,7 @@ fun Nadi2Theme(
             CompositionLocalProvider(
                 LocalContentColor provides colors.foreground,
                 LocalTextStyle provides styles.body,
+                LocalTextSelectionColors provides TextSelectionColors(handleColor = colors.link, backgroundColor = colors.link.copy(alpha = 0.35f)),
                 content = content,
             )
         }

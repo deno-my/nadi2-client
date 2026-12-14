@@ -201,8 +201,7 @@ class ChatFilesUiTest {
     /** The picture's colour says which point of it shows at [at]: red from left to right, blue from top to bottom. */
     private fun SemanticsNodeInteraction.colorAt(at: Offset) = captureToImage().toPixelMap()[at.x.toInt(), at.y.toInt()]
 
-    /** Near enough: until the picture is as wide as the window it stays centred, which moves the point a little. */
-    private fun near(a: Color, b: Color) = assertTrue(abs(a.red - b.red) < 0.04f && abs(a.blue - b.blue) < 0.04f, "$a is not $b")
+    private fun near(a: Color, b: Color) = assertTrue(abs(a.red - b.red) < 0.02f && abs(a.blue - b.blue) < 0.02f, "$a is not $b")
 
     private val pointer = Offset(420f, 300f)
 
