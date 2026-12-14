@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -236,7 +237,10 @@ class ThreadStore(
             is Nadi2Result.Success -> {
                 olderCursor = result.value.olderCursor
                 val older = result.value.messages.map {
-                    ChatMessage.from(it.id, it.seq, it.role, it.blocks, it.createdAt, it.botId, it.author?.name, it.runId)
+                    ChatMessage.from(
+                        it.id, it.seq, it.role, it.blocks, it.createdAt, it.botId, it.author?.name, it.runId,
+                        it.replyToMessageId, it.replyQuotes?.map { q -> q.quote } ?: listOf(it.replyQuote),
+                    )
                 }
                 mutableState.update { s ->
                     s.copy(
@@ -287,6 +291,8 @@ class ThreadStore(
                     botId = event.botId.takeIf { payload.string("role") == "bot" },
                     authorName = (payload["author"] as? JsonObject)?.string("name"),
                     runId = event.runId,
+                    replyToMessageId = payload.string("replyToMessageId"),
+                    quotes = (payload["replyQuotes"] as? JsonArray)?.map { (it as? JsonObject)?.string("quote") } ?: listOf(payload.string("replyQuote")),
                 )
                 mutableState.update { s ->
                     s.copy(
@@ -391,7 +397,7 @@ class ThreadStore(
      * the server's copy replaces it when it arrives. Files still uploading are waited for, and a
      * failed one is tried once more. Returns false when there is neither text nor a file.
      */
-    fun send(text: String): Boolean {
+    fun send(text: String, reply: ReplyQuote? = null): Boolean {
         val body = text.trim()
         val attached = if (files?.state?.value?.files.isNullOrEmpty()) emptyList() else files!!.take()
         if (body.isEmpty() && attached.isEmpty()) return false
@@ -406,6 +412,7 @@ class ThreadStore(
             createdAt = Clock.System.now(),
             delivery = Delivery.SENDING,
             clientNonce = nonce,
+            reply = reply,
         )
         if (attached.isNotEmpty()) outgoingFiles[message.id] = attached
         mutableState.update { it.copy(messages = it.messages + message, notice = null) }
@@ -453,6 +460,8 @@ class ThreadStore(
             groupId = target.groupId,
             text = message.plainText.takeIf { it.isNotBlank() },
             artifactIds = fileIds.takeIf { it.isNotEmpty() },
+            replyToMessageId = message.reply?.messageId,
+            replyQuote = message.reply?.sent,
             clientNonce = message.clientNonce,
         )
         when (val result = api.threadsSend(request)) {
@@ -599,7 +608,7 @@ class ThreadStore(
     }
 
     private fun ThreadsGetResponse.MessagesItem.toChatMessage() =
-        ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId)
+        ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuotes?.map { it.quote } ?: listOf(replyQuote))
 
     internal companion object {
         const val READ_DEBOUNCE_MILLIS = 800L

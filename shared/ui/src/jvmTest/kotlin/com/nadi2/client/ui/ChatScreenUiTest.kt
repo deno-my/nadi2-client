@@ -13,6 +13,18 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.rightClick
+import kotlin.test.assertFalse
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -81,5 +93,66 @@ class ChatScreenUiTest {
         show(chat)
         startWork(chat)
         onNodeWithText("Working").assertExists()
+    }
+
+    private val trip = listOf(
+        FakeChat.message("m1", 1, "user", "Plan a day in Penang"),
+        FakeChat.message("m2", 2, "bot", "Take the **early** ferry", "\"botId\":\"${FakeChat.BOT}\","),
+    )
+
+    private fun ComposeUiTest.waitFor(text: String) = waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test
+    fun selectedTextIsQuotedInTheReply() = runComposeUiTest {
+        val chat = FakeChat(trip)
+        show(chat)
+        waitFor("Take the early ferry")
+        onNodeWithText("Take the early ferry").performMouseInput { doubleClick(Offset(8f, centerY)) }
+        onNodeWithText("Take the early ferry").performMouseInput { rightClick() }
+        onNodeWithText("Quote").performClick()
+        onNodeWithTag(QUOTE_TAG).assertTextContains("Take")
+
+        composer().assertIsFocused()
+        composer().performTextInput("When is it?")
+        onNodeWithContentDescription("Send").performClick()
+        waitUntil(timeoutMillis = 5_000) { chat.sent.size == 1 }
+        assertEquals("m2", chat.sent[0].getValue("replyToMessageId").jsonPrimitive.content)
+        assertEquals("Take", chat.sent[0].getValue("replyQuote").jsonPrimitive.content)
+        onNodeWithTag(QUOTE_TAG).assertDoesNotExist()
+        // The sent message shows what it answers.
+        onNodeWithText("Take").assertExists()
+    }
+
+    @Test
+    fun aQuoteCanBeTakenOffAgain() = runComposeUiTest {
+        val chat = FakeChat(trip)
+        show(chat)
+        waitFor("Plan a day in Penang")
+        onNodeWithText("Plan a day in Penang").performMouseInput { rightClick() }
+        onNodeWithText("Quote").performClick()
+        onNodeWithTag(QUOTE_TAG).assertTextContains("Plan a day in Penang")
+        onNodeWithContentDescription("Remove quote").performClick()
+        composer().performTextInput("Hello")
+        onNodeWithContentDescription("Send").performClick()
+        waitUntil(timeoutMillis = 5_000) { chat.sent.size == 1 }
+        assertFalse("replyToMessageId" in chat.sent[0])
+    }
+
+    @Test
+    fun onAPhoneTheTextIsSelectedFromTheMenuAndThenQuoted() = runComposeUiTest {
+        val chat = FakeChat(trip)
+        show(chat, wide = false)
+        waitFor("Take the early ferry")
+        onNodeWithText("Take the early ferry").performTouchInput { longClick() }
+        onNodeWithText("Select text").performClick()
+        // All of it is selected first; a tap clears that and a long press takes a word.
+        onNodeWithText("Take the early ferry").performTouchInput {
+            click(center)
+            advanceEventTime(1_000)
+            longClick(center)
+        }
+        onNodeWithText("Quote").performClick()
+        onNodeWithTag(QUOTE_TAG).assertTextContains("early")
+        onNodeWithText("Done").assertDoesNotExist()
     }
 }

@@ -19,6 +19,10 @@
     <string name="chat_failure_unfinished_title">The reply did not finish</string>
     <string name="chat_copy">Copy</string>
     <string name="chat_copied">Copied</string>
+    <string name="chat_quote">Quote</string>
+    <string name="chat_select_text">Select text</string>
+    <string name="chat_done">Done</string>
+    <string name="chat_remove_quote">Remove quote</string>
     <string name="chat_message_options">Message options</string>
     <string name="chat_copy_code">Copy code</string>
     <string name="chat_tool_done">Done</string>

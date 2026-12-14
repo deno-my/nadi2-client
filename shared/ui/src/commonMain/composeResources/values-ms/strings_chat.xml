@@ -19,6 +19,10 @@
     <string name="chat_failure_unfinished_title">Balasan tidak selesai</string>
     <string name="chat_copy">Salin</string>
     <string name="chat_copied">Disalin</string>
+    <string name="chat_quote">Petik</string>
+    <string name="chat_select_text">Pilih teks</string>
+    <string name="chat_done">Selesai</string>
+    <string name="chat_remove_quote">Buang petikan</string>
     <string name="chat_message_options">Pilihan mesej</string>
     <string name="chat_copy_code">Salin kod</string>
     <string name="chat_tool_done">Selesai</string>

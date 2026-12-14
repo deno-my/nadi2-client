@@ -117,6 +117,17 @@ sealed interface MessagePart {
 /** Whether a message of yours reached the server. */
 enum class Delivery { SENT, SENDING, FAILED }
 
+/** What a message answers: the [text] of message [messageId], a passage picked in it or, when [whole], its first line. */
+data class ReplyQuote(val messageId: String, val text: String, val whole: Boolean = false) {
+    /** [text] as the server takes it: at most 2,000 characters, and no half of a surrogate pair at the end. */
+    internal val sent: String?
+        get() = if (whole) null else text.trim().take(MAX_LENGTH).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }.ifEmpty { null }
+
+    private companion object {
+        const val MAX_LENGTH = 2_000
+    }
+}
+
 /** One message of a chat. */
 data class ChatMessage(
     val id: String,
@@ -135,6 +146,8 @@ data class ChatMessage(
     val clientNonce: String? = null,
     /** For a message that could not be sent: why. */
     val sendError: String? = null,
+    /** The passage this message answers. */
+    val reply: ReplyQuote? = null,
 ) {
     /** The message's text parts joined, for matching and previews. */
     val plainText: String get() = parts.filterIsInstance<MessagePart.Text>().joinToString("\n") { it.text }
@@ -152,6 +165,9 @@ data class ChatMessage(
             botId: String? = null,
             authorName: String? = null,
             runId: String? = null,
+            replyToMessageId: String? = null,
+            /** The passages it answers, one or several. */
+            quotes: List<String?> = emptyList(),
         ): ChatMessage = ChatMessage(
             id = id,
             seq = seq,
@@ -161,6 +177,7 @@ data class ChatMessage(
             botId = botId,
             authorName = authorName,
             runId = runId,
+            reply = quotes.filterNot { it.isNullOrBlank() }.joinToString("\n").takeIf { it.isNotEmpty() }?.let { ReplyQuote(replyToMessageId.orEmpty(), it) },
         )
 
         /** One block as a part, or null for kinds the chat does not show (live progress, internals). */
