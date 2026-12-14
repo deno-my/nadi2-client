@@ -357,9 +357,9 @@ private fun CheckRow(field: ToolField.YesNo, state: ToolFormState.Field, enabled
     }
 }
 
-/** `Sat 13 Dec 2026`, in the app's language. */
+/** `Sat 13 Dec 2026`, in the app's language and the device's order. */
 internal fun formatDay(date: LocalDate, labels: ChatTimeLabels): String =
-    "${labels.weekday(date.dayOfWeek).take(3)} ${date.day} ${labels.month(date.month)} ${date.year}"
+    "${labels.weekday(date.dayOfWeek).take(3)} ${labels.date(date, withYear = true)}"
 
 @Composable
 private fun DateField(label: String, required: Boolean, state: ToolFormState.Field, enabled: Boolean) {
