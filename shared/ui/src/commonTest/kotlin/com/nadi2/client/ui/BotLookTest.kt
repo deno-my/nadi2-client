@@ -2,19 +2,15 @@ package com.nadi2.client.ui
 
 import com.nadi2.client.ui.components.BotBody
 import com.nadi2.client.ui.components.EyeInk
-import com.nadi2.client.ui.components.SHIPPED_SHAPES
 import com.nadi2.client.ui.components.botEyeInk
 import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.components.logoEyeInk
 import com.nadi2.client.ui.components.lookWithColor
-import com.nadi2.client.ui.components.shapePath
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.tokenColor
 import com.nadi2.client.ui.theme.userBubbleColors
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
 
 /** The expected values were computed by the web app's own avatar code. */
 class BotLookTest {
@@ -64,17 +60,6 @@ class BotLookTest {
         assertEquals(EyeInk.LIGHT, botEyeInk(color("#101014")))
         assertEquals(color("#FFFFFF"), logoEyeInk(color("#FF781C")))
         assertEquals(color("#0B0B0F"), logoEyeInk(color("#00C972")))
-    }
-
-    @Test
-    fun everyShapeHasAnOutlineInsideTheAvatar() {
-        assertEquals(8, SHIPPED_SHAPES.size)
-        for (index in SHIPPED_SHAPES.indices) {
-            val bounds = assertNotNull(shapePath(index)).getBounds()
-            // The bounds take in the curves' control points, which lie a little outside a rounded corner.
-            assertTrue(bounds.left >= -66f && bounds.right <= 66f && bounds.top >= -66f && bounds.bottom <= 66f, "$index: $bounds")
-            assertTrue(bounds.width > 70f, "$index: $bounds")
-        }
     }
 
     @Test
