@@ -24,7 +24,7 @@ import java.util.prefs.Preferences
  * package built from it. Run: `./gradlew :apps:desktop:runDemo`
  */
 fun main() {
-    val server = FakeNadi2Server()
+    val server = FakeNadi2Server(showcase = true)
     val session = server.session(signedIn = true)
     println("Nadi2 demo: made-up data from an in-memory server, nothing goes over the network.")
     val preferences = System.getenv("NADI2_DEMO_PREFS_NODE")?.takeIf { it.isNotBlank() }
