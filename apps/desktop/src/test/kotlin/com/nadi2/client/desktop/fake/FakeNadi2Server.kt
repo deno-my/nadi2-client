@@ -22,6 +22,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -44,11 +46,14 @@ import kotlin.time.Duration.Companion.minutes
  * [empty] serves an account with no chats yet. [offline] refuses the event stream, so the app
  * shows itself offline.
  *
+ * [showcase] adds, for the demo run, bots with the web's other bodies (a shape, the logo), one of
+ * them always at work, and a chat with messages from several days and photos.
+ *
  * Chats answer too: each starts with a short made-up exchange, and a message sent gets a canned
  * reply streamed in small pieces over the chat's event stream (the way a real model's reply
  * arrives), which Stop cuts short.
  */
-class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) {
+class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, private val showcase: Boolean = false) {
     /** A chat to serve in place of the usual opening exchange, as `GET /thread` JSON. */
     @Volatile
     var thread: String? = null
@@ -118,7 +123,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             val query = request.url.parameters
             when (request.url.encodedPath) {
-                "/api/app/thread" -> respond(thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)
+                "/api/app/thread" -> if (showcase && query["botId"] in Showcase.threads) respond(Showcase.thread(query["botId"]!!), HttpStatusCode.OK, json) else respond(thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)
                 "/api/app/thread/messages" -> respond("""{"threadId":"t","olderCursor":null,"messages":[]}""", HttpStatusCode.OK, json)
                 "/api/app/thread/events" -> {
                     val channel = ByteChannel()
@@ -131,7 +136,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
                     val groupId = body["groupId"]?.jsonPrimitive?.contentOrNull
                     val text = body["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     val runId = "run-${seq.incrementAndGet()}"
-                    replies[chatKey(botId, groupId)] = replyScope.launch { streamReply(chatKey(botId, groupId), botId ?: FakeBots.TRAVEL, runId, text) }
+                    replies[chatKey(botId, groupId)] = replyScope.launch { streamReply(chatKey(botId, groupId), botId ?: FakeBots.TRAVEL, runId, text, body) }
                     respond("""{"taskId":"task-$runId","runId":"$runId","seq":${seq.get()}}""", HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/stop" -> {
@@ -153,7 +158,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
                 "/api/app/bots/archived" -> respond(bots.values.filter { chats[it.id]?.archived == true }.joinToString(",", "[", "]") { it.json() }, HttpStatusCode.OK, json)
                 "/api/app/spaces" -> {
                     spacesServed.incrementAndGet()
-                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats), HttpStatusCode.OK, json)
+                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList()), HttpStatusCode.OK, json)
                 }
                 "/api/app/me" -> respond(ME_JSON, HttpStatusCode.OK, json)
                 "/api/app/models" -> respond(MODELS_JSON, HttpStatusCode.OK, json)
@@ -183,13 +188,26 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
                     channel.writeStringUtf8("data: {\"type\":\"heartbeat\"}\n\n")
                     channel.flush()
                     live.incrementAndGet()
+                    // The demo stays open long enough for a silent stream to count as lost.
+                    if (showcase) replyScope.launch {
+                        while (true) {
+                            delay(10_000)
+                            runCatching {
+                                channel.writeStringUtf8("data: {\"type\":\"heartbeat\"}\n\n")
+                                channel.flush()
+                            }.getOrElse { break }
+                        }
+                    }
                     respond(
                         channel,
                         HttpStatusCode.OK,
                         headersOf(HttpHeaders.ContentType, "text/event-stream"),
                     )
                 }
-                else -> if (request.url.encodedPath.startsWith("/api/app/bots/")) {
+                "/api/app/files" -> respond("""{"id":"file-${seq.incrementAndGet()}","name":"file","mimeType":"application/pdf","size":1}""", HttpStatusCode.OK, json)
+                else -> if (showcase && request.url.encodedPath.startsWith("/api/app/files/")) {
+                    respond(Showcase.photo(request.url.encodedPath.last().digitToInt()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/jpeg"))
+                } else if (request.url.encodedPath.startsWith("/api/app/bots/")) {
                     val id = request.url.encodedPath.removePrefix("/api/app/bots/").substringBefore('/')
                     val action = request.url.encodedPath.substringAfterLast('/')
                     if (action == "archive" || action == "restore") {
@@ -227,18 +245,22 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false) 
         (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString() ?: "{}"
 
     /** The user's message, then the canned reply a few words at a time, as a model streams it. */
-    private suspend fun streamReply(key: String, botId: String, runId: String, text: String) {
+    private suspend fun streamReply(key: String, botId: String, runId: String, text: String, sent: JsonObject) {
         suspend fun emit(type: String, payload: String) {
             val channel = streams[key] ?: return
             val n = seq.incrementAndGet()
             val event = """{"id":"e$n","spaceId":"personal","threadId":"t","botId":"$botId","seq":$n,"type":"$type","runId":"$runId",""" +
                 """"createdAt":"${Clock.System.now()}","payload":$payload}"""
+            if (channel.isClosedForWrite) return
             channel.writeStringUtf8("event: message\ndata: $event\n\n")
             channel.flush()
         }
+        val quote = sent["replyToMessageId"]?.let { """"replyToMessageId":$it,"replyQuote":${sent["replyQuote"] ?: "\"\""},""" }.orEmpty()
+        val blocks = (sent["artifactIds"] as? JsonArray).orEmpty().map { """{"kind":"file","artifactId":$it,"name":"Deadlines.pdf","mimeType":"application/pdf","size":240009}""" } +
+            """{"kind":"text","text":${JsonPrimitive(text)}}"""
         var finished = false
         try {
-            emit("thread.message.created", """{"seq":${seq.get() + 1},"role":"user","messageId":"m-$runId-u","blocks":[{"kind":"text","text":${JsonPrimitive(text)}}]}""")
+            emit("thread.message.created", """{"seq":${seq.get() + 1},"role":"user","messageId":"m-$runId-u",$quote"blocks":[${blocks.joinToString(",")}]}""")
             emit("run.started", "{}")
             emit("thread.progress", """{"text":"Thinking","activity":true}""")
             delay(1_200)
@@ -381,7 +403,7 @@ private fun emptySpacesJson(): String {
     return """{"current":{"id":"personal","name":"Personal","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[$personal]}"""
 }
 
-private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, chats: Map<String, FakeChat>): String {
+private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, chats: Map<String, FakeChat>, more: List<String>): String {
     val now = Clock.System.now()
     fun at(ago: kotlin.time.Duration) = (now - ago).toString()
 
@@ -413,7 +435,7 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
         bot(FakeBots.WRITER, "personal", name(FakeBots.WRITER, "Writer"), color(FakeBots.WRITER, writer), "Here is a short thank you note for the team.", 1.hours + 30.minutes),
         bot(FakeBots.RESEARCHER, "personal", name(FakeBots.RESEARCHER, "Researcher"), color(FakeBots.RESEARCHER, researcher), "I found three good sources on sleep and memory.", 1.days + 2.hours),
         bot(FakeBots.TRAVEL, "personal", name(FakeBots.TRAVEL, "Travel planner"), color(FakeBots.TRAVEL, travel), "Your Penang day plan is ready.", 4.days + 3.hours),
-    ) + made
+    ) + made + more
     val family = group(
         "family", "personal", "Family",
         "${member(FakeBots.TRAVEL, "Travel planner", travel)},${member(FakeBots.WRITER, "Writer", writer)}",
