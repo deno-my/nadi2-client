@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +57,8 @@ fun Composer(
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val shape = RoundedCornerShape(Nadi2Radius.composer)
+    // Derived, so typing recomposes the composer only when the text becomes blank or stops being blank.
+    val hasText by remember(state) { derivedStateOf { state.text.isNotBlank() } }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         above()
         Row(
@@ -94,7 +99,7 @@ fun Composer(
                 }
                 SendButton(
                     Nadi2Icons.ArrowUp, stringResource(Res.string.chat_send), onSend,
-                    enabled = state.text.isNotBlank() || hasFiles,
+                    enabled = hasText || hasFiles,
                     iconSize = if (desktop) 17.dp else 18.dp,
                 )
             }

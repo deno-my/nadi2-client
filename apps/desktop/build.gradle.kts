@@ -17,6 +17,20 @@ dependencies {
     testImplementation(libs.kotlinx.datetime)
 }
 
+// The app uses 28 to 43 MB of Java heap, but with no options the JVM picks G1 with a heap limit of a
+// quarter of the machine's memory, and G1's own bookkeeping takes about 50 MB. The serial collector,
+// a small code cache, the C1 compiler only and smaller thread stacks save about 80 MB. The 512 MB heap
+// limit is headroom for long sessions with large images and costs nothing until it is used. Skia keeps
+// decoded pixels outside the Java heap, so the limit does not cover them.
+val desktopJvmArgs = listOf(
+    "-XX:+UseSerialGC",
+    "-Xms16m",
+    "-Xmx512m",
+    "-XX:ReservedCodeCacheSize=64m",
+    "-XX:TieredStopAtLevel=1",
+    "-Xss512k",
+)
+
 // src/test holds only the screenshot harness and the demo run (renderScreenshots, runDemo), no tests.
 tasks.test {
     failOnNoDiscoveredTests = false
@@ -49,11 +63,13 @@ tasks.register<JavaExec>("runDemo") {
     description = "Runs the desktop app on made-up data from an in-memory fake server (dev only)."
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("com.nadi2.client.desktop.demo.DemoMainKt")
+    jvmArgs(desktopJvmArgs)
 }
 
 compose.desktop {
     application {
         mainClass = "com.nadi2.client.desktop.MainKt"
+        jvmArgs += desktopJvmArgs
 
         nativeDistributions {
             // macOS is the primary desktop target. Windows and Linux packages build from the same code.

@@ -19,6 +19,9 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -106,8 +109,10 @@ internal fun PlainTextField(
     label: String? = null,
 ) {
     val colors = Nadi2Theme.colors
+    // Derived, so typing recomposes the field only when it becomes empty or stops being empty.
+    val isEmpty by remember(state) { derivedStateOf { state.text.isEmpty() } }
     Box(modifier, contentAlignment = Alignment.CenterStart) {
-        if (state.text.isEmpty()) Text(placeholder, color = placeholderColor, style = style, maxLines = if (singleLine) 1 else Int.MAX_VALUE)
+        if (isEmpty) Text(placeholder, color = placeholderColor, style = style, maxLines = if (singleLine) 1 else Int.MAX_VALUE)
         BasicTextField(
             state = state,
             enabled = enabled,
