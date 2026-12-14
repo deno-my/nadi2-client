@@ -55,11 +55,18 @@ internal object Showcase {
                 message("bot", 1.days - 2.minutes, text("Lovely light. **Take the early ferry** and you can be at the Esplanade before 08:00, while it is still quiet.")),
                 message("user", 2.hours, text("What about dinner?")),
                 message("bot", 2.hours - 1.minutes, text("The hawker centre by the jetty opens at 18:00. Go on a weekday to miss the queue.")),
+                message("user", 20.minutes, text("Put the plan on a page.")),
+                message("bot", 19.minutes, text("The page is ready. I can change the times if you like."), """{"kind":"page","pageId":"page-penang","version":1,"title":"Penang weekend"}"""),
             )
         }
         val runs = if (botId == PLANNER) ""","activeRuns":[{"id":"run-planner","botId":"$PLANNER","threadId":"t","taskId":"k","status":"running","trigger":"user","createdAt":"${ago(3.minutes)}","updatedAt":"${ago(3.minutes)}"}]""" else ""
         return """{"threadId":"t","botId":"$botId","cursor":$seq,"olderCursor":null,"messages":[${messages.joinToString(",")}]$runs}"""
     }
+
+    /** The one page the demo's bots saved, as `GET /pages/{pageId}` answers it. */
+    fun page(id: String) = """{"id":"$id","title":"Penang weekend","updatedAt":"${ago(19.minutes)}","html":${JsonPrimitive(resource("penang-weekend.html").decodeToString())}}"""
+
+    private fun resource(name: String): ByteArray = checkNotNull(Showcase::class.java.getResourceAsStream("/$name")).use { it.readBytes() }
 
     /** A drawn seaside at sunrise ([n] 1) or sunset, with fine detail to zoom into. */
     fun photo(n: Int): ByteArray {

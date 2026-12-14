@@ -1,0 +1,64 @@
+package com.nadi2.client.desktop.demo
+
+import java.awt.Component
+import java.awt.EventQueue
+import java.awt.Window
+import java.awt.event.InputEvent
+import java.awt.event.KeyEvent
+import java.awt.event.MouseEvent
+import java.io.File
+import kotlin.concurrent.thread
+
+/**
+ * Works the demo's window from a file, for screenshots of the real app without taking the mouse:
+ * each line added to [file] is one step, with points from the window's top left corner. `click x
+ * y`, `menu x y` (right click), `move x y`, `key CODE [meta]` with a [KeyEvent] code, `size w h`.
+ */
+internal fun followSteps(window: Window, file: File) = thread(isDaemon = true, name = "demo steps") {
+    file.writeText("")
+    var done = 0
+    while (true) {
+        val steps = file.readLines()
+        for (step in steps.drop(done)) {
+            val words = step.split(' ').filter { it.isNotEmpty() }
+            EventQueue.invokeAndWait { take(window, words) }
+            Thread.sleep(STEP_MS)
+        }
+        done = steps.size
+        Thread.sleep(STEP_MS)
+    }
+}
+
+private const val STEP_MS = 120L
+
+private fun take(window: Window, step: List<String>) {
+    val numbers = step.drop(1).mapNotNull { it.toIntOrNull() }
+    when (step.firstOrNull()) {
+        "click" -> press(window, numbers[0], numbers[1], MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK)
+        "menu" -> press(window, numbers[0], numbers[1], MouseEvent.BUTTON3, InputEvent.BUTTON3_DOWN_MASK)
+        "move" -> mouse(window, MouseEvent.MOUSE_MOVED, numbers[0], numbers[1])
+        "size" -> window.setSize(numbers[0], numbers[1])
+        "key" -> for (kind in listOf(KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED)) {
+            val target = canvas(window)
+            target.dispatchEvent(KeyEvent(target, kind, System.currentTimeMillis(), if ("meta" in step) InputEvent.META_DOWN_MASK else 0, numbers[0], KeyEvent.CHAR_UNDEFINED))
+        }
+    }
+}
+
+private fun press(window: Window, x: Int, y: Int, button: Int, mask: Int) {
+    mouse(window, MouseEvent.MOUSE_MOVED, x, y)
+    mouse(window, MouseEvent.MOUSE_PRESSED, x, y, button, mask)
+    mouse(window, MouseEvent.MOUSE_RELEASED, x, y, button)
+}
+
+private fun mouse(window: Window, kind: Int, x: Int, y: Int, button: Int = MouseEvent.NOBUTTON, mask: Int = 0) {
+    val target = canvas(window)
+    val at = javax.swing.SwingUtilities.convertPoint(window, x, y, target)
+    target.dispatchEvent(MouseEvent(target, kind, System.currentTimeMillis(), mask, at.x, at.y, if (button == MouseEvent.NOBUTTON) 0 else 1, false, button))
+}
+
+/** The component Compose draws on, which hears the window's mouse and keys. */
+private fun canvas(window: Window): Component {
+    fun all(c: Component): List<Component> = listOf(c) + ((c as? java.awt.Container)?.components?.flatMap(::all) ?: emptyList())
+    return all(window).last { it.mouseListeners.isNotEmpty() || it.mouseMotionListeners.isNotEmpty() }
+}

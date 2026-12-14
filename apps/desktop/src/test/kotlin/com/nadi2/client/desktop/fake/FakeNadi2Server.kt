@@ -243,6 +243,8 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 "/api/app/files" -> respond("""{"id":"file-${seq.incrementAndGet()}","name":"file","mimeType":"application/pdf","size":1}""", HttpStatusCode.OK, json)
                 else -> if (showcase && request.url.encodedPath.startsWith("/api/app/files/")) {
                     respond(Showcase.photo(request.url.encodedPath.last().digitToInt()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/jpeg"))
+                } else if (request.url.encodedPath.startsWith("/api/app/pages/")) {
+                    respond(Showcase.page(request.url.encodedPath.substringAfterLast('/')), HttpStatusCode.OK, json)
                 } else if (request.url.encodedPath.startsWith("/api/app/bot-sections/")) {
                     val id = request.url.encodedPath.removePrefix("/api/app/bot-sections/").substringBefore('/')
                     if (request.url.encodedPath.endsWith("/remove")) sections.remove(id) else sections[id] = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("name").jsonPrimitive.content

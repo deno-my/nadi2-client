@@ -5,11 +5,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,10 +49,16 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -71,6 +79,7 @@ import com.nadi2.client.api.app.MeResponse
 import com.nadi2.client.api.downloadFile
 import com.nadi2.client.core.AppInfo
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.bots.AppApiBotRepository
@@ -82,6 +91,7 @@ import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSpace
 import com.nadi2.client.data.notify.AppNotifications
+import com.nadi2.client.data.pages.readPage
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
@@ -116,6 +126,14 @@ import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.LocalImageViewerHost
 import com.nadi2.client.ui.files.platformFileCacheDisk
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.pages.ChatWidthBesidePage
+import com.nadi2.client.ui.pages.CoversNativeViews
+import com.nadi2.client.ui.pages.LocalOpenPage
+import com.nadi2.client.ui.pages.LocalPageHost
+import com.nadi2.client.ui.pages.PageHost
+import com.nadi2.client.ui.pages.PageMinWidth
+import com.nadi2.client.ui.pages.PagePanel
+import com.nadi2.client.ui.pages.PageRequest
 import com.nadi2.client.ui.photo.BotPhotos
 import com.nadi2.client.ui.photo.LocalBotPhotos
 import com.nadi2.client.ui.resources.Res
@@ -229,12 +247,14 @@ fun HomeScreen(
         onDispose { if (session.state.value !is SessionState.SignedIn) chatFiles?.clear() }
     }
     val viewer = remember(signedIn) { ImageViewerHost() }
+    val pages = remember(signedIn) { PageHost { readPage(session.appTransport { it.spaceId }, it.pageId) } }
     val menus = remember(signedIn) { MenuHost() }
     CompositionLocalProvider(
         LocalViewModelStoreOwner provides owner,
         LocalBotPhotos provides photos,
         LocalChatFiles provides chatFiles,
         LocalImageViewerHost provides viewer,
+        LocalPageHost provides pages,
         LocalMenuHost provides menus,
     ) {
         Box(Modifier.fillMaxSize()) {
@@ -242,8 +262,10 @@ fun HomeScreen(
             Box(if (viewer.request != null || menus.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
                 HomeContent(session, signedIn, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands)
             }
+            if (pages.fullSize) FullSizePage(pages)
             ImageViewerLayer(viewer)
             MenuLayer(menus)
+            if (viewer.request != null || menus.request != null) CoversNativeViews()
         }
     }
 }
@@ -381,10 +403,16 @@ private fun HomeContent(
         val now = Clock.System.now()
         state.list.spaces.filter { it.spaceId != space?.spaceId }.sumOf { it.unread(now) }
     }
+    val pages = LocalPageHost.current
+    // A computer has room for one thing beside the chat: the page or the profile.
+    LaunchedEffect(pages?.request) { if (pages?.request != null) profileBot = null }
+    LaunchedEffect(profileBot) { if (profileBot != null) pages?.close() }
+    val canReadPages = ServerRoute.READ_PAGE in store.routes.collectAsState().value
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
         key(cleared) { OpenChat(
             session, signedIn, row, wide,
             unreadElsewhere = unreadElsewhere,
+            canReadPages = canReadPages,
             draft = drafts.of(row),
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
@@ -700,6 +728,40 @@ private fun HomeContent(
     }
 }
 
+/** The open page over the whole window. Escape puts it back beside the chat. */
+@Composable
+private fun FullSizePage(pages: PageHost) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    NoticedPage(
+        pages,
+        Modifier.fillMaxSize().focusRequester(focus).onKeyEvent {
+            if (it.key != Key.Escape || it.type != KeyEventType.KeyDown) return@onKeyEvent false
+            pages.fullSize = false
+            true
+        }.focusable(),
+    )
+}
+
+/** The open page, with a line under it for how saving it went. */
+@Composable
+private fun NoticedPage(pages: PageHost, modifier: Modifier) {
+    var notice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(notice) {
+        if (notice == null) return@LaunchedEffect
+        delay(PAGE_NOTICE_MS)
+        notice = null
+    }
+    Column(modifier) {
+        PagePanel(pages, { notice = it }, Modifier.weight(1f))
+        notice?.let {
+            Text(it, Modifier.fillMaxWidth().background(Nadi2Theme.colors.muted).padding(horizontal = 14.dp, vertical = Nadi2Spacing.sm), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.caption)
+        }
+    }
+}
+
+private const val PAGE_NOTICE_MS = 3_500L
+
 /** One open chat: its store lives while the chat is shown and follows the chat live. */
 @Composable
 private fun OpenChat(
@@ -713,6 +775,7 @@ private fun OpenChat(
     draft: ChatDraft? = null,
     readOnlyBanner: (@Composable () -> Unit)? = null,
     unreadElsewhere: Int = 0,
+    canReadPages: Boolean = false,
 ) {
     key(row.key) {
         val scope = rememberCoroutineScope()
@@ -726,8 +789,30 @@ private fun OpenChat(
             store.start()
             onDispose { store.stop() }
         }
-        // On a computer the window's top strip shows the chat's name.
-        ChatScreen(store, row.header(), wide, onBack, unreadElsewhere, draft ?: remember { ChatDraft() }, onOpenProfile = onOpenProfile, showHeader = !wide, readOnlyBanner = readOnlyBanner)
+        val pages = LocalPageHost.current
+        DisposableEffect(pages) { onDispose { pages?.close() } }
+        val openPage: ((String, String) -> Unit)? = if (pages != null && canReadPages) ({ id, title -> pages.open(PageRequest(id, title, row.spaceId)) }) else null
+        CompositionLocalProvider(LocalOpenPage provides openPage) {
+            BoxWithConstraints {
+                val beside = wide && pages?.request != null
+                val fits = maxWidth >= ChatWidthBesidePage + PageMinWidth
+                Row(Modifier.fillMaxSize()) {
+                    // On a computer the window's top strip shows the chat's name.
+                    Box(if (beside && fits) Modifier.width(ChatWidthBesidePage) else Modifier.weight(1f)) {
+                        ChatScreen(
+                            store, row.header(), wide, onBack, unreadElsewhere, draft ?: remember { ChatDraft() },
+                            onOpenProfile = onOpenProfile, showHeader = !wide, narrow = beside && fits, readOnlyBanner = readOnlyBanner,
+                        )
+                    }
+                    if (beside && fits) {
+                        Box(Modifier.width(Nadi2Layout.hairline).fillMaxHeight().background(Nadi2Theme.colors.paneDivider))
+                        if (!pages.fullSize) NoticedPage(pages, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                    }
+                }
+                // With no room beside the chat, the page covers it.
+                if (beside && !fits && !pages.fullSize) NoticedPage(pages, Modifier.fillMaxSize())
+            }
+        }
     }
 }
 

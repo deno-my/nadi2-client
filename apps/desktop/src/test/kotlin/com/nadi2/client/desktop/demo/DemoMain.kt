@@ -1,5 +1,6 @@
 package com.nadi2.client.desktop.demo
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -12,6 +13,7 @@ import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.onWindowKey
 import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.ui.Nadi2App
+import java.io.File
 import java.util.prefs.Preferences
 
 /**
@@ -21,6 +23,8 @@ import java.util.prefs.Preferences
  * Preferences (theme, open sidebar, pane widths) are in memory too, unless NADI2_DEMO_PREFS_NODE
  * names a Java preferences node to keep them in, to try a restart. Use a node of its own, not the
  * real app's `com/nadi2/client`.
+ *
+ * NADI2_DEMO_STEPS names a file whose lines work the window, for screenshots (see [followSteps]).
  *
  * Dev only: this file is in the test source set, so it is not in the app's classpath or in any
  * package built from it. Run: `./gradlew :apps:desktop:runDemo`
@@ -42,6 +46,7 @@ fun main() {
             state = rememberWindowState(width = 1280.dp, height = 800.dp),
             onPreviewKeyEvent = commands::onWindowKey,
         ) {
+            LaunchedEffect(Unit) { System.getenv("NADI2_DEMO_STEPS")?.takeIf { it.isNotBlank() }?.let { followSteps(window, File(it)) } }
             // Signing out shows the sign-in screen with the fake server's sign-in options.
             NativeWindowChrome { Nadi2App(session, browserSignInAvailable = false, preferences = preferences, commands = commands) }
         }

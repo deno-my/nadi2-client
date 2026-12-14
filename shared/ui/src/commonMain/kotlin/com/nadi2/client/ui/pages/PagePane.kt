@@ -1,0 +1,227 @@
+package com.nadi2.client.ui.pages
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.pages.SavedPage
+import com.nadi2.client.ui.RetryLine
+import com.nadi2.client.ui.Spinner
+import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.LocalMenuHost
+import com.nadi2.client.ui.components.LocalWindowChrome
+import com.nadi2.client.ui.components.MenuItem
+import com.nadi2.client.ui.components.MenuRequest
+import com.nadi2.client.ui.components.Nadi2Button
+import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.PageIcon
+import com.nadi2.client.ui.components.TopBar
+import com.nadi2.client.ui.components.TopBarTitle
+import com.nadi2.client.ui.files.LocalChatFiles
+import com.nadi2.client.ui.files.rememberFileActions
+import com.nadi2.client.ui.files.safeFileName
+import com.nadi2.client.ui.files.saveNotice
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.page_browser
+import com.nadi2.client.ui.resources.page_close
+import com.nadi2.client.ui.resources.page_download
+import com.nadi2.client.ui.resources.page_failed
+import com.nadi2.client.ui.resources.page_full_size
+import com.nadi2.client.ui.resources.page_more
+import com.nadi2.client.ui.resources.page_no_view
+import com.nadi2.client.ui.resources.page_reload
+import com.nadi2.client.ui.resources.page_share
+import com.nadi2.client.ui.resources.page_side_panel
+import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+
+/** The chat's width beside an open page, and the least a page needs to open beside it. */
+internal val ChatWidthBesidePage = 380.dp
+internal val PageMinWidth = 320.dp
+
+/** The open page on a computer: beside the chat, or over the whole window at full size. */
+@Composable
+internal fun PagePanel(host: PageHost, onNotice: (String) -> Unit, modifier: Modifier = Modifier) {
+    val request = host.request ?: return
+    val colors = Nadi2Theme.colors
+    val file = rememberPageFile(host, onNotice)
+    val chrome = LocalWindowChrome.current
+    val title = (host.page as? Nadi2Result.Success)?.value?.title ?: request.title
+    val bar: @Composable () -> Unit = {
+        Row(
+            Modifier.fillMaxWidth().height(if (host.fullSize) Nadi2Layout.topBarHeight else 44.dp)
+                .padding(start = if (host.fullSize) chrome.titleBarInset + 14.dp else 14.dp, end = Nadi2Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs),
+        ) {
+            PageIcon(14.dp)
+            Text(
+                title, Modifier.weight(1f).padding(start = 6.dp).semantics { heading() },
+                color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.Medium),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            PageButton(Nadi2Icons.Download, stringResource(Res.string.page_download), file.ready, onClick = file::save)
+            if (file.canShare) {
+                var anchor by remember { mutableStateOf<Rect?>(null) }
+                val density = LocalDensity.current.density
+                PageButton(
+                    Nadi2Icons.Share, stringResource(Res.string.page_share), file.ready,
+                    Modifier.onGloballyPositioned { c -> anchor = c.boundsInWindow().let { Rect(it.left / density, it.top / density, it.right / density, it.bottom / density) } },
+                ) { file.share(anchor) }
+            }
+            PageButton(
+                if (host.fullSize) Nadi2Icons.Minimize else Nadi2Icons.Maximize,
+                stringResource(if (host.fullSize) Res.string.page_side_panel else Res.string.page_full_size),
+            ) { host.fullSize = !host.fullSize }
+            PageButton(Nadi2Icons.X, stringResource(Res.string.page_close), onClick = host::close)
+        }
+    }
+    Column(modifier.fillMaxSize().background(colors.background).semantics { paneTitle = title }) {
+        if (host.fullSize) chrome.dragArea(Modifier.fillMaxWidth()) { bar() } else bar()
+        HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.paneDivider)
+        PageContent(host, Modifier.weight(1f).fillMaxWidth())
+    }
+}
+
+/** The open page's bar on a phone, in place of the chat's. Its content goes where the messages were. */
+@Composable
+internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
+    val request = host.request ?: return
+    val file = rememberPageFile(host, onNotice)
+    val menus = LocalMenuHost.current
+    val scope = rememberCoroutineScope()
+    val more = stringResource(Res.string.page_more)
+    val download = stringResource(Res.string.page_download)
+    val reload = stringResource(Res.string.page_reload)
+    var anchor by remember { mutableStateOf(Rect.Zero) }
+    TopBar(
+        hairline = true,
+        leading = { Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.page_close), host::close) },
+        center = { Box(Modifier.padding(horizontal = 92.dp)) { TopBarTitle(request.title) } },
+        trailing = {
+            if (file.canShare) Nadi2IconButton(Nadi2Icons.Share, stringResource(Res.string.page_share), { file.share(null) }, enabled = file.ready)
+            Nadi2IconButton(
+                Nadi2Icons.Ellipsis, more,
+                onClick = {
+                    menus.open(
+                        MenuRequest(
+                            title = more,
+                            items = listOfNotNull(
+                                MenuItem(download, Nadi2Icons.Download, onClick = file::save).takeIf { file.ready },
+                                MenuItem(reload, Nadi2Icons.RefreshCw) { scope.launch { host.load(again = true) } },
+                            ),
+                            anchor = anchor,
+                        ),
+                    )
+                },
+                modifier = Modifier.onGloballyPositioned { anchor = it.boundsInRoot() },
+            )
+        },
+    )
+}
+
+/** What the page says, on white as the page was drawn, or how reading it went. */
+@Composable
+internal fun PageContent(host: PageHost, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(host.request) { host.load() }
+    Box(modifier, contentAlignment = Alignment.TopCenter) {
+        when (val page = host.page) {
+            null -> Spinner()
+            is Nadi2Result.Failure -> RetryLine(stringResource(Res.string.page_failed)) { scope.launch { host.load(again = true) } }
+            is Nadi2Result.Success -> if (pageWebAvailable) {
+                PageWeb(page.value.html, Modifier.fillMaxSize().background(Color.White))
+            } else {
+                InBrowser(host)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InBrowser(host: PageHost) {
+    val file = rememberPageFile(host) {}
+    Column(Modifier.fillMaxWidth().padding(Nadi2Spacing.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
+        Text(stringResource(Res.string.page_no_view), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
+        Nadi2Button(stringResource(Res.string.page_browser), file::open, variant = ButtonVariant.SECONDARY, enabled = file.ready)
+    }
+}
+
+@Composable
+private fun PageButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Nadi2IconButton(icon, label, onClick, modifier, tint = Nadi2Theme.colors.mutedForeground, iconSize = 16.dp, size = 28.dp, square = true, enabled = enabled)
+}
+
+/** The open page as a file to keep or send on. */
+private class PageFile(
+    val ready: Boolean,
+    val canShare: Boolean,
+    private val onSave: () -> Unit,
+    private val onShare: (Rect?) -> Unit,
+    private val onOpen: () -> Unit,
+) {
+    fun save() = onSave()
+
+    fun share(anchor: Rect?) = onShare(anchor)
+
+    fun open() = onOpen()
+}
+
+@Composable
+private fun rememberPageFile(host: PageHost, onNotice: (String) -> Unit): PageFile {
+    val files = LocalChatFiles.current
+    val actions = rememberFileActions()
+    val scope = rememberCoroutineScope()
+    val page: SavedPage? = (host.page as? Nadi2Result.Success)?.value
+    val failed = stringResource(Res.string.page_failed)
+    return remember(page, files, actions, failed) {
+        val name = page?.let { safeFileName(it.title, "page") + ".html" }.orEmpty()
+        fun stored(then: (String) -> Unit) {
+            if (page == null || files == null) return
+            scope.launch {
+                val path = files.cache.store("page-${page.id}", page.html.encodeToByteArray())
+                if (path == null) onNotice(failed) else then(path)
+            }
+        }
+        PageFile(
+            ready = page != null && files != null,
+            canShare = actions.canShare && files != null,
+            onSave = { stored { path -> actions.save(path, name, picture = false) { result -> scope.launch { saveNotice(result, name)?.let(onNotice) } } } },
+            onShare = { anchor -> stored { actions.share(it, name, anchor) } },
+            onOpen = { stored { actions.open(it, name) { onNotice(failed) } } },
+        )
+    }
+}

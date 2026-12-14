@@ -280,7 +280,7 @@ object Nadi2Radius {
     val panel = 12.dp
 
     /** A saved page's card. */
-    val pageCard = 24.dp
+    val pageCard = 14.dp
     val sheet = 28.dp
 }
 

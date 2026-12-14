@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.pages.CoversNativeViews
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_cancel
 import com.nadi2.client.ui.resources.common_close
@@ -150,6 +151,7 @@ fun Nadi2Dialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
 /** The scrim and centring of a dialog; also used to draw a dialog in place in previews. */
 @Composable
 fun DialogScrim(onDismiss: () -> Unit, drawScrim: Boolean = true, content: @Composable () -> Unit) {
+    CoversNativeViews()
     val colors = Nadi2Theme.colors
     Box(
         Modifier

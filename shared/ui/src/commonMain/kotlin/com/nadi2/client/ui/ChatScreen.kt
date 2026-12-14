@@ -120,6 +120,10 @@ import com.nadi2.client.ui.files.PictureGrid
 import com.nadi2.client.ui.files.ViewerImage
 import com.nadi2.client.ui.files.ViewerRequest
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.pages.LocalOpenPage
+import com.nadi2.client.ui.pages.LocalPageHost
+import com.nadi2.client.ui.pages.PageContent
+import com.nadi2.client.ui.pages.PhonePageBar
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.attach_nothing_to_paste
 import com.nadi2.client.ui.resources.card_waiting_for_you
@@ -260,10 +264,14 @@ fun ChatScreen(
     onOpenProfile: (() -> Unit)? = null,
     /** False when the window draws the chat's name itself, as the computer's top strip does. */
     showHeader: Boolean = true,
+    /** Beside an open page, where the chat has little width. */
+    narrow: Boolean = false,
     /** Shown above the messages, as an archived chat's banner is; the chat can then only be read. */
     readOnlyBanner: (@Composable () -> Unit)? = null,
 ) {
     val colors = Nadi2Theme.colors
+    // On a phone an open page takes the messages' place, with the composer still under it.
+    val page = LocalPageHost.current?.takeIf { !wide && it.request != null }
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
     val now by produceState(Clock.System.now()) {
@@ -405,6 +413,8 @@ fun ChatScreen(
                     if (onShowList != null) SidebarToggleButton(listOpen = false, onClick = onShowList)
                     ChatTitle(header, 26.dp, onOpenProfile)
                 }
+            } else if (page != null) {
+                PhonePageBar(page) { fileNotice = it }
             } else {
                 TopBar(
                     hairline = true,
@@ -421,15 +431,16 @@ fun ChatScreen(
                 val inset = if (wide) Nadi2Spacing.lg else Nadi2Spacing.md
                 Box(Modifier.fillMaxWidth().padding(start = inset, end = inset, top = Nadi2Spacing.md)) { readOnlyBanner() }
             }
-            if (state.offline) {
+            if (state.offline && page == null) {
                 OfflineBanner(
                     stringResource(if (state.messages.isEmpty() && state.unreachable) Res.string.chat_offline_empty else Res.string.chat_offline),
                     onRetry = retry,
                 )
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                val side = if (wide) 32.dp else 20.dp
+                val side = if (narrow) 16.dp else if (wide) 32.dp else 20.dp
                 when {
+                    page != null -> PageContent(page, Modifier.fillMaxSize())
                     state.loading && state.messages.isEmpty() -> Spinner()
                     state.error != null && state.messages.isEmpty() -> RetryLine(state.error!!.userText(), retry)
                     state.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> if (readOnlyBanner == null) Text(
@@ -480,9 +491,9 @@ fun ChatScreen(
                     }
                 }
             }
-            val side = if (wide) 32.dp else 12.dp
+            val side = if (wide && !narrow) 32.dp else 12.dp
             Column(
-                Modifier.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide) 18.dp else 10.dp),
+                Modifier.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide && !narrow) 18.dp else if (wide) 12.dp else 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 (state.notice ?: attachNotice)?.let {
@@ -754,14 +765,14 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
         val steps = message.parts.filterIsInstance<MessagePart.Steps>()
         // The server puts the whole reply's time on its last group of steps.
         ToolSteps(steps.flatMap { it.steps }, steps.lastOrNull()?.durationMillis, running = false, messageId = message.id, runId = message.runId, modifier = indent.padding(bottom = Nadi2Spacing.sm))
-        BotParts(message.parts, indent)
+        BotParts(message.parts, indent, message.createdAt)
         MessageCards(message, indent)
     }
 }
 
 /** A bot's message parts: text, notices and tables in the bubble; pages and attachments under it. */
 @Composable
-internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, trailing: @Composable ColumnScope.() -> Unit = {}) {
+internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, at: Instant? = null, trailing: @Composable ColumnScope.() -> Unit = {}) {
     val inBubble = parts.filter { it is MessagePart.Text || it is MessagePart.Notice || it is MessagePart.Card }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (inBubble.isNotEmpty()) {
@@ -777,9 +788,22 @@ internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, t
                 trailing()
             }
         }
-        for (part in parts) if (part is MessagePart.Page) PageCard(part.title)
+        for (part in parts) if (part is MessagePart.Page) SavedPageCard(part, at)
         Attachments(parts, Alignment.CenterStart)
     }
+}
+
+/** A page's card, as the message at [at] saved it. */
+@Composable
+private fun SavedPageCard(page: MessagePart.Page, at: Instant?) {
+    val labels = chatTimeLabels()
+    val open = LocalOpenPage.current?.takeIf { page.pageId.isNotEmpty() }
+    val updated = at?.let {
+        val text = formatChatTime(it, Clock.System.now(), TimeZone.currentSystemDefault(), labels)
+        // "Yesterday" reads "yesterday" after "updated".
+        if (text == labels.yesterday) text.replaceFirstChar { c -> c.lowercase() } else text
+    }
+    PageCard(page.title, updated = updated, onClick = open?.let { { it(page.pageId, page.title) } })
 }
 
 @Composable

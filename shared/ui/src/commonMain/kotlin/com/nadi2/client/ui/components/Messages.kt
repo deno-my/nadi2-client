@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -28,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -41,23 +39,24 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.nadi2.client.ui.icons.Nadi2Icons
-import com.nadi2.client.ui.theme.BubbleColors
-import com.nadi2.client.ui.theme.Nadi2Brand
-import com.nadi2.client.ui.theme.Nadi2Colors
-import com.nadi2.client.ui.theme.Nadi2Layout
-import com.nadi2.client.ui.theme.Nadi2Radius
-import com.nadi2.client.ui.theme.Nadi2Spacing
-import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy_code
 import com.nadi2.client.ui.resources.chat_page
 import com.nadi2.client.ui.resources.chat_tool_done
 import com.nadi2.client.ui.resources.chat_tool_failed
-import com.nadi2.client.ui.resources.home_working
+import com.nadi2.client.ui.resources.page_open
+import com.nadi2.client.ui.resources.page_updated
+import com.nadi2.client.ui.theme.BubbleColors
+import com.nadi2.client.ui.theme.Nadi2Colors
+import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Radius
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
 
 /** The quiet line that names the day and time above a run of messages, such as "Today 09:30". */
@@ -306,52 +305,50 @@ fun ToolCard(
     }
 }
 
+/** The page icon: a small sheet with three lines on it, [width] wide. */
+@Composable
+internal fun PageIcon(width: Dp) {
+    val colors = Nadi2Theme.colors
+    val shape = RoundedCornerShape(if (width > 20.dp) 5.dp else 3.dp)
+    Column(
+        Modifier.size(width, width * 1.25f).clip(shape).background(colors.pageTile).hairline(colors.pageTileEdge, shape).padding(horizontal = width * 0.18f),
+        verticalArrangement = Arrangement.spacedBy(width * 0.11f, Alignment.CenterVertically),
+    ) {
+        for (w in PAGE_LINES) Box(Modifier.fillMaxWidth(w).height(width * 0.07f).clip(CircleShape).background(colors.pageTileLine))
+    }
+}
+
+private val PAGE_LINES = listOf(0.8f, 1f, 0.6f)
+
 /**
- * A page the bot saved: a preview of its first lines on the page colour, then its icon tile,
- * title and kind. 270 points wide on touch, 320 on desktop.
+ * A page the bot saved: its icon, its title and when it was [updated]. 300 points wide on touch,
+ * 320 on desktop. Without [onClick] it only names the page.
  */
 @Composable
-fun PageCard(title: String, modifier: Modifier = Modifier, kind: String = stringResource(Res.string.chat_page), onClick: () -> Unit = {}) {
+fun PageCard(title: String, modifier: Modifier = Modifier, updated: String? = null, onClick: (() -> Unit)? = null) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     val shape = RoundedCornerShape(Nadi2Radius.pageCard)
-    Column(
+    val openLabel = stringResource(Res.string.page_open, title)
+    Row(
         modifier
-            .width(if (Nadi2Theme.isDesktop) 320.dp else 270.dp)
+            .width(if (Nadi2Theme.isDesktop) 320.dp else 300.dp)
             .clip(shape)
-            .background(colors.card)
+            .background(colors.dialog)
             .hairline(colors.border, shape)
-            .clickable(role = Role.Button, onClick = onClick),
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = openLabel, role = Role.Button, onClick = onClick) else Modifier)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
     ) {
-        Column(Modifier.fillMaxWidth().aspectRatio(1200f / 630f).background(colors.background).padding(horizontal = 18.dp, vertical = 16.dp)) {
-            Text(title, color = colors.foreground, style = type.body.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
-            for (w in listOf(0.80f, 0.64f, 0.72f, 0.40f)) {
-                Spacer(Modifier.height(Nadi2Spacing.sm))
-                Box(Modifier.fillMaxWidth(w).height(7.dp).alpha(0.55f).clip(RoundedCornerShape(4.dp)).background(colors.pageTileLine))
-            }
-            Spacer(Modifier.height(Nadi2Spacing.md))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
-                Nadi2Brand.pageIconBars.forEachIndexed { i, bar ->
-                    Box(Modifier.width(14.dp).height((10 + i * 6).dp).clip(RoundedCornerShape(3.dp)).background(bar))
-                }
-            }
+        PageIcon(28.dp)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = colors.foreground, style = type.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (updated == null) stringResource(Res.string.chat_page) else stringResource(Res.string.page_updated, updated),
+                color = colors.mutedForeground, style = type.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
-        HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
-        Row(
-            Modifier.fillMaxWidth().height(68.dp).padding(horizontal = Nadi2Spacing.lg),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
-        ) {
-            val tile = RoundedCornerShape(9.dp)
-            Box(
-                Modifier.size(36.dp).clip(tile).background(colors.pageTile).hairline(colors.pageTileEdge, tile),
-                contentAlignment = Alignment.Center,
-            ) { Nadi2Icon(Nadi2Icons.FileText, 18.dp, colors.mutedForeground) }
-            Column(Modifier.weight(1f)) {
-                Text(title, color = colors.foreground, style = type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(kind, color = colors.mutedForeground, style = type.secondary)
-            }
-            Nadi2Icon(Nadi2Icons.ChevronRight, 18.dp, colors.faintForeground)
-        }
+        if (onClick != null) Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
     }
 }
