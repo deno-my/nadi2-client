@@ -282,11 +282,11 @@ class BotProfileViewModelTest {
         vm.startEdit()
         val form = vm.state.value.editing!!
         assertNotNull(form.photo)
-        assertEquals(Nadi2Brand.botColorValues.first(), form.color, "a bot with a photo starts from the first colour")
+        assertEquals(Nadi2Brand.DEFAULT_BOT_COLOR, form.color, "a bot with a photo starts from the default colour")
         vm.setEditPhoto(null)
         vm.saveEdit()
         advanceUntilIdle()
-        assertEquals(BotChanges(color = Nadi2Brand.botColorValues.first()), bots.updates.single())
+        assertEquals(BotChanges(color = Nadi2Brand.DEFAULT_BOT_COLOR), bots.updates.single())
     }
 
     @Test
@@ -368,7 +368,7 @@ class NewBotViewModelTest {
     @Test
     fun startsWithTheFirstColourAndTheMockupLook() = runTest {
         val form = NewBotViewModel(FakeBots(), this).state.value.form
-        assertEquals(Nadi2Brand.botColorValues.first(), form.color)
+        assertEquals(Nadi2Brand.DEFAULT_BOT_COLOR, form.color)
         assertEquals(DEFAULT_LOOK, form.look)
         assertFalse(form.canSubmit, "a name is needed")
     }

@@ -156,7 +156,7 @@ fun Nadi2Theme(
     content: @Composable () -> Unit,
 ) {
     val colors = nadi2Colors(darkTheme, formFactor)
-    val family = interFontFamily(formFactor)
+    val family = interFontFamily()
     val styles = remember(family, formFactor) { Nadi2Type.scale(formFactor).toTextStyles(family) }
     CompositionLocalProvider(
         LocalNadi2Colors provides colors,

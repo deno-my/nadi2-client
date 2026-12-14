@@ -5,6 +5,7 @@ import com.nadi2.client.ui.theme.DarkColors
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.contrastRatio
 import com.nadi2.client.ui.theme.deepenForWhiteText
+import com.nadi2.client.ui.theme.softBotColor
 import com.nadi2.client.ui.theme.tokenColor
 import com.nadi2.client.ui.theme.userBubbleColors
 import kotlin.math.abs
@@ -40,7 +41,7 @@ class BubbleColorsTest {
     @Test
     fun yourBubbleIsTheBotsColourInItsChatAndGreyInGroups() {
         val mine = userBubbleColors(LightColors, "#2A92FE", group = false)
-        assertEquals(tokenColor("#2A92FE"), mine.background)
+        assertEquals(softBotColor(tokenColor("#2A92FE")), mine.background)
         assertEquals(Color.White, mine.foreground)
         val group = userBubbleColors(LightColors, "#2A92FE", group = true)
         assertEquals(LightColors.chatUser, group.background)

@@ -5,10 +5,12 @@ import com.nadi2.client.ui.theme.DarkColors
 import com.nadi2.client.ui.theme.DesktopDarkColors
 import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
+import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
+import com.nadi2.client.ui.theme.Nadi2TextStyle
+import com.nadi2.client.ui.theme.Nadi2Type
 import com.nadi2.client.ui.theme.contrastRatio
 import com.nadi2.client.ui.theme.nadi2Colors
-import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.toColorScheme
 import com.nadi2.client.ui.theme.tokenColor
 import kotlin.test.Test
@@ -28,42 +30,37 @@ class ThemeTest {
     }
 
     @Test
-    fun themesUseTheTokenValues() {
-        // The merged iPhone and Mac set: see docs/design-system.md.
-        assertEquals(tokenColor("#FFFFFF"), LightColors.background)
-        assertEquals(tokenColor("#111214"), LightColors.foreground)
-        assertEquals(tokenColor("#141414"), DarkColors.background)
-        assertEquals(tokenColor("#F2F3F5"), DarkColors.foreground)
-        assertEquals(tokenColor("#7676801F"), LightColors.secondary)
-        assertEquals(tokenColor("#EBEDF1"), LightColors.chatUser)
-        assertEquals(tokenColor("#5C5C5C"), DarkColors.chatUser)
-        assertEquals(tokenColor("#006CEB"), LightColors.unread)
+    fun thePagesAndTextAreSoft() {
+        // Approved in round 1, mockup 08-09: the same on a phone and a computer.
+        for (light in listOf(LightColors, DesktopLightColors)) {
+            assertEquals(tokenColor("#FAFAFB"), light.background)
+            assertEquals(tokenColor("#F1F1F3"), light.muted)
+            assertEquals(tokenColor("#26282C"), light.foreground)
+            // Dialogs, menus and the composer stay white on the soft page.
+            assertEquals(tokenColor("#FFFFFF"), light.dialog)
+            assertEquals(tokenColor("#FFFFFF"), light.glassFill)
+        }
+        for (dark in listOf(DarkColors, DesktopDarkColors)) {
+            assertEquals(tokenColor("#17181A"), dark.background)
+            assertEquals(tokenColor("#222326"), dark.muted)
+            assertEquals(tokenColor("#E3E5E8"), dark.foreground)
+        }
         assertEquals(LightColors.unread, DarkColors.unread)
         assertEquals(tokenColor("#3DDC97"), Nadi2Brand.accent)
     }
 
     @Test
-    fun theComputerHasASoftGreyLightPalette() {
-        // Measured from the reference settings screen.
-        assertEquals(tokenColor("#E8E8EB"), DesktopLightColors.rail)
-        assertEquals(tokenColor("#F5F5F6"), DesktopLightColors.background)
-        assertEquals(tokenColor("#E5E5E6"), DesktopLightColors.paneDivider)
-        assertEquals(tokenColor("#E9E9EA"), DesktopLightColors.cardOutline)
-        assertEquals(tokenColor("#EEEEF0"), DesktopLightColors.sidebarAccent)
-        // Dialogs, menus and the composer stay white on the grey page.
-        assertEquals(tokenColor("#FFFFFF"), DesktopLightColors.dialog)
-        assertEquals(tokenColor("#FFFFFF"), DesktopLightColors.popover)
-        assertEquals(tokenColor("#FFFFFF"), DesktopLightColors.glassFill)
+    fun messagesAreSetInRegularWeightWithNoTracking() {
+        assertEquals(Nadi2TextStyle(14f, 22f, 400, 0f), Nadi2Type.Desktop.body)
+        assertEquals(Nadi2TextStyle(17f, 22f, 400, 0f), Nadi2Type.Touch.body)
     }
 
     @Test
     fun eachFormFactorGetsItsOwnPalette() {
         assertEquals(DesktopLightColors, nadi2Colors(dark = false, Nadi2FormFactor.DESKTOP))
         assertEquals(DesktopDarkColors, nadi2Colors(dark = true, Nadi2FormFactor.DESKTOP))
-        // The phone is unchanged: white page, the old fills.
         assertEquals(LightColors, nadi2Colors(dark = false, Nadi2FormFactor.TOUCH))
         assertEquals(DarkColors, nadi2Colors(dark = true, Nadi2FormFactor.TOUCH))
-        assertEquals(tokenColor("#FFFFFF"), LightColors.background)
     }
 
     @Test
@@ -72,14 +69,14 @@ class ThemeTest {
         // The bot's bubble, your bubble in a group and a selected row are each darker than the page,
         // and the hover is lighter than the selected row.
         listOf(DesktopLightColors.muted, DesktopLightColors.chatUser, DesktopLightColors.sidebarAccent, DesktopLightColors.cardOutline).forEach {
-            assertTrue(contrastRatio(it, page) > 1.04, "$it is lost on the page")
+            assertTrue(contrastRatio(it, page) > 1.03, "$it is lost on the page")
         }
         assertTrue(contrastRatio(DesktopLightColors.sidebarHover, page) < contrastRatio(DesktopLightColors.sidebarAccent, page))
-        // Text keeps its contrast: body over 15:1, secondary over 5:1, faint over 3.5:1.
-        assertTrue(contrastRatio(DesktopLightColors.foreground, page) > 15)
+        // Text keeps its contrast: body over 13:1, secondary over 5:1, faint over 3.5:1.
+        assertTrue(contrastRatio(DesktopLightColors.foreground, page) > 13)
         assertTrue(contrastRatio(DesktopLightColors.mutedForeground, page) > 5)
         assertTrue(contrastRatio(DesktopLightColors.faintForeground, page) > 3.5)
-        assertTrue(contrastRatio(DesktopLightColors.foreground, DesktopLightColors.muted) > 14)
+        assertTrue(contrastRatio(DesktopLightColors.foreground, DesktopLightColors.muted) > 12)
     }
 
     @Test

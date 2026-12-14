@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import com.nadi2.client.data.bots.isBotPhoto
 import com.nadi2.client.ui.theme.Nadi2Colors
 import com.nadi2.client.ui.theme.contrastRatio
+import com.nadi2.client.ui.theme.softBotColor
 import com.nadi2.client.ui.theme.tokenColor
 
 /*
@@ -45,7 +46,7 @@ fun botLook(value: String?, id: String, logo: Boolean = false): BotLook {
     val color = stored?.substringBefore(SHAPE_MARK)?.ifEmpty { null }
     // A logo bot with no colour has one picked by its id; any other is violet.
     val fallback = if (body == BotBody.Logo && value.isNullOrBlank()) seededPaletteColor("logo-avatar/color/v1/$id") else DEFAULT_BOT_COLOR
-    return BotLook(tokenColor(resolvePaletteColor(id, color ?: fallback)), body)
+    return BotLook(softBotColor(tokenColor(resolvePaletteColor(id, color ?: fallback))), body)
 }
 
 /** [value] in another [color], keeping its shape. */
@@ -113,7 +114,7 @@ internal enum class EyeInk {
 
 /** Eyes are cut-outs unless the [body] is so pale or dark that they would fade in one theme. */
 internal fun botEyeInk(body: Color): EyeInk = when {
-    contrastRatio(body, Color.White) < 2.4 -> EyeInk.DARK
+    contrastRatio(body, Color.White) < 1.8 -> EyeInk.DARK
     contrastRatio(body, Color.Black) < 2 -> EyeInk.LIGHT
     else -> EyeInk.PAGE
 }

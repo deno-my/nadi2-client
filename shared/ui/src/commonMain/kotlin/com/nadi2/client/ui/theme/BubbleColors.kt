@@ -31,6 +31,22 @@ fun userBubbleColors(colors: Nadi2Colors, botColor: String?, group: Boolean): Bu
     return BubbleColors(deepenForWhiteText(body), Color.White)
 }
 
+/**
+ * How a bot's stored [color] is drawn, in its avatar and your bubbles: a calmer shade of the same
+ * hue. Violet `#A97EFE` becomes `#8F6FD6`, and every other colour gives up the same share of its
+ * strength and the same lightness. White stays white, and a colour already dark gets no darker.
+ */
+fun softBotColor(color: Color): Color {
+    val opaque = color.opaqueRgb()
+    if (contrastRatio(opaque, Color.White) < 1.2) return opaque
+    val (lightness, chroma, hue) = toOklch(opaque)
+    val darker = SOFT_DARKER * ((lightness - 0.4) / 0.25).coerceIn(0.0, 1.0)
+    return fromOklch(lightness - darker, chroma * SOFT_STRENGTH, hue)
+}
+
+private const val SOFT_DARKER = 0.0725
+private const val SOFT_STRENGTH = 0.83
+
 /** Darkens [color] in OKLCH, a step of 0.01 lightness at a time, until white text reaches 3:1. */
 fun deepenForWhiteText(color: Color): Color {
     var current = color.opaqueRgb()

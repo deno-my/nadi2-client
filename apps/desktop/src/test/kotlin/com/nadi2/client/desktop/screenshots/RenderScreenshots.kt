@@ -255,7 +255,7 @@ fun main(args: Array<String>) {
                 }) { Home(HomeStart(chatWithBot = messages.bot)) }
             }
             shot("newbot", ready = loaded) {
-                val form = remember { BotForm(name = "Meal planner", color = Nadi2Brand.botColorValues.first(), look = DEFAULT_LOOK) }
+                val form = remember { BotForm(name = "Meal planner", color = Nadi2Brand.DEFAULT_BOT_COLOR, look = DEFAULT_LOOK) }
                 Box(Modifier.fillMaxSize()) {
                     if (phone) {
                         Home()

@@ -244,7 +244,7 @@ class BotProfileViewModel(
                 editing = BotForm(
                     name = profile.name,
                     instructions = profile.instructions,
-                    color = profile.color?.takeUnless(::isBotPhoto) ?: Nadi2Brand.botColorValues.first(),
+                    color = profile.color?.takeUnless(::isBotPhoto) ?: Nadi2Brand.DEFAULT_BOT_COLOR,
                     look = null,
                     photo = profile.photo,
                     model = model,
@@ -352,7 +352,7 @@ class BotProfileViewModel(
 /** What the New bot form shows. */
 @Immutable
 data class NewBotUiState(
-    val form: BotForm = BotForm(color = Nadi2Brand.botColorValues.first(), look = DEFAULT_LOOK),
+    val form: BotForm = BotForm(color = Nadi2Brand.DEFAULT_BOT_COLOR, look = DEFAULT_LOOK),
     /** The models for the Models list, loaded when the form opens. */
     val catalog: ModelCatalog = ModelCatalog.EMPTY,
     /** The bot the server created; the app opens its chat, then calls [NewBotViewModel.consumeCreated]. */

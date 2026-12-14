@@ -84,14 +84,6 @@ import com.nadi2.client.ui.resources.bot_apps_connect
 import com.nadi2.client.ui.resources.bot_apps_connect_detail
 import com.nadi2.client.ui.resources.bot_busy
 import com.nadi2.client.ui.resources.bot_colour
-import com.nadi2.client.ui.resources.bot_colour_amber
-import com.nadi2.client.ui.resources.bot_colour_blue
-import com.nadi2.client.ui.resources.bot_colour_current
-import com.nadi2.client.ui.resources.bot_colour_indigo
-import com.nadi2.client.ui.resources.bot_colour_orange
-import com.nadi2.client.ui.resources.bot_colour_pink
-import com.nadi2.client.ui.resources.bot_colour_teal
-import com.nadi2.client.ui.resources.bot_colour_violet
 import com.nadi2.client.ui.resources.bot_create
 import com.nadi2.client.ui.resources.bot_edit
 import com.nadi2.client.ui.resources.bot_edit_instructions

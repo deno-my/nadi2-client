@@ -93,11 +93,11 @@ data class Nadi2Colors(
 )
 
 val LightColors = Nadi2Colors(
-    background = tokenColor("#FFFFFF"),
+    background = tokenColor("#FAFAFB"),
     dialog = tokenColor("#FFFFFF"),
-    foreground = tokenColor("#111214"),
+    foreground = tokenColor("#26282C"),
     card = tokenColor("#EFEFEF"),
-    cardForeground = tokenColor("#111214"),
+    cardForeground = tokenColor("#26282C"),
     popover = tokenColor("#FFFFFF"),
     glassFill = tokenColor("#FFFFFF"),
     glassStroke = tokenColor("#14141416"),
@@ -106,14 +106,14 @@ val LightColors = Nadi2Colors(
     primaryHover = tokenColor("#2A2C32"),
     primaryDisabled = tokenColor("#11121426"),
     secondary = tokenColor("#7676801F"),
-    secondaryForeground = tokenColor("#111214"),
+    secondaryForeground = tokenColor("#26282C"),
     chatUser = tokenColor("#EBEDF1"),
-    chatUserForeground = tokenColor("#111214"),
-    muted = tokenColor("#F2F2F1"),
+    chatUserForeground = tokenColor("#26282C"),
+    muted = tokenColor("#F1F1F3"),
     mutedForeground = tokenColor("#5C616A"),
     faintForeground = tokenColor("#7C818A"),
     accent = tokenColor("#78788029"),
-    accentForeground = tokenColor("#111214"),
+    accentForeground = tokenColor("#26282C"),
     destructive = tokenColor("#CE2C31"),
     destructiveFill = tokenColor("#E5484D"),
     destructiveForeground = tokenColor("#FFFFFF"),
@@ -121,11 +121,11 @@ val LightColors = Nadi2Colors(
     input = tokenColor("#3C3C434A"),
     ring = tokenColor("#6C6C70"),
     sidebar = tokenColor("#F7F7F7"),
-    sidebarForeground = tokenColor("#111214"),
+    sidebarForeground = tokenColor("#26282C"),
     sidebarBorder = tokenColor("#14141414"),
-    sidebarAccent = tokenColor("#1112140F"),
+    sidebarAccent = tokenColor("#26282C0F"),
     sidebarHover = tokenColor("#78788029"),
-    sidebarAccentForeground = tokenColor("#111214"),
+    sidebarAccentForeground = tokenColor("#26282C"),
     rail = tokenColor("#EDEDED"),
     railAccent = tokenColor("#DCDCDE"),
     paneDivider = tokenColor("#EAEAEC"),
@@ -146,12 +146,12 @@ val LightColors = Nadi2Colors(
 )
 
 val DarkColors = Nadi2Colors(
-    background = tokenColor("#141414"),
+    background = tokenColor("#17181A"),
     dialog = tokenColor("#1E1E1E"),
-    foreground = tokenColor("#F2F3F5"),
-    card = tokenColor("#202020"),
-    cardForeground = tokenColor("#F2F3F5"),
-    popover = tokenColor("#202020"),
+    foreground = tokenColor("#E3E5E8"),
+    card = tokenColor("#222326"),
+    cardForeground = tokenColor("#E3E5E8"),
+    popover = tokenColor("#222326"),
     glassFill = tokenColor("#2C2C2E"),
     glassStroke = tokenColor("#FCFCFC26"),
     primary = tokenColor("#F2F3F5"),
@@ -159,14 +159,14 @@ val DarkColors = Nadi2Colors(
     primaryHover = tokenColor("#D6D8DD"),
     primaryDisabled = tokenColor("#F2F3F521"),
     secondary = tokenColor("#7676803D"),
-    secondaryForeground = tokenColor("#F2F3F5"),
+    secondaryForeground = tokenColor("#E3E5E8"),
     chatUser = tokenColor("#5C5C5C"),
     chatUserForeground = tokenColor("#FFFFFF"),
-    muted = tokenColor("#202020"),
+    muted = tokenColor("#222326"),
     mutedForeground = tokenColor("#A4A8B0"),
     faintForeground = tokenColor("#7C808A"),
     accent = tokenColor("#78788052"),
-    accentForeground = tokenColor("#F2F3F5"),
+    accentForeground = tokenColor("#E3E5E8"),
     destructive = tokenColor("#FF9592"),
     destructiveFill = tokenColor("#E5484D"),
     destructiveForeground = tokenColor("#FFFFFF"),
@@ -174,11 +174,11 @@ val DarkColors = Nadi2Colors(
     input = tokenColor("#54545899"),
     ring = tokenColor("#3B82F6"),
     sidebar = tokenColor("#1E1E1E"),
-    sidebarForeground = tokenColor("#F2F3F5"),
+    sidebarForeground = tokenColor("#E3E5E8"),
     sidebarBorder = tokenColor("#FCFCFC14"),
     sidebarAccent = tokenColor("#2B2B2E"),
     sidebarHover = tokenColor("#78788052"),
-    sidebarAccentForeground = tokenColor("#F2F3F5"),
+    sidebarAccentForeground = tokenColor("#E3E5E8"),
     rail = tokenColor("#0F0F0F"),
     railAccent = tokenColor("#2B2B2E"),
     paneDivider = tokenColor("#262628"),
@@ -199,18 +199,14 @@ val DarkColors = Nadi2Colors(
 )
 
 /**
- * The computer's light palette: [LightColors] with a soft grey page instead of white, measured
- * from a settings screen we like. The window is [Nadi2Colors.rail] `#E8E8EB`, its panels
- * [Nadi2Colors.background] `#F5F5F6`, and the fills that sat on white (the bot's bubble, your
- * bubble in a group, a selected row) are a step darker so they still show on the grey. Dialogs,
- * menus and the composer stay white. The phone keeps [LightColors].
+ * The computer's light palette: [LightColors] with a grey window, [Nadi2Colors.rail] `#E8E8EB`, behind
+ * its panels, and a selected row, a group's own bubble and the outlines a step darker. The page,
+ * the bot's bubble and the text are the phone's.
  */
 val DesktopLightColors = LightColors.copy(
-    background = tokenColor("#F5F5F6"),
     chatUser = tokenColor("#E6E8ED"),
-    muted = tokenColor("#EBEBED"),
     sidebarAccent = tokenColor("#EEEEF0"),
-    sidebarHover = tokenColor("#F1F1F3"),
+    sidebarHover = tokenColor("#F4F4F6"),
     rail = tokenColor("#E8E8EB"),
     paneDivider = tokenColor("#E5E5E6"),
     cardOutline = tokenColor("#E9E9EA"),
@@ -226,7 +222,7 @@ val DesktopDarkColors = DarkColors.copy(
     cardOutline = tokenColor("#2C2C2E"),
 )
 
-/** The palette for [dark] or light on [formFactor]: the computer has its own grey page, the phone stays white. */
+/** The palette for [dark] or light on [formFactor]: the computer has a window behind its panels. */
 fun nadi2Colors(dark: Boolean, formFactor: Nadi2FormFactor): Nadi2Colors = when (formFactor) {
     Nadi2FormFactor.DESKTOP -> if (dark) DesktopDarkColors else DesktopLightColors
     else -> if (dark) DarkColors else LightColors
@@ -240,8 +236,15 @@ object Nadi2Brand {
     /** Brand ink: the logo tile, and text or icons drawn on an [accent] fill. */
     val ink: Color = tokenColor("#0B0B0F")
 
-    /** The colours the New bot form offers, as the `#RRGGBB` values the server stores. */
-    val botColorValues: List<String> = listOf("#3EC5A8", "#F5A03C", "#6A6BF5", "#9B5CF6", "#3B82F6", "#F2622A", "#D9508A")
+    /**
+     * The colours the New bot form offers: the web app's eleven, in its order, as the `#RRGGBB`
+     * values the server stores. They are drawn calmer (see [softBotColor]).
+     */
+    val botColorValues: List<String> =
+        listOf("#FFFFFF", "#A97EFE", "#00C972", "#FF781C", "#1CC3B0", "#2A92FE", "#FFAF38", "#A27952", "#FF3E51", "#FF5EB1", "#94A3B8")
+
+    /** What a new bot starts with: violet, the web app's default. */
+    const val DEFAULT_BOT_COLOR: String = "#A97EFE"
 
     /** The bars on a saved page's preview. */
     val pageIconBars: List<Color> = listOf("#489D61", "#E7712E", "#BC3B3D", "#3E82F3").map(::tokenColor)

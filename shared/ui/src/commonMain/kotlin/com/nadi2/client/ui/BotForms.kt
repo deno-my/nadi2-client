@@ -75,14 +75,18 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_archive
 import com.nadi2.client.ui.resources.bot_busy
 import com.nadi2.client.ui.resources.bot_colour
-import com.nadi2.client.ui.resources.bot_colour_amber
 import com.nadi2.client.ui.resources.bot_colour_blue
+import com.nadi2.client.ui.resources.bot_colour_brown
 import com.nadi2.client.ui.resources.bot_colour_current
-import com.nadi2.client.ui.resources.bot_colour_indigo
+import com.nadi2.client.ui.resources.bot_colour_green
+import com.nadi2.client.ui.resources.bot_colour_grey
 import com.nadi2.client.ui.resources.bot_colour_orange
 import com.nadi2.client.ui.resources.bot_colour_pink
+import com.nadi2.client.ui.resources.bot_colour_red
 import com.nadi2.client.ui.resources.bot_colour_teal
 import com.nadi2.client.ui.resources.bot_colour_violet
+import com.nadi2.client.ui.resources.bot_colour_white
+import com.nadi2.client.ui.resources.bot_colour_yellow
 import com.nadi2.client.ui.resources.bot_instructions
 import com.nadi2.client.ui.resources.bot_instructions_placeholder
 import com.nadi2.client.ui.resources.bot_look
@@ -108,18 +112,23 @@ import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.contrastRatio
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** The names a screen reader gives the colours, in the order of [Nadi2Brand.botColorValues]. */
 private val ColorNames: List<StringResource> = listOf(
-    Res.string.bot_colour_teal,
-    Res.string.bot_colour_amber,
-    Res.string.bot_colour_indigo,
+    Res.string.bot_colour_white,
     Res.string.bot_colour_violet,
-    Res.string.bot_colour_blue,
+    Res.string.bot_colour_green,
     Res.string.bot_colour_orange,
+    Res.string.bot_colour_teal,
+    Res.string.bot_colour_blue,
+    Res.string.bot_colour_yellow,
+    Res.string.bot_colour_brown,
+    Res.string.bot_colour_red,
     Res.string.bot_colour_pink,
+    Res.string.bot_colour_grey,
 )
 
 /** What the bot form can do. [onArchive] is set when editing, for the Archive bot row. */
@@ -270,8 +279,8 @@ private fun FormChoices(form: BotForm, avatarId: String?, actions: BotFormAction
     val colour: @Composable () -> Unit = {
         Column {
             FormLabel(stringResource(Res.string.bot_colour))
-            // Wraps when a bot's own colour joins the seven, so no swatch is cut off on a phone.
-            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(if (desktop) 4.dp else 2.dp)) {
+            // Wraps, so no swatch is cut off.
+            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(if (desktop) 4.dp else 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 form.colors.forEach { value ->
                     val index = Nadi2Brand.botColorValues.indexOfFirst { it.equals(value, ignoreCase = true) }
                     ColorSwatch(
@@ -464,7 +473,9 @@ private fun ColorSwatch(color: Color, name: String, selected: Boolean, onClick: 
             .border(2.dp, ring, CircleShape)
             .padding(if (desktop) 4.dp else 5.dp)
             .clip(CircleShape)
-            .background(color),
+            .background(color)
+            // A white swatch would be lost on the dialog.
+            .then(if (contrastRatio(color, colors.dialog) < 1.3) Modifier.hairline(colors.input, CircleShape) else Modifier),
     )
 }
 

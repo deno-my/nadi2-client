@@ -105,7 +105,7 @@ class AvatarMotionUiTest {
     private fun eyes(rows: IntRange): Offset {
         picture()
         val pixels = scene!!.render(frame).toComposeImageBitmap().toPixelMap()
-        val dark = rows.flatMap { y -> (0 until AVATAR_COLUMNS).filter { x -> pixels[x, y].run { red + green + blue < 0.4f } }.map { x -> Offset(x.toFloat(), y.toFloat()) } }
+        val dark = rows.flatMap { y -> (0 until AVATAR_COLUMNS).filter { x -> pixels[x, y].run { red + green + blue < 0.5f } }.map { x -> Offset(x.toFloat(), y.toFloat()) } }
         assertTrue(dark.isNotEmpty(), "no eyes in $rows")
         return dark.reduce(Offset::plus) / dark.size.toFloat()
     }
@@ -115,7 +115,7 @@ class AvatarMotionUiTest {
 
     @Composable
     private fun Row(id: String, working: Boolean = false) =
-        ChatRowItem("", "", "", unread = false, working = working) { BotAvatar("#00C972", id, 36.dp, working = working) }
+        ChatRowItem("", "", "", unread = false, working = working) { BotAvatar("#FFFFFF", id, 36.dp, working = working) }
 
     @Test
     fun aWorkingBotMovesAndARestingOneHoldsStill() {
@@ -249,7 +249,7 @@ class AvatarMotionUiTest {
             scene!!.render(frame)
         }
         val pixels = scene!!.render(frame).toComposeImageBitmap().toPixelMap()
-        val dark = (0 until ROW).flatMap { y -> (0 until AVATAR_COLUMNS).filter { x -> pixels[x, y].run { red + green + blue < 0.4f } } }
+        val dark = (0 until ROW).flatMap { y -> (0 until AVATAR_COLUMNS).filter { x -> pixels[x, y].run { red + green + blue < 0.5f } } }
         assertTrue(dark.average() > front.x + 2)
     }
 

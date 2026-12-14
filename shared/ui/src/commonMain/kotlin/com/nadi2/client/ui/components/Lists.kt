@@ -125,7 +125,7 @@ fun ChatRowItem(
     }
     val showUnread = unread && !selected
     val nameWeight = if (showUnread) FontWeight.SemiBold else FontWeight.Medium
-    val nameStyle = if (desktop) type.body.copy(fontWeight = nameWeight) else type.body.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = nameWeight)
+    val nameStyle = if (desktop) type.body.copy(lineHeight = 20.sp, fontWeight = nameWeight) else type.body.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = nameWeight)
     val timeStyle = if (desktop) type.footnote else type.caption
     Row(
         modifier
