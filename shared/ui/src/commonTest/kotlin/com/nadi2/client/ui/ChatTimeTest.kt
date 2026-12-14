@@ -1,5 +1,7 @@
 package com.nadi2.client.ui
 
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -122,8 +124,43 @@ class ChatTimeTest {
         val kl = TimeZone.of("UTC+8")
         fun wake(at: String) = formatWakeTime(Instant.parse(at), now, kl)
         assertEquals("10:41", wake("2026-12-11T02:41:00Z"))
-        assertEquals("Sat 9:00", wake("2026-12-12T01:00:00Z"))
-        assertEquals("Thu 9:05", wake("2026-12-17T01:05:00Z"))
-        assertEquals("18 Dec 9:00", wake("2026-12-18T01:00:00Z"))
+        assertEquals("Sat 09:00", wake("2026-12-12T01:00:00Z"))
+        assertEquals("Thu 09:05", wake("2026-12-17T01:05:00Z"))
+        assertEquals("18 Dec 09:00", wake("2026-12-18T01:00:00Z"))
+    }
+
+    /** A device set to a 12-hour clock and dates with the month first. */
+    private val american = ChatTimeLabels(
+        format = object : DateTimeFormat {
+            override fun time(time: LocalTime) = "${(time.hour + 11) % 12 + 1}:${time.minute.toString().padStart(2, '0')} ${if (time.hour < 12) "AM" else "PM"}"
+            override fun date(date: LocalDate, withYear: Boolean) = "${date.month.name.take(3)} ${date.day}" + if (withYear) ", ${date.year}" else ""
+        },
+    )
+
+    @Test
+    fun everyTimeFollowsTheDevicesFormat() {
+        fun list(iso: String) = formatChatTime(Instant.parse(iso), now, zone, american)
+        assertEquals("4:40 PM", list("2026-12-09T08:40:00Z"))
+        assertEquals("DEC 2", list("2026-12-02T04:00:00Z"))
+        assertEquals("DEC 30, 2025", list("2025-12-30T04:00:00Z"))
+        fun header(iso: String) = formatDateSeparator(Instant.parse(iso), now, zone, american)
+        assertEquals("Today 4:40 PM", header("2026-12-09T08:40:00Z"))
+        assertEquals("Yesterday 11:59 PM", header("2026-12-08T15:59:00Z"))
+        assertEquals("DEC 30, 2025 12:00 PM", header("2025-12-30T04:00:00Z"))
+        fun wake(iso: String) = formatWakeTime(Instant.parse(iso), now, zone, american)
+        assertEquals("Thu 9:00 AM", wake("2026-12-10T01:00:00Z"))
+        assertEquals("DEC 18 9:00 AM", wake("2026-12-18T01:00:00Z"))
+    }
+
+    /** As on an iPhone or Mac: the app's language with the device's region and its own settings. */
+    @Test
+    fun theFormatsLocaleIsTheAppsLanguageInTheDevicesRegion() {
+        assertEquals("en-US-u-rg-myzzzz", formatLocaleTag("en", "en-US-u-rg-myzzzz"))
+        assertEquals("ms-MY", formatLocaleTag("ms", "en-US-u-rg-myzzzz"))
+        assertEquals("ms-US", formatLocaleTag("ms", "en-US"))
+        assertEquals("en-FR", formatLocaleTag("en", "fr-FR"))
+        assertEquals("en-CN", formatLocaleTag("en", "zh-Hans-CN"))
+        assertEquals("en", formatLocaleTag("en", "fr"))
+        assertEquals("ms", formatLocaleTag("ms", null))
     }
 }

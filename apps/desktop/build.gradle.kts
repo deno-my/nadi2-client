@@ -72,6 +72,8 @@ compose.desktop {
         jvmArgs += desktopJvmArgs
 
         nativeDistributions {
+            // How each language and region writes dates; without it the packaged app knows only American English.
+            modules("jdk.localedata")
             // macOS is the primary desktop target. Windows and Linux packages build from the same code.
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Nadi2"

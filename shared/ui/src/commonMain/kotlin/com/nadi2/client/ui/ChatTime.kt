@@ -9,6 +9,8 @@ import com.nadi2.client.ui.resources.chat_weekdays
 import com.nadi2.client.ui.resources.chat_weekdays_short
 import com.nadi2.client.ui.resources.chat_yesterday
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
@@ -28,7 +30,14 @@ data class ChatTimeLabels(
     val weekdays: List<String> = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"),
     val months: List<String> = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
     val weekdaysShort: List<String> = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
+    /** How the device writes times and dates; without it they are `16:40` and `30 Nov`. */
+    val format: DateTimeFormat? = null,
 ) {
+    internal fun time(time: LocalTime): String = format?.time(time) ?: "${pad(time.hour)}:${pad(time.minute)}"
+
+    internal fun date(date: LocalDate, withYear: Boolean): String =
+        format?.date(date, withYear) ?: ("${date.day} ${month(date.month)}" + if (withYear) " ${date.year}" else "")
+
     internal fun weekdayShort(day: DayOfWeek) = weekdaysShort.getOrNull(day.isoDayNumber - 1) ?: ENGLISH.weekdaysShort[day.isoDayNumber - 1]
 
     internal fun weekday(day: DayOfWeek) = weekdays.getOrNull(day.isoDayNumber - 1) ?: ENGLISH.weekdays[day.isoDayNumber - 1]
@@ -51,15 +60,47 @@ fun chatTimeLabels(): ChatTimeLabels {
     val weekdays = stringArrayResource(Res.array.chat_weekdays)
     val months = stringArrayResource(Res.array.chat_months)
     val weekdaysShort = stringArrayResource(Res.array.chat_weekdays_short)
-    return remember(today, yesterday, weekdays, months, weekdaysShort) { ChatTimeLabels(today, yesterday, weekdays, months, weekdaysShort) }
+    val format = rememberDateTimeFormat(LocalAppLanguage.current)
+    return remember(today, yesterday, weekdays, months, weekdaysShort, format) { ChatTimeLabels(today, yesterday, weekdays, months, weekdaysShort, format) }
+}
+
+/**
+ * How the device writes the time of day and dates: the order of day and month, and the 12 or
+ * 24-hour clock, as the person set them in the system's settings.
+ */
+interface DateTimeFormat {
+    /** The time of day, such as `16:40` or `4:40 PM`. */
+    fun time(time: LocalTime): String
+
+    /** The day and short month, such as `30 Nov` or `Nov 30`, [withYear] or without. */
+    fun date(date: LocalDate, withYear: Boolean): String
+}
+
+/** The device's format in the app's [language], read again when the app comes back to the front. */
+@Composable
+internal expect fun rememberDateTimeFormat(language: String): DateTimeFormat
+
+/**
+ * The locale to write dates in: the app's [language] in the device's region, as Apple's systems do
+ * for an app with a language of its own. The device's own locale when the languages are the same,
+ * which keeps what the person changed in it.
+ */
+internal fun formatLocaleTag(language: String, systemTag: String?): String {
+    val parts = systemTag.orEmpty().split('-')
+    if (parts.first().equals(language, ignoreCase = true)) return systemTag!!
+    val override = parts.indexOf("rg").takeIf { it > 0 }?.let { parts.getOrNull(it + 1) }?.take(2)
+    val own = parts.drop(1).takeWhile { it.length > 1 }.firstOrNull { it.length == 2 || (it.length == 3 && it.all(Char::isDigit)) }
+    val region = override ?: own ?: return language
+    return "$language-${region.uppercase()}"
 }
 
 /**
  * The time on the right of a chat row, the one date rule for the whole app:
- * - today: the time, `16:40` (24-hour);
+ * - today: the time, `16:40`, or `4:40 PM` on a device with a 12-hour clock;
  * - yesterday: `Yesterday`;
  * - 2 to 6 days ago: the weekday in full, `Monday`;
- * - older: the date, `30 Nov`, with the year added when it is not this year, `30 Dec 2025`.
+ * - older: the date, `30 Nov`, with the year added when it is not this year, `30 Dec 2025`, in the
+ *   order the device writes it.
  *
  * Days are calendar days in [zone], not 24-hour spans. A time later than [now] (clock skew) shows
  * as the time when it is still today and as the date otherwise.
@@ -70,11 +111,10 @@ fun formatChatTime(time: Instant, now: Instant, zone: TimeZone, labels: ChatTime
     val date = local.date
     val daysAgo = date.daysUntil(today)
     return when {
-        daysAgo == 0 -> "${pad(local.hour)}:${pad(local.minute)}"
+        daysAgo == 0 -> labels.time(local.time)
         daysAgo == 1 -> labels.yesterday
         daysAgo in 2..6 -> labels.weekday(date.dayOfWeek)
-        date.year == today.year -> "${date.day} ${labels.month(date.month)}"
-        else -> "${date.day} ${labels.month(date.month)} ${date.year}"
+        else -> labels.date(date, withYear = date.year != today.year)
     }
 }
 
@@ -86,27 +126,26 @@ fun formatDateSeparator(time: Instant, now: Instant, zone: TimeZone, labels: Cha
     val local = time.toLocalDateTime(zone)
     val today = now.toLocalDateTime(zone).date
     val date = local.date
-    val clock = "${pad(local.hour)}:${pad(local.minute)}"
     val day = when (date.daysUntil(today)) {
         0 -> labels.today
         1 -> labels.yesterday
         in 2..6 -> labels.weekday(date.dayOfWeek)
-        else -> if (date.year == today.year) "${date.day} ${labels.month(date.month)}" else "${date.day} ${labels.month(date.month)} ${date.year}"
+        else -> labels.date(date, withYear = date.year != today.year)
     }
-    return "$day $clock"
+    return "$day ${labels.time(local.time)}"
 }
 
 /**
- * When a snoozed chat comes back: `10:41` today, `Sat 9:00` within a week, else `30 Nov 9:00`.
+ * When a snoozed chat comes back: `10:41` today, `Sat 09:00` within a week, else `30 Nov 09:00`.
  * The one form for wake times, in the snooze choices and beside the snoozed chats.
  */
 fun formatWakeTime(wake: Instant, now: Instant, zone: TimeZone, labels: ChatTimeLabels = ChatTimeLabels()): String {
     val local = wake.toLocalDateTime(zone)
-    val clock = "${local.hour}:${pad(local.minute)}"
+    val clock = labels.time(local.time)
     return when (now.toLocalDateTime(zone).date.daysUntil(local.date)) {
         0 -> clock
         in 1..6 -> "${labels.weekdayShort(local.date.dayOfWeek)} $clock"
-        else -> "${local.date.day} ${labels.month(local.date.month)} $clock"
+        else -> "${labels.date(local.date, withYear = false)} $clock"
     }
 }
 
