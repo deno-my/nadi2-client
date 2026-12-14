@@ -132,7 +132,7 @@ fun WindowStrip(
 ) {
     val chrome = LocalWindowChrome.current
     val buttonStart = if (chrome.titleBarInset > 0.dp) chrome.titleBarInset + Nadi2Spacing.xs else Nadi2Spacing.sm + Nadi2Spacing.xxs
-    val afterButton = if (onToggleSidebar != null) buttonStart + Nadi2Layout.controlHeight + Nadi2Spacing.sm else buttonStart
+    val afterButton = if (onToggleSidebar != null) buttonStart + Nadi2Theme.dimens.iconButton + Nadi2Spacing.sm else buttonStart
     chrome.dragArea(modifier.fillMaxWidth().height(Nadi2Layout.windowStripHeight)) {
         Box(Modifier.fillMaxSize()) {
             if (onToggleSidebar != null) {

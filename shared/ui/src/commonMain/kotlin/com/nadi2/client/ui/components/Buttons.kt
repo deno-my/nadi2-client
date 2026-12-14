@@ -69,7 +69,7 @@ enum class ButtonSize { DEFAULT, SMALL }
 
 /**
  * A text button, optionally with a leading icon. Touch buttons are 48 points tall with 14-point
- * corners; desktop buttons are 32 points with 8-point corners. [pill] rounds the ends fully,
+ * corners; desktop buttons are 28 points (24 when small) with 6-point corners. [pill] rounds the ends fully,
  * [plain] sets the words in the regular weight and [ink] in another colour.
  */
 @Composable
@@ -104,7 +104,7 @@ fun Nadi2Button(
     val animatedFill by animateColorAsState(fill, tween(Nadi2Motion.COLOR_MS))
     val small = size == ButtonSize.SMALL
     val shape = if (pill) CircleShape else RoundedCornerShape(dimens.buttonRadius)
-    val textStyle = (if (small) type.secondary else type.body).copy(fontWeight = if (plain) FontWeight.Normal else FontWeight.Medium)
+    val textStyle = (if (small) type.controlSmall else type.control).copy(fontWeight = if (plain) FontWeight.Normal else FontWeight.Medium)
     Row(
         modifier
             .height(height ?: if (small) dimens.buttonSmallHeight else dimens.buttonHeight)
@@ -118,13 +118,13 @@ fun Nadi2Button(
         horizontalArrangement = Arrangement.spacedBy(com.nadi2.client.ui.theme.Nadi2Spacing.sm, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) Nadi2Icon(icon, if (small) dimens.buttonIcon - 3.dp else dimens.buttonIcon, textInk)
+        if (icon != null) Nadi2Icon(icon, if (small) dimens.buttonIcon - (if (Nadi2Theme.isDesktop) 1.dp else 3.dp) else dimens.buttonIcon, textInk)
         Text(text, color = textInk, style = textStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /**
- * An icon-only button: round on touch (44 points), and on desktop a 32-point square with
+ * An icon-only button: round on touch (44 points), and on desktop a 28-point square with
  * control corners when [square] is set, as in toolbars.
  */
 @Composable
@@ -143,7 +143,7 @@ fun Nadi2IconButton(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val pressed by interaction.collectIsPressedAsState()
-    val shape = if (square) RoundedCornerShape(Nadi2Radius.control) else CircleShape
+    val shape = if (square) RoundedCornerShape(Nadi2Theme.dimens.controlRadius) else CircleShape
     Box(
         modifier
             .size(size)

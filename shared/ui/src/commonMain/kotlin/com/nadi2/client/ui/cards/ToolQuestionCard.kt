@@ -19,8 +19,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.maxLength
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,16 +53,20 @@ import com.nadi2.client.data.thread.toolFormValues
 import com.nadi2.client.ui.ChatTimeLabels
 import com.nadi2.client.ui.chatTimeLabels
 import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.DropdownChoice
+import com.nadi2.client.ui.components.Nadi2Dropdown
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.Nadi2TextField
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
-import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.*
+import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -75,8 +77,6 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonObject
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Clock
-import kotlin.time.Instant
 
 /** What a person has filled in on one tool form, and what they have to put right. */
 class ToolFormState(val fields: List<ToolField>, val zone: TimeZone) {
@@ -278,7 +278,7 @@ private fun TypedField(label: String, state: TextFieldState, enabled: Boolean, m
 private fun PickField(label: String, text: String, placeholder: Boolean, enabled: Boolean, chevron: Boolean, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
-    val shape = RoundedCornerShape(if (desktop) Nadi2Radius.control else Nadi2Radius.card)
+    val shape = RoundedCornerShape(if (desktop) Nadi2Theme.dimens.controlRadius else Nadi2Radius.card)
     Row(
         Modifier
             .fillMaxWidth()
@@ -293,7 +293,7 @@ private fun PickField(label: String, text: String, placeholder: Boolean, enabled
         Text(
             text, Modifier.weight(1f),
             color = if (placeholder) colors.faintForeground else colors.foreground,
-            style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = Nadi2Theme.type.control, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (chevron) Nadi2Icon(Nadi2Icons.ChevronsUpDown, 15.dp, colors.faintForeground)
     }
@@ -311,19 +311,14 @@ private fun ChoiceField(field: ToolField.Choice, label: String, state: ToolFormS
             chosen?.second ?: if (field.required) stringResource(Res.string.card_field_choose) else none,
             placeholder = chosen == null, enabled = enabled, chevron = true,
         ) { open = true }
-        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = colors.dialog) {
+        Nadi2Dropdown(open, onDismiss = { open = false }) {
             // An optional choice can go back to no answer.
             for ((value, text) in (if (field.required) emptyList() else listOf("" to none)) + field.options) {
                 val on = value == state.choice
-                DropdownMenuItem(
-                    text = { Text(text, color = colors.foreground, style = Nadi2Theme.type.body) },
-                    onClick = {
-                        open = false
-                        state.choice = value
-                    },
-                    modifier = Modifier.semantics { selected = on },
-                    trailingIcon = if (on) ({ Nadi2Icon(Nadi2Icons.Check, 16.dp, colors.link) }) else null,
-                )
+                DropdownChoice(text, checked = on) {
+                    open = false
+                    state.choice = value
+                }
             }
         }
     }
@@ -368,19 +363,16 @@ private fun DateField(label: String, required: Boolean, state: ToolFormState.Fie
     val date = runCatching { LocalDate.parse(state.choice) }.getOrNull()
     Box {
         PickField(label, date?.let { formatDay(it, labels) } ?: stringResource(Res.string.card_field_choose_date), placeholder = date == null, enabled = enabled, chevron = false) { open = true }
-        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = Nadi2Theme.colors.dialog) {
+        Nadi2Dropdown(open, onDismiss = { open = false }) {
             MonthGrid(date, labels) {
                 state.choice = it.toString()
                 open = false
             }
             if (!required && date != null) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.card_clear_date), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.body) },
-                    onClick = {
-                        state.choice = ""
-                        open = false
-                    },
-                )
+                DropdownChoice(stringResource(Res.string.card_clear_date)) {
+                    state.choice = ""
+                    open = false
+                }
             }
         }
     }

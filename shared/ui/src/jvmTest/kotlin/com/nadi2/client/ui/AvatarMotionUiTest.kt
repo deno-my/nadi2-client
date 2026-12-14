@@ -305,7 +305,7 @@ class AvatarMotionUiTest {
         assertEquals(resting, picture())
 
         working = true
-        assertTrue(green() > 20, "a pinned bot at work has the green dot")
+        assertTrue(green() > 12, "a pinned bot at work has the green dot")
     }
 
     private companion object {

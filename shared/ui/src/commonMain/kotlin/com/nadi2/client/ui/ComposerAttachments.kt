@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +50,8 @@ import com.nadi2.client.data.thread.SkipReason
 import com.nadi2.client.data.thread.SkippedFile
 import com.nadi2.client.data.thread.UploadStatus
 import com.nadi2.client.ui.attach.AttachSource
+import com.nadi2.client.ui.components.DropdownChoice
+import com.nadi2.client.ui.components.Nadi2Dropdown
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.hairline
@@ -299,36 +299,20 @@ fun AttachMenu(
     val order = if (desktop) listOf(AttachSource.FILES, AttachSource.PHOTOS, AttachSource.CAMERA, AttachSource.PASTE)
     else listOf(AttachSource.PHOTOS, AttachSource.CAMERA, AttachSource.FILES, AttachSource.PASTE)
     val choices = order.filter { it in sources }.map { attachChoice(it, desktop) }
-    DropdownMenu(
-        expanded,
-        onDismissRequest = onDismiss,
-        containerColor = colors.dialog,
-        shape = RoundedCornerShape(if (desktop) 12.dp else Nadi2Radius.card),
-        modifier = Modifier.widthIn(min = if (desktop) 250.dp else 230.dp),
-    ) {
-        choices.forEachIndexed { index, choice ->
-            if (!desktop && index > 0) HorizontalDivider(color = colors.border)
-            DropdownMenuItem(
-                text = { Text(stringResource(choice.label), color = colors.foreground, style = if (desktop) Nadi2Theme.type.body else Nadi2Theme.type.title.copy(fontWeight = FontWeight.Normal)) },
-                leadingIcon = if (desktop) ({ Nadi2Icon(choice.icon, 17.dp, colors.foreground) }) else null,
-                trailingIcon = if (desktop) {
-                    choice.shortcut?.let { { Text(it, color = colors.mutedForeground, style = Nadi2Theme.type.secondary) } }
-                } else {
-                    { Nadi2Icon(choice.icon, 21.dp, colors.foreground) }
-                },
-                onClick = {
-                    onDismiss()
-                    onPick(choice.source)
-                },
-            )
+    Nadi2Dropdown(expanded, onDismiss, minWidth = if (desktop) 188.dp else 230.dp) {
+        choices.forEach { choice ->
+            DropdownChoice(stringResource(choice.label), choice.icon, detail = choice.shortcut) {
+                onDismiss()
+                onPick(choice.source)
+            }
         }
         if (desktop && AttachSource.FILES in sources) {
-            HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.border)
+            HorizontalDivider(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), color = colors.border)
             Text(
                 stringResource(Res.string.attach_drop_hint, limits.maxCount, formatSize(limits.maxBytes)),
-                Modifier.widthIn(max = 260.dp).padding(start = 48.dp, end = 14.dp, top = 2.dp, bottom = 8.dp),
+                Modifier.widthIn(max = 200.dp).padding(horizontal = 6.dp, vertical = 2.dp),
                 color = colors.mutedForeground,
-                style = Nadi2Theme.type.secondary,
+                style = Nadi2Theme.type.caption,
             )
         }
     }

@@ -78,7 +78,7 @@ fun <T> SegmentedControl(
     val dimens = Nadi2Theme.dimens
     Row(
         modifier
-            .clip(RoundedCornerShape(Nadi2Radius.control))
+            .clip(RoundedCornerShape(dimens.controlRadius))
             .background(colors.muted)
             .padding(2.dp)
             .selectableGroup(),
@@ -86,7 +86,7 @@ fun <T> SegmentedControl(
     ) {
         segments.forEach { segment ->
             val on = segment.value == selected
-            val shape = RoundedCornerShape(Nadi2Radius.mark)
+            val shape = RoundedCornerShape(dimens.controlRadius - 2.dp)
             val fill by animateColorAsState(
                 if (!on) Color.Transparent else if (colors.isDark) colors.input else colors.primaryForeground,
                 tween(Nadi2Motion.COLOR_MS),
@@ -104,7 +104,7 @@ fun <T> SegmentedControl(
             ) {
                 val ink = if (on) colors.foreground else colors.mutedForeground
                 segment.icon?.let { Nadi2Icon(it, 15.dp, ink) }
-                Text(segment.label, color = ink, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.Medium), maxLines = 1)
+                Text(segment.label, color = ink, style = (if (Nadi2Theme.isDesktop) Nadi2Theme.type.control else Nadi2Theme.type.secondary).copy(fontWeight = FontWeight.Medium), maxLines = 1)
             }
         }
     }

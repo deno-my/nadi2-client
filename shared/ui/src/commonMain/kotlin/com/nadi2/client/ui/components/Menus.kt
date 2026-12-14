@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,8 +83,8 @@ import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.menuShadow
-import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
 
 /** One choice of a menu. With [children] it opens those instead of doing something. */
 class MenuItem(
@@ -140,7 +141,7 @@ private val TOUCH_MENU_WIDTH = 250.dp
 @Composable
 internal fun Modifier.menuSurface(): Modifier {
     val desktop = Nadi2Theme.isDesktop
-    val shape = RoundedCornerShape(if (desktop) Nadi2Radius.inset else Nadi2Radius.card)
+    val shape = RoundedCornerShape(if (desktop) Nadi2Radius.control else Nadi2Radius.card)
     return menuShadow(shape)
         .clip(shape)
         .background(Nadi2Theme.colors.dialog)
@@ -161,6 +162,10 @@ internal fun MenuChoice(
     detail: String? = null,
     opensMore: Boolean = false,
     highlighted: Boolean? = null,
+    /** The choice that is on now: a check at the end. */
+    checked: Boolean = false,
+    /** Deletes something: the words and icon in red. */
+    destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = Nadi2Theme.colors
@@ -169,10 +174,9 @@ internal fun MenuChoice(
     val hovered by interaction.collectIsHoveredAsState()
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val body = Nadi2Theme.type.body
     val lit = pressed || (highlighted ?: (hovered || focused))
     val onBlue = lit && desktop
-    val ink = if (onBlue) Color.White else colors.foreground
+    val ink = if (onBlue) Color.White else if (destructive) colors.destructive else colors.foreground
     Row(
         modifier
             .fillMaxWidth()
@@ -186,10 +190,11 @@ internal fun MenuChoice(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (desktop && icon != null) Nadi2Icon(icon, 14.dp, ink, contentDescription = null)
-        Text(label, Modifier.weight(1f), color = ink, style = if (desktop) body.copy(fontSize = 13.sp, lineHeight = 16.sp) else body, maxLines = 1)
+        Text(label, Modifier.weight(1f), color = ink, style = if (desktop) Nadi2Theme.type.control.copy(lineHeight = 16.sp) else Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (detail != null) Text(detail, color = if (onBlue) ink else colors.mutedForeground, style = if (desktop) Nadi2Theme.type.caption else Nadi2Theme.type.secondary, maxLines = 1)
         if (opensMore) Nadi2Icon(Nadi2Icons.ChevronRight, if (desktop) 12.dp else 15.dp, if (onBlue) ink else colors.faintForeground)
-        if (!desktop && icon != null) Nadi2Icon(icon, 20.dp, colors.foreground, contentDescription = null)
+        if (checked) Nadi2Icon(Nadi2Icons.Check, if (desktop) 13.dp else 18.dp, if (desktop) ink else colors.link)
+        if (!desktop && icon != null) Nadi2Icon(icon, 20.dp, ink, contentDescription = null)
     }
 }
 

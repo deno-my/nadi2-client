@@ -1,16 +1,12 @@
 package com.nadi2.client.ui.components
 
-import org.jetbrains.compose.resources.stringResource
-import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.common_cancel
-import com.nadi2.client.ui.resources.common_close
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -32,17 +28,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.common_cancel
+import com.nadi2.client.ui.resources.common_close
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.dialogDrawsOwnScrim
 import com.nadi2.client.ui.theme.nadi2DialogProperties
+import org.jetbrains.compose.resources.stringResource
 
 /** The sheet's drag handle: 36 by 5 points in the input grey, 6 points from the top. */
 @Composable
@@ -115,24 +116,28 @@ fun SheetSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope
 }
 
 /**
- * A dialog's card: the dialog colour, with 20-point corners and a hairline on desktop and
+ * A dialog's card: the dialog colour, with 12-point corners, 16 of padding and a hairline on desktop and
  * 28-point corners on touch.
  */
 @Composable
 fun DialogSurface(modifier: Modifier = Modifier, width: Dp? = null, padding: PaddingValues? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
-    val shape = RoundedCornerShape(if (desktop) Nadi2Radius.dialog else Nadi2Radius.sheet)
+    val shape = RoundedCornerShape(Nadi2Theme.dimens.dialogRadius)
     Column(
         modifier
             .then(if (width != null) Modifier.width(width) else Modifier.widthIn(max = 400.dp))
             .clip(shape)
             .background(colors.dialog)
             .then(if (desktop) Modifier.hairline(colors.border, shape) else Modifier)
-            .padding(padding ?: if (desktop) PaddingValues(start = Nadi2Spacing.xl, end = Nadi2Spacing.xl, top = 22.dp, bottom = 20.dp) else PaddingValues(Nadi2Spacing.xl)),
+            .padding(padding ?: Nadi2Theme.dimens.dialogPadding),
         content = content,
     )
 }
+
+/** A dialog's title: 15 on 22 on a computer, as its controls are compact there. */
+val dialogTitleStyle: TextStyle
+    @Composable get() = if (Nadi2Theme.isDesktop) Nadi2Theme.type.cardTitle.copy(fontWeight = FontWeight.SemiBold) else Nadi2Theme.type.headline
 
 /** A centred modal dialog over the token scrim; a tap on the scrim dismisses it. */
 @Composable
@@ -178,10 +183,10 @@ fun ConfirmContent(
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     DialogSurface(width = if (desktop) 380.dp else null) {
-        Text(title, color = colors.foreground, style = Nadi2Theme.type.headline)
-        Spacer(Modifier.height(if (desktop) Nadi2Spacing.sm else 10.dp))
-        Text(message, color = colors.mutedForeground, style = if (desktop) Nadi2Theme.type.body else Nadi2Theme.type.secondary)
-        Spacer(Modifier.height(if (desktop) 20.dp else 22.dp))
+        Text(title, color = colors.foreground, style = dialogTitleStyle)
+        Spacer(Modifier.height(if (desktop) Nadi2Spacing.xs else 10.dp))
+        Text(message, color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+        Spacer(Modifier.height(if (desktop) Nadi2Spacing.lg else 22.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
             Nadi2Button(
                 stringResource(Res.string.common_cancel), onDismiss,
@@ -214,5 +219,5 @@ fun ConfirmDialog(
 /** The close button of a desktop dialog or inspector. */
 @Composable
 fun CloseButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.common_close), onClick, modifier, tint = Nadi2Theme.colors.mutedForeground, iconSize = 17.dp, size = Nadi2Layout.controlHeight, square = true)
+    Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.common_close), onClick, modifier, tint = Nadi2Theme.colors.mutedForeground, iconSize = 16.dp, square = true)
 }

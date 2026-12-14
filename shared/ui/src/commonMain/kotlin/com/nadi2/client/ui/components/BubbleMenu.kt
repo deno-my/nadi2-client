@@ -323,7 +323,7 @@ private fun MessageMenu(expanded: Boolean, copyText: String, selected: String, o
  * [offset] from the bottom left of what the menu opens from, and kept in the window, [margin] from
  * its top and bottom. A menu meant to open underneath goes above when there is no room there.
  */
-private class MenuPosition(private val offset: IntOffset, private val margin: Int) : PopupPositionProvider {
+internal class MenuPosition(private val offset: IntOffset, private val margin: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val (width, height) = popupContentSize
         val start = anchorBounds.left + offset.x

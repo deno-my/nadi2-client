@@ -27,9 +27,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,19 +53,23 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChange
 import com.nadi2.client.ui.components.BotAvatar
-import com.nadi2.client.ui.components.botLook
-import com.nadi2.client.ui.components.lookColor
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CloseButton
 import com.nadi2.client.ui.components.DialogSurface
+import com.nadi2.client.ui.components.DropdownChoice
+import com.nadi2.client.ui.components.DropdownHeading
 import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dialog
+import com.nadi2.client.ui.components.Nadi2Dropdown
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.Nadi2TextField
 import com.nadi2.client.ui.components.SheetHeader
+import com.nadi2.client.ui.components.botLook
+import com.nadi2.client.ui.components.dialogTitleStyle
 import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.components.lookColor
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_archive
@@ -184,9 +186,9 @@ fun BotFormCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = Nadi2Theme.colors
-    DialogSurface(modifier, width = 500.dp) {
+    DialogSurface(modifier, width = 460.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f).semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.headline)
+            Text(title, Modifier.weight(1f).semantics { heading() }, color = colors.foreground, style = dialogTitleStyle)
             CloseButton(actions.onDismiss)
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -370,46 +372,25 @@ private fun ModelEntry(label: String, thinking: String?, onChange: () -> Unit, a
         }
         Box {
             Nadi2IconButton(Nadi2Icons.Ellipsis, stringResource(Res.string.bot_model_more, label), { menu = true }, tint = colors.mutedForeground, iconSize = 18.dp)
-            DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = colors.dialog) {
-                MenuItem(stringResource(Res.string.bot_model_change), Nadi2Icons.Cpu) {
+            Nadi2Dropdown(menu, onDismiss = { menu = false }) {
+                DropdownChoice(stringResource(Res.string.bot_model_change), Nadi2Icons.Cpu) {
                     menu = false
                     onChange()
                 }
-                HorizontalDivider(color = colors.border)
-                Text(
-                    stringResource(Res.string.bot_thinking),
-                    Modifier.padding(horizontal = Nadi2Spacing.lg, vertical = Nadi2Spacing.xs).semantics { heading() },
-                    color = colors.mutedForeground,
-                    style = Nadi2Theme.type.caption,
-                )
+                DropdownHeading(stringResource(Res.string.bot_thinking))
                 ThinkingLevels.forEach { level ->
-                    DropdownMenuItem(
-                        text = { Text(thinkingName(level), color = colors.foreground, style = Nadi2Theme.type.body) },
-                        onClick = {
-                            menu = false
-                            actions.onThinking(level)
-                        },
-                        modifier = Modifier.semantics { selected = level == thinking },
-                        trailingIcon = if (level == thinking) ({ Nadi2Icon(Nadi2Icons.Check, 16.dp, colors.link) }) else null,
-                    )
+                    DropdownChoice(thinkingName(level), checked = level == thinking) {
+                        menu = false
+                        actions.onThinking(level)
+                    }
                 }
-                HorizontalDivider(color = colors.border)
-                MenuItem(stringResource(Res.string.bot_model_remove), Nadi2Icons.Trash2, colors.destructive) {
+                DropdownChoice(stringResource(Res.string.bot_model_remove), Nadi2Icons.Trash2, destructive = true, startsGroup = true) {
                     menu = false
                     actions.onModel(null)
                 }
             }
         }
     }
-}
-
-@Composable
-private fun MenuItem(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, ink: Color = Nadi2Theme.colors.foreground, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(text, color = ink, style = Nadi2Theme.type.body) },
-        leadingIcon = { Nadi2Icon(icon, 17.dp, ink) },
-        onClick = onClick,
-    )
 }
 
 /** The words for a thinking level; one the app does not offer is shown as the server names it. */

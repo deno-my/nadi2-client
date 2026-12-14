@@ -2,59 +2,51 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.text.style.TextOverflow
-import com.nadi2.client.ui.components.LocalWindowChrome
-import com.nadi2.client.ui.components.Nadi2Icon
-import com.nadi2.client.ui.components.SettingsTrailing
-import com.nadi2.client.ui.resources.settings_preferences
-import com.nadi2.client.ui.resources.settings_sections
-import com.nadi2.client.ui.theme.Nadi2Radius
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.unit.Dp
-import androidx.compose.runtime.Immutable
-import androidx.compose.ui.platform.testTag
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nadi2.client.core.AppInfo
@@ -62,13 +54,18 @@ import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.Appearance
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmDialog
+import com.nadi2.client.ui.components.DropdownChoice
+import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.Nadi2Button
+import com.nadi2.client.ui.components.Nadi2Dropdown
+import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.PaneHeader
 import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.components.Segment
 import com.nadi2.client.ui.components.SegmentedControl
 import com.nadi2.client.ui.components.SettingsSection
+import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
@@ -77,6 +74,8 @@ import com.nadi2.client.ui.resources.settings_account
 import com.nadi2.client.ui.resources.settings_appearance
 import com.nadi2.client.ui.resources.settings_language
 import com.nadi2.client.ui.resources.settings_language_footer
+import com.nadi2.client.ui.resources.settings_preferences
+import com.nadi2.client.ui.resources.settings_sections
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_computer
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_device
@@ -89,6 +88,7 @@ import com.nadi2.client.ui.resources.settings_theme_system
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.settings_version
 import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
@@ -371,23 +371,18 @@ private fun LanguageMenuRow(language: AppLanguage, languages: List<AppLanguage>,
             .padding(horizontal = Nadi2Spacing.lg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(Res.string.settings_language), Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.body)
+        Text(stringResource(Res.string.settings_language), Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.control)
         Box {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(language.nativeName, color = colors.mutedForeground, style = Nadi2Theme.type.body)
+                Text(language.nativeName, color = colors.mutedForeground, style = Nadi2Theme.type.control)
                 Nadi2Icon(Nadi2Icons.ChevronDown, 14.dp, colors.mutedForeground)
             }
-            DropdownMenu(open, onDismissRequest = { open = false }, containerColor = colors.dialog) {
+            Nadi2Dropdown(open, onDismiss = { open = false }) {
                 languages.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option.nativeName, color = colors.foreground, style = Nadi2Theme.type.body) },
-                        onClick = {
-                            open = false
-                            onChange(option)
-                        },
-                        modifier = Modifier.semantics { selected = option == language },
-                        trailingIcon = if (option == language) ({ Nadi2Icon(Nadi2Icons.Check, 16.dp, colors.link) }) else null,
-                    )
+                    DropdownChoice(option.nativeName, checked = option == language) {
+                        open = false
+                        onChange(option)
+                    }
                 }
             }
         }
@@ -411,7 +406,7 @@ private fun AppearanceRow(appearance: Appearance, onChange: (Appearance) -> Unit
         Segment(Appearance.LIGHT, stringResource(Res.string.settings_theme_light), Nadi2Icons.Sun),
         Segment(Appearance.DARK, stringResource(Res.string.settings_theme_dark), Nadi2Icons.Moon),
     )
-    val label: @Composable () -> Unit = { Text(stringResource(Res.string.settings_theme), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.body) }
+    val label: @Composable () -> Unit = { Text(stringResource(Res.string.settings_theme), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control) }
     if (Nadi2Theme.isDesktop) {
         Row(
             Modifier.fillMaxWidth().height(Nadi2Theme.dimens.settingsRowHeight).padding(horizontal = Nadi2Spacing.lg),
