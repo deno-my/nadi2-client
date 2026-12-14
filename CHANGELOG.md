@@ -43,7 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Softer pages, text and bot colours, the same in light and dark on phones and computers. A new bot can have any of the web app's eleven colours.
 - Buttons, fields, menus and dialogs on a computer are more compact.
 - While a bot works, its steps come first, then its avatar and "Working".
-- A saved page's card is one line with its icon, its name and when it was updated.
+- A saved page's card shows the top of the page over its name and when it was updated, on iOS, Android and Macs with Apple silicon. On a Mac the wheel scrolls the page inside the card. Elsewhere the card is one line.
 - Times, dates and day lines follow the system's region and its 12 or 24 hour setting on the Mac, iPhone and Android, and "Today" and "Yesterday" are in the app's language.
 - A bot looks the same as on the web: the app reads the shape and colour chosen there.
 - Send stays beside Stop while a bot works, so you can write to it without stopping it.

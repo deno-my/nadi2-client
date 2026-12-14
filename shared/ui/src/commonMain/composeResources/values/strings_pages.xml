@@ -12,4 +12,5 @@
     <string name="page_failed">The page could not be opened.</string>
     <string name="page_browser">Open in browser</string>
     <string name="page_no_view">Pages open in your browser on this computer.</string>
+    <string name="page_preview_failed">This page couldn't load</string>
 </resources>

@@ -208,6 +208,13 @@ internal object MacVideo {
         val image = o.objc_msgSend(generator, sel("copyCGImageAtTime:actualTime:error:"), CMTime.ByValue(0, 1), null, null)
         send(generator, "release")
         image ?: return@pool null
+        val picture = picture(image)
+        graphics.CGImageRelease(image)
+        VideoPoster(picture.toComposeImageBitmap(), time(asset, "duration").millis)
+    }
+
+    /** A CGImage's picture. */
+    fun picture(image: Pointer): Image {
         val width = graphics.CGImageGetWidth(image).toInt()
         val height = graphics.CGImageGetHeight(image).toInt()
         val row = width * 4
@@ -217,8 +224,7 @@ internal object MacVideo {
         graphics.CGContextDrawImage(context, NSRect.ByValue(0.0, 0.0, width.toDouble(), height.toDouble()), image)
         graphics.CGContextRelease(context)
         graphics.CGColorSpaceRelease(space)
-        graphics.CGImageRelease(image)
-        VideoPoster(picture(pixels.getByteArray(0, row * height), width, height, row).toComposeImageBitmap(), time(asset, "duration").millis)
+        return picture(pixels.getByteArray(0, row * height), width, height, row)
     }
 
     private fun string(value: String): Pointer? {

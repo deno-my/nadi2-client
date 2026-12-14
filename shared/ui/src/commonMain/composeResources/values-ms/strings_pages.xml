@@ -12,4 +12,5 @@
     <string name="page_failed">Halaman tidak dapat dibuka.</string>
     <string name="page_browser">Buka dalam pelayar</string>
     <string name="page_no_view">Halaman dibuka dalam pelayar pada komputer ini.</string>
+    <string name="page_preview_failed">Halaman ini tidak dapat dimuatkan</string>
 </resources>

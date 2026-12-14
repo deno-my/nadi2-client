@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlin.time.Instant
 
@@ -34,8 +35,8 @@ sealed interface MessagePart {
     /** An attached file. [size] in bytes, when known. */
     data class File(val artifactId: String, val name: String, val mimeType: String, val size: Long?) : MessagePart
 
-    /** A page the bot saved. */
-    data class Page(val pageId: String, val title: String) : MessagePart
+    /** A page the bot saved, at the [version] it had then; 0 when the server did not say. */
+    data class Page(val pageId: String, val title: String, val version: Int = 0) : MessagePart
 
     /** A small key and value table, such as a receipt. */
     data class Card(val lines: List<Pair<String, String>>) : MessagePart
@@ -193,7 +194,7 @@ data class ChatMessage(
                     str("mimeType").orEmpty(),
                     (o["size"] as? JsonPrimitive)?.longOrNull,
                 )
-                "page" -> MessagePart.Page(str("pageId").orEmpty(), str("title").orEmpty().ifBlank { "Untitled page" })
+                "page" -> MessagePart.Page(str("pageId").orEmpty(), str("title").orEmpty().ifBlank { "Untitled page" }, (o["version"] as? JsonPrimitive)?.intOrNull ?: 0)
                 "card" -> (o["lines"] as? JsonArray)?.mapNotNull { line ->
                     val l = line as? JsonObject ?: return@mapNotNull null
                     val k = l["k"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null

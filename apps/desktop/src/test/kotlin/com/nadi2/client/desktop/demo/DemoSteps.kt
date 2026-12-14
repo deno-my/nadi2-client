@@ -9,13 +9,14 @@ import java.awt.Window
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 import java.awt.event.MouseEvent
+import java.awt.event.MouseWheelEvent
 import java.io.File
 import kotlin.concurrent.thread
 
 /**
  * Works the demo's window from a file, for screenshots of the real app without taking the mouse:
  * each line added to [file] is one step, with points from the window's top left corner. `click x
- * y`, `menu x y` (right click), `move x y`, `key CODE [meta]` with a [KeyEvent] code, `size w h`, and
+ * y`, `menu x y` (right click), `move x y`, `wheel x y n` (down by n notches), `key CODE [meta]` with a [KeyEvent] code, `size w h`, and
  * `alert`, a bot's news as a notification.
  */
 internal fun followSteps(window: Window, file: File, notifier: SystemNotifier) = thread(isDaemon = true, name = "demo steps") {
@@ -45,6 +46,11 @@ private fun take(window: Window, step: List<String>) {
         "click" -> press(window, numbers[0], numbers[1], MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK)
         "menu" -> press(window, numbers[0], numbers[1], MouseEvent.BUTTON3, InputEvent.BUTTON3_DOWN_MASK)
         "move" -> mouse(window, MouseEvent.MOUSE_MOVED, numbers[0], numbers[1])
+        "wheel" -> {
+            val target = canvas(window)
+            val at = javax.swing.SwingUtilities.convertPoint(window, numbers[0], numbers[1], target)
+            target.dispatchEvent(MouseWheelEvent(target, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), 0, at.x, at.y, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, numbers[2]))
+        }
         "size" -> window.setSize(numbers[0], numbers[1])
         "key" -> for (kind in listOf(KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED)) {
             val target = canvas(window)

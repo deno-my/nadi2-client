@@ -65,8 +65,25 @@ internal object Showcase {
         return """{"threadId":"t","botId":"$botId","cursor":$seq,"olderCursor":null,"messages":[${messages.joinToString(",")}]$runs}"""
     }
 
+    /**
+     * How the demo's page is served, from NADI2_DEMO_PAGE: `slow` (after a minute), `missing`,
+     * `framed` (in a frame that posts its height, as the server draws a bot's page) or plain.
+     */
+    val pageMode: String? = System.getenv("NADI2_DEMO_PAGE")
+
     /** The one page the demo's bots saved, as `GET /pages/{pageId}` answers it. */
-    fun page(id: String) = """{"id":"$id","title":"Penang weekend","updatedAt":"${ago(19.minutes)}","html":${JsonPrimitive(resource("penang-weekend.html").decodeToString())}}"""
+    fun page(id: String): String {
+        val html = resource("penang-weekend.html").decodeToString()
+        return """{"id":"$id","title":"Penang weekend","updatedAt":"${ago(19.minutes)}","html":${JsonPrimitive(if (pageMode == "framed") framed(html) else html)}}"""
+    }
+
+    private fun framed(html: String): String {
+        val report = "<script>new ResizeObserver(() => requestAnimationFrame(() => parent.postMessage({type:'nadi2-page:height',height:document.body.scrollHeight,scrollHeight:document.scrollingElement.scrollHeight},'*'))).observe(document.body)</script>"
+        val inner = html.replace("</main>", "</main>$report").replace("&", "&amp;").replace("\"", "&quot;")
+        return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-src about:\">" +
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><style>html,body{height:100%;margin:0;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style>" +
+            "</head><body><iframe sandbox=\"allow-scripts\" srcdoc=\"$inner\"></iframe></body></html>"
+    }
 
     /** A drawn jetty at sunset with a boat going by, 42 seconds long. */
     fun video(): ByteArray = resource("jetty-walk.mp4")

@@ -321,13 +321,12 @@ internal fun PageIcon(width: Dp) {
 private val PAGE_LINES = listOf(0.8f, 1f, 0.6f)
 
 /**
- * A page the bot saved: its icon, its title and when it was [updated]. 300 points wide on touch,
- * 320 on desktop. Without [onClick] it only names the page.
+ * A page the bot saved, in one line where it has no preview: its icon, its title and when it was
+ * [updated]. 300 points wide on touch, 320 on desktop. Without [onClick] it only names the page.
  */
 @Composable
 fun PageCard(title: String, modifier: Modifier = Modifier, updated: String? = null, onClick: (() -> Unit)? = null) {
     val colors = Nadi2Theme.colors
-    val type = Nadi2Theme.type
     val shape = RoundedCornerShape(Nadi2Radius.pageCard)
     val openLabel = stringResource(Res.string.page_open, title)
     Row(
@@ -341,6 +340,17 @@ fun PageCard(title: String, modifier: Modifier = Modifier, updated: String? = nu
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
     ) {
+        PageCardLabel(title, updated, Modifier.weight(1f))
+        if (onClick != null) Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
+    }
+}
+
+/** What a page's card says: its icon, its title and when it was [updated]. */
+@Composable
+internal fun PageCardLabel(title: String, updated: String?, modifier: Modifier = Modifier) {
+    val colors = Nadi2Theme.colors
+    val type = Nadi2Theme.type
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
         PageIcon(28.dp)
         Column(Modifier.weight(1f)) {
             Text(title, color = colors.foreground, style = type.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -349,6 +359,5 @@ fun PageCard(title: String, modifier: Modifier = Modifier, updated: String? = nu
                 color = colors.mutedForeground, style = type.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (onClick != null) Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
     }
 }

@@ -122,6 +122,8 @@ import com.nadi2.client.ui.files.ViewerRequest
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.pages.LocalPageHost
+import com.nadi2.client.ui.pages.LocalPagePreviews
+import com.nadi2.client.ui.pages.PagePreviewCard
 import com.nadi2.client.ui.pages.PageContent
 import com.nadi2.client.ui.pages.PhonePageBar
 import com.nadi2.client.ui.resources.Res
@@ -807,7 +809,12 @@ private fun SavedPageCard(page: MessagePart.Page, at: Instant?) {
         // "Yesterday" reads "yesterday" after "updated".
         if (text == labels.yesterday) text.replaceFirstChar { c -> c.lowercase() } else text
     }
-    PageCard(page.title, updated = updated, onClick = open?.let { { it(page.pageId, page.title) } })
+    val previews = LocalPagePreviews.current
+    if (open != null && previews != null) {
+        PagePreviewCard(page, previews, updated, onOpen = { open(page.pageId, page.title) })
+    } else {
+        PageCard(page.title, updated = updated, onClick = open?.let { { it(page.pageId, page.title) } })
+    }
 }
 
 @Composable

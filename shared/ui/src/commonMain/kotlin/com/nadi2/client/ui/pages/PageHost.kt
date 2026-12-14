@@ -19,7 +19,9 @@ data class PageRequest(val pageId: String, val title: String, val spaceId: Strin
 
 /** Holds the page that is open, if any, beside the chat or ([fullSize]) over the whole window. */
 @Stable
-class PageHost(private val read: suspend (PageRequest) -> Nadi2Result<SavedPage>) {
+class PageHost(private val reads: PageReads) {
+    constructor(read: suspend (PageRequest) -> Nadi2Result<SavedPage>) : this(PageReads(fetch = read))
+
     var request: PageRequest? by mutableStateOf(null)
         private set
 
@@ -46,7 +48,7 @@ class PageHost(private val read: suspend (PageRequest) -> Nadi2Result<SavedPage>
         val asked = request ?: return
         if (!again && page is Nadi2Result.Success) return
         page = null
-        val result = read(asked)
+        val result = reads.read(asked, again = again)
         if (request == asked) page = result
     }
 }
