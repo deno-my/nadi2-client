@@ -72,8 +72,6 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isCtrlPressed
-import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
@@ -118,6 +116,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
@@ -158,7 +157,8 @@ fun ImageViewerLayer(host: ImageViewerHost) {
  * The picture viewer of mockup 07. On a phone: black, with close, "2 of 6", save and share, the
  * sender and time, and a strip of the chat's pictures. On a computer: a dark layer over the window
  * with the name, the count, zoom buttons, Save, Share (or Open), close, side arrows and the strip.
- * Pinch, double tap, ⌘ or Ctrl and scroll, the buttons and the + and - keys zoom; zoomed in, the
+ * Pinch, double tap, the mouse wheel or a trackpad scroll (around the pointer), the buttons and the +
+ * and - keys zoom; zoomed in, the
  * picture fills the whole window and moves with a drag; swipes, the arrows and the arrow keys go
  * between pictures; Escape closes.
  */
@@ -274,9 +274,10 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
             ViewerPage(
                 image = images[page],
                 target = request.target,
-                transform = transforms[page] ?: ViewerTransform(),
+                transform = { transforms[page] ?: ViewerTransform() },
                 onTransform = { transforms[page] = it },
                 onFrame = { frames[page] = it },
+                current = page == current,
                 insets = PaddingValues(start = sides, end = sides, top = topBar, bottom = bottomBar),
             )
         }
@@ -383,14 +384,18 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
     }
 }
 
+/** How much one step of a mouse wheel zooms: the picture grows by this power of e. */
+private const val SCROLL_ZOOM = 0.12f
+
 /** One picture of the viewer, fitted to [insets] and zoomed by [transform]. */
 @Composable
 private fun ViewerPage(
     image: ViewerImage,
     target: ChatTarget,
-    transform: ViewerTransform,
+    transform: () -> ViewerTransform,
     onTransform: (ViewerTransform) -> Unit,
     onFrame: (ViewerFrame) -> Unit,
+    current: Boolean,
     insets: PaddingValues,
 ) {
     val files = LocalChatFiles.current
@@ -427,15 +432,22 @@ private fun ViewerPage(
             ViewerFrame(window, area, Size(picture.width.toFloat(), picture.height.toFloat()))
         }
         LaunchedEffect(frame) { onFrame(frame) }
+        // Read at each event, not once a frame: several steps of a scroll can come between two frames.
         val latest by rememberUpdatedState(transform)
         val latestFrame by rememberUpdatedState(frame)
+        // Where the pointer last was, for a trackpad pinch, which does not say. Not read while drawing.
+        val pointer = remember { mutableStateOf(frame.area.center) }
+        val pinch = LocalTrackpadPinch.current
+        if (current && pinch != null) {
+            LaunchedEffect(pinch) { pinch.factors.collect { factor -> onTransform(latestFrame.zoomAt(latest(), latest().zoom * factor, pointer.value)) } }
+        }
         Canvas(
             Modifier
                 .fillMaxSize()
                 .semantics { contentDescription = image.name }
                 .pointerInput(Unit) {
                     detectTapGestures(onDoubleTap = { at ->
-                        val t = latest
+                        val t = latest()
                         onTransform(if (t.zoomed) ViewerTransform() else latestFrame.zoomAt(t, ViewerFrame.DOUBLE_TAP_ZOOM, at))
                     })
                 }
@@ -450,7 +462,7 @@ private fun ViewerPage(
                         do {
                             val event = awaitPointerEvent()
                             val fingers = event.changes.count { it.pressed }
-                            val t = latest
+                            val t = latest()
                             if (fingers >= 2 || t.zoomed) {
                                 val change = event.calculateZoom()
                                 val pan = event.calculatePan()
@@ -469,27 +481,28 @@ private fun ViewerPage(
                     }
                 }
                 .pointerInput(Unit) {
-                    // On a computer: ⌘ or Ctrl and scroll zooms at the pointer; scroll moves a zoomed picture.
+                    // On a computer, scrolling zooms around the pointer. A sideways scroll goes between
+                    // pictures at fit, which the pager does, and moves a zoomed picture.
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent()
-                            if (event.type != PointerEventType.Scroll) continue
                             val change = event.changes.firstOrNull() ?: continue
+                            pointer.value = change.position
+                            if (event.type != PointerEventType.Scroll) continue
                             val delta = change.scrollDelta
-                            val t = latest
-                            val mods = event.keyboardModifiers
-                            if (mods.isCtrlPressed || mods.isMetaPressed) {
-                                onTransform(latestFrame.zoomAt(t, t.zoom * exp(-delta.y * 0.12f), change.position))
-                                change.consume()
-                            } else if (t.zoomed) {
-                                onTransform(latestFrame.pan(t, Offset(-delta.x, -delta.y) * 40f))
-                                change.consume()
+                            val t = latest()
+                            if (abs(delta.x) > abs(delta.y)) {
+                                if (!t.zoomed) continue
+                                onTransform(latestFrame.pan(t, Offset(-delta.x * 40f, 0f)))
+                            } else {
+                                onTransform(latestFrame.zoomAt(t, t.zoom * exp(-delta.y * SCROLL_ZOOM), change.position))
                             }
+                            change.consume()
                         }
                     }
                 },
         ) {
-            val bounds = frame.bounds(transform)
+            val bounds = frame.bounds(transform())
             drawImage(
                 picture,
                 srcOffset = IntOffset.Zero,

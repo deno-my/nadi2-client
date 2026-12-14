@@ -29,7 +29,12 @@ val desktopJvmArgs = listOf(
     "-XX:ReservedCodeCacheSize=64m",
     "-XX:TieredStopAtLevel=1",
     "-Xss512k",
-)
+) + if (System.getProperty("os.name").startsWith("Mac")) {
+    // The trackpad pinch, for the picture viewer; Java keeps it in a package it does not export.
+    listOf("--add-exports=java.desktop/com.apple.eawt.event=ALL-UNNAMED")
+} else {
+    emptyList()
+}
 
 // src/test holds only the screenshot harness and the demo run (renderScreenshots, runDemo), no tests.
 tasks.test {
