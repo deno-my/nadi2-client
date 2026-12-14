@@ -20,7 +20,7 @@ data class BotProfile(
     val name: String,
     val description: String,
     val instructions: String,
-    /** The stored avatar value: `#RRGGBB`, or a photo (see [isBotPhoto]). */
+    /** The stored avatar value: `#RRGGBB`, `#RRGGBB::shape_N`, or a photo (see [isBotPhoto]). */
     val color: String?,
     /** The bot's own model; both null when it follows the account's default. */
     val modelProvider: String?,
@@ -29,6 +29,8 @@ data class BotProfile(
     val thinkingLevel: String? = null,
     /** Tell the person when a reply finishes. */
     val notifyOnFinish: Boolean,
+    /** The bot is in the logo avatar set (see [isLogoAvatarSet]). */
+    val logoAvatar: Boolean = false,
 ) {
     val followsDefaultModel: Boolean get() = modelProvider == null || modelId == null
 
@@ -45,6 +47,9 @@ const val BOT_PHOTO_MAX_LENGTH: Int = 200_000
 /** True when a bot's avatar value is a photo: a `data:image/...` URL, or the server's file path for one. */
 fun isBotPhoto(value: String): Boolean = value.startsWith("data:image/") || value.startsWith(BOT_PHOTO_PATH)
 
+/** True for the server's avatar set that draws the Nadi2 tile; every other value is the drawn bodies. */
+fun isLogoAvatarSet(set: String?): Boolean = set == "nadi2"
+
 /** A bot that was archived: it left the chat list, and its chat and memories are kept. */
 data class ArchivedBot(
     val id: String,
@@ -56,6 +61,7 @@ data class ArchivedBot(
     val updatedAt: String?,
     /** The space the bot is in; restoring it or reading its chat names it. */
     val spaceId: String? = null,
+    val logoAvatar: Boolean = false,
 )
 
 /** A model the bot can run on, from `GET /models`. */
@@ -232,7 +238,7 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
     override suspend fun restore(botId: String): Nadi2Result<Unit> = api.botsRestore(botId).map { }
 
     override suspend fun archived(): Nadi2Result<List<ArchivedBot>> = api.botsListArchived().map { list ->
-        list.map { ArchivedBot(it.id, it.name, it.color.ifBlank { null }, it.preview, it.updatedAt, it.spaceId) }.sortedByDescending { it.updatedAt }
+        list.map { ArchivedBot(it.id, it.name, it.color.ifBlank { null }, it.preview, it.updatedAt, it.spaceId, isLogoAvatarSet(it.avatarSet)) }.sortedByDescending { it.updatedAt }
     }
 
     override suspend fun photo(path: String): Nadi2Result<ByteArray> = transport.bytes(path)
@@ -290,4 +296,5 @@ internal fun BotsGetResponse.toProfile() = BotProfile(
     modelId = modelId,
     thinkingLevel = thinkingLevel,
     notifyOnFinish = notifyOnFinish,
+    logoAvatar = isLogoAvatarSet(avatarSet),
 )

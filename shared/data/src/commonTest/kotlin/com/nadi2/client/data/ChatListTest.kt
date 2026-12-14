@@ -58,6 +58,16 @@ class ChatListTest {
     """.trimIndent()
 
     @Test
+    fun aBotInTheLogoAvatarSetIsMarked() {
+        val json = spacesJson
+            .replaceFirst("\"name\":\"Customer Care\"", "\"name\":\"Customer Care\",\"avatarSet\":\"nadi2\"")
+            .replaceFirst("\"name\":\"A\"", "\"name\":\"A\",\"avatarSet\":\"nadi2\"")
+        val rows = ChatList.from(Nadi2Json.decodeFromString(SpacesListResponse.serializer(), json)).sections[0].rows
+        assertEquals(listOf("Customer Care"), rows.filter { it.logoAvatar }.map { it.name })
+        assertEquals(listOf(true), rows.first { it.kind == ChatRow.Kind.GROUP }.memberLogos)
+    }
+
+    @Test
     fun mixesBotsAndGroupsPinnedFirstThenNewest() {
         val list = ChatList.from(Nadi2Json.decodeFromString(SpacesListResponse.serializer(), spacesJson))
 

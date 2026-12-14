@@ -83,7 +83,6 @@ import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.theme.botColor
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_profile_title
 import com.nadi2.client.ui.resources.bot_load_failed
@@ -296,7 +295,7 @@ private fun ProfileHead(profile: BotProfile, wide: Boolean, onMessage: () -> Uni
         Modifier.fillMaxWidth().padding(top = if (wide) 28.dp else Nadi2Spacing.sm, bottom = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BotAvatar(profile.color, profile.id, if (wide) 64.dp else 76.dp)
+        BotAvatar(profile.color, profile.id, if (wide) 64.dp else 76.dp, logo = profile.logoAvatar)
         Spacer(Modifier.height(Nadi2Spacing.lg))
         Text(
             profile.name,

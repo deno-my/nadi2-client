@@ -115,7 +115,7 @@ class AvatarMotionUiTest {
 
     @Composable
     private fun Row(id: String, working: Boolean = false) =
-        ChatRowItem("", "", "", unread = false, working = working) { BotAvatar("#FF781C", id, 36.dp, working = working) }
+        ChatRowItem("", "", "", unread = false, working = working) { BotAvatar("#00C972", id, 36.dp, working = working) }
 
     @Test
     fun aWorkingBotMovesAndARestingOneHoldsStill() {

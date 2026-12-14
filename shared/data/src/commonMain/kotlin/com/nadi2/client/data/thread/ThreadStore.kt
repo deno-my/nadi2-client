@@ -12,6 +12,7 @@ import com.nadi2.client.api.app.ThreadsStopRequest
 import com.nadi2.client.api.app.ThreadsSubscribeEvent
 import com.nadi2.client.api.threadUpdates
 import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.data.bots.isLogoAvatarSet
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.secureRandomBytes
@@ -42,7 +43,7 @@ data class ChatTarget(val botId: String? = null, val groupId: String? = null) {
 }
 
 /** A bot in a group chat, for its messages' name and avatar. */
-data class ChatMember(val botId: String, val name: String, val color: String)
+data class ChatMember(val botId: String, val name: String, val color: String, val logoAvatar: Boolean = false)
 
 /**
  * A bot at work on a reply. [text] is the reply so far as it streams in; [activity] is what the
@@ -200,7 +201,7 @@ class ThreadStore(
                         hasOlder = thread.olderCursor != null || s.messages.any { m -> loaded.firstOrNull()?.let { m.seq < it.seq } == true },
                         error = null,
                         unreachable = false,
-                        members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color) },
+                        members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color, isLogoAvatarSet(it.avatarSet)) },
                         runs = thread.activeRuns.orEmpty().filter { it.status in ACTIVE }.map { run ->
                             caughtUp(s.runs.firstOrNull { it.runId == run.id }, LiveRun(run.id, run.botId), liveRows[LiveRow.idOf(run.id)], loaded, thread.cursor)
                                 .copy(waiting = run.status == WAITING, userId = run.userId)

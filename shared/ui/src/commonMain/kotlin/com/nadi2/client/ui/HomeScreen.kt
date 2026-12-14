@@ -703,7 +703,7 @@ private fun PhoneMenu(list: ChatList, account: Account, onOpenBot: (String) -> U
             )
             LazyColumn(Modifier.weight(1f)) {
                 items(list.bots, key = { "bot-${it.id}" }) { bot ->
-                    MenuRow(bot.name, onClick = { onOpenBot(bot.id) }) { BotAvatar(bot.color, bot.id, 36.dp) }
+                    MenuRow(bot.name, onClick = { onOpenBot(bot.id) }) { BotAvatar(bot.color, bot.id, 36.dp, logo = bot.logoAvatar) }
                 }
                 item {
                     MenuRow(stringResource(Res.string.home_new_bot), Modifier.padding(top = Nadi2Spacing.xxs), onClick = onNewBot) { NewBotTile(36.dp) }
@@ -806,6 +806,7 @@ internal fun ArchivedBot.toChatRow() = ChatRow(
     pinned = false,
     unread = false,
     spaceId = spaceId,
+    logoAvatar = logoAvatar,
 )
 
 internal fun BotProfile.toChatRow() = ChatRow(
@@ -818,4 +819,5 @@ internal fun BotProfile.toChatRow() = ChatRow(
     memberColors = emptyList(),
     pinned = false,
     unread = false,
+    logoAvatar = logoAvatar,
 )

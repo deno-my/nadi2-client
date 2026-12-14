@@ -9,7 +9,6 @@ import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.contrastRatio
 import com.nadi2.client.ui.theme.nadi2Colors
 import com.nadi2.client.ui.theme.Nadi2Brand
-import com.nadi2.client.ui.theme.botColor
 import com.nadi2.client.ui.theme.toColorScheme
 import com.nadi2.client.ui.theme.tokenColor
 import kotlin.test.Test
@@ -99,12 +98,5 @@ class ThemeTest {
         val dark = DarkColors.toColorScheme()
         assertEquals(DarkColors.background, dark.surface)
         assertEquals(DarkColors.destructive, dark.error)
-    }
-
-    @Test
-    fun botColourFallsBackToABrandColour() {
-        assertEquals(tokenColor("#3EC5A8"), botColor("#3EC5A8", "b1"))
-        assertTrue(botColor("not a colour", "b1") in Nadi2Brand.botColors)
-        assertEquals(botColor(null, "b1"), botColor(null, "b1"))
     }
 }

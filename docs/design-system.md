@@ -61,7 +61,7 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | overlay | `rgba(0,0,0,0.19)` | `rgba(0,0,0,0.28)` |
 | page tile / edge / line | `#ECECEE` / `#DADADD` / `#A1A1A6` | `#343434` / `#414141` / `#626262` |
 
-Brand: accent `#3DDC97`, ink `#0B0B0F`, bot eyes `#101014`, bot colours `#3EC5A8 #F5A03C #6A6BF5 #9B5CF6 #3B82F6 #F2622A #D9508A`.
+Brand: accent `#3DDC97`, ink `#0B0B0F`, New bot colours `#3EC5A8 #F5A03C #6A6BF5 #9B5CF6 #3B82F6 #F2622A #D9508A`.
 
 ## The computer's palette
 
@@ -95,7 +95,7 @@ The window is `rail` grey (`#E8E8EB` / `#0F0F0F`). Bots and Settings are each on
 
 ## Avatars
 
-A bot's body is drawn from its id: the id picks one of ten shapes (cloud, drop, round, star and others), its wobble and its eye tilt, so the same bot looks the same everywhere. The colour is the bot's own. Group avatars stack two or three members, or show `+N`.
+A bot is drawn from its stored avatar value with the web app's rules (`botLook` in `BotLook.kt`), so the same bot looks the same everywhere. `#RRGGBB` is the body its id picks, one of ten (cloud, drop, round, star and others), with its own wobble and eye tilt. `#RRGGBB::shape_N` is one of eight chosen shapes. A photo is shown as it is. A bot whose `avatarSet` is `nadi2` is the Nadi2 tile, unless it has a shape or a photo. A colour from the palette's earlier version shows as today's. The eyes are cut-outs in the page's colour, or ink on a pale body. Group avatars stack two or three members, or show `+N`.
 
 A bot at work moves, with the web app's values (`AvatarMotion.kt`): each shape bobs, stretches, sways or turns in its own way, its outline shifts, and its eyes look around and blink. A resting bot holds still. On a computer it turns toward the pointer while the pointer is over its row in the chat list, and back when it leaves. Nothing moves under Reduce Motion (`LocalReduceMotion`), while the window is hidden, or off screen; the green dot and "Working" still show. The motion is read only while drawing, so it does not compose the row again.
 
