@@ -17,6 +17,8 @@ import com.nadi2.client.data.bots.ThinkingChange
 import com.nadi2.client.data.bots.isBotPhoto
 import com.nadi2.client.ui.components.avatarFamily
 import com.nadi2.client.ui.components.avatarSeed
+import com.nadi2.client.ui.components.lookColor
+import com.nadi2.client.ui.components.lookWithColor
 import com.nadi2.client.ui.theme.Nadi2Brand
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +98,8 @@ class BotForm private constructor(
     val thinking: String?,
     val busy: Boolean,
     val error: BotMessage?,
+    /** The bot is in the logo avatar set, for its picture in the form. */
+    val logoAvatar: Boolean,
     /** The colours on offer, fixed when the form opens: the palette, led by the bot's own colour if it is not in it. */
     val colors: List<String>,
 ) {
@@ -107,7 +111,8 @@ class BotForm private constructor(
         photo: String? = null,
         model: ModelChange.To? = null,
         thinking: String? = null,
-    ) : this(TextFieldState(name), TextFieldState(instructions), color, look, photo, model, thinking, busy = false, error = null, colors = colorsFor(color))
+        logoAvatar: Boolean = false,
+    ) : this(TextFieldState(name), TextFieldState(instructions), color, look, photo, model, thinking, busy = false, error = null, logoAvatar = logoAvatar, colors = colorsFor(lookColor(color)))
 
     val canSubmit: Boolean get() = !busy && name.text.isNotBlank()
 
@@ -123,7 +128,7 @@ class BotForm private constructor(
         thinking: String? = this.thinking,
         busy: Boolean = this.busy,
         error: BotMessage? = this.error,
-    ): BotForm = BotForm(name, instructions, color, look, photo, model, thinking, busy, error, colors)
+    ): BotForm = BotForm(name, instructions, color, look, photo, model, thinking, busy, error, logoAvatar, colors)
 
     private companion object {
         fun colorsFor(own: String): List<String> = Nadi2Brand.botColorValues.let { palette ->
@@ -244,12 +249,14 @@ class BotProfileViewModel(
                     photo = profile.photo,
                     model = model,
                     thinking = profile.thinkingLevel.takeIf { model != null },
+                    logoAvatar = profile.logoAvatar,
                 ),
             )
         }
     }
 
-    fun setEditColor(color: String) = editForm { it.copy(color = color) }
+    /** Another colour for the same body: a chosen shape stays. */
+    fun setEditColor(color: String) = editForm { it.copy(color = lookWithColor(it.color, color)) }
 
     /** A new photo (`data:` URL), or null to go back to the colour. */
     fun setEditPhoto(photo: String?) = editForm { it.copy(photo = photo, error = null) }

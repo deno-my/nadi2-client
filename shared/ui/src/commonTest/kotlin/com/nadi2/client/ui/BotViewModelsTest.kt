@@ -225,6 +225,18 @@ class BotProfileViewModelTest {
     }
 
     @Test
+    fun anotherColourKeepsTheShapeTheBotWasGiven() = runTest {
+        val bots = FakeBots().apply { profile = Nadi2Result.Success(WRITER.copy(color = "#FF781C::shape_3")) }
+        val vm = loaded(bots)
+        vm.startEdit()
+        assertEquals("#FF781C", vm.state.value.editing!!.colors.first(), "the colours on offer have no shape in them")
+        vm.setEditColor("#3EC5A8")
+        vm.saveEdit()
+        advanceUntilIdle()
+        assertEquals(BotChanges(color = "#3EC5A8::shape_3"), bots.updates.single())
+    }
+
+    @Test
     fun anEditWithNoChangesJustCloses() = runTest {
         val bots = FakeBots()
         val vm = loaded(bots)

@@ -148,7 +148,7 @@ private val EYE_LOOPS = listOf(
  */
 internal fun bodyPivot(family: Int): Offset = if (family == BELL_FAMILY) Offset(60f, 24f) else Offset(60f, 60f)
 
-private const val BELL_FAMILY = 7
+internal const val BELL_FAMILY = 7
 
 /** A working body [timeMs] into its loop. */
 internal fun workingBody(family: Int, timeMs: Long): PartPose = BODY_LOOPS[family].at(timeMs)

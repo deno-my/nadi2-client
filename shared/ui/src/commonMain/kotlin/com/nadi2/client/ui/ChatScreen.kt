@@ -161,11 +161,13 @@ import org.jetbrains.compose.resources.stringResource
 /** What the open chat is, as the chat list knows it: its name and how to draw it. */
 data class ChatHeader(
     val title: String,
-    /** The bot's colour; null for a group. */
+    /** The bot's stored avatar value; null for a group. */
     val botColor: String?,
     val group: Boolean,
     /** Members the chat list knows, used until the chat itself names them. */
     val members: List<ChatMember> = emptyList(),
+    /** The bot is in the logo avatar set. */
+    val logoAvatar: Boolean = false,
     val avatar: @Composable (Dp) -> Unit,
 )
 
@@ -592,7 +594,7 @@ internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, Ch
     val member = run.botId?.let { members[it] }
     val color = if (header.group) member?.color else header.botColor
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BotAvatar(color, run.botId ?: run.runId, 30.dp, working = true)
+        BotAvatar(color, run.botId ?: run.runId, 30.dp, working = true, logo = if (header.group) member?.logoAvatar == true else header.logoAvatar)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
             if (header.group && member != null) {
                 Text(member.name, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold))
@@ -685,7 +687,7 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (inGroup && showAuthor) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                BotAvatar(member?.color, message.botId ?: message.id, 24.dp)
+                BotAvatar(member?.color, message.botId ?: message.id, 24.dp, logo = member?.logoAvatar == true)
                 Text(
                     member?.name?.takeIf { it.isNotBlank() } ?: message.authorName ?: stringResource(Res.string.chat_bot_fallback_name),
                     color = colors.mutedForeground,

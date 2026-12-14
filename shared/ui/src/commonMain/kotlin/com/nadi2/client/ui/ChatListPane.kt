@@ -467,8 +467,9 @@ val ChatRow.target: ChatTarget
 fun ChatRow.header(): ChatHeader = ChatHeader(
     title = name,
     botColor = color,
+    logoAvatar = logoAvatar,
     group = kind == ChatRow.Kind.GROUP,
-    members = memberIds.mapIndexed { i, id -> ChatMember(id, memberNames.getOrNull(i).orEmpty(), memberColors.getOrNull(i).orEmpty()) },
+    members = memberIds.mapIndexed { i, id -> ChatMember(id, memberNames.getOrNull(i).orEmpty(), memberColors.getOrNull(i).orEmpty(), memberLogos.getOrNull(i) == true) },
     avatar = { size -> ChatAvatar(this, size) },
 )
 
@@ -476,9 +477,9 @@ fun ChatRow.header(): ChatHeader = ChatHeader(
 @Composable
 fun ChatAvatar(row: ChatRow, size: androidx.compose.ui.unit.Dp, working: Boolean = false) {
     when (row.kind) {
-        ChatRow.Kind.BOT -> BotAvatar(row.color, row.id, size, working = working)
+        ChatRow.Kind.BOT -> BotAvatar(row.color, row.id, size, working = working, logo = row.logoAvatar)
         ChatRow.Kind.GROUP -> GroupAvatar(
-            row.memberColors.mapIndexed { i, c -> AvatarMember(row.memberIds.getOrNull(i) ?: "${row.id}-$i", c) },
+            row.memberColors.mapIndexed { i, c -> AvatarMember(row.memberIds.getOrNull(i) ?: "${row.id}-$i", c, row.memberLogos.getOrNull(i) == true) },
             size,
         )
     }

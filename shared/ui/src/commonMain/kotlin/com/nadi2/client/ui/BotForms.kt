@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChange
 import com.nadi2.client.ui.components.BotAvatar
+import com.nadi2.client.ui.components.botLook
+import com.nadi2.client.ui.components.lookColor
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CloseButton
 import com.nadi2.client.ui.components.DialogSurface
@@ -104,7 +106,6 @@ import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.theme.botColor
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -252,7 +253,7 @@ fun BotFormSheetContent(
 @Composable
 private fun FormPhoto(form: BotForm, avatarId: String?, actions: BotFormActions, size: Dp, modifier: Modifier) {
     val id = avatarId ?: AvatarLooks[form.look ?: DEFAULT_LOOK].previewId
-    BotPhotoField(form.photo, form.color, id, size, actions.onPhoto, actions.onProblem, modifier)
+    BotPhotoField(form.photo, form.color, id, form.logoAvatar, size, actions.onPhoto, actions.onProblem, modifier)
 }
 
 /**
@@ -272,9 +273,9 @@ private fun FormChoices(form: BotForm, avatarId: String?, actions: BotFormAction
                 form.colors.forEach { value ->
                     val index = Nadi2Brand.botColorValues.indexOfFirst { it.equals(value, ignoreCase = true) }
                     ColorSwatch(
-                        color = botColor(value, value),
+                        color = botLook(value, value).color,
                         name = stringResource(ColorNames.getOrNull(index) ?: Res.string.bot_colour_current),
-                        selected = value.equals(form.color, ignoreCase = true),
+                        selected = value.equals(lookColor(form.color), ignoreCase = true),
                         onClick = { actions.onColor(value) },
                     )
                 }

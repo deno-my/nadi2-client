@@ -32,11 +32,10 @@ import com.nadi2.client.data.bots.isBotPhoto
 import com.nadi2.client.ui.photo.LocalBotPhotos
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.theme.botColor
 
 /**
- * A bot: its drawn body in the bot's colour with two bar eyes, the same shape the other Nadi2 apps
- * draw for this [id]. A [working] bot moves, as on the web: its body and outline shift and its eyes
+ * A bot as the other Nadi2 apps draw it, from its stored avatar value [color] (see [botLook]): the
+ * body of this [id] or a chosen shape in the bot's colour, with two bar eyes. A [working] bot moves, as on the web: its body and outline shift and its eyes
  * look around. A photo moves as that body does. Either has the small green dot at the bottom right.
  * A resting bot holds still, but a drawn one turns toward the pointer while its row is hovered
  * (see [followedByAvatars]). With Reduce Motion on nothing moves.
@@ -48,9 +47,11 @@ fun BotAvatar(
     size: Dp,
     modifier: Modifier = Modifier,
     working: Boolean = false,
+    /** The bot is in the logo avatar set: the Nadi2 tile in its colour, unless it has a shape or photo. */
+    logo: Boolean = false,
 ) {
     val colors = Nadi2Theme.colors
-    val body = botColor(color, id)
+    val look = remember(color, id, logo) { botLook(color, id, logo) }
     // A photo replaces the body once it has loaded; the body shows until then, or if it fails.
     val photos = LocalBotPhotos.current
     val photoValue = color?.takeIf(::isBotPhoto)
@@ -62,7 +63,7 @@ fun BotAvatar(
         if (image != null) {
             Image(image, contentDescription = null, Modifier.size(size).movedAtWork(id, working).clip(CircleShape), contentScale = ContentScale.Crop)
         } else {
-            DrawnBot(body, id, size, working)
+            DrawnBot(look, id, size, working)
         }
         if (working) {
             val dot = maxOf(10.dp, size * 0.24f)
@@ -80,7 +81,7 @@ fun BotAvatar(
 }
 
 /** One member of a group, for [GroupAvatar]. */
-data class AvatarMember(val id: String, val color: String?)
+data class AvatarMember(val id: String, val color: String?, val logo: Boolean = false)
 
 /**
  * A group: two members on a diagonal, three in a triangle, and past three the first two beside a
@@ -92,18 +93,18 @@ fun GroupAvatar(members: List<AvatarMember>, size: Dp, modifier: Modifier = Modi
     Box(modifier.size(size)) {
         when {
             members.isEmpty() -> Box(Modifier.size(size).clip(CircleShape).background(colors.secondary))
-            members.size == 1 -> BotAvatar(members[0].color, members[0].id, size)
+            members.size == 1 -> BotAvatar(members[0].color, members[0].id, size, logo = members[0].logo)
             members.size == 2 -> {
                 val sub = size * 0.65f
-                BotAvatar(members[0].color, members[0].id, sub, Modifier.align(Alignment.TopStart))
-                BotAvatar(members[1].color, members[1].id, sub, Modifier.align(Alignment.BottomEnd))
+                BotAvatar(members[0].color, members[0].id, sub, Modifier.align(Alignment.TopStart), logo = members[0].logo)
+                BotAvatar(members[1].color, members[1].id, sub, Modifier.align(Alignment.BottomEnd), logo = members[1].logo)
             }
             else -> {
                 val sub = size * 0.54f
-                BotAvatar(members[0].color, members[0].id, sub, Modifier.align(Alignment.TopCenter))
-                BotAvatar(members[1].color, members[1].id, sub, Modifier.align(Alignment.BottomStart))
+                BotAvatar(members[0].color, members[0].id, sub, Modifier.align(Alignment.TopCenter), logo = members[0].logo)
+                BotAvatar(members[1].color, members[1].id, sub, Modifier.align(Alignment.BottomStart), logo = members[1].logo)
                 if (members.size == 3) {
-                    BotAvatar(members[2].color, members[2].id, sub, Modifier.align(Alignment.BottomEnd))
+                    BotAvatar(members[2].color, members[2].id, sub, Modifier.align(Alignment.BottomEnd), logo = members[2].logo)
                 } else {
                     Box(
                         Modifier.align(Alignment.BottomEnd).size(sub).clip(CircleShape).background(colors.secondary),

@@ -240,14 +240,8 @@ object Nadi2Brand {
     /** Brand ink: the logo tile, and text or icons drawn on an [accent] fill. */
     val ink: Color = tokenColor("#0B0B0F")
 
-    /** The ink of a drawn bot's eyes, on every body colour and in both themes. */
-    val botEye: Color = tokenColor("#101014")
-
-    /** Bot body colours, for bots that name none. The only hues in the app's chrome. */
     /** The colours the New bot form offers, as the `#RRGGBB` values the server stores. */
     val botColorValues: List<String> = listOf("#3EC5A8", "#F5A03C", "#6A6BF5", "#9B5CF6", "#3B82F6", "#F2622A", "#D9508A")
-
-    val botColors: List<Color> = botColorValues.map(::tokenColor)
 
     /** The bars on a saved page's preview. */
     val pageIconBars: List<Color> = listOf("#489D61", "#E7712E", "#BC3B3D", "#3E82F3").map(::tokenColor)
@@ -365,8 +359,3 @@ fun tokenColor(value: String): Color {
         alpha = (n and 0xFF).toInt(),
     )
 }
-
-/** A bot's body colour from the colour the server sends, or one of the brand colours by name. */
-fun botColor(color: String?, fallbackKey: String): Color =
-    color?.let { runCatching { tokenColor(it) }.getOrNull() }
-        ?: Nadi2Brand.botColors[(fallbackKey.hashCode() and Int.MAX_VALUE) % Nadi2Brand.botColors.size]

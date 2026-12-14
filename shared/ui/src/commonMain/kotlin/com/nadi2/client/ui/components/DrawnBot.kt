@@ -28,6 +28,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawTransform
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -37,12 +39,12 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.center
 import androidx.compose.ui.unit.toOffset
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nadi2.client.ui.theme.LocalReduceMotion
-import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -105,10 +107,10 @@ fun HoverFollow(pointer: HoverPointer, content: @Composable () -> Unit) {
 
 /** The motion of the bot [id], which runs while it is [working] and can be seen. */
 @Composable
-private fun rememberBotMotion(id: String, working: Boolean): BotMotion {
+private fun rememberBotMotion(id: String, working: Boolean, kind: BotBody = BotBody.Organic): BotMotion {
     val still = LocalReduceMotion.current
     val clock = LocalAvatarClock.current
-    val bot = remember(id, clock) { BotMotion(avatarSeed(id), clock, working && !still) }
+    val bot = remember(id, clock, kind) { BotMotion(avatarSeed(id), clock, working && !still, kind) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(bot, working, still, lifecycle) {
         if (still) bot.rest() else bot.work(working, lifecycle)
@@ -138,9 +140,13 @@ internal fun Modifier.movedAtWork(id: String, working: Boolean): Modifier {
  * draws this one avatar again and composes nothing. A resting avatar asks for no frames.
  */
 @Composable
-internal fun DrawnBot(color: Color, id: String, size: Dp, working: Boolean) {
+internal fun DrawnBot(look: BotLook, id: String, size: Dp, working: Boolean) {
+    val colors = Nadi2Theme.colors
+    val logo = look.body == BotBody.Logo
+    val eyeColor = remember(look, colors) { if (logo) logoEyeInk(look.color) else botEyeInk(look.color).on(colors) }
+    val outlined = logo && remember(look) { logoNeedsOutline(look.color) }
     val still = LocalReduceMotion.current
-    val bot = rememberBotMotion(id, working)
+    val bot = rememberBotMotion(id, working, look.body)
 
     val pointer = LocalHoverPointer.current
     val density = LocalDensity.current.density
@@ -162,19 +168,32 @@ internal fun DrawnBot(color: Color, id: String, size: Dp, working: Boolean) {
             translate(-AVATAR_VIEWBOX_MIN, -AVATAR_VIEWBOX_MIN)
         }) {
             withTransform({
-                move(bot.head.value, bot.headPivot)
-                move(body, bot.bodyPivot)
+                if (!logo) {
+                    move(bot.head.value, bot.headPivot)
+                    move(body, bot.bodyPivot)
+                }
             }) {
-                drawPath(bot.outline.at(bot.outline.shiftAt(time) * bot.effort), color)
+                val outline = when (val kind = look.body) {
+                    BotBody.Organic -> bot.outline.at(bot.outline.shiftAt(time) * bot.effort)
+                    is BotBody.Shape -> shapePath(kind.index)
+                    BotBody.Logo -> logoTile
+                }
+                drawPath(outline, look.color)
+                if (outlined) clipPath(outline) { drawPath(outline, colors.border, style = Stroke(2.dp.toPx() / unit)) }
             }
             withTransform({
+                // The logo's tile fills its box, so its eyes carry the whole turn.
+                if (logo) move(bot.head.value, Offset.Zero)
+                translate(bot.face.x, bot.face.y)
                 move(bot.eyes.value, Offset.Zero)
                 rotate(bot.eyeTilt, pivot = Offset.Zero)
                 move(eyes, Offset.Zero)
             }) {
-                for (cx in EYE_CENTERS) {
+                if (logo) {
+                    for (eye in logoEyes) drawPath(eye, eyeColor)
+                } else for (cx in EYE_CENTERS) {
                     drawRoundRect(
-                        Nadi2Brand.botEye,
+                        eyeColor,
                         topLeft = Offset(cx - EYE_WIDTH / 2, -EYE_HEIGHT / 2),
                         size = Size(EYE_WIDTH, EYE_HEIGHT),
                         cornerRadius = CornerRadius(EYE_WIDTH / 2),
@@ -217,15 +236,18 @@ internal suspend fun whileSeen(lifecycle: Lifecycle, block: suspend CoroutineSco
 
 /** One avatar's motion: its shape's loops, and where it is in them. */
 @Stable
-internal class BotMotion(seed: Long, private val clock: () -> Long, working: Boolean) {
+internal class BotMotion(seed: Long, private val clock: () -> Long, working: Boolean, kind: BotBody) {
     val family = avatarFamily(seed)
     val eyePattern = avatarEyePattern(seed)
-    val eyeTilt = avatarEyeTilt(seed)
+    val eyeTilt = if (kind == BotBody.Organic) avatarEyeTilt(seed) else 0f
     val outline = AvatarOutline(seed)
-    val bodyPivot = bodyPivot(family)
+    val bodyPivot = if (kind is BotBody.Shape) shapePivot(family) else bodyPivot(family)
+
+    /** The point between the eyes. */
+    val face = if (kind is BotBody.Shape) SHAPE_FACE else Offset.Zero
 
     // The web turns every resting head about the same point, the bell's too.
-    val headPivot = bodyPivot(0)
+    val headPivot = if (kind is BotBody.Shape) shapePivot(0) else bodyPivot(0)
     private val phaseMs = avatarPhaseMs(seed)
 
     /** Where the loops are. It moves only while the bot works. */

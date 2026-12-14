@@ -1,6 +1,8 @@
 package com.nadi2.client.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.nadi2.client.data.bots.isBotPhoto
+import com.nadi2.client.ui.components.botLook
 import kotlin.math.atan2
 import kotlin.math.cbrt
 import kotlin.math.cos
@@ -23,7 +25,8 @@ const val BUBBLE_TEXT_CONTRAST: Double = 3.0
 fun userBubbleColors(colors: Nadi2Colors, botColor: String?, group: Boolean): BubbleColors {
     val neutral = BubbleColors(colors.chatUser, colors.chatUserForeground)
     if (group || botColor == null) return neutral
-    val body = runCatching { tokenColor(botColor) }.getOrNull() ?: return neutral
+    if (isBotPhoto(botColor)) return neutral
+    val body = botLook(botColor, id = "").color
     if (contrastRatio(body, Color.White) < 1.2) return neutral // A white bot keeps the neutral bubble.
     return BubbleColors(deepenForWhiteText(body), Color.White)
 }
