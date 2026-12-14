@@ -14,8 +14,11 @@ import platform.UserNotifications.UNAuthorizationOptionBadge
 import platform.UserNotifications.UNAuthorizationOptionSound
 import platform.UserNotifications.UNMutableNotificationContent
 import platform.UserNotifications.UNNotificationRequest
+import platform.UserNotifications.UNNotificationResponse
 import platform.UserNotifications.UNNotificationSound
 import platform.UserNotifications.UNUserNotificationCenter
+import platform.UserNotifications.UNUserNotificationCenterDelegateProtocol
+import platform.darwin.NSObject
 
 /**
  * Local notifications for chat news while the app is in the background. iOS asks once whether
@@ -36,13 +39,39 @@ internal object IosNotifier : SystemNotifier {
             setBody(alert.body)
             setSound(UNNotificationSound.defaultSound)
             setThreadIdentifier(alert.groupId ?: alert.botId)
+            setUserInfo(buildMap<Any?, Any?> {
+                put(BOT, alert.botId)
+                alert.groupId?.let { put(GROUP, it) }
+            })
         }
         center.addNotificationRequest(UNNotificationRequest.requestWithIdentifier(NSUUID().UUIDString, content, null), null)
+    }
+
+    override fun badge(unread: Int) = center.setBadgeCount(unread.toLong(), null)
+
+    /** A tap on a notification opens its chat. iOS keeps the delegate weakly, so this object holds it. */
+    fun openTapped(commands: AppCommands) {
+        taps = NotificationTaps(commands)
+        center.delegate = taps
+    }
+
+    private var taps: NotificationTaps? = null
+}
+
+private const val BOT = "botId"
+private const val GROUP = "groupId"
+
+private class NotificationTaps(private val commands: AppCommands) : NSObject(), UNUserNotificationCenterDelegateProtocol {
+    override fun userNotificationCenter(center: UNUserNotificationCenter, didReceiveNotificationResponse: UNNotificationResponse, withCompletionHandler: () -> Unit) {
+        val info = didReceiveNotificationResponse.notification.request.content.userInfo
+        (info[BOT] as? String)?.let { commands.send(AppCommand.OpenChat(it, info[GROUP] as? String)) }
+        withCompletionHandler()
     }
 }
 
 /** True while the app is the active one, from UIKit's become-active and resign-active notifications. */
-internal fun iosAppNotifications(): AppNotifications {
+internal fun iosAppNotifications(commands: AppCommands): AppNotifications {
+    IosNotifier.openTapped(commands)
     val active = MutableStateFlow(true)
     val notifications = NSNotificationCenter.defaultCenter
     notifications.addObserverForName(UIApplicationDidBecomeActiveNotification, null, NSOperationQueue.mainQueue) { _ -> active.value = true }

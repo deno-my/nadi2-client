@@ -139,8 +139,16 @@ import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -283,9 +291,11 @@ private fun HomeContent(
     // The space whose chats show, kept between launches, and the chat left open in each of the others.
     var shownSpace by remember { mutableStateOf(preferences.string(SPACE_KEY)) }
     val leftOpen = remember { HashMap<String?, ChatRow?>() }
-    val space = state.list.spaces.let { all -> all.firstOrNull { it.spaceId == shownSpace } ?: all.firstOrNull { it.isCurrent } ?: all.firstOrNull() }
+    // Asked for each time, as commands are heard by a composition long past.
+    fun spaceNow() = state.list.spaces.let { all -> all.firstOrNull { it.spaceId == shownSpace } ?: all.firstOrNull { it.isCurrent } ?: all.firstOrNull() }
+    val space = spaceNow()
     val showSpace: (String?) -> Unit = { id ->
-        val from = space?.spaceId
+        val from = spaceNow()?.spaceId
         if (id != null && id != from) {
             leftOpen[from] = openChat
             openChat = leftOpen[id]
@@ -410,6 +420,11 @@ private fun HomeContent(
     var focusSearch by remember { mutableStateOf(0) }
     // Chat news becomes a system notification while the app is in the background.
     LaunchedEffect(store, notifications) { notifications.deliver(store.alerts) }
+    // The app icon counts the unread chats of every space. A snoozed chat joins them as it comes back.
+    LaunchedEffect(store, notifications) {
+        val minutes = flow { while (true) { emit(Unit); delay(1.minutes) } }
+        notifications.showUnread(combine(store.state, minutes) { s, _ -> s.list.unread(Clock.System.now()) })
+    }
     LaunchedEffect(commands) {
         commands.commands.collect { command ->
             when (command) {
@@ -431,10 +446,11 @@ private fun HomeContent(
                     showSpace(it.spaceId)
                     destination = Destination.CHATS
                 }
-                is AppCommand.OpenChat -> {
-                    val row = command.groupId?.let { store.state.value.list.row(ChatRow.Kind.GROUP, it) } ?: store.state.value.list.botRow(command.botId)
-                    if (row != null) {
-                        openRow(row)
+                // The list may still be on its way when a notification started the app.
+                is AppCommand.OpenChat -> launch {
+                    fun row(list: ChatList) = command.groupId?.let { list.row(ChatRow.Kind.GROUP, it) } ?: list.botRow(command.botId).takeIf { command.groupId == null }
+                    withTimeoutOrNull(OPEN_CHAT_WAIT) { store.state.mapNotNull { row(it.list) }.first() }?.let {
+                        openRow(it)
                         profileBot = null
                         destination = Destination.CHATS
                     }
@@ -821,6 +837,9 @@ data class HomeStart(
     /** Open the New bot form. */
     val newBot: Boolean = false,
 )
+
+/** How long a tapped notification waits for the list to have its chat. */
+private val OPEN_CHAT_WAIT = 20.seconds
 
 /** The preference that remembers the space whose chats show. */
 internal const val SPACE_KEY = "spaces.shown"

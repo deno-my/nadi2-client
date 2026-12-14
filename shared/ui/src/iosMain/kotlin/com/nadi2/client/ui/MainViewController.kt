@@ -14,12 +14,14 @@ import platform.UIKit.UIViewController
  */
 private val environment: Nadi2Environment by lazy {
     val server = NSProcessInfo.processInfo.environment["NADI2_SERVER"] as? String
+    val commands = AppCommands()
     Nadi2Environment(
         secureStore = KeychainSecureStore(),
         browser = WebAuthSessionLauncher(),
         defaultConfig = server?.let { runCatching { Nadi2Config.fromUserInput(it) }.getOrNull() } ?: Nadi2Config(),
         preferences = UserDefaultsLocalPreferences(),
-        notifications = iosAppNotifications(),
+        notifications = iosAppNotifications(commands),
+        commands = commands,
     )
 }
 

@@ -11,6 +11,10 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -18,10 +22,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.test.assertNull
 
 class ChatAlertsTest {
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
@@ -112,5 +112,22 @@ class ChatAlertsTest {
         assertEquals(ChatAlert.Kind.HELP, ChatAlert.kindOf("help"))
         assertEquals(ChatAlert.Kind.TAKEOVER, ChatAlert.kindOf("takeover"))
         assertNull(ChatAlert.kindOf("other"))
+    }
+
+    @Test
+    fun theIconsBadgeFollowsTheUnreadChatsAndGoesWithTheSession() = runTest {
+        val shown = mutableListOf<Int>()
+        val notifier = object : SystemNotifier {
+            override fun show(alert: ChatAlert) = Unit
+            override fun badge(unread: Int) { shown += unread }
+        }
+        val unread = MutableStateFlow(3)
+        val job = launch { AppNotifications(MutableStateFlow(true), notifier).showUnread(unread) }
+        runCurrent()
+        unread.value = 2
+        runCurrent()
+        job.cancel()
+        runCurrent()
+        assertEquals(listOf(3, 2, 0), shown)
     }
 }

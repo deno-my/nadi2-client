@@ -3,6 +3,7 @@ package com.nadi2.client.data.notify
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * News from a chat, from the server's `alert` signal: a bot replied ([Kind.REPLY]), its run
@@ -39,6 +40,9 @@ fun interface SystemNotifier {
     /** Asks the system for permission to notify, where it needs asking. Called once someone is signed in. */
     fun requestPermission() {}
 
+    /** Puts how many chats are unread on the app's icon; nothing for 0. Platforms without one leave it. */
+    fun badge(unread: Int) {}
+
     companion object {
         val None: SystemNotifier = SystemNotifier { }
     }
@@ -58,6 +62,15 @@ class AppNotifications(
     suspend fun deliver(alerts: Flow<ChatAlert>) {
         notifier.requestPermission()
         alerts.collect { if (!appActive.value) notifier.show(it) }
+    }
+
+    /** Keeps the app icon's badge at each of [unread], and takes it off when cancelled, as signing out does. */
+    suspend fun showUnread(unread: Flow<Int>) {
+        try {
+            unread.distinctUntilChanged().collect(notifier::badge)
+        } finally {
+            notifier.badge(0)
+        }
     }
 
     companion object {

@@ -10,9 +10,9 @@ import com.nadi2.client.ui.resources.menu_settings
 import com.nadi2.client.ui.resources.menu_toggle_sidebar
 import com.nadi2.client.ui.resources.menu_view
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.onSubscription
 import org.jetbrains.compose.resources.stringResource
 
 /** Something the platform shell asks the app to do: a menu command, its keyboard shortcut, or a clicked notification. */
@@ -35,13 +35,23 @@ sealed interface AppCommand {
     data class OpenChat(val botId: String, val groupId: String?) : AppCommand
 }
 
-/** Carries [AppCommand]s from the platform shell to the signed-in home. Commands sent while no one listens are dropped. */
+/**
+ * Carries [AppCommand]s from the platform shell to the signed-in home. Commands sent while no one
+ * listens are dropped, but for the last [AppCommand.OpenChat]: a notification tapped on the lock
+ * screen starts the app, and its chat opens once the home is there.
+ */
 class AppCommands {
     private val flow = MutableSharedFlow<AppCommand>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    val commands: SharedFlow<AppCommand> = flow.asSharedFlow()
+    private var waiting: AppCommand.OpenChat? = null
+
+    val commands: Flow<AppCommand> = flow.onSubscription {
+        waiting?.let { emit(it) }
+        waiting = null
+    }
 
     fun send(command: AppCommand) {
+        if (flow.subscriptionCount.value == 0) waiting = command as? AppCommand.OpenChat ?: waiting
         flow.tryEmit(command)
     }
 }
