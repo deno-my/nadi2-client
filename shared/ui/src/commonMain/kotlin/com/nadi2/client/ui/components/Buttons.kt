@@ -158,7 +158,7 @@ fun Nadi2IconButton(
 
 /**
  * The round send or stop button of the composer: foreground fill, page-coloured glyph. It fades
- * to 35% while there is nothing to send.
+ * to 35% while there is nothing to send. A [quiet] one has a grey fill, as Stop does beside Send.
  */
 @Composable
 fun SendButton(
@@ -169,14 +169,16 @@ fun SendButton(
     enabled: Boolean = true,
     iconSize: Dp = Nadi2Theme.dimens.buttonIcon,
     filledIcon: Boolean = false,
+    quiet: Boolean = false,
 ) {
     val colors = Nadi2Theme.colors
+    val ink = if (quiet) colors.foreground else colors.primaryForeground
     Box(
         modifier
             .size(com.nadi2.client.ui.theme.Nadi2Layout.controlHeight)
             .alpha(if (enabled) 1f else 0.35f)
             .clip(CircleShape)
-            .background(colors.primary)
+            .background(if (quiet) colors.accent else colors.primary)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -186,11 +188,11 @@ fun SendButton(
                 Modifier
                     .size(iconSize * 0.62f)
                     .clip(RoundedCornerShape(iconSize * 0.12f))
-                    .background(colors.primaryForeground)
+                    .background(ink)
                     .semantics { this.contentDescription = contentDescription },
             )
         } else {
-            Nadi2Icon(icon, iconSize, colors.primaryForeground, contentDescription = contentDescription)
+            Nadi2Icon(icon, iconSize, ink, contentDescription = contentDescription)
         }
     }
 }

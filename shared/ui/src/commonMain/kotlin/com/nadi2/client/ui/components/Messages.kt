@@ -57,7 +57,7 @@ import com.nadi2.client.ui.resources.chat_copy_code
 import com.nadi2.client.ui.resources.chat_page
 import com.nadi2.client.ui.resources.chat_tool_done
 import com.nadi2.client.ui.resources.chat_tool_failed
-import com.nadi2.client.ui.resources.chat_writing
+import com.nadi2.client.ui.resources.home_working
 import org.jetbrains.compose.resources.stringResource
 
 /** The quiet line that names the day and time above a run of messages, such as "Today 09:30". */
@@ -356,9 +356,9 @@ fun PageCard(title: String, modifier: Modifier = Modifier, kind: String = string
     }
 }
 
-/** The line under a reply that is still being written: a sparkle in the working colour and "Writing". */
+/** The line under a reply that is still being written: a sparkle in the working colour and "Working". */
 @Composable
-fun WorkingLabel(text: String = stringResource(Res.string.chat_writing), modifier: Modifier = Modifier) {
+fun WorkingLabel(text: String = stringResource(Res.string.home_working), modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
         Nadi2Icon(Nadi2Icons.Sparkles, 15.dp, colors.statusWorking)

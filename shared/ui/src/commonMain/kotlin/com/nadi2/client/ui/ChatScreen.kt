@@ -119,9 +119,8 @@ import com.nadi2.client.ui.resources.chat_offline_empty
 import com.nadi2.client.ui.resources.chat_open_bot_profile
 import com.nadi2.client.ui.resources.chat_say_hello
 import com.nadi2.client.ui.resources.chat_sending
-import com.nadi2.client.ui.resources.chat_thinking
+import com.nadi2.client.ui.resources.home_working
 import com.nadi2.client.ui.resources.chat_try_again
-import com.nadi2.client.ui.resources.chat_writing
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.Color
@@ -267,7 +266,7 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val retry: () -> Unit = { scope.launch { store.load() } }
     val send: () -> Unit = {
-        if (!state.working && store.send(composerText.text.toString())) composerText.clearText()
+        if (store.send(composerText.text.toString())) composerText.clearText()
     }
     val files = store.files
     val filesState by (files?.state ?: remember { MutableStateFlow(ComposerFilesState()) }).collectAsState()
@@ -587,7 +586,7 @@ internal fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() ->
 
 /**
  * A reply being written: the bot's avatar at work, its steps and the reply so far,
- * and what the bot is doing ("Writing" while text streams in).
+ * and what the bot is doing ("Working" when it does not say).
  */
 @Composable
 internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, ChatMember>) {
@@ -602,9 +601,9 @@ internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, Ch
             ToolSteps(run.steps, durationMillis = null, running = true, messageId = null, runId = run.runId)
             if (run.text.isNotBlank()) {
                 BotBubble(copyText = run.text, written = false) { MarkdownContent(run.text) }
-                WorkingLabel(run.activity ?: stringResource(Res.string.chat_writing))
+                WorkingLabel(run.activity ?: stringResource(Res.string.home_working))
             } else {
-                WorkingLabel(run.activity ?: stringResource(Res.string.chat_thinking), Modifier.padding(top = if (run.steps.isEmpty()) 6.dp else 0.dp))
+                WorkingLabel(run.activity ?: stringResource(Res.string.home_working), Modifier.padding(top = if (run.steps.isEmpty()) 6.dp else 0.dp))
             }
         }
     }
