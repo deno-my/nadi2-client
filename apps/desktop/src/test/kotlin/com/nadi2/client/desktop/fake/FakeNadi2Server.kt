@@ -135,6 +135,17 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     private val replies = ConcurrentHashMap<String, Job>()
     private val replyScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** The open notification streams. */
+    private val listening = java.util.concurrent.CopyOnWriteArrayList<ByteChannel>()
+
+    /** Tells the lists to load again, as the real server does when a chat is read. */
+    private suspend fun rosterChanged() {
+        for (channel in listening) runCatching {
+            channel.writeStringUtf8("data: {\"type\":\"roster\"}\n\n")
+            channel.flush()
+        }.onFailure { listening -= channel }
+    }
+
     private fun chatKey(botId: String?, groupId: String?) = groupId?.let { "g:$it" } ?: "b:$botId"
 
     fun engine() = MockEngine.create {
@@ -167,6 +178,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 "/api/app/thread/read", "/api/app/thread/unread" -> {
                     val unread = request.url.encodedPath.endsWith("/unread")
                     changeChat(Json.parseToJsonElement(bodyText(request)).jsonObject["botId"]?.jsonPrimitive?.contentOrNull) { it.copy(unread = unread) }
+                    rosterChanged()
                     respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/snooze" -> {
@@ -224,6 +236,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     channel.writeStringUtf8("data: {\"type\":\"heartbeat\"}\n\n")
                     channel.flush()
                     live.incrementAndGet()
+                    listening += channel
                     // The demo stays open long enough for a silent stream to count as lost.
                     if (showcase) replyScope.launch {
                         while (true) {

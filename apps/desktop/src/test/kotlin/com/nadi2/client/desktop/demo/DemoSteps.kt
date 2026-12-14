@@ -1,5 +1,8 @@
 package com.nadi2.client.desktop.demo
 
+import com.nadi2.client.data.notify.ChatAlert
+import com.nadi2.client.data.notify.SystemNotifier
+import com.nadi2.client.desktop.fake.FakeBots
 import java.awt.Component
 import java.awt.EventQueue
 import java.awt.Window
@@ -12,16 +15,21 @@ import kotlin.concurrent.thread
 /**
  * Works the demo's window from a file, for screenshots of the real app without taking the mouse:
  * each line added to [file] is one step, with points from the window's top left corner. `click x
- * y`, `menu x y` (right click), `move x y`, `key CODE [meta]` with a [KeyEvent] code, `size w h`.
+ * y`, `menu x y` (right click), `move x y`, `key CODE [meta]` with a [KeyEvent] code, `size w h`, and
+ * `alert`, a bot's news as a notification.
  */
-internal fun followSteps(window: Window, file: File) = thread(isDaemon = true, name = "demo steps") {
+internal fun followSteps(window: Window, file: File, notifier: SystemNotifier) = thread(isDaemon = true, name = "demo steps") {
     file.writeText("")
     var done = 0
     while (true) {
         val steps = file.readLines()
         for (step in steps.drop(done)) {
             val words = step.split(' ').filter { it.isNotEmpty() }
-            EventQueue.invokeAndWait { take(window, words) }
+            if (words.firstOrNull() == "alert") {
+                notifier.show(ChatAlert(ChatAlert.Kind.REPLY, "Travel planner", "Your Penang day plan is ready.", FakeBots.TRAVEL))
+            } else {
+                EventQueue.invokeAndWait { take(window, words) }
+            }
             Thread.sleep(STEP_MS)
         }
         done = steps.size
@@ -40,7 +48,9 @@ private fun take(window: Window, step: List<String>) {
         "size" -> window.setSize(numbers[0], numbers[1])
         "key" -> for (kind in listOf(KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED)) {
             val target = canvas(window)
-            target.dispatchEvent(KeyEvent(target, kind, System.currentTimeMillis(), if ("meta" in step) InputEvent.META_DOWN_MASK else 0, numbers[0], KeyEvent.CHAR_UNDEFINED))
+            val event = KeyEvent(target, kind, System.currentTimeMillis(), if ("meta" in step) InputEvent.META_DOWN_MASK else 0, numbers[0], KeyEvent.CHAR_UNDEFINED)
+            // Handed over directly: the system gives keys only to the window in front.
+            for (l in target.keyListeners) if (kind == KeyEvent.KEY_PRESSED) l.keyPressed(event) else l.keyReleased(event)
         }
     }
 }

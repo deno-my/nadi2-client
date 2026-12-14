@@ -245,9 +245,6 @@ object Nadi2Brand {
 
     /** What a new bot starts with: violet, the web app's default. */
     const val DEFAULT_BOT_COLOR: String = "#A97EFE"
-
-    /** The bars on a saved page's preview. */
-    val pageIconBars: List<Color> = listOf("#489D61", "#E7712E", "#BC3B3D", "#3E82F3").map(::tokenColor)
 }
 
 /** The sky drawn behind sign-in: night in dark mode, day in light mode. */
