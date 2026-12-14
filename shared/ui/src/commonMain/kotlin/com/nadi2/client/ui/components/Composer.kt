@@ -35,7 +35,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * The message composer: attach on the left, the text, then dictation and send on the right. It
  * sits on the glass fill with a hairline and composer corners (22). While a reply is [streaming]
- * the send button becomes a stop button. [above] draws over it, such as the files waiting to go
+ * a stop button stands before the send button. [above] draws over it, such as the files waiting to go
  * out; [hasFiles] lets a message of only files be sent. [attachMenu] is drawn beside the attach
  * button, so a menu it opens hangs from the button.
  */
