@@ -470,7 +470,7 @@ fun ChatRow.header(): ChatHeader = ChatHeader(
     logoAvatar = logoAvatar,
     group = kind == ChatRow.Kind.GROUP,
     members = memberIds.mapIndexed { i, id -> ChatMember(id, memberNames.getOrNull(i).orEmpty(), memberColors.getOrNull(i).orEmpty(), memberLogos.getOrNull(i) == true) },
-    avatar = { size -> ChatAvatar(this, size) },
+    avatar = { size -> ChatAvatar(this, size, working) },
 )
 
 /** A chat's avatar: the bot, moving and with the green dot while [working], or the group's members. */

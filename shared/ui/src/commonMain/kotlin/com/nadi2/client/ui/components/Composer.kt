@@ -88,21 +88,18 @@ fun Composer(
                 Modifier.weight(1f).heightIn(min = if (desktop) 32.dp else 36.dp).padding(horizontal = if (desktop) 4.dp else 2.dp, vertical = if (desktop) 6.dp else 7.dp),
                 singleLine = false,
             )
-            if (streaming) {
-                SendButton(Nadi2Icons.Square, stringResource(Res.string.chat_stop), onStop, iconSize = 18.dp, filledIcon = true)
-            } else {
-                if (onDictate != null) {
-                    Nadi2IconButton(
-                        Nadi2Icons.Mic, stringResource(Res.string.chat_dictate), onDictate, tint = colors.mutedForeground,
-                        size = if (desktop) 32.dp else 34.dp, iconSize = if (desktop) 17.dp else 19.dp,
-                    )
-                }
-                SendButton(
-                    Nadi2Icons.ArrowUp, stringResource(Res.string.chat_send), onSend,
-                    enabled = hasText || hasFiles,
-                    iconSize = if (desktop) 17.dp else 18.dp,
+            if (onDictate != null && !streaming) {
+                Nadi2IconButton(
+                    Nadi2Icons.Mic, stringResource(Res.string.chat_dictate), onDictate, tint = colors.mutedForeground,
+                    size = if (desktop) 32.dp else 34.dp, iconSize = if (desktop) 17.dp else 19.dp,
                 )
             }
+            if (streaming) SendButton(Nadi2Icons.Square, stringResource(Res.string.chat_stop), onStop, iconSize = 18.dp, filledIcon = true, quiet = true)
+            SendButton(
+                Nadi2Icons.ArrowUp, stringResource(Res.string.chat_send), onSend,
+                enabled = hasText || hasFiles,
+                iconSize = if (desktop) 17.dp else 18.dp,
+            )
         }
     }
 }

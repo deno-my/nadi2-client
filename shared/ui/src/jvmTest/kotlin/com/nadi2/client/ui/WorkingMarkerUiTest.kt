@@ -164,6 +164,18 @@ class WorkingMarkerUiTest {
         assertTrue(green() > 10, "a photo bot")
     }
 
+    @Test
+    fun theOpenChatsNameHasTheDotToo() = runComposeUiTest {
+        var working by mutableStateOf(false)
+        val green = green {
+            val row = ChatRow("bot-nadi-225", ChatRow.Kind.BOT, "Nadi", "", null, "#FF781C", emptyList(), pinned = false, unread = false, working = working)
+            row.header().avatar(28.dp)
+        }
+        assertEquals(0, green())
+        working = true
+        assertTrue(green() > 10)
+    }
+
     /** A bot photo that is all red, already loaded, and the avatar value that names it. */
     private fun redPhoto(): Pair<BotPhotos, String> {
         val image = ImageBitmap(64, 64)
