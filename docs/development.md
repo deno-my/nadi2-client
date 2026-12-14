@@ -93,6 +93,8 @@ To look at the app without a server or an account, run the demo. It opens the re
 ./gradlew :apps:desktop:runDemo
 ```
 
+`NADI2_DEMO_STEPS=<file>` makes the demo follow the lines added to that file, such as `click 200 500` or `key 27`, to take screenshots of the real window without touching the mouse (`DemoSteps.kt`).
+
 Render the screens and the design-system components offscreen to `apps/desktop/build/screenshots/` with the same data (no window needed). Each shot is drawn at the design mockups' sizes, an iPhone (390 by 844 points) and a Mac window (1280 by 800), in light and dark, at 2x:
 
 ```sh

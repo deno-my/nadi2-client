@@ -15,14 +15,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A design system: one merged colour set for phones and computers in light and dark, the Inter typeface, Lucide icons, the bots' drawn avatars, and components for chat rows, section headers, search, message bubbles, code blocks, tool and page cards, the composer, sheets and dialogs, settings sections, buttons, switches, segmented controls, and empty and offline states. Your messages take the bot's colour in its chat and a neutral grey in group chats.
 - On macOS the window keeps its traffic lights over a transparent title bar.
 - The screenshot harness renders every screen and component at iPhone and Mac size, light and dark, and can put each beside its design mockup.
-- A signed-in chat list: chats of every space under the space's name, pinned first, bots and groups mixed, with a menu behind the list and Sign out in Settings. Wide windows (Mac, iPad) show the list as a sidebar.
+- A signed-in chat list: the chats of one Space at a time, pinned first, bots and groups mixed, with a menu behind the list and Sign out in Settings. Wide windows (Mac, iPad) show the list as a sidebar.
 - Opening a chat: its whole history, loaded a page at a time as you scroll up, with date lines, markdown (paragraphs, headings, lists, quotes, code blocks with copy), attachments as tiles with their kind and size, and pages and cards. Your messages take the bot's colour; in groups they are grey and each bot's reply carries its name. The chat follows new messages live and marks itself read. Phones show the chat full screen with a back button; wide windows show it beside the list, and the rail and menu open a bot's chat.
 - Chatting with a bot: your message shows at once and is sent with a client nonce; a reply streams in as the bot writes it, with its avatar moving beside it and what it is doing ("Working", or the bot's own words). Stop ends the reply. A reply that fails shows an error card with Details, and Try again when the server marked it retryable. A message that could not be sent says why and offers Try again and Delete. On a computer Return sends and Shift+Return starts a new line.
 - Copying a message: right-click it on a computer, or press and hold it on a phone, or use its "..." button. A reply is copied with its markdown. On a computer the text in a bubble can also be selected with the mouse, and Copy then takes only the selected text.
 - The chat list shows which bots are working: the avatar moves as on the web, with a green dot and "Working" in place of the last message, kept current over live updates. A pinned bot moves and has the green dot. Resting bots hold still. A bot with a photo moves and has the dot in the same way, also beside a reply being written.
 - Actions on a bot's chat in the list: mark as read or unread, pin, snooze (1 hour, 3 hours, tomorrow 9:00 or Monday 9:00) and archive. On a computer they are in the right-click menu, with Edit profile and the arrow keys working; on a phone in the menu of a long press and behind swipes, right for Read and left for Pin, Snooze and Archive. Archiving asks first.
 - Snoozed chats leave the list for a folded Snoozed shelf at its end, with when each comes back, and return by themselves. On a computer Unsnooze shows in the row under the pointer.
-- The chat list ends with Archived and how many there are, from every space.
+- The chat list ends with Archived and how many there are in the Space.
 - On a computer, a resting bot turns its eyes toward the pointer while it is over the bot's row in the chat list.
 - With Reduce Motion on (macOS, iOS and the web) or animations off (Android), bots do not move.
 - Replying with a quote: choose Quote in a message's menu to answer the whole message, or select part of its text first to quote only that. On a phone, Select text in the menu comes first. The quote shows over the composer until you send it or remove it.
@@ -30,18 +30,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On a Mac, a double-click on the top strip zooms the window, or does what the system's setting for a title bar's double-click says.
 - In the photo viewer, scrolling or a trackpad pinch zooms around the pointer. A zoomed photo fills the window and can be dragged.
 - Tables in replies, with column alignment and formatting in the cells. A wide table scrolls sideways inside its bubble.
+- Spaces as tabs over the chat list, each with the number of its unread chats. Tabs that do not fit scroll sideways and say how many unread chats are out of view. Command 1 to 9 switches on a Mac. The Back button of a chat on a phone shows the unread chats of the other Spaces. The + menu has New bot and New Space.
+- Sections in the chat list: move a bot to one, and make, rename and delete them. The chat menu also has Duplicate, Export chat, Clear conversation and Delete. An action shows only when the server can do it.
+- Videos in a chat show a poster with their length and play in the app, with sound, speed and full screen, on iOS and on Macs with Apple silicon.
+- A saved page opens beside the chat on a computer, with a button for full size, and full screen on a phone. It can be downloaded and shared. This needs a server that can give the page.
+- The app icon shows the number of unread chats on macOS and iOS, and a tapped notification opens its chat on iOS.
 - The desktop demo (`./gradlew :apps:desktop:runDemo`) opens chats on made-up data and streams a canned reply, to see streaming without a model.
 - The server can be changed on the sign-in screen, or with `NADI2_SERVER` on the desktop and iOS, for example to a development server at `http://127.0.0.1:3100`.
 
 ### Changed
 
+- Softer pages, text and bot colours, the same in light and dark on phones and computers. A new bot can have any of the web app's eleven colours.
+- Buttons, fields, menus and dialogs on a computer are more compact.
+- While a bot works, its steps come first, then its avatar and "Working".
+- A saved page's card is one line with its icon, its name and when it was updated.
 - Times, dates and day lines follow the system's region and its 12 or 24 hour setting on the Mac, iPhone and Android, and "Today" and "Yesterday" are in the app's language.
 - A bot looks the same as on the web: the app reads the shape and colour chosen there.
 - Send stays beside Stop while a bot works, so you can write to it without stopping it.
 - An archived chat on a computer has its banner with Restore at the top. The chat is loaded without following it live, which the server refuses for archived bots, so it no longer shows as offline.
 - Changes to a chat or a bot name the space they are in, so they also work outside the default space.
 - On a Mac, the light theme is a soft grey: grey window, light grey panels, and Settings groups with a visible outline. The Settings sections open 290 wide, and a Settings page is up to 990 wide, left-aligned with room before it, shrinking to 480 in a narrow window.
-- On a Mac, Bots and Settings are each one rounded panel: the chat list and the chat (or the sections and the page) are parted by a thin line instead of a gap. Drag the line to make the list wider or narrower, double-click it to go back to the default; Bots and Settings each remember their width.
+- On a Mac, Chats and Settings are each one rounded panel: the chat list and the chat (or the sections and the page) are parted by a thin line instead of a gap. Drag the line to make the list wider or narrower, double-click it to go back to the default; Chats and Settings each remember their width.
 - The Mac window is more compact: a strip across the top holds the sidebar button, the open chat's name and the profile button; the icon bar under it is narrower, with icons only and a tooltip for each; the chat list, the chat and the bot profile are rounded panels on a grey window with no lines between them. Settings clears the strip to a close button and shows the section's name as a large title.
 
 - The chat list refreshes with a pull on phones. When the server cannot be reached it keeps the last list and shows the offline banner with Try now, loads again when the live connection is back, and tells a failed load (Try again) apart from being offline. Rows open their chat.
