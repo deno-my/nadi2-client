@@ -273,6 +273,11 @@ fun main(args: Array<String>) {
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = messages.json() }, interact = { scene ->
                     when (screen) {
                         "message-menu" -> scene.openMessageMenu("Thank you for all", touch = phone)
+                        // The poster is read on another thread. The page and the player are the Mac's own views: see runDemo for those.
+                        "video-card" -> repeat(20) {
+                            Thread.sleep(100)
+                            scene.settle(millis = 100)
+                        }
                         "message-menu-yours" -> scene.openMessageMenu("Draft a short", touch = phone)
                         "message-copied" -> {
                             scene.openMessageMenu("Thank you for all", touch = phone)

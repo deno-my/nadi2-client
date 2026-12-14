@@ -173,7 +173,8 @@ internal fun VideoStage(
         if (clock.duration > 0 && clock.position >= clock.duration - END_MS) player?.seek(0)
         player?.play()
     }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // Full screen swaps the pressed button away and the focus with it; the keys still work after.
+    LaunchedEffect(full) { runCatching { focus.requestFocus() } }
     DarkSystemBars()
     if (full) WholeScreen(wide = clock.aspect > 1f)
     BoxWithConstraints(
