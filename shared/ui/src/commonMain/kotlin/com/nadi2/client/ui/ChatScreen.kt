@@ -30,9 +30,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -240,7 +238,8 @@ fun ChatScreen(
     header: ChatHeader,
     wide: Boolean,
     onBack: () -> Unit,
-    composerText: TextFieldState = rememberTextFieldState(),
+    /** What was typed before, when the chat is opened again. */
+    draft: ChatDraft = remember { ChatDraft() },
     /** Wide layout with the chat list hidden: the header's button that brings the list back. */
     onShowList: (() -> Unit)? = null,
     /** A bot's chat: opens (or on a computer, toggles) the bot's profile from the header. */
@@ -266,7 +265,7 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val retry: () -> Unit = { scope.launch { store.load() } }
     val send: () -> Unit = {
-        if (store.send(composerText.text.toString())) composerText.clearText()
+        if (store.send(draft.text.text.toString())) draft.text.clearText()
     }
     val files = store.files
     val filesState by (files?.state ?: remember { MutableStateFlow(ComposerFilesState()) }).collectAsState()
@@ -468,7 +467,7 @@ fun ChatScreen(
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
                 if (readOnlyBanner == null) Composer(
-                    composerText,
+                    draft.text,
                     placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
                     onSend = send,
                     modifier = Modifier
