@@ -27,7 +27,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Radius
@@ -205,3 +209,25 @@ fun Modifier.hairline(color: Color, shape: androidx.compose.ui.graphics.Shape): 
 @Composable
 fun Modifier.minTouchTarget(): Modifier =
     if (Nadi2Theme.isDesktop) this else defaultMinSize(com.nadi2.client.ui.theme.Nadi2Layout.touchTarget, com.nadi2.client.ui.theme.Nadi2Layout.touchTarget)
+
+/** A surface floating over the page: its own fill, a hairline and a soft shadow. */
+@Composable
+fun Modifier.glass(shape: Shape): Modifier {
+    val colors = Nadi2Theme.colors
+    val shade = Color.Black.copy(alpha = if (colors.isDark) 0.45f else 0.10f)
+    return dropShadow(shape, Shadow(radius = 10.dp, color = shade, offset = DpOffset(0.dp, 2.dp)))
+        .clip(shape)
+        .background(colors.glassFill)
+        .hairline(colors.glassStroke, shape)
+}
+
+/** A round button floating over the phone's page, such as the menu button over the chat list. */
+@Composable
+fun GlassButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 44.dp, iconSize: Dp = 22.dp) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Box(
+        modifier.size(size).glass(CircleShape).clickable(interaction, indication = null, role = Role.Button, onClick = onClick).alpha(if (pressed) 0.6f else 1f),
+        contentAlignment = Alignment.Center,
+    ) { Nadi2Icon(icon, iconSize, Nadi2Theme.colors.foreground, contentDescription = contentDescription) }
+}

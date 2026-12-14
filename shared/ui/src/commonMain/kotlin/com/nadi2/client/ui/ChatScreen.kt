@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Text
@@ -53,7 +54,11 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -88,6 +93,7 @@ import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.Composer
+import com.nadi2.client.ui.components.CountBadge
 import com.nadi2.client.ui.components.DateSeparator
 import com.nadi2.client.ui.components.ErrorCard
 import com.nadi2.client.ui.components.LocalOnCopied
@@ -139,6 +145,7 @@ import com.nadi2.client.ui.resources.chat_say_hello
 import com.nadi2.client.ui.resources.chat_sending
 import com.nadi2.client.ui.resources.chat_try_again
 import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.home_back_unread
 import com.nadi2.client.ui.resources.home_working
 import com.nadi2.client.ui.resources.viewer_by
 import com.nadi2.client.ui.resources.viewer_you
@@ -243,6 +250,8 @@ fun ChatScreen(
     header: ChatHeader,
     wide: Boolean,
     onBack: () -> Unit,
+    /** The unread chats of the other spaces, told on the phone's Back button. */
+    unreadElsewhere: Int = 0,
     /** What was typed before, when the chat is opened again. */
     draft: ChatDraft = remember { ChatDraft() },
     /** Wide layout with the chat list hidden: the header's button that brings the list back. */
@@ -399,7 +408,7 @@ fun ChatScreen(
             } else {
                 TopBar(
                     hairline = true,
-                    leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) },
+                    leading = { BackButton(unreadElsewhere, onBack) },
                     center = {
                         ChatTitle(
                             header, 28.dp, onOpenProfile,
@@ -595,6 +604,28 @@ internal fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() ->
             Text(header.title, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sub != null) Text(sub, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.footnote, maxLines = 1)
         }
+    }
+}
+
+/** Back to the list, and how much is unread in the spaces the list does not show. */
+@Composable
+private fun BackButton(unreadElsewhere: Int, onBack: () -> Unit) {
+    if (unreadElsewhere == 0) {
+        Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp)
+        return
+    }
+    val said = stringResource(Res.string.home_back_unread, unreadElsewhere.toString())
+    Row(
+        Modifier
+            .height(Nadi2Layout.touchTarget)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onBack)
+            .clearAndSetSemantics { contentDescription = said; role = Role.Button; onClick { onBack(); true } }
+            .padding(start = 9.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Nadi2Icon(Nadi2Icons.ChevronLeft, 26.dp, Nadi2Theme.colors.foreground)
+        CountBadge(unreadElsewhere)
     }
 }
 

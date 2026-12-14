@@ -28,52 +28,53 @@ import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nadi2.client.data.auth.SessionState
+import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.chats.SnoozePreset
+import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeNadi2Server
-import com.nadi2.client.ui.ChatHeader
-import com.nadi2.client.ui.Destination
-import com.nadi2.client.ui.components.BotAvatar
-import com.nadi2.client.ui.HomeScreen
-import com.nadi2.client.ui.HomeStart
+import com.nadi2.client.desktop.fake.FakeSpace
 import com.nadi2.client.ui.BotForm
 import com.nadi2.client.ui.BotFormActions
 import com.nadi2.client.ui.BotFormCard
-import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.ui.BotFormSheetContent
+import com.nadi2.client.ui.ChatHeader
 import com.nadi2.client.ui.DEFAULT_LOOK
-import com.nadi2.client.ui.components.SheetSurface
-import com.nadi2.client.ui.theme.Nadi2Brand
+import com.nadi2.client.ui.Destination
+import com.nadi2.client.ui.HomeScreen
+import com.nadi2.client.ui.HomeStart
 import com.nadi2.client.ui.SidebarViewModel
-import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.ui.SignInScreen
+import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.DialogScrim
 import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.components.LocalWindowChrome
+import com.nadi2.client.ui.components.SheetSurface
 import com.nadi2.client.ui.components.WindowChrome
+import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import java.io.File
+import kotlin.io.encoding.Base64
+import kotlin.time.Clock
+import kotlinx.datetime.TimeZone
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
-import kotlinx.datetime.TimeZone
-import java.io.File
-import kotlin.io.encoding.Base64
-import kotlin.time.Clock
 
 /**
  * Renders the app's screens and the design-system components offscreen and writes PNGs, at the
@@ -144,6 +145,32 @@ fun main(args: Array<String>) {
                     scene.settle(millis = 700)
                 }) { Home() }
             }
+            // Spaces: the tabs with more than fit, one space with no tabs, and what plus makes.
+            val home: @Composable () -> Unit = { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL)) }
+            shot("spaces-two", ready = loaded, content = home)
+            shot("spaces-six", ready = loaded, setup = { server.spaces = FakeSpace.SIX }, content = home)
+            shot("spaces-one", ready = loaded, setup = { server.spaces = FakeSpace.ONE }, content = home)
+            shot("spaces-new-menu", ready = loaded, interact = { scene -> scene.press("New") }, content = home)
+            shot("spaces-new", ready = loaded, interact = { scene ->
+                scene.press("New")
+                scene.press("New Space")
+            }, content = home)
+            shot("spaces-work", ready = loaded, interact = { scene -> scene.press("Work, 4 unread") }, content = home)
+            if (phone) shot("spaces-back", ready = loaded) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+            shot("sections-menu", ready = loaded, interact = { scene -> scene.openRowMenu("Writer", touch = phone) }, content = home)
+            shot("sections-move", ready = loaded, interact = { scene ->
+                scene.openRowMenu("Writer", touch = phone)
+                scene.press("Move to")
+            }, content = home)
+            shot("sections-new", ready = loaded, interact = { scene ->
+                scene.openRowMenu("Travel planner", touch = phone)
+                scene.press("Move to")
+                scene.press("New section")
+            }, content = home)
+            shot("sections-delete", ready = loaded, interact = { scene ->
+                scene.openRowMenu("Writer", touch = phone)
+                scene.press("Delete")
+            }, content = home)
             shot("settings", ready = { server.spacesServed.get() > 0 }) { Home(Destination.SETTINGS) }
             shot("signout", ready = { server.spacesServed.get() > 0 }) {
                 Box {
@@ -490,7 +517,7 @@ private fun ImageComposeScene.nodes(): List<SemanticsNode> {
 
 /** Presses the button that says [text]. */
 private fun ImageComposeScene.press(text: String) {
-    val node = nodes().last { n -> SemanticsActions.OnClick in n.config && (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == text } }
+    val node = nodes().last { n -> SemanticsActions.OnClick in n.config && (text in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() || n.children.any { text in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() } || (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == text }) }
     node.config[SemanticsActions.OnClick].action?.invoke()
     settle(millis = 700)
 }

@@ -9,6 +9,8 @@ import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.JavaLocalPreferences
 import com.nadi2.client.desktop.NativeWindowChrome
 import com.nadi2.client.desktop.fake.FakeNadi2Server
+import com.nadi2.client.desktop.onWindowKey
+import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.ui.Nadi2App
 import java.util.prefs.Preferences
 
@@ -31,14 +33,17 @@ fun main() {
         ?.let { JavaLocalPreferences(Preferences.userRoot().node(it)) }
         ?: InMemoryLocalPreferences()
 
+    val commands = AppCommands()
+
     application {
         Window(
             onCloseRequest = ::exitApplication,
             title = "${AppInfo.NAME} (demo data)",
             state = rememberWindowState(width = 1280.dp, height = 800.dp),
+            onPreviewKeyEvent = commands::onWindowKey,
         ) {
             // Signing out shows the sign-in screen with the fake server's sign-in options.
-            NativeWindowChrome { Nadi2App(session, browserSignInAvailable = false, preferences = preferences) }
+            NativeWindowChrome { Nadi2App(session, browserSignInAvailable = false, preferences = preferences, commands = commands) }
         }
     }
 }

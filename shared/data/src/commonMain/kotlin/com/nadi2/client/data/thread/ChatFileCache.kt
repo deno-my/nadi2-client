@@ -82,6 +82,15 @@ class ChatFileCache(
     /** The stored file's path if it is already here, without reading anything. */
     fun stored(artifactId: String): String? = if (isCacheKey(artifactId)) disk.find(artifactId) else null
 
+    /** Stores a file made in the app, such as an exported chat, and answers where it is. */
+    fun store(key: String, bytes: ByteArray): String {
+        require(isCacheKey(key))
+        return disk.begin(key).run {
+            write(bytes, bytes.size)
+            commit()
+        }
+    }
+
     /** The bytes of a stored file. */
     fun read(path: String): ByteArray? = disk.read(path)
 

@@ -6,16 +6,10 @@ import com.nadi2.client.core.Nadi2Result
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
-import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,6 +17,13 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.TimeZone
 
 class ChatActionsTest {
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
@@ -52,12 +53,14 @@ class ChatActionsTest {
             dispatcher = StandardTestDispatcher(testScheduler)
             addHandler { request ->
                 val path = request.url.encodedPath.removePrefix("/api/app")
-                if (path == "/spaces") return@addHandler respond(spaces, HttpStatusCode.OK, json)
+                if (path == "/spaces" && request.method == HttpMethod.Get) return@addHandler respond(spaces, HttpStatusCode.OK, json)
                 calls += Call(path, request.headers["x-nadi2-space-id"], (request.body as? TextContent)?.text.orEmpty())
                 hold?.await()
                 when {
                     refuse -> respond("""{"code":"INTERNAL","status":500,"message":"Boom"}""", HttpStatusCode.InternalServerError, json)
-                    path.startsWith("/bots/") && !path.endsWith("/archive") -> respond(PROFILE, HttpStatusCode.OK, json)
+                    path.startsWith("/bots/") && path.count { it == '/' } == 2 -> respond(PROFILE, HttpStatusCode.OK, json)
+                    path == "/thread/export" -> respond("""{"fileName":"Nadi.md","markdown":"# Nadi"}""", HttpStatusCode.OK, json)
+                    path.endsWith("/duplicate") || path == "/bot-sections" || path == "/spaces" -> respond("""{"id":"made"}""", HttpStatusCode.OK, json)
                     else -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 }
             }
@@ -65,8 +68,8 @@ class ChatActionsTest {
         return ChatListStore({ space -> AppApiTransport(Nadi2Config("https://example.test"), { "t" }, spaceId = { space }, engine = engine) }, backgroundScope)
     }
 
-    private fun ChatListStore.row(id: String) = state.value.list.sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.id == id } }
-    private fun ChatListStore.ids() = state.value.list.sections.first().rows.map { it.id }
+    private fun ChatListStore.row(id: String) = state.value.list.spaces.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.id == id } }
+    private fun ChatListStore.ids() = state.value.list.spaces.first().rows.map { it.id }
 
     @Test
     fun theListSaysHowLongAChatIsSnoozed() = runTest {
@@ -111,12 +114,60 @@ class ChatActionsTest {
     }
 
     @Test
-    fun archivingTakesTheBotOutOfTheListAndTheMenu() = runTest {
+    fun archivingTakesTheBotOutOfTheList() = runTest {
         val store = store().apply { refresh() }
         assertIs<Nadi2Result.Success<Unit>>(store.archive(store.row("nadi")!!))
         assertEquals("/bots/nadi/archive", calls.single().path)
         assertNull(store.row("nadi"))
-        assertEquals(listOf("coach", "writer"), store.state.value.list.bots.map { it.id })
+        assertEquals(listOf("writer", "coach"), store.ids())
+    }
+
+    @Test
+    fun movingAChatToASectionNamesOnlyTheSection() = runTest {
+        val store = store().apply { refresh() }
+        assertIs<Nadi2Result.Success<Unit>>(store.moveTo(store.row("nadi")!!, "trips"))
+        assertEquals("trips", store.row("nadi")!!.sectionId)
+        store.moveTo(store.row("nadi")!!, null)
+        assertNull(store.row("nadi")!!.sectionId)
+        assertEquals(listOf("""{"botId":"nadi","sectionId":"trips"}""", """{"botId":"nadi","sectionId":null}"""), calls.map { it.body })
+    }
+
+    @Test
+    fun deletingABotKeepsItsMemories() = runTest {
+        val store = store().apply { refresh() }
+        assertIs<Nadi2Result.Success<Unit>>(store.delete(store.row("nadi")!!))
+        assertNull(store.row("nadi"))
+        assertEquals("/bots/nadi/remove" to """{"deleteMemories":false}""", calls.single().run { path to body })
+    }
+
+    @Test
+    fun aClearedChatHasNoLastMessage() = runTest {
+        val store = store().apply { refresh() }
+        assertIs<Nadi2Result.Success<Unit>>(store.clear(store.row("nadi")!!))
+        assertEquals("", store.row("nadi")!!.preview)
+        assertEquals("/thread/clear" to """{"botId":"nadi"}""", calls.single().run { path to body })
+    }
+
+    @Test
+    fun sectionsSpacesAndCopiesAreMadeInTheSpaceOfTheChat() = runTest {
+        val store = store().apply { refresh() }
+        val notes = store.row("notes")!!
+        assertEquals(Nadi2Result.Success("made"), store.createSection("work", " Trips ", notes))
+        store.renameSection("work", "s 1", "Travel")
+        store.removeSection("work", "s1")
+        assertEquals(Nadi2Result.Success("made"), store.duplicate(notes))
+        assertEquals(Nadi2Result.Success("made"), store.createSpace("Family "))
+        assertEquals(
+            listOf(
+                Triple("/bot-sections", "work", """{"name":"Trips","botId":"notes"}"""),
+                Triple("/bot-sections/s%201", "work", """{"name":"Travel"}"""),
+                Triple("/bot-sections/s1/remove", "work", "{}"),
+                Triple("/bots/notes/duplicate", "work", "{}"),
+                Triple("/spaces", null, """{"name":"Family"}"""),
+            ),
+            calls.map { Triple(it.path, it.space, it.body) },
+        )
+        assertEquals(Nadi2Result.Success(ExportedChat("Nadi.md", "# Nadi")), store.export(store.row("nadi")!!))
     }
 
     @Test

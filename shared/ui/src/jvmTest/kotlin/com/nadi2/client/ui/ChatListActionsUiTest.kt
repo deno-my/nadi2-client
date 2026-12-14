@@ -7,16 +7,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
@@ -26,6 +30,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.ui.components.LocalMenuHost
 import com.nadi2.client.ui.components.MENU_LAYER_TAG
@@ -36,14 +41,11 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
+import io.ktor.utils.io.ByteChannel
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -51,6 +53,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 
 @OptIn(ExperimentalTestApi::class)
 class ChatListActionsUiTest {
@@ -64,27 +72,37 @@ class ChatListActionsUiTest {
     @AfterTest
     fun stop() = scope.cancel()
 
-    private fun bot(id: String, name: String, unread: Boolean, snoozed: Boolean = false) =
-        """{"id":"$id","spaceId":"home","name":"$name","title":"","color":"#2A92FE","notifyOnFinish":true,"pinned":false,"sectionId":null,"unread":$unread,
+    private fun bot(id: String, name: String, unread: Boolean, snoozed: Boolean = false, section: String? = null) =
+        """{"id":"$id","spaceId":"home","name":"$name","title":"","color":"#2A92FE","notifyOnFinish":true,"pinned":false,"sectionId":${section?.let { "\"$it\"" }},"unread":$unread,
             "snoozedUntil":${if (snoozed) "\"${Clock.System.now() + 30.days}\"" else "null"},"parentBotId":null,"preview":"hi","status":"idle","updatedAt":"2026-12-10T01:00:00Z"}"""
 
-    private fun ComposeUiTest.show(form: Nadi2FormFactor, reduceMotion: Boolean = false) {
+    private fun ComposeUiTest.show(form: Nadi2FormFactor, reduceMotion: Boolean = false, server: Set<ServerRoute> = emptySet(), sections: Boolean = false) {
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         val engine = MockEngine { request ->
             val path = request.url.encodedPath.removePrefix("/api/app")
-            if (path == "/spaces") {
+            if (path == "/spaces" && request.method == HttpMethod.Get) {
                 respond(
                     """{"current":{"id":"home","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[{"id":"home","name":"Home","isDefault":true,
-                        "hasContent":true,"groups":[],"externalConversations":[],"botSections":[],"bots":[${bot("writer", "Writer", true)},${bot("coach", "Coach", false, snoozed = true)}]}]}""",
+                        "hasContent":true,"groups":[],"externalConversations":[],"botSections":[${if (sections) TRIPS else ""}],"bots":[${bot("writer", "Writer", true, section = if (sections) "trips" else null)},${bot("coach", "Coach", false, snoozed = true)}]}]}""",
                     HttpStatusCode.OK, json,
                 )
+            } else if (path == "/openapi.json") {
+                respond(server.groupBy { it.path }.entries.joinToString(",", """{"paths":{""", "}}") { (path, routes) -> "\"$path\":{${routes.joinToString(",") { "\"${it.method.lowercase()}\":{}" }}}" }, HttpStatusCode.OK, json)
+            } else if (path == "/notifications/events") {
+                respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             } else {
                 calls += "$path ${(request.body as? TextContent)?.text.orEmpty()}".trim()
                 respond(if (status == HttpStatusCode.OK) """{"ok":true}""" else """{"code":"INTERNAL","status":500,"message":"Boom"}""", status, json)
             }
         }
         val store = ChatListStore({ AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine) }, scope)
-        runBlocking { store.refresh() }
+        runBlocking {
+            store.refresh()
+            if (server.isNotEmpty()) {
+                store.start()
+                store.routes.first { it.isNotEmpty() }
+            }
+        }
         val menus = MenuHost()
         setContent {
             CompositionLocalProvider(LocalMenuHost provides menus) {
@@ -109,15 +127,75 @@ class ChatListActionsUiTest {
     private fun ComposeUiTest.rightClickWriter() = onNodeWithText("Writer").performMouseInput { rightClick() }
 
     @Test
-    fun theMenuOnAComputerHasEveryActionButDelete() = runComposeUiTest {
+    fun theMenuHasOnlyWhatTheServerCanDo() = runComposeUiTest {
         show(Nadi2FormFactor.DESKTOP)
         rightClickWriter()
         for (item in listOf("Mark as read", "Pin", "Snooze", "Edit profile", "Archive")) onNodeWithText(item).assertExists()
-        onNodeWithText("Delete").assertDoesNotExist()
+        for (item in listOf("Move to", "Duplicate", "Export chat", "Clear conversation", "Delete")) onNodeWithText(item).assertDoesNotExist()
         assertEquals(emptyList(), opened)
         onNodeWithText("Mark as read").performClick()
         onNodeWithTag(MENU_LAYER_TAG).assertDoesNotExist()
         called("""/thread/read {"botId":"writer"}""")
+    }
+
+    @Test
+    fun deletingAsksFirst() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP, server = ServerRoute.entries.toSet())
+        rightClickWriter()
+        for (item in listOf("Move to", "Duplicate", "Clear conversation")) onNodeWithText(item).assertExists()
+        onNodeWithText("Delete").performClick()
+        onNodeWithText("Delete Writer?").assertExists()
+        assertEquals(emptyList(), calls)
+        onNodeWithText("Delete").performClick()
+        called("""/bots/writer/remove {"deleteMemories":false}""")
+        waitUntil { archived == listOf("writer") }
+    }
+
+    @Test
+    fun aChatMovesOutOfItsSection() = runComposeUiTest {
+        show(Nadi2FormFactor.TOUCH, sections = true)
+        onNodeWithText("Writer").performTouchInput { longClick() }
+        onNodeWithText("Move to").performClick()
+        // The server cannot rename or make sections, so only the moves are offered.
+        onNodeWithText("New section").assertDoesNotExist()
+        onNodeWithText("Rename section").assertDoesNotExist()
+        onNodeWithText("Unassigned").performClick()
+        called("""/bots/writer {"botId":"writer","sectionId":null}""")
+    }
+
+    @Test
+    fun aNewSectionTakesTheChatWithIt() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP, server = setOf(ServerRoute.CREATE_SECTION))
+        rightClickWriter()
+        onNodeWithText("Move to").performClick()
+        onNodeWithText("New section").performClick()
+        onNodeWithText("Writer moves into it.").assertExists()
+        onNodeWithText("Create").assertIsNotEnabled()
+        onNodeWithContentDescription("Section name").performTextInput("Trips")
+        onNodeWithText("Create").performClick()
+        called("""/bot-sections {"name":"Trips","botId":"writer"}""")
+        waitUntil { onAllNodesWithText("New section").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun aRefusedNameStaysInItsField() = runComposeUiTest {
+        status = HttpStatusCode.UnprocessableEntity
+        show(Nadi2FormFactor.DESKTOP, server = setOf(ServerRoute.CREATE_SPACE))
+        onNodeWithContentDescription("New").performClick()
+        onNodeWithText("New Space").performClick()
+        onNodeWithContentDescription("Space name").performTextInput("Family")
+        onNodeWithText("Create").performClick()
+        waitUntil { onAllNodesWithText("Boom").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Family").assertExists()
+    }
+
+    @Test
+    fun aFoldedSectionSaysHowManyChatsItHas() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP, sections = true)
+        onNodeWithText("Writer").assertExists()
+        onNodeWithText("Trips").performClick()
+        onNodeWithText("Writer").assertDoesNotExist()
+        onNodeWithText("Trips").assertTextEquals("Trips", "1")
     }
 
     @Test
@@ -201,7 +279,7 @@ class ChatListActionsUiTest {
     fun aLongPressOpensTheMenuOnAPhoneAndNotTheChat() = runComposeUiTest {
         show(Nadi2FormFactor.TOUCH)
         onNodeWithText("Writer").performTouchInput { longClick() }
-        onNodeWithText("Edit profile").assertDoesNotExist()
+        onNodeWithText("Edit profile").assertExists()
         onNodeWithText("Delete").assertDoesNotExist()
         onNodeWithText("Snooze").performClick()
         onNodeWithText("Pin").assertDoesNotExist()
@@ -241,3 +319,5 @@ class ChatListActionsUiTest {
         onAllNodesWithText("Writer").onLast().assertExists()
     }
 }
+
+private const val TRIPS = """{"id":"trips","name":"Trips","position":0,"createdAt":"2026-12-10T01:00:00Z","updatedAt":"2026-12-10T01:00:00Z"}"""

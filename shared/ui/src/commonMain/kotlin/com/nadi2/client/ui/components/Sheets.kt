@@ -187,19 +187,27 @@ fun ConfirmContent(
         Spacer(Modifier.height(if (desktop) Nadi2Spacing.xs else 10.dp))
         Text(message, color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
         Spacer(Modifier.height(if (desktop) Nadi2Spacing.lg else 22.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
-            Nadi2Button(
-                stringResource(Res.string.common_cancel), onDismiss,
-                variant = if (desktop) ButtonVariant.SECONDARY else ButtonVariant.GHOST,
-                height = if (desktop) null else 40.dp,
-            )
-            Nadi2Button(
-                confirmLabel, onConfirm,
-                variant = if (destructive) ButtonVariant.DESTRUCTIVE else ButtonVariant.PRIMARY,
-                pill = !desktop,
-                height = if (desktop) null else 40.dp,
-            )
-        }
+        DialogButtons(confirmLabel, onConfirm, onDismiss, destructive = destructive)
+    }
+}
+
+/** Cancel and the action, at the end of a dialog. */
+@Composable
+internal fun DialogButtons(confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit, destructive: Boolean = false, enabled: Boolean = true) {
+    val desktop = Nadi2Theme.isDesktop
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
+        Nadi2Button(
+            stringResource(Res.string.common_cancel), onDismiss,
+            variant = if (desktop) ButtonVariant.SECONDARY else ButtonVariant.GHOST,
+            height = if (desktop) null else 40.dp,
+        )
+        Nadi2Button(
+            confirmLabel, onConfirm,
+            variant = if (destructive) ButtonVariant.DESTRUCTIVE else ButtonVariant.PRIMARY,
+            pill = !desktop,
+            height = if (desktop) null else 40.dp,
+            enabled = enabled,
+        )
     }
 }
 

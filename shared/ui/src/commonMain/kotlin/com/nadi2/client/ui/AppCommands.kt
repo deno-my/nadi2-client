@@ -28,6 +28,9 @@ sealed interface AppCommand {
 
     data object Settings : AppCommand
 
+    /** Show the space at this place among the tabs, from 0 (Command-1 to Command-9). */
+    data class ShowSpace(val index: Int) : AppCommand
+
     /** Open a chat, such as the one a notification was about. */
     data class OpenChat(val botId: String, val groupId: String?) : AppCommand
 }

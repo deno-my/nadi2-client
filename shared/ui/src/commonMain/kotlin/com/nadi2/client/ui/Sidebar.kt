@@ -1,15 +1,5 @@
 package com.nadi2.client.ui
 
-import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
-import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.home_bots
-import com.nadi2.client.ui.resources.rail_artifacts
-import com.nadi2.client.ui.resources.rail_connect
-import com.nadi2.client.ui.resources.rail_label
-import com.nadi2.client.ui.resources.rail_usage
-import com.nadi2.client.ui.resources.settings_open
-import com.nadi2.client.ui.resources.settings_title
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -20,9 +10,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,11 +23,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.Text
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -47,26 +32,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupPositionProvider
+import com.nadi2.client.ui.components.HoverLabel
+import com.nadi2.client.ui.components.HoverLabelPlace
 import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.home_chats
+import com.nadi2.client.ui.resources.rail_artifacts
+import com.nadi2.client.ui.resources.rail_connect
+import com.nadi2.client.ui.resources.rail_label
+import com.nadi2.client.ui.resources.rail_usage
+import com.nadi2.client.ui.resources.settings_open
+import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 
 /** Width of the computer's left icon bar, under the window's top strip. */
 val RailWidth = 52.dp
@@ -88,7 +79,7 @@ data class RailItem(val destination: Destination, val label: StringResource, val
 
 /** The icon bar's top group, in order. New places go here. */
 val RailTopItems: List<RailItem> = listOf(
-    RailItem(Destination.CHATS, Res.string.home_bots, Nadi2Icons.Bot),
+    RailItem(Destination.CHATS, Res.string.home_chats, Nadi2Icons.Bot),
     RailItem(Destination.ARTIFACTS, Res.string.rail_artifacts, Nadi2Icons.Layers),
     RailItem(Destination.USAGE, Res.string.rail_usage, Nadi2Icons.ChartColumn),
 )
@@ -189,7 +180,7 @@ private fun RailButton(item: RailItem, selected: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val label = stringResource(item.label)
-    RailTooltip(label) {
+    HoverLabel(label, HoverLabelPlace.END) {
         Box(
             Modifier
                 .size(RailButtonSize)
@@ -209,7 +200,7 @@ private fun ProfileButton(account: Account, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    RailTooltip(account.displayName) {
+    HoverLabel(account.displayName, HoverLabelPlace.END) {
         Box(
             Modifier
                 .size(RailButtonSize)
@@ -220,29 +211,5 @@ private fun ProfileButton(account: Account, onClick: () -> Unit) {
                 .semantics { contentDescription = account.displayName },
             contentAlignment = Alignment.Center,
         ) { PersonAvatar(account.displayName, 26.dp) }
-    }
-}
-
-/** Names an item of the icon bar when the pointer rests on it, just past the bar's edge. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RailTooltip(text: String, content: @Composable () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val gap = with(LocalDensity.current) { Nadi2Spacing.sm.roundToPx() }
-    val position = remember(gap) { EndOfAnchor(gap) }
-    TooltipBox(
-        positionProvider = position,
-        tooltip = { PlainTooltip(containerColor = colors.foreground, contentColor = colors.background) { Text(text, style = Nadi2Theme.type.caption) } },
-        state = rememberTooltipState(),
-        content = content,
-    )
-}
-
-/** Puts a tooltip just past the anchor's end edge, centred on it, as macOS does beside an icon. */
-private class EndOfAnchor(private val gap: Int) : PopupPositionProvider {
-    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-        val x = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.right + gap else anchorBounds.left - gap - popupContentSize.width
-        val y = anchorBounds.top + (anchorBounds.height - popupContentSize.height) / 2
-        return IntOffset(x, y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)))
     }
 }

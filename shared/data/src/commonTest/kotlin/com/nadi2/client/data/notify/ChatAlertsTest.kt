@@ -73,11 +73,11 @@ class ChatAlertsTest {
         val marks = mutableListOf<String>()
         val store = store(marks = marks)
         store.refresh()
-        val row = store.state.value.list.sections[0].rows[0]
+        val row = store.state.value.list.spaces[0].rows[0]
         assertIs<Nadi2Result.Success<Unit>>(store.setUnread(row, unread = true))
-        assertEquals(true, store.state.value.list.sections[0].rows[0].unread)
+        assertEquals(true, store.state.value.list.spaces[0].rows[0].unread)
         assertIs<Nadi2Result.Success<Unit>>(store.setUnread(row, unread = false))
-        assertEquals(false, store.state.value.list.sections[0].rows[0].unread)
+        assertEquals(false, store.state.value.list.spaces[0].rows[0].unread)
         assertEquals(listOf("/api/app/thread/unread {\"botId\":\"b1\"}", "/api/app/thread/read {\"botId\":\"b1\"}"), marks)
     }
 
@@ -85,9 +85,9 @@ class ChatAlertsTest {
     fun aRefusedMarkGoesBack() = runTest {
         val store = store(markStatus = HttpStatusCode.InternalServerError)
         store.refresh()
-        val row = store.state.value.list.sections[0].rows[0]
+        val row = store.state.value.list.spaces[0].rows[0]
         assertIs<Nadi2Result.Failure>(store.setUnread(row, unread = true))
-        assertEquals(false, store.state.value.list.sections[0].rows[0].unread)
+        assertEquals(false, store.state.value.list.spaces[0].rows[0].unread)
     }
 
     @Test

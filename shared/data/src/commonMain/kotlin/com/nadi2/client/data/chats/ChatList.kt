@@ -32,43 +32,60 @@ data class ChatRow(
     val logoAvatar: Boolean = false,
     /** For groups: the same for each member, in the order of [memberColors]. */
     val memberLogos: List<Boolean> = emptyList(),
+    /** The section of its space the person put the chat in; null when in none. */
+    val sectionId: String? = null,
 ) {
     enum class Kind { BOT, GROUP }
 
     fun isSnoozed(now: Instant): Boolean = snoozedUntil != null && snoozedUntil > now
 }
 
-/** The chats of one space under its name. */
-data class ChatSection(val spaceId: String, val title: String, val isCurrent: Boolean, val rows: List<ChatRow>)
+/** A name the person keeps some of a space's chats under. */
+data class ChatSection(val id: String, val name: String)
 
-/** A bot in the menu's "Bots" list. */
-data class BotEntry(val id: String, val name: String, val color: String?, val logoAvatar: Boolean = false)
+/** One space: its chats, and its sections in the person's order. */
+data class ChatSpace(
+    val spaceId: String,
+    val title: String,
+    /** The space the session opened. */
+    val isCurrent: Boolean,
+    val rows: List<ChatRow>,
+    val sections: List<ChatSection> = emptyList(),
+    /** The account's first space. */
+    val isDefault: Boolean = false,
+) {
+    /** How many chats have something new. A snoozed chat counts once it is back. */
+    fun unread(now: Instant): Int = rows.count { it.unread && !it.isSnoozed(now) }
+}
 
-/** Everything the chat list and its menu show. */
-data class ChatList(val sections: List<ChatSection>, val bots: List<BotEntry>) {
-    val isEmpty: Boolean get() = sections.all { it.rows.isEmpty() }
+/** Every space of the account and its chats. */
+data class ChatList(val spaces: List<ChatSpace>) {
+    val isEmpty: Boolean get() = spaces.all { it.rows.isEmpty() }
+
+    /** How many chats of all spaces have something new. */
+    fun unread(now: Instant): Int = spaces.sumOf { it.unread(now) }
+
+    fun row(kind: ChatRow.Kind, id: String): ChatRow? = spaces.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.kind == kind && it.id == id } }
 
     /** This list with one chat changed, in its new place, or without it when [change] answers null. */
     internal fun withRow(kind: ChatRow.Kind, id: String, change: (ChatRow) -> ChatRow?): ChatList = copy(
-        sections = sections.map { s ->
+        spaces = spaces.map { s ->
             s.copy(rows = s.rows.mapNotNull { if (it.kind == kind && it.id == id) change(it) else it }.sortedWith(ROW_ORDER))
         },
-    ).let { list ->
-        if (kind == ChatRow.Kind.BOT && list.sections.none { s -> s.rows.any { it.kind == kind && it.id == id } }) list.copy(bots = bots.filterNot { it.id == id }) else list
-    }
+    )
 
     companion object {
-        val EMPTY = ChatList(emptyList(), emptyList())
+        val EMPTY = ChatList(emptyList())
 
         /**
-         * Builds the list from `GET /spaces`: one section per space, the current space first. In
+         * Builds the list from `GET /spaces`, the current space first. In
          * each space, bots and groups are mixed, pinned chats first, then the most recent. Helper
          * bots another bot started (those with a parent) are left out, as in the other apps.
          */
         fun from(response: SpacesListResponse): ChatList {
             val currentId = response.current.id
             val spaces = response.spaces.sortedBy { if (it.id == currentId) 0 else 1 }
-            val sections = spaces.map { space ->
+            return ChatList(spaces.map { space ->
                 val bots = space.bots.filter { it.parentBotId == null }.map { bot ->
                     ChatRow(
                         id = bot.id,
@@ -84,6 +101,7 @@ data class ChatList(val sections: List<ChatSection>, val bots: List<BotEntry>) {
                         spaceId = space.id,
                         snoozedUntil = bot.snoozedUntil?.let(::parseInstant),
                         logoAvatar = isLogoAvatarSet(bot.avatarSet),
+                        sectionId = bot.sectionId,
                     )
                 }
                 val groups = space.groups.map { group ->
@@ -101,20 +119,18 @@ data class ChatList(val sections: List<ChatSection>, val bots: List<BotEntry>) {
                         pinned = group.pinned,
                         unread = group.unread,
                         spaceId = space.id,
+                        sectionId = group.sectionId,
                     )
                 }
-                ChatSection(
+                ChatSpace(
                     spaceId = space.id,
                     title = space.name,
                     isCurrent = space.id == currentId,
                     rows = (bots + groups).sortedWith(ROW_ORDER),
+                    sections = space.botSections.sortedBy { it.position }.map { ChatSection(it.id, it.name) },
+                    isDefault = space.isDefault,
                 )
-            }
-            val currentBots = spaces.firstOrNull { it.id == currentId }?.bots.orEmpty()
-                .filter { it.parentBotId == null }
-                .sortedBy { it.name.lowercase() }
-                .map { BotEntry(it.id, it.name, it.color, isLogoAvatarSet(it.avatarSet)) }
-            return ChatList(sections, currentBots)
+            })
         }
 
         /**

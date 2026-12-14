@@ -59,6 +59,7 @@ fun main() {
             onCloseRequest = ::exitApplication,
             title = AppInfo.NAME,
             state = rememberWindowState(width = 1280.dp, height = 800.dp),
+            onPreviewKeyEvent = commands::onWindowKey,
         ) {
             window.minimumSize = java.awt.Dimension(720, 480)
             DisposableEffect(window) {

@@ -160,11 +160,15 @@ data class BotChanges(
     val thinking: ThinkingChange? = null,
     val notifyOnFinish: Boolean? = null,
     val pinned: Boolean? = null,
+    val section: SectionChange? = null,
     /** The instructions the editor opened, so a change made elsewhere meanwhile is not overwritten. */
     val expectedInstructions: String? = null,
 ) {
     val isEmpty: Boolean get() = this == BotChanges()
 }
+
+/** Puts the bot's chat in the section [id] of its space, or in none with null. */
+data class SectionChange(val id: String?)
 
 /** Reads and changes bots. */
 interface BotRepository {
@@ -262,6 +266,7 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
             changes.color?.let { put("color", it) }
             changes.notifyOnFinish?.let { put("notifyOnFinish", it) }
             changes.pinned?.let { put("pinned", it) }
+            changes.section?.let { put("sectionId", it.id?.let(::JsonPrimitive) ?: JsonNull) }
             when (val model = changes.model) {
                 null -> Unit
                 ModelChange.Default -> {

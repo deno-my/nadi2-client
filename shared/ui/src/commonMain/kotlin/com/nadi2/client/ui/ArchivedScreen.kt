@@ -114,11 +114,14 @@ fun ArchivedPane(
     onBack: () -> Unit,
     onRestored: () -> Unit,
     selected: String? = null,
+    /** Only the bots of this space; those of every space when null. */
+    spaceId: String? = null,
     onOpen: (ArchivedBot) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = Nadi2Theme.colors
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val bots = remember(state.bots, spaceId) { state.bots.inSpace(spaceId) }
     LaunchedEffect(state.restoredCount) {
         if (state.restoredCount > 0) onRestored()
     }
@@ -162,9 +165,9 @@ fun ArchivedPane(
                 Text(it.text(), Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg, vertical = Nadi2Spacing.xs), color = colors.destructive, style = Nadi2Theme.type.caption)
             }
             when {
-                state.loading && state.bots.isEmpty() -> Spinner()
-                state.error != null && state.bots.isEmpty() -> RetryLine(state.error?.text() ?: stringResource(Res.string.archived_load_failed), viewModel::load)
-                state.bots.isEmpty() -> Box(Modifier.fillMaxSize().padding(top = if (wide) 120.dp else 180.dp), contentAlignment = Alignment.TopCenter) {
+                state.loading && bots.isEmpty() -> Spinner()
+                state.error != null && bots.isEmpty() -> RetryLine(state.error?.text() ?: stringResource(Res.string.archived_load_failed), viewModel::load)
+                bots.isEmpty() -> Box(Modifier.fillMaxSize().padding(top = if (wide) 120.dp else 180.dp), contentAlignment = Alignment.TopCenter) {
                     EmptyState(
                         stringResource(Res.string.archived_empty),
                         stringResource(Res.string.archived_empty_body),
@@ -173,7 +176,7 @@ fun ArchivedPane(
                     )
                 }
                 else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(state.bots, key = { it.id }) { bot ->
+                    items(bots, key = { it.id }) { bot ->
                         val time = bot.updatedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { formatChatTime(it, now, zone, labels) }.orEmpty()
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ChatRowItem(
@@ -271,3 +274,6 @@ internal fun ArchivedBanner(busy: Boolean, onRestore: () -> Unit) {
         )
     }
 }
+
+/** Those of one space, or all with null. A server may not say which space a bot is in. */
+internal fun List<ArchivedBot>.inSpace(spaceId: String?): List<ArchivedBot> = if (spaceId == null) this else filter { it.spaceId == null || it.spaceId == spaceId }

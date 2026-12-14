@@ -1,34 +1,44 @@
 package com.nadi2.client.data.chats
 
-import com.nadi2.client.api.LiveUpdate
 import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.api.LiveUpdate
 import com.nadi2.client.api.app.Nadi2AppApi
+import com.nadi2.client.api.app.ThreadsMarkReadRequest
+import com.nadi2.client.api.app.ThreadsMarkUnreadRequest
 import com.nadi2.client.api.notificationUpdates
+import com.nadi2.client.api.snoozeThread
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
+import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.bots.AppApiBotRepository
+import com.nadi2.client.data.bots.BotChanges
+import com.nadi2.client.data.bots.SectionChange
+import com.nadi2.client.data.notify.ChatAlert
+import com.nadi2.client.data.serverRoutes
+import io.ktor.http.encodeURLPathPart
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
-import com.nadi2.client.api.app.ThreadsMarkReadRequest
-import com.nadi2.client.api.app.ThreadsMarkUnreadRequest
-import com.nadi2.client.api.snoozeThread
-import com.nadi2.client.data.bots.AppApiBotRepository
-import com.nadi2.client.data.bots.BotChanges
-import com.nadi2.client.data.notify.ChatAlert
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.time.Instant
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
 
 /** What the chat list screen shows. */
 data class ChatListState(
@@ -45,7 +55,7 @@ data class ChatListState(
     val live: Boolean = false,
 ) {
     /** Loaded at least once, so the list (possibly empty) can be shown. */
-    val loaded: Boolean get() = !loading || list.sections.isNotEmpty()
+    val loaded: Boolean get() = !loading || list.spaces.isNotEmpty()
 
     /** Offline: the server cannot be reached, or the live connection dropped after the list loaded. */
     val offline: Boolean get() = unreachable || (!live && !loading && error == null)
@@ -53,6 +63,10 @@ data class ChatListState(
     /** The account has no chats at all (not just none matching a search). */
     val empty: Boolean get() = !loading && error == null && !unreachable && list.isEmpty
 }
+
+/** A chat as a file: its name and its words in Markdown. */
+@Serializable
+data class ExportedChat(val fileName: String, val markdown: String)
 
 /**
  * Loads the chat list from `GET /spaces` and keeps it current: it listens to the account's
@@ -85,6 +99,20 @@ class ChatListStore(
 
     val state: StateFlow<ChatListState> = mutableState.asStateFlow()
 
+    private val mutableRoutes = MutableStateFlow<Set<ServerRoute>>(emptySet())
+    private var routesKnown = false
+
+    /** What this server can do beyond the usual; empty until it has said so. */
+    val routes: StateFlow<Set<ServerRoute>> = mutableRoutes.asStateFlow()
+
+    private suspend fun loadRoutes() {
+        if (routesKnown) return
+        serverRoutes(transport(null))?.let {
+            mutableRoutes.value = it
+            routesKnown = true
+        }
+    }
+
     /** The server's chat alerts (a bot replied, failed or needs help) as they arrive, for system notifications. */
     val alerts: SharedFlow<ChatAlert> = mutableAlerts.asSharedFlow()
 
@@ -113,6 +141,68 @@ class ChatListStore(
         AppApiBotRepository(transport).archive(row.id)
     }
 
+    /** Puts a bot's chat in a section of its space, or in none with null (`POST /bots/{botId}`). */
+    suspend fun moveTo(row: ChatRow, sectionId: String?): Nadi2Result<Unit> = change(row, { it.copy(sectionId = sectionId) }) { transport ->
+        AppApiBotRepository(transport).update(row.id, BotChanges(section = SectionChange(sectionId))).map { }
+    }
+
+    /** Deletes a bot and its chat for good. Its memories stay with the account (`POST /bots/{botId}/remove`). */
+    suspend fun delete(row: ChatRow): Nadi2Result<Unit> = change(row, { null }) { transport ->
+        transport.post("/bots/${row.id.encodeURLPathPart()}/remove", buildJsonObject { put("deleteMemories", false) }).map { }
+    }
+
+    /** Deletes a chat's messages; the bot and its memories stay (`POST /thread/clear`). */
+    suspend fun clear(row: ChatRow): Nadi2Result<Unit> = change(row, { it.copy(preview = "", unread = false) }) { transport ->
+        transport.post("/thread/clear", row.named()).map { }
+    }
+
+    /** Makes a second bot like this one, with an empty chat. Answers its id (`POST /bots/{botId}/duplicate`). */
+    suspend fun duplicate(row: ChatRow): Nadi2Result<String> =
+        create(row.spaceId) { it.post("/bots/${row.id.encodeURLPathPart()}/duplicate", JsonObject(emptyMap())) }
+
+    /** Makes a section in a space, with [row] in it when given. Answers its id (`POST /bot-sections`). */
+    suspend fun createSection(spaceId: String?, name: String, row: ChatRow? = null): Nadi2Result<String> = create(spaceId) {
+        it.post("/bot-sections", JsonObject(buildJsonObject { put("name", name.trim()) } + row?.named().orEmpty()))
+    }
+
+    suspend fun renameSection(spaceId: String?, sectionId: String, name: String): Nadi2Result<Unit> = create(spaceId) {
+        it.post("/bot-sections/${sectionId.encodeURLPathPart()}", buildJsonObject { put("name", name.trim()) })
+    }.map { }
+
+    /** Deletes a section. Its chats stay, in no section. */
+    suspend fun removeSection(spaceId: String?, sectionId: String): Nadi2Result<Unit> = create(spaceId) {
+        it.post("/bot-sections/${sectionId.encodeURLPathPart()}/remove", JsonObject(emptyMap()))
+    }.map { }
+
+    /** Makes a space. Answers its id (`POST /spaces`). */
+    suspend fun createSpace(name: String): Nadi2Result<String> = create(null) { it.post("/spaces", buildJsonObject { put("name", name.trim()) }) }
+
+    /** A chat as a Markdown file to keep (`GET /thread/export`). */
+    suspend fun export(row: ChatRow): Nadi2Result<ExportedChat> = scope.async {
+        transport(row.spaceId).get("/thread/export", listOf("botId" to row.botId, "groupId" to row.groupId), ExportedChat.serializer())
+    }.await()
+
+    /** Sends something the list can only show once the server has made it, then loads the list. */
+    private suspend fun create(spaceId: String?, send: suspend (AppApiTransport) -> Nadi2Result<JsonObject>): Nadi2Result<String> = scope.async {
+        val result = sendLock.withLock { send(transport(spaceId)) }
+        when (result) {
+            is Nadi2Result.Success -> refresh()
+            is Nadi2Result.Failure -> if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
+        }
+        result.map { (it["id"] as? JsonPrimitive)?.contentOrNull.orEmpty() }
+    }.await()
+
+    private fun transport(spaceId: String?) = transports.getOrPut(spaceId) { transportIn(spaceId) }
+
+    private suspend fun AppApiTransport.post(path: String, body: JsonObject): Nadi2Result<JsonObject> =
+        send("POST", path, emptyList(), body, JsonObject.serializer(), JsonObject.serializer())
+
+    /** The chat as the App API names it in a body. */
+    private fun ChatRow.named(): JsonObject = buildJsonObject {
+        botId?.let { put("botId", it) }
+        groupId?.let { put("groupId", it) }
+    }
+
     private val ChatRow.botId get() = id.takeIf { kind == ChatRow.Kind.BOT }
     private val ChatRow.groupId get() = id.takeIf { kind == ChatRow.Kind.GROUP }
 
@@ -124,7 +214,7 @@ class ChatListStore(
         val shown = Edit { it.withRow(row.kind, row.id, edit) }
         edits += shown
         showList()
-        val result = sendLock.withLock { send(transports.getOrPut(row.spaceId) { transportIn(row.spaceId) }) }
+        val result = sendLock.withLock { send(transport(row.spaceId)) }
         when (result) {
             // A load that started before the server had the change finishes with the old list, so wait for it.
             is Nadi2Result.Success -> loadLock.withLock {
@@ -176,6 +266,7 @@ class ChatListStore(
         if (watchJob?.isActive == true) return
         watchJob = scope.launch {
             launch { refresh() }
+            launch { loadRoutes() }
             var connectedBefore = false
             var pending: Job? = null
             api.notificationUpdates().collect { update ->
@@ -183,7 +274,10 @@ class ChatListStore(
                     LiveUpdate.Connected -> {
                         mutableState.update { it.copy(live = true) }
                         // Back online: catch up on what was missed, or load for the first time.
-                        if (connectedBefore || state.value.unreachable) launch { refresh() }
+                        if (connectedBefore || state.value.unreachable) {
+                            launch { refresh() }
+                            launch { loadRoutes() }
+                        }
                         connectedBefore = true
                     }
                     is LiveUpdate.Event -> if (update.value.type in LIST_CHANGES) {
