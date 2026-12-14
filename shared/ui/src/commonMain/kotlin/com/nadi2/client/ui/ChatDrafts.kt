@@ -2,16 +2,21 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ComposerFiles
 import com.nadi2.client.data.thread.FileUploader
+import com.nadi2.client.data.thread.ReplyQuote
 import kotlinx.coroutines.CoroutineScope
 
-/** What waits in one chat's composer: the text typed and the [files] attached. */
+/** What waits in one chat's composer: the text typed, the [files] attached and the passage quoted. */
 @Stable
 class ChatDraft(val files: ComposerFiles? = null) {
     val text = TextFieldState()
+    var quote: ReplyQuote? by mutableStateOf(null)
 }
 
 /**

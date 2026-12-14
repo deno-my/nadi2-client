@@ -20,6 +20,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -48,6 +50,7 @@ fun Composer(
     /** Null hides the attach button. */
     onAttach: (() -> Unit)? = {},
     onDictate: (() -> Unit)? = {},
+    focus: FocusRequester = remember { FocusRequester() },
     streaming: Boolean = false,
     onStop: () -> Unit = {},
     hasFiles: Boolean = false,
@@ -85,7 +88,7 @@ fun Composer(
             }
             PlainTextField(
                 state, placeholder, Nadi2Theme.type.body,
-                Modifier.weight(1f).heightIn(min = if (desktop) 32.dp else 36.dp).padding(horizontal = if (desktop) 4.dp else 2.dp, vertical = if (desktop) 6.dp else 7.dp),
+                Modifier.weight(1f).focusRequester(focus).heightIn(min = if (desktop) 32.dp else 36.dp).padding(horizontal = if (desktop) 4.dp else 2.dp, vertical = if (desktop) 6.dp else 7.dp),
                 singleLine = false,
             )
             if (onDictate != null && !streaming) {

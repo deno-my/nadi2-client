@@ -281,12 +281,12 @@ class BubbleMenuUiTest {
         assertEquals(26.dp, word.left - row.left, "6 of padding, a 14-point icon, 6 to the word")
     }
 
-    /** As the iOS system menu: a 44-point row with nothing above or below it, the icon after the word. */
+    /** As the iOS system menu: 44-point rows with nothing above or below them, the icon after the word. */
     @Test
-    fun aPhoneMenuIsOneTouchRow() = runComposeUiTest {
+    fun aPhoneMenuHasTouchRows() = runComposeUiTest {
         reply(Nadi2FormFactor.TOUCH)
         onNodeWithContentDescription("Message options").performClick()
-        onNodeWithTag(MENU_TAG).assertWidthIsEqualTo(180.dp).assertHeightIsEqualTo(44.dp)
+        onNodeWithTag(MENU_TAG).assertWidthIsEqualTo(180.dp).assertHeightIsEqualTo(88.dp)
         onNodeWithText("Copy").assertHeightIsEqualTo(44.dp)
         val row = onNodeWithText("Copy").getUnclippedBoundsInRoot()
         val word = onNodeWithText("Copy", useUnmergedTree = true).getUnclippedBoundsInRoot()

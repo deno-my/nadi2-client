@@ -59,6 +59,7 @@ import com.nadi2.client.data.thread.Delivery
 import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
+import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.copyText
@@ -76,6 +77,7 @@ import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.Composer
 import com.nadi2.client.ui.components.ErrorCard
 import com.nadi2.client.ui.components.LocalOnCopied
+import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.WorkingLabel
 import com.nadi2.client.ui.components.DateSeparator
@@ -121,6 +123,8 @@ import com.nadi2.client.ui.resources.home_working
 import com.nadi2.client.ui.resources.chat_try_again
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -265,7 +269,15 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val retry: () -> Unit = { scope.launch { store.load() } }
     val send: () -> Unit = {
-        if (store.send(draft.text.text.toString())) draft.text.clearText()
+        if (store.send(draft.text.text.toString(), draft.quote)) {
+            draft.text.clearText()
+            draft.quote = null
+        }
+    }
+    val composerFocus = remember { FocusRequester() }
+    val onQuote: ((ReplyQuote) -> Unit)? = if (readOnlyBanner != null) null else { quote ->
+        draft.quote = quote
+        composerFocus.requestFocus()
     }
     val files = store.files
     val filesState by (files?.state ?: remember { MutableStateFlow(ComposerFilesState()) }).collectAsState()
@@ -450,7 +462,7 @@ fun ChatScreen(
                             Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) {
                                 when (item) {
                                     is ChatItem.Separator -> DateSeparator(item.text)
-                                    is ChatItem.Message -> MessageRow(item, header, members, onResend = store::resend, onDiscard = store::discard)
+                                    is ChatItem.Message -> MessageRow(item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard)
                                 }
                             }
                         }
@@ -502,7 +514,9 @@ fun ChatScreen(
                             onDismiss = { attachMenuOpen = false },
                         )
                     },
+                    focus = composerFocus,
                     above = {
+                        draft.quote?.let { ComposerQuote(it.text, onRemove = { draft.quote = null }) }
                         if (files != null) {
                             ComposerFileChips(filesState.files, onRemove = files::remove, onRetry = files::retry)
                             SkippedFilesNote(filesState.skipped, filesState.limits, onDismiss = files::dismissSkipped)
@@ -628,6 +642,23 @@ private fun MessageRow(
     item: ChatItem.Message,
     header: ChatHeader,
     members: Map<String, ChatMember>,
+    onQuote: ((ReplyQuote) -> Unit)?,
+    onResend: (String) -> Unit,
+    onDiscard: (String) -> Unit,
+) {
+    val message = item.message
+    // A message the server does not have yet cannot be answered.
+    val quote: ((String?) -> Unit)? = if (onQuote == null || message.delivery != Delivery.SENT) null else { selected -> message.quote(selected)?.let(onQuote) }
+    CompositionLocalProvider(LocalOnQuote provides quote) {
+        MessageBody(item, header, members, onResend, onDiscard)
+    }
+}
+
+@Composable
+private fun MessageBody(
+    item: ChatItem.Message,
+    header: ChatHeader,
+    members: Map<String, ChatMember>,
     onResend: (String) -> Unit,
     onDiscard: (String) -> Unit,
 ) {
@@ -672,6 +703,7 @@ private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard:
 internal fun UserMessage(message: ChatMessage, header: ChatHeader) {
     val bubble = userBubbleColors(Nadi2Theme.colors, header.botColor, header.group)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        message.reply?.let { AnsweredQuote(it.text, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End)) }
         Attachments(message.parts, Alignment.CenterEnd)
         val text = message.plainText
         if (text.isNotBlank()) UserBubble(text, bubble, copyText = text)
