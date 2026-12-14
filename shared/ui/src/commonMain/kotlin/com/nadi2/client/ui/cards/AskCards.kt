@@ -1,0 +1,494 @@
+package com.nadi2.client.ui.cards
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nadi2.client.data.thread.ANSWER_ALLOW
+import com.nadi2.client.data.thread.ANSWER_ALLOW_RUN
+import com.nadi2.client.data.thread.ANSWER_ALWAYS
+import com.nadi2.client.data.thread.ANSWER_DENY
+import com.nadi2.client.data.thread.AskAction
+import com.nadi2.client.data.thread.CardAccess
+import com.nadi2.client.data.thread.CardError
+import com.nadi2.client.data.thread.CardSend
+import com.nadi2.client.data.thread.ChatMessage
+import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.data.thread.RoutineChange
+import com.nadi2.client.ui.components.ButtonSize
+import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.Nadi2Button
+import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.*
+import com.nadi2.client.ui.theme.Nadi2Radius
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import org.jetbrains.compose.resources.stringResource
+
+/** What the cards of an open chat need from it: how each one stands, and where its answer goes. */
+class CardHost(
+    val access: (ChatMessage, MessagePart) -> CardAccess,
+    val sent: (messageId: String) -> CardSend?,
+    val onAnswer: (messageId: String, answer: String) -> Unit,
+    val onDismiss: (messageId: String) -> Unit,
+    val onToolAnswer: (messageId: String, values: JsonObject?) -> Unit,
+    val onSecret: (messageId: String, value: String) -> Unit,
+    val onOpenLogin: (messageId: String) -> Unit,
+    /** What is filled in so far, kept while a card is scrolled out of view. */
+    val forms: MutableMap<String, ToolFormState>,
+)
+
+/** The open chat's [CardHost]; null in previews and chats that can only be read, where cards take no answer. */
+val LocalCardHost = staticCompositionLocalOf<CardHost?> { null }
+
+/** The cards of a bot's message, under its text. */
+@Composable
+internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
+    val cards = message.parts.filter { it is MessagePart.Ask || it is MessagePart.Secret || it is MessagePart.ToolQuestion }
+    if (cards.isEmpty()) return
+    val host = LocalCardHost.current
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+        for (card in cards) {
+            val access = host?.access?.invoke(message, card) ?: CardAccess.CLOSED
+            val sent = host?.sent?.invoke(message.id)
+            when (card) {
+                is MessagePart.Ask -> AskCard(card, access, sent, onAnswer = { host?.onAnswer?.invoke(message.id, it) }, onDismiss = { host?.onDismiss?.invoke(message.id) })
+                is MessagePart.Secret -> SecretCard(
+                    card, access, sent,
+                    onOpenLogin = { host?.onOpenLogin?.invoke(message.id) },
+                    onSend = { host?.onSecret?.invoke(message.id, it) },
+                    onDismiss = { host?.onDismiss?.invoke(message.id) },
+                )
+                is MessagePart.ToolQuestion -> ToolQuestionCard(
+                    card, access, sent,
+                    formOf = { zone -> host?.forms?.getOrPut(message.id) { ToolFormState(card.fields, zone) } ?: ToolFormState(card.fields, zone) },
+                    onAnswer = { host?.onToolAnswer?.invoke(message.id, it) },
+                )
+                else -> Unit
+            }
+        }
+    }
+}
+
+/** A question or a request for permission, as in mockup 04. */
+@Composable
+fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer: (String) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val busy = sent?.busy == true
+    val open = !ask.answered && access == CardAccess.OPEN
+    // A bot's own note on its question sits under the title; what a permission covers has its own block.
+    val note = ask.detail?.takeIf { !ask.approval && !ask.detailIsCode }
+    val computer = ask.computer
+    val title = when {
+        ask.instructionUpdate -> stringResource(Res.string.card_update_instructions)
+        computer?.app != null -> stringResource(Res.string.card_computer_app, computer.toBot, computer.app!!, computer.computer)
+        computer != null -> stringResource(Res.string.card_computer_run, computer.toBot, computer.computer)
+        else -> ask.text
+    }
+    CardShell(
+        icon = if (ask.approval) Nadi2Icons.ShieldCheck else Nadi2Icons.CircleQuestionMark,
+        title = title,
+        sub = listOfNotNull(
+            note,
+            computer?.fromBot?.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.card_computer_from, it) },
+            if (ask.readOutsideContent) stringResource(Res.string.card_outside) else null,
+        ).joinToString("\n"),
+        onDismiss = if (open && !busy && ask.staysOpen && !ask.approval) onDismiss else null,
+        modifier = modifier,
+    ) {
+        if (!ask.answered && access != CardAccess.CLOSED) AskReview(ask, hideDetail = note != null)
+        if (!ask.approval && ask.actions.isNotEmpty()) AskOptions(ask, enabled = open && !busy, sent = sent?.takeIf { it.busy }?.answer, onAnswer)
+        when {
+            ask.answered -> AskOutcome(ask)
+            !open -> CardWaiting(access)
+            ask.approval -> {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                    val main = if (ask.actions.any { it.id == ANSWER_ALLOW_RUN }) ANSWER_ALLOW_RUN else ANSWER_ALLOW
+                    // A draft is approved as it stands, once: there is no standing answer for it.
+                    for (action in ask.actions.filter { ask.draft == null || it.id == ANSWER_ALLOW || it.id == ANSWER_DENY }) {
+                        CardButton(
+                            approvalLabel(ask, action),
+                            when (action.id) {
+                                main -> ButtonVariant.PRIMARY
+                                ANSWER_DENY -> ButtonVariant.GHOST
+                                else -> ButtonVariant.OUTLINE
+                            },
+                            enabled = !busy,
+                        ) { onAnswer(ask.answerFor(action)) }
+                    }
+                }
+                CardSendLine(sent)
+            }
+            else -> {
+                if (ask.actions.isNotEmpty()) {
+                    CardHint(stringResource(Res.string.card_type_own))
+                } else {
+                    CardHint(stringResource(Res.string.card_answer_below), Nadi2Icons.CornerUpLeft)
+                }
+                // An option says "Sending" on its own row.
+                CardSendLine(sent?.takeIf { !it.busy || ask.actions.isEmpty() })
+            }
+        }
+    }
+}
+
+/** The lettered options of a question; once answered, the chosen one is checked and the others fade. */
+@Composable
+private fun AskOptions(ask: MessagePart.Ask, enabled: Boolean, sent: String?, onAnswer: (String) -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val chosen = if (ask.answered) chosenOption(ask)?.id else null
+    val style = Nadi2Theme.type.body.let { if (desktop) Nadi2Theme.type.secondary else it.copy(fontSize = 16.sp, lineHeight = 21.sp) }
+    Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+        ask.actions.forEachIndexed { index, action ->
+            val on = action.id == chosen
+            val sending = !ask.answered && sent == action.id
+            val shape = RoundedCornerShape(Nadi2Radius.inset)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .alpha(if (ask.answered && !on) 0.45f else 1f)
+                    .clip(shape)
+                    .hairline(if (on) colors.foreground else colors.cardOutline, shape)
+                    .clickable(enabled = enabled, role = Role.Button) { onAnswer(action.id) }
+                    .semantics { if (ask.answered) selected = on }
+                    .padding(horizontal = if (desktop) 10.dp else 12.dp, vertical = if (desktop) 8.dp else 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    Modifier.size(if (desktop) 20.dp else 24.dp).clip(RoundedCornerShape(Nadi2Radius.mark)).background(if (on) colors.primary else colors.muted),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (on) {
+                        Nadi2Icon(Nadi2Icons.Check, if (desktop) 12.dp else 14.dp, colors.primaryForeground)
+                    } else {
+                        Text(
+                            optionLetter(index),
+                            color = colors.mutedForeground,
+                            style = Nadi2Theme.type.footnote.copy(fontSize = if (desktop) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold),
+                        )
+                    }
+                }
+                Text(action.label, Modifier.weight(1f), color = colors.foreground, style = style)
+                if (sending) Text(stringResource(Res.string.card_sending), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+            }
+        }
+    }
+}
+
+/** A, B, C and so on, so a typed "B" means that option. */
+internal fun optionLetter(index: Int): String = ('A' + index).toString()
+
+/** The option an answer names, by its id or its words, as the server reads a typed answer. */
+internal fun chosenOption(ask: MessagePart.Ask): AskAction? {
+    val answer = ask.answer?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return ask.actions.firstOrNull { it.id == answer } ?: ask.actions.firstOrNull { it.label.trim().equals(answer, ignoreCase = true) }
+}
+
+/** How an answered card ended. A chosen option or a reply in the chat already says it. */
+@Composable
+private fun AskOutcome(ask: MessagePart.Ask) {
+    val answer = ask.answer
+    val outcome = ask.actions.firstOrNull { it.id == answer }?.outcome
+    when {
+        ask.expired -> CardStatus(stringResource(Res.string.card_done_expired), good = false)
+        ask.dismissed -> CardStatus(stringResource(Res.string.card_done_dismissed), good = false)
+        ask.approval -> when {
+            outcome == "created" -> CardStatus(stringResource(Res.string.card_done_created))
+            outcome == "cancelled" -> CardStatus(stringResource(Res.string.card_done_cancelled), good = false)
+            answer == ANSWER_ALLOW && ask.allowsSpace -> CardStatus(stringResource(Res.string.card_done_allowed_space))
+            answer == ANSWER_ALLOW -> CardStatus(stringResource(Res.string.card_done_allowed_once))
+            answer == ANSWER_ALWAYS -> CardStatus(stringResource(Res.string.card_done_always))
+            answer == ANSWER_ALLOW_RUN -> CardStatus(stringResource(Res.string.card_done_run))
+            answer == ANSWER_DENY -> CardStatus(stringResource(Res.string.card_done_denied), good = false)
+            else -> CardStatus(stringResource(Res.string.card_done_answered))
+        }
+        chosenOption(ask) != null -> Unit
+        answer == null || ask.answeredByMessage -> CardStatus(stringResource(Res.string.card_done_answered))
+        else -> CardStatus(stringResource(Res.string.card_done_answer, answer))
+    }
+}
+
+/** The server's labels for an approval that covers the whole space. */
+private val ALLOW_IN_SPACE = setOf("Allow in this space", "Allow for this chat")
+private val MessagePart.Ask.allowsSpace: Boolean get() = actions.any { it.label in ALLOW_IN_SPACE }
+
+/** A permission button's words: the app's own, in its language, for every answer it knows. */
+@Composable
+private fun approvalLabel(ask: MessagePart.Ask, action: AskAction): String = when {
+    action.outcome == "created" -> stringResource(Res.string.card_create_space)
+    action.outcome == "cancelled" -> stringResource(Res.string.card_cancel)
+    ask.routine.isNotEmpty() && action.id == ANSWER_ALLOW -> stringResource(Res.string.card_approve_once)
+    ask.routine.isNotEmpty() && action.id == ANSWER_ALWAYS -> stringResource(Res.string.card_always_routine)
+    ask.routine.isNotEmpty() && action.id == ANSWER_DENY -> stringResource(Res.string.card_decline)
+    action.id == ANSWER_ALLOW && action.label in ALLOW_IN_SPACE -> stringResource(Res.string.card_allow_space)
+    action.id == ANSWER_ALLOW && action.label == "Apply now" -> stringResource(Res.string.card_apply_now)
+    action.id == ANSWER_ALLOW -> stringResource(Res.string.card_allow_once)
+    action.id == ANSWER_ALWAYS && ask.site != null -> stringResource(Res.string.card_always_site, ask.site!!)
+    action.id == ANSWER_ALWAYS && action.label == "Always allow these tools" -> stringResource(Res.string.card_always_tools)
+    action.id == ANSWER_ALWAYS -> stringResource(Res.string.card_always_tool)
+    action.id == ANSWER_ALLOW_RUN -> stringResource(Res.string.card_allow_run)
+    else -> stringResource(Res.string.card_deny)
+}
+
+/** What the person is asked to agree to: a draft, a purchase, a routine's changes, or the tool's details. */
+@Composable
+private fun AskReview(ask: MessagePart.Ask, hideDetail: Boolean) {
+    val draft = ask.draft
+    val receipt = ask.receipt
+    ask.computer?.ownerRequest?.takeIf { it.isNotBlank() }?.let { CardText(it, muted = true) }
+    when {
+        draft != null -> {
+            ask.detail?.let { CardText(it, muted = true) }
+            MonoBlock(
+                listOfNotNull(
+                    stringResource(Res.string.card_draft_to, draft.to),
+                    draft.subject?.let { stringResource(Res.string.card_draft_subject, it) },
+                    stringResource(Res.string.card_draft_body, draft.body),
+                ).joinToString("\n"),
+            )
+        }
+        ask.routine.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+            for (change in ask.routine) {
+                Column {
+                    Text(routineLabel(change.field), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption)
+                    CardText(routineValue(change, after = true))
+                    CardText(stringResource(Res.string.card_routine_was, routineValue(change, after = false)), muted = true)
+                }
+            }
+        }
+        receipt != null -> Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
+            receipt.items.forEach { (name, amount) -> ReceiptLine(name, amount) }
+            if (receipt.more > 0) CardText(stringResource(Res.string.card_receipt_more, receipt.more), muted = true)
+            receipt.total?.let { ReceiptLine(stringResource(Res.string.card_receipt_total), it, strong = true) }
+        }
+        ask.detail != null && !hideDetail -> if (ask.detailIsCode) MonoBlock(ask.detail!!) else CardText(ask.detail!!)
+    }
+}
+
+@Composable
+private fun ReceiptLine(name: String, amount: String, strong: Boolean = false) {
+    val style = Nadi2Theme.type.secondary.copy(fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Normal)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
+        Text(name, Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = style)
+        Text(amount, color = Nadi2Theme.colors.foreground, style = style)
+    }
+}
+
+@Composable
+private fun routineLabel(field: String): String = when (field) {
+    "active" -> stringResource(Res.string.card_routine_status)
+    "name" -> stringResource(Res.string.card_routine_name)
+    "schedule" -> stringResource(Res.string.card_routine_schedule)
+    "timezone" -> stringResource(Res.string.card_routine_timezone)
+    "nextRun" -> stringResource(Res.string.card_routine_next)
+    "inChat" -> stringResource(Res.string.card_routine_place)
+    "prompt" -> stringResource(Res.string.card_routine_prompt)
+    else -> field
+}
+
+@Composable
+private fun routineValue(change: RoutineChange, after: Boolean): String {
+    val value = if (after) change.after else change.before
+    val on = value?.takeIf { !it.isString }?.booleanOrNull
+    return when {
+        on != null && change.field == "inChat" -> stringResource(if (on) Res.string.card_routine_here else Res.string.card_routine_apart)
+        on != null -> stringResource(if (on) Res.string.card_routine_active else Res.string.card_routine_paused)
+        else -> value?.contentOrNull?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.card_routine_none)
+    }
+}
+
+// ---- the parts every card is made of ----
+
+/** A card's frame: an icon tile (or [tile] in its place), the title and a line under it, then [content]. */
+@Composable
+internal fun CardShell(
+    icon: ImageVector,
+    title: String,
+    sub: String,
+    modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null,
+    tile: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val shape = RoundedCornerShape(Nadi2Radius.card)
+    Column(
+        modifier
+            .widthIn(max = if (desktop) 520.dp else Dp.Unspecified)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.dialog)
+            .hairline(colors.cardOutline, shape)
+            .padding(horizontal = if (desktop) 16.dp else 14.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(if (desktop) 10.dp else 12.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(if (desktop) 30.dp else 34.dp).clip(RoundedCornerShape(9.dp)).background(colors.muted), contentAlignment = Alignment.Center) {
+                if (tile != null) tile() else Nadi2Icon(icon, 17.dp, colors.mutedForeground)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xxs)) {
+                if (title.isNotBlank()) {
+                    Text(
+                        title,
+                        Modifier.semantics { heading() },
+                        color = colors.foreground,
+                        style = Nadi2Theme.type.body.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = if (desktop) 14.sp else 16.sp,
+                            lineHeight = if (desktop) 20.sp else 21.sp,
+                        ),
+                    )
+                }
+                if (sub.isNotBlank()) Text(sub, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+            }
+            if (onDismiss != null) {
+                Nadi2IconButton(
+                    Nadi2Icons.X, stringResource(Res.string.card_dismiss), onDismiss,
+                    tint = colors.mutedForeground, iconSize = 15.dp, size = if (desktop) 28.dp else 44.dp,
+                )
+            }
+        }
+        content()
+    }
+}
+
+/** A card's button: 28 points on a computer, 40 on a phone, as in the mockup. */
+@Composable
+internal fun CardButton(text: String, variant: ButtonVariant, enabled: Boolean, onClick: () -> Unit) {
+    Nadi2Button(text, onClick, variant = variant, size = ButtonSize.SMALL, enabled = enabled, height = if (Nadi2Theme.isDesktop) null else 40.dp)
+}
+
+@Composable
+internal fun CardText(text: String, muted: Boolean = false) {
+    Text(text, color = if (muted) Nadi2Theme.colors.mutedForeground else Nadi2Theme.colors.foreground, style = if (muted) Nadi2Theme.type.secondary else Nadi2Theme.type.body)
+}
+
+@Composable
+private fun CardHint(text: String, icon: ImageVector? = null) {
+    val colors = Nadi2Theme.colors
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (icon != null) Nadi2Icon(icon, 14.dp, colors.mutedForeground)
+        Text(text, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+    }
+}
+
+/** How a card ended: a check in green, or a cross in grey. */
+@Composable
+internal fun CardStatus(text: String, good: Boolean = true) {
+    val ink = if (good) Nadi2Theme.colors.success else Nadi2Theme.colors.mutedForeground
+    Row(
+        Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Nadi2Icon(if (good) Nadi2Icons.CircleCheck else Nadi2Icons.CircleX, if (Nadi2Theme.isDesktop) 14.dp else 16.dp, ink)
+        Text(text, color = ink, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.Medium))
+    }
+}
+
+/** Why an unanswered card has no buttons. While its reply is still getting ready there is nothing to say. */
+@Composable
+internal fun CardWaiting(access: CardAccess) {
+    when (access) {
+        CardAccess.CLOSED -> CardStatus(stringResource(Res.string.card_closed), good = false)
+        CardAccess.SOMEONE_ELSE -> Text(stringResource(Res.string.card_someone_else), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption)
+        CardAccess.BUSY, CardAccess.OPEN -> Unit
+    }
+}
+
+/** Under a card's buttons: "Sending", or a short line that the answer did not go through. */
+@Composable
+internal fun CardSendLine(sent: CardSend?) {
+    if (sent == null) return
+    val text = when (val error = sent.error) {
+        null -> stringResource(Res.string.card_sending)
+        CardError.Offline -> stringResource(Res.string.card_error_offline)
+        CardError.Closed -> stringResource(Res.string.card_error_closed)
+        CardError.VaultBlocked -> stringResource(Res.string.secret_error_blocked)
+        CardError.VaultOtherBots -> stringResource(Res.string.secret_error_other_bots)
+        CardError.VaultFull -> stringResource(Res.string.secret_error_full)
+        is CardError.Refused -> if (error.reason.isBlank()) stringResource(Res.string.card_error_again) else stringResource(Res.string.card_error_refused, error.reason)
+    }
+    Text(
+        text,
+        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        color = if (sent.busy) Nadi2Theme.colors.mutedForeground else Nadi2Theme.colors.destructive,
+        style = Nadi2Theme.type.caption,
+    )
+}
+
+/**
+ * The details of a request in monospace. Lines wrap, so nothing the person agrees to is cut off at
+ * the side; long details fold, with a button that shows the rest.
+ */
+@Composable
+private fun MonoBlock(text: String) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    var all by remember(text) { mutableStateOf(false) }
+    var folded by remember(text) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Nadi2Radius.control)).background(colors.muted).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs),
+    ) {
+        Text(
+            text,
+            color = colors.foreground,
+            style = Nadi2Theme.type.mono.copy(fontSize = if (desktop) 12.sp else 13.sp, lineHeight = if (desktop) 18.sp else 19.sp),
+            maxLines = if (all) Int.MAX_VALUE else FOLDED_LINES,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!all) folded = it.hasVisualOverflow },
+        )
+        if (folded) {
+            Text(
+                stringResource(if (all) Res.string.card_show_less else Res.string.card_show_all),
+                Modifier.clip(RoundedCornerShape(Nadi2Radius.mark)).clickable(role = Role.Button) { all = !all }.padding(vertical = Nadi2Spacing.xs),
+                color = colors.link,
+                style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.Medium),
+            )
+        }
+    }
+}
+
+private const val FOLDED_LINES = 12

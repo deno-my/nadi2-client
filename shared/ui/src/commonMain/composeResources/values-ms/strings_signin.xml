@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="signin_title">Log masuk ke %1$s</string>
+    <string name="signin_subtitle_desktop">Anda akan selesaikan log masuk di laman web %1$s, kemudian kembali ke aplikasi.</string>
+    <string name="signin_subtitle_mobile">Anda akan selesaikan log masuk di laman web %1$s, kemudian kembali ke sini.</string>
+    <string name="signin_tagline">Pembantu AI anda</string>
+    <string name="signin_continue_in_browser">Teruskan dalam pelayar</string>
+    <string name="signin_unavailable">Log masuk belum tersedia dalam binaan ini. Gunakan aplikasi %1$s untuk telefon atau komputer anda.</string>
+    <string name="signin_waiting">Selesaikan log masuk dalam pelayar anda…</string>
+    <string name="signin_server_note">Pelayan: %1$s</string>
+    <string name="signin_server_change">Tukar</string>
+    <string name="signin_server_address">Alamat pelayan</string>
+    <string name="signin_server_default">Lalai</string>
+    <string name="signin_server_this_computer">Komputer ini</string>
+    <string name="signin_server_save">Simpan</string>
+    <string name="signin_error_network">Tidak dapat menghubungi pelayan. Semak sambungan anda.</string>
+</resources>

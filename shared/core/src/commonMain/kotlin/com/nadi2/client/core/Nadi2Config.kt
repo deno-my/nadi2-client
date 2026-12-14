@@ -22,8 +22,17 @@ data class Nadi2Config(
     /** URL of the public OpenAPI description of the REST API. */
     val openApiSpecUrl: String get() = "$restApiUrl/openapi.json"
 
+    /** Base URL of the App API the graphical apps use for spaces, bots and chats. */
+    val appApiUrl: String get() = "${baseUrl.trimEnd('/')}/api/app"
+
+    /** Base URL of the sign-in routes. They are not part of the App API description. */
+    val authUrl: String get() = "${baseUrl.trimEnd('/')}/api/auth"
+
     companion object {
         const val DEFAULT_BASE_URL: String = "https://nadi2.com"
+
+        /** A Nadi2 server running on this machine for development. */
+        const val DEV_BASE_URL: String = "http://127.0.0.1:3100"
 
         private val DEV_HOSTS = setOf("localhost", "127.0.0.1", "10.0.2.2")
         private val DEV_HOSTS_TEXT = DEV_HOSTS.joinToString(", ")

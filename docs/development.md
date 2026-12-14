@@ -53,14 +53,16 @@ Build only the Kotlin framework for the simulator:
 ./gradlew :shared:ui:linkDebugFrameworkIosSimulatorArm64
 ```
 
-Build the whole app for the simulator without code signing:
+Build the whole app for the simulator, signed to run locally (no team needed):
 
 ```sh
 cd apps/ios
 xcodebuild -project Nadi2.xcodeproj -scheme Nadi2 -configuration Debug \
   -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
+  -derivedDataPath build/DerivedData CODE_SIGN_IDENTITY=- build
 ```
+
+Keep the signing. A build made with `CODE_SIGNING_ALLOWED=NO` has no entitlements, so the simulator Keychain refuses to store the sign-in and the app shows "Could not save your sign-in on this device". CI builds that way because it only checks that the app compiles.
 
 Install and start it on a simulator that is already running (open the Simulator app first):
 
@@ -84,6 +86,20 @@ Run it:
 ```sh
 ./gradlew :apps:desktop:run
 ```
+
+To look at the app without a server or an account, run the demo. It opens the real desktop app, signed in to an in-memory fake server with the same made-up bots and group as the screenshots. Nothing goes over the network. The demo and the fake server live in `apps/desktop/src/test`, so no build of the app contains them.
+
+```sh
+./gradlew :apps:desktop:runDemo
+```
+
+Render the screens and the design-system components offscreen to `apps/desktop/build/screenshots/` with the same data (no window needed). Each shot is drawn at the design mockups' sizes, an iPhone (390 by 844 points) and a Mac window (1280 by 800), in light and dark, at 2x:
+
+```sh
+./gradlew :apps:desktop:renderScreenshots
+```
+
+`-Pnadi2.only=chatlist-mac` renders only the shots whose file name starts with that text. `-Pnadi2.mockups=<folder>` compares with a folder of mockup PNGs named the same way (`chatlist-iphone-light.png`): each comparison, mockup on the left and render on the right, goes to `compare/`. The chat, composer and new-bot shots are built from the components until those screens exist; `components-*.png` shows every component on one sheet. See [design-system.md](design-system.md).
 
 Build a standalone `Nadi2.app` without an installer:
 
@@ -169,6 +185,16 @@ Build a static production bundle into `apps/web/build/dist/wasmJs/productionExec
 ./gradlew :apps:web:wasmJsBrowserDistribution
 ```
 
+## Running against a local Nadi2 server
+
+Every app starts on `https://nadi2.com`. To use a Nadi2 server on your machine instead (usually `http://127.0.0.1:3100`):
+
+- In any app, choose **Change** next to the server on the sign-in screen, then **This computer**. From the Android emulator, type `http://10.0.2.2:3100`.
+- Desktop: `NADI2_SERVER=http://127.0.0.1:3100 ./gradlew :apps:desktop:run`. Sign-in opens the system browser, or runs the command in `BROWSER` with the address when that is set.
+- iOS: set the environment variable `NADI2_SERVER` in the `Nadi2` scheme (Product > Scheme > Edit Scheme > Run > Arguments). Do not commit that change.
+
+The server must have the App API switched on (`NADI2_APP_API_ENABLED=true`). Browser sign-in works the same in `./gradlew :apps:desktop:run` and the packaged app: the desktop listens on a loopback port for the browser's return. On iOS and Android the browser returns to `nadi2app://auth/callback`.
+
 ## Tests
 
 Shared code is tested in `commonTest`. The quickest check runs those tests on the JVM, plus the CLI tests:
@@ -188,6 +214,8 @@ Run every test on every target available on your machine:
 ```sh
 ./gradlew allTests
 ```
+
+`./gradlew check` runs those tests and the Android lint checks.
 
 ## Continuous integration
 

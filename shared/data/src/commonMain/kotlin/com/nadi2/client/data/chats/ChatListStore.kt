@@ -1,0 +1,226 @@
+package com.nadi2.client.data.chats
+
+import com.nadi2.client.api.LiveUpdate
+import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.api.app.Nadi2AppApi
+import com.nadi2.client.api.notificationUpdates
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.map
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import com.nadi2.client.api.app.ThreadsMarkReadRequest
+import com.nadi2.client.api.app.ThreadsMarkUnreadRequest
+import com.nadi2.client.api.snoozeThread
+import com.nadi2.client.data.bots.AppApiBotRepository
+import com.nadi2.client.data.bots.BotChanges
+import com.nadi2.client.data.notify.ChatAlert
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.time.Instant
+
+/** What the chat list screen shows. */
+data class ChatListState(
+    val list: ChatList = ChatList.EMPTY,
+    /** True until the first answer (or failure) of `GET /spaces`. */
+    val loading: Boolean = true,
+    /** True while a refresh the person asked for (pull to refresh) is running. */
+    val refreshing: Boolean = false,
+    /** The last load failed for a reason other than the connection; shown with Try again. */
+    val error: Nadi2Error? = null,
+    /** The server could not be reached on the last load; the list shown is the last one loaded. */
+    val unreachable: Boolean = false,
+    /** False while the live connection is down; the list may be out of date. */
+    val live: Boolean = false,
+) {
+    /** Loaded at least once, so the list (possibly empty) can be shown. */
+    val loaded: Boolean get() = !loading || list.sections.isNotEmpty()
+
+    /** Offline: the server cannot be reached, or the live connection dropped after the list loaded. */
+    val offline: Boolean get() = unreachable || (!live && !loading && error == null)
+
+    /** The account has no chats at all (not just none matching a search). */
+    val empty: Boolean get() = !loading && error == null && !unreachable && list.isEmpty
+}
+
+/**
+ * Loads the chat list from `GET /spaces` and keeps it current: it listens to the account's
+ * notification stream and loads again when the server signals a change, and after every reconnect
+ * to catch up on what was missed.
+ *
+ * Changes to a chat (read, pinned, snoozed, archived) show at once and go to the server one at a
+ * time, in the order they were made. Until the server has one, lists loaded meanwhile show it too;
+ * when the server refuses it, the chat goes back to what the server last said.
+ *
+ * @param transportIn The App API acting in the space with that id, or in the one the session opened for null.
+ * @param onSessionRefused Called when the server refuses the session, so the app can sign out.
+ */
+class ChatListStore(
+    private val transportIn: (String?) -> AppApiTransport,
+    private val scope: CoroutineScope,
+    private val onSessionRefused: suspend () -> Unit = {},
+    private val refreshDebounceMillis: Long = 300,
+) {
+    private val mutableState = MutableStateFlow(ChatListState())
+    private val mutableAlerts = MutableSharedFlow<ChatAlert>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val loadLock = Mutex()
+    private val sendLock = Mutex()
+    private val transports = HashMap<String?, AppApiTransport>()
+    private val api = Nadi2AppApi(transports.getOrPut(null) { transportIn(null) })
+    /** The list as the server last gave it, and the changes on top of it. */
+    private var serverList = ChatList.EMPTY
+    private val edits = mutableListOf<Edit>()
+    private var watchJob: Job? = null
+
+    val state: StateFlow<ChatListState> = mutableState.asStateFlow()
+
+    /** The server's chat alerts (a bot replied, failed or needs help) as they arrive, for system notifications. */
+    val alerts: SharedFlow<ChatAlert> = mutableAlerts.asSharedFlow()
+
+    /** Marks a chat read or unread (`POST /thread/read` or `/thread/unread`). */
+    suspend fun setUnread(row: ChatRow, unread: Boolean): Nadi2Result<Unit> = change(row, { it.copy(unread = unread) }) { transport ->
+        val api = Nadi2AppApi(transport)
+        if (unread) {
+            api.threadsMarkUnread(ThreadsMarkUnreadRequest(botId = row.botId, groupId = row.groupId)).map { }
+        } else {
+            api.threadsMarkRead(ThreadsMarkReadRequest(botId = row.botId, groupId = row.groupId)).map { }
+        }
+    }
+
+    /** Puts a bot's chat among the pinned ones, or takes it out (`POST /bots/{botId}`). */
+    suspend fun setPinned(row: ChatRow, pinned: Boolean): Nadi2Result<Unit> = change(row, { it.copy(pinned = pinned) }) { transport ->
+        AppApiBotRepository(transport).update(row.id, BotChanges(pinned = pinned)).map { }
+    }
+
+    /** Puts a chat away until [until], or brings it back now with null (`POST /thread/snooze`). */
+    suspend fun snooze(row: ChatRow, until: Instant?): Nadi2Result<Unit> = change(row, { it.copy(snoozedUntil = until) }) { transport ->
+        transport.snoozeThread(row.botId, row.groupId, until?.toString())
+    }
+
+    /** Takes a bot out of the list; its chat and memories are kept (`POST /bots/{botId}/archive`). */
+    suspend fun archive(row: ChatRow): Nadi2Result<Unit> = change(row, { null }) { transport ->
+        AppApiBotRepository(transport).archive(row.id)
+    }
+
+    private val ChatRow.botId get() = id.takeIf { kind == ChatRow.Kind.BOT }
+    private val ChatRow.groupId get() = id.takeIf { kind == ChatRow.Kind.GROUP }
+
+    /** A change shown before the server has it. */
+    private class Edit(val apply: (ChatList) -> ChatList)
+
+    /** Runs in the store's scope, so leaving the list does not cut a change short. */
+    private suspend fun change(row: ChatRow, edit: (ChatRow) -> ChatRow?, send: suspend (AppApiTransport) -> Nadi2Result<Unit>): Nadi2Result<Unit> = scope.async {
+        val shown = Edit { it.withRow(row.kind, row.id, edit) }
+        edits += shown
+        showList()
+        val result = sendLock.withLock { send(transports.getOrPut(row.spaceId) { transportIn(row.spaceId) }) }
+        when (result) {
+            // A load that started before the server had the change finishes with the old list, so wait for it.
+            is Nadi2Result.Success -> loadLock.withLock {
+                serverList = shown.apply(serverList)
+                edits -= shown
+                showList()
+            }
+            is Nadi2Result.Failure -> {
+                edits -= shown
+                showList()
+                if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
+            }
+        }
+        result
+    }.await()
+
+    /** Shows the server's list with the changes it does not have yet. */
+    private fun showList() = mutableState.update { it.copy(list = edits.fold(serverList) { list, edit -> edit.apply(list) }) }
+
+    /**
+     * Loads the list once. [userInitiated] marks a refresh the person asked for, so the screen
+     * shows its pull-to-refresh spinner. When the server cannot be reached the last list stays
+     * and the state says [ChatListState.unreachable].
+     */
+    suspend fun refresh(userInitiated: Boolean = false) = loadLock.withLock {
+        if (userInitiated) mutableState.update { it.copy(refreshing = true) }
+        when (val result = api.spacesList()) {
+            is Nadi2Result.Success -> {
+                serverList = ChatList.from(result.value)
+                showList()
+                mutableState.update { it.copy(loading = false, refreshing = false, error = null, unreachable = false) }
+            }
+            is Nadi2Result.Failure -> {
+                val error = result.error
+                mutableState.update {
+                    if (error is Nadi2Error.Network) {
+                        it.copy(loading = false, refreshing = false, unreachable = true)
+                    } else {
+                        it.copy(loading = false, refreshing = false, error = error, unreachable = false)
+                    }
+                }
+                if (error is Nadi2Error.Unauthorized) onSessionRefused()
+            }
+        }
+    }
+
+    /** Starts loading and listening. Calling it again does nothing while it runs. */
+    fun start() {
+        if (watchJob?.isActive == true) return
+        watchJob = scope.launch {
+            launch { refresh() }
+            var connectedBefore = false
+            var pending: Job? = null
+            api.notificationUpdates().collect { update ->
+                when (update) {
+                    LiveUpdate.Connected -> {
+                        mutableState.update { it.copy(live = true) }
+                        // Back online: catch up on what was missed, or load for the first time.
+                        if (connectedBefore || state.value.unreachable) launch { refresh() }
+                        connectedBefore = true
+                    }
+                    is LiveUpdate.Event -> if (update.value.type in LIST_CHANGES) {
+                        update.value.alert?.let { alert ->
+                            ChatAlert.kindOf(alert.kind)?.let { kind ->
+                                mutableAlerts.tryEmit(ChatAlert(kind, alert.title, alert.body, alert.botId, alert.groupId))
+                            }
+                        }
+                        // Bursts of signals become one load.
+                        pending?.cancel()
+                        pending = launch {
+                            delay(refreshDebounceMillis)
+                            refresh()
+                        }
+                    }
+                    is LiveUpdate.Reconnecting -> mutableState.update { it.copy(live = false) }
+                    is LiveUpdate.Stopped -> {
+                        mutableState.update { it.copy(live = false, error = update.error) }
+                        onSessionRefused()
+                    }
+                }
+            }
+        }
+    }
+
+    fun stop() {
+        watchJob?.cancel()
+        watchJob = null
+    }
+
+    private companion object {
+        /**
+         * Notification types that can change names, order, previews, unread or working marks:
+         * `roster` (bots, groups, spaces; a chat read, unread or snoozed; any event in a chat of
+         * any space, at most every 10 seconds), `runs` and `alert` (a turn of the current space
+         * started or ended, sent at once), `pins` and `organizations`.
+         */
+        val LIST_CHANGES = setOf("roster", "runs", "alert", "pins", "organizations")
+    }
+}

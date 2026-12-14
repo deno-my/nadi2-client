@@ -1,0 +1,120 @@
+package com.nadi2.client.ui
+
+import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.settings.AppLanguage
+import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.data.settings.Appearance
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+private val AINA = Account("Aina Rahman", "aina@example.com", "127.0.0.1:3100")
+
+class SettingsViewModelTest {
+    private val prefs = InMemoryLocalPreferences()
+    private val store = AppSettingsStore(prefs, "en-US")
+    private var signOuts = 0
+
+    private fun TestScope.model(
+        loadAccount: suspend () -> Account? = { AINA },
+        signOut: suspend () -> Unit = { signOuts++ },
+    ) = SettingsViewModel(store, "127.0.0.1:3100", loadAccount, signOut, backgroundScope)
+
+    @Test
+    fun showsTheServerUntilTheAccountLoads() = runTest {
+        val me = CompletableDeferred<Account?>()
+        val vm = model(loadAccount = { me.await() })
+        runCurrent()
+        assertEquals(Account(null, null, "127.0.0.1:3100"), vm.state.value.account)
+        assertEquals("127.0.0.1:3100", vm.state.value.account.displayName)
+        me.complete(AINA)
+        runCurrent()
+        assertEquals(AINA, vm.state.value.account)
+        assertEquals("Aina Rahman", vm.state.value.account.displayName)
+    }
+
+    @Test
+    fun keepsTheServerWhenTheAccountCannotLoad() = runTest {
+        val failing = model(loadAccount = { error("offline") })
+        val missing = model(loadAccount = { null })
+        advanceUntilIdle()
+        assertEquals("127.0.0.1:3100", failing.state.value.account.displayName)
+        assertEquals("127.0.0.1:3100", missing.state.value.account.displayName)
+    }
+
+    @Test
+    fun startsFromTheSavedChoices() = runTest {
+        prefs.setString(AppSettingsStore.KEY_APPEARANCE, "dark")
+        prefs.setString(AppSettingsStore.KEY_LANGUAGE, "ms")
+        val vm = SettingsViewModel(AppSettingsStore(prefs, "en"), "s", { null }, {}, backgroundScope)
+        assertEquals(Appearance.DARK, vm.state.value.appearance)
+        assertEquals(AppLanguage.MALAY, vm.state.value.language)
+        assertEquals(listOf(AppLanguage.ENGLISH, AppLanguage.MALAY), vm.state.value.languages)
+    }
+
+    @Test
+    fun themeAndLanguageApplyAtOnceAndAreSaved() = runTest {
+        val vm = model()
+        runCurrent()
+        vm.setAppearance(Appearance.DARK)
+        vm.setLanguage(AppLanguage.MALAY)
+        runCurrent()
+        // The whole app reads the store, so the change applies everywhere at once.
+        assertEquals(Appearance.DARK, store.settings.value.appearance)
+        assertEquals(AppLanguage.MALAY, store.settings.value.language)
+        assertEquals(Appearance.DARK, vm.state.value.appearance)
+        assertEquals(AppLanguage.MALAY, vm.state.value.language)
+        assertEquals("dark", prefs.string(AppSettingsStore.KEY_APPEARANCE))
+        assertEquals("ms", prefs.string(AppSettingsStore.KEY_LANGUAGE))
+    }
+
+    @Test
+    fun signOutAsksFirst() = runTest {
+        val vm = model()
+        vm.requestSignOut()
+        assertTrue(vm.state.value.confirmingSignOut)
+        vm.cancelSignOut()
+        advanceUntilIdle()
+        assertFalse(vm.state.value.confirmingSignOut)
+        assertEquals(0, signOuts, "cancelling does not sign out")
+    }
+
+    @Test
+    fun confirmedSignOutRevokesOnce() = runTest {
+        val done = CompletableDeferred<Unit>()
+        val vm = model(signOut = { signOuts++; done.await() })
+        vm.requestSignOut()
+        vm.confirmSignOut()
+        runCurrent()
+        assertFalse(vm.state.value.confirmingSignOut)
+        assertTrue(vm.state.value.signingOut)
+        // A second tap while the server is revoking does nothing.
+        vm.requestSignOut()
+        vm.confirmSignOut()
+        runCurrent()
+        assertFalse(vm.state.value.confirmingSignOut)
+        assertEquals(1, signOuts)
+        done.complete(Unit)
+        runCurrent()
+        assertFalse(vm.state.value.signingOut)
+    }
+
+    @Test
+    fun listsOnlyGeneralForNowAndOpensItsPage() = runTest {
+        val vm = model()
+        assertEquals(listOf(SettingsPage.GENERAL), vm.state.value.pages)
+        // A phone starts on the sections list; a computer shows the first section beside it.
+        assertEquals(null, vm.state.value.openPage)
+        assertEquals(SettingsPage.GENERAL, vm.state.value.shownPage)
+        vm.openPage(SettingsPage.GENERAL)
+        assertEquals(SettingsPage.GENERAL, vm.state.value.openPage)
+        vm.closePage()
+        assertEquals(null, vm.state.value.openPage)
+    }
+}
