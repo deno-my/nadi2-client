@@ -101,6 +101,10 @@ A bot at work moves, with the web app's values (`AvatarMotion.kt`): each shape b
 
 On a computer, Compose draws the whole window for every frame anything asks for, and a moving dot costs about as much as a whole avatar. So what moves while a bot works shares one 30 frames a second clock (`workingFrames`): the avatars and the spinner of a running step. Use it for anything else that moves for long. Compose's endless animations and Material's spinner ask for every frame of the display, and one of them on screen undoes the limit.
 
+## Dates and times
+
+Never write a date or time pattern. `ChatTimeLabels.format` (`ChatTime.kt`) asks the system through `rememberDateTimeFormat`, so the locale, the date order and the 12 or 24 hour setting are the device's. On a Mac the desktop app reads the 12 or 24 hour choice from the system's settings, because Java does not know it, and the packaged app carries `jdk.localedata` for languages other than English.
+
 ## Seeing it
 
 `./gradlew :apps:desktop:renderScreenshots` draws every screen and a sheet of every component at iPhone and Mac size, light and dark; see [development.md](development.md).
