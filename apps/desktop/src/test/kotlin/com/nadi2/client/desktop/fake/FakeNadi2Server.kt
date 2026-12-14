@@ -241,6 +241,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     )
                 }
                 "/api/app/files" -> respond("""{"id":"file-${seq.incrementAndGet()}","name":"file","mimeType":"application/pdf","size":1}""", HttpStatusCode.OK, json)
+                "/api/app/files/art_video" -> respond(Showcase.video(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "video/mp4"))
                 else -> if (showcase && request.url.encodedPath.startsWith("/api/app/files/")) {
                     respond(Showcase.photo(request.url.encodedPath.last().digitToInt()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/jpeg"))
                 } else if (request.url.encodedPath.startsWith("/api/app/pages/")) {

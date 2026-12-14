@@ -158,6 +158,10 @@ import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.userBubbleColors
+import com.nadi2.client.ui.video.LocalVideoHost
+import com.nadi2.client.ui.video.VideoCard
+import com.nadi2.client.ui.video.isVideo
+import com.nadi2.client.ui.video.videoPlaybackAvailable
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -845,7 +849,14 @@ private fun Attachments(parts: List<MessagePart>, alignment: Alignment) {
     }
     for (part in parts) {
         if (part is MessagePart.File) {
-            AttachmentSlot(alignment) { FileCard(part, describe(part.mimeType, part.size, image = false, labels), host.target) }
+            AttachmentSlot(alignment) {
+                val videos = LocalVideoHost.current
+                if (videos != null && part.isVideo && videoPlaybackAvailable && part.artifactId.isNotEmpty()) {
+                    VideoCard(part, part.size?.let(::formatSize), host.target, onPlay = { videos.open(part, host.target) })
+                } else {
+                    FileCard(part, describe(part.mimeType, part.size, image = false, labels), host.target)
+                }
+            }
         }
     }
 }

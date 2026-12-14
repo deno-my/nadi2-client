@@ -89,7 +89,7 @@ class JvmFileCacheDisk(private val folder: File) : FileCacheDisk {
 private val openFolder: File get() = File(System.getProperty("java.io.tmpdir"), "nadi2-open")
 
 /** A copy of [path] named [name], in a folder of its own, for another app to open. */
-private fun namedCopy(path: String, name: String): File {
+internal fun namedCopy(path: String, name: String): File {
     val source = File(path)
     val folder = File(openFolder, source.name).apply { mkdirs() }
     val copy = File(folder, name)

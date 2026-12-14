@@ -156,6 +156,9 @@ import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.video.LocalVideoHost
+import com.nadi2.client.ui.video.VideoHost
+import com.nadi2.client.ui.video.VideoLayer
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -247,6 +250,7 @@ fun HomeScreen(
         onDispose { if (session.state.value !is SessionState.SignedIn) chatFiles?.clear() }
     }
     val viewer = remember(signedIn) { ImageViewerHost() }
+    val videos = remember(signedIn) { VideoHost() }
     val pages = remember(signedIn) { PageHost { readPage(session.appTransport { it.spaceId }, it.pageId) } }
     val menus = remember(signedIn) { MenuHost() }
     CompositionLocalProvider(
@@ -254,18 +258,20 @@ fun HomeScreen(
         LocalBotPhotos provides photos,
         LocalChatFiles provides chatFiles,
         LocalImageViewerHost provides viewer,
+        LocalVideoHost provides videos,
         LocalPageHost provides pages,
         LocalMenuHost provides menus,
     ) {
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
-            Box(if (viewer.request != null || menus.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
+            Box(if (viewer.request != null || videos.request != null || menus.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
                 HomeContent(session, signedIn, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands)
             }
             if (pages.fullSize) FullSizePage(pages)
             ImageViewerLayer(viewer)
+            VideoLayer(videos)
             MenuLayer(menus)
-            if (viewer.request != null || menus.request != null) CoversNativeViews()
+            if (viewer.request != null || videos.request != null || menus.request != null) CoversNativeViews()
         }
     }
 }

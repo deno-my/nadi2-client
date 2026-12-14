@@ -144,7 +144,7 @@ private class IosFileCacheDisk(private val folder: String) : FileCacheDisk {
 private val openFolder: String get() = NSTemporaryDirectory().trimEnd('/') + "/nadi2-open"
 
 /** A copy of [path] named [name], in a folder of its own; the original's name is only its id. */
-private fun namedCopy(path: String, name: String): NSURL? {
+internal fun namedCopy(path: String, name: String): NSURL? {
     val folder = "$openFolder/${path.substringAfterLast('/')}"
     files.createDirectoryAtPath(folder, withIntermediateDirectories = true, attributes = null, error = null)
     val copy = "$folder/$name"
