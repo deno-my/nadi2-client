@@ -4,11 +4,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.longClick
@@ -38,6 +41,7 @@ import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.nadi2Colors
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -50,6 +54,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.math.abs
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -72,18 +77,18 @@ class ChatListActionsUiTest {
     @AfterTest
     fun stop() = scope.cancel()
 
-    private fun bot(id: String, name: String, unread: Boolean, snoozed: Boolean = false, section: String? = null) =
-        """{"id":"$id","spaceId":"home","name":"$name","title":"","color":"#2A92FE","notifyOnFinish":true,"pinned":false,"sectionId":${section?.let { "\"$it\"" }},"unread":$unread,
+    private fun bot(id: String, name: String, unread: Boolean, snoozed: Boolean = false, section: String? = null, pinned: Boolean = false) =
+        """{"id":"$id","spaceId":"home","name":"$name","title":"","color":"#2A92FE","notifyOnFinish":true,"pinned":$pinned,"sectionId":${section?.let { "\"$it\"" }},"unread":$unread,
             "snoozedUntil":${if (snoozed) "\"${Clock.System.now() + 30.days}\"" else "null"},"parentBotId":null,"preview":"hi","status":"idle","updatedAt":"2026-12-10T01:00:00Z"}"""
 
-    private fun ComposeUiTest.show(form: Nadi2FormFactor, reduceMotion: Boolean = false, server: Set<ServerRoute> = emptySet(), sections: Boolean = false) {
+    private fun ComposeUiTest.show(form: Nadi2FormFactor, reduceMotion: Boolean = false, server: Set<ServerRoute> = emptySet(), sections: Boolean = false, dark: Boolean = false, pinned: Boolean = false) {
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         val engine = MockEngine { request ->
             val path = request.url.encodedPath.removePrefix("/api/app")
             if (path == "/spaces" && request.method == HttpMethod.Get) {
                 respond(
                     """{"current":{"id":"home","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[{"id":"home","name":"Home","isDefault":true,
-                        "hasContent":true,"groups":[],"externalConversations":[],"botSections":[${if (sections) TRIPS else ""}],"bots":[${bot("writer", "Writer", true, section = if (sections) "trips" else null)},${bot("coach", "Coach", false, snoozed = true)}]}]}""",
+                        "hasContent":true,"groups":[],"externalConversations":[],"botSections":[${if (sections) TRIPS else ""}],"bots":[${bot("writer", "Writer", true, section = if (sections) "trips" else null, pinned = pinned)},${bot("coach", "Coach", false, snoozed = true)}]}]}""",
                     HttpStatusCode.OK, json,
                 )
             } else if (path == "/openapi.json") {
@@ -106,7 +111,7 @@ class ChatListActionsUiTest {
         val menus = MenuHost()
         setContent {
             CompositionLocalProvider(LocalMenuHost provides menus) {
-                Nadi2Theme(darkTheme = false, formFactor = form, reduceMotion = reduceMotion) {
+                Nadi2Theme(darkTheme = dark, formFactor = form, reduceMotion = reduceMotion) {
                     Box(Modifier.size(390.dp, 700.dp)) {
                         ChatListPane(
                             store, openMenu = {}, wide = form == Nadi2FormFactor.DESKTOP,
@@ -125,6 +130,35 @@ class ChatListActionsUiTest {
     }
 
     private fun ComposeUiTest.rightClickWriter() = onNodeWithText("Writer").performMouseInput { rightClick() }
+
+    /** With its menu open, the chat is filled with the selected grey to its edge: no outline. */
+    private fun greyWithItsMenuOpen(dark: Boolean, pinned: Boolean = false) = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP, dark = dark, pinned = pinned)
+        rightClickWriter()
+        onNodeWithTag(MENU_LAYER_TAG).assertExists()
+        waitForIdle()
+        val pixels = onNodeWithText("Writer").captureToImage().toPixelMap()
+        val colors = nadi2Colors(dark, Nadi2FormFactor.DESKTOP)
+        val grey = colors.sidebarAccent.compositeOver(colors.background)
+        // Down from the top edge: the menu opens from the middle, and its shadow tints what is near it.
+        for (y in listOf(0, 1, 3)) {
+            val pixel = pixels[pixels.width / 4, y]
+            val off = maxOf(abs(pixel.red - grey.red), abs(pixel.green - grey.green), abs(pixel.blue - grey.blue))
+            assertTrue(off <= 2f / 255, "pixel at y=$y is $pixel, not the grey $grey")
+        }
+    }
+
+    @Test
+    fun aRowWithItsMenuOpenIsGreyInLight() = greyWithItsMenuOpen(dark = false)
+
+    @Test
+    fun aRowWithItsMenuOpenIsGreyInDark() = greyWithItsMenuOpen(dark = true)
+
+    @Test
+    fun aPinnedChatWithItsMenuOpenIsGreyInLight() = greyWithItsMenuOpen(dark = false, pinned = true)
+
+    @Test
+    fun aPinnedChatWithItsMenuOpenIsGreyInDark() = greyWithItsMenuOpen(dark = true, pinned = true)
 
     @Test
     fun theMenuHasOnlyWhatTheServerCanDo() = runComposeUiTest {

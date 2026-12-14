@@ -1,7 +1,6 @@
 package com.nadi2.client.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -95,7 +94,7 @@ fun SectionHeader(
  * pointer while it is over the row.
  *
  * On a computer [hoverAction] takes the time's place while the pointer is over the row, and
- * [menuOpen] outlines the row whose menu is open.
+ * [menuOpen] gives the row whose menu is open the selected fill.
  */
 @Composable
 fun ChatRowItem(
@@ -119,7 +118,7 @@ fun ChatRowItem(
     val hovered by interaction.collectIsHoveredAsState()
     val pointer = remember { HoverPointer() }
     val fill = when {
-        selected -> colors.sidebarAccent
+        selected || menuOpen -> colors.sidebarAccent
         hovered && desktop -> colors.sidebarHover
         else -> Color.Transparent
     }
@@ -133,7 +132,6 @@ fun ChatRowItem(
             .padding(horizontal = dimens.chatRowInset)
             .clip(RoundedCornerShape(if (desktop) Nadi2Radius.row else 0.dp))
             .background(fill)
-            .then(if (menuOpen) Modifier.border(2.dp, colors.link, RoundedCornerShape(Nadi2Radius.row)) else Modifier)
             .hoverable(interaction)
             .followedByAvatars(pointer)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
