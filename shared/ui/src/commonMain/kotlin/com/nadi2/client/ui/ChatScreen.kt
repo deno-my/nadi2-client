@@ -2,7 +2,6 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,20 +16,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.text.input.clearText
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -39,14 +51,10 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatMessage
+import com.nadi2.client.data.thread.ComposerFilesState
 import com.nadi2.client.data.thread.Delivery
 import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.MessagePart
@@ -62,26 +71,29 @@ import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
+import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.data.thread.copyText
-import com.nadi2.client.data.thread.ComposerFilesState
 import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.attachmentDropTarget
 import com.nadi2.client.ui.attach.clipboardAttachments
 import com.nadi2.client.ui.attach.clipboardHoldsAttachments
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
-import com.nadi2.client.ui.resources.attach_nothing_to_paste
+import com.nadi2.client.ui.cards.CardHost
+import com.nadi2.client.ui.cards.LocalCardHost
+import com.nadi2.client.ui.cards.LoginFormHost
+import com.nadi2.client.ui.cards.MessageCards
+import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.Composer
+import com.nadi2.client.ui.components.DateSeparator
 import com.nadi2.client.ui.components.ErrorCard
 import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.LocalOnQuote
-import com.nadi2.client.ui.components.Nadi2Button
-import com.nadi2.client.ui.components.WorkingLabel
-import com.nadi2.client.ui.components.DateSeparator
 import com.nadi2.client.ui.components.MessageSlot
+import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
@@ -89,15 +101,21 @@ import com.nadi2.client.ui.components.PageCard
 import com.nadi2.client.ui.components.PaneHeader
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.UserBubble
+import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.files.ChatFileHost
+import com.nadi2.client.ui.files.FileCard
+import com.nadi2.client.ui.files.ImageViewerHost
+import com.nadi2.client.ui.files.ImageViewerLayer
+import com.nadi2.client.ui.files.LocalChatFileHost
+import com.nadi2.client.ui.files.LocalChatFiles
+import com.nadi2.client.ui.files.LocalImageViewerHost
+import com.nadi2.client.ui.files.PictureGrid
+import com.nadi2.client.ui.files.ViewerImage
+import com.nadi2.client.ui.files.ViewerRequest
 import com.nadi2.client.ui.icons.Nadi2Icons
-import com.nadi2.client.ui.theme.Nadi2Layout
-import com.nadi2.client.ui.theme.Nadi2Radius
-import com.nadi2.client.ui.theme.Nadi2Spacing
-import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.theme.userBubbleColors
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.attach_nothing_to_paste
 import com.nadi2.client.ui.resources.card_waiting_for_you
 import com.nadi2.client.ui.resources.chat_attachment_file
 import com.nadi2.client.ui.resources.chat_attachment_image
@@ -119,33 +137,19 @@ import com.nadi2.client.ui.resources.chat_offline_empty
 import com.nadi2.client.ui.resources.chat_open_bot_profile
 import com.nadi2.client.ui.resources.chat_say_hello
 import com.nadi2.client.ui.resources.chat_sending
-import com.nadi2.client.ui.resources.home_working
 import com.nadi2.client.ui.resources.chat_try_again
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import com.nadi2.client.ui.cards.CardHost
-import com.nadi2.client.ui.cards.LocalCardHost
-import com.nadi2.client.ui.cards.LoginFormHost
-import com.nadi2.client.ui.cards.MessageCards
-import com.nadi2.client.ui.cards.ToolFormState
-import com.nadi2.client.ui.files.ChatFileHost
-import com.nadi2.client.ui.files.FileCard
-import com.nadi2.client.ui.files.ImageViewerHost
-import com.nadi2.client.ui.files.ImageViewerLayer
-import com.nadi2.client.ui.files.LocalChatFileHost
-import com.nadi2.client.ui.files.LocalChatFiles
-import com.nadi2.client.ui.files.LocalImageViewerHost
-import com.nadi2.client.ui.files.PictureGrid
-import com.nadi2.client.ui.files.ViewerImage
-import com.nadi2.client.ui.files.ViewerRequest
+import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.home_working
 import com.nadi2.client.ui.resources.viewer_by
 import com.nadi2.client.ui.resources.viewer_you
+import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Radius
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.userBubbleColors
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -153,9 +157,6 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Instant
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -598,27 +599,20 @@ internal fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() ->
 }
 
 /**
- * A reply being written: the bot's avatar at work, its steps and the reply so far,
- * and what the bot is doing ("Working" when it does not say).
+ * A reply being written: its steps, the reply so far, and under them the bot at work beside the
+ * word "Working".
  */
 @Composable
-internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, ChatMember>) {
+internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, ChatMember>, steps: List<ToolStep> = run.steps) {
     val member = run.botId?.let { members[it] }
     val color = if (header.group) member?.color else header.botColor
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BotAvatar(color, run.botId ?: run.runId, 30.dp, working = true, logo = if (header.group) member?.logoAvatar == true else header.logoAvatar)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-            if (header.group && member != null) {
-                Text(member.name, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold))
-            }
-            ToolSteps(run.steps, durationMillis = null, running = true, messageId = null, runId = run.runId)
-            if (run.text.isNotBlank()) {
-                BotBubble(copyText = run.text, written = false) { MarkdownContent(run.text) }
-                WorkingLabel(run.activity ?: stringResource(Res.string.home_working))
-            } else {
-                WorkingLabel(run.activity ?: stringResource(Res.string.home_working), Modifier.padding(top = if (run.steps.isEmpty()) 6.dp else 0.dp))
-            }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (header.group && member != null) {
+            Text(member.name, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold))
         }
+        ToolSteps(steps, durationMillis = null, running = true, messageId = null, runId = run.runId)
+        if (run.text.isNotBlank()) BotBubble(copyText = run.text, written = false) { MarkdownContent(run.text) }
+        WorkingRow(color, run.botId ?: run.runId, logo = if (header.group) member?.logoAvatar == true else header.logoAvatar)
     }
 }
 

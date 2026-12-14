@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -23,15 +22,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -140,26 +135,23 @@ private fun StepsLine(summary: StepsSummary, open: Boolean, onToggle: () -> Unit
     val spoken = listOfNotNull(count, failed, time, current, current?.let { stringResource(Res.string.chat_step_running) }).joinToString(", ")
     Row(
         Modifier
-            .overlapping(if (desktop) 4.dp else 10.dp)
+            .overlapping(if (desktop) 0.dp else 7.dp)
             .clip(RoundedCornerShape(Nadi2Radius.control))
             .clickable(onClickLabel = stringResource(if (open) Res.string.chat_steps_hide else Res.string.chat_steps_show), role = Role.Button, onClick = onToggle)
             .semantics { contentDescription = spoken }
-            .height(if (desktop) 28.dp else Nadi2Layout.touchTarget)
-            .padding(horizontal = Nadi2Spacing.xs),
+            .height(if (desktop) 24.dp else Nadi2Layout.touchTarget)
+            .padding(end = Nadi2Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Nadi2Icon(if (open) Nadi2Icons.ChevronDown else Nadi2Icons.ChevronRight, stepIconSize(), colors.mutedForeground)
-            Text(count, color = colors.mutedForeground, style = type.copy(fontWeight = FontWeight.Medium), maxLines = 1)
+            Text(count, color = colors.mutedForeground, style = type, maxLines = 1)
         }
         if (failed != null) Text(failed, color = colors.destructive, style = type, maxLines = 1)
         if (time != null) Text(time, color = colors.mutedForeground, style = type, maxLines = 1)
         if (current != null) {
-            Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StepIcon(StepState.RUNNING)
-                Text(current, color = colors.foreground, style = type, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            Text(current, Modifier.weight(1f, fill = false), color = colors.foreground, style = type, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -169,32 +161,23 @@ private fun StepsList(steps: List<ToolStep>, states: List<StepState>) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val type = Nadi2Theme.type.secondary
-    val rail = colors.cardOutline
-    Column(
-        Modifier
-            .padding(start = 11.dp, top = if (desktop) 4.dp else 6.dp, bottom = if (desktop) 0.dp else 2.dp)
-            .then(if (desktop) Modifier.widthIn(max = 340.dp) else Modifier)
-            .fillMaxWidth()
-            .drawBehind { drawRect(rail, Offset.Zero, Size(Nadi2Layout.hairline.toPx(), size.height)) }
-            .padding(start = 15.dp),
-    ) {
+    Column(Modifier.fillMaxWidth()) {
         steps.forEachIndexed { index, step ->
             val state = states[index]
             Row(
-                Modifier.fillMaxWidth().heightIn(min = if (desktop) 26.dp else 32.dp).semantics(mergeDescendants = true) {},
+                Modifier.fillMaxWidth().heightIn(min = if (desktop) 24.dp else 30.dp).semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
             ) {
                 StepIcon(state)
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                     Text(step.label, Modifier.weight(1f, fill = false), color = colors.foreground, style = type, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (step.count > 1) Text(stringResource(Res.string.chat_step_times, step.count), color = colors.mutedForeground, style = type, maxLines = 1)
                 }
                 stepWord(state, step)?.let { word ->
                     val ink = when (state) {
-                        StepState.RUNNING -> colors.statusWorking
                         StepState.FAILED, StepState.SOME_FAILED -> colors.destructive
-                        else -> colors.mutedForeground
+                        else -> colors.faintForeground
                     }
                     Text(word, color = ink, style = type, maxLines = 1)
                 }
@@ -221,7 +204,7 @@ private fun StepIcon(state: StepState) {
     Box(Modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         when (state) {
             StepState.RUNNING -> WorkingSpinner(size - 2.dp, colors.statusWorking, strokeWidth = 1.5.dp)
-            StepState.DONE -> Nadi2Icon(Nadi2Icons.Check, size, colors.success)
+            StepState.DONE -> Nadi2Icon(Nadi2Icons.Check, size, colors.mutedForeground)
             StepState.FAILED, StepState.SOME_FAILED -> Nadi2Icon(Nadi2Icons.CircleAlert, size, colors.destructive)
             // A check would say it went well.
             StepState.NONE, StepState.STOPPED -> Box(Modifier.size(5.dp).clip(CircleShape).background(colors.faintForeground))

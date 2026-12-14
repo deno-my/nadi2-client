@@ -82,7 +82,7 @@ import com.nadi2.client.ui.components.ToolCard
 import com.nadi2.client.ui.components.ToolStatus
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.UserBubble
-import com.nadi2.client.ui.components.WorkingLabel
+import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.inlineMarkdown
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.data.settings.Appearance
@@ -136,22 +136,19 @@ fun ChattingHistory() {
     ErrorCard("Could not reach the model", "Check your connection, then try again.", onRetry = {}, onDetails = {})
     UserBubble("Try again please", mine)
     MessageSlot(if (Nadi2Theme.isDesktop) 0.85f else 1f, Alignment.CenterStart) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-            BotAvatar(FakeBots.TRAVEL_COLOR, FakeBots.TRAVEL, 28.dp, working = true)
-            BotBubble {
-                BubbleText(inlineMarkdown("Here is a relaxed day in **George Town**:"))
-                BubbleList(
-                    listOf(
-                        inlineMarkdown("**08:30** breakfast at a kopitiam on Lebuh Chulia"),
-                        inlineMarkdown("**10:00** street art walk along Armenian Street"),
-                        inlineMarkdown("**12:30** lunch at the hawker centre near"),
-                    ),
-                    ordered = true,
-                )
-            }
+        BotBubble {
+            BubbleText(inlineMarkdown("Here is a relaxed day in **George Town**:"))
+            BubbleList(
+                listOf(
+                    inlineMarkdown("**08:30** breakfast at a kopitiam on Lebuh Chulia"),
+                    inlineMarkdown("**10:00** street art walk along Armenian Street"),
+                    inlineMarkdown("**12:30** lunch at the hawker centre near"),
+                ),
+                ordered = true,
+            )
         }
     }
-    WorkingLabel(modifier = Modifier.padding(start = 36.dp))
+    WorkingRow(FakeBots.TRAVEL_COLOR, FakeBots.TRAVEL)
 }
 
 /** A short exchange in a group chat: your bubble takes the neutral grey there. */
@@ -394,7 +391,7 @@ fun ComponentSheet() {
             Spacer(Modifier.height(8.dp))
             ErrorCard("Could not reach the model", "Check your connection, then try again.", onRetry = {}, onDetails = {})
             Spacer(Modifier.height(8.dp))
-            WorkingLabel()
+            WorkingRow(FakeBots.TRAVEL_COLOR, FakeBots.TRAVEL)
         }
     }
 }

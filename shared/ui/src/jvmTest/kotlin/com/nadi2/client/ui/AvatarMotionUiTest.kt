@@ -19,27 +19,28 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nadi2.client.data.chats.ChatRow
-import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ChatRowItem
 import com.nadi2.client.ui.components.LocalAvatarClock
+import com.nadi2.client.ui.components.WorkingSpinner
+import com.nadi2.client.ui.components.WorkingWord
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
 /** Looks at what is drawn, frame by frame, on a clock the test sets. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -157,10 +158,11 @@ class AvatarMotionUiTest {
     }
 
     @Test
-    fun aStepThatIsRunningSharesTheBotsFrames() {
+    fun aStepThatIsRunningAndTheWordWorkingShareTheBotsFrames() {
         show {
             Row(NADI, working = true)
-            ToolSteps(listOf(ToolStep("Web search", 1, running = 1)), durationMillis = null, running = true, messageId = null, runId = "r1")
+            WorkingSpinner(14.dp, Color.Blue, strokeWidth = 1.5.dp)
+            WorkingWord()
         }
         val before = picture()
         val drawn = framesDrawn(millis = 2_000)

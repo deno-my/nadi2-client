@@ -214,7 +214,7 @@ class BotProfileViewModelTest {
 
     @Test
     fun aColourFromOutsideThePaletteStaysOnOfferAfterAnotherIsPicked() = runTest {
-        val bots = FakeBots()
+        val bots = FakeBots().apply { profile = Nadi2Result.Success(WRITER.copy(color = "#123456")) }
         val vm = loaded(bots)
         vm.startEdit()
         val own = vm.state.value.profile!!.color!!
@@ -226,10 +226,10 @@ class BotProfileViewModelTest {
 
     @Test
     fun anotherColourKeepsTheShapeTheBotWasGiven() = runTest {
-        val bots = FakeBots().apply { profile = Nadi2Result.Success(WRITER.copy(color = "#FF781C::shape_3")) }
+        val bots = FakeBots().apply { profile = Nadi2Result.Success(WRITER.copy(color = "#123456::shape_3")) }
         val vm = loaded(bots)
         vm.startEdit()
-        assertEquals("#FF781C", vm.state.value.editing!!.colors.first(), "the colours on offer have no shape in them")
+        assertEquals("#123456", vm.state.value.editing!!.colors.first(), "the colours on offer have no shape in them")
         vm.setEditColor("#3EC5A8")
         vm.saveEdit()
         advanceUntilIdle()

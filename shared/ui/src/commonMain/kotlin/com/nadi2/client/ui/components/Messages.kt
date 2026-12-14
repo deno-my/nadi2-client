@@ -355,13 +355,3 @@ fun PageCard(title: String, modifier: Modifier = Modifier, kind: String = string
         }
     }
 }
-
-/** The line under a reply that is still being written: a sparkle in the working colour and "Working". */
-@Composable
-fun WorkingLabel(text: String = stringResource(Res.string.home_working), modifier: Modifier = Modifier) {
-    val colors = Nadi2Theme.colors
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-        Nadi2Icon(Nadi2Icons.Sparkles, 15.dp, colors.statusWorking)
-        Text(text, color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-    }
-}
