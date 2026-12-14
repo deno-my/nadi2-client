@@ -93,8 +93,8 @@ fun SectionHeader(
  * [working] the last message gives way to "Working". A resting bot in [avatar] turns toward the
  * pointer while it is over the row.
  *
- * On a computer [hoverAction] takes the time's place while the pointer is over the row.
- * [menuOpen] gives the row whose menu is open the selected fill: on touch, the copy lifted over the dim.
+ * On a computer [hoverAction] takes the time's place while the pointer is over the row, and
+ * [menuOpen] gives the row whose menu is open the selected fill.
  */
 @Composable
 fun ChatRowItem(

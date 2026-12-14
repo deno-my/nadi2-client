@@ -314,11 +314,10 @@ fun ChatListPane(
                 row.updatedAt?.let { formatChatTime(it, now, zone, timeLabels) }.orEmpty()
             },
             unread = row.unread,
-            // The copy lifted over the dim: its grey goes over the page's colour, as in the list, not the lifted card's.
-            modifier = if (preview) modifier.background(Nadi2Theme.colors.background) else modifier,
+            modifier = modifier,
             selected = wide && selected == row.key,
             working = row.working,
-            menuOpen = preview || wide && menus.request?.key == row.key,
+            menuOpen = wide && menus.request?.key == row.key,
             hoverAction = if (snoozed) ({ UnsnoozeButton { actions.snooze(row, null) } }) else null,
             onClick = { if (!preview) onOpenChat(row) },
         ) { ChatAvatar(row, Nadi2Theme.dimens.chatAvatar, working = row.working) }

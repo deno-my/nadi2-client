@@ -160,35 +160,6 @@ class ChatListActionsUiTest {
     @Test
     fun aPinnedChatWithItsMenuOpenIsGreyInDark() = greyWithItsMenuOpen(dark = true, pinned = true)
 
-    /** A long press lifts the chat above the dim in the same grey as a computer's row with its menu open. */
-    private fun liftedInGrey(dark: Boolean, pinned: Boolean = false) = runComposeUiTest {
-        show(Nadi2FormFactor.TOUCH, dark = dark, pinned = pinned)
-        onNodeWithText("Writer").performTouchInput { longClick() }
-        onNodeWithTag(MENU_LAYER_TAG).assertExists()
-        waitForIdle()
-        // The lifted copy is drawn after the list's own row.
-        val pixels = onAllNodesWithText("Writer").onLast().captureToImage().toPixelMap()
-        val mac = nadi2Colors(dark, Nadi2FormFactor.DESKTOP)
-        val grey = mac.sidebarAccent.compositeOver(mac.background)
-        for (y in listOf(0, 1, 3)) {
-            val pixel = pixels[pixels.width / 4, y]
-            val off = maxOf(abs(pixel.red - grey.red), abs(pixel.green - grey.green), abs(pixel.blue - grey.blue))
-            assertTrue(off <= 2f / 255, "pixel at y=$y is $pixel, not the grey $grey")
-        }
-    }
-
-    @Test
-    fun aLongPressedRowLiftsInGreyInLight() = liftedInGrey(dark = false)
-
-    @Test
-    fun aLongPressedRowLiftsInGreyInDark() = liftedInGrey(dark = true)
-
-    @Test
-    fun aLongPressedPinnedChatLiftsInGreyInLight() = liftedInGrey(dark = false, pinned = true)
-
-    @Test
-    fun aLongPressedPinnedChatLiftsInGreyInDark() = liftedInGrey(dark = true, pinned = true)
-
     @Test
     fun theMenuHasOnlyWhatTheServerCanDo() = runComposeUiTest {
         show(Nadi2FormFactor.DESKTOP)
