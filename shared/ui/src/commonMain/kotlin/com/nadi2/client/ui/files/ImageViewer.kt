@@ -437,9 +437,10 @@ private fun ViewerPage(
         val latestFrame by rememberUpdatedState(frame)
         // Where the pointer last was, for a trackpad pinch, which does not say. Not read while drawing.
         val pointer = remember { mutableStateOf(frame.area.center) }
+        val steps = remember { StepZoom() }
         val pinch = LocalTrackpadPinch.current
         if (current && pinch != null) {
-            LaunchedEffect(pinch) { pinch.factors.collect { factor -> onTransform(latestFrame.zoomAt(latest(), latest().zoom * factor, pointer.value)) } }
+            LaunchedEffect(pinch) { pinch.factors.collect { factor -> onTransform(steps.zoom(latestFrame, latest(), factor, pointer.value)) } }
         }
         Canvas(
             Modifier
@@ -495,7 +496,7 @@ private fun ViewerPage(
                                 if (!t.zoomed) continue
                                 onTransform(latestFrame.pan(t, Offset(-delta.x * 40f, 0f)))
                             } else {
-                                onTransform(latestFrame.zoomAt(t, t.zoom * exp(-delta.y * SCROLL_ZOOM), change.position))
+                                onTransform(steps.zoom(latestFrame, t, exp(-delta.y * SCROLL_ZOOM), change.position))
                             }
                             change.consume()
                         }
