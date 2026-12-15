@@ -9,7 +9,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.theme.Nadi2Sky
@@ -31,12 +31,12 @@ fun SignInSky(modifier: Modifier = Modifier, orbEnd: Dp = 24.dp, orbTop: Dp = 70
         if (colors.isDark) {
             for (i in 0 until 40) {
                 // Two irrational steps scatter them evenly, with no lines or clumps, and the same way each time.
-                val x = (i * 0.7548777f) % 1f * w
-                val y = (i * 0.5698403f) % 1f * 0.55f * h
+                val x = ((i + 1) * 0.7548777f) % 1f * w
+                val y = ((i + 1) * 0.5698403f) % 1f * 0.55f * h
                 val d = (if (i % 7 == 0) 3f else 1.5f).dp.toPx()
                 drawCircle(Nadi2Sky.star.copy(alpha = if (i % 3 != 0) 0.55f else 0.9f), d / 2, Offset(x + d / 2, y + d / 2))
             }
-            // Moon: a soft halo, then a disc whose lower right is left to the halo.
+            // Moon: a soft halo, then a crescent.
             val glow = 72.dp.toPx()
             val glowCenter = Offset(w - orbEnd.toPx() - glow / 2, orbTop.toPx() + glow / 2)
             drawCircle(
@@ -48,11 +48,8 @@ fun SignInSky(modifier: Modifier = Modifier, orbEnd: Dp = 24.dp, orbTop: Dp = 70
                 center = glowCenter,
             )
             val r = 16.dp.toPx()
-            val moon = Offset(glowCenter.x, glowCenter.y)
-            val disc = Path().apply { addOval(androidx.compose.ui.geometry.Rect(moon, r)) }
-            clipPath(disc) {
-                drawCircle(Nadi2Sky.moon, r, moon - Offset(9.dp.toPx(), 4.dp.toPx()))
-            }
+            fun disc(center: Offset) = Path().apply { addOval(androidx.compose.ui.geometry.Rect(center, r)) }
+            drawPath(Path.combine(PathOperation.Difference, disc(glowCenter), disc(glowCenter + Offset(8.dp.toPx(), -5.dp.toPx()))), Nadi2Sky.moon)
         } else {
             val sun = 84.dp.toPx()
             val center = Offset(w - orbEnd.toPx() - sun / 2, orbTop.toPx() + sun / 2)

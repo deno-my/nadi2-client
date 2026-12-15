@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -170,6 +172,7 @@ fun DialogScrim(onDismiss: () -> Unit, drawScrim: Boolean = true, content: @Comp
             // neither the scrim nor the card becomes a screen-sized, unnamed button to assistive
             // technology, in front of the dialog's own buttons. Escape or Back still dismisses.
             .pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 36.dp),
         contentAlignment = Alignment.Center,
     ) {

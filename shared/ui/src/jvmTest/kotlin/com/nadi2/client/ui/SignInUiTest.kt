@@ -3,6 +3,8 @@ package com.nadi2.client.ui
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -95,6 +97,19 @@ class SignInUiTest {
         waitUntil(timeoutMillis = 5_000) { session.state.value is SessionState.SignedIn }
         assertIs<SessionState.SignedIn>(session.state.value)
         runBlocking { session.signOut() }
+    }
+
+    /** On a phone the keyboard would cover what went wrong. On a computer the field is kept, to type again. */
+    @Test
+    fun sendingTheFormPutsThePhonesKeyboardAway() {
+        signIn = 401 to """{"code":"INVALID_EMAIL_OR_PASSWORD","status":401,"message":"x"}"""
+        for (form in Nadi2FormFactor.entries) screen(form) {
+            onNodeWithContentDescription("Email").performTextInput("aina@example.com")
+            onNodeWithContentDescription("Password").performTextInput("a password")
+            onNodeWithContentDescription("Password").performImeAction()
+            waitForIdle()
+            onNodeWithContentDescription("Password").run { if (form == Nadi2FormFactor.TOUCH) assertIsNotFocused() else assertIsFocused() }
+        }
     }
 
     @Test

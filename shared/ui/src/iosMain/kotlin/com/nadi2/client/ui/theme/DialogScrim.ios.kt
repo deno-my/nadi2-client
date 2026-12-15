@@ -9,6 +9,8 @@ actual fun nadi2DialogProperties(dismissOnClickOutside: Boolean): DialogProperti
         dismissOnBackPress = true,
         dismissOnClickOutside = dismissOnClickOutside,
         usePlatformDefaultWidth = false,
+        // The scrim covers the whole screen, behind the status bar too; the card keeps clear of it itself.
+        usePlatformInsets = false,
         scrimColor = Color.Transparent,
     )
 

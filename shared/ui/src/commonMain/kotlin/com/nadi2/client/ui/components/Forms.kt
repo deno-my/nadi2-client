@@ -13,13 +13,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicSecureTextField
@@ -34,19 +38,23 @@ import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -54,7 +62,6 @@ import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -230,6 +237,13 @@ fun FormField(
     if (desktop && label != null) {
         Text(label, Modifier.padding(top = 14.dp, bottom = 6.dp), color = colors.mutedForeground, style = Nadi2Theme.type.body.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium))
     }
+    // The page's button stays in view with the last field, so the keyboard does not cover it.
+    val view = remember { BringIntoViewRequester() }
+    val density = LocalDensity.current
+    val keyboardHeight = WindowInsets.ime.getBottom(density)
+    LaunchedEffect(focused, keyboardHeight) {
+        if (focused && onDone != null && keyboardHeight > 0) with(density) { view.bringIntoView(Rect(0f, 0f, 1f, 130.dp.toPx())) }
+    }
     val shape = RoundedCornerShape(if (desktop) 8.dp else 13.dp)
     val style = formText().copy(color = colors.foreground)
     val keyboard = KeyboardOptions(
@@ -252,6 +266,7 @@ fun FormField(
     Row(
         Modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(view)
             .height(if (long) (if (desktop) 76.dp else 92.dp) else if (desktop) 40.dp else 50.dp)
             .clip(shape)
             .background(colors.dialog)

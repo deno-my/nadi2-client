@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -179,8 +183,10 @@ fun SignInScreen(session: SessionManager, config: Nadi2Config, social: SocialSig
 /** The sky with the brand in it and the form at the bottom. On a small screen, or over the keyboard, it scrolls. */
 @Composable
 private fun PhoneSignIn(signUp: Boolean, bottomSpace: Dp, form: @Composable ColumnScope.() -> Unit) {
+    // Over the keyboard the page moves up to where the clouds and the sun are.
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
-        SignInSky(Modifier.fillMaxSize(), orbEnd = 21.dp, orbTop = if (signUp) 56.dp else 70.dp, clouds = if (signUp) PhoneClouds.take(2) else PhoneClouds)
+        SignInSky(Modifier.fillMaxSize(), orbEnd = 21.dp, orbTop = if (typing) (-100).dp else if (signUp) 56.dp else 70.dp, clouds = if (typing) emptyList() else if (signUp) PhoneClouds.take(2) else PhoneClouds)
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val tall = maxHeight > 700.dp
             Column(
@@ -191,7 +197,8 @@ private fun PhoneSignIn(signUp: Boolean, bottomSpace: Dp, form: @Composable Colu
                 BrandLockup(46.dp)
                 Spacer(Modifier.height(Nadi2Spacing.sm))
                 Text(stringResource(Res.string.signin_tagline), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
-                Spacer(Modifier.weight(1f).heightIn(min = Nadi2Spacing.xl))
+                Spacer(Modifier.height(Nadi2Spacing.xl))
+                Spacer(Modifier.weight(1f))
                 form()
                 Spacer(Modifier.height(if (tall) bottomSpace else 0.dp))
             }
@@ -206,7 +213,7 @@ private fun ColumnScope.SignInForm(model: SignInViewModel, state: SignInUiState)
     if (state.options.password) {
         FormField(model.email, stringResource(Res.string.signin_email), stringResource(Res.string.signin_email_hint), FormFieldKind.EMAIL)
         FieldGap()
-        FormField(model.password, stringResource(Res.string.signin_password), stringResource(Res.string.signin_password), FormFieldKind.PASSWORD, onDone = model::submit)
+        FormField(model.password, stringResource(Res.string.signin_password), stringResource(Res.string.signin_password), FormFieldKind.PASSWORD, onDone = submitting(model))
         if (desktop && state.options.passwordReset) {
             FormLink(stringResource(Res.string.signin_forgot), { model.open(SignInPage.FORGOT) }, Modifier.align(Alignment.End).padding(top = Nadi2Spacing.sm))
         }
@@ -228,7 +235,7 @@ private fun ColumnScope.SignUpForm(model: SignInViewModel, state: SignInUiState)
         FieldGap()
         FormField(model.email, stringResource(Res.string.signin_email), stringResource(Res.string.signin_email_hint), FormFieldKind.EMAIL)
         FieldGap()
-        FormField(model.password, stringResource(Res.string.signin_password), stringResource(Res.string.signin_password), FormFieldKind.NEW_PASSWORD, onDone = model::submit)
+        FormField(model.password, stringResource(Res.string.signin_password), stringResource(Res.string.signin_password), FormFieldKind.NEW_PASSWORD, onDone = submitting(model))
         Spacer(Modifier.height(if (desktop) 16.dp else 14.dp))
         SubmitButton(stringResource(Res.string.signup_submit), model, state)
     }
@@ -242,7 +249,7 @@ private fun ColumnScope.SignUpForm(model: SignInViewModel, state: SignInUiState)
 @Composable
 private fun ColumnScope.ForgotForm(model: SignInViewModel, state: SignInUiState) {
     val desktop = Nadi2Theme.isDesktop
-    FormField(model.email, stringResource(Res.string.signin_email), stringResource(Res.string.signin_email_hint), FormFieldKind.EMAIL, onDone = model::submit)
+    FormField(model.email, stringResource(Res.string.signin_email), stringResource(Res.string.signin_email_hint), FormFieldKind.EMAIL, onDone = submitting(model))
     Spacer(Modifier.height(if (desktop) 16.dp else 14.dp))
     SubmitButton(stringResource(Res.string.forgot_submit), model, state)
     FormError(state.error)
@@ -305,9 +312,20 @@ private fun SocialButtons(model: SignInViewModel, state: SignInUiState, gap: Dp,
     }
 }
 
+/** Sends the form. A phone puts its keyboard away first, as it would cover what went wrong. */
+@Composable
+private fun submitting(model: SignInViewModel): () -> Unit {
+    val focus = LocalFocusManager.current
+    val desktop = Nadi2Theme.isDesktop
+    return {
+        if (!desktop) focus.clearFocus()
+        model.submit()
+    }
+}
+
 @Composable
 private fun SubmitButton(label: String, model: SignInViewModel, state: SignInUiState) =
-    FormButton(label, model::submit, busy = state.busy == SignInWork.EMAIL, enabled = state.busy == null || state.busy == SignInWork.EMAIL)
+    FormButton(label, submitting(model), busy = state.busy == SignInWork.EMAIL, enabled = state.busy == null || state.busy == SignInWork.EMAIL)
 
 @Composable
 private fun AcceptTerms() {
