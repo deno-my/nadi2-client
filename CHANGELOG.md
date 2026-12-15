@@ -65,6 +65,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The black and white home screen is replaced by the sign-in screen and the chat list.
 - The sign-in, chat list, menu and settings screens are restyled with the design system. Chat times 2 to 6 days old show the full weekday, `Monday`.
 
+### Fixed
+
+- On a Mac, a video the system cannot play, such as one cut short, sound alone or in a format it does not read, says it cannot be played instead of closing the app. A video filmed on a phone held upright still plays upright.
+
 - Kotlin Multiplatform project skeleton with shared modules `core`, `api`, `data` and `ui`.
 - App shells for iOS, macOS, Windows and Linux desktop, the CLI, Android and the web (experimental).
 - A black and white home screen shared by all graphical apps.

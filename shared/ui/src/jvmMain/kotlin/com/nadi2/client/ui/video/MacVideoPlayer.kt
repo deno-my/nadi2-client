@@ -33,6 +33,13 @@ import org.jetbrains.skia.SamplingMode
 /**
  * AVPlayer, with its picture drawn by Compose: each frame is read from the player's video output,
  * so the app's own controls can lie over it.
+ *
+ * Nothing here may raise an Objective-C exception: one cannot pass back through JNA and the JVM,
+ * so it would end the app. The video is looked at first, off the main thread, and the player is
+ * made only for one with a picture AVFoundation can read; another is [failed]. Only messages that
+ * do not raise for the values given are sent. A phone's video is turned upright as it is drawn,
+ * from its track's transform, rather than with a video composition, which raises for a video
+ * without a picture it can read.
  */
 internal class MacVideoPlayer(path: String) : VideoPlayer {
     @Volatile private var player: Pointer? = null
@@ -45,30 +52,36 @@ internal class MacVideoPlayer(path: String) : VideoPlayer {
 
     @Volatile private var speed = 1f
 
+    /** No picture AVFoundation can read, so there is no player. */
+    @Volatile private var unplayable = false
+
+    /** Quarter turns, clockwise, that stand the frames upright. */
+    @Volatile private var turns = 0
+
+    /** What was asked before the player was made, done in order once it is. Main thread only. */
+    private val waiting = mutableListOf<(Pointer) -> Unit>()
+
     // Event thread only.
     private var frame by mutableStateOf<Image?>(null)
     private val drawn = ArrayDeque<Image>()
 
     init {
-        MacSharePicker.runOnMain {
-            if (closed) return@runOnMain
-            val asset = MacVideo.asset(path)
-            val made = send(send(cls("AVPlayerItem"), "alloc"), "initWithAsset:", asset) ?: return@runOnMain
-            // Turns a phone's video upright, which its frames alone do not say.
-            send(cls("AVMutableVideoComposition"), "videoCompositionWithPropertiesOfAsset:", asset)?.let { send(made, "setVideoComposition:", it) }
-            val out = send(send(cls("AVPlayerItemVideoOutput"), "alloc"), "initWithPixelBufferAttributes:", MacVideo.bgraAttributes())
-            send(made, "addOutput:", out)
-            output = out
-            item = made
-            player = send(send(cls("AVPlayer"), "alloc"), "initWithPlayerItem:", made)
-        }
         thread(isDaemon = true, name = "video frames") {
+            val track = runCatching { MacVideo.pool { MacVideo.videoTrack(path) } }.getOrNull()
+            if (track == null) {
+                unplayable = true
+                MacSharePicker.runOnMain { waiting.clear() }
+                return@thread
+            }
+            turns = track.turns
+            MacSharePicker.runOnMain { make(path) }
             while (!closed) {
                 MacVideo.pool { readFrame() }
                 Thread.sleep(FRAME_MS)
             }
             // After the last read, as this thread uses them.
             MacSharePicker.runOnMain {
+                waiting.clear()
                 send(player, "pause")
                 for (it in listOf(player, output, item)) send(it, "release")
                 player = null
@@ -78,23 +91,41 @@ internal class MacVideoPlayer(path: String) : VideoPlayer {
         }
     }
 
+    /** Main thread. */
+    private fun make(path: String) {
+        if (closed) return
+        val asset = MacVideo.asset(path)
+        val playerItem = send(send(cls("AVPlayerItem"), "alloc"), "initWithAsset:", asset) ?: return
+        val out = send(send(cls("AVPlayerItemVideoOutput"), "alloc"), "initWithPixelBufferAttributes:", MacVideo.bgraAttributes())
+        send(playerItem, "addOutput:", out)
+        output = out
+        item = playerItem
+        val made = send(send(cls("AVPlayer"), "alloc"), "initWithPlayerItem:", playerItem) ?: return
+        player = made
+        for (work in waiting) work(made)
+        waiting.clear()
+    }
+
     override val durationMillis: Long get() = item?.let { MacVideo.pool { MacVideo.time(it, "duration").millis } } ?: 0
     override val positionMillis: Long get() = player?.let { MacVideo.pool { MacVideo.time(it, "currentTime").millis } } ?: 0
     override val playing: Boolean get() = player?.let { Pointer.nativeValue(send(it, "timeControlStatus")) != 0L } ?: false
-    override val failed: Boolean get() = item?.let { Pointer.nativeValue(send(it, "status")) == STATUS_FAILED } ?: false
-    override val aspect: Float get() = frame?.let { it.width.toFloat() / it.height } ?: 0f
+    override val failed: Boolean get() = unplayable || item?.let { Pointer.nativeValue(send(it, "status")) == STATUS_FAILED } ?: false
+    override val aspect: Float get() = frame?.let { if (turns % 2 == 0) it.width.toFloat() / it.height else it.height.toFloat() / it.width } ?: 0f
 
     override fun play() = onPlayer { send(it, "play") }
 
     override fun pause() = onPlayer { send(it, "pause") }
 
+    // A valid time and tolerances of zero, as an invalid time raises.
     override fun seek(millis: Long) = onPlayer {
-        MacVideo.o.objc_msgSend(it, sel("seekToTime:toleranceBefore:toleranceAfter:"), CMTime.ByValue(millis, 1000), CMTime.ByValue(0, 1), CMTime.ByValue(0, 1))
+        MacVideo.o.objc_msgSend(it, sel("seekToTime:toleranceBefore:toleranceAfter:"), CMTime.ByValue(millis.coerceAtLeast(0), 1000), CMTime.ByValue(0, 1), CMTime.ByValue(0, 1))
     }
 
     override fun setMuted(muted: Boolean) = onPlayer { MacVideo.o.objc_msgSend(it, sel("setMuted:"), if (muted) 1 else 0) }
 
     override fun setSpeed(speed: Float) {
+        // Only forwards: a rate the item cannot play at would raise.
+        if (!(speed > 0f && speed.isFinite())) return
         this.speed = speed
         onPlayer {
             MacVideo.o.objc_msgSend(it, sel("setDefaultRate:"), speed)
@@ -110,14 +141,26 @@ internal class MacVideoPlayer(path: String) : VideoPlayer {
     override fun Picture(modifier: Modifier) {
         Canvas(modifier) {
             val image = frame ?: return@Canvas
+            val quarter = turns
             drawIntoCanvas {
-                it.nativeCanvas.drawImageRect(image, Rect.makeWH(image.width.toFloat(), image.height.toFloat()), Rect.makeWH(size.width, size.height), SamplingMode.LINEAR, null, true)
+                val canvas = it.nativeCanvas
+                // Turned about the middle; a quarter turn draws the frame into the box's height by its width.
+                val (w, h) = if (quarter % 2 == 0) size.width to size.height else size.height to size.width
+                canvas.save()
+                canvas.translate(size.width / 2, size.height / 2)
+                canvas.rotate(90f * quarter)
+                canvas.drawImageRect(image, Rect.makeWH(image.width.toFloat(), image.height.toFloat()), Rect.makeXYWH(-w / 2, -h / 2, w, h), SamplingMode.LINEAR, null, true)
+                canvas.restore()
             }
         }
     }
 
     private fun onPlayer(work: (Pointer) -> Unit) {
-        MacSharePicker.runOnMain { player?.takeIf { !closed }?.let(work) }
+        MacSharePicker.runOnMain {
+            if (closed || unplayable) return@runOnMain
+            val made = player
+            if (made != null) work(made) else waiting += work
+        }
     }
 
     private fun readFrame() {
@@ -147,7 +190,7 @@ internal object MacVideo {
     /** On a Mac with Apple silicon, whose calling convention these calls follow. */
     val available: Boolean by lazy {
         MacSharePicker.available && System.getProperty("os.arch") == "aarch64" &&
-            runCatching { NativeLibrary.getInstance("AVFoundation"); cls("AVPlayerItemVideoOutput") != null && cls("AVMutableVideoComposition") != null }.getOrDefault(false)
+            runCatching { NativeLibrary.getInstance("AVFoundation"); cls("AVPlayerItemVideoOutput") != null }.getOrDefault(false)
     }
 
     val o: VideoObjC by lazy { Native.load("objc", VideoObjC::class.java) }
@@ -177,6 +220,23 @@ internal object MacVideo {
         } finally {
             o.objc_autoreleasePoolPop(pool)
         }
+    }
+
+    /**
+     * The first video track of the file at [path], or null when AVFoundation cannot play it as a
+     * video: it is missing, cut short, not a video, in a format it does not read, or sound alone.
+     * Reads the file; call it off the main thread, in a [pool].
+     */
+    fun videoTrack(path: String): VideoTrack? {
+        if (!java.io.File(path).isFile) return null
+        val asset = asset(path) ?: return null
+        if (Pointer.nativeValue(send(asset, "isPlayable")) and 0xff == 0L) return null
+        val tracks = send(asset, "tracksWithMediaType:", string(MEDIA_TYPE_VIDEO)) ?: return null
+        val track = send(tracks, "firstObject") ?: return null
+        val size = messages.invoke(NSPoint.ByValue::class.java, arrayOf(track, sel("naturalSize"))) as NSPoint.ByValue
+        if (!(size.x > 0 && size.y > 0)) return null
+        val turn = messages.invoke(AffineTransform.ByValue::class.java, arrayOf(track, sel("preferredTransform"))) as AffineTransform.ByValue
+        return VideoTrack(size.x, size.y, quarterTurns(turn.a, turn.b))
     }
 
     fun asset(path: String): Pointer? = o.objc_msgSend(cls("AVURLAsset"), sel("URLAssetWithURL:options:"), send(cls("NSURL"), "fileURLWithPath:", string(path)), null)
@@ -238,6 +298,9 @@ internal object MacVideo {
 
     private const val POSTER_EDGE = 960.0
 
+    /** `AVMediaTypeVideo`. */
+    private const val MEDIA_TYPE_VIDEO = "vide"
+
     /** `kCVPixelFormatType_32BGRA`. */
     private const val BGRA = 0x42475241
 
@@ -290,6 +353,32 @@ internal object MacVideo {
         fun CGContextDrawImage(context: Pointer?, rect: NSRect.ByValue, image: Pointer)
         fun CGContextRelease(context: Pointer?)
     }
+}
+
+/** A video track: its frames' size, and the quarter turns that stand them upright. */
+internal data class VideoTrack(val width: Double, val height: Double, val turns: Int)
+
+/**
+ * The quarter turns, clockwise on the screen, of a track's preferred transform whose first column
+ * is ([a], [b]): 1 for a phone held upright. A turn that is not a quarter is rounded to one.
+ */
+internal fun quarterTurns(a: Double, b: Double): Int {
+    if (a == 0.0 && b == 0.0) return 0
+    val quarters = kotlin.math.round(kotlin.math.atan2(b, a) / (kotlin.math.PI / 2)).toInt()
+    return ((quarters % 4) + 4) % 4
+}
+
+/** CGAffineTransform, six doubles in a row. */
+@Structure.FieldOrder("a", "b", "c", "d", "tx", "ty")
+internal open class AffineTransform(
+    @JvmField var a: Double = 0.0,
+    @JvmField var b: Double = 0.0,
+    @JvmField var c: Double = 0.0,
+    @JvmField var d: Double = 0.0,
+    @JvmField var tx: Double = 0.0,
+    @JvmField var ty: Double = 0.0,
+) : Structure() {
+    class ByValue : AffineTransform(), Structure.ByValue
 }
 
 /** CMTime: [value] in units of one [timescale]th of a second, valid when [flags] has 1. */

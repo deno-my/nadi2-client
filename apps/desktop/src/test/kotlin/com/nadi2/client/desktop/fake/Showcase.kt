@@ -8,6 +8,7 @@ import java.awt.geom.Ellipse2D
 import java.awt.geom.Path2D
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.io.File
 import javax.imageio.ImageIO
 import kotlin.math.sin
 import kotlin.time.Clock
@@ -56,7 +57,7 @@ internal object Showcase {
                 message("user", 2.hours, text("What about dinner?")),
                 message("bot", 2.hours - 1.minutes, text("The hawker centre by the jetty opens at 18:00. Go on a weekday to miss the queue.")),
                 message("user", 40.minutes, text("Make a short clip of the jetty walk.")),
-                message("bot", 39.minutes, text("Here it is. It runs 42 seconds."), """{"kind":"file","artifactId":"art_video","name":"Jetty walk.mp4","mimeType":"video/mp4","size":${video().size}}"""),
+                message("bot", 39.minutes, text("Here it is. It runs 42 seconds."), """{"kind":"file","artifactId":"$videoId","name":${JsonPrimitive(videoName)},"mimeType":"video/mp4","size":${video().size}}"""),
                 message("user", 20.minutes, text("Put the plan on a page.")),
                 message("bot", 19.minutes, text("The page is ready. I can change the times if you like."), """{"kind":"page","pageId":"page-penang","version":1,"title":"Penang weekend"}"""),
             )
@@ -85,8 +86,17 @@ internal object Showcase {
             "</head><body><iframe sandbox=\"allow-scripts\" srcdoc=\"$inner\"></iframe></body></html>"
     }
 
-    /** A drawn jetty at sunset with a boat going by, 42 seconds long. */
-    fun video(): ByteArray = resource("jetty-walk.mp4")
+    /** NADI2_DEMO_VIDEO names a video file the demo's chat has in place of its own, to try one in the player. */
+    private val videoFile: File? = System.getenv("NADI2_DEMO_VIDEO")?.takeIf { it.isNotBlank() }?.let(::File)
+
+    /** Its own id for a file chosen, as the app keeps a chat's files on disk by id. */
+    val videoId: String = videoFile?.let { "art_video_${it.absolutePath.hashCode().toUInt()}_${it.lastModified()}" } ?: "art_video"
+
+    /** The video's name in the chat, which says what kind of video it is. */
+    val videoName: String get() = videoFile?.name ?: "Jetty walk.mp4"
+
+    /** A drawn jetty at sunset with a boat going by, 42 seconds long, or the file NADI2_DEMO_VIDEO names. */
+    fun video(): ByteArray = videoFile?.readBytes() ?: resource("jetty-walk.mp4")
 
     private fun resource(name: String): ByteArray = checkNotNull(Showcase::class.java.getResourceAsStream("/$name")).use { it.readBytes() }
 
