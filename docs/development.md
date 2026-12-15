@@ -93,7 +93,7 @@ To look at the app without a server or an account, run the demo. It opens the re
 ./gradlew :apps:desktop:runDemo
 ```
 
-`NADI2_DEMO_STEPS=<file>` makes the demo follow the lines added to that file, such as `click 200 500` or `key 27`, to take screenshots of the real window without touching the mouse (`DemoSteps.kt`). `NADI2_DEMO_PAGE=slow`, `missing` or `framed` changes how the demo's saved page is served (`Showcase.kt`). `NADI2_DEMO_VIDEO=<file>` puts that video in the demo's chat in place of its own, to try it in the player.
+`NADI2_DEMO_STEPS=<file>` makes the demo follow the lines added to that file, such as `click 200 500` or `key 27`, to take screenshots of the real window without touching the mouse (`DemoSteps.kt`). `NADI2_DEMO_PAGE=slow`, `missing` or `framed` changes how the demo's saved page is served (`Showcase.kt`). `NADI2_DEMO_VIDEO=<file>` puts that video in the demo's chat in place of its own, to try it in the player. The demo's Ops chat holds the transcript cases the current Nadi2 app handles: a routine's hidden prompt, reactions, answered permissions of each kind and one still waiting; `renderScreenshots` draws it as the `parity-*` shots.
 
 Render the screens and the design-system components offscreen to `apps/desktop/build/screenshots/` with the same data (no window needed). Each shot is drawn at the design mockups' sizes, an iPhone (390 by 844 points) and a Mac window (1280 by 800), in light and dark, at 2x:
 

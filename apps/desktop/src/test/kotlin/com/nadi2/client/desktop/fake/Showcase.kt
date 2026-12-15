@@ -23,8 +23,9 @@ internal object Showcase {
     private const val PLANNER = "bot-planner-1"
     private const val SCOUT = "bot-scout-1"
     private const val GUIDE = "bot-guide-1"
+    const val OPS = "bot-ops-1"
 
-    val threads = setOf(PLANNER, FakeBots.TRAVEL)
+    val threads = setOf(PLANNER, FakeBots.TRAVEL, OPS)
 
     private fun ago(time: Duration) = (Clock.System.now() - time).toString()
 
@@ -36,9 +37,11 @@ internal object Showcase {
         bot(PLANNER, "Planner", "#00C972::shape_3", "", 2.minutes, status = "running"),
         bot(SCOUT, "Scout", "#FF2D55::shape_6", "Two flats match your list.", 3.hours),
         bot(GUIDE, "Guide", "#2A92FE", "Ask me how anything works.", 40.days, extra = "\"avatarSet\":\"nadi2\","),
+        bot(OPS, "Ops", "#FF9500::shape_2", "Run on your computer?", 1.minutes, status = "waiting_input"),
     )
 
     fun thread(botId: String): String {
+        if (botId == OPS) return opsThread()
         var seq = 0
         fun message(role: String, time: Duration, vararg blocks: String) =
             """{"id":"s${++seq}","threadId":"t","seq":$seq,"role":"$role","blocks":[${blocks.joinToString(",")}],""" +
@@ -64,6 +67,61 @@ internal object Showcase {
         }
         val runs = if (botId == PLANNER) ""","activeRuns":[{"id":"run-planner","botId":"$PLANNER","threadId":"t","taskId":"k","status":"running","trigger":"user","createdAt":"${ago(3.minutes)}","updatedAt":"${ago(3.minutes)}"}]""" else ""
         return """{"threadId":"t","botId":"$botId","cursor":$seq,"olderCursor":null,"messages":[${messages.joinToString(",")}]$runs}"""
+    }
+
+    /**
+     * A chat as the current app's transcript rules shape it: a routine's prompt that stays hidden
+     * with the bot's reply after it, reactions under messages, answered permissions of each kind as
+     * quiet lines (a command run twice, a file written, a file copy turned down) and one permission
+     * still waiting with its full card.
+     */
+    fun opsThread(routineOnly: Boolean = false): String {
+        var seq = 0
+        fun message(role: String, time: Duration, runId: String?, vararg blocks: String, replyTo: String? = null) =
+            """{"id":"o${++seq}","threadId":"t","seq":$seq,"role":"$role","blocks":[${blocks.joinToString(",")}],""" +
+                (if (role == "bot") "\"botId\":\"$OPS\"," else "") +
+                (runId?.let { "\"runId\":\"$it\"," } ?: "") +
+                (replyTo?.let { "\"replyToMessageId\":\"$it\"," } ?: "") + """"createdAt":"${ago(time)}"}"""
+
+        fun text(value: String) = """{"kind":"text","text":${JsonPrimitive(value)}}"""
+        fun steps(vararg labels: String, failed: Int = 0, ms: Long) =
+            """{"kind":"steps","durationMs":$ms,"steps":[${labels.mapIndexed { i, l -> """{"label":"$l","count":1,"outcomes":{${if (i < failed) "\"failed\":1" else "\"succeeded\":1"}}}""" }.joinToString(",")}]}"""
+        val once = """[{"id":"allow","label":"Allow once"},{"id":"deny","label":"Deny"}]"""
+        val always = """[{"id":"allow","label":"Allow once"},{"id":"always","label":"Always allow this tool"},{"id":"deny","label":"Deny"}]"""
+        fun approval(text: String, detail: String, actions: String, answer: String?, format: String = "code") =
+            """{"kind":"ask","approvalEffectId":"effect-$seq","text":${JsonPrimitive(text)},"detail":${JsonPrimitive(detail)},"detailFormat":"$format","actions":$actions,""" +
+                (if (answer != null) """"status":"answered","answer":"$answer"}""" else """"status":"pending"}""")
+        val messages = listOf(
+            // What woke the bot: never shown.
+            message(
+                "user", 3.hours, "run-routine",
+                """{"kind":"delivery"}""",
+                text("Run routine \"Morning check\":\nCheck the disk and say if anything needs doing.\n<untrusted_delivery_payload>{\"routine\":\"morning-check\",\"firedAt\":\"07:00\"}</untrusted_delivery_payload>"),
+            ),
+            message("bot", 3.hours - 1.minutes, "run-routine", steps("Check disk", "Read logs", ms = 9_000), text("The disk is 62% full and the logs are clean. Nothing needs doing today.")),
+            message("user", 3.hours - 2.minutes, null, text("👍"), replyTo = "o2"),
+            message("user", 20.minutes, "run-find", text("Find where the visibility rules live in my code.")),
+            message("bot", 19.minutes, "run-find", approval("Run on your computer?", "grep -rn \"isDeliveryMessage\" ~/code/app/src", once, "allow")),
+            message("bot", 19.minutes, "run-find", approval("Run on your computer?", "grep -n -vE \"^\\s*(//|\\*)\" ~/code/app/src/messages/message-visibility.ts", once, "allow")),
+            message("bot", 18.minutes, "run-find", approval("Allow Write file?", "~/code/app/notes/visibility-rules.md\nA new file of 14 lines", always, "always")),
+            message(
+                "bot", 18.minutes, "run-find",
+                approval(
+                    "Copy “visibility-rules-and-every-case-the-transcript-tests-hold.md” to “Studio MacBook Pro”?",
+                    "From /workspace/notes/visibility-rules-and-every-case-the-transcript-tests-hold.md on the bot's computer\nTo ~/Documents/Notes/visibility-rules-and-every-case-the-transcript-tests-hold.md\n4.2 KB\nThis creates any missing folders.",
+                    once, "deny", format = "text",
+                ),
+            ),
+            message("bot", 17.minutes, "run-find", steps("Run on your computer", "Run on your computer", "Write file", "Copy file", failed = 1, ms = 99_000), text("They live in `src/messages/message-visibility.ts`. I wrote a short note on them, and left the copy to your Mac out as you asked.")),
+            message("user", 16.minutes, null, text("❤️"), replyTo = "o9"),
+            message("user", 15.minutes, null, text("❤️"), replyTo = "o9"),
+            message("user", 15.minutes, null, text("🎉"), replyTo = "o9"),
+            message("user", 2.minutes, "run-clean", text("Now clear the build folder.")),
+            message("bot", 1.minutes, "run-clean", approval("Run on your computer?", "rm -rf ~/code/app/build", once, null)),
+        )
+        if (routineOnly) return """{"threadId":"t","botId":"$OPS","cursor":3,"olderCursor":null,"messages":[${messages.take(3).joinToString(",")}]}"""
+        val runs = ""","activeRuns":[{"id":"run-clean","botId":"$OPS","threadId":"t","taskId":"k","status":"waiting_input","trigger":"user","createdAt":"${ago(2.minutes)}","updatedAt":"${ago(1.minutes)}"}]"""
+        return """{"threadId":"t","botId":"$OPS","cursor":$seq,"olderCursor":null,"messages":[${messages.joinToString(",")}]$runs}"""
     }
 
     /**

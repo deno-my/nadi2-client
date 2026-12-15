@@ -44,6 +44,7 @@ import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.FakeSpace
+import com.nadi2.client.desktop.fake.Showcase
 import com.nadi2.client.desktop.fake.FakeProviders
 import com.nadi2.client.ui.ChatHeader
 import com.nadi2.client.ui.Destination
@@ -283,6 +284,14 @@ fun main(args: Array<String>) {
                         "code" -> scene.typeInto("Code", "x".repeat(6))
                     }
                 }) { Home(HomeStart(chatWithBot = bot.id)) }
+            }
+            // The transcript as the current app shows it: a routine's prompt hidden, reactions as chips,
+            // answered permissions as quiet lines (one opened), and one still waiting with its card.
+            val opsChat = { HomeStart(chatWithBot = FakeBots.TRAVEL) }
+            for ((screen, open) in listOf("parity-routine" to null, "parity-approvals" to null, "parity-approval-open" to "Run on your computer", "parity-copy-open" to COPY_TITLE)) {
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = Showcase.opsThread(routineOnly = screen == "parity-routine") }, interact = { scene ->
+                    if (open != null) scene.press(open)
+                }) { Home(opsChat()) }
             }
             for ((screen, steps) in STEP_SCREENS) {
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = steps.json() }, interact = { scene ->
@@ -653,6 +662,9 @@ private fun ImageComposeScene.nodes(): List<SemanticsNode> {
     fun SemanticsNode.all(): List<SemanticsNode> = listOf(this) + children.flatMap { it.all() }
     return semanticsOwners.flatMap { it.rootSemanticsNode.all() }
 }
+
+/** The Ops chat's file copy, whose line opens in the parity-copy-open shot. */
+private const val COPY_TITLE = "Copy “visibility-rules-and-every-case-the-transcript-tests-hold.md” to “Studio MacBook Pro”"
 
 /** Presses the button that says [text]. */
 private fun ImageComposeScene.press(text: String) {
