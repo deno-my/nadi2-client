@@ -38,7 +38,7 @@
     <string name="provider_or_key">or use an API key</string>
     <string name="provider_sign_in_with">Sign in with %1$s</string>
     <string name="provider_hint_claude">Uses your Claude Pro or Max plan.</string>
-    <string name="provider_hint_chatgpt">Sign in with ChatGPT Plus or Pro. It uses your OpenAI plan, not Nadi2 Credit.</string>
+    <string name="provider_hint_chatgpt">Sign in with ChatGPT Plus or Pro. It uses your OpenAI plan, not Nadi Bot Credit.</string>
     <string name="provider_open_settings">Open settings</string>
     <string name="provider_get_code">Get a sign-in code</string>
     <string name="provider_enter_code">Enter this code at %1$s</string>
@@ -57,7 +57,7 @@
     <string name="provider_signin_failed">The sign-in did not finish. Start again.</string>
     <string name="provider_nothing_connected">Nothing was connected.</string>
     <string name="provider_server_url">Server URL</string>
-    <string name="provider_server_help">Nadi2 must be able to reach this address.</string>
+    <string name="provider_server_help">Nadi Bot must be able to reach this address.</string>
     <string name="provider_unreachable">Could not reach this model server</string>
     <string name="provider_finding">Finding models…</string>
     <string name="provider_model_other">Other model…</string>

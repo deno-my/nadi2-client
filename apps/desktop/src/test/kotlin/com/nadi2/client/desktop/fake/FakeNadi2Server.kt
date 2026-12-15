@@ -436,7 +436,7 @@ private const val CREDENTIALS_JSON = """[{"id":"c1","provider":"openrouter","lab
 private val MODELS_JSON = run {
     fun model(provider: String, id: String, label: String, name: String, credit: Boolean) =
         """{"provider":"$provider","id":"$id","label":"$label","thinkingLevels":["off","low","medium","high"],""" +
-            if (credit) """"billing":"Uses Nadi2 credits","managed":true,"providerName":"Nadi2 Credit","ownKeyProviderName":"$name"}""" else """"billing":"Uses your key","providerName":"$name"}"""
+            if (credit) """"billing":"Uses Nadi Bot credits","managed":true,"providerName":"Nadi Bot Credit","ownKeyProviderName":"$name"}""" else """"billing":"Uses your key","providerName":"$name"}"""
     val credit = listOf("claude-sonnet-5-5" to "Claude Sonnet 5.5", "claude-opus-5-5" to "Claude Opus 5.5", "claude-haiku-5-5" to "Claude Haiku 5.5", "gemini-3-pro" to "Gemini 3 Pro", "gpt-5-2" to "GPT-5.2")
         .map { (id, label) -> model("anthropic", id, label, "Anthropic", credit = true) }
     val openRouter = listOf("anthropic/claude-sonnet-5.5" to "Anthropic: Claude Sonnet 5.5", "anthropic/claude-opus-5.5" to "Anthropic: Claude Opus 5.5", "qwen/qwen-max" to "Qwen: Qwen Max", "x-ai/grok-5" to "xAI: Grok 5")

@@ -230,11 +230,14 @@ fun nadi2Colors(dark: Boolean, formFactor: Nadi2FormFactor): Nadi2Colors = when 
 
 /** Brand colours, the same in both themes. */
 object Nadi2Brand {
-    /** The one brand accent: the ring around the logo tile in dark mode. */
-    val accent: Color = tokenColor("#3DDC97")
+    /** The one brand accent: the ring around the logo's tile beside the name in dark mode. */
+    val accent: Color = tokenColor("#6366F1")
 
-    /** Brand ink: the logo tile, and text or icons drawn on an [accent] fill. */
-    val ink: Color = tokenColor("#0B0B0F")
+    /** The logo's tile. */
+    val tile: Color = tokenColor("#4338CA")
+
+    /** The name beside the logo, in light mode. */
+    val nameInk: Color = tokenColor("#0B0B0F")
 
     /**
      * The colours the New bot form offers: the web app's eleven, in its order, as the `#RRGGBB`

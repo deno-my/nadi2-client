@@ -97,7 +97,7 @@ fun Nadi2Colors.toColorScheme(): ColorScheme {
         secondaryContainer = accent,
         onSecondaryContainer = accentForeground,
         tertiary = Nadi2Brand.accent,
-        onTertiary = Nadi2Brand.ink,
+        onTertiary = Color.White,
         background = background,
         onBackground = foreground,
         surface = background,

@@ -51,7 +51,7 @@
     <string name="error_forbidden">You do not have access to this.</string>
     <string name="error_not_found">This is no longer here.</string>
     <string name="error_rate">Too many requests. Wait a moment, then try again.</string>
-    <string name="error_server">Nadi2 is having trouble right now. Try again in a moment.</string>
+    <string name="error_server">Nadi Bot is having trouble right now. Try again in a moment.</string>
     <string name="error_unexpected">Something went wrong. Try again.</string>
-    <string name="app_loading">Opening Nadi2</string>
+    <string name="app_loading">Opening Nadi Bot</string>
 </resources>

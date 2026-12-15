@@ -85,7 +85,7 @@ data class BotModels(
         if (index !in backups.indices) this else copy(backups = backups.filterIndexed { i, _ -> i != index })
 }
 
-/** Where models come from in the picker: Nadi2 Credit, or a provider used with the person's own key. */
+/** Where models come from in the picker: Nadi Bot Credit, or a provider used with the person's own key. */
 data class ModelAccount(
     /** [CREDIT] or the provider's id. */
     val id: String,

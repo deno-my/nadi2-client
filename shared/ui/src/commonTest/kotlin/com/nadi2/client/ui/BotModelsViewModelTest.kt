@@ -215,10 +215,10 @@ class BotModelsViewModelTest {
         val bots = ModelBots()
         val vm = loaded(bots)
         fun accounts() = vm.state.value.let { it.catalog.accountsToPick(it.inUse) }.map { it.name }
-        assertEquals(listOf("Nadi2 Credit", "DeepSeek"), accounts())
+        assertEquals(listOf("Nadi Bot Credit", "DeepSeek"), accounts())
         bots.connected = ConnectedProviders(setOf("mistral"), known = true)
         vm.load()
         advanceUntilIdle()
-        assertEquals(listOf("Nadi2 Credit", "Mistral"), accounts())
+        assertEquals(listOf("Nadi Bot Credit", "Mistral"), accounts())
     }
 }

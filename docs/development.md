@@ -126,7 +126,7 @@ The `nadi2` command-line app lives in `apps/cli` and runs on any JVM.
 
 ```sh
 ./gradlew :apps:cli:run --args="--version"
-./gradlew :apps:cli:run --args="--server https://nadi2.com"
+./gradlew :apps:cli:run --args="--server https://nadi.bot"
 ./gradlew :apps:cli:run --args="--help"
 ```
 
@@ -189,7 +189,7 @@ Build a static production bundle into `apps/web/build/dist/wasmJs/productionExec
 
 ## Running against a local Nadi2 server
 
-Every app starts on `https://nadi2.com`. To use a Nadi2 server on your machine instead (usually `http://127.0.0.1:3100`):
+Every app starts on `https://nadi.bot`. To use a Nadi2 server on your machine instead (usually `http://127.0.0.1:3100`):
 
 - In any app, choose **Change** next to the server on the sign-in screen, then **This computer**. From the Android emulator, type `http://10.0.2.2:3100`.
 - Desktop: `NADI2_SERVER=http://127.0.0.1:3100 ./gradlew :apps:desktop:run`. Sign-in opens the system browser, or runs the command in `BROWSER` with the address when that is set.

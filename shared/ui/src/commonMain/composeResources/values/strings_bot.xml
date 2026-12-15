@@ -12,8 +12,8 @@
     <string name="bot_instructions_empty">No instructions yet. Tell the bot how to work, for example the tone to write in.</string>
     <string name="bot_edit_instructions">Edit instructions</string>
     <string name="bot_apps">Apps</string>
-    <string name="bot_apps_connect">Connect apps on the web</string>
-    <string name="bot_apps_connect_detail">Email, calendar and other apps for this bot are set up in the web app for now.</string>
+    <string name="bot_apps_connect">Connect apps</string>
+    <string name="bot_apps_connect_detail">Email, calendar and other apps for this bot. Coming soon.</string>
     <string name="bot_notifications">Notifications</string>
     <string name="bot_edit_title">Edit bot</string>
     <string name="bot_save">Save</string>

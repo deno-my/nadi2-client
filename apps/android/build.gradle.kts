@@ -7,7 +7,7 @@ android {
     defaultConfig {
         applicationId = "com.nadi2.app"
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "2.0.0"
     }
     buildTypes {
         debug {

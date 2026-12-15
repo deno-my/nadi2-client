@@ -1,6 +1,6 @@
 # Nadi2 Client
 
-Open-source client apps for [Nadi2](https://nadi2.com), built with Kotlin Multiplatform and Compose Multiplatform.
+Open-source client apps for [Nadi2](https://nadi.bot), built with Kotlin Multiplatform and Compose Multiplatform.
 
 This is one public monorepo for the Nadi2 apps on iOS, macOS, Android, Windows, Linux, the web and the command line. All of them talk to the Nadi2 backend API. The backend is private and is not part of this repository.
 

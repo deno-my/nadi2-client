@@ -62,3 +62,13 @@ compose.resources {
 tasks.named("wasmJsNodeTest") {
     enabled = false
 }
+
+// BrandNameTest reads every module's sources and app shells, so a change in any of them runs it again.
+tasks.named<Test>("jvmTest") {
+    inputs.files(
+        fileTree(rootDir) {
+            include("shared/*/src/**", "apps/**/src/**", "apps/ios/Nadi2/**", "apps/ios/Nadi2.xcodeproj/project.pbxproj", "apps/*/build.gradle.kts")
+            exclude("**/build/**")
+        },
+    ).withPropertyName("brandSources").withPathSensitivity(PathSensitivity.RELATIVE)
+}

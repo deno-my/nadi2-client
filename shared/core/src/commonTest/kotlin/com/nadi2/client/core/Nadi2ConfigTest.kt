@@ -9,9 +9,9 @@ class Nadi2ConfigTest {
     @Test
     fun defaultsToPublicServer() {
         val config = Nadi2Config()
-        assertEquals("https://nadi2.com", config.baseUrl)
-        assertEquals("https://nadi2.com/api/v1", config.restApiUrl)
-        assertEquals("https://nadi2.com/api/v1/openapi.json", config.openApiSpecUrl)
+        assertEquals("https://nadi.bot", config.baseUrl)
+        assertEquals("https://nadi.bot/api/v1", config.restApiUrl)
+        assertEquals("https://nadi.bot/api/v1/openapi.json", config.openApiSpecUrl)
     }
 
     @Test

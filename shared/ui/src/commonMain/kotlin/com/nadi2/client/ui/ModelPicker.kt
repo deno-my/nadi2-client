@@ -495,7 +495,7 @@ private fun AccountItem(
     }
 }
 
-/** The mark of an account: Nadi2 Credit's coin, the provider's own, or the first letter of its [name]. */
+/** The mark of an account: Nadi Bot Credit's coin, the provider's own, or the first letter of its [name]. */
 @Composable
 internal fun AccountMark(accountId: String, name: String, size: Dp, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors

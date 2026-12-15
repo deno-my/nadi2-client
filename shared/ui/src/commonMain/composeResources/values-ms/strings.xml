@@ -51,7 +51,7 @@
     <string name="error_forbidden">Anda tiada akses kepada ini.</string>
     <string name="error_not_found">Ini sudah tiada.</string>
     <string name="error_rate">Terlalu banyak permintaan. Tunggu sebentar, kemudian cuba lagi.</string>
-    <string name="error_server">Nadi2 menghadapi masalah sekarang. Cuba lagi sebentar lagi.</string>
+    <string name="error_server">Nadi Bot menghadapi masalah sekarang. Cuba lagi sebentar lagi.</string>
     <string name="error_unexpected">Sesuatu tidak kena. Cuba lagi.</string>
-    <string name="app_loading">Membuka Nadi2</string>
+    <string name="app_loading">Membuka Nadi Bot</string>
 </resources>

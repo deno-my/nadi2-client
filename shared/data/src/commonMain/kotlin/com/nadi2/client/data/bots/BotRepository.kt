@@ -83,7 +83,7 @@ data class ModelChoice(
     val id: String,
     val label: String,
     val recommended: Boolean,
-    /** Runs on Nadi2 Credit rather than the person's own key. */
+    /** Runs on Nadi Bot Credit rather than the person's own key. */
     val credit: Boolean = false,
     /** The server runs it without a key of the person's own. */
     val managed: Boolean = credit,
@@ -172,7 +172,7 @@ data class ModelCatalog(
         HashMap<Pair<String, String>, ModelChoice>().also { map -> models.forEach { map.getOrPut(canonicalProvider(it.provider) to it.id) { it } } }
     }
 
-    /** Every account with its models: Nadi2 Credit first, then the providers by name. */
+    /** Every account with its models: Nadi Bot Credit first, then the providers by name. */
     val accounts: List<ModelAccount> by lazy {
         models.groupBy { it.accountId }
             .map { (id, models) -> ModelAccount(id, if (id == ModelAccount.CREDIT) CREDIT_NAME else models.first().providerName, models) }
@@ -180,7 +180,7 @@ data class ModelCatalog(
     }
 
     /**
-     * The accounts to pick models from: Nadi2 Credit and the connected providers. Of a provider
+     * The accounts to pick models from: Nadi Bot Credit and the connected providers. Of a provider
      * that is not connected, only the models the server runs without a key are offered.
      *
      * When the server does not say what is connected, a provider also counts when the default
@@ -248,7 +248,7 @@ data class ModelCatalog(
 
     companion object {
         /** A product name, the same in every language. */
-        const val CREDIT_NAME: String = "Nadi2 Credit"
+        const val CREDIT_NAME: String = "Nadi Bot Credit"
 
         val EMPTY = ModelCatalog(emptyList(), null, null)
     }

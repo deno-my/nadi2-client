@@ -124,7 +124,7 @@ class FakeProviders {
 
         val MODELS = buildList {
             for ((id, label) in listOf("claude-sonnet-5-5" to "Claude Sonnet 5.5", "claude-opus-5-5" to "Claude Opus 5.5", "claude-haiku-5-5" to "Claude Haiku 5.5", "gemini-3-pro" to "Gemini 3 Pro", "gpt-5-2" to "GPT-5.2")) {
-                add(offer("anthropic", "Nadi2 Credit", id, label, ""","managed":true,"ownKeyProviderName":"Anthropic","auth":"both","subscriptionName":"Claude subscription","oauthLabel":"Sign in with Claude""""))
+                add(offer("anthropic", "Nadi Bot Credit", id, label, ""","managed":true,"ownKeyProviderName":"Anthropic","auth":"both","subscriptionName":"Claude subscription","oauthLabel":"Sign in with Claude""""))
             }
             add(
                 offer(

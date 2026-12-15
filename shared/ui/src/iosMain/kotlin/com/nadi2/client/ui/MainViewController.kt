@@ -10,7 +10,7 @@ import platform.UIKit.UIViewController
 import kotlin.experimental.ExperimentalNativeApi
 
 /**
- * One environment for the app's lifetime. The server defaults to nadi2.com; set `NADI2_SERVER` in
+ * One environment for the app's lifetime. The server defaults to nadi.bot; set `NADI2_SERVER` in
  * the Xcode scheme's environment to start with another one, such as http://127.0.0.1:3100.
  */
 @OptIn(ExperimentalNativeApi::class)

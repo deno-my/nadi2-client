@@ -251,7 +251,7 @@ class PhoneMenuUiTest {
         val tops = rows.map { onNodeWithText(it).getBoundsInRoot().top }
         assertEquals(tops.sorted(), tops)
         // The account and the version are not on the list.
-        assertTrue(!shows("example.test") && !shows("Nadi2 ${AppInfo.VERSION}"))
+        assertTrue(!shows("example.test") && !shows("Nadi Bot ${AppInfo.VERSION}"))
         for (name in rows.drop(2)) {
             onNodeWithText(name).performClick()
             waitForIdle()
@@ -268,7 +268,7 @@ class PhoneMenuUiTest {
         waitForIdle()
         onNodeWithText("General").performClick()
         waitForIdle()
-        val version = onNodeWithText("Nadi2 ${AppInfo.VERSION}").performScrollTo().assertIsDisplayed().getBoundsInRoot().top
+        val version = onNodeWithText("Nadi Bot ${AppInfo.VERSION}").performScrollTo().assertIsDisplayed().getBoundsInRoot().top
         assertTrue(version > onNodeWithText("Sign out").getBoundsInRoot().top, "the version ends the page")
     }
 }

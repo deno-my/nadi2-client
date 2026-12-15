@@ -29,7 +29,10 @@ data class Nadi2Config(
     val authUrl: String get() = "${baseUrl.trimEnd('/')}/api/auth"
 
     companion object {
-        const val DEFAULT_BASE_URL: String = "https://nadi2.com"
+        const val DEFAULT_BASE_URL: String = "https://nadi.bot"
+
+        /** The address before [DEFAULT_BASE_URL]. People signed in there stay so until they sign out. */
+        const val FORMER_BASE_URL: String = "https://nadi2.com"
 
         /** A Nadi2 server running on this machine for development. */
         const val DEV_BASE_URL: String = "http://127.0.0.1:3100"

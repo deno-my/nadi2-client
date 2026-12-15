@@ -6,18 +6,18 @@ The apps in this repository are clients of the Nadi2 service. The server and its
 
 | What | URL |
 | --- | --- |
-| Service | <https://nadi2.com> |
-| App API (spaces, bots, chats for the graphical apps) | <https://nadi2.com/api/app> |
-| OpenAPI description of the App API | <https://nadi2.com/api/app/openapi.json> |
-| Sign-in routes | <https://nadi2.com/api/auth> |
-| REST API, version 1 | <https://nadi2.com/api/v1> |
-| OpenAPI description of the REST API | <https://nadi2.com/api/v1/openapi.json> |
-| MCP endpoint (for AI assistants and agents) | <https://nadi2.com/api/mcp> |
+| Service | <https://nadi.bot> |
+| App API (spaces, bots, chats for the graphical apps) | <https://nadi.bot/api/app> |
+| OpenAPI description of the App API | <https://nadi.bot/api/app/openapi.json> |
+| Sign-in routes | <https://nadi.bot/api/auth> |
+| REST API, version 1 | <https://nadi.bot/api/v1> |
+| OpenAPI description of the REST API | <https://nadi.bot/api/v1/openapi.json> |
+| MCP endpoint (for AI assistants and agents) | <https://nadi.bot/api/mcp> |
 
 The graphical apps use the App API, which acts as the signed-in person. The REST API is for API keys
 and the CLI. The MCP endpoint is listed for completeness; the apps do not use it.
 
-The base URL is configurable through `Nadi2Config`, so the apps can point at another server, for example a staging server. The default is always `https://nadi2.com`. The sign-in screen has a **Change** link for the server, the desktop app reads `NADI2_SERVER` or `-Dnadi2.server=...`, the iOS app reads `NADI2_SERVER` from the Xcode scheme, and the CLI takes `--server`. A Nadi2 server running on your machine is usually `http://127.0.0.1:3100` (`http://10.0.2.2:3100` from the Android emulator). Plain `http://` is accepted only for those local addresses.
+The base URL is configurable through `Nadi2Config`, so the apps can point at another server, for example a staging server. The default is always `https://nadi.bot`. The sign-in screen has a **Change** link for the server, the desktop app reads `NADI2_SERVER` or `-Dnadi2.server=...`, the iOS app reads `NADI2_SERVER` from the Xcode scheme, and the CLI takes `--server`. A Nadi2 server running on your machine is usually `http://127.0.0.1:3100` (`http://10.0.2.2:3100` from the Android emulator). Plain `http://` is accepted only for those local addresses.
 
 ## Authentication
 
@@ -55,7 +55,7 @@ token was signed out elsewhere or lapsed: the app forgets it and shows sign-in.
 
 These routes are in the App API description, so `Nadi2AuthApi` calls the generated client.
 
-**API keys (CLI and scripts).** A signed-in user can create API keys on nadi2.com under **Settings > General > API keys**. A key is sent the same way, as `Authorization: Bearer <key>`, to the REST API. In code, `Nadi2Api.setApiKey(key)` sets the key, and the HTTP client adds the header to every request.
+**API keys (CLI and scripts).** A signed-in user can create API keys on nadi.bot under **Settings > General > API keys**. A key is sent the same way, as `Authorization: Bearer <key>`, to the REST API. In code, `Nadi2Api.setApiKey(key)` sets the key, and the HTTP client adds the header to every request.
 
 Rules for handling credentials:
 
