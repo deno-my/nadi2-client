@@ -123,6 +123,8 @@ class AppApiTransport(
     private val clientBuild: String = ClientBuild.headerValue(),
     engine: HttpClientEngine? = null,
     private val idleTimeoutMillis: Long = DEFAULT_IDLE_TIMEOUT_MILLIS,
+    /** Where paths start. The sign-in routes lie beside the App API. */
+    private val baseUrl: String = config.appApiUrl,
 ) {
     private val client: HttpClient = HttpClient(engine ?: defaultHttpClientEngine()) {
         expectSuccess = false
@@ -278,7 +280,7 @@ class AppApiTransport(
 
     private fun HttpRequestBuilder.target(path: String, query: List<Pair<String, String?>>) {
         url {
-            takeFrom(config.appApiUrl.trimEnd('/') + path)
+            takeFrom(baseUrl.trimEnd('/') + path)
             for ((name, value) in query) if (value != null) parameters.append(name, value)
         }
         identify()

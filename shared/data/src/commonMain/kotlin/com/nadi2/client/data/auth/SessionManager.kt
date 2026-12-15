@@ -6,6 +6,7 @@ import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.map
 import com.nadi2.client.core.Pkce
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CancellationException
@@ -38,6 +39,8 @@ class SessionManager(
     private val browser: BrowserAuthLauncher,
     private val defaultConfig: Nadi2Config = Nadi2Config(),
     private val engine: HttpClientEngine? = null,
+    /** Signing in and up inside the app. Tests and demos may pass a fake. */
+    private val accounts: (Nadi2Config) -> AccountApi = { HttpAccountApi(it, engine) },
 ) {
     private val mutableState = MutableStateFlow<SessionState>(SessionState.Loading)
 
@@ -105,6 +108,40 @@ class SessionManager(
                 is Nadi2Result.Failure -> token
                 is Nadi2Result.Success -> completeSignIn(config, token.value.token)
             }
+        }
+    }
+
+    /** The ways in that the server has. */
+    suspend fun signInOptions(): Nadi2Result<SignInOptions> = withAccounts { it.options() }
+
+    suspend fun signIn(email: String, password: String): Nadi2Result<SignInStep> = enter { it.signIn(email.trim(), password) }
+
+    suspend fun signUp(name: String, email: String, password: String): Nadi2Result<SignInStep> = enter { it.signUp(name.trim(), email.trim(), password) }
+
+    /** Signs in, or up the first time, with what Apple or Google gave. */
+    suspend fun signInWith(credential: SocialCredential): Nadi2Result<SignInStep> = enter { it.signInWith(credential) }
+
+    suspend fun requestPasswordReset(email: String, redirectTo: String?): Nadi2Result<Unit> = withAccounts { it.requestPasswordReset(email.trim(), redirectTo) }
+
+    suspend fun resendVerification(email: String): Nadi2Result<Unit> = withAccounts { it.resendVerification(email) }
+
+    private suspend fun enter(ask: suspend (AccountApi) -> Nadi2Result<SignInAnswer>): Nadi2Result<SignInStep> {
+        val config = config
+        return when (val answer = withAccounts(ask)) {
+            is Nadi2Result.Failure -> answer
+            is Nadi2Result.Success -> when (val step = answer.value) {
+                SignInAnswer.VerifyEmail -> Nadi2Result.Success(SignInStep.VERIFY_EMAIL)
+                is SignInAnswer.Token -> completeSignIn(config, step.token).map { SignInStep.SIGNED_IN }
+            }
+        }
+    }
+
+    private suspend fun <T> withAccounts(ask: suspend (AccountApi) -> T): T {
+        val api = accounts(config)
+        return try {
+            ask(api)
+        } finally {
+            api.close()
         }
     }
 
