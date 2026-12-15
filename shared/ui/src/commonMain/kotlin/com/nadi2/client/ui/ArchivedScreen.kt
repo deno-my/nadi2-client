@@ -70,6 +70,7 @@ import com.nadi2.client.ui.resources.archived_title
 import com.nadi2.client.ui.resources.bot_archive_body
 import com.nadi2.client.ui.resources.bot_archive_confirm
 import com.nadi2.client.ui.resources.bot_archive_title
+import com.nadi2.client.ui.resources.chat_delete
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2Layout
@@ -247,9 +248,9 @@ internal fun RestoredToast(name: String?, modifier: Modifier = Modifier) {
     }
 }
 
-/** Above an archived chat: it is archived, and Restore brings it back. */
+/** Above an archived chat: it is archived, Restore brings it back, and Delete asks first. */
 @Composable
-internal fun ArchivedBanner(busy: Boolean, onRestore: () -> Unit) {
+internal fun ArchivedBanner(busy: Boolean, onRestore: () -> Unit, onDelete: () -> Unit) {
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(Nadi2Radius.row)
     Row(
@@ -271,6 +272,14 @@ internal fun ArchivedBanner(busy: Boolean, onRestore: () -> Unit) {
             size = ButtonSize.SMALL,
             icon = Nadi2Icons.Undo2,
             enabled = !busy,
+        )
+        Nadi2Button(
+            stringResource(Res.string.chat_delete),
+            onDelete,
+            variant = ButtonVariant.OUTLINE,
+            size = ButtonSize.SMALL,
+            enabled = !busy,
+            ink = colors.destructive,
         )
     }
 }

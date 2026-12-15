@@ -38,25 +38,25 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nadi2.client.data.auth.SessionState
-import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.chats.SnoozePreset
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.FakeSpace
+import com.nadi2.client.desktop.fake.FakeProviders
+import com.nadi2.client.ui.ChatHeader
+import com.nadi2.client.ui.Destination
+import com.nadi2.client.ui.components.BotAvatar
+import com.nadi2.client.ui.HomeScreen
+import com.nadi2.client.ui.HomeStart
 import com.nadi2.client.ui.BotForm
 import com.nadi2.client.ui.BotFormActions
 import com.nadi2.client.ui.BotFormCard
 import com.nadi2.client.ui.BotFormSheetContent
-import com.nadi2.client.ui.ChatHeader
 import com.nadi2.client.ui.DEFAULT_LOOK
-import com.nadi2.client.ui.Destination
-import com.nadi2.client.ui.HomeScreen
-import com.nadi2.client.ui.HomeStart
 import com.nadi2.client.ui.SidebarViewModel
 import com.nadi2.client.ui.SignInScreen
-import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.DialogScrim
 import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.components.LocalWindowChrome
@@ -87,7 +87,8 @@ import org.jetbrains.skia.Surface
  * (Mac), empty, offline (the real screens);
  * list-menu, list-snooze, list-shelf, list-shelf-open, list-archive, archived, archived-restored,
  * archived-empty, archived-chat, and on iPhone list-swipe-read and list-swipe (a chat's actions,
- * the snoozed and the archived chats);
+ * the snoozed and the archived chats); list-delete, list-delete-groups, list-deleted, and on Mac
+ * archived-delete (deleting a bot);
  * chat, chatting, composer, newbot (specimens built from the components, until those screens
  * exist); components (every component on one sheet).
  *
@@ -206,6 +207,20 @@ fun main(args: Array<String>) {
                 scene.openRowMenu("Writer", touch = phone)
                 scene.press("Archive")
             }
+            // Nadi is in no group, and Writer is in two.
+            listShot("list-delete") { scene ->
+                scene.openRowMenu("Nadi", touch = phone)
+                scene.press("Delete")
+            }
+            listShot("list-delete-groups") { scene ->
+                scene.openRowMenu("Writer", touch = phone)
+                scene.press("Delete")
+            }
+            listShot("list-deleted") { scene ->
+                scene.openRowMenu("Nadi", touch = phone)
+                scene.press("Delete")
+                scene.press("Delete")
+            }
             listShot("archived") { scene -> scene.press("Archived") }
             // On a Mac, Restore is in the banner over the open chat.
             val restore = { scene: ImageComposeScene ->
@@ -229,6 +244,11 @@ fun main(args: Array<String>) {
             if (!phone) listShot("archived-chat") { scene ->
                 scene.press("Archived")
                 scene.press("Travel planner")
+            }
+            if (!phone) listShot("archived-delete") { scene ->
+                scene.press("Archived")
+                scene.press("Travel planner")
+                scene.press("Delete")
             }
             if (!phone) shot("sidebar-collapsed", ready = loaded) { Home(listOpen = false, start = HomeStart(chatWithBot = FakeBots.WRITER)) }
             if (!phone) shot("comingsoon", ready = loaded) { Home(Destination.USAGE) }
@@ -269,6 +289,120 @@ fun main(args: Array<String>) {
                     if (steps.open) scene.press(steps.line)
                 }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
             }
+            // Travel planner, on a model of its own with two backups, on the default, or with no backups.
+            val ownModel = {
+                server.bots.computeIfPresent(FakeBots.TRAVEL) { _, bot ->
+                    bot.copy(
+                        modelProvider = "anthropic", modelId = "claude-opus-5-5",
+                        backups = listOf("""{"provider":"anthropic","modelId":"gemini-3-pro","thinkingLevel":"low"}""", """{"provider":"anthropic","modelId":"claude-haiku-5-5","thinkingLevel":"off"}"""),
+                    )
+                }
+                Unit
+            }
+            val noBackups = {
+                server.bots.computeIfPresent(FakeBots.TRAVEL) { _, bot -> bot.copy(modelProvider = "anthropic", modelId = "claude-opus-5-5") }
+                Unit
+            }
+            fun pickerShot(screen: String, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = setup, interact = { scene ->
+                    scene.pressNamed("Model: ")
+                    interact(scene)
+                }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+            pickerShot("models-default")
+            pickerShot("models-own", ownModel)
+            pickerShot("models-other", ownModel) { if (phone) it.pressNamed("OpenRouter") else it.press("OpenRouter") }
+            pickerShot("models-warning", ownModel) { it.press("Default (Claude Sonnet 5.5)") }
+            pickerShot("models-search", ownModel) { scene -> scene.typeInto("", "claude") }
+            pickerShot("models-provider", ownModel) { it.pressNamed("Add a provider") }
+            fun profileShot(screen: String, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { loaded() && server.botsServed.get() > 0 }, setup = setup, interact = interact) {
+                    Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL, profileOfBot = FakeBots.TRAVEL))
+                }
+            profileShot("models-section", ownModel)
+            profileShot("models-section-none", noBackups)
+            profileShot("models-section-pick", ownModel) { it.press("Model") }
+            profileShot("models-backups", ownModel) { it.press("Backup models") }
+            profileShot("models-backups-add", ownModel) { scene ->
+                scene.press("Backup models")
+                scene.press("Add model")
+            }
+            profileShot("models-backups-empty", noBackups) { it.press("Backup models") }
+            profileShot("models-backups-default") { it.press("Backup models") }
+            // Connecting providers, each named as its mockup.
+            fun providerShot(screen: String, setup: FakeProviders.() -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { server.spacesServed.get() > 0 }, setup = { server.providers = FakeProviders().apply(setup) }, interact = { scene ->
+                    scene.press("Models")
+                    interact(scene)
+                }) { Home(Destination.SETTINGS) }
+            fun connectShot(screen: String, name: String?, setup: FakeProviders.() -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                providerShot(screen, setup) { scene ->
+                    scene.press("Connect provider")
+                    name?.let(scene::press)
+                    interact(scene)
+                }
+            val fakeKey = "x".repeat(28)
+            providerShot("1-providers")
+            connectShot("2-choose-provider", null)
+            connectShot("2b-choose-provider-search", null) { it.typeInto("", "open") }
+            connectShot("3-api-key", "OpenRouter")
+            connectShot("3b-api-key-checking", "OpenRouter", { checking = true }) { scene ->
+                scene.typeInto("API key", fakeKey)
+                scene.press("Connect")
+            }
+            connectShot("3c-api-key-error", "OpenRouter", { refuseKeys = true }) { scene ->
+                scene.typeInto("API key", fakeKey)
+                scene.press("Connect")
+            }
+            connectShot("3d-api-key-extra-fields", "Cloudflare AI Gateway")
+            connectShot("4-sign-in-or-key", "Anthropic")
+            connectShot("4b-sign-in-setup", "ChatGPT subscription")
+            connectShot("4c-sign-in-waiting", "ChatGPT subscription") { it.press("Sign in with ChatGPT") }
+            connectShot("4d-sign-in-paste-code", "Anthropic") { it.press("Sign in with Claude") }
+            connectShot("4e-sign-in-done", "ChatGPT subscription", { signIn = FakeProviders.SignIn.READY }) { it.press("Sign in with ChatGPT") }
+            connectShot("4f-sign-in-expired", "ChatGPT subscription", { signIn = FakeProviders.SignIn.EXPIRED }) { it.press("Sign in with ChatGPT") }
+            connectShot("5-custom-server", "Custom server") { scene ->
+                scene.typeInto("Server URL", "https://models.example.com/v1")
+                scene.settle(millis = 1_500)
+            }
+            connectShot("5b-custom-server-advanced", "Custom server") { scene ->
+                scene.typeInto("Server URL", "https://models.example.com/v1")
+                scene.settle(millis = 1_500)
+                scene.press("Advanced")
+                scene.press("Add header")
+                scene.typeInto("Name", "X-Team")
+                scene.typeInto("Value", "x".repeat(10))
+            }
+            connectShot("5c-custom-server-error", "Custom server", { serverAnswers = false }) { scene ->
+                scene.typeInto("Server URL", "https://models.example.com/v1")
+                scene.settle(millis = 1_500)
+            }
+            providerShot("6-provider-detail") { it.press("OpenRouter") }
+            providerShot("6b-rename") { scene ->
+                scene.press("OpenRouter")
+                scene.press("Name")
+            }
+            providerShot("6c-remove") { scene ->
+                scene.press("OpenRouter")
+                scene.press("Disconnect")
+            }
+            providerShot("6d-reconnect") { it.press("ChatGPT subscription") }
+            providerShot("6e-replace-key") { scene ->
+                scene.press("OpenRouter")
+                scene.press("Replace API key")
+            }
+            providerShot("6f-model-settings") { scene ->
+                scene.press("OpenAI-compatible")
+                scene.settle(millis = 800)
+                scene.press("qwen3-32b")
+            }
+            shot("7c-picker-second-account", ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
+                server.providers = FakeProviders().apply { addSecondAccount() }
+            }, interact = { it.pressNamed("Model: ") }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+            if (phone) shot("7e-picker-add-provider-sheet", ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.providers = FakeProviders() }, interact = { scene ->
+                scene.pressNamed("Model: ")
+                scene.pressNamed("Add a provider")
+            }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+            if (!phone) shot("models-newbot", ready = loaded, interact = { it.press("Model") }) { Home(HomeStart(newBot = true)) }
             for ((screen, messages) in MESSAGE_SCREENS) {
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = messages.json() }, interact = { scene ->
                     when (screen) {
@@ -293,11 +427,11 @@ fun main(args: Array<String>) {
                         Home()
                         Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.overlay))
                         SheetSurface(Modifier.align(Alignment.BottomCenter).padding(top = (58 - STATUS_BAR).dp)) {
-                            BotFormSheetContent("New bot", "Create", form, ModelCatalog.EMPTY, null, BotFormActions(), modifier = Modifier.fillMaxSize())
+                            BotFormSheetContent("New bot", "Create", form, null, BotFormActions(), modifier = Modifier.fillMaxSize())
                         }
                     } else {
                         Home(HomeStart(chatWithBot = FakeBots.NADI))
-                        DialogScrim(onDismiss = {}) { BotFormCard("New bot", "Create", form, ModelCatalog.EMPTY, null, BotFormActions()) }
+                        DialogScrim(onDismiss = {}) { BotFormCard("New bot", "Create", form, null, BotFormActions()) }
                     }
                 }
             }
@@ -314,10 +448,10 @@ fun main(args: Array<String>) {
                     if (phone) {
                         Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.overlay))
                         SheetSurface(Modifier.align(Alignment.BottomCenter).padding(top = (58 - STATUS_BAR).dp)) {
-                            BotFormSheetContent("Edit bot", "Save", form, ModelCatalog.EMPTY, FakeBots.WRITER, BotFormActions(onArchive = {}), modifier = Modifier.fillMaxSize())
+                            BotFormSheetContent("Edit bot", "Save", form, FakeBots.WRITER, BotFormActions(onArchive = {}), modifier = Modifier.fillMaxSize())
                         }
                     } else {
-                        DialogScrim(onDismiss = {}) { BotFormCard("Edit bot", "Save", form, ModelCatalog.EMPTY, FakeBots.WRITER, BotFormActions(onArchive = {})) }
+                        DialogScrim(onDismiss = {}) { BotFormCard("Edit bot", "Save", form, FakeBots.WRITER, BotFormActions(onArchive = {})) }
                     }
                 }
             }
@@ -332,7 +466,7 @@ fun main(args: Array<String>) {
     }
 
     for (shot in shots) {
-        if (only != null && !shot.fileName.startsWith(only)) continue
+        if (only != null && only.split(',').none(shot.fileName::startsWith)) continue
         val png = render(out, shot)
         val reference = mockups?.let { File(it, "${if (shot.screen in CARD_SCREENS) "04-" else ""}${shot.screen.removePrefix("steps-")}-${shot.device.label}-${if (shot.dark) "dark" else "light"}.png") }
         if (png != null && reference != null && reference.isFile) {
@@ -527,9 +661,16 @@ private fun ImageComposeScene.press(text: String) {
     settle(millis = 700)
 }
 
-/** Puts [text] in the field named [label], and the cursor with it. */
+/** Presses the button whose name for screen readers starts with [name]. */
+private fun ImageComposeScene.pressNamed(name: String) {
+    val node = nodes().last { n -> SemanticsActions.OnClick in n.config && n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(name) } }
+    node.config[SemanticsActions.OnClick].action?.invoke()
+    settle(millis = 700)
+}
+
+/** Puts [text] in the field named [label], or the last one when it is empty, and the cursor with it. */
 private fun ImageComposeScene.typeInto(label: String, text: String) {
-    val config = nodes().last { n -> SemanticsActions.SetText in n.config && label in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.config
+    val config = nodes().last { n -> SemanticsActions.SetText in n.config && (label.isEmpty() || label in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()) }.config
     config[SemanticsActions.RequestFocus].action?.invoke()
     config[SemanticsActions.SetText].action?.invoke(AnnotatedString(text))
     settle(millis = 200)
@@ -570,9 +711,9 @@ private fun ImageComposeScene.click(at: Offset) {
     render(clock)
 }
 
-/** Where the chat list shows the chat named [name]. */
+/** Where the chat list shows the chat named [name], which a Mac's top strip can name too. */
 private fun ImageComposeScene.row(name: String) =
-    nodes().first { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == name } }.boundsInRoot
+    nodes().first { n -> SemanticsActions.CustomActions in n.config && n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == name } }.boundsInRoot
 
 /** Right-clicks a chat in the list, or with [touch] presses and holds it. */
 private fun ImageComposeScene.openRowMenu(name: String, touch: Boolean) = openMenuAt(row(name).center, touch)

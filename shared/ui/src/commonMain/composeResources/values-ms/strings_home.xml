@@ -69,8 +69,6 @@
     <string name="home_new_space_body">Setiap Ruang menyimpan bot dan sembangnya sendiri, berasingan daripada yang lain.</string>
     <string name="home_delete_section_title">Padam %1$s?</string>
     <string name="home_delete_section_body">Sembangnya kekal dalam Ruang ini, di bawah Tanpa bahagian.</string>
-    <string name="home_delete_title">Padam %1$s?</string>
-    <string name="home_delete_body">%1$s dan sembangnya dipadam selama-lamanya. Ingatannya disimpan dalam akaun anda.</string>
     <string name="home_clear_title">Kosongkan perbualan dengan %1$s?</string>
     <string name="home_clear_body">Semua mesej dipadam selama-lamanya. %1$s dan ingatannya kekal.</string>
     <string name="home_clear_confirm">Kosongkan</string>

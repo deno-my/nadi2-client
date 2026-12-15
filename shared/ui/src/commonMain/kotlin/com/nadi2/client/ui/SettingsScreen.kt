@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,6 +35,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,12 +58,10 @@ import com.nadi2.client.data.settings.Appearance
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.DropdownChoice
-import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dropdown
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
-import com.nadi2.client.ui.components.PaneHeader
 import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.components.Segment
 import com.nadi2.client.ui.components.SegmentedControl
@@ -99,8 +100,12 @@ import org.jetbrains.compose.resources.stringResource
  * the panel beside it.
  */
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(viewModel: SettingsViewModel, providers: ProvidersViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val providersState by providers.state.collectAsStateWithLifecycle()
+    val shown = if (Nadi2Theme.isDesktop) state.shownPage else state.openPage
+    // Read again each time the page opens, as another device may have changed them.
+    LaunchedEffect(shown) { if (shown == SettingsPage.MODELS) providers.load() }
     SettingsContent(
         state,
         onOpenPage = viewModel::openPage,
@@ -109,6 +114,11 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: M
         onLanguageChange = viewModel::setLanguage,
         onSignOut = viewModel::requestSignOut,
         onBack = onBack,
+        models = SettingsModels(
+            title = providerPageTitle(providersState),
+            page = providersState.page,
+            onBack = if (providersState.atRoot) null else ({ providers.back() }),
+        ) { ProviderPageContent(providers, providersState) },
         modifier = modifier,
     )
     if (state.confirmingSignOut) {
@@ -124,6 +134,9 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: M
         )
     }
 }
+
+/** The Models section, which has pages of its own: the shown one's title, and back to the one before. */
+class SettingsModels(val title: String, val page: Any, val onBack: (() -> Unit)?, val content: @Composable () -> Unit)
 
 /**
  * Settings as a list of sections, each with its own page. On a computer this is the chosen
@@ -141,19 +154,24 @@ fun SettingsContent(
     onLanguageChange: (AppLanguage) -> Unit,
     onSignOut: () -> Unit,
     onBack: () -> Unit,
+    models: SettingsModels,
     modifier: Modifier = Modifier,
 ) {
     val page: @Composable (SettingsPage) -> Unit = { shown ->
         when (shown) {
             SettingsPage.GENERAL -> GeneralSettings(state, onAppearanceChange, onLanguageChange, onSignOut)
+            SettingsPage.MODELS -> models.content()
         }
     }
     if (Nadi2Theme.isDesktop) {
-        DesktopSettingsPage(state.shownPage, modifier, page)
+        val shown = state.shownPage
+        if (shown == SettingsPage.MODELS) key(models.page) { DesktopSettingsPage(shown, modifier, models.title, models.onBack, page) } else DesktopSettingsPage(shown, modifier, page = page)
     } else {
         val open = state.openPage
         if (open == null) {
             PhonePage(stringResource(Res.string.settings_title), onBack, modifier) { SettingsSectionsList(state, onOpenPage) }
+        } else if (open == SettingsPage.MODELS) {
+            key(models.page) { PhonePage(models.title, models.onBack ?: onClosePage, modifier) { page(open) } }
         } else {
             PhonePage(stringResource(open.title), onClosePage, modifier) { page(open) }
         }
@@ -161,7 +179,7 @@ fun SettingsContent(
 }
 
 @Composable
-internal fun DesktopSettingsPage(shown: SettingsPage, modifier: Modifier, page: @Composable (SettingsPage) -> Unit) {
+internal fun DesktopSettingsPage(shown: SettingsPage, modifier: Modifier, title: String = stringResource(shown.title), onBack: (() -> Unit)? = null, page: @Composable (SettingsPage) -> Unit) {
     val colors = Nadi2Theme.colors
     BoxWithConstraints(modifier.fillMaxSize().background(colors.background)) {
         val layout = SettingsPageWidth.layout(maxWidth)
@@ -173,7 +191,10 @@ internal fun DesktopSettingsPage(shown: SettingsPage, modifier: Modifier, page: 
                     .testTag(SettingsPageContentTag)
                     .padding(top = PanelTitleTop, bottom = 28.dp),
             ) {
-                Text(stringResource(shown.title), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.title)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (onBack != null) Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, Modifier.offset(x = (-6).dp).height(28.dp), tint = colors.mutedForeground, iconSize = 19.dp, square = true)
+                    Text(title, Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.title)
+                }
                 Spacer(Modifier.height(Nadi2Spacing.xl))
                 Column(verticalArrangement = Arrangement.spacedBy(28.dp)) { page(shown) }
             }

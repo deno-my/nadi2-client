@@ -69,8 +69,6 @@
     <string name="home_new_space_body">A Space keeps its own bots and chats, apart from the others.</string>
     <string name="home_delete_section_title">Delete %1$s?</string>
     <string name="home_delete_section_body">Its chats stay in this Space, under Unassigned.</string>
-    <string name="home_delete_title">Delete %1$s?</string>
-    <string name="home_delete_body">%1$s and its chat are deleted for good. Its memories are kept in your account.</string>
     <string name="home_clear_title">Clear the conversation with %1$s?</string>
     <string name="home_clear_body">Every message is deleted for good. %1$s and its memories stay.</string>
     <string name="home_clear_confirm">Clear</string>

@@ -1,5 +1,11 @@
 package com.nadi2.client.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.LinearEasing
+import com.nadi2.client.ui.icons.Nadi2Icons
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -89,6 +95,8 @@ fun Nadi2Button(
     height: Dp? = null,
     plain: Boolean = false,
     ink: Color? = null,
+    /** Work is under way: a turning circle takes the icon's place and it cannot be pressed. */
+    busy: Boolean = false,
 ) {
     val colors = Nadi2Theme.colors
     val dimens = Nadi2Theme.dimens
@@ -116,13 +124,14 @@ fun Nadi2Button(
             .background(animatedFill)
             .then(if (variant == ButtonVariant.OUTLINE) Modifier.hairline(colors.cardOutline, shape) else Modifier)
             .hoverable(interaction, enabled)
-            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(interaction, indication = null, enabled = enabled && !busy, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (small) dimens.buttonSmallPadding else dimens.buttonPadding)
             .alpha(if (enabled || variant == ButtonVariant.PRIMARY) 1f else 0.5f),
         horizontalArrangement = Arrangement.spacedBy(com.nadi2.client.ui.theme.Nadi2Spacing.sm, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) Nadi2Icon(icon, if (small) dimens.buttonIcon - (if (Nadi2Theme.isDesktop) 1.dp else 3.dp) else dimens.buttonIcon, textInk)
+        val iconSize = if (small) dimens.buttonIcon - (if (Nadi2Theme.isDesktop) 1.dp else 3.dp) else dimens.buttonIcon
+        if (busy) BusyIcon(iconSize, textInk) else if (icon != null) Nadi2Icon(icon, iconSize, textInk)
         Text(text, color = textInk, style = textStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -201,9 +210,16 @@ fun SendButton(
     }
 }
 
+/** A turning circle, for work that takes a moment. */
+@Composable
+fun BusyIcon(size: Dp, tint: Color) {
+    val turn by rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)))
+    Nadi2Icon(Nadi2Icons.LoaderCircle, size, tint, Modifier.graphicsLayer { rotationZ = turn })
+}
+
 /** A thin outline, for cards and fields that sit on the page. */
-fun Modifier.hairline(color: Color, shape: androidx.compose.ui.graphics.Shape): Modifier =
-    border(com.nadi2.client.ui.theme.Nadi2Layout.hairline, color, shape)
+fun Modifier.hairline(color: Color, shape: androidx.compose.ui.graphics.Shape, width: Dp = com.nadi2.client.ui.theme.Nadi2Layout.hairline): Modifier =
+    border(width, color, shape)
 
 /** Keeps a control at least as large as a fingertip on touch screens. */
 @Composable

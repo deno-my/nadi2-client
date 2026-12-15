@@ -274,6 +274,12 @@ fun ChatScreen(
     narrow: Boolean = false,
     /** Shown above the messages, as an archived chat's banner is; the chat can then only be read. */
     readOnlyBanner: (@Composable () -> Unit)? = null,
+    /** A bot's chat: the button in the message box that shows and changes its model. */
+    modelButton: @Composable () -> Unit = {},
+    /** What [modelButton] opens. */
+    modelMenu: @Composable () -> Unit = {},
+    /** Why a change of model made here was put back. */
+    modelNotice: String? = null,
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page takes the messages' place, with the composer still under it.
@@ -502,7 +508,7 @@ fun ChatScreen(
                 Modifier.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide && !narrow) 18.dp else if (wide) 12.dp else 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                (state.notice ?: attachNotice)?.let {
+                (state.notice ?: attachNotice ?: modelNotice)?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
                 if (readOnlyBanner == null) Composer(
@@ -542,6 +548,8 @@ fun ChatScreen(
                         )
                     },
                     focus = composerFocus,
+                    model = modelButton,
+                    modelMenu = modelMenu,
                     above = {
                         draft.quote?.let { ComposerQuote(it.text, onRemove = { draft.quote = null }) }
                         if (files != null) {

@@ -22,3 +22,8 @@ Licensed under the ISC License:
   WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT,
   NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
   PERFORMANCE OF THIS SOFTWARE.
+
+The marks of model makers in shared/ui/src/commonMain/kotlin/com/nadi2/client/ui/icons/ModelMarks.kt
+are trademarks of their owners and are used only to name their models. The artwork is from Simple
+Icons (https://simpleicons.org, CC0 1.0), except OpenAI's, from T3 Code, Copyright (c) T3 Tools Inc.,
+licensed under the MIT License, and ILMU's, from its own site.

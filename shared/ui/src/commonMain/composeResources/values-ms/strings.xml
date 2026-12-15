@@ -33,6 +33,8 @@
     <string name="menu_view">Paparan</string>
     <string name="menu_toggle_sidebar">Tunjuk atau Sembunyi Bar Sisi</string>
     <string name="menu_settings">Tetapan</string>
+    <string name="menu_model_picker">Pilih Model</string>
+    <string name="menu_next_thinking">Tahap Pemikiran Seterusnya</string>
     <string name="home_mark_read">Tandai sudah dibaca</string>
     <string name="home_mark_unread">Tandai belum dibaca</string>
     <string name="home_mark_failed">Tidak dapat menukar sembang. Cuba lagi.</string>

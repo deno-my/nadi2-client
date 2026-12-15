@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The model picker and the Backup models page. -->
+<resources>
+    <string name="bot_model_default_named">Lalai (%1$s)</string>
+    <string name="bot_model_choose">Pilih model</string>
+    <string name="bot_model_now">Model: %1$s</string>
+    <string name="bot_model_in_account">%1$s / %2$s</string>
+    <string name="models_accounts">Akaun</string>
+    <string name="models_provider">Penyedia</string>
+    <string name="models_provider_add">Tambah penyedia</string>
+    <string name="models_account_count">%1$s, %2$s</string>
+    <string name="models_search">Cari model</string>
+    <string name="models_results">Hasil daripada semua penyedia</string>
+    <string name="models_search_clear">Kosongkan carian</string>
+    <string name="models_done">Selesai</string>
+    <string name="models_saved_for">Disimpan untuk %1$s</string>
+    <string name="models_shortcuts">%1$s model   %2$s pemikiran</string>
+    <string name="models_default_title">Guna model lalai anda?</string>
+    <string name="models_default_confirm">Guna lalai</string>
+    <string name="models_load_failed">Tidak dapat memuatkan model.</string>
+    <string name="backups_title">Model sandaran</string>
+    <string name="backups_none">Tiada</string>
+    <string name="backups_help">Dicuba mengikut turutan, bermula dari atas. Sehingga 5 sandaran.</string>
+    <string name="backups_limit">Sehingga 5 sandaran.</string>
+    <string name="backups_empty">Tiada model sandaran</string>
+    <string name="backups_empty_body">Jika %1$s gagal atau mencapai had, %2$s berhenti dan memberitahu anda sebabnya.</string>
+    <string name="backups_default">Menggunakan lalai anda: %1$s</string>
+    <string name="backups_default_unnamed">Menggunakan model lalai anda</string>
+    <string name="backups_default_body">Sandaran lalai anda turut digunakan. Pilih model untuk %1$s supaya ia ada sandarannya sendiri.</string>
+    <string name="backups_thinking">Pemikiran: %1$s</string>
+    <string name="backups_up">Alih %1$s ke atas</string>
+    <string name="backups_down">Alih %1$s ke bawah</string>
+    <string name="backups_remove">Buang %1$s</string>
+    <plurals name="models_count">
+        <item quantity="other">%1$d model</item>
+    </plurals>
+    <plurals name="models_default_body">
+        <item quantity="other">%1$d sandaran %2$s akan dibuang.</item>
+    </plurals>
+</resources>

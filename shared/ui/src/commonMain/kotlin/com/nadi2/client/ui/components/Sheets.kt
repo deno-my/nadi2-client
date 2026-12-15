@@ -30,6 +30,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -171,7 +174,8 @@ fun DialogScrim(onDismiss: () -> Unit, drawScrim: Boolean = true, content: @Comp
 
 /**
  * A confirmation, such as "Sign out?": a title, what will happen, and Cancel beside the action.
- * A [destructive] action takes the destructive fill (a pill on touch).
+ * A [destructive] action takes the destructive fill (a pill on touch). [content] goes under the
+ * message. While [busy] nothing can be pressed; [error] says why the action failed.
  */
 @Composable
 fun ConfirmContent(
@@ -181,6 +185,10 @@ fun ConfirmContent(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     destructive: Boolean = false,
+    confirmEnabled: Boolean = true,
+    busy: Boolean = false,
+    error: String? = null,
+    content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -188,19 +196,32 @@ fun ConfirmContent(
         Text(title, color = colors.foreground, style = dialogTitleStyle)
         Spacer(Modifier.height(if (desktop) Nadi2Spacing.xs else 10.dp))
         Text(message, color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+        content()
+        if (error != null) {
+            Spacer(Modifier.height(Nadi2Spacing.md))
+            Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.destructive, style = Nadi2Theme.type.secondary)
+        }
         Spacer(Modifier.height(if (desktop) Nadi2Spacing.lg else 22.dp))
-        DialogButtons(confirmLabel, onConfirm, onDismiss, destructive = destructive)
+        DialogButtons(confirmLabel, onConfirm, onDismiss, destructive = destructive, enabled = confirmEnabled, busy = busy)
     }
 }
 
-/** Cancel and the action, at the end of a dialog. */
+/** Cancel and the action, at the end of a dialog. While [busy] neither can be pressed. */
 @Composable
-internal fun DialogButtons(confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit, destructive: Boolean = false, enabled: Boolean = true) {
+internal fun DialogButtons(
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    destructive: Boolean = false,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+) {
     val desktop = Nadi2Theme.isDesktop
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
         Nadi2Button(
             stringResource(Res.string.common_cancel), onDismiss,
             variant = if (desktop) ButtonVariant.SECONDARY else ButtonVariant.GHOST,
+            enabled = !busy,
             height = if (desktop) null else 40.dp,
         )
         Nadi2Button(
@@ -208,7 +229,7 @@ internal fun DialogButtons(confirmLabel: String, onConfirm: () -> Unit, onDismis
             variant = if (destructive) ButtonVariant.DESTRUCTIVE else ButtonVariant.PRIMARY,
             pill = !desktop,
             height = if (desktop) null else 40.dp,
-            enabled = enabled,
+            enabled = enabled && !busy,
         )
     }
 }

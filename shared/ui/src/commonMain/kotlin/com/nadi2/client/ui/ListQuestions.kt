@@ -18,10 +18,8 @@ import com.nadi2.client.ui.resources.home_clear_confirm
 import com.nadi2.client.ui.resources.home_clear_title
 import com.nadi2.client.ui.resources.home_create
 import com.nadi2.client.ui.resources.home_delete
-import com.nadi2.client.ui.resources.home_delete_body
 import com.nadi2.client.ui.resources.home_delete_section_body
 import com.nadi2.client.ui.resources.home_delete_section_title
-import com.nadi2.client.ui.resources.home_delete_title
 import com.nadi2.client.ui.resources.home_new_section
 import com.nadi2.client.ui.resources.home_new_section_body
 import com.nadi2.client.ui.resources.home_new_space
@@ -36,7 +34,6 @@ import org.jetbrains.compose.resources.stringResource
 /** What the chat list asks before it acts. */
 internal sealed interface ListQuestion {
     data class Archive(val row: ChatRow) : ListQuestion
-    data class Delete(val row: ChatRow) : ListQuestion
     data class Clear(val row: ChatRow) : ListQuestion
     data class NewSection(val row: ChatRow) : ListQuestion
     data class RenameSection(val section: ChatSection) : ListQuestion
@@ -65,12 +62,6 @@ internal fun ListQuestionDialog(
     }
     when (question) {
         is ListQuestion.Archive -> ArchiveConfirm(question.row.name, { confirmed({ store.archive(question.row) }) { onArchived(question.row) } }, onDone)
-        is ListQuestion.Delete -> ConfirmDialog(
-            stringResource(Res.string.home_delete_title, question.row.name),
-            stringResource(Res.string.home_delete_body, question.row.name),
-            stringResource(Res.string.home_delete),
-            { confirmed({ store.delete(question.row) }) { onArchived(question.row) } }, onDone, destructive = true,
-        )
         is ListQuestion.Clear -> ConfirmDialog(
             stringResource(Res.string.home_clear_title, question.row.name),
             stringResource(Res.string.home_clear_body, question.row.name),

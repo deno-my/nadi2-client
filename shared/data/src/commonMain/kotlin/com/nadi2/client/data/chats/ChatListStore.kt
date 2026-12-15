@@ -146,11 +146,6 @@ class ChatListStore(
         AppApiBotRepository(transport).update(row.id, BotChanges(section = SectionChange(sectionId))).map { }
     }
 
-    /** Deletes a bot and its chat for good. Its memories stay with the account (`POST /bots/{botId}/remove`). */
-    suspend fun delete(row: ChatRow): Nadi2Result<Unit> = change(row, { null }) { transport ->
-        transport.post("/bots/${row.id.encodeURLPathPart()}/remove", buildJsonObject { put("deleteMemories", false) }).map { }
-    }
-
     /** Deletes a chat's messages; the bot and its memories stay (`POST /thread/clear`). */
     suspend fun clear(row: ChatRow): Nadi2Result<Unit> = change(row, { it.copy(preview = "", unread = false) }) { transport ->
         transport.post("/thread/clear", row.named()).map { }
@@ -202,6 +197,23 @@ class ChatListStore(
         botId?.let { put("botId", it) }
         groupId?.let { put("groupId", it) }
     }
+    /**
+     * Deletes a bot for good, archived or not (`POST /bots/{botId}/remove`), and answers the ids of
+     * the groups deleted with it. They leave the list once the server has deleted them, not before.
+     */
+    suspend fun remove(row: ChatRow, deleteMemories: Boolean): Nadi2Result<Set<String>> = scope.async {
+        val result = sendLock.withLock { AppApiBotRepository(transport(row.spaceId)).remove(row.id, deleteMemories) }
+        when (result) {
+            is Nadi2Result.Success -> loadLock.withLock {
+                serverList = result.value.fold(serverList.withRow(ChatRow.Kind.BOT, row.id) { null }) { list, group ->
+                    list.withRow(ChatRow.Kind.GROUP, group) { null }
+                }
+                showList()
+            }
+            is Nadi2Result.Failure -> if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
+        }
+        result
+    }.await()
 
     private val ChatRow.botId get() = id.takeIf { kind == ChatRow.Kind.BOT }
     private val ChatRow.groupId get() = id.takeIf { kind == ChatRow.Kind.GROUP }

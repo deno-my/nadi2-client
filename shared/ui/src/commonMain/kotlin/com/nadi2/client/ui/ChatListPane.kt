@@ -53,7 +53,6 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
-import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSection
@@ -220,6 +219,8 @@ fun ChatListPane(
     onArchived: (ChatRow) -> Unit = {},
     /** A chat's messages were deleted from the list. */
     onCleared: (ChatRow) -> Unit = {},
+    /** Asks whether to delete a bot. */
+    onDelete: (ChatRow) -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -267,6 +268,7 @@ fun ChatListPane(
     val change: (suspend () -> Nadi2Result<Unit>) -> Unit = { send -> scope.launch { changeFailed = send() is Nadi2Result.Failure } }
     val edit by rememberUpdatedState(onEditProfile)
     val openChat by rememberUpdatedState(onOpenChat)
+    val delete by rememberUpdatedState(onDelete)
     val canExport = files != null
     val actions = remember(store, wide, routes, canExport) {
         fun <T> on(route: ServerRoute, action: (T) -> Unit): ((T) -> Unit)? = action.takeIf { route in routes }
@@ -287,7 +289,7 @@ fun ChatListPane(
             },
             export = if (canExport) on(ServerRoute.EXPORT_CHAT, export) else null,
             clear = on(ServerRoute.CLEAR_CHAT) { row -> asking = ListQuestion.Clear(row) },
-            delete = on(ServerRoute.REMOVE_BOT) { row -> asking = ListQuestion.Delete(row) },
+            delete = on(ServerRoute.REMOVE_BOT) { row -> delete(row) },
         )
     }
     val labels = chatActionLabels()

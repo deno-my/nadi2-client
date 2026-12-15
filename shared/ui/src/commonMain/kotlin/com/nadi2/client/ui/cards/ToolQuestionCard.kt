@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -58,6 +57,7 @@ import com.nadi2.client.ui.components.Nadi2Dropdown
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.Nadi2TextField
+import com.nadi2.client.ui.components.CheckRow
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.*
@@ -186,7 +186,7 @@ private fun ToolFormField(field: ToolField, state: ToolFormState.Field, problem:
     val colors = Nadi2Theme.colors
     if (field is ToolField.YesNo) {
         Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
-            CheckRow(field, state, enabled)
+            CheckRow(field.label, state.on == true, { state.on = it }, detail = field.description, enabled = enabled)
             ProblemLine(problem)
         }
         return
@@ -320,34 +320,6 @@ private fun ChoiceField(field: ToolField.Choice, label: String, state: ToolFormS
                     state.choice = value
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CheckRow(field: ToolField.YesNo, state: ToolFormState.Field, enabled: Boolean) {
-    val colors = Nadi2Theme.colors
-    val desktop = Nadi2Theme.isDesktop
-    val on = state.on == true
-    val shape = RoundedCornerShape(if (desktop) 4.dp else 6.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.6f)
-            .toggleable(on, enabled = enabled, role = Role.Checkbox) { state.on = it },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            Modifier
-                .size(if (desktop) 16.dp else 22.dp)
-                .clip(shape)
-                .then(if (on) Modifier.background(colors.primary) else Modifier.hairline(colors.input, shape)),
-            contentAlignment = Alignment.Center,
-        ) { if (on) Nadi2Icon(Nadi2Icons.Check, if (desktop) 11.dp else 15.dp, colors.primaryForeground) }
-        Column(Modifier.weight(1f)) {
-            Text(field.label, color = colors.foreground, style = Nadi2Theme.type.body)
-            field.description?.let { Text(it, color = colors.mutedForeground, style = Nadi2Theme.type.caption) }
         }
     }
 }

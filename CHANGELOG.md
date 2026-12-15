@@ -21,6 +21,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Copying a message: right-click it on a computer, or press and hold it on a phone, or use its "..." button. A reply is copied with its markdown. On a computer the text in a bubble can also be selected with the mouse, and Copy then takes only the selected text.
 - The chat list shows which bots are working: the avatar moves as on the web, with a green dot and "Working" in place of the last message, kept current over live updates. A pinned bot moves and has the green dot. Resting bots hold still. A bot with a photo moves and has the dot in the same way, also beside a reply being written.
 - Actions on a bot's chat in the list: mark as read or unread, pin, snooze (1 hour, 3 hours, tomorrow 9:00 or Monday 9:00) and archive. On a computer they are in the right-click menu, with Edit profile and the arrow keys working; on a phone in the menu of a long press and behind swipes, right for Read and left for Pin, Snooze and Archive. Archiving asks first.
+- Deleting a bot for good: last and in red in the menus of its chat in the list, and beside Restore above an archived chat. It asks first, names the groups that would go too, and keeps the bot's memories unless "Also delete its memories" is ticked.
+- Choosing a bot's model from the message box: its button opens a picker with Nadi2 Credit and the model providers you have connected at the left and the chosen account's models at the right, a search across all of them, your default model first, and the thinking level at the bottom. On a Mac, Shift-Command-M opens it and Shift-Command-E steps through the thinking levels.
+- Backup models in a bot's profile: up to 5, tried in order when its model fails, each with its own thinking level. Going back to the default model asks first when that removes backups.
 - Snoozed chats leave the list for a folded Snoozed shelf at its end, with when each comes back, and return by themselves. On a computer Unsnooze shows in the row under the pointer.
 - The chat list ends with Archived and how many there are in the Space.
 - On a computer, a resting bot turns its eyes toward the pointer while it is over the bot's row in the chat list.
@@ -47,6 +50,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Times, dates and day lines follow the system's region and its 12 or 24 hour setting on the Mac, iPhone and Android, and "Today" and "Yesterday" are in the app's language.
 - A bot looks the same as on the web: the app reads the shape and colour chosen there.
 - Send stays beside Stop while a bot works, so you can write to it without stopping it.
+- The message box has the text on a row of its own, over the buttons.
+- A bot's model is changed in its profile, no longer in Edit bot.
 - An archived chat on a computer has its banner with Restore at the top. The chat is loaded without following it live, which the server refuses for archived bots, so it no longer shows as offline.
 - Changes to a chat or a bot name the space they are in, so they also work outside the default space.
 - On a Mac, the light theme is a soft grey: grey window, light grey panels, and Settings groups with a visible outline. The Settings sections open 290 wide, and a Settings page is up to 990 wide, left-aligned with room before it, shrinking to 480 in a narrow window.

@@ -1,121 +1,76 @@
 package com.nadi2.client.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import com.nadi2.client.ui.components.hairline
+import androidx.compose.runtime.remember
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
-import com.nadi2.client.data.bots.ModelCatalog
-import com.nadi2.client.data.bots.ModelChange
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CloseButton
-import com.nadi2.client.ui.components.DialogSurface
-import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
-import com.nadi2.client.ui.components.Nadi2Dialog
-import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
-import com.nadi2.client.ui.components.Nadi2TextField
 import com.nadi2.client.ui.components.PaneHeader
-import com.nadi2.client.ui.components.SearchField
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
-import com.nadi2.client.ui.components.SheetHeader
 import com.nadi2.client.ui.components.TopBar
-import com.nadi2.client.ui.components.dialogTitleStyle
-import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_apps
 import com.nadi2.client.ui.resources.bot_apps_connect
 import com.nadi2.client.ui.resources.bot_apps_connect_detail
-import com.nadi2.client.ui.resources.bot_busy
-import com.nadi2.client.ui.resources.bot_colour
 import com.nadi2.client.ui.resources.bot_create
 import com.nadi2.client.ui.resources.bot_edit
 import com.nadi2.client.ui.resources.bot_edit_instructions
 import com.nadi2.client.ui.resources.bot_edit_title
 import com.nadi2.client.ui.resources.bot_instructions
 import com.nadi2.client.ui.resources.bot_instructions_empty
-import com.nadi2.client.ui.resources.bot_instructions_placeholder
 import com.nadi2.client.ui.resources.bot_load_failed
-import com.nadi2.client.ui.resources.bot_look
 import com.nadi2.client.ui.resources.bot_message
 import com.nadi2.client.ui.resources.bot_model
-import com.nadi2.client.ui.resources.bot_model_account_default
-import com.nadi2.client.ui.resources.bot_model_default
-import com.nadi2.client.ui.resources.bot_models_no_match
-import com.nadi2.client.ui.resources.bot_models_none
-import com.nadi2.client.ui.resources.bot_name
 import com.nadi2.client.ui.resources.bot_new_title
 import com.nadi2.client.ui.resources.bot_notifications
 import com.nadi2.client.ui.resources.bot_profile_title
 import com.nadi2.client.ui.resources.bot_save
-import com.nadi2.client.ui.resources.bot_search_models
-import com.nadi2.client.ui.resources.bot_what_it_does
-import com.nadi2.client.ui.resources.bot_what_it_does_placeholder
 import com.nadi2.client.ui.resources.common_back
-import com.nadi2.client.ui.resources.common_cancel
-import com.nadi2.client.ui.theme.Nadi2Brand
-import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Motion
-import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
-import org.jetbrains.compose.resources.StringResource
+import com.nadi2.client.ui.resources.backups_title
+import com.nadi2.client.ui.components.TopBarTitle
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -139,16 +94,24 @@ fun BotProfilePane(
 ) {
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val models = viewModel(key = "bot-models-$botId") { BotModelsViewModel(repository, botId) }
+    val modelsState by models.state.collectAsStateWithLifecycle()
+    var showBackups by remember(botId) { mutableStateOf(false) }
+    val botName = state.profile?.name.orEmpty()
     LaunchedEffect(state.savedChanges) {
         if (state.savedChanges > 0) onChanged()
     }
-    BotProfileContent(
+    if (showBackups) {
+        ProfilePage(stringResource(Res.string.backups_title), wide, onClose, onBack = { showBackups = false }, modifier = modifier) {
+            BackupModelsContent(models, modelsState, botName)
+        }
+    } else BotProfileContent(
         state = state,
         wide = wide,
         onClose = onClose,
         onMessage = { state.profile?.let(onMessage) },
         onEdit = viewModel::startEdit,
-        onChooseModel = viewModel::openModels,
+        models = { BotModelSection(models, modelsState, botName, onOpenBackups = { showBackups = true }) },
         onNotifications = viewModel::setNotifications,
         onRetry = viewModel::load,
         modifier = modifier,
@@ -167,14 +130,11 @@ fun BotProfilePane(
             title = stringResource(Res.string.bot_edit_title),
             confirmLabel = stringResource(Res.string.bot_save),
             form = form,
-            catalog = state.catalog,
             avatarId = botId,
             actions = BotFormActions(
                 onColor = viewModel::setEditColor,
                 onPhoto = viewModel::setEditPhoto,
                 onProblem = viewModel::showEditProblem,
-                onModel = viewModel::setEditModel,
-                onThinking = viewModel::setEditThinking,
                 onConfirm = viewModel::saveEdit,
                 onDismiss = viewModel::cancelEdit,
                 onArchive = viewModel::askArchive,
@@ -183,9 +143,6 @@ fun BotProfilePane(
     }
     if (state.confirmingArchive) {
         ArchiveConfirm(state.profile?.name.orEmpty(), onConfirm = viewModel::archive, onDismiss = viewModel::cancelArchive)
-    }
-    if (state.choosingModel) {
-        ModelPickerHost(state.catalog, state.profile?.modelChoice, onChoose = viewModel::chooseModel, onDismiss = viewModel::closeModels)
     }
 }
 
@@ -200,20 +157,15 @@ fun BotProfileContent(
     onClose: () -> Unit,
     onMessage: () -> Unit,
     onEdit: () -> Unit,
-    onChooseModel: () -> Unit,
+    /** The Model section's cards, which save on their own. */
+    models: @Composable () -> Unit,
     onNotifications: (Boolean) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = Nadi2Theme.colors
     Column(modifier.fillMaxSize().background(colors.background)) {
-        if (wide) {
-            PaneHeader(hairline = false, actions = { CloseButton(onClose) }) {
-                Text(stringResource(Res.string.bot_profile_title), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle)
-            }
-        } else {
-            TopBar(leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onClose, iconSize = 26.dp) })
-        }
+        ProfileBar(stringResource(Res.string.bot_profile_title), wide, onClose, onBack = null)
         val profile = state.profile
         when {
             profile == null && state.loading -> Spinner()
@@ -236,23 +188,12 @@ fun BotProfileContent(
                     )
                 }
                 // The section rows are built outside composition, so their words are read here.
-                val modelTitle = state.modelLabel ?: stringResource(Res.string.bot_model_account_default)
                 val appsTitle = stringResource(Res.string.bot_apps_connect)
                 val appsDetail = stringResource(Res.string.bot_apps_connect_detail)
                 val notificationsTitle = stringResource(Res.string.bot_notifications)
                 Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
                     ProfileSection(stringResource(Res.string.bot_model)) {
-                        SettingsSection(null) {
-                            row(
-                                title = modelTitle,
-                                icon = Nadi2Icons.Cpu,
-                                trailing = SettingsTrailing.Custom {
-                                    if (state.modelIsDefault) Text(stringResource(Res.string.bot_model_default), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-                                    Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
-                                },
-                                onClick = onChooseModel,
-                            )
-                        }
+                        models()
                     }
                     ProfileSection(stringResource(Res.string.bot_instructions)) {
                         SettingsSection(null) {
@@ -278,6 +219,34 @@ fun BotProfileContent(
                 }
             }
         }
+    }
+}
+
+/** The bar over the profile, and over a page opened from it, which [onBack] leaves. */
+@Composable
+private fun ProfileBar(title: String, wide: Boolean, onClose: () -> Unit, onBack: (() -> Unit)?) {
+    val colors = Nadi2Theme.colors
+    if (wide) {
+        PaneHeader(hairline = false, startInset = if (onBack != null) -Nadi2Spacing.sm else 0.dp, actions = { CloseButton(onClose) }) {
+            if (onBack != null) Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, tint = colors.mutedForeground, iconSize = 18.dp, square = true)
+            Text(title, Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle)
+        }
+    } else {
+        TopBar(
+            leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack ?: onClose, iconSize = 26.dp) },
+            center = { if (onBack != null) TopBarTitle(title) },
+        )
+    }
+}
+
+/** A page opened from the profile, in its place. */
+@Composable
+private fun ProfilePage(title: String, wide: Boolean, onClose: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
+        ProfileBar(title, wide, onClose, onBack)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 20.dp else Nadi2Spacing.lg).padding(top = if (wide) 8.dp else 12.dp, bottom = Nadi2Spacing.xl),
+        ) { content() }
     }
 }
 
@@ -357,11 +326,15 @@ fun NewBotFlow(repository: BotRepository, onDismiss: () -> Unit, onCreated: (Bot
             viewModel.consumeCreated()
         }
     }
+    LifecycleResumeEffect(viewModel) {
+        viewModel.loadModels()
+        onPauseOrDispose { }
+    }
     BotFormHost(
         title = stringResource(Res.string.bot_new_title),
         confirmLabel = stringResource(Res.string.bot_create),
         form = state.form,
-        catalog = state.catalog,
+        models = NewBotModels(state.catalog),
         avatarId = null,
         actions = BotFormActions(
             onColor = viewModel::setColor,
@@ -371,127 +344,13 @@ fun NewBotFlow(repository: BotRepository, onDismiss: () -> Unit, onCreated: (Bot
             onModel = viewModel::setModel,
             onThinking = viewModel::setThinking,
             onConfirm = viewModel::create,
+            onReloadModels = viewModel::loadModels,
             onDismiss = {
                 viewModel.consumeCreated()
                 onDismiss()
             },
         ),
     )
-}
-
-/** The bot's model as the model list checks it. */
-private val BotProfile.modelChoice: ModelChange
-    get() = if (followsDefaultModel) ModelChange.Default else ModelChange.To(modelProvider!!, modelId!!)
-
-/** The model list in a dialog (computer) or sheet (phone). */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ModelPickerHost(catalog: ModelCatalog, chosen: ModelChange?, onChoose: (ModelChange) -> Unit, onDismiss: () -> Unit) {
-    if (Nadi2Theme.isDesktop) {
-        Nadi2Dialog(onDismiss) {
-            DialogSurface(width = 420.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(Res.string.bot_model), Modifier.weight(1f).semantics { heading() }, color = Nadi2Theme.colors.foreground, style = dialogTitleStyle)
-                    CloseButton(onDismiss)
-                }
-                Spacer(Modifier.height(Nadi2Spacing.md))
-                ModelList(catalog, chosen, onChoose, Modifier.heightIn(max = ModelListMaxHeight))
-            }
-        }
-    } else {
-        Nadi2BottomSheet(onDismiss) {
-            SheetHeader(stringResource(Res.string.bot_model), onDismiss)
-            ModelList(catalog, chosen, onChoose, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(bottom = Nadi2Spacing.xl).heightIn(max = ModelListMaxHeight))
-        }
-    }
-}
-
-/** Servers with more models than this get a search field above the list. */
-private const val MODEL_SEARCH_FROM = 12
-
-/** The model list scrolls inside the dialog or sheet past this height. */
-private val ModelListMaxHeight = 520.dp
-
-/**
- * The account's default first, then each model; [chosen] is checked. A server can
- * offer well over a thousand models, so the list is lazy, keyed by provider and id, and searchable.
- * A name more than one provider offers carries the provider under it.
- */
-@Composable
-fun ModelList(catalog: ModelCatalog, chosen: ModelChange?, onChoose: (ModelChange) -> Unit, modifier: Modifier = Modifier) {
-    val colors = Nadi2Theme.colors
-    val desktop = Nadi2Theme.isDesktop
-    val query = rememberTextFieldState()
-    val shown by remember(catalog) { derivedStateOf { catalog.search(query.text.toString()) } }
-    val searching by remember { derivedStateOf { query.text.isNotBlank() } }
-    val shape = RoundedCornerShape(if (desktop) Nadi2Radius.card else Nadi2Radius.group)
-    Column(modifier) {
-        if (catalog.models.size > MODEL_SEARCH_FROM) {
-            SearchField(query, Modifier.fillMaxWidth().padding(bottom = Nadi2Spacing.sm), placeholder = stringResource(Res.string.bot_search_models))
-        }
-        LazyColumn(
-            Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .then(if (desktop) Modifier.hairline(colors.cardOutline, shape) else Modifier.background(colors.card)),
-        ) {
-            if (!searching) {
-                item(key = "default") {
-                    ModelRow(
-                        title = stringResource(Res.string.bot_model_account_default),
-                        subtitle = catalog.default?.label,
-                        chosen = chosen == ModelChange.Default,
-                        first = true,
-                        onClick = { onChoose(ModelChange.Default) },
-                    )
-                }
-            }
-            itemsIndexed(shown, key = { _, model -> model.key }) { index, model ->
-                ModelRow(
-                    title = model.label,
-                    subtitle = if (model.label in catalog.sharedLabels) model.providerName else null,
-                    chosen = chosen == ModelChange.To(model.provider, model.id),
-                    first = searching && index == 0,
-                    onClick = { onChoose(ModelChange.To(model.provider, model.id)) },
-                )
-            }
-            if (shown.isEmpty()) {
-                item(key = "none") {
-                    Text(
-                        stringResource(if (catalog.models.isEmpty()) Res.string.bot_models_none else Res.string.bot_models_no_match),
-                        Modifier.padding(Nadi2Spacing.lg),
-                        color = colors.mutedForeground,
-                        style = Nadi2Theme.type.secondary,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** One model: its name, the provider when the name is shared, and a check when the bot runs on it. */
-@Composable
-private fun ModelRow(title: String, subtitle: String?, chosen: Boolean, first: Boolean, onClick: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val type = Nadi2Theme.type
-    Column {
-        if (!first) HorizontalDivider(thickness = Nadi2Layout.hairline, color = if (Nadi2Theme.isDesktop) colors.cardOutline else colors.border)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
-                .heightIn(min = Nadi2Theme.dimens.settingsRowHeight)
-                .padding(horizontal = Nadi2Spacing.lg, vertical = Nadi2Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, color = colors.foreground, style = type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) Text(subtitle, color = colors.mutedForeground, style = type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (chosen) Nadi2Icon(Nadi2Icons.Check, 18.dp, colors.link)
-        }
-    }
 }
 
 /** The words for a [BotMessage]: the app's own for a known case, the server's as it came. */

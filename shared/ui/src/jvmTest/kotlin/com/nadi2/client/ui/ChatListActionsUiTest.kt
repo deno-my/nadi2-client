@@ -72,6 +72,7 @@ class ChatListActionsUiTest {
     private val opened = mutableListOf<String>()
     private val edited = mutableListOf<String>()
     private val archived = mutableListOf<String>()
+    private val deleted = mutableListOf<String>()
     private var status = HttpStatusCode.OK
 
     @AfterTest
@@ -115,7 +116,7 @@ class ChatListActionsUiTest {
                     Box(Modifier.size(390.dp, 700.dp)) {
                         ChatListPane(
                             store, openMenu = {}, wide = form == Nadi2FormFactor.DESKTOP,
-                            onOpenChat = { opened += it.id }, onEditProfile = { edited += it.id }, onArchived = { archived += it.id },
+                            onOpenChat = { opened += it.id }, onEditProfile = { edited += it.id }, onArchived = { archived += it.id }, onDelete = { deleted += it.id },
                         )
                         MenuLayer(menus)
                     }
@@ -173,16 +174,14 @@ class ChatListActionsUiTest {
     }
 
     @Test
-    fun deletingAsksFirst() = runComposeUiTest {
+    fun theMenuHasWhatTheServerCanDoAndDeleteAsksFirst() = runComposeUiTest {
         show(Nadi2FormFactor.DESKTOP, server = ServerRoute.entries.toSet())
         rightClickWriter()
         for (item in listOf("Move to", "Duplicate", "Clear conversation")) onNodeWithText(item).assertExists()
+        // "Delete Writer?" is asked where the chat list is shown, which hears of it here.
         onNodeWithText("Delete").performClick()
-        onNodeWithText("Delete Writer?").assertExists()
+        assertEquals(listOf("writer"), deleted)
         assertEquals(emptyList(), calls)
-        onNodeWithText("Delete").performClick()
-        called("""/bots/writer/remove {"deleteMemories":false}""")
-        waitUntil { archived == listOf("writer") }
     }
 
     @Test
@@ -282,6 +281,29 @@ class ChatListActionsUiTest {
         called("/bots/writer/archive")
         waitUntil { archived == listOf("writer") }
         onNodeWithText("Writer").assertDoesNotExist()
+    }
+
+    @Test
+    fun deleteIsLastInTheMenuAndOnlyAsks() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP, server = ServerRoute.entries.toSet())
+        rightClickWriter()
+        onNodeWithTag(MENU_LAYER_TAG).performKeyInput {
+            pressKey(Key.DirectionUp)
+            pressKey(Key.Enter)
+        }
+        assertEquals(listOf("writer"), deleted)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun deleteIsInTheMenuOnAPhone() = runComposeUiTest {
+        show(Nadi2FormFactor.TOUCH, server = ServerRoute.entries.toSet())
+        onNodeWithText("Writer").performTouchInput { longClick() }
+        val (archive, delete) = listOf("Archive", "Delete").map { onNodeWithText(it).getUnclippedBoundsInRoot() }
+        assertTrue(archive.bottom <= delete.top)
+        onNodeWithText("Delete").performClick()
+        assertEquals(listOf("writer"), deleted)
+        assertTrue(calls.isEmpty())
     }
 
     @Test
