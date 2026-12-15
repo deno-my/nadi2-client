@@ -37,6 +37,8 @@ import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.ui.components.LocalMenuHost
 import com.nadi2.client.ui.components.MENU_LAYER_TAG
+import com.nadi2.client.ui.components.MENU_TAG
+import com.nadi2.client.ui.components.SUBMENU_TAG
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.theme.Nadi2FormFactor
@@ -182,6 +184,24 @@ class ChatListActionsUiTest {
         onNodeWithText("Delete").performClick()
         assertEquals(listOf("writer"), deleted)
         assertEquals(emptyList(), calls)
+    }
+
+    @Test
+    fun eachSubmenuOpensBesideItsOwnRowAndTouchesTheMenu() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP, server = ServerRoute.entries.toSet(), sections = true)
+        rightClickWriter()
+        // Move to and Snooze both open a submenu; each opens level with its own row.
+        for ((parent, first) in listOf("Move to" to "Trips", "Snooze" to "1 hour", "Move to" to "Trips")) {
+            onNodeWithText(parent).performMouseInput { moveTo(center) }
+            onNodeWithText(parent).performClick()
+            waitForIdle()
+            val row = onNodeWithText(parent).getUnclippedBoundsInRoot()
+            val child = onAllNodesWithText(first).onLast().getUnclippedBoundsInRoot()
+            assertTrue(abs((row.top - child.top).value) < 1f, "$first at ${child.top}, $parent at ${row.top}")
+            val menu = onNodeWithTag(MENU_TAG).getUnclippedBoundsInRoot()
+            val submenu = onNodeWithTag(SUBMENU_TAG).getUnclippedBoundsInRoot()
+            assertTrue(abs((submenu.left - menu.right).value) < 1f, "submenu at ${submenu.left}, menu ends at ${menu.right}")
+        }
     }
 
     @Test

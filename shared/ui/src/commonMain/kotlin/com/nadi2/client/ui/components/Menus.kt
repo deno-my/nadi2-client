@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -138,6 +139,8 @@ class MenuHost {
 val LocalMenuHost = staticCompositionLocalOf { MenuHost() }
 
 internal const val MENU_LAYER_TAG = "menu-layer"
+
+internal const val SUBMENU_TAG = "submenu"
 
 private val MENU_WIDTH = 188.dp
 private val SUBMENU_WIDTH = 178.dp
@@ -300,10 +303,12 @@ private fun Modifier.keepsMenuOpen() = pointerInput(Unit) { awaitEachGesture { a
 
 @Composable
 private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, close: () -> Unit) {
-    var submenuTop by remember(request) { mutableStateOf(0f) }
+    // Where each row that opens a submenu is in the menu, so its submenu opens beside that row.
+    val submenuTops = remember(request) { mutableStateMapOf<Int, Float>() }
     // The keys move the highlight themselves; the rows take no focus of their own.
     val row = Modifier.focusProperties { canFocus = false }
     val opened = keys.opened?.let { request.items[it] }
+    val submenuTop = keys.opened?.let { submenuTops[it] } ?: 0f
     Layout(
         content = {
             Column(Modifier.width(MENU_WIDTH).testTag(MENU_TAG).keepsMenuOpen().menuSurface()) {
@@ -311,7 +316,7 @@ private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, cl
                     if (item.startsGroup) MenuLine()
                     MenuChoice(
                         item.icon, item.label,
-                        row.onPointerEnter { keys.over(i) }.onPlaced { if (item.children.isNotEmpty()) submenuTop = it.positionInParent().y },
+                        row.onPointerEnter { keys.over(i) }.onPlaced { if (item.children.isNotEmpty()) submenuTops[i] = it.positionInParent().y },
                         detail = item.detail, opensMore = item.children.isNotEmpty(), highlighted = keys.row == i, checked = item.checked, destructive = item.destructive,
                     ) {
                         if (item.children.isEmpty()) {
@@ -324,7 +329,7 @@ private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, cl
                 }
             }
             if (opened != null) {
-                Column(Modifier.width(SUBMENU_WIDTH).keepsMenuOpen().menuSurface().verticalScroll(rememberScrollState())) {
+                Column(Modifier.width(SUBMENU_WIDTH).testTag(SUBMENU_TAG).keepsMenuOpen().menuSurface().verticalScroll(rememberScrollState())) {
                     opened.children.forEachIndexed { i, item ->
                         if (item.startsGroup) MenuLine()
                         MenuChoice(
@@ -350,10 +355,10 @@ private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, cl
             val top = top(at.y, menu.height)
             menu.place(left, top)
             panels.getOrNull(1)?.let { submenu ->
-                val gap = 2.dp.roundToPx()
-                val beside = left + menu.width + gap
-                val x = if (beside + submenu.width + margin <= width) beside else (left - gap - submenu.width).coerceAtLeast(margin)
-                // Its first row is level with the row it opens from.
+                // Against the menu's right edge, or its left one when there is no room on the right.
+                val beside = left + menu.width
+                val x = if (beside + submenu.width + margin <= width) beside else (left - submenu.width).coerceAtLeast(margin)
+                // Its first row is level with the row it opens from, higher only where the window ends.
                 submenu.place(x, top(top + submenuTop, submenu.height))
             }
         }
