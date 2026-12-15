@@ -59,6 +59,7 @@ fun main() {
             onCloseRequest = ::exitApplication,
             title = AppInfo.NAME,
             state = rememberWindowState(width = 1280.dp, height = 800.dp),
+            onPreviewKeyEvent = commands::onWindowKey,
         ) {
             window.minimumSize = java.awt.Dimension(720, 480)
             DisposableEffect(window) {
@@ -85,7 +86,8 @@ fun main() {
 
 /**
  * The menu bar, with the Mac's keyboard shortcuts: New Bot (Command-N), Find (Command-F),
- * Settings (Command-comma), and Show or Hide Sidebar (Control-Command-S). Sending is Return in
+ * Choose Model (Shift-Command-M), Next Thinking Level (Shift-Command-E), Settings
+ * (Command-comma), and Show or Hide Sidebar (Control-Command-S). Sending is Return in
  * the message field, or Command-Return.
  */
 @Composable
@@ -94,6 +96,9 @@ private fun FrameWindowScope.AppMenuBar(labels: AppMenuLabels, commands: AppComm
         Menu(labels.chats) {
             Item(labels.newChat, shortcut = KeyShortcut(Key.N, meta = true), onClick = { commands.send(AppCommand.NewChat) })
             Item(labels.find, shortcut = KeyShortcut(Key.F, meta = true), onClick = { commands.send(AppCommand.Search) })
+            Separator()
+            Item(labels.modelPicker, shortcut = KeyShortcut(Key.M, meta = true, shift = true), onClick = { commands.send(AppCommand.ModelPicker) })
+            Item(labels.nextThinking, shortcut = KeyShortcut(Key.E, meta = true, shift = true), onClick = { commands.send(AppCommand.NextThinking) })
             Separator()
             Item(labels.settings, shortcut = KeyShortcut(Key.Comma, meta = true), onClick = { commands.send(AppCommand.Settings) })
         }

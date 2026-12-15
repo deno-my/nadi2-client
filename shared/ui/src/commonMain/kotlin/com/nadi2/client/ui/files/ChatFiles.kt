@@ -15,12 +15,14 @@ import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.FileCacheDisk
 import com.nadi2.client.ui.photo.decodePhoto
+import com.nadi2.client.ui.video.VideoPoster
+import com.nadi2.client.ui.video.videoPoster
+import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 /**
  * The chat files of the signed-in session: each file read once and kept on disk by id
@@ -31,6 +33,7 @@ import kotlin.math.roundToInt
 class ChatFiles(val cache: ChatFileCache) {
     private val small = Lru<String, ImageBitmap>(MAX_SMALL)
     private val whole = Lru<String, ImageBitmap>(MAX_WHOLE)
+    private val posters = Lru<String, VideoPoster>(MAX_POSTERS)
     private val decodeLock = Mutex()
 
     /** The picture for a chat bubble, at most [THUMBNAIL_EDGE] pixels on its longest edge, if already decoded. */
@@ -56,6 +59,16 @@ class ChatFiles(val cache: ChatFileCache) {
         return image
     }
 
+    /** A video's poster, if already read. */
+    fun cachedPoster(artifactId: String): VideoPoster? = posters[artifactId]
+
+    /** The first picture and length of the video [name]; null when it cannot be read or played here. */
+    suspend fun poster(artifactId: String, name: String, target: ChatTarget): VideoPoster? {
+        posters[artifactId]?.let { return it }
+        val path = (cache.file(artifactId, target) as? Nadi2Result.Success)?.value ?: return null
+        return videoPoster(path, safeFileName(name, "video.mp4"))?.also { posters[artifactId] = it }
+    }
+
     /** Where the file is on this device, reading it first when needed. */
     suspend fun path(artifactId: String, target: ChatTarget): Nadi2Result<String> = cache.file(artifactId, target)
 
@@ -63,6 +76,7 @@ class ChatFiles(val cache: ChatFileCache) {
     fun clear() {
         small.clear()
         whole.clear()
+        posters.clear()
         cache.clear()
     }
 
@@ -85,6 +99,7 @@ class ChatFiles(val cache: ChatFileCache) {
 
         private const val MAX_SMALL = 80
         private const val MAX_WHOLE = 4
+        private const val MAX_POSTERS = 24
     }
 }
 

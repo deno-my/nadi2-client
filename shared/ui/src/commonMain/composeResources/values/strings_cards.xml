@@ -19,6 +19,7 @@
     <string name="card_decline">Decline</string>
     <string name="card_accept">Accept</string>
     <string name="card_done_allowed_once">Allowed once</string>
+    <string name="card_done_approved">Approved</string>
     <string name="card_done_allowed_space">Allowed in this space</string>
     <string name="card_done_always">Always allowed</string>
     <string name="card_done_run">Allowed for this run</string>

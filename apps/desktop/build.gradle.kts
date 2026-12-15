@@ -29,7 +29,12 @@ val desktopJvmArgs = listOf(
     "-XX:ReservedCodeCacheSize=64m",
     "-XX:TieredStopAtLevel=1",
     "-Xss512k",
-)
+) + if (System.getProperty("os.name").startsWith("Mac")) {
+    // The trackpad pinch, for the picture viewer; Java keeps it in a package it does not export.
+    listOf("--add-exports=java.desktop/com.apple.eawt.event=ALL-UNNAMED")
+} else {
+    emptyList()
+}
 
 // src/test holds only the screenshot harness and the demo run (renderScreenshots, runDemo), no tests.
 tasks.test {
@@ -72,6 +77,8 @@ compose.desktop {
         jvmArgs += desktopJvmArgs
 
         nativeDistributions {
+            // How each language and region writes dates; without it the packaged app knows only American English.
+            modules("jdk.localedata")
             // macOS is the primary desktop target. Windows and Linux packages build from the same code.
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Nadi2"

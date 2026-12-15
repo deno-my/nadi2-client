@@ -1,0 +1,76 @@
+package com.nadi2.client.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.home_working
+import com.nadi2.client.ui.theme.LocalReduceMotion
+import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.tokenColor
+import org.jetbrains.compose.resources.stringResource
+
+/** The bot at work, under what it has done so far: its moving avatar with the green dot, and "Working". */
+@Composable
+fun WorkingRow(color: String?, id: String, modifier: Modifier = Modifier, logo: Boolean = false) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BotAvatar(color, id, if (Nadi2Theme.isDesktop) 26.dp else 30.dp, working = true, logo = logo)
+        WorkingWord()
+    }
+}
+
+/** How long the light takes over the word. */
+private const val SWEEP_MS = 2_000L
+
+/** "Working" with a light passing over it, to say it goes on. It is plain grey with Reduce Motion on. */
+@Composable
+fun WorkingWord(modifier: Modifier = Modifier) {
+    val colors = Nadi2Theme.colors
+    Text(
+        stringResource(Res.string.home_working),
+        if (LocalReduceMotion.current) modifier else modifier.shimmer(if (colors.isDark) Color.White else tokenColor("#C9CCD2")),
+        color = colors.mutedForeground,
+        style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium),
+        maxLines = 1,
+    )
+}
+
+/** Passes a band of [light] over what this draws, left to right, in the same frames as the bots at work ([workingFrames]). Only the drawing runs again for each frame. */
+@Composable
+private fun Modifier.shimmer(light: Color): Modifier {
+    val clock = LocalAvatarClock.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var time by remember { mutableLongStateOf(clock()) }
+    LaunchedEffect(clock, lifecycle) {
+        whileSeen(lifecycle) { workingFrames(clock) { time = it } }
+    }
+    return graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+        drawContent()
+        // The band starts and ends clear of the word.
+        val half = size.width * 0.24f
+        val middle = -half + time.mod(SWEEP_MS) / SWEEP_MS.toFloat() * (size.width + half * 2)
+        val clear = light.copy(alpha = 0f)
+        drawRect(
+            Brush.linearGradient(listOf(clear, light, clear), start = Offset(middle - half, 0f), end = Offset(middle + half, half * 0.35f)),
+            blendMode = BlendMode.SrcAtop,
+        )
+    }
+}

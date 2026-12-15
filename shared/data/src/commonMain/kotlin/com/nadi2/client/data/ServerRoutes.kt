@@ -1,0 +1,32 @@
+package com.nadi2.client.data
+
+import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.Nadi2Result
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * What the app does only on a server that can: each needs a route that older servers do not have.
+ * [path] is the route as the server's own description (`GET /openapi.json`) writes it.
+ */
+enum class ServerRoute(val method: String, val path: String) {
+    CREATE_SPACE("POST", "/spaces"),
+    CREATE_SECTION("POST", "/bot-sections"),
+    RENAME_SECTION("POST", "/bot-sections/{sectionId}"),
+    REMOVE_SECTION("POST", "/bot-sections/{sectionId}/remove"),
+    DUPLICATE_BOT("POST", "/bots/{botId}/duplicate"),
+    REMOVE_BOT("POST", "/bots/{botId}/remove"),
+    CLEAR_CHAT("POST", "/thread/clear"),
+    EXPORT_CHAT("GET", "/thread/export"),
+    READ_PAGE("GET", "/pages/{pageId}"),
+}
+
+/** The routes this server has, or null when it could not be asked. A server with no description has none of them. */
+suspend fun serverRoutes(transport: AppApiTransport): Set<ServerRoute>? =
+    when (val spec = transport.get("/openapi.json", emptyList(), JsonObject.serializer())) {
+        is Nadi2Result.Success -> {
+            val paths = spec.value["paths"] as? JsonObject
+            ServerRoute.entries.filterTo(mutableSetOf()) { (paths?.get(it.path) as? JsonObject)?.containsKey(it.method.lowercase()) == true }
+        }
+        is Nadi2Result.Failure -> if (spec.error is Nadi2Error.Http) emptySet() else null
+    }

@@ -41,6 +41,36 @@ class ViewerGeometryTest {
         near(focus.x, after.left + u * after.width)
     }
 
+    /** Many small steps end where one large step does, though at first the picture has to stay centred. */
+    @Test
+    fun aZoomInSmallStepsKeepsThePointUnderThePointerToo() {
+        val focus = Offset(400f, 450f)
+        val before = frame.bounds(ViewerTransform())
+        val u = (focus.x - before.left) / before.width
+        val v = (focus.y - before.top) / before.height
+        val steps = StepZoom()
+        var shown = ViewerTransform()
+        repeat(12) { shown = steps.zoom(frame, shown, 1.12f, focus) }
+        val after = frame.bounds(shown)
+        near(focus.x, after.left + u * after.width)
+        near(focus.y, after.top + v * after.height)
+        // And back out, it fits again.
+        repeat(20) { shown = steps.zoom(frame, shown, 1 / 1.12f, focus) }
+        assertEquals(ViewerTransform(), shown)
+    }
+
+    @Test
+    fun movingThePointerOrThePictureStartsAZoomFromWhatShows() {
+        val steps = StepZoom()
+        var shown = ViewerTransform()
+        repeat(12) { shown = steps.zoom(frame, shown, 1.12f, Offset(400f, 450f)) }
+        val dragged = frame.pan(shown, Offset(-50f, 20f))
+        val focus = Offset(800f, 300f)
+        val before = frame.bounds(dragged)
+        val after = frame.bounds(steps.zoom(frame, dragged, 1.3f, focus))
+        near(focus.x, after.left + (focus.x - before.left) / before.width * after.width)
+    }
+
     @Test
     fun panStopsAtTheEdges() {
         val zoomed = frame.zoomAt(ViewerTransform(), 3f, frame.area.center)

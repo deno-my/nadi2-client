@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="page_updated">Page, updated %1$s</string>
+    <string name="page_open">Open the page %1$s</string>
+    <string name="page_download">Download page</string>
+    <string name="page_share">Share page</string>
+    <string name="page_full_size">Full size</string>
+    <string name="page_side_panel">Back to the side</string>
+    <string name="page_close">Close page</string>
+    <string name="page_more">More</string>
+    <string name="page_reload">Load again</string>
+    <string name="page_failed">The page could not be opened.</string>
+    <string name="page_browser">Open in browser</string>
+    <string name="page_no_view">Pages open in your browser on this computer.</string>
+    <string name="page_preview_failed">This page couldn't load</string>
+</resources>

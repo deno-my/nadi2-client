@@ -12,6 +12,7 @@ import com.nadi2.client.api.app.ThreadsStopRequest
 import com.nadi2.client.api.app.ThreadsSubscribeEvent
 import com.nadi2.client.api.threadUpdates
 import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.data.bots.isLogoAvatarSet
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.secureRandomBytes
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -42,7 +44,7 @@ data class ChatTarget(val botId: String? = null, val groupId: String? = null) {
 }
 
 /** A bot in a group chat, for its messages' name and avatar. */
-data class ChatMember(val botId: String, val name: String, val color: String)
+data class ChatMember(val botId: String, val name: String, val color: String, val logoAvatar: Boolean = false)
 
 /**
  * A bot at work on a reply. [text] is the reply so far as it streams in; [activity] is what the
@@ -100,6 +102,12 @@ data class ThreadState(
     val answers: Map<String, CardSend> = emptyMap(),
     /** The signed-in person, once a card needed to know. */
     val userId: String? = null,
+    /**
+     * What started each run the chat has told of (`user`, `routine`, `bot_message`, `tickets` and
+     * so on), by run id: from the last load's runs and from `run.started`. The transcript's rules
+     * read it to tell another bot's runs and background runs from the person's own.
+     */
+    val runTriggers: Map<String, String> = emptyMap(),
 ) {
     val offline: Boolean get() = unreachable || reconnecting
 
@@ -200,7 +208,7 @@ class ThreadStore(
                         hasOlder = thread.olderCursor != null || s.messages.any { m -> loaded.firstOrNull()?.let { m.seq < it.seq } == true },
                         error = null,
                         unreachable = false,
-                        members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color) },
+                        members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color, isLogoAvatarSet(it.avatarSet)) },
                         runs = thread.activeRuns.orEmpty().filter { it.status in ACTIVE }.map { run ->
                             caughtUp(s.runs.firstOrNull { it.runId == run.id }, LiveRun(run.id, run.botId), liveRows[LiveRow.idOf(run.id)], loaded, thread.cursor)
                                 .copy(waiting = run.status == WAITING, userId = run.userId)
@@ -209,6 +217,7 @@ class ThreadStore(
                             ?.let { listOf(RunFailure(it.id, it.botId, it.error ?: FAILED_REPLY, it.retryable == true)) }
                             .orEmpty(),
                         stopping = s.stopping && thread.activeRuns.orEmpty().any { it.status in ACTIVE },
+                        runTriggers = s.runTriggers + (listOfNotNull(thread.run?.let { it.id to it.trigger }) + thread.activeRuns.orEmpty().map { it.id to it.trigger }),
                     )
                 }
                 learnUser()
@@ -235,7 +244,11 @@ class ThreadStore(
             is Nadi2Result.Success -> {
                 olderCursor = result.value.olderCursor
                 val older = result.value.messages.map {
-                    ChatMessage.from(it.id, it.seq, it.role, it.blocks, it.createdAt, it.botId, it.author?.name, it.runId)
+                    ChatMessage.from(
+                        it.id, it.seq, it.role, it.blocks, it.createdAt, it.botId, it.author?.name, it.runId,
+                        it.replyToMessageId, it.replyQuotes?.map { q -> q.quote } ?: listOf(it.replyQuote),
+                        hasReplyQuotes = !it.replyQuotes.isNullOrEmpty(),
+                    )
                 }
                 mutableState.update { s ->
                     s.copy(
@@ -286,6 +299,9 @@ class ThreadStore(
                     botId = event.botId.takeIf { payload.string("role") == "bot" },
                     authorName = (payload["author"] as? JsonObject)?.string("name"),
                     runId = event.runId,
+                    replyToMessageId = payload.string("replyToMessageId"),
+                    quotes = (payload["replyQuotes"] as? JsonArray)?.map { (it as? JsonObject)?.string("quote") } ?: listOf(payload.string("replyQuote")),
+                    hasReplyQuotes = (payload["replyQuotes"] as? JsonArray)?.isNotEmpty() == true,
                 )
                 mutableState.update { s ->
                     s.copy(
@@ -300,9 +316,11 @@ class ThreadStore(
             }
             "thread.message.updated" -> {
                 val id = payload.string("messageId") ?: return
-                val parts = ChatMessage.blocksOf(payload).mapNotNull(ChatMessage::partOf)
+                val blocks = ChatMessage.blocksOf(payload)
+                val parts = blocks.mapNotNull(ChatMessage::partOf)
+                val facts = BlockFacts.of(blocks)
                 mutableState.update { s ->
-                    s.copy(messages = s.messages.map { if (it.id == id) it.copy(parts = parts) else it })
+                    s.copy(messages = s.messages.map { if (it.id == id) it.copy(parts = parts, blocks = facts) else it })
                 }
             }
             "run.started", "run.waiting_input" -> {
@@ -314,6 +332,7 @@ class ThreadStore(
                     s.copy(
                         runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next,
                         failures = s.failures.filter { it.runId != runId },
+                        runTriggers = payload.string("trigger")?.let { s.runTriggers + (runId to it) } ?: s.runTriggers,
                     )
                 }
                 if (waiting && state.value.userId == null) scope.launch { learnUser() }
@@ -390,7 +409,7 @@ class ThreadStore(
      * the server's copy replaces it when it arrives. Files still uploading are waited for, and a
      * failed one is tried once more. Returns false when there is neither text nor a file.
      */
-    fun send(text: String): Boolean {
+    fun send(text: String, reply: ReplyQuote? = null): Boolean {
         val body = text.trim()
         val attached = if (files?.state?.value?.files.isNullOrEmpty()) emptyList() else files!!.take()
         if (body.isEmpty() && attached.isEmpty()) return false
@@ -405,6 +424,7 @@ class ThreadStore(
             createdAt = Clock.System.now(),
             delivery = Delivery.SENDING,
             clientNonce = nonce,
+            reply = reply,
         )
         if (attached.isNotEmpty()) outgoingFiles[message.id] = attached
         mutableState.update { it.copy(messages = it.messages + message, notice = null) }
@@ -452,6 +472,8 @@ class ThreadStore(
             groupId = target.groupId,
             text = message.plainText.takeIf { it.isNotBlank() },
             artifactIds = fileIds.takeIf { it.isNotEmpty() },
+            replyToMessageId = message.reply?.messageId,
+            replyQuote = message.reply?.sent,
             clientNonce = message.clientNonce,
         )
         when (val result = api.threadsSend(request)) {
@@ -598,7 +620,7 @@ class ThreadStore(
     }
 
     private fun ThreadsGetResponse.MessagesItem.toChatMessage() =
-        ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId)
+        ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuotes?.map { it.quote } ?: listOf(replyQuote), hasReplyQuotes = !replyQuotes.isNullOrEmpty())
 
     internal companion object {
         const val READ_DEBOUNCE_MILLIS = 800L

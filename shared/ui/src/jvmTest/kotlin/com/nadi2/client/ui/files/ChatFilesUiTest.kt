@@ -1,5 +1,15 @@
 package com.nadi2.client.ui.files
 
+import kotlin.test.assertTrue
+import kotlin.test.assertNotEquals
+import kotlin.math.abs
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.ScrollWheel
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
@@ -171,5 +181,82 @@ class ChatFilesUiTest {
         onNodeWithText("100%").assertExists()
         viewer.performKeyInput { pressKey(Key.Escape) }
         assertEquals(true, closed)
+    }
+
+    private val pinch = TrackpadPinch()
+
+    private fun ComposeUiTest.picture(): SemanticsNodeInteraction {
+        val chatFiles = files()
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                CompositionLocalProvider(LocalChatFiles provides chatFiles, LocalTrackpadPinch provides pinch) {
+                    ImageViewer(ViewerRequest(listOf(ViewerImage("art_1", "IMG_2041.jpg"), ViewerImage("art_2", "IMG_2042.jpg")), 0, target), onClose = {})
+                }
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasContentDescription("IMG_2041.jpg")).fetchSemanticsNodes().isNotEmpty() }
+        return onNodeWithContentDescription("IMG_2041.jpg")
+    }
+
+    /** The picture's colour says which point of it shows at [at]: red from left to right, blue from top to bottom. */
+    private fun SemanticsNodeInteraction.colorAt(at: Offset) = captureToImage().toPixelMap()[at.x.toInt(), at.y.toInt()]
+
+    private fun near(a: Color, b: Color) = assertTrue(abs(a.red - b.red) < 0.02f && abs(a.blue - b.blue) < 0.02f, "$a is not $b")
+
+    private val pointer = Offset(420f, 300f)
+
+    @Test
+    fun scrollingZoomsAroundThePointerAndADragMovesThePicture() = runComposeUiTest {
+        val picture = picture()
+        val before = picture.colorAt(pointer)
+        picture.performMouseInput {
+            moveTo(pointer)
+            repeat(12) { scroll(-1f) }
+        }
+        waitForIdle()
+        onNodeWithText("100%").assertDoesNotExist()
+        near(before, picture.colorAt(pointer))
+        // Zoomed in, the picture reaches every edge of the window, under the bars too.
+        val shown = picture.captureToImage().toPixelMap()
+        assertNotEquals(Color.Black, shown[0, shown.height / 2])
+        assertNotEquals(Color.Black, shown[shown.width - 1, shown.height / 2])
+
+        picture.performMouseInput {
+            press()
+            moveBy(Offset(30f, 0f))
+            moveBy(Offset(30f, 0f))
+            release()
+        }
+        waitForIdle()
+        near(before, picture.colorAt(pointer + Offset(60f, 0f)))
+
+        picture.performMouseInput { repeat(20) { scroll(1f) } }
+        waitForIdle()
+        onNodeWithText("100%").assertExists()
+    }
+
+    @Test
+    fun aTrackpadPinchZoomsAroundThePointer() = runComposeUiTest {
+        val picture = picture()
+        val before = picture.colorAt(pointer)
+        picture.performMouseInput { moveTo(pointer) }
+        runOnIdle {
+            pinch.zoomBy(1.5f)
+            pinch.zoomBy(2f)
+        }
+        waitForIdle()
+        onNodeWithText("300%").assertExists()
+        near(before, picture.colorAt(pointer))
+    }
+
+    @Test
+    fun aSidewaysScrollStillGoesToTheNextPicture() = runComposeUiTest {
+        picture().performMouseInput {
+            moveTo(pointer)
+            repeat(20) { scroll(3f, ScrollWheel.Horizontal) }
+        }
+        waitForIdle()
+        onNodeWithText("2 of 2").assertExists()
+        onNodeWithText("100%").assertExists()
     }
 }

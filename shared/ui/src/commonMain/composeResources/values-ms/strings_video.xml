@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_play">Main %1$s</string>
+    <string name="video_playing">Main</string>
+    <string name="video_pause">Jeda</string>
+    <string name="video_mute">Matikan bunyi</string>
+    <string name="video_unmute">Hidupkan bunyi</string>
+    <string name="video_speed">Kelajuan %1$s</string>
+    <string name="video_full">Skrin penuh</string>
+    <string name="video_small">Keluar dari skrin penuh</string>
+    <string name="video_time">Kedudukan video</string>
+    <string name="video_failed">Video ini tidak dapat dimainkan di sini.</string>
+</resources>

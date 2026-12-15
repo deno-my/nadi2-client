@@ -7,8 +7,6 @@
     <string name="chat_offline">You are offline. New messages will show when you are back online.</string>
     <string name="chat_say_hello">Say hello to %1$s.</string>
     <string name="chat_composer_placeholder">Message %1$s</string>
-    <string name="chat_writing">Writing</string>
-    <string name="chat_thinking">Thinking</string>
     <string name="chat_sending">Sending</string>
     <string name="chat_not_sent">Not sent.</string>
     <string name="chat_try_again">Try again</string>
@@ -21,6 +19,10 @@
     <string name="chat_failure_unfinished_title">The reply did not finish</string>
     <string name="chat_copy">Copy</string>
     <string name="chat_copied">Copied</string>
+    <string name="chat_quote">Quote</string>
+    <string name="chat_select_text">Select text</string>
+    <string name="chat_done">Done</string>
+    <string name="chat_remove_quote">Remove quote</string>
     <string name="chat_message_options">Message options</string>
     <string name="chat_copy_code">Copy code</string>
     <string name="chat_tool_done">Done</string>
@@ -31,6 +33,15 @@
         <item quantity="other">%1$d steps</item>
     </plurals>
     <string name="chat_steps_failed">%1$d failed</string>
+    <plurals name="chat_reaction">
+        <item quantity="one">%1$s, %2$d reaction</item>
+        <item quantity="other">%1$s, %2$d reactions</item>
+    </plurals>
+    <plurals name="chat_replies_show">
+        <item quantity="one">Show %1$d reply</item>
+        <item quantity="other">Show %1$d replies</item>
+    </plurals>
+    <string name="chat_replies_hide">Hide replies</string>
     <string name="chat_steps_seconds">%1$ds</string>
     <string name="chat_steps_minutes">%1$dm %2$ds</string>
     <string name="chat_steps_show">Show steps</string>

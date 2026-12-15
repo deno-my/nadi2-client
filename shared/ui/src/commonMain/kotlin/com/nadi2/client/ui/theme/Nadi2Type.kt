@@ -21,7 +21,7 @@ enum class Nadi2FormFactor {
     /** Phones and tablets: the iOS-sized scale (body 17/22) and 44-point touch targets. */
     TOUCH,
 
-    /** Computers: the web and desktop scale (body 14/20) and 32-point controls. */
+    /** Computers: the web and desktop scale (body 14/22) and compact controls. */
     DESKTOP,
 }
 
@@ -36,8 +36,8 @@ data class Nadi2TextStyle(
     val letterSpacingEm: Float = BODY_TRACKING_EM,
 ) {
     companion object {
-        /** Inter is tracked in slightly at every size, as the web app does. */
-        const val BODY_TRACKING_EM: Float = -0.011f
+        /** Text to read is not tracked; only large titles are tracked in. */
+        const val BODY_TRACKING_EM: Float = 0f
     }
 }
 
@@ -50,6 +50,10 @@ data class Nadi2TypeScale(
     val cardTitle: Nadi2TextStyle,
     val body: Nadi2TextStyle,
     val secondary: Nadi2TextStyle,
+    /** The words in buttons, fields, menus and settings rows; smaller than [body] on a computer. */
+    val control: Nadi2TextStyle,
+    /** The words in a small button. */
+    val controlSmall: Nadi2TextStyle,
     val caption: Nadi2TextStyle,
     val footnote: Nadi2TextStyle,
     /** Code, in the platform's monospace font. */
@@ -66,19 +70,23 @@ object Nadi2Type {
         cardTitle = Nadi2TextStyle(17f, 22f, 500),
         body = Nadi2TextStyle(17f, 22f),
         secondary = Nadi2TextStyle(15f, 19f),
+        control = Nadi2TextStyle(17f, 22f),
+        controlSmall = Nadi2TextStyle(15f, 19f),
         caption = Nadi2TextStyle(14f, 18f),
         footnote = Nadi2TextStyle(12f, 16f),
         mono = Nadi2TextStyle(14f, 20f, letterSpacingEm = 0f),
     )
 
-    /** The web and desktop scale: body 14/20, heading3 17/24, heading2 22/28. */
+    /** The web and desktop scale: body 14/22, heading3 17/24, heading2 22/28. */
     val Desktop = Nadi2TypeScale(
         largeTitle = Nadi2TextStyle(26f, 32f, 600, -0.015f),
         title = Nadi2TextStyle(22f, 28f, 600, -0.012f),
         headline = Nadi2TextStyle(17f, 24f, 600, -0.008f),
         cardTitle = Nadi2TextStyle(15f, 22f, 500),
-        body = Nadi2TextStyle(14f, 20f),
+        body = Nadi2TextStyle(14f, 22f),
         secondary = Nadi2TextStyle(13f, 18f),
+        control = Nadi2TextStyle(13f, 18f),
+        controlSmall = Nadi2TextStyle(12f, 16f),
         caption = Nadi2TextStyle(12f, 16f),
         footnote = Nadi2TextStyle(11f, 16f),
         mono = Nadi2TextStyle(13f, 18f, letterSpacingEm = 0f),
@@ -91,9 +99,6 @@ object Nadi2Type {
 
     /** Text grows with the system text size until body text reaches 23pt. */
     const val MAX_FONT_SCALE: Float = 23f / 17f
-
-    /** Regular text on a computer is drawn a touch heavier (420), as the web app does on macOS. */
-    const val DESKTOP_REGULAR_WEIGHT: Int = 420
 }
 
 /** The text styles of the current theme, ready for `Text(style = ...)`. */
@@ -104,6 +109,8 @@ data class Nadi2TextStyles(
     val cardTitle: TextStyle,
     val body: TextStyle,
     val secondary: TextStyle,
+    val control: TextStyle,
+    val controlSmall: TextStyle,
     val caption: TextStyle,
     val footnote: TextStyle,
     val mono: TextStyle,
@@ -111,14 +118,12 @@ data class Nadi2TextStyles(
 
 /** Inter, the one bundled typeface, as a variable font at each weight the scale uses. */
 @Composable
-fun interFontFamily(formFactor: Nadi2FormFactor): FontFamily {
-    val regular = if (formFactor == Nadi2FormFactor.DESKTOP) Nadi2Type.DESKTOP_REGULAR_WEIGHT else 400
+fun interFontFamily(): FontFamily {
     val fonts = listOf(400, 500, 600, 700).map { weight ->
-        val drawn = if (weight == 400) regular else weight
         Font(
             Res.font.inter_variable,
             weight = FontWeight(weight),
-            variationSettings = FontVariation.Settings(FontVariation.weight(drawn)),
+            variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
         )
     }
     return remember(fonts) { FontFamily(fonts) }
@@ -132,6 +137,8 @@ fun Nadi2TypeScale.toTextStyles(family: FontFamily): Nadi2TextStyles = Nadi2Text
     cardTitle = cardTitle.toTextStyle(family),
     body = body.toTextStyle(family),
     secondary = secondary.toTextStyle(family),
+    control = control.toTextStyle(family),
+    controlSmall = controlSmall.toTextStyle(family),
     caption = caption.toTextStyle(family),
     footnote = footnote.toTextStyle(family),
     mono = mono.toTextStyle(FontFamily.Monospace),

@@ -19,8 +19,10 @@ import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.ToolField
 import com.nadi2.client.data.thread.ToolQuestionStatus
 import com.nadi2.client.ui.ChatTimeLabels
+import com.nadi2.client.ui.FixedDates
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.withSystemDates
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.JsonObject
@@ -149,17 +151,25 @@ class CardsUiTest {
         assertEquals(listOf<JsonObject?>(null), sent)
     }
 
-    @Test
-    fun aDateIsPickedFromTheCalendar() = runComposeUiTest {
-        val date = listOf(ToolField.Text("day", "Day", null, true, "date", 2000, "2026-12-13"))
-        val form = ToolFormState(date, TimeZone.UTC)
-        show { ToolQuestionCard(tool().copy(fields = date), CardAccess.OPEN, null, { form }, {}) }
-        onNodeWithText("Sun 13 Dec 2026").assertExists()
-        onNodeWithContentDescription("Day").performClick()
-        onNodeWithContentDescription("Next month").performClick()
-        onNode(hasContentDescription("Fri 1 Jan 2027")).performClick()
-        assertEquals("""{"day":"2027-01-01"}""", form.submit().toString())
+    /** Picks New Year's Day on a computer that writes dates as [localeTag] does. */
+    private fun pickADate(localeTag: String, shown: String, picked: String) = withSystemDates(localeTag) {
+        runComposeUiTest {
+            val date = listOf(ToolField.Text("day", "Day", null, true, "date", 2000, "2026-12-13"))
+            val form = ToolFormState(date, TimeZone.UTC)
+            show { FixedDates { ToolQuestionCard(tool().copy(fields = date), CardAccess.OPEN, null, { form }, {}) } }
+            onNodeWithText(shown).assertExists()
+            onNodeWithContentDescription("Day").performClick()
+            onNodeWithContentDescription("Next month").performClick()
+            onNode(hasContentDescription(picked)).performClick()
+            assertEquals("""{"day":"2027-01-01"}""", form.submit().toString())
+        }
     }
+
+    @Test
+    fun aDateIsPickedFromTheCalendar() = pickADate("en-MY", shown = "Sun 13 Dec 2026", picked = "Fri 1 Jan 2027")
+
+    @Test
+    fun aDateIsWrittenTheAmericanWayOnAnAmericanComputer() = pickADate("en-US", shown = "Sun Dec 13, 2026", picked = "Fri Jan 1, 2027")
 
     @Test
     fun anExpiredOrDeclinedFormIsClosed() = runComposeUiTest {

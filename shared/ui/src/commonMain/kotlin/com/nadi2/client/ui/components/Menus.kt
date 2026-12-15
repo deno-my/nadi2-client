@@ -24,12 +24,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -70,6 +73,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,8 +86,8 @@ import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.menuShadow
-import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
 
 /** One choice of a menu. With [children] it opens those instead of doing something. */
 class MenuItem(
@@ -93,6 +97,10 @@ class MenuItem(
     val detail: String? = null,
     /** On a computer, a line parts this choice from the one before. */
     val startsGroup: Boolean = false,
+    /** The one in force among its neighbours, with a check. */
+    val checked: Boolean = false,
+    /** Deletes something for good: in red. */
+    val destructive: Boolean = false,
     val children: List<MenuItem> = emptyList(),
     val onClick: () -> Unit = {},
 )
@@ -132,15 +140,17 @@ val LocalMenuHost = staticCompositionLocalOf { MenuHost() }
 
 internal const val MENU_LAYER_TAG = "menu-layer"
 
+internal const val SUBMENU_TAG = "submenu"
+
 private val MENU_WIDTH = 188.dp
 private val SUBMENU_WIDTH = 178.dp
-private val TOUCH_MENU_WIDTH = 250.dp
+private val TOUCH_MENU_WIDTH = 262.dp
 
 /** The card every menu sits on. */
 @Composable
 internal fun Modifier.menuSurface(): Modifier {
     val desktop = Nadi2Theme.isDesktop
-    val shape = RoundedCornerShape(if (desktop) Nadi2Radius.inset else Nadi2Radius.card)
+    val shape = RoundedCornerShape(if (desktop) Nadi2Radius.control else Nadi2Radius.card)
     return menuShadow(shape)
         .clip(shape)
         .background(Nadi2Theme.colors.dialog)
@@ -161,6 +171,10 @@ internal fun MenuChoice(
     detail: String? = null,
     opensMore: Boolean = false,
     highlighted: Boolean? = null,
+    /** The choice that is on now: a check at the end. */
+    checked: Boolean = false,
+    /** Deletes something: the words and icon in red. */
+    destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = Nadi2Theme.colors
@@ -169,10 +183,9 @@ internal fun MenuChoice(
     val hovered by interaction.collectIsHoveredAsState()
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val body = Nadi2Theme.type.body
     val lit = pressed || (highlighted ?: (hovered || focused))
     val onBlue = lit && desktop
-    val ink = if (onBlue) Color.White else colors.foreground
+    val ink = if (onBlue) Color.White else if (destructive) colors.destructive else colors.foreground
     Row(
         modifier
             .fillMaxWidth()
@@ -186,10 +199,11 @@ internal fun MenuChoice(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (desktop && icon != null) Nadi2Icon(icon, 14.dp, ink, contentDescription = null)
-        Text(label, Modifier.weight(1f), color = ink, style = if (desktop) body.copy(fontSize = 13.sp, lineHeight = 16.sp) else body, maxLines = 1)
+        Text(label, Modifier.weight(1f), color = ink, style = if (desktop) Nadi2Theme.type.control.copy(lineHeight = 16.sp) else Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (detail != null) Text(detail, color = if (onBlue) ink else colors.mutedForeground, style = if (desktop) Nadi2Theme.type.caption else Nadi2Theme.type.secondary, maxLines = 1)
         if (opensMore) Nadi2Icon(Nadi2Icons.ChevronRight, if (desktop) 12.dp else 15.dp, if (onBlue) ink else colors.faintForeground)
-        if (!desktop && icon != null) Nadi2Icon(icon, 20.dp, colors.foreground, contentDescription = null)
+        if (checked) Nadi2Icon(Nadi2Icons.Check, if (desktop) 13.dp else 18.dp, if (desktop) ink else colors.link)
+        if (!desktop && icon != null) Nadi2Icon(icon, 20.dp, ink, contentDescription = null)
     }
 }
 
@@ -289,19 +303,21 @@ private fun Modifier.keepsMenuOpen() = pointerInput(Unit) { awaitEachGesture { a
 
 @Composable
 private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, close: () -> Unit) {
-    var submenuTop by remember(request) { mutableStateOf(0f) }
+    // Where each row that opens a submenu is in the menu, so its submenu opens beside that row.
+    val submenuTops = remember(request) { mutableStateMapOf<Int, Float>() }
     // The keys move the highlight themselves; the rows take no focus of their own.
     val row = Modifier.focusProperties { canFocus = false }
     val opened = keys.opened?.let { request.items[it] }
+    val submenuTop = keys.opened?.let { submenuTops[it] } ?: 0f
     Layout(
         content = {
             Column(Modifier.width(MENU_WIDTH).testTag(MENU_TAG).keepsMenuOpen().menuSurface()) {
                 request.items.forEachIndexed { i, item ->
-                    if (item.startsGroup) HorizontalDivider(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), Nadi2Layout.hairline, Nadi2Theme.colors.border)
+                    if (item.startsGroup) MenuLine()
                     MenuChoice(
                         item.icon, item.label,
-                        row.onPointerEnter { keys.over(i) }.onPlaced { if (item.children.isNotEmpty()) submenuTop = it.positionInParent().y },
-                        detail = item.detail, opensMore = item.children.isNotEmpty(), highlighted = keys.row == i,
+                        row.onPointerEnter { keys.over(i) }.onPlaced { if (item.children.isNotEmpty()) submenuTops[i] = it.positionInParent().y },
+                        detail = item.detail, opensMore = item.children.isNotEmpty(), highlighted = keys.row == i, checked = item.checked, destructive = item.destructive,
                     ) {
                         if (item.children.isEmpty()) {
                             close()
@@ -313,9 +329,13 @@ private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, cl
                 }
             }
             if (opened != null) {
-                Column(Modifier.width(SUBMENU_WIDTH).keepsMenuOpen().menuSurface()) {
+                Column(Modifier.width(SUBMENU_WIDTH).testTag(SUBMENU_TAG).keepsMenuOpen().menuSurface().verticalScroll(rememberScrollState())) {
                     opened.children.forEachIndexed { i, item ->
-                        MenuChoice(item.icon, item.label, row.onPointerEnter { keys.subRow = i }, detail = item.detail, highlighted = keys.subRow == i) {
+                        if (item.startsGroup) MenuLine()
+                        MenuChoice(
+                            item.icon, item.label, row.onPointerEnter { keys.subRow = i },
+                            detail = item.detail, highlighted = keys.subRow == i, checked = item.checked, destructive = item.destructive,
+                        ) {
                             close()
                             item.onClick()
                         }
@@ -324,8 +344,8 @@ private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, cl
             }
         },
     ) { measurables, constraints ->
-        val panels = measurables.map { it.measure(Constraints()) }
         val margin = 8.dp.roundToPx()
+        val panels = measurables.map { it.measure(Constraints(maxHeight = (constraints.maxHeight - margin * 2).coerceAtLeast(0))) }
         val (width, height) = constraints.maxWidth to constraints.maxHeight
         fun top(y: Float, panelHeight: Int) = y.roundToInt().coerceAtMost(height - margin - panelHeight).coerceAtLeast(margin)
         layout(width, height) {
@@ -335,10 +355,10 @@ private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, cl
             val top = top(at.y, menu.height)
             menu.place(left, top)
             panels.getOrNull(1)?.let { submenu ->
-                val gap = 2.dp.roundToPx()
-                val beside = left + menu.width + gap
-                val x = if (beside + submenu.width + margin <= width) beside else (left - gap - submenu.width).coerceAtLeast(margin)
-                // Its first row is level with the row it opens from.
+                // Against the menu's right edge, or its left one when there is no room on the right.
+                val beside = left + menu.width
+                val x = if (beside + submenu.width + margin <= width) beside else (left - submenu.width).coerceAtLeast(margin)
+                // Its first row is level with the row it opens from, higher only where the window ends.
                 submenu.place(x, top(top + submenuTop, submenu.height))
             }
         }
@@ -353,7 +373,7 @@ private fun TouchMenu(request: MenuRequest, origin: Offset, close: () -> Unit) {
         content = {
             val shape = RoundedCornerShape(Nadi2Radius.card + 2.dp)
             Box(Modifier.keepsMenuOpen().clip(shape).background(colors.dialog)) { request.preview?.invoke() }
-            Column(Modifier.width(TOUCH_MENU_WIDTH).testTag(MENU_TAG).keepsMenuOpen().menuSurface()) {
+            Column(Modifier.width(TOUCH_MENU_WIDTH).testTag(MENU_TAG).keepsMenuOpen().menuSurface().verticalScroll(rememberScrollState())) {
                 val open = submenu
                 if (open != null) {
                     val back = stringResource(Res.string.common_back)
@@ -372,8 +392,13 @@ private fun TouchMenu(request: MenuRequest, origin: Offset, close: () -> Unit) {
                     }
                 }
                 (open?.children ?: request.items).forEachIndexed { i, item ->
-                    if (i > 0 || open != null) HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
-                    MenuChoice(item.icon, item.label, detail = item.detail, opensMore = item.children.isNotEmpty()) {
+                    if (item.startsGroup) {
+                        // A band between groups, as iOS menus have.
+                        Box(Modifier.fillMaxWidth().height(8.dp).background(colors.accent))
+                    } else if (i > 0 || open != null) {
+                        HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
+                    }
+                    MenuChoice(item.icon, item.label, detail = item.detail, opensMore = item.children.isNotEmpty(), checked = item.checked, destructive = item.destructive) {
                         if (item.children.isEmpty()) {
                             close()
                             item.onClick()
@@ -390,7 +415,7 @@ private fun TouchMenu(request: MenuRequest, origin: Offset, close: () -> Unit) {
         val margin = 48.dp.roundToPx()
         val gap = 10.dp.roundToPx()
         val preview = measurables[0].measure(Constraints.fixedWidth((constraints.maxWidth - side * 2).coerceAtLeast(0)))
-        val menu = measurables[1].measure(Constraints())
+        val menu = measurables[1].measure(Constraints(maxHeight = (constraints.maxHeight - margin * 2 - gap - preview.height).coerceAtLeast(0)))
         layout(constraints.maxWidth, constraints.maxHeight) {
             val lowest = constraints.maxHeight - margin - menu.height - gap - preview.height
             val top = (request.anchor.top - origin.y).roundToInt().coerceAtMost(lowest).coerceAtLeast(margin)

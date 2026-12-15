@@ -6,13 +6,15 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.menu_chats
 import com.nadi2.client.ui.resources.menu_find
 import com.nadi2.client.ui.resources.menu_new_chat
+import com.nadi2.client.ui.resources.menu_model_picker
+import com.nadi2.client.ui.resources.menu_next_thinking
 import com.nadi2.client.ui.resources.menu_settings
 import com.nadi2.client.ui.resources.menu_toggle_sidebar
 import com.nadi2.client.ui.resources.menu_view
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.onSubscription
 import org.jetbrains.compose.resources.stringResource
 
 /** Something the platform shell asks the app to do: a menu command, its keyboard shortcut, or a clicked notification. */
@@ -28,17 +30,36 @@ sealed interface AppCommand {
 
     data object Settings : AppCommand
 
+    /** Show the space at this place among the tabs, from 0 (Command-1 to Command-9). */
+    data class ShowSpace(val index: Int) : AppCommand
+
+    /** Open or close the model picker of the open chat. */
+    data object ModelPicker : AppCommand
+
+    /** Step the open chat's bot to its next thinking level. */
+    data object NextThinking : AppCommand
+
     /** Open a chat, such as the one a notification was about. */
     data class OpenChat(val botId: String, val groupId: String?) : AppCommand
 }
 
-/** Carries [AppCommand]s from the platform shell to the signed-in home. Commands sent while no one listens are dropped. */
+/**
+ * Carries [AppCommand]s from the platform shell to the signed-in home. Commands sent while no one
+ * listens are dropped, but for the last [AppCommand.OpenChat]: a notification tapped on the lock
+ * screen starts the app, and its chat opens once the home is there.
+ */
 class AppCommands {
     private val flow = MutableSharedFlow<AppCommand>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    val commands: SharedFlow<AppCommand> = flow.asSharedFlow()
+    private var waiting: AppCommand.OpenChat? = null
+
+    val commands: Flow<AppCommand> = flow.onSubscription {
+        waiting?.let { emit(it) }
+        waiting = null
+    }
 
     fun send(command: AppCommand) {
+        if (flow.subscriptionCount.value == 0) waiting = command as? AppCommand.OpenChat ?: waiting
         flow.tryEmit(command)
     }
 }
@@ -52,6 +73,8 @@ data class AppMenuLabels(
     val view: String,
     val toggleSidebar: String,
     val settings: String,
+    val modelPicker: String,
+    val nextThinking: String,
 )
 
 @Composable
@@ -62,4 +85,6 @@ fun appMenuLabels(): AppMenuLabels = AppMenuLabels(
     view = stringResource(Res.string.menu_view),
     toggleSidebar = stringResource(Res.string.menu_toggle_sidebar),
     settings = stringResource(Res.string.menu_settings),
+    modelPicker = stringResource(Res.string.menu_model_picker),
+    nextThinking = stringResource(Res.string.menu_next_thinking),
 )

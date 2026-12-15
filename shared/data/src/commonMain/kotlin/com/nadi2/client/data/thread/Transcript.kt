@@ -1,0 +1,223 @@
+package com.nadi2.client.data.thread
+
+/*
+ * Which stored messages a chat shows, and how: the same rules as the current Nadi2 app's
+ * transcript, so every app shows one conversation the same way.
+ *
+ * - What woke a bot (a routine, a webhook, an email, a chat app's message) is stored as a message
+ *   with a `delivery` block. It is the bot's prompt and never shows; only what the bot does does.
+ * - A background run (such as ticket work) shows only the cards that need the person.
+ * - Another bot's run shows as "Messaged X" and "X replied" lines, with that bot's replies folded
+ *   under the second until it is opened.
+ * - A reply of one emoji to a message is a reaction: a chip under that message, not a bubble.
+ */
+
+/** The emoji a reaction can be, as the server takes them. */
+val MESSAGE_REACTIONS: List<String> = listOf("👍", "👎", "❤️", "😂", "🎉", "😮")
+
+/** The run triggers whose messages stay out of the chat but for cards that need the person. */
+val BACKGROUND_RUN_TRIGGERS: Set<String> = setOf("tickets")
+
+/** The trigger of a run another bot started by messaging this one. */
+const val PEER_RUN_TRIGGER = "bot_message"
+
+/** How [foldPeerReplies] reads a page of messages. */
+data class TranscriptOptions(
+    /** Keep the "Messaged X" and "X replied" lines, with that bot's replies folded under them. */
+    val includePeerReceipts: Boolean = false,
+    /** Runs another bot started, known from their trigger, for when the receipt is not loaded. */
+    val knownPeerRunIds: Set<String> = emptySet(),
+    /** Background runs, known from their trigger. Only their cards that need the person show. */
+    val backgroundRunIds: Set<String> = emptySet(),
+    /**
+     * Show another bot's run's own text reply beside its cards. False for previews, which never
+     * echo bot-to-bot talk; a relay of delegated work is this bot's own reply and shows either way.
+     */
+    val includeDelegatedReplyText: Boolean = true,
+)
+
+/** A page of messages as the chat shows it, with other bots' replies folded away. */
+data class FoldedTranscript(
+    val messages: List<ChatMessage>,
+    /** Another bot's replies, by the id of the "X replied" line they fold under. */
+    val folded: Map<String, List<ChatMessage>> = emptyMap(),
+    /** The line each folded message folds under, so a jump to it can open the line. */
+    val markerOf: Map<String, String> = emptyMap(),
+    /** The "Messaged X" line each dropped relay line merged into, so a jump lands there. */
+    val mergedInto: Map<String, String> = emptyMap(),
+)
+
+/** What woke the bot (see the `delivery` block): its prompt, never shown as a message. */
+val ChatMessage.isDelivery: Boolean get() = blocks.has("delivery")
+
+/** A "Messaged X" or "X replied" line. */
+val ChatMessage.isPeerReceipt: Boolean get() = blocks.kinds.any { it in PEER_RECEIPT_KINDS }
+
+/** Cards that need the person, which stay in the chat while their run stays in the background. */
+fun isBackgroundInputKind(kind: String): Boolean = kind in BACKGROUND_INPUT_KINDS
+
+private val BACKGROUND_INPUT_KINDS = setOf("ask", "computer", "mcp_approval", "app_connect", "skill_install", "curated_app_connect", "tool_question")
+
+/** What another bot's run says to the person: words, files, pictures, charts, products, pages. */
+private val PEER_REPLY_KINDS = setOf("text", "file", "image", "chart", "products", "page")
+
+/** Cards another bot's run stays in the chat for: the person has to act on them. */
+private fun isPeerInputKind(kind: String) = isBackgroundInputKind(kind) || kind == "choice"
+
+/**
+ * Another bot handing this bot new work: a request or question that does not thread back to a
+ * message of this bot's. Results, statuses and notes wake the bot to speak to the person instead.
+ */
+private fun startsPeerWork(message: ChatMessage): Boolean =
+    message.replyToMessageId == null && message.blocks.receivedIntents.any { it == null || it == "request" || it == "question" }
+
+/** A received line that says files came with it. */
+private fun peerReceiptHasFiles(message: ChatMessage): Boolean =
+    message.blocks.has("bot_message_received") && (message.blocks.sharedFiles || message.blocks.has("file") || message.blocks.has("image"))
+
+/**
+ * Drops other bots' activity and, with [TranscriptOptions.includePeerReceipts], keeps their sent
+ * and received lines. A bot handed work by another bot then has its replies folded under the
+ * received line; its cards for the person stay in place, and so do replies about work it handed
+ * out itself. Such a relay's received line is dropped when its "Messaged X" line is loaded, so the
+ * chat shows one line, unless files came with it or it was saved unread.
+ */
+fun foldPeerReplies(messages: List<ChatMessage>, options: TranscriptOptions = TranscriptOptions()): FoldedTranscript {
+    val includePeerReceipts = options.includePeerReceipts
+    val markerByRunId = LinkedHashMap<String, String>()
+    // Runs not woken by new work from another bot: their replies are for the person.
+    val relayRunIds = HashSet<String>()
+    val sentReceiptIds = messages.filter { it.blocks.has("bot_message_sent") }.map { it.id }.toSet()
+    val mergedInto = LinkedHashMap<String, String>()
+    for (message in messages) {
+        if (!message.blocks.has("bot_message_received")) continue
+        val relay = !startsPeerWork(message)
+        val replyTo = message.replyToMessageId
+        if (includePeerReceipts && relay && !message.blocks.markUnread && !peerReceiptHasFiles(message) && replyTo != null && replyTo in sentReceiptIds) {
+            mergedInto[message.id] = replyTo
+        }
+        val runId = message.runId
+        if (runId != null && runId !in markerByRunId) {
+            markerByRunId[runId] = message.id
+            if (relay) relayRunIds += runId
+        }
+    }
+    val peerRunIds = options.knownPeerRunIds + markerByRunId.keys
+    val folded = LinkedHashMap<String, MutableList<ChatMessage>>()
+    val markerOf = LinkedHashMap<String, String>()
+    fun fold(markerId: String, message: ChatMessage): Boolean {
+        folded.getOrPut(markerId) { mutableListOf() } += message
+        markerOf[message.id] = markerId
+        return false
+    }
+
+    val visible = messages.filter { message ->
+        val runId = message.runId
+        val kinds = message.blocks.kinds
+        when {
+            // What woke the bot is its prompt, not a message: only what it does with it shows.
+            message.isDelivery -> false
+            runId != null && runId in options.backgroundRunIds -> kinds.any(::isBackgroundInputKind)
+            message.isPeerReceipt -> includePeerReceipts && message.id !in mergedInto
+            else -> {
+                // A reaction folds with its folded parent, so its count shows when that is opened.
+                val parentMarkerId = message.replyToMessageId?.let { markerOf[it] }
+                when {
+                    parentMarkerId != null && messageReaction(message) != null -> fold(parentMarkerId, message)
+                    runId == null || runId !in peerRunIds -> true
+                    // Cards for the person stay in place; previews without receipts keep only questions.
+                    kinds.any { if (includePeerReceipts) isPeerInputKind(it) else it == "ask" } -> true
+                    message.blocks.peerInlineText || (includePeerReceipts && message.blocks.peerInlineSteps) -> true
+                    // A relay is the bot's own reply to the person, so previews show it too.
+                    (!options.includeDelegatedReplyText && runId !in relayRunIds) || kinds.none { it in PEER_REPLY_KINDS || it == "app" } -> false
+                    // Only a bot's replies fold: a person's answer, steering or reaction stays in place.
+                    message.role != MessageRole.BOT -> true
+                    runId in relayRunIds -> true
+                    else -> {
+                        val markerId = if (includePeerReceipts) markerByRunId[runId] else null
+                        // A reply whose line is outside the loaded page stays in place.
+                        if (markerId == null) true else fold(markerId, message)
+                    }
+                }
+            }
+        }
+    }
+    return FoldedTranscript(visible, folded, markerOf, mergedInto)
+}
+
+/** The messages the person sees, other bots' replies left out. */
+fun userVisibleMessages(messages: List<ChatMessage>, options: TranscriptOptions = TranscriptOptions()): List<ChatMessage> =
+    foldPeerReplies(messages, options).messages
+
+/** The transcript with each opened line's folded replies right after it. */
+fun expandPeerReplies(transcript: FoldedTranscript, expandedMarkerIds: Set<String>): List<ChatMessage> {
+    if (expandedMarkerIds.isEmpty()) return transcript.messages
+    return transcript.messages.flatMap { message ->
+        if (message.id in expandedMarkerIds) listOf(message) + transcript.folded[message.id].orEmpty() else listOf(message)
+    }
+}
+
+/** Where a jump to a message lands: a dropped relay line resolves to the line it merged into. */
+fun jumpTargetId(transcript: FoldedTranscript, messageId: String): String = transcript.mergedInto[messageId] ?: messageId
+
+/**
+ * The emoji of a reaction, or null for any other message. A reaction is the person's reply to a
+ * message that is one text block holding one of [MESSAGE_REACTIONS] and quotes nothing.
+ */
+fun messageReaction(message: ChatMessage): String? {
+    if (message.role != MessageRole.USER || message.replyToMessageId == null || message.blocks.kinds.size != 1 || message.hasReplyQuotes) return null
+    return message.blocks.soleText?.takeIf { it in MESSAGE_REACTIONS }
+}
+
+/** One chip under a message: an emoji and how many times it was sent. */
+data class ReactionCount(val emoji: String, val count: Int)
+
+/** The messages that show, and the reaction chips under each, by message id, in the order first sent. */
+data class ReactionView(val visibleMessages: List<ChatMessage>, val reactions: Map<String, List<ReactionCount>>)
+
+/** Takes reactions out of [messages] and counts them on the messages they react to. */
+fun projectMessageReactions(messages: List<ChatMessage>): ReactionView {
+    val parents = messages.associateBy { it.id }
+    val answerMessageIds = messages.flatMap { it.blocks.answerMessageIds }.toSet()
+    val counts = LinkedHashMap<String, LinkedHashMap<String, Int>>()
+    val visible = messages.filter { message ->
+        // A question's linked answer is its own bubble even when it is one emoji.
+        if (message.id in answerMessageIds) return@filter true
+        val emoji = messageReaction(message)
+        val parentId = message.replyToMessageId
+        val parent = parentId?.let { parents[it] }
+        // A reply whose parent is outside the loaded page stays a bubble, so it can be opened.
+        if (emoji == null || parentId == null || parent == null || (messageReaction(parent) != null && parent.id !in answerMessageIds) || parentId == message.id) {
+            return@filter true
+        }
+        val forParent = counts.getOrPut(parentId) { LinkedHashMap() }
+        forParent[emoji] = (forParent[emoji] ?: 0) + 1
+        false
+    }
+    return ReactionView(visible, counts.mapValues { (_, byEmoji) -> byEmoji.map { (emoji, count) -> ReactionCount(emoji, count) } })
+}
+
+/** What an open chat draws: its messages, the reaction chips under them, and what folds under each line. */
+data class TranscriptView(
+    val messages: List<ChatMessage>,
+    val reactions: Map<String, List<ReactionCount>> = emptyMap(),
+    /** How many replies (not reactions) fold under each "X replied" line, by its message id. */
+    val foldedCounts: Map<String, Int> = emptyMap(),
+)
+
+/**
+ * The chat as the person sees it: [messages] with the rules above applied, the lines in
+ * [expandedMarkerIds] opened, and reactions as chips. [runTriggers] says what started each run.
+ */
+fun transcriptView(messages: List<ChatMessage>, runTriggers: Map<String, String> = emptyMap(), expandedMarkerIds: Set<String> = emptySet()): TranscriptView {
+    val transcript = foldPeerReplies(
+        messages,
+        TranscriptOptions(
+            includePeerReceipts = true,
+            knownPeerRunIds = runTriggers.filterValues { it == PEER_RUN_TRIGGER }.keys,
+            backgroundRunIds = runTriggers.filterValues { it in BACKGROUND_RUN_TRIGGERS }.keys,
+        ),
+    )
+    val reactions = projectMessageReactions(expandPeerReplies(transcript, expandedMarkerIds))
+    return TranscriptView(reactions.visibleMessages, reactions.reactions, transcript.folded.mapValues { (_, replies) -> replies.count { messageReaction(it) == null } }.filterValues { it > 0 })
+}

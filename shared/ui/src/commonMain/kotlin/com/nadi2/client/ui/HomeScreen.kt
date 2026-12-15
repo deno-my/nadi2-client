@@ -3,6 +3,7 @@ package com.nadi2.client.ui
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.bot_model
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.rail_usage
@@ -12,65 +13,26 @@ import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.settings_close
 import com.nadi2.client.ui.resources.chat_bot_profile
 import androidx.compose.animation.core.animateFloatAsState
-import com.nadi2.client.ui.resources.home_bots
-import com.nadi2.client.ui.resources.home_new_bot
-import com.nadi2.client.ui.resources.home_offline_pane
-import com.nadi2.client.ui.resources.home_no_chats
-import com.nadi2.client.ui.resources.home_no_chats_body
-import com.nadi2.client.ui.resources.home_choose_chat
-import kotlinx.coroutines.flow.drop
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.tween
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.nadi2.client.data.prefs.InMemoryLocalPreferences
-import com.nadi2.client.data.bots.AppApiBotRepository
-import com.nadi2.client.data.bots.BotProfile
-import com.nadi2.client.data.bots.BotRepository
-import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.CompositionLocalProvider
-import com.nadi2.client.data.bots.ArchivedBot
-import com.nadi2.client.ui.photo.BotPhotos
-import com.nadi2.client.ui.photo.LocalBotPhotos
-import com.nadi2.client.api.downloadFile
-import com.nadi2.client.data.thread.ChatFileCache
-import com.nadi2.client.ui.files.ChatFiles
-import com.nadi2.client.ui.files.ImageViewerHost
-import com.nadi2.client.ui.files.ImageViewerLayer
-import com.nadi2.client.ui.files.LocalChatFiles
-import com.nadi2.client.ui.files.LocalImageViewerHost
-import com.nadi2.client.ui.files.platformFileCacheDisk
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.focus.FocusRequester
-import com.nadi2.client.data.notify.AppNotifications
-import com.nadi2.client.data.prefs.LocalPreferences
-import com.nadi2.client.ui.theme.Nadi2Motion
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalNavigationDrawer
@@ -78,77 +40,135 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.nadi2.client.api.app.MeResponse
-import com.nadi2.client.core.AppInfo
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nadi2.client.api.downloadFile
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.core.currentClientKind
 import com.nadi2.client.data.auth.SessionState
+import com.nadi2.client.data.bots.AppApiBotRepository
+import com.nadi2.client.data.bots.ArchivedBot
+import com.nadi2.client.data.bots.BotProfile
+import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.chats.ChatSpace
+import com.nadi2.client.data.notify.AppNotifications
+import com.nadi2.client.data.pages.readPage
+import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.prefs.LocalPreferences
+import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.thread.AttachmentLimits
-import com.nadi2.client.data.thread.ComposerFiles
+import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.appApiFileUploader
 import com.nadi2.client.ui.components.BotAvatar
-import com.nadi2.client.ui.components.ButtonVariant
-import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.LocalMenuHost
-import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.components.MenuRow
-import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
-import com.nadi2.client.ui.components.PaneHeader
 import com.nadi2.client.ui.components.PersonAvatar
-import com.nadi2.client.ui.components.Segment
-import com.nadi2.client.ui.components.SegmentedControl
-import com.nadi2.client.ui.components.SettingsSection
-import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.TopBar
+import com.nadi2.client.ui.files.ChatFiles
+import com.nadi2.client.ui.files.ImageViewerHost
+import com.nadi2.client.ui.files.ImageViewerLayer
+import com.nadi2.client.ui.files.LocalChatFiles
+import com.nadi2.client.ui.files.LocalImageViewerHost
+import com.nadi2.client.ui.files.platformFileCacheDisk
 import com.nadi2.client.ui.icons.Nadi2Icons
-import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.ui.pages.ChatWidthBesidePage
+import com.nadi2.client.ui.pages.CoversNativeViews
+import com.nadi2.client.ui.pages.LocalOpenPage
+import com.nadi2.client.ui.pages.LocalPageHost
+import com.nadi2.client.ui.pages.PageHost
+import com.nadi2.client.ui.pages.ChatPagePreviews
+import com.nadi2.client.ui.pages.LocalAllPagePreviews
+import com.nadi2.client.ui.pages.LocalPagePreviews
+import com.nadi2.client.ui.pages.PagePreviews
+import com.nadi2.client.ui.pages.PageReads
+import com.nadi2.client.ui.pages.rememberPagePreviewRenderer
+import com.nadi2.client.ui.pages.PageMinWidth
+import com.nadi2.client.ui.pages.PagePanel
+import com.nadi2.client.ui.pages.PageRequest
+import com.nadi2.client.ui.photo.BotPhotos
+import com.nadi2.client.ui.photo.LocalBotPhotos
+import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.home_chats
+import com.nadi2.client.ui.resources.home_choose_chat
+import com.nadi2.client.ui.resources.home_new_bot
+import com.nadi2.client.ui.resources.home_no_chats
+import com.nadi2.client.ui.resources.home_no_chats_body
+import com.nadi2.client.ui.resources.home_offline_pane
 import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.video.LocalVideoHost
+import com.nadi2.client.ui.video.VideoHost
+import com.nadi2.client.ui.video.VideoLayer
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The places of the signed-in home. A phone's menu leads to the chats and Settings; a computer's
  * icon bar leads to every one, and those not built yet show a Coming soon page.
  */
 enum class Destination(val title: StringResource) {
-    CHATS(Res.string.home_bots),
+    CHATS(Res.string.home_chats),
     ARTIFACTS(Res.string.rail_artifacts),
     USAGE(Res.string.rail_usage),
     CONNECT(Res.string.rail_connect),
@@ -220,21 +240,34 @@ fun HomeScreen(
         onDispose { if (session.state.value !is SessionState.SignedIn) chatFiles?.clear() }
     }
     val viewer = remember(signedIn) { ImageViewerHost() }
+    val videos = remember(signedIn) { VideoHost() }
+    val pageReads = remember(signedIn) { PageReads { request -> readPage(session.appTransport { request.spaceId }, request.pageId) } }
+    val pages = remember(pageReads) { PageHost(pageReads) }
+    val previewRenderer = rememberPagePreviewRenderer()
+    val pagePreviews = remember(pageReads, previewRenderer) { previewRenderer?.let { PagePreviews(pageReads, it) } }
     val menus = remember(signedIn) { MenuHost() }
+    val connect = remember(signedIn) { ProviderConnect(AppApiProviderRepository(session.appTransport(), currentClientKind().removeSuffix("-native"))) }
     CompositionLocalProvider(
         LocalViewModelStoreOwner provides owner,
         LocalBotPhotos provides photos,
         LocalChatFiles provides chatFiles,
         LocalImageViewerHost provides viewer,
+        LocalVideoHost provides videos,
+        LocalPageHost provides pages,
+        LocalAllPagePreviews provides pagePreviews,
         LocalMenuHost provides menus,
+        LocalProviderConnect provides connect,
     ) {
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
-            Box(if (viewer.request != null || menus.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
-                HomeContent(session, signedIn, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands)
+            Box(if (viewer.request != null || videos.request != null || menus.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
+                HomeContent(session, signedIn, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands)
             }
+            if (pages.fullSize) FullSizePage(pages)
             ImageViewerLayer(viewer)
+            VideoLayer(videos)
             MenuLayer(menus)
+            if (viewer.request != null || videos.request != null || menus.request != null) CoversNativeViews()
         }
     }
 }
@@ -243,6 +276,7 @@ fun HomeScreen(
 private fun HomeContent(
     session: SessionManager,
     signedIn: SessionState.SignedIn,
+    connect: ProviderConnect,
     settings: AppSettingsStore,
     initialDestination: Destination,
     chatPane: (@Composable () -> Unit)?,
@@ -272,6 +306,7 @@ private fun HomeContent(
     }
     val settingsState by settingsModel.state.collectAsStateWithLifecycle()
     val account = settingsState.account
+    val providers = viewModel(key = "providers") { ProvidersViewModel(connect.repository) }
     val state by store.state.collectAsStateWithLifecycle()
     val sidebar = viewModel { SidebarViewModel(preferences) }
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
@@ -279,16 +314,38 @@ private fun HomeContent(
     val splitWidthsState by splitWidths.state.collectAsStateWithLifecycle()
     var destination by remember { mutableStateOf(initialDestination) }
     var openChat by remember { mutableStateOf<ChatRow?>(null) }
+    // The space whose chats show, kept between launches, and the chat left open in each of the others.
+    var shownSpace by remember { mutableStateOf(preferences.string(SPACE_KEY)) }
+    val leftOpen = remember { HashMap<String?, ChatRow?>() }
+    // Asked for each time, as commands are heard by a composition long past.
+    fun spaceNow() = state.list.spaces.let { all -> all.firstOrNull { it.spaceId == shownSpace } ?: all.firstOrNull { it.isCurrent } ?: all.firstOrNull() }
+    val space = spaceNow()
+    val showSpace: (String?) -> Unit = { id ->
+        val from = spaceNow()?.spaceId
+        if (id != null && id != from) {
+            leftOpen[from] = openChat
+            openChat = leftOpen[id]
+            shownSpace = id
+            preferences.setString(SPACE_KEY, id)
+        }
+    }
+    // A chat opens in its own space.
+    val openRow: (ChatRow) -> Unit = { row ->
+        showSpace(row.spaceId)
+        openChat = row
+    }
+    // Goes up when a chat was cleared, so the open one is read again.
+    var cleared by remember { mutableStateOf(0) }
     // The bots of each space, as a change to a bot names its space.
     val botsIn = remember(signedIn) {
         val spaces = HashMap<String?, BotRepository>();
         { space: String? -> spaces.getOrPut(space) { AppApiBotRepository(session.appTransport { space }) } }
     }
     // How many files a message may carry and how large, as the server says; its defaults until it answers.
-    var attachmentLimits by remember(signedIn) { mutableStateOf(AttachmentLimits()) }
+    val drafts = remember(signedIn) { ChatDrafts(scope) { row -> appApiFileUploader(session.appTransport { row.spaceId }) } }
     LaunchedEffect(signedIn) {
         (session.appApi().me() as? Nadi2Result.Success)?.value?.let {
-            attachmentLimits = AttachmentLimits.of(it.maxUploadSizeBytes, it.maxAttachmentsPerMessage)
+            drafts.limits = AttachmentLimits.of(it.maxUploadSizeBytes, it.maxAttachmentsPerMessage)
         }
     }
     // The bot whose profile is open (the inspector on a computer, a page on a phone), and the New bot form.
@@ -299,9 +356,9 @@ private fun HomeContent(
     var newBot by remember { mutableStateOf(start.newBot) }
     // The archived bots: their count ends the chat list, and the list replaces it when open.
     val archived = viewModel(key = "archived") {
-        ArchivedBotsViewModel(botsIn, spaces = { store.state.value.list.sections.map { it.spaceId }.ifEmpty { listOf(null) } })
+        ArchivedBotsViewModel(botsIn, spaces = { store.state.value.list.spaces.map { it.spaceId }.ifEmpty { listOf(null) } })
     }
-    val spaceIds = state.list.sections.map { it.spaceId }
+    val spaceIds = state.list.spaces.map { it.spaceId }
     LaunchedEffect(spaceIds) { if (spaceIds.size > 1) archived.load() }
     val archivedState by archived.state.collectAsStateWithLifecycle()
     var showArchived by remember { mutableStateOf(false) }
@@ -320,7 +377,7 @@ private fun HomeContent(
     val onRestored: () -> Unit = {
         scope.launch { store.refresh() }
         reopenAfterRestore?.let {
-            openChat = it
+            openRow(it)
             reopenAfterRestore = null
             closeArchived()
         }
@@ -330,7 +387,7 @@ private fun HomeContent(
     LaunchedEffect(state.list, startChatPending) {
         if (!startChatPending) return@LaunchedEffect
         state.list.botRow(start.chatWithBot ?: return@LaunchedEffect)?.let {
-            openChat = it
+            openRow(it)
             startChatPending = false
         }
     }
@@ -341,24 +398,48 @@ private fun HomeContent(
         }
     }
     // The open chat as the list now has it, so a rename or new colour shows at once.
-    val open = openChat?.let { o -> state.list.sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.key == o.key } } ?: o }
+    val open = openChat?.let { o -> state.list.row(o.kind, o.id) ?: o }
     val openBot: (String) -> Unit = { botId ->
-        state.list.sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.kind == ChatRow.Kind.BOT && it.id == botId } }?.let { openChat = it }
+        state.list.botRow(botId)?.let(openRow)
         destination = Destination.CHATS
     }
+    val unreadElsewhere = remember(state.list, space?.spaceId) {
+        val now = Clock.System.now()
+        state.list.spaces.filter { it.spaceId != space?.spaceId }.sumOf { it.unread(now) }
+    }
+    val pages = LocalPageHost.current
+    // A computer has room for one thing beside the chat: the page or the profile.
+    LaunchedEffect(pages?.request) { if (pages?.request != null) profileBot = null }
+    LaunchedEffect(profileBot) { if (profileBot != null) pages?.close() }
+    val canReadPages = ServerRoute.READ_PAGE in store.routes.collectAsState().value
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
-        OpenChat(
+        key(cleared) { OpenChat(
             session, signedIn, row, wide,
-            limits = attachmentLimits,
+            unreadElsewhere = unreadElsewhere,
+            canReadPages = canReadPages,
+            draft = drafts.of(row),
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
-        )
+            bots = botsIn(row.spaceId),
+            commands = commands,
+        ) }
     }
     val onArchived: (String) -> Unit = { botId ->
         if (profileBot == botId) profileBot = null
         if (openChat?.kind == ChatRow.Kind.BOT && openChat?.id == botId) openChat = null
         scope.launch { store.refresh() }
         archived.load()
+    }
+    // The bot that "Delete Writer?" asks about.
+    var deleting by remember { mutableStateOf<ChatRow?>(null) }
+    // Its chat closes, as does the chat of a group deleted with it.
+    val onDeleted: (String, Set<String>) -> Unit = { botId, groupIds ->
+        deleting = null
+        if (profileBot == botId) profileBot = null
+        openChat?.let { if (if (it.kind == ChatRow.Kind.BOT) it.id == botId else it.id in groupIds) openChat = null }
+        if (archivedOpen?.id == botId) archivedOpen = null
+        scope.launch { store.refresh() }
+        archived.onDeleted(botId)
     }
     val profile: @Composable (String, Boolean, Modifier) -> Unit = { botId, wide, modifier ->
         BotProfilePane(
@@ -367,7 +448,7 @@ private fun HomeContent(
             wide,
             onClose = { profileBot = null },
             onMessage = { bot ->
-                openChat = state.list.botRow(bot.id) ?: bot.toChatRow()
+                openRow(state.list.botRow(bot.id) ?: bot.toChatRow())
                 destination = Destination.CHATS
                 if (!wide) profileBot = null
             },
@@ -379,10 +460,16 @@ private fun HomeContent(
         )
     }
     val openNewBot: () -> Unit = { newBot = true }
+    val onCleared: (ChatRow) -> Unit = { if (openChat?.key == it.key) cleared++ }
     val searchFocus = remember { FocusRequester() }
     var focusSearch by remember { mutableStateOf(0) }
     // Chat news becomes a system notification while the app is in the background.
     LaunchedEffect(store, notifications) { notifications.deliver(store.alerts) }
+    // The app icon counts the unread chats of every space. A snoozed chat joins them as it comes back.
+    LaunchedEffect(store, notifications) {
+        val minutes = flow { while (true) { emit(Unit); delay(1.minutes) } }
+        notifications.showUnread(combine(store.state, minutes) { s, _ -> s.list.unread(Clock.System.now()) })
+    }
     LaunchedEffect(commands) {
         commands.commands.collect { command ->
             when (command) {
@@ -400,14 +487,17 @@ private fun HomeContent(
                     sidebar.setExpanded(true)
                 }
                 AppCommand.Settings -> destination = Destination.SETTINGS
-                is AppCommand.OpenChat -> {
-                    val row = if (command.groupId != null) {
-                        state.list.sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.kind == ChatRow.Kind.GROUP && it.id == command.groupId } }
-                    } else {
-                        state.list.botRow(command.botId)
-                    }
-                    if (row != null) {
-                        openChat = row
+                is AppCommand.ShowSpace -> store.state.value.list.spaces.getOrNull(command.index)?.let {
+                    showSpace(it.spaceId)
+                    destination = Destination.CHATS
+                }
+                // The open chat answers these.
+                AppCommand.ModelPicker, AppCommand.NextThinking -> Unit
+                // The list may still be on its way when a notification started the app.
+                is AppCommand.OpenChat -> launch {
+                    fun row(list: ChatList) = command.groupId?.let { list.row(ChatRow.Kind.GROUP, it) } ?: list.botRow(command.botId).takeIf { command.groupId == null }
+                    withTimeoutOrNull(OPEN_CHAT_WAIT) { store.state.mapNotNull { row(it.list) }.first() }?.let {
+                        openRow(it)
                         profileBot = null
                         destination = Destination.CHATS
                     }
@@ -416,15 +506,24 @@ private fun HomeContent(
         }
     }
     val settingsPage: @Composable () -> Unit = {
-        SettingsScreen(settingsModel, onBack = { destination = Destination.CHATS })
+        SettingsScreen(settingsModel, providers, onBack = { destination = Destination.CHATS })
     }
 
+    // "+ Provider" on a computer leads here, and what the New bot form holds is kept.
+    SideEffect {
+        connect.openSettings = {
+            newBot = false
+            providers.startConnecting()
+            settingsModel.openPage(SettingsPage.MODELS)
+            destination = Destination.SETTINGS
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (WindowWidthClass.of(maxWidth) == WindowWidthClass.EXPANDED) {
             val colors = Nadi2Theme.colors
             val gap = Nadi2Layout.panelGap
             val showChat: (ChatRow) -> Unit = {
-                openChat = it
+                openRow(it)
                 destination = Destination.CHATS
             }
             // Only collapsing and expanding the chat list animate; another place applies at once.
@@ -511,6 +610,7 @@ private fun HomeContent(
                                         onBack = closeArchived,
                                         onRestored = onRestored,
                                         selected = archivedOpen?.id,
+                                        spaceId = space?.spaceId,
                                         onOpen = { archivedOpen = it },
                                     )
                                 } else {
@@ -519,11 +619,13 @@ private fun HomeContent(
                                         openMenu = {},
                                         wide = true,
                                         onNewBot = openNewBot,
+                                        spaceId = space?.spaceId,
+                                        onSelectSpace = showSpace,
                                         selected = open?.key,
                                         onOpenChat = showChat,
                                         searchFocus = searchFocus,
                                         focusSearch = focusSearch,
-                                        archivedCount = archivedState.bots.size,
+                                        archivedCount = archivedState.bots.inSpace(space?.spaceId).size,
                                         onOpenArchived = openArchived,
                                         onEditProfile = { row ->
                                             showChat(row)
@@ -531,6 +633,8 @@ private fun HomeContent(
                                             editBot = row.id
                                         },
                                         onArchived = { onArchived(it.id) },
+                                        onCleared = onCleared,
+                                        onDelete = { deleting = it },
                                     )
                                 }
                             },
@@ -538,14 +642,17 @@ private fun HomeContent(
                                 when {
                                     readingArchived != null -> OpenChat(
                                         session, signedIn, readingArchived.toChatRow(), wide = true,
-                                        limits = attachmentLimits,
                                         onBack = { archivedOpen = null },
                                         onOpenProfile = null,
                                         readOnlyBanner = {
-                                            ArchivedBanner(busy = readingArchived.id in archivedState.restoring) {
-                                                reopenAfterRestore = readingArchived.toChatRow()
-                                                archived.restore(readingArchived)
-                                            }
+                                            ArchivedBanner(
+                                                busy = readingArchived.id in archivedState.restoring,
+                                                onRestore = {
+                                                    reopenAfterRestore = readingArchived.toChatRow()
+                                                    archived.restore(readingArchived)
+                                                },
+                                                onDelete = { deleting = readingArchived.toChatRow() },
+                                            )
                                         },
                                     )
                                     open != null -> chat(open, true)
@@ -565,7 +672,13 @@ private fun HomeContent(
                             SplitScreen.SETTINGS,
                             page,
                             null,
-                            { SettingsSectionsSidebar(settingsState.pages, settingsState.shownPage, onSelect = settingsModel::openPage) },
+                            {
+                                SettingsSectionsSidebar(settingsState.pages, settingsState.shownPage, onSelect = {
+                                    // Models, pressed while one of its pages is open, goes back to its list.
+                                    if (it == SettingsPage.MODELS && settingsState.shownPage == it) providers.toRoot()
+                                    settingsModel.openPage(it)
+                                })
+                            },
                             { settingsPage() },
                         )
                     }
@@ -579,7 +692,7 @@ private fun HomeContent(
                 gesturesEnabled = destination == Destination.CHATS && open == null,
                 drawerContent = {
                     PhoneMenu(
-                        state.list,
+                        space,
                         account,
                         onOpenBot = {
                             openBot(it)
@@ -604,41 +717,99 @@ private fun HomeContent(
                         } else if (open != null) {
                             chat(open, false)
                         } else if (showArchived) {
-                            ArchivedPane(archived, wide = false, onBack = closeArchived, onRestored = onRestored)
+                            ArchivedPane(archived, wide = false, onBack = closeArchived, onRestored = onRestored, spaceId = space?.spaceId)
                         } else {
                             ChatListPane(
                                 store,
                                 openMenu = { scope.launch { drawer.open() } },
                                 wide = false,
                                 onNewBot = openNewBot,
-                                onOpenChat = { openChat = it },
-                                archivedCount = archivedState.bots.size,
+                                spaceId = space?.spaceId,
+                                onSelectSpace = showSpace,
+                                onIntegrations = { destination = Destination.CONNECT },
+                                onOpenChat = openRow,
+                                onEditProfile = {
+                                    profileBot = it.id
+                                    editBot = it.id
+                                },
+                                archivedCount = archivedState.bots.inSpace(space?.spaceId).size,
                                 onOpenArchived = openArchived,
                                 onArchived = { onArchived(it.id) },
+                                onCleared = onCleared,
+                                onDelete = { deleting = it },
                             )
                         }
                         Destination.SETTINGS -> settingsPage()
-                        // The phone's menu does not lead to these yet.
-                        Destination.ARTIFACTS, Destination.USAGE, Destination.CONNECT -> ComingSoonPane(stringResource(destination.title), destination.railIcon)
+                        // Only the list's Integrations button leads here on a phone.
+                        Destination.ARTIFACTS, Destination.USAGE, Destination.CONNECT -> Column(Modifier.fillMaxSize()) {
+                            TopBar(leading = {
+                                Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), { destination = Destination.CHATS }, iconSize = 26.dp)
+                            })
+                            ComingSoonPane(stringResource(destination.title), destination.railIcon)
+                        }
                     }
                 }
             }
         }
     }
 
+    deleting?.let { row ->
+        DeleteBotDialog(
+            row.name,
+            groupsToo = { botsIn(row.spaceId).removePreview(row.id) },
+            delete = { deleteMemories -> store.remove(row, deleteMemories) },
+            onDeleted = { groupIds -> onDeleted(row.id, groupIds) },
+            onDismiss = { deleting = null },
+        )
+    }
     if (newBot) {
         NewBotFlow(
-            botsIn(null),
+            // In the space that shows.
+            botsIn(space?.spaceId),
             onDismiss = { newBot = false },
             onCreated = { bot ->
                 newBot = false
-                openChat = bot.toChatRow()
+                openChat = bot.toChatRow().copy(spaceId = space?.spaceId)
                 destination = Destination.CHATS
                 scope.launch { store.refresh() }
             },
         )
     }
 }
+
+/** The open page over the whole window. Escape puts it back beside the chat. */
+@Composable
+private fun FullSizePage(pages: PageHost) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    NoticedPage(
+        pages,
+        Modifier.fillMaxSize().focusRequester(focus).onKeyEvent {
+            if (it.key != Key.Escape || it.type != KeyEventType.KeyDown) return@onKeyEvent false
+            pages.fullSize = false
+            true
+        }.focusable(),
+    )
+}
+
+/** The open page, with a line under it for how saving it went. */
+@Composable
+private fun NoticedPage(pages: PageHost, modifier: Modifier) {
+    var notice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(notice) {
+        if (notice == null) return@LaunchedEffect
+        delay(PAGE_NOTICE_MS)
+        notice = null
+    }
+    Column(modifier) {
+        PagePanel(pages, { notice = it }, Modifier.weight(1f))
+        notice?.let {
+            Text(it, Modifier.fillMaxWidth().background(Nadi2Theme.colors.muted).padding(horizontal = 14.dp, vertical = Nadi2Spacing.sm), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.caption)
+        }
+    }
+}
+
+private const val PAGE_NOTICE_MS = 3_500L
 
 /** One open chat: its store lives while the chat is shown and follows the chat live. */
 @Composable
@@ -647,39 +818,101 @@ private fun OpenChat(
     signedIn: SessionState.SignedIn,
     row: ChatRow,
     wide: Boolean,
-    limits: AttachmentLimits,
     onBack: () -> Unit,
     onOpenProfile: (() -> Unit)?,
+    /** What waits in the composer; null for a chat that can only be read. */
+    draft: ChatDraft? = null,
     readOnlyBanner: (@Composable () -> Unit)? = null,
+    unreadElsewhere: Int = 0,
+    canReadPages: Boolean = false,
+    /** Reads and changes the bot's models; null when the chat is only read. */
+    bots: BotRepository? = null,
+    commands: AppCommands? = null,
 ) {
     key(row.key) {
         val scope = rememberCoroutineScope()
-        val currentLimits by rememberUpdatedState(limits)
         val store = remember {
-            // A read-only chat (an archived one) takes no files.
-            val files = if (readOnlyBanner == null) {
-                ComposerFiles(row.target, scope, appApiFileUploader(session.appTransport { row.spaceId }), limits = { currentLimits })
-            } else {
-                null
-            }
             ThreadStore(
                 session.appApi { row.spaceId }, row.target, scope,
-                onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = files, readOnly = readOnlyBanner != null,
+                onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft?.files, readOnly = readOnlyBanner != null,
             )
         }
-        LaunchedEffect(limits) { store.files?.refreshLimits() }
         DisposableEffect(store) {
             store.start()
             onDispose { store.stop() }
         }
-        // On a computer the window's top strip shows the chat's name.
-        ChatScreen(store, row.header(), wide, onBack, onOpenProfile = onOpenProfile, showHeader = !wide, readOnlyBanner = readOnlyBanner)
+        val pages = LocalPageHost.current
+        DisposableEffect(pages) { onDispose { pages?.close() } }
+        val openPage: ((String, String) -> Unit)? = if (pages != null && canReadPages) ({ id, title -> pages.open(PageRequest(id, title, row.spaceId)) }) else null
+        val allPreviews = LocalAllPagePreviews.current
+        val previews = remember(allPreviews) { allPreviews?.let { ChatPagePreviews(it, row.spaceId) } }
+        CompositionLocalProvider(LocalOpenPage provides openPage, LocalPagePreviews provides previews) {
+            BoxWithConstraints {
+                val beside = wide && pages?.request != null
+                val fits = maxWidth >= ChatWidthBesidePage + PageMinWidth
+                Row(Modifier.fillMaxSize()) {
+                    // On a computer the window's top strip shows the chat's name.
+                    Box(if (beside && fits) Modifier.width(ChatWidthBesidePage) else Modifier.weight(1f)) {
+                        val chatDraft = draft ?: remember { ChatDraft() }
+                        WithBotModels(row, bots, commands) { modelButton, modelMenu, modelNotice ->
+                            ChatScreen(
+                                store, row.header(), wide, onBack, unreadElsewhere, chatDraft,
+                                onOpenProfile = onOpenProfile, showHeader = !wide, narrow = beside && fits, readOnlyBanner = readOnlyBanner,
+                                modelButton = modelButton, modelMenu = modelMenu, modelNotice = modelNotice,
+                            )
+                        }
+                    }
+                    if (beside && fits) {
+                        Box(Modifier.width(Nadi2Layout.hairline).fillMaxHeight().background(Nadi2Theme.colors.paneDivider))
+                        if (!pages.fullSize) NoticedPage(pages, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                    }
+                }
+                // With no room beside the chat, the page covers it.
+                if (beside && !fits && !pages.fullSize) NoticedPage(pages, Modifier.fillMaxSize())
+            }
+        }
     }
 }
 
-/** The phone's side menu: the account, the bots, New bot, and Settings at the bottom. */
+/**
+ * A bot's chat gets its model in the message box, and the picker the button or Shift-Command-M
+ * opens. A group, or a chat that can only be read ([bots] null), gets none.
+ */
 @Composable
-private fun PhoneMenu(list: ChatList, account: Account, onOpenBot: (String) -> Unit, onNewBot: () -> Unit, onSelect: (Destination) -> Unit) {
+private fun WithBotModels(
+    row: ChatRow,
+    bots: BotRepository?,
+    commands: AppCommands?,
+    content: @Composable (modelButton: @Composable () -> Unit, modelMenu: @Composable () -> Unit, modelNotice: String?) -> Unit,
+) {
+    if (bots == null || row.kind != ChatRow.Kind.BOT) {
+        content({}, {}, null)
+        return
+    }
+    val models = viewModel(key = "bot-models-${row.id}") { BotModelsViewModel(bots, row.id) }
+    val modelsState by models.state.collectAsStateWithLifecycle()
+    var picking by remember { mutableStateOf(false) }
+    // They may have changed on the web since this chat was last open; the picker reads them itself.
+    LaunchedEffect(Unit) { if (modelsState.models != null) models.load() }
+    LaunchedEffect(commands) {
+        commands?.commands?.collect { command ->
+            when (command) {
+                AppCommand.ModelPicker -> picking = !picking
+                AppCommand.NextThinking -> models.nextThinking()
+                else -> Unit
+            }
+        }
+    }
+    content(
+        { ModelChip(modelsState.modelName ?: stringResource(Res.string.bot_model), onClick = { picking = true }) },
+        { if (picking) BotModelPicker(models, modelsState, row.name, ModelTarget.Main, onDismiss = { picking = false }, above = true, showShortcuts = true) },
+        modelsState.notice.takeUnless { picking }?.text(),
+    )
+}
+
+/** The phone's side menu: the account, the bots of the space that shows, New bot, and Settings at the bottom. */
+@Composable
+private fun PhoneMenu(space: ChatSpace?, account: Account, onOpenBot: (String) -> Unit, onNewBot: () -> Unit, onSelect: (Destination) -> Unit) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     Row(Modifier.width(MenuWidth).fillMaxHeight().background(colors.dialog)) {
@@ -695,15 +928,10 @@ private fun PhoneMenu(list: ChatList, account: Account, onOpenBot: (String) -> U
                     Text(account.email ?: account.server, color = colors.mutedForeground, style = type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Text(
-                stringResource(Res.string.home_bots),
-                Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
-                color = colors.mutedForeground,
-                style = type.secondary.copy(fontWeight = FontWeight.SemiBold),
-            )
+            val bots = remember(space) { space?.rows.orEmpty().filter { it.kind == ChatRow.Kind.BOT }.sortedBy { it.name.lowercase() } }
             LazyColumn(Modifier.weight(1f)) {
-                items(list.bots, key = { "bot-${it.id}" }) { bot ->
-                    MenuRow(bot.name, onClick = { onOpenBot(bot.id) }) { BotAvatar(bot.color, bot.id, 36.dp) }
+                items(bots, key = { "bot-${it.id}" }) { bot ->
+                    MenuRow(bot.name, onClick = { onOpenBot(bot.id) }) { BotAvatar(bot.color, bot.id, 36.dp, logo = bot.logoAvatar) }
                 }
                 item {
                     MenuRow(stringResource(Res.string.home_new_bot), Modifier.padding(top = Nadi2Spacing.xxs), onClick = onNewBot) { NewBotTile(36.dp) }
@@ -789,11 +1017,15 @@ data class HomeStart(
     val newBot: Boolean = false,
 )
 
-/** The list's row for a bot's chat, if the list has it yet. */
-private fun ChatList.botRow(botId: String): ChatRow? =
-    sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.kind == ChatRow.Kind.BOT && it.id == botId } }
+/** How long a tapped notification waits for the list to have its chat. */
+private val OPEN_CHAT_WAIT = 20.seconds
 
-/** A chat row for a bot the list may not have yet, such as one just created. */
+/** The preference that remembers the space whose chats show. */
+internal const val SPACE_KEY = "spaces.shown"
+
+/** The list's row for a bot's chat, if the list has it yet. */
+private fun ChatList.botRow(botId: String): ChatRow? = row(ChatRow.Kind.BOT, botId)
+
 /** An archived bot as a chat row, for its read-only chat. */
 internal fun ArchivedBot.toChatRow() = ChatRow(
     id = id,
@@ -806,8 +1038,10 @@ internal fun ArchivedBot.toChatRow() = ChatRow(
     pinned = false,
     unread = false,
     spaceId = spaceId,
+    logoAvatar = logoAvatar,
 )
 
+/** A chat row for a bot the list may not have yet, such as one just created. */
 internal fun BotProfile.toChatRow() = ChatRow(
     id = id,
     kind = ChatRow.Kind.BOT,
@@ -818,4 +1052,5 @@ internal fun BotProfile.toChatRow() = ChatRow(
     memberColors = emptyList(),
     pinned = false,
     unread = false,
+    logoAvatar = logoAvatar,
 )

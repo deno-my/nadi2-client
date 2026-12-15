@@ -11,6 +11,10 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -18,10 +22,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.test.assertNull
 
 class ChatAlertsTest {
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
@@ -73,11 +73,11 @@ class ChatAlertsTest {
         val marks = mutableListOf<String>()
         val store = store(marks = marks)
         store.refresh()
-        val row = store.state.value.list.sections[0].rows[0]
+        val row = store.state.value.list.spaces[0].rows[0]
         assertIs<Nadi2Result.Success<Unit>>(store.setUnread(row, unread = true))
-        assertEquals(true, store.state.value.list.sections[0].rows[0].unread)
+        assertEquals(true, store.state.value.list.spaces[0].rows[0].unread)
         assertIs<Nadi2Result.Success<Unit>>(store.setUnread(row, unread = false))
-        assertEquals(false, store.state.value.list.sections[0].rows[0].unread)
+        assertEquals(false, store.state.value.list.spaces[0].rows[0].unread)
         assertEquals(listOf("/api/app/thread/unread {\"botId\":\"b1\"}", "/api/app/thread/read {\"botId\":\"b1\"}"), marks)
     }
 
@@ -85,9 +85,9 @@ class ChatAlertsTest {
     fun aRefusedMarkGoesBack() = runTest {
         val store = store(markStatus = HttpStatusCode.InternalServerError)
         store.refresh()
-        val row = store.state.value.list.sections[0].rows[0]
+        val row = store.state.value.list.spaces[0].rows[0]
         assertIs<Nadi2Result.Failure>(store.setUnread(row, unread = true))
-        assertEquals(false, store.state.value.list.sections[0].rows[0].unread)
+        assertEquals(false, store.state.value.list.spaces[0].rows[0].unread)
     }
 
     @Test
@@ -112,5 +112,22 @@ class ChatAlertsTest {
         assertEquals(ChatAlert.Kind.HELP, ChatAlert.kindOf("help"))
         assertEquals(ChatAlert.Kind.TAKEOVER, ChatAlert.kindOf("takeover"))
         assertNull(ChatAlert.kindOf("other"))
+    }
+
+    @Test
+    fun theIconsBadgeFollowsTheUnreadChatsAndGoesWithTheSession() = runTest {
+        val shown = mutableListOf<Int>()
+        val notifier = object : SystemNotifier {
+            override fun show(alert: ChatAlert) = Unit
+            override fun badge(unread: Int) { shown += unread }
+        }
+        val unread = MutableStateFlow(3)
+        val job = launch { AppNotifications(MutableStateFlow(true), notifier).showUnread(unread) }
+        runCurrent()
+        unread.value = 2
+        runCurrent()
+        job.cancel()
+        runCurrent()
+        assertEquals(listOf(3, 2, 0), shown)
     }
 }

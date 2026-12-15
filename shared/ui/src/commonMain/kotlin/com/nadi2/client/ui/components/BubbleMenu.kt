@@ -23,7 +23,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -64,6 +67,9 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.overlapping
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy
+import com.nadi2.client.ui.resources.chat_done
+import com.nadi2.client.ui.resources.chat_quote
+import com.nadi2.client.ui.resources.chat_select_text
 import com.nadi2.client.ui.resources.chat_message_options
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -71,6 +77,9 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Told after a message was copied, to say so. */
 val LocalOnCopied = staticCompositionLocalOf<() -> Unit> { {} }
+
+/** Quotes the text selected in the message, or with null the message, in a reply; null where that is not possible. */
+internal val LocalOnQuote = compositionLocalOf<((selected: String?) -> Unit)?> { null }
 
 internal const val BUBBLE_TAG = "bubble"
 internal const val MENU_TAG = "message-menu"
@@ -90,10 +99,10 @@ private val MORE_LINE = 22.dp
 /**
  * A bubble on its side of the transcript, no wider than [fraction] of it, with the message menu
  * when there is [copyText]. On a computer the text can be selected, and Copy then takes only the
- * selection. The menu opens beside the bubble (under it when the window has no room there, so it
+ * selection, as Quote does. The menu opens beside the bubble (under it when the window has no room there, so it
  * never covers the message) from a right-click or from the button that shows while the pointer is
  * over the message. On touch it opens under the bubble from a long press, or from a button there
- * ([moreUnderneath]).
+ * ([moreUnderneath]); Select text in it lets the text be selected, with Quote and Copy below.
  */
 @Composable
 internal fun BubbleSlot(
@@ -120,8 +129,7 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     val selection = rememberSelectionState()
     // Read at the press: the button and the menu both take the focus, which drops the selection.
     var selected by remember { mutableStateOf("") }
-    val readSelection = { selected = selection.selectedTexts.joinToString("\n") { it.text } }
-    val copied = selected.ifEmpty { copyText }
+    val readSelection = { selected = selection.text }
     val close = {
         open = false
         selected = ""
@@ -149,7 +157,7 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
         ) {
             MoreButton(Modifier, onClick = { open = true })
             val beside = if (atEnd) -(MENU_WIDTH + MENU_GAP) else Nadi2Layout.controlHeightSm + MENU_GAP
-            MessageMenu(open && roomBeside, copied, DpOffset(beside, -Nadi2Layout.controlHeightSm), close)
+            MessageMenu(open && roomBeside, copyText, selected, DpOffset(beside, -Nadi2Layout.controlHeightSm), onDismiss = close)
         }
     }
     Row(Modifier.hoverable(interaction), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -159,7 +167,7 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
             open = true
         }) {
             SelectionContainer(selection) { bubble() }
-            MessageMenu(open && !roomBeside, copied, DpOffset(0.dp, MENU_GAP), close)
+            MessageMenu(open && !roomBeside, copyText, selected, DpOffset(0.dp, MENU_GAP), onDismiss = close)
         }
         if (!atEnd) more()
     }
@@ -168,9 +176,16 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
 @Composable
 private fun TouchBubble(copyText: String, atEnd: Boolean, moreUnderneath: Boolean, width: Modifier, bubble: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    val selection = rememberSelectionState()
     val haptics = LocalHapticFeedback.current
     val options = stringResource(Res.string.chat_message_options)
     Column(horizontalAlignment = if (atEnd) Alignment.End else Alignment.Start) {
+        if (selecting) {
+            Box(width.testTag(BUBBLE_TAG)) { SelectionContainer(selection) { bubble() } }
+            SelectionButtons(selection, onDone = { selecting = false })
+            return@Column
+        }
         Box(
             width
                 .testTag(BUBBLE_TAG)
@@ -181,7 +196,7 @@ private fun TouchBubble(copyText: String, atEnd: Boolean, moreUnderneath: Boolea
                 },
         ) {
             bubble()
-            MessageMenu(open, copyText, DpOffset(0.dp, MENU_GAP)) { open = false }
+            MessageMenu(open, copyText, "", DpOffset(0.dp, MENU_GAP), onSelectText = { selecting = true }) { open = false }
         }
         if (moreUnderneath) {
             // Its glyph lines up near the bubble's edge, and its tap area reaches past the line it takes.
@@ -192,6 +207,40 @@ private fun TouchBubble(copyText: String, atEnd: Boolean, moreUnderneath: Boolea
         }
     }
 }
+
+/** Under a message whose text is being selected on touch: what to do with the selection. */
+@Suppress("DEPRECATION") // As in the menu: the text clipboard works on every target.
+@Composable
+private fun SelectionButtons(selection: SelectionState, onDone: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    val onCopied = LocalOnCopied.current
+    val onQuote = LocalOnQuote.current
+    // The whole message is selected to start with, once it has been laid out.
+    LaunchedEffect(selection) {
+        withFrameNanos {}
+        selection.selectAll()
+    }
+    // Read at the press: a button may take the focus, which drops the selection.
+    var selected by remember { mutableStateOf("") }
+    Row(Modifier.padding(top = 4.dp).beforePress { selected = selection.text }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (onQuote != null) {
+            Nadi2Button(stringResource(Res.string.chat_quote), {
+                onQuote(selected)
+                onDone()
+            }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
+        }
+        Nadi2Button(stringResource(Res.string.chat_copy), {
+            if (selected.isNotEmpty()) {
+                clipboard.setText(AnnotatedString(selected))
+                onCopied()
+            }
+            onDone()
+        }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
+        Nadi2Button(stringResource(Res.string.chat_done), onDone, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+    }
+}
+
+private val SelectionState.text: String get() = selectedTexts.joinToString("\n") { it.text }
 
 @Composable
 private fun MoreButton(modifier: Modifier, onClick: () -> Unit) {
@@ -209,16 +258,18 @@ private fun MoreButton(modifier: Modifier, onClick: () -> Unit) {
 }
 
 /**
- * The message menu: Copy, as compact as the system's own context menu. Material's dropdown menu
+ * The message menu: Copy and Quote, of the text [selected] or else the whole message, and on touch
+ * Select text. It is as compact as the system's own context menu. Material's dropdown menu
  * cannot be used for it, as its rows are at least 48 points and it pads them by 8 above and below.
  */
 @Suppress("DEPRECATION") // LocalClipboard needs a platform ClipEntry; the text clipboard works on every target.
 @Composable
-private fun MessageMenu(expanded: Boolean, copyText: String, offset: DpOffset, onDismiss: () -> Unit) {
+private fun MessageMenu(expanded: Boolean, copyText: String, selected: String, offset: DpOffset, onSelectText: (() -> Unit)? = null, onDismiss: () -> Unit) {
     if (!expanded) return
     val desktop = Nadi2Theme.isDesktop
     val clipboard = LocalClipboardManager.current
     val onCopied = LocalOnCopied.current
+    val onQuote = LocalOnQuote.current
     val density = LocalDensity.current
     // On touch the menu also stays clear of the status bar and the home indicator.
     val position = with(density) {
@@ -249,8 +300,20 @@ private fun MessageMenu(expanded: Boolean, copyText: String, offset: DpOffset, o
         ) {
             MenuChoice(Nadi2Icons.Copy, stringResource(Res.string.chat_copy)) {
                 onDismiss()
-                clipboard.setText(AnnotatedString(copyText))
+                clipboard.setText(AnnotatedString(selected.ifEmpty { copyText }))
                 onCopied()
+            }
+            if (onQuote != null) {
+                MenuChoice(Nadi2Icons.Reply, stringResource(Res.string.chat_quote)) {
+                    onDismiss()
+                    onQuote(selected.ifEmpty { null })
+                }
+            }
+            if (onSelectText != null) {
+                MenuChoice(Nadi2Icons.TextSelect, stringResource(Res.string.chat_select_text)) {
+                    onDismiss()
+                    onSelectText()
+                }
             }
         }
     }
@@ -260,7 +323,7 @@ private fun MessageMenu(expanded: Boolean, copyText: String, offset: DpOffset, o
  * [offset] from the bottom left of what the menu opens from, and kept in the window, [margin] from
  * its top and bottom. A menu meant to open underneath goes above when there is no room there.
  */
-private class MenuPosition(private val offset: IntOffset, private val margin: Int) : PopupPositionProvider {
+internal class MenuPosition(private val offset: IntOffset, private val margin: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val (width, height) = popupContentSize
         val start = anchorBounds.left + offset.x

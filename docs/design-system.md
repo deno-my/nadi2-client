@@ -14,33 +14,33 @@ The look of every graphical app comes from one Compose theme and one set of comp
 
 ## Touch and desktop
 
-`Nadi2Theme(formFactor = ...)` picks one of two sets of type and component sizes: `TOUCH` on Android and iOS (iPad included), `DESKTOP` on macOS, Windows, Linux and the web. The default comes from the platform. The form factor also picks the palette: the phone keeps the merged set below, the computer uses it with a soft grey page (see [The computer's palette](#the-computers-palette)).
+`Nadi2Theme(formFactor = ...)` picks one of two sets of type and component sizes: `TOUCH` on Android and iOS (iPad included), `DESKTOP` on macOS, Windows, Linux and the web. The default comes from the platform. The form factor also picks the palette: the phone keeps the merged set below, the computer uses it with a grey window (see [The computer's palette](#the-computers-palette)).
 
-Touch: body 17/22, rows 52 tall with 52 avatars, 44-point targets, 51×31 switches, pill buttons 48 tall. Desktop: body 14/20, rows with 36 avatars on a 300-wide sidebar, 32-tall buttons, 32×18 switches, regular text at weight 420.
+Touch: body 17/22, rows 52 tall with 52 avatars, 44-point targets, 51×31 switches, pill buttons 48 tall. Desktop: body 14/22, words in controls 13/18, rows with 34 avatars on a 300-wide sidebar, 28-tall buttons, fields and icon buttons with 6-point corners (24 for a small button or a menu row), 32×18 switches. Dialogs on a computer have 12-point corners and 16 of padding. Text is not tracked in, but for large titles.
 
 ## Colours: one merged set
 
-The design tokens have a phone palette and a Mac palette. The apps start from one set for both, in light and dark; the computer then swaps in a grey page (below). Each token takes the phone's value unless the Mac's reads better on both:
+The design tokens have a phone palette and a Mac palette. The apps start from one set for both, in light and dark; the computer then swaps in a grey window (below). Each token takes the phone's value unless the Mac's reads better on both:
 
-- **Text greys come from the Mac**: foreground `#111214` / `#F2F3F5`, muted foreground `#5C616A` / `#A4A8B0` and faint `#7C818A` / `#7C808A`. They are solid colours with more contrast than the phone's translucent labels, and the same on every background.
-- **Primary is the foreground**: `#111214` on light, `#F2F3F5` on dark, as on the Mac. The phone's pure black and white looked harsher next to the greys.
-- **The light background is white** (Mac), and the light selected-row fill is the Mac's `#1112140F`, which still shows on white.
+- **Text is a soft near-black**, not black: foreground `#26282C` on light and a soft near-white `#E3E5E8` on dark. The greys come from the Mac: muted foreground `#5C616A` / `#A4A8B0` and faint `#7C818A` / `#7C808A`. They are solid colours with more contrast than the phone's translucent labels, and the same on every background.
+- **Primary fills stay strong**: `#111214` on light, `#F2F3F5` on dark, as on the Mac.
+- **The page is off-white**, `#FAFAFB`, and `#17181A` on dark, the same on phones and computers. The light selected-row fill is the text colour at 6%, which still shows on it.
 - **Fills, separators, fields and status colours come from the phone**: secondary, accent, input, overlay, the system blues, greens and reds.
 - **Your bubble in a group chat is neutral grey**: `#EBEDF1` on light (Mac) and `#5C5C5C` on dark (phone).
 
 | Token | Light | Dark |
 | --- | --- | --- |
-| background | `#FFFFFF` | `#141414` |
+| background | `#FAFAFB` | `#17181A` |
 | dialog | `#FFFFFF` | `#1E1E1E` |
-| foreground | `#111214` | `#F2F3F5` |
-| card | `#EFEFEF` | `#202020` |
-| popover | `#FFFFFF` | `#202020` |
+| foreground | `#26282C` | `#E3E5E8` |
+| card | `#EFEFEF` | `#222326` |
+| popover | `#FFFFFF` | `#222326` |
 | glass fill / stroke (composer) | `#FFFFFF` / `#14141416` | `#2C2C2E` / `#FCFCFC26` |
 | primary / on primary | `#111214` / `#FFFFFF` | `#F2F3F5` / `#111214` |
 | primary hover / disabled | `#2A2C32` / `#11121426` | `#D6D8DD` / `#F2F3F521` |
 | secondary | `#7676801F` | `#7676803D` |
-| chat user (groups) / text | `#EBEDF1` / `#111214` | `#5C5C5C` / `#FFFFFF` |
-| muted | `#F2F2F1` | `#202020` |
+| chat user (groups) / text | `#EBEDF1` / `#26282C` | `#5C5C5C` / `#FFFFFF` |
+| muted | `#F1F1F3` | `#222326` |
 | muted foreground | `#5C616A` | `#A4A8B0` |
 | faint foreground | `#7C818A` | `#7C808A` |
 | accent | `#78788029` | `#78788052` |
@@ -49,7 +49,7 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | input | `#3C3C434A` | `#54545899` |
 | ring | `#6C6C70` | `#3B82F6` |
 | sidebar | `#F7F7F7` | `#1E1E1E` |
-| sidebar accent (selected row) | `#1112140F` | `#2B2B2E` |
+| sidebar accent (selected row) | `#26282C0F` | `#2B2B2E` |
 | sidebar hover | `#78788029` | `#78788052` |
 | card outline (computer groups) | `#14141414` | `#FCFCFC14` |
 | link, working status | `#0C64C1` | `#459FFE` |
@@ -61,7 +61,7 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | overlay | `rgba(0,0,0,0.19)` | `rgba(0,0,0,0.28)` |
 | page tile / edge / line | `#ECECEE` / `#DADADD` / `#A1A1A6` | `#343434` / `#414141` / `#626262` |
 
-Brand: accent `#3DDC97`, ink `#0B0B0F`, bot eyes `#101014`, bot colours `#3EC5A8 #F5A03C #6A6BF5 #9B5CF6 #3B82F6 #F2622A #D9508A`.
+Brand: accent `#3DDC97`, ink `#0B0B0F`, New bot colours, the web app's eleven: `#FFFFFF #A97EFE #00C972 #FF781C #1CC3B0 #2A92FE #FFAF38 #A27952 #FF3E51 #FF5EB1 #94A3B8`. The server stores these values; the apps draw every bot colour calmer (`softBotColor`): the same hue with 83% of its strength and a little darker, so violet `#A97EFE` shows as `#8F6FD6`. White stays white.
 
 ## The computer's palette
 
@@ -69,13 +69,11 @@ On a computer (`Nadi2FormFactor.DESKTOP`) `Nadi2Theme` uses `DesktopLightColors`
 
 | Token | Light | Dark |
 | --- | --- | --- |
-| background (panels) | `#F5F5F6` | `#141414` |
 | rail (the window) | `#E8E8EB` | `#0F0F0F` |
 | pane divider | `#E5E5E6` | `#262628` |
 | card outline (settings and bot profile groups, and the lines between their rows) | `#E9E9EA` | `#2C2C2E` |
 | sidebar accent (selected row) | `#EEEEF0` | `#2B2B2E` |
-| sidebar hover | `#F1F1F3` | `#232325` |
-| muted (the bot's bubble, tracks) | `#EBEBED` | `#202020` |
+| sidebar hover | `#F4F4F6` | `#232325` |
 | chat user (groups) | `#E6E8ED` | `#5C5C5C` |
 | page tile | `#EAEAEC` | `#343434` |
 
@@ -83,23 +81,45 @@ The selected segment of a segmented control is `primaryForeground` (white) in li
 
 ## Your message bubbles
 
-In a chat with one bot, your bubbles take the bot's colour with white text. A light colour is darkened in small OKLCH lightness steps until white text reaches 3:1 contrast, so orange `#FF781C` becomes `#F16B00` and blue `#2A92FE` stays as it is. In a group chat your bubbles are the neutral grey `chatUser`. Bot replies sit on `muted`.
+In a chat with one bot, your bubbles take the bot's colour, as calm as it is drawn, with white text. A light colour is darkened in small OKLCH lightness steps until white text reaches 3:1 contrast. In a group chat your bubbles are the neutral grey `chatUser`. Bot replies sit on `muted`.
 
 ## Radii, spacing, elevation
 
-Radii: 6 marks, 8 controls, 10 insets, 12 rows, 14 cards, 16 grouped settings, 18 bubbles, 20 dialogs, 22 composer, 24 page cards, 28 sheets. Spacing steps: 2, 4, 8, 12, 16, 24, 32. Hairlines are 1 point in `border`. Menus and dialogs cast a soft shadow (24 blur, 8 down, 14% black on light, 45% on dark); the selected segment a small one (2 blur, 1 down, 8%).
+Radii: 6 marks, 8 controls, 10 insets, 12 rows, 14 cards, 16 grouped settings, 18 bubbles, 20 dialogs, 22 composer, 14 page cards, 28 sheets. Spacing steps: 2, 4, 8, 12, 16, 24, 32. Hairlines are 1 point in `border`. Menus and dialogs cast a soft shadow (24 blur, 8 down, 14% black on light, 45% on dark); the selected segment a small one (2 blur, 1 down, 8%).
 
 ## The computer's window
 
-The window is `rail` grey (`#E8E8EB` / `#0F0F0F`). Bots and Settings are each one split panel on it (`SplitPanel`): the left pane (the chat list, or the Settings sections), a 1 point line in `paneDivider` (`#E5E5E6` / `#262628`), and the right pane (the chat, or the section's page). The line can be dragged to resize the left pane from 220 to 420 points, never past 45% of the window; a double-click puts back the default (300 for the chat list, 290 for the sections), and Bots and Settings each remember their width. Collapsing the chat list leaves the right pane filling the panel. A Settings page is left-aligned in its pane (`SettingsPageWidth`): 990 wide, starting 128 from the line, when there is room; as the window narrows the space before it shrinks to 32, then the page shrinks to 480, and a narrower pane scrolls sideways. Its groups are outlined in `cardOutline` with no fill, rows parted by the same line. Panels (the split panel, a Coming soon page, the inspector) are `background` colour (`#F5F5F6` on a computer in light mode), 12 radius, no outline, 8 apart and 8 from the window's right and bottom edges (`Modifier.panel()`, `Nadi2Radius.panel`, `Nadi2Layout.panelGap`). The strip across the top is 44 tall (`WindowStrip`) and the icon bar 52 wide, icons only, each named in a tooltip.
+The window is `rail` grey (`#E8E8EB` / `#0F0F0F`). Chats and Settings are each one split panel on it (`SplitPanel`): the left pane (the chat list, or the Settings sections), a 1 point line in `paneDivider` (`#E5E5E6` / `#262628`), and the right pane (the chat, or the section's page). The line can be dragged to resize the left pane from 220 to 420 points, never past 45% of the window; a double-click puts back the default (300 for the chat list, 290 for the sections), and Chats and Settings each remember their width. Collapsing the chat list leaves the right pane filling the panel. A Settings page is left-aligned in its pane (`SettingsPageWidth`): 990 wide, starting 128 from the line, when there is room; as the window narrows the space before it shrinks to 32, then the page shrinks to 480, and a narrower pane scrolls sideways. Its groups are outlined in `cardOutline` with no fill, rows parted by the same line. Panels (the split panel, a Coming soon page, the inspector) are `background` colour (`#F5F5F6` on a computer in light mode), 12 radius, no outline, 8 apart and 8 from the window's right and bottom edges (`Modifier.panel()`, `Nadi2Radius.panel`, `Nadi2Layout.panelGap`). The strip across the top is 44 tall (`WindowStrip`) and the icon bar 52 wide, icons only, each named in a tooltip.
+
+## Spaces and sections
+
+The chat list shows one Space at a time (`SpaceTabs`): a tab for each, with the number of its unread chats, under the search field on a computer and under the top bar on a phone. One Space has no tabs. Tabs that do not fit scroll sideways; the edge fades and says how many unread chats are out of view, as `+8`. On a computer Command 1 to 9 (Control elsewhere) shows a Space, which only the tab's tooltip says. A snoozed chat does not count as unread.
+
+Inside a Space the chats stand under their sections. A menu's actions are only there when the server has their route: the app reads `GET /openapi.json` (`ServerRoute`) and leaves out what the server cannot do.
+
+## Menus and dialogs
+
+`MenuRequest` describes a menu once; a computer draws it at the pointer, 188 wide with a second menu beside it, and a phone draws it as a card 262 wide that goes to the second menu in place. Groups are parted by a line, the choice in force has a check, and one that deletes for good is red. `ConfirmDialog` asks before archiving, clearing and deleting. `NameDialog` asks for a name.
+
+## Pages and videos
+
+A saved page is a card in the chat (`PagePreviewCard`), up to 560 wide, with the top of the page over a footer with its icon, title and time. The preview is 630/1200 of the width high; the page is laid out at the card's width divided by 0.75 on a computer and 0.6 on touch, and fades out at the bottom while there is more. On a computer the wheel scrolls it, down to 1200 points; on touch it does not scroll. While it loads, grey shapes hold the card's final size. Pages are light in both themes for now. The preview is a picture: `PagePreviews` draws the page once in a web view out of sight and keeps the last 24. The web, Windows, Linux and Intel Macs have no preview, and the card is one line (`PageCard`).
+
+On a computer a page opens at the right of the chat, which narrows to 380, with Download, Share, full size and close in a bar 44 high; with no room for both it covers the chat. On a phone it takes the messages' place, with the composer still there. The page is drawn by the system's web view with no session of the app's (`PageWeb`). On a Mac that view lies over the window, so anything drawn over the page must call `CoversNativeViews`.
+
+A video shows its first picture, its length, name and size, and plays over the window (`VideoStage`). Space plays and pauses, the left and right arrows skip 5 seconds and Escape closes. At full screen the controls go away while it plays. macOS (Apple silicon) and iOS play videos in the app; elsewhere a video is a file card.
 
 ## Avatars
 
-A bot's body is drawn from its id: the id picks one of ten shapes (cloud, drop, round, star and others), its wobble and its eye tilt, so the same bot looks the same everywhere. The colour is the bot's own. Group avatars stack two or three members, or show `+N`.
+A bot is drawn from its stored avatar value with the web app's rules (`botLook` in `BotLook.kt`), so the same bot looks the same everywhere. `#RRGGBB` is the body its id picks, one of ten (cloud, drop, round, star and others), with its own wobble and eye tilt. `#RRGGBB::shape_N` is one of eight chosen shapes. A photo is shown as it is. A bot whose `avatarSet` is `nadi2` is the Nadi2 tile, unless it has a shape or a photo. A colour from the palette's earlier version shows as today's. The eyes are cut-outs in the page's colour, or ink on a pale body. Group avatars stack two or three members, or show `+N`.
 
 A bot at work moves, with the web app's values (`AvatarMotion.kt`): each shape bobs, stretches, sways or turns in its own way, its outline shifts, and its eyes look around and blink. A resting bot holds still. On a computer it turns toward the pointer while the pointer is over its row in the chat list, and back when it leaves. Nothing moves under Reduce Motion (`LocalReduceMotion`), while the window is hidden, or off screen; the green dot and "Working" still show. The motion is read only while drawing, so it does not compose the row again.
 
 On a computer, Compose draws the whole window for every frame anything asks for, and a moving dot costs about as much as a whole avatar. So what moves while a bot works shares one 30 frames a second clock (`workingFrames`): the avatars and the spinner of a running step. Use it for anything else that moves for long. Compose's endless animations and Material's spinner ask for every frame of the display, and one of them on screen undoes the limit.
+
+## Dates and times
+
+Never write a date or time pattern. `ChatTimeLabels.format` (`ChatTime.kt`) asks the system through `rememberDateTimeFormat`, so the locale, the date order and the 12 or 24 hour setting are the device's. On a Mac the desktop app reads the 12 or 24 hour choice from the system's settings, because Java does not know it, and the packaged app carries `jdk.localedata` for languages other than English.
 
 ## Seeing it
 

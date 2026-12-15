@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nadi2.client.data.thread.ANSWER_ALLOW
+import com.nadi2.client.data.thread.ANSWER_ALLOW_ANY_SITE
 import com.nadi2.client.data.thread.ANSWER_ALLOW_RUN
 import com.nadi2.client.data.thread.ANSWER_ALWAYS
 import com.nadi2.client.data.thread.ANSWER_DENY
@@ -47,6 +48,7 @@ import com.nadi2.client.data.thread.CardSend
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.RoutineChange
+import com.nadi2.client.data.thread.isSettled
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.Nadi2Button
@@ -87,10 +89,12 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
     if (cards.isEmpty()) return
     val host = LocalCardHost.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-        for (card in cards) {
+        cards.forEachIndexed { index, card ->
             val access = host?.access?.invoke(message, card) ?: CardAccess.CLOSED
             val sent = host?.sent?.invoke(message.id)
             when (card) {
+                // Once answered, a permission is one quiet line that opens to what it covered.
+                is MessagePart.Ask if card.isSettled -> SettledApprovalRow(card, key = "${message.id}:$index")
                 is MessagePart.Ask -> AskCard(card, access, sent, onAnswer = { host?.onAnswer?.invoke(message.id, it) }, onDismiss = { host?.onDismiss?.invoke(message.id) })
                 is MessagePart.Secret -> SecretCard(
                     card, access, sent,
@@ -232,19 +236,30 @@ private fun AskOutcome(ask: MessagePart.Ask) {
     when {
         ask.expired -> CardStatus(stringResource(Res.string.card_done_expired), good = false)
         ask.dismissed -> CardStatus(stringResource(Res.string.card_done_dismissed), good = false)
-        ask.approval -> when {
-            outcome == "created" -> CardStatus(stringResource(Res.string.card_done_created))
-            outcome == "cancelled" -> CardStatus(stringResource(Res.string.card_done_cancelled), good = false)
-            answer == ANSWER_ALLOW && ask.allowsSpace -> CardStatus(stringResource(Res.string.card_done_allowed_space))
-            answer == ANSWER_ALLOW -> CardStatus(stringResource(Res.string.card_done_allowed_once))
-            answer == ANSWER_ALWAYS -> CardStatus(stringResource(Res.string.card_done_always))
-            answer == ANSWER_ALLOW_RUN -> CardStatus(stringResource(Res.string.card_done_run))
-            answer == ANSWER_DENY -> CardStatus(stringResource(Res.string.card_done_denied), good = false)
-            else -> CardStatus(stringResource(Res.string.card_done_answered))
-        }
+        ask.approval -> CardStatus(approvalOutcome(ask), good = answer != ANSWER_DENY && outcome != "cancelled")
         chosenOption(ask) != null -> Unit
         answer == null || ask.answeredByMessage -> CardStatus(stringResource(Res.string.card_done_answered))
         else -> CardStatus(stringResource(Res.string.card_done_answer, answer))
+    }
+}
+
+/** What became of an answered permission, in the app's words: "Allowed once", "Denied" and the rest. */
+@Composable
+internal fun approvalOutcome(ask: MessagePart.Ask): String {
+    val answer = ask.answer
+    val action = ask.actions.firstOrNull { it.id == answer }
+    return when {
+        ask.expired -> stringResource(Res.string.card_done_expired)
+        answer == null -> stringResource(Res.string.card_done_answered)
+        action?.outcome == "created" -> stringResource(Res.string.card_done_created)
+        action?.outcome == "cancelled" -> stringResource(Res.string.card_done_cancelled)
+        answer == ANSWER_ALLOW && action?.label == "Apply now" -> stringResource(Res.string.card_done_approved)
+        answer == ANSWER_ALLOW && ask.allowsSpace -> stringResource(Res.string.card_done_allowed_space)
+        answer == ANSWER_ALLOW -> stringResource(Res.string.card_done_allowed_once)
+        answer == ANSWER_ALWAYS || answer == ANSWER_ALLOW_ANY_SITE -> stringResource(Res.string.card_done_always)
+        answer == ANSWER_ALLOW_RUN -> stringResource(Res.string.card_done_run)
+        answer == ANSWER_DENY -> stringResource(Res.string.card_done_denied)
+        else -> stringResource(Res.string.card_done_answer, answer)
     }
 }
 

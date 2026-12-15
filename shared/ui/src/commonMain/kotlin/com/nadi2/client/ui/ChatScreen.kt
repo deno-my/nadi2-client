@@ -2,7 +2,6 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,22 +16,35 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -41,14 +53,14 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,47 +69,71 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatMessage
+import com.nadi2.client.data.thread.ComposerFilesState
 import com.nadi2.client.data.thread.Delivery
 import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
+import com.nadi2.client.data.thread.ReactionCount
+import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
+import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.data.thread.copyText
-import com.nadi2.client.data.thread.ComposerFilesState
+import com.nadi2.client.data.thread.isSettled
+import com.nadi2.client.data.thread.isPeerReceipt
+import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.attachmentDropTarget
 import com.nadi2.client.ui.attach.clipboardAttachments
 import com.nadi2.client.ui.attach.clipboardHoldsAttachments
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
-import com.nadi2.client.ui.resources.attach_nothing_to_paste
+import com.nadi2.client.ui.cards.CardHost
+import com.nadi2.client.ui.cards.LocalCardHost
+import com.nadi2.client.ui.cards.LoginFormHost
+import com.nadi2.client.ui.cards.MessageCards
+import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.Composer
+import com.nadi2.client.ui.components.CountBadge
+import com.nadi2.client.ui.components.DateSeparator
 import com.nadi2.client.ui.components.ErrorCard
 import com.nadi2.client.ui.components.LocalOnCopied
-import com.nadi2.client.ui.components.Nadi2Button
-import com.nadi2.client.ui.components.WorkingLabel
-import com.nadi2.client.ui.components.DateSeparator
+import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.MessageSlot
+import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.ReactionChips
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
 import com.nadi2.client.ui.components.PageCard
 import com.nadi2.client.ui.components.PaneHeader
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.UserBubble
+import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.files.ChatFileHost
+import com.nadi2.client.ui.files.FileCard
+import com.nadi2.client.ui.files.ImageViewerHost
+import com.nadi2.client.ui.files.ImageViewerLayer
+import com.nadi2.client.ui.files.LocalChatFileHost
+import com.nadi2.client.ui.files.LocalChatFiles
+import com.nadi2.client.ui.files.LocalImageViewerHost
+import com.nadi2.client.ui.files.PictureGrid
+import com.nadi2.client.ui.files.ViewerImage
+import com.nadi2.client.ui.files.ViewerRequest
 import com.nadi2.client.ui.icons.Nadi2Icons
-import com.nadi2.client.ui.theme.Nadi2Layout
-import com.nadi2.client.ui.theme.Nadi2Radius
-import com.nadi2.client.ui.theme.Nadi2Spacing
-import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.theme.userBubbleColors
+import com.nadi2.client.ui.pages.LocalOpenPage
+import com.nadi2.client.ui.pages.LocalPageHost
+import com.nadi2.client.ui.pages.LocalPagePreviews
+import com.nadi2.client.ui.pages.PagePreviewCard
+import com.nadi2.client.ui.pages.PageContent
+import com.nadi2.client.ui.pages.PhonePageBar
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.attach_nothing_to_paste
 import com.nadi2.client.ui.resources.card_waiting_for_you
 import com.nadi2.client.ui.resources.chat_attachment_file
 import com.nadi2.client.ui.resources.chat_attachment_image
@@ -105,6 +141,8 @@ import com.nadi2.client.ui.resources.chat_attachment_image_typed
 import com.nadi2.client.ui.resources.chat_attachment_text
 import com.nadi2.client.ui.resources.chat_bot_fallback_name
 import com.nadi2.client.ui.resources.chat_bot_profile
+import com.nadi2.client.ui.resources.chat_replies_hide
+import com.nadi2.client.ui.resources.chat_replies_show
 import com.nadi2.client.ui.resources.chat_composer_placeholder
 import com.nadi2.client.ui.resources.chat_copied
 import com.nadi2.client.ui.resources.chat_delete
@@ -119,32 +157,24 @@ import com.nadi2.client.ui.resources.chat_offline_empty
 import com.nadi2.client.ui.resources.chat_open_bot_profile
 import com.nadi2.client.ui.resources.chat_say_hello
 import com.nadi2.client.ui.resources.chat_sending
-import com.nadi2.client.ui.resources.chat_thinking
 import com.nadi2.client.ui.resources.chat_try_again
-import com.nadi2.client.ui.resources.chat_writing
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import com.nadi2.client.ui.cards.CardHost
-import com.nadi2.client.ui.cards.LocalCardHost
-import com.nadi2.client.ui.cards.LoginFormHost
-import com.nadi2.client.ui.cards.MessageCards
-import com.nadi2.client.ui.cards.ToolFormState
-import com.nadi2.client.ui.files.ChatFileHost
-import com.nadi2.client.ui.files.FileCard
-import com.nadi2.client.ui.files.ImageViewerHost
-import com.nadi2.client.ui.files.ImageViewerLayer
-import com.nadi2.client.ui.files.LocalChatFileHost
-import com.nadi2.client.ui.files.LocalChatFiles
-import com.nadi2.client.ui.files.LocalImageViewerHost
-import com.nadi2.client.ui.files.PictureGrid
-import com.nadi2.client.ui.files.ViewerImage
-import com.nadi2.client.ui.files.ViewerRequest
+import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.home_back_unread
+import com.nadi2.client.ui.resources.home_working
 import com.nadi2.client.ui.resources.viewer_by
 import com.nadi2.client.ui.resources.viewer_you
+import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Radius
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.userBubbleColors
+import com.nadi2.client.ui.video.LocalVideoHost
+import com.nadi2.client.ui.video.VideoCard
+import com.nadi2.client.ui.video.isVideo
+import com.nadi2.client.ui.video.videoPlaybackAvailable
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -152,20 +182,20 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Instant
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** What the open chat is, as the chat list knows it: its name and how to draw it. */
 data class ChatHeader(
     val title: String,
-    /** The bot's colour; null for a group. */
+    /** The bot's stored avatar value; null for a group. */
     val botColor: String?,
     val group: Boolean,
     /** Members the chat list knows, used until the chat itself names them. */
     val members: List<ChatMember> = emptyList(),
+    /** The bot is in the logo avatar set. */
+    val logoAvatar: Boolean = false,
     val avatar: @Composable (Dp) -> Unit,
 )
 
@@ -175,8 +205,20 @@ sealed interface ChatItem {
 
     data class Separator(override val key: String, val text: String) : ChatItem
 
-    /** [showAuthor]: the first of a run of messages by one bot in a group chat, which names it. */
-    data class Message(override val key: String, val message: ChatMessage, val showAuthor: Boolean) : ChatItem
+    /**
+     * [showAuthor]: the first of a run of messages by one bot in a group chat, which names it.
+     * [reactions]: the chips under it. [folded]: how many of another bot's replies fold under it.
+     */
+    data class Message(
+        override val key: String,
+        val message: ChatMessage,
+        val showAuthor: Boolean,
+        val reactions: List<ReactionCount> = emptyList(),
+        val folded: Int = 0,
+        val expanded: Boolean = false,
+        /** It follows another answered permission of the same bot, so the two quiet lines sit close. */
+        val tight: Boolean = false,
+    ) : ChatItem
 }
 
 /**
@@ -190,6 +232,12 @@ fun chatItems(
     zone: TimeZone,
     group: Boolean,
     labels: ChatTimeLabels = ChatTimeLabels(),
+    /** The reaction chips under each message, by its id. */
+    reactions: Map<String, List<ReactionCount>> = emptyMap(),
+    /** How many replies fold under each of another bot's lines, by its id. */
+    foldedCounts: Map<String, Int> = emptyMap(),
+    /** The lines whose folded replies are open. */
+    expanded: Set<String> = emptySet(),
 ): List<ChatItem> {
     val items = ArrayList<ChatItem>(messages.size + 4)
     var previous: ChatMessage? = null
@@ -200,7 +248,14 @@ fun chatItems(
         if (newDay) items += ChatItem.Separator("sep-${message.id}", formatDateSeparator(time!!, now, zone, labels))
         val showAuthor = group && message.role == MessageRole.BOT &&
             (newDay || previous == null || previous.role != MessageRole.BOT || previous.botId != message.botId)
-        items += ChatItem.Message("msg-${message.clientNonce ?: message.id}", message, showAuthor)
+        items += ChatItem.Message(
+            "msg-${message.clientNonce ?: message.id}", message, showAuthor,
+            reactions = reactions[message.id].orEmpty(),
+            folded = foldedCounts[message.id] ?: 0,
+            expanded = message.id in expanded,
+            tight = !newDay && !showAuthor && previous != null && message.isSettledApprovalOnly && previous.isSettledApprovalOnly &&
+                previous.botId == message.botId && reactions[previous.id].isNullOrEmpty(),
+        )
         previous = message
         if (time != null) lastTime = time
     }
@@ -208,6 +263,17 @@ fun chatItems(
 }
 
 private val SEPARATOR_GAP = 60.minutes
+
+/** A bot's message that is nothing but answered permissions, each one quiet line. */
+private val ChatMessage.isSettledApprovalOnly: Boolean
+    get() = role == MessageRole.BOT && parts.isNotEmpty() && parts.all { it is MessagePart.Ask && it.isSettled }
+
+/** Draws [by] higher than its place and takes that much less room, closing the gap above it. */
+private fun Modifier.pulledUp(by: Dp): Modifier = if (by <= 0.dp) this else layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val pull = by.roundToPx().coerceAtMost(placeable.height)
+    layout(placeable.width, placeable.height - pull) { placeable.place(0, -pull) }
+}
 
 /**
  * What an error card says for a failed reply: a title, and a line of our own, or null when the
@@ -239,17 +305,30 @@ fun ChatScreen(
     header: ChatHeader,
     wide: Boolean,
     onBack: () -> Unit,
-    composerText: TextFieldState = rememberTextFieldState(),
+    /** The unread chats of the other spaces, told on the phone's Back button. */
+    unreadElsewhere: Int = 0,
+    /** What was typed before, when the chat is opened again. */
+    draft: ChatDraft = remember { ChatDraft() },
     /** Wide layout with the chat list hidden: the header's button that brings the list back. */
     onShowList: (() -> Unit)? = null,
     /** A bot's chat: opens (or on a computer, toggles) the bot's profile from the header. */
     onOpenProfile: (() -> Unit)? = null,
     /** False when the window draws the chat's name itself, as the computer's top strip does. */
     showHeader: Boolean = true,
+    /** Beside an open page, where the chat has little width. */
+    narrow: Boolean = false,
     /** Shown above the messages, as an archived chat's banner is; the chat can then only be read. */
     readOnlyBanner: (@Composable () -> Unit)? = null,
+    /** A bot's chat: the button in the message box that shows and changes its model. */
+    modelButton: @Composable () -> Unit = {},
+    /** What [modelButton] opens. */
+    modelMenu: @Composable () -> Unit = {},
+    /** Why a change of model made here was put back. */
+    modelNotice: String? = null,
 ) {
     val colors = Nadi2Theme.colors
+    // On a phone an open page takes the messages' place, with the composer still under it.
+    val page = LocalPageHost.current?.takeIf { !wide && it.request != null }
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
     val now by produceState(Clock.System.now()) {
@@ -260,12 +339,26 @@ fun ChatScreen(
     }
     val zone = remember { TimeZone.currentSystemDefault() }
     val timeLabels = chatTimeLabels()
-    val items = remember(state.messages, now, header.group, timeLabels) { chatItems(state.messages, now, zone, header.group, timeLabels) }
+    // Which of other bots' lines are open, showing the replies folded under them.
+    var expandedMarkers by remember(store) { mutableStateOf(emptySet<String>()) }
+    val transcript = remember(state.messages, state.runTriggers, expandedMarkers) { transcriptView(state.messages, state.runTriggers, expandedMarkers) }
+    val items = remember(transcript, now, header.group, timeLabels) {
+        chatItems(transcript.messages, now, zone, header.group, timeLabels, transcript.reactions, transcript.foldedCounts, expandedMarkers)
+    }
+    val toggleFold: (String) -> Unit = { id -> expandedMarkers = if (id in expandedMarkers) expandedMarkers - id else expandedMarkers + id }
     val members = remember(state.members, header.members) { (header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
     val retry: () -> Unit = { scope.launch { store.load() } }
     val send: () -> Unit = {
-        if (!state.working && store.send(composerText.text.toString())) composerText.clearText()
+        if (store.send(draft.text.text.toString(), draft.quote)) {
+            draft.text.clearText()
+            draft.quote = null
+        }
+    }
+    val composerFocus = remember { FocusRequester() }
+    val onQuote: ((ReplyQuote) -> Unit)? = if (readOnlyBanner != null) null else { quote ->
+        draft.quote = quote
+        composerFocus.requestFocus()
     }
     val files = store.files
     val filesState by (files?.state ?: remember { MutableStateFlow(ComposerFilesState()) }).collectAsState()
@@ -383,10 +476,12 @@ fun ChatScreen(
                     if (onShowList != null) SidebarToggleButton(listOpen = false, onClick = onShowList)
                     ChatTitle(header, 26.dp, onOpenProfile)
                 }
+            } else if (page != null) {
+                PhonePageBar(page) { fileNotice = it }
             } else {
                 TopBar(
                     hairline = true,
-                    leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) },
+                    leading = { BackButton(unreadElsewhere, onBack) },
                     center = {
                         ChatTitle(
                             header, 28.dp, onOpenProfile,
@@ -399,18 +494,19 @@ fun ChatScreen(
                 val inset = if (wide) Nadi2Spacing.lg else Nadi2Spacing.md
                 Box(Modifier.fillMaxWidth().padding(start = inset, end = inset, top = Nadi2Spacing.md)) { readOnlyBanner() }
             }
-            if (state.offline) {
+            if (state.offline && page == null) {
                 OfflineBanner(
                     stringResource(if (state.messages.isEmpty() && state.unreachable) Res.string.chat_offline_empty else Res.string.chat_offline),
                     onRetry = retry,
                 )
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                val side = if (wide) 32.dp else 20.dp
+                val side = if (narrow) 16.dp else if (wide) 32.dp else 20.dp
                 when {
+                    page != null -> PageContent(page, Modifier.fillMaxSize())
                     state.loading && state.messages.isEmpty() -> Spinner()
                     state.error != null && state.messages.isEmpty() -> RetryLine(state.error!!.userText(), retry)
-                    state.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> if (readOnlyBanner == null) Text(
+                    transcript.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> if (readOnlyBanner == null) Text(
                         stringResource(Res.string.chat_say_hello, header.title),
                         Modifier.fillMaxWidth().padding(top = 120.dp),
                         color = colors.faintForeground,
@@ -450,7 +546,7 @@ fun ChatScreen(
                             Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) {
                                 when (item) {
                                     is ChatItem.Separator -> DateSeparator(item.text)
-                                    is ChatItem.Message -> MessageRow(item, header, members, onResend = store::resend, onDiscard = store::discard)
+                                    is ChatItem.Message -> MessageRow(item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold)
                                 }
                             }
                         }
@@ -458,16 +554,16 @@ fun ChatScreen(
                     }
                 }
             }
-            val side = if (wide) 32.dp else 12.dp
+            val side = if (wide && !narrow) 32.dp else 12.dp
             Column(
-                Modifier.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide) 18.dp else 10.dp),
+                Modifier.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide && !narrow) 18.dp else if (wide) 12.dp else 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                (state.notice ?: attachNotice)?.let {
+                (state.notice ?: attachNotice ?: modelNotice)?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
                 if (readOnlyBanner == null) Composer(
-                    composerText,
+                    draft.text,
                     placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
                     onSend = send,
                     modifier = Modifier
@@ -502,7 +598,11 @@ fun ChatScreen(
                             onDismiss = { attachMenuOpen = false },
                         )
                     },
+                    focus = composerFocus,
+                    model = modelButton,
+                    modelMenu = modelMenu,
                     above = {
+                        draft.quote?.let { ComposerQuote(it.text, onRemove = { draft.quote = null }) }
                         if (files != null) {
                             ComposerFileChips(filesState.files, onRemove = files::remove, onRetry = files::retry)
                             SkippedFilesNote(filesState.skipped, filesState.limits, onDismiss = files::dismissSkipped)
@@ -583,28 +683,43 @@ internal fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() ->
     }
 }
 
+/** Back to the list, and how much is unread in the spaces the list does not show. */
+@Composable
+private fun BackButton(unreadElsewhere: Int, onBack: () -> Unit) {
+    if (unreadElsewhere == 0) {
+        Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp)
+        return
+    }
+    val said = stringResource(Res.string.home_back_unread, unreadElsewhere.toString())
+    Row(
+        Modifier
+            .height(Nadi2Layout.touchTarget)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onBack)
+            .clearAndSetSemantics { contentDescription = said; role = Role.Button; onClick { onBack(); true } }
+            .padding(start = 9.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Nadi2Icon(Nadi2Icons.ChevronLeft, 26.dp, Nadi2Theme.colors.foreground)
+        CountBadge(unreadElsewhere)
+    }
+}
+
 /**
- * A reply being written: the bot's avatar at work, its steps and the reply so far,
- * and what the bot is doing ("Writing" while text streams in).
+ * A reply being written: its steps, the reply so far, and under them the bot at work beside the
+ * word "Working".
  */
 @Composable
-internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, ChatMember>) {
+internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, ChatMember>, steps: List<ToolStep> = run.steps) {
     val member = run.botId?.let { members[it] }
     val color = if (header.group) member?.color else header.botColor
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BotAvatar(color, run.botId ?: run.runId, 30.dp, working = true)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-            if (header.group && member != null) {
-                Text(member.name, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold))
-            }
-            ToolSteps(run.steps, durationMillis = null, running = true, messageId = null, runId = run.runId)
-            if (run.text.isNotBlank()) {
-                BotBubble(copyText = run.text, written = false) { MarkdownContent(run.text) }
-                WorkingLabel(run.activity ?: stringResource(Res.string.chat_writing))
-            } else {
-                WorkingLabel(run.activity ?: stringResource(Res.string.chat_thinking), Modifier.padding(top = if (run.steps.isEmpty()) 6.dp else 0.dp))
-            }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (header.group && member != null) {
+            Text(member.name, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold))
         }
+        ToolSteps(steps, durationMillis = null, running = true, messageId = null, runId = run.runId)
+        if (run.text.isNotBlank()) BotBubble(copyText = run.text, written = false) { MarkdownContent(run.text) }
+        WorkingRow(color, run.botId ?: run.runId, logo = if (header.group) member?.logoAvatar == true else header.logoAvatar)
     }
 }
 
@@ -625,6 +740,55 @@ private fun LoadOlderWhenAtTop(listState: LazyListState, store: ThreadStore, sta
 /** One message on its side, with its attachments. */
 @Composable
 private fun MessageRow(
+    item: ChatItem.Message,
+    header: ChatHeader,
+    members: Map<String, ChatMember>,
+    onQuote: ((ReplyQuote) -> Unit)?,
+    onResend: (String) -> Unit,
+    onDiscard: (String) -> Unit,
+    onToggleFold: (String) -> Unit = {},
+) {
+    val message = item.message
+    // A message the server does not have yet cannot be answered.
+    val quote: ((String?) -> Unit)? = if (onQuote == null || message.delivery != Delivery.SENT) null else { selected -> message.quote(selected)?.let(onQuote) }
+    val pull = if (item.tight) Nadi2Theme.dimens.messageGap - 2.dp else 0.dp
+    CompositionLocalProvider(LocalOnQuote provides quote) {
+        Column(Modifier.fillMaxWidth().pulledUp(pull)) {
+            MessageBody(item, header, members, onResend, onDiscard)
+            // Under another bot's reply line: its replies, folded until opened.
+            if (item.folded > 0) FoldToggle(item.folded, item.expanded, indent = header.group) { onToggleFold(message.id) }
+            // The person's reactions sit under the message, on its side; never under a bot's line.
+            if (!message.isPeerReceipt) {
+                val indent = if (header.group && message.role == MessageRole.BOT) 32.dp else 0.dp
+                ReactionChips(item.reactions, end = message.role == MessageRole.USER, modifier = Modifier.fillMaxWidth().padding(start = indent))
+            }
+        }
+    }
+}
+
+/** Opens or folds the replies another bot sent under its line, in the steps line's style. */
+@Composable
+private fun FoldToggle(count: Int, open: Boolean, indent: Boolean, onToggle: () -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val label = if (open) stringResource(Res.string.chat_replies_hide) else pluralStringResource(Res.plurals.chat_replies_show, count, count)
+    Row(
+        Modifier
+            .padding(start = if (indent) 32.dp else 0.dp, top = 4.dp)
+            .clip(RoundedCornerShape(Nadi2Radius.control))
+            .clickable(role = Role.Button, onClick = onToggle)
+            .height(if (desktop) 24.dp else Nadi2Layout.touchTarget)
+            .padding(end = Nadi2Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Nadi2Icon(if (open) Nadi2Icons.ChevronDown else Nadi2Icons.ChevronRight, if (desktop) 14.dp else 16.dp, colors.mutedForeground)
+        Text(label, color = colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 1)
+    }
+}
+
+@Composable
+private fun MessageBody(
     item: ChatItem.Message,
     header: ChatHeader,
     members: Map<String, ChatMember>,
@@ -672,6 +836,7 @@ private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard:
 internal fun UserMessage(message: ChatMessage, header: ChatHeader) {
     val bubble = userBubbleColors(Nadi2Theme.colors, header.botColor, header.group)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        message.reply?.let { AnsweredQuote(it.text, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End)) }
         Attachments(message.parts, Alignment.CenterEnd)
         val text = message.plainText
         if (text.isNotBlank()) UserBubble(text, bubble, copyText = text)
@@ -685,7 +850,7 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (inGroup && showAuthor) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                BotAvatar(member?.color, message.botId ?: message.id, 24.dp)
+                BotAvatar(member?.color, message.botId ?: message.id, 24.dp, logo = member?.logoAvatar == true)
                 Text(
                     member?.name?.takeIf { it.isNotBlank() } ?: message.authorName ?: stringResource(Res.string.chat_bot_fallback_name),
                     color = colors.mutedForeground,
@@ -697,14 +862,17 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
         val steps = message.parts.filterIsInstance<MessagePart.Steps>()
         // The server puts the whole reply's time on its last group of steps.
         ToolSteps(steps.flatMap { it.steps }, steps.lastOrNull()?.durationMillis, running = false, messageId = message.id, runId = message.runId, modifier = indent.padding(bottom = Nadi2Spacing.sm))
-        BotParts(message.parts, indent)
+        // A message of cards alone has no bubble, and leaves no empty room for one.
+        if (message.parts.any { it !is MessagePart.Ask && it !is MessagePart.Secret && it !is MessagePart.ToolQuestion && it !is MessagePart.Steps }) {
+            BotParts(message.parts, indent, message.createdAt)
+        }
         MessageCards(message, indent)
     }
 }
 
 /** A bot's message parts: text, notices and tables in the bubble; pages and attachments under it. */
 @Composable
-internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, trailing: @Composable ColumnScope.() -> Unit = {}) {
+internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, at: Instant? = null, trailing: @Composable ColumnScope.() -> Unit = {}) {
     val inBubble = parts.filter { it is MessagePart.Text || it is MessagePart.Notice || it is MessagePart.Card }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (inBubble.isNotEmpty()) {
@@ -720,8 +888,26 @@ internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, t
                 trailing()
             }
         }
-        for (part in parts) if (part is MessagePart.Page) PageCard(part.title)
+        for (part in parts) if (part is MessagePart.Page) SavedPageCard(part, at)
         Attachments(parts, Alignment.CenterStart)
+    }
+}
+
+/** A page's card, as the message at [at] saved it. */
+@Composable
+private fun SavedPageCard(page: MessagePart.Page, at: Instant?) {
+    val labels = chatTimeLabels()
+    val open = LocalOpenPage.current?.takeIf { page.pageId.isNotEmpty() }
+    val updated = at?.let {
+        val text = formatChatTime(it, Clock.System.now(), TimeZone.currentSystemDefault(), labels)
+        // "Yesterday" reads "yesterday" after "updated".
+        if (text == labels.yesterday) text.replaceFirstChar { c -> c.lowercase() } else text
+    }
+    val previews = LocalPagePreviews.current
+    if (open != null && previews != null) {
+        PagePreviewCard(page, previews, updated, onOpen = { open(page.pageId, page.title) })
+    } else {
+        PageCard(page.title, updated = updated, onClick = open?.let { { it(page.pageId, page.title) } })
     }
 }
 
@@ -764,7 +950,14 @@ private fun Attachments(parts: List<MessagePart>, alignment: Alignment) {
     }
     for (part in parts) {
         if (part is MessagePart.File) {
-            AttachmentSlot(alignment) { FileCard(part, describe(part.mimeType, part.size, image = false, labels), host.target) }
+            AttachmentSlot(alignment) {
+                val videos = LocalVideoHost.current
+                if (videos != null && part.isVideo && videoPlaybackAvailable && part.artifactId.isNotEmpty()) {
+                    VideoCard(part, part.size?.let(::formatSize), host.target, onPlay = { videos.open(part, host.target) })
+                } else {
+                    FileCard(part, describe(part.mimeType, part.size, image = false, labels), host.target)
+                }
+            }
         }
     }
 }

@@ -55,12 +55,15 @@ data class ViewerFrame(val window: Size, val area: Rect, val image: Size) {
     }
 
     /** [transform] zoomed to [zoom], keeping the picture's point under [focus] where it is. */
-    fun zoomAt(transform: ViewerTransform, zoom: Float, focus: Offset): ViewerTransform {
+    fun zoomAt(transform: ViewerTransform, zoom: Float, focus: Offset): ViewerTransform = clamp(zoomFreely(transform, zoom, focus))
+
+    /** As [zoomAt], wherever that puts the picture. */
+    internal fun zoomFreely(transform: ViewerTransform, zoom: Float, focus: Offset): ViewerTransform {
         val target = zoom.coerceIn(MIN_ZOOM, MAX_ZOOM)
         val ratio = target / transform.zoom
         val center = center(transform)
         val moved = focus - (focus - center) * ratio
-        return clamp(ViewerTransform(target, moved - area.center))
+        return ViewerTransform(target, moved - area.center)
     }
 
     /** [transform] moved by [pan], kept on screen. */
@@ -81,5 +84,33 @@ data class ViewerFrame(val window: Size, val area: Rect, val image: Size) {
 
         /** The next step below [zoom]. */
         fun stepOut(zoom: Float): Float = STEPS.lastOrNull { it < zoom - 0.01f } ?: MIN_ZOOM
+    }
+}
+
+/**
+ * A zoom made of many small steps, by a scroll or a pinch. Until the picture covers the window it
+ * has to stay centred, which moves the point under the pointer; carried from step to step, that
+ * would grow with the zoom. So the place the steps ask for is kept here, and what shows follows
+ * from it. It starts again from what shows once the pointer moves or the picture was moved.
+ */
+internal class StepZoom {
+    private var asked = ViewerTransform()
+    private var shown = ViewerTransform()
+    private var at = Offset.Zero
+
+    fun zoom(frame: ViewerFrame, current: ViewerTransform, factor: Float, focus: Offset): ViewerTransform {
+        if (current != shown || (focus - at).getDistance() > SAME_PLACE) {
+            asked = current
+            at = focus
+        }
+        asked = frame.zoomFreely(asked, asked.zoom * factor, at)
+        shown = frame.clamp(asked)
+        if (!shown.zoomed) asked = shown
+        return shown
+    }
+
+    private companion object {
+        /** How far a resting pointer may wobble, in pixels. */
+        const val SAME_PLACE = 4f
     }
 }

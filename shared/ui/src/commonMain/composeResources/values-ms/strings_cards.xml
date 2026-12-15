@@ -19,6 +19,7 @@
     <string name="card_decline">Tolak</string>
     <string name="card_accept">Terima</string>
     <string name="card_done_allowed_once">Dibenarkan sekali</string>
+    <string name="card_done_approved">Diluluskan</string>
     <string name="card_done_allowed_space">Dibenarkan dalam ruang ini</string>
     <string name="card_done_always">Sentiasa dibenarkan</string>
     <string name="card_done_run">Dibenarkan untuk larian ini</string>

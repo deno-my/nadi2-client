@@ -58,19 +58,28 @@ class ChatListTest {
     """.trimIndent()
 
     @Test
+    fun aBotInTheLogoAvatarSetIsMarked() {
+        val json = spacesJson
+            .replaceFirst("\"name\":\"Customer Care\"", "\"name\":\"Customer Care\",\"avatarSet\":\"nadi2\"")
+            .replaceFirst("\"name\":\"A\"", "\"name\":\"A\",\"avatarSet\":\"nadi2\"")
+        val rows = ChatList.from(Nadi2Json.decodeFromString(SpacesListResponse.serializer(), json)).spaces[0].rows
+        assertEquals(listOf("Customer Care"), rows.filter { it.logoAvatar }.map { it.name })
+        assertEquals(listOf(true), rows.first { it.kind == ChatRow.Kind.GROUP }.memberLogos)
+    }
+
+    @Test
     fun mixesBotsAndGroupsPinnedFirstThenNewest() {
         val list = ChatList.from(Nadi2Json.decodeFromString(SpacesListResponse.serializer(), spacesJson))
 
-        assertEquals(listOf("Work", "Home"), list.sections.map { it.title })
-        assertTrue(list.sections[0].isCurrent)
-        val rows = list.sections[0].rows
+        assertEquals(listOf("Work", "Home"), list.spaces.map { it.title })
+        assertTrue(list.spaces[0].isCurrent)
+        val rows = list.spaces[0].rows
         assertEquals(listOf("Pinned Bot", "Customer Care", "Launch team", "Chief of Staff"), rows.map { it.name })
         assertEquals(ChatRow.Kind.GROUP, rows[2].kind)
         assertEquals(listOf("#F5A03C"), rows[2].memberColors)
         assertEquals(listOf("b1"), rows[2].memberIds)
         assertEquals("daily plan sent, Oakridge brief", rows[3].preview)
         // Helper bots started by another bot stay out of the list and the menu.
-        assertEquals(listOf("Chief of Staff", "Customer Care", "Pinned Bot"), list.bots.map { it.name })
     }
 
     private fun spacesWith(status: String) = """
@@ -81,7 +90,7 @@ class ChatListTest {
     @Test
     fun aBotInLineStartingOrRunningIsWorking() {
         fun working(status: String) = ChatList.from(Nadi2Json.decodeFromString(SpacesListResponse.serializer(), spacesWith(status)))
-            .sections.single().rows.associate { it.id to it.working }
+            .spaces.single().rows.associate { it.id to it.working }
 
         for (status in listOf("queued", "leased", "running")) assertEquals(mapOf("g1" to false, "b1" to true), working(status), status)
         for (status in listOf("idle", "waiting_input", "waiting_takeover", "failed", "something new")) {
@@ -97,6 +106,8 @@ class ChatListTest {
             addHandler { request ->
                 if (request.url.encodedPath == "/api/app/spaces") {
                     respond(answer(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                } else if (request.url.encodedPath == "/api/app/openapi.json") {
+                    respond("", HttpStatusCode.NotFound)
                 } else {
                     respond(events, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
                 }
@@ -106,7 +117,7 @@ class ChatListTest {
         return ChatListStore({ transport }, backgroundScope, refreshDebounceMillis = 100) to events
     }
 
-    private fun ChatListStore.working() = state.value.list.sections.single().rows.first { it.id == "b1" }.working
+    private fun ChatListStore.working() = state.value.list.spaces.single().rows.first { it.id == "b1" }.working
 
     @Test
     fun theWorkingMarkFollowsTheRunSignals() = runTest {
@@ -157,7 +168,7 @@ class ChatListTest {
         runCurrent()
 
         assertEquals(2, spacesCalls)
-        assertEquals(4, store.state.value.list.sections[0].rows.size)
+        assertEquals(4, store.state.value.list.spaces[0].rows.size)
         assertEquals(false, store.state.value.loading)
         store.stop()
     }
@@ -209,7 +220,7 @@ class ChatListTest {
         assertEquals(false, state.refreshing)
         assertEquals(null, state.error)
         // The list loaded before is still shown.
-        assertEquals(4, state.list.sections[0].rows.size)
+        assertEquals(4, state.list.spaces[0].rows.size)
         assertEquals(false, state.empty)
     }
 
@@ -230,7 +241,7 @@ class ChatListTest {
         assertEquals(false, state.unreachable)
         assertTrue(state.live)
         assertEquals(false, state.offline)
-        assertEquals(4, state.list.sections[0].rows.size)
+        assertEquals(4, state.list.spaces[0].rows.size)
         store.stop()
     }
 

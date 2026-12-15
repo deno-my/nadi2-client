@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +41,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.nadi2.client.ui.components.BotAvatar
+import com.nadi2.client.ui.components.DropdownChoice
+import com.nadi2.client.ui.components.Nadi2Dropdown
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.photo.PhotoCropFlow
@@ -91,6 +91,7 @@ internal fun BotPhotoField(
     photo: String?,
     color: String,
     avatarId: String,
+    logo: Boolean,
     size: Dp,
     onPhoto: (String?) -> Unit,
     onProblem: (BotMessage) -> Unit,
@@ -129,7 +130,7 @@ internal fun BotPhotoField(
 
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.photoDropTarget(receive)) {
-            BotAvatar(photo ?: color, avatarId, size)
+            BotAvatar(photo ?: color, avatarId, size, logo = logo)
             if (canChange) {
                 Box(
                     Modifier
@@ -158,18 +159,12 @@ internal fun BotPhotoField(
                     style = Nadi2Theme.type.body,
                 )
                 if (desktop) {
-                    DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }, containerColor = colors.dialog) {
+                    Nadi2Dropdown(menuOpen, onDismiss = { menuOpen = false }) {
                         actions.forEachIndexed { index, action ->
-                            if (action.destructive && index > 0) HorizontalDivider(color = colors.border)
-                            val ink = if (action.destructive) colors.destructive else colors.foreground
-                            DropdownMenuItem(
-                                text = { Text(stringResource(action.label), color = ink, style = Nadi2Theme.type.body) },
-                                leadingIcon = { Nadi2Icon(action.icon, 17.dp, ink) },
-                                onClick = {
-                                    menuOpen = false
-                                    action.run()
-                                },
-                            )
+                            DropdownChoice(stringResource(action.label), action.icon, destructive = action.destructive, startsGroup = action.destructive && index > 0) {
+                                menuOpen = false
+                                action.run()
+                            }
                         }
                     }
                 }

@@ -95,7 +95,7 @@ internal object MacSharePicker {
     }
 
     /** Runs [work] on the main thread (AppKit's), soon; false when it could not be queued. */
-    private fun runOnMain(work: () -> Unit): Boolean = runCatching {
+    internal fun runOnMain(work: () -> Unit): Boolean = runCatching {
         val queue = NativeLibrary.getInstance("System").getGlobalVariableAddress("_dispatch_main_q")
         val task = object : DispatchFunction {
             override fun invoke(context: Pointer?) {

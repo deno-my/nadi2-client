@@ -1,6 +1,8 @@
 package com.nadi2.client.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.nadi2.client.data.bots.isBotPhoto
+import com.nadi2.client.ui.components.botLook
 import kotlin.math.atan2
 import kotlin.math.cbrt
 import kotlin.math.cos
@@ -23,10 +25,27 @@ const val BUBBLE_TEXT_CONTRAST: Double = 3.0
 fun userBubbleColors(colors: Nadi2Colors, botColor: String?, group: Boolean): BubbleColors {
     val neutral = BubbleColors(colors.chatUser, colors.chatUserForeground)
     if (group || botColor == null) return neutral
-    val body = runCatching { tokenColor(botColor) }.getOrNull() ?: return neutral
+    if (isBotPhoto(botColor)) return neutral
+    val body = botLook(botColor, id = "").color
     if (contrastRatio(body, Color.White) < 1.2) return neutral // A white bot keeps the neutral bubble.
     return BubbleColors(deepenForWhiteText(body), Color.White)
 }
+
+/**
+ * How a bot's stored [color] is drawn, in its avatar and your bubbles: a calmer shade of the same
+ * hue. Violet `#A97EFE` becomes `#8F6FD6`, and every other colour gives up the same share of its
+ * strength and the same lightness. White stays white, and a colour already dark gets no darker.
+ */
+fun softBotColor(color: Color): Color {
+    val opaque = color.opaqueRgb()
+    if (contrastRatio(opaque, Color.White) < 1.2) return opaque
+    val (lightness, chroma, hue) = toOklch(opaque)
+    val darker = SOFT_DARKER * ((lightness - 0.4) / 0.25).coerceIn(0.0, 1.0)
+    return fromOklch(lightness - darker, chroma * SOFT_STRENGTH, hue)
+}
+
+private const val SOFT_DARKER = 0.0725
+private const val SOFT_STRENGTH = 0.83
 
 /** Darkens [color] in OKLCH, a step of 0.01 lightness at a time, until white text reaches 3:1. */
 fun deepenForWhiteText(color: Color): Color {

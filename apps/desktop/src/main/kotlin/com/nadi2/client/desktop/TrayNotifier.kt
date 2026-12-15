@@ -7,6 +7,7 @@ import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.RenderingHints
 import java.awt.SystemTray
+import java.awt.Taskbar
 import java.awt.TrayIcon
 import java.awt.image.BufferedImage
 import javax.swing.SwingUtilities
@@ -29,6 +30,19 @@ class TrayNotifier(private val onOpen: (ChatAlert) -> Unit) : SystemNotifier {
             val tray = icon ?: runCatching { createIcon().also { SystemTray.getSystemTray().add(it) } }.getOrNull()?.also { icon = it } ?: return@invokeLater
             last = alert
             tray.displayMessage(alert.title, alert.body, TrayIcon.MessageType.NONE)
+        }
+    }
+
+    /** The count on the Dock icon, or on the taskbar's where the desktop can write one. */
+    override fun badge(unread: Int) {
+        SwingUtilities.invokeLater {
+            runCatching {
+                val taskbar = Taskbar.getTaskbar()
+                when {
+                    taskbar.isSupported(Taskbar.Feature.ICON_BADGE_TEXT) -> taskbar.setIconBadge(if (unread > 0) unread.toString() else null)
+                    taskbar.isSupported(Taskbar.Feature.ICON_BADGE_NUMBER) -> taskbar.setIconBadge(unread.toString())
+                }
+            }
         }
     }
 

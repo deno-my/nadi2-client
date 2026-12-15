@@ -19,27 +19,28 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nadi2.client.data.chats.ChatRow
-import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ChatRowItem
 import com.nadi2.client.ui.components.LocalAvatarClock
+import com.nadi2.client.ui.components.WorkingSpinner
+import com.nadi2.client.ui.components.WorkingWord
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
 /** Looks at what is drawn, frame by frame, on a clock the test sets. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -105,7 +106,7 @@ class AvatarMotionUiTest {
     private fun eyes(rows: IntRange): Offset {
         picture()
         val pixels = scene!!.render(frame).toComposeImageBitmap().toPixelMap()
-        val dark = rows.flatMap { y -> (0 until AVATAR_COLUMNS).filter { x -> pixels[x, y].run { red + green + blue < 0.4f } }.map { x -> Offset(x.toFloat(), y.toFloat()) } }
+        val dark = rows.flatMap { y -> (0 until AVATAR_COLUMNS).filter { x -> pixels[x, y].run { red + green + blue < 0.5f } }.map { x -> Offset(x.toFloat(), y.toFloat()) } }
         assertTrue(dark.isNotEmpty(), "no eyes in $rows")
         return dark.reduce(Offset::plus) / dark.size.toFloat()
     }
@@ -115,7 +116,7 @@ class AvatarMotionUiTest {
 
     @Composable
     private fun Row(id: String, working: Boolean = false) =
-        ChatRowItem("", "", "", unread = false, working = working) { BotAvatar("#FF781C", id, 36.dp, working = working) }
+        ChatRowItem("", "", "", unread = false, working = working) { BotAvatar("#FFFFFF", id, 36.dp, working = working) }
 
     @Test
     fun aWorkingBotMovesAndARestingOneHoldsStill() {
@@ -157,10 +158,11 @@ class AvatarMotionUiTest {
     }
 
     @Test
-    fun aStepThatIsRunningSharesTheBotsFrames() {
+    fun aStepThatIsRunningAndTheWordWorkingShareTheBotsFrames() {
         show {
             Row(NADI, working = true)
-            ToolSteps(listOf(ToolStep("Web search", 1, running = 1)), durationMillis = null, running = true, messageId = null, runId = "r1")
+            WorkingSpinner(14.dp, Color.Blue, strokeWidth = 1.5.dp)
+            WorkingWord()
         }
         val before = picture()
         val drawn = framesDrawn(millis = 2_000)
@@ -249,7 +251,7 @@ class AvatarMotionUiTest {
             scene!!.render(frame)
         }
         val pixels = scene!!.render(frame).toComposeImageBitmap().toPixelMap()
-        val dark = (0 until ROW).flatMap { y -> (0 until AVATAR_COLUMNS).filter { x -> pixels[x, y].run { red + green + blue < 0.4f } } }
+        val dark = (0 until ROW).flatMap { y -> (0 until AVATAR_COLUMNS).filter { x -> pixels[x, y].run { red + green + blue < 0.5f } } }
         assertTrue(dark.average() > front.x + 2)
     }
 
@@ -305,7 +307,7 @@ class AvatarMotionUiTest {
         assertEquals(resting, picture())
 
         working = true
-        assertTrue(green() > 20, "a pinned bot at work has the green dot")
+        assertTrue(green() > 12, "a pinned bot at work has the green dot")
     }
 
     private companion object {

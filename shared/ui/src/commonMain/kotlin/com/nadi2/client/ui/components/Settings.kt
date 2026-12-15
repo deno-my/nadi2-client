@@ -165,7 +165,7 @@ private fun SettingsRow(
             .then(rowModifier)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .heightIn(min = Nadi2Theme.dimens.settingsRowHeight)
-            .padding(horizontal = Nadi2Spacing.lg, vertical = if (desktop) Nadi2Spacing.md else 10.dp),
+            .padding(horizontal = Nadi2Spacing.lg, vertical = if (desktop) Nadi2Spacing.sm else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
     ) {
@@ -175,7 +175,7 @@ private fun SettingsRow(
             Text(
                 title,
                 color = titleColor ?: colors.foreground,
-                style = if (subtitle != null) type.body.copy(fontWeight = FontWeight.SemiBold) else type.body,
+                style = if (subtitle != null) type.control.copy(fontWeight = FontWeight.SemiBold) else type.control,
             )
             if (subtitle != null) Text(subtitle, color = colors.mutedForeground, style = type.caption)
         }

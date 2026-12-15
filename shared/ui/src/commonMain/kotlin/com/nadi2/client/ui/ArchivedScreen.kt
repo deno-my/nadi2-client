@@ -70,6 +70,7 @@ import com.nadi2.client.ui.resources.archived_title
 import com.nadi2.client.ui.resources.bot_archive_body
 import com.nadi2.client.ui.resources.bot_archive_confirm
 import com.nadi2.client.ui.resources.bot_archive_title
+import com.nadi2.client.ui.resources.chat_delete
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2Layout
@@ -114,11 +115,14 @@ fun ArchivedPane(
     onBack: () -> Unit,
     onRestored: () -> Unit,
     selected: String? = null,
+    /** Only the bots of this space; those of every space when null. */
+    spaceId: String? = null,
     onOpen: (ArchivedBot) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = Nadi2Theme.colors
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val bots = remember(state.bots, spaceId) { state.bots.inSpace(spaceId) }
     LaunchedEffect(state.restoredCount) {
         if (state.restoredCount > 0) onRestored()
     }
@@ -162,9 +166,9 @@ fun ArchivedPane(
                 Text(it.text(), Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg, vertical = Nadi2Spacing.xs), color = colors.destructive, style = Nadi2Theme.type.caption)
             }
             when {
-                state.loading && state.bots.isEmpty() -> Spinner()
-                state.error != null && state.bots.isEmpty() -> RetryLine(state.error?.text() ?: stringResource(Res.string.archived_load_failed), viewModel::load)
-                state.bots.isEmpty() -> Box(Modifier.fillMaxSize().padding(top = if (wide) 120.dp else 180.dp), contentAlignment = Alignment.TopCenter) {
+                state.loading && bots.isEmpty() -> Spinner()
+                state.error != null && bots.isEmpty() -> RetryLine(state.error?.text() ?: stringResource(Res.string.archived_load_failed), viewModel::load)
+                bots.isEmpty() -> Box(Modifier.fillMaxSize().padding(top = if (wide) 120.dp else 180.dp), contentAlignment = Alignment.TopCenter) {
                     EmptyState(
                         stringResource(Res.string.archived_empty),
                         stringResource(Res.string.archived_empty_body),
@@ -173,7 +177,7 @@ fun ArchivedPane(
                     )
                 }
                 else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(state.bots, key = { it.id }) { bot ->
+                    items(bots, key = { it.id }) { bot ->
                         val time = bot.updatedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { formatChatTime(it, now, zone, labels) }.orEmpty()
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ChatRowItem(
@@ -184,7 +188,7 @@ fun ArchivedPane(
                                 modifier = Modifier.weight(1f),
                                 selected = wide && selected == bot.id,
                                 onClick = { if (wide) onOpen(bot) },
-                            ) { BotAvatar(bot.color, bot.id, Nadi2Theme.dimens.chatAvatar) }
+                            ) { BotAvatar(bot.color, bot.id, Nadi2Theme.dimens.chatAvatar, logo = bot.logoAvatar) }
                             if (!wide) {
                                 RestorePill(bot.name, busy = bot.id in state.restoring, onClick = { viewModel.restore(bot) }, Modifier.padding(end = Nadi2Spacing.lg))
                             }
@@ -244,9 +248,9 @@ internal fun RestoredToast(name: String?, modifier: Modifier = Modifier) {
     }
 }
 
-/** Above an archived chat: it is archived, and Restore brings it back. */
+/** Above an archived chat: it is archived, Restore brings it back, and Delete asks first. */
 @Composable
-internal fun ArchivedBanner(busy: Boolean, onRestore: () -> Unit) {
+internal fun ArchivedBanner(busy: Boolean, onRestore: () -> Unit, onDelete: () -> Unit) {
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(Nadi2Radius.row)
     Row(
@@ -269,5 +273,16 @@ internal fun ArchivedBanner(busy: Boolean, onRestore: () -> Unit) {
             icon = Nadi2Icons.Undo2,
             enabled = !busy,
         )
+        Nadi2Button(
+            stringResource(Res.string.chat_delete),
+            onDelete,
+            variant = ButtonVariant.OUTLINE,
+            size = ButtonSize.SMALL,
+            enabled = !busy,
+            ink = colors.destructive,
+        )
     }
 }
+
+/** Those of one space, or all with null. A server may not say which space a bot is in. */
+internal fun List<ArchivedBot>.inSpace(spaceId: String?): List<ArchivedBot> = if (spaceId == null) this else filter { it.spaceId == null || it.spaceId == spaceId }

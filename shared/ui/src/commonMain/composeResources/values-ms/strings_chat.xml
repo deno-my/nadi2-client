@@ -7,8 +7,6 @@
     <string name="chat_offline">Anda di luar talian. Mesej baharu akan dipaparkan apabila anda kembali dalam talian.</string>
     <string name="chat_say_hello">Sapa %1$s.</string>
     <string name="chat_composer_placeholder">Mesej %1$s</string>
-    <string name="chat_writing">Menulis</string>
-    <string name="chat_thinking">Berfikir</string>
     <string name="chat_sending">Menghantar</string>
     <string name="chat_not_sent">Tidak dihantar.</string>
     <string name="chat_try_again">Cuba lagi</string>
@@ -21,6 +19,10 @@
     <string name="chat_failure_unfinished_title">Balasan tidak selesai</string>
     <string name="chat_copy">Salin</string>
     <string name="chat_copied">Disalin</string>
+    <string name="chat_quote">Petik</string>
+    <string name="chat_select_text">Pilih teks</string>
+    <string name="chat_done">Selesai</string>
+    <string name="chat_remove_quote">Buang petikan</string>
     <string name="chat_message_options">Pilihan mesej</string>
     <string name="chat_copy_code">Salin kod</string>
     <string name="chat_tool_done">Selesai</string>
@@ -29,6 +31,13 @@
         <item quantity="other">%1$d langkah</item>
     </plurals>
     <string name="chat_steps_failed">%1$d gagal</string>
+    <plurals name="chat_reaction">
+        <item quantity="other">%1$s, %2$d reaksi</item>
+    </plurals>
+    <plurals name="chat_replies_show">
+        <item quantity="other">Tunjuk %1$d balasan</item>
+    </plurals>
+    <string name="chat_replies_hide">Sembunyikan balasan</string>
     <string name="chat_steps_seconds">%1$ds</string>
     <string name="chat_steps_minutes">%1$dm %2$ds</string>
     <string name="chat_steps_show">Tunjukkan langkah</string>

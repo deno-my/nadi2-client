@@ -71,6 +71,153 @@ class AppApiBotRepositoryTest {
     }
 
     @Test
+    fun modelsKnowNadi2CreditAndTheirThinkingLevels() = runTest {
+        routes["GET /api/app/models"] = HttpStatusCode.OK to """[
+            {"provider":"deepseek","id":"v4","label":"DeepSeek V4","billing":"own","providerName":"DeepSeek"},
+            {"provider":"openrouter","id":"sonnet","label":"Claude Sonnet 5.5","billing":"Uses Nadi2 credits","managed":true,"providerName":"Nadi2 Credit","ownKeyProviderName":"OpenRouter","thinkingLevels":["off","low","medium","high"]},
+            {"provider":"openrouter","id":"haiku","label":"Claude Haiku 5.5","billing":"Uses Nadi2 credits","managed":true,"providerName":"Nadi2 Credit","ownKeyProviderName":"OpenRouter"}
+        ]"""
+        val catalog = (repository.models() as Nadi2Result.Success).value
+        assertEquals(listOf("sonnet", "haiku", "v4"), catalog.models.map { it.id })
+        assertEquals(listOf(true, true, false), catalog.models.map { it.credit })
+        assertEquals(listOf("off", "low", "medium", "high"), catalog.models.first().thinkingLevels)
+        assertEquals("OpenRouter", catalog.models.first().providerName)
+    }
+
+    @Test
+    fun botModelsReadTheMainModelAndTheBackups() = runTest {
+        routes["GET /api/app/bots/b1"] = HttpStatusCode.OK to bot("b1", "Writer", modelProvider = "anthropic", modelId = "opus")
+        routes["GET /api/app/bots/b1/models"] = HttpStatusCode.OK to
+            """{"fallbacks":[{"provider":"openai","modelId":"gpt-6","credentialId":"c2","thinkingLevel":"low"},{"provider":"deepseek","modelId":"v4"}]}"""
+        assertEquals(
+            BotModels(BotModel("anthropic", "opus"), listOf(BotModel("openai", "gpt-6", "c2", "low"), BotModel("deepseek", "v4"))),
+            (repository.botModels("b1") as Nadi2Result.Success).value,
+        )
+    }
+
+    @Test
+    fun botModelsFailWhenTheBackupsCannotBeRead() = runTest {
+        routes["GET /api/app/bots/b1"] = HttpStatusCode.OK to bot("b1", "Writer", modelProvider = "anthropic", modelId = "opus")
+        assertIs<Nadi2Result.Failure>(repository.botModels("b1"))
+    }
+
+    @Test
+    fun savingSendsTheWholeListMainFirst() = runTest {
+        val saved = bot("b1", "Writer", modelProvider = "anthropic", modelId = "opus")
+        routes["POST /api/app/bots/b1/models"] = HttpStatusCode.OK to """{"bot":$saved,"fallbacks":[{"provider":"openai","modelId":"gpt-6","credentialId":"c2","thinkingLevel":"low"}]}"""
+        val models = BotModels(BotModel("anthropic", "opus", "c1"), listOf(BotModel("openai", "gpt-6", "c2", "low")))
+        assertEquals(models, (repository.saveModels("b1", models) as Nadi2Result.Success).value)
+        val sent = bodies.single()["models"] as kotlinx.serialization.json.JsonArray
+        assertEquals(listOf("opus", "gpt-6"), sent.map { it.jsonObject["modelId"]!!.jsonPrimitive.content })
+        assertEquals(listOf("c1", "c2"), sent.map { it.jsonObject["credentialId"]!!.jsonPrimitive.content })
+        assertFalse("thinkingLevel" in sent[0].jsonObject)
+        assertEquals("low", sent[1].jsonObject["thinkingLevel"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun savingTheDefaultSendsAnEmptyList() = runTest {
+        routes["POST /api/app/bots/b1/models"] = HttpStatusCode.OK to """{"bot":${bot("b1", "Writer")},"fallbacks":[]}"""
+        val saved = (repository.saveModels("b1", BotModels(null)) as Nadi2Result.Success).value
+        assertTrue(saved.followsDefault)
+        assertEquals("[]", bodies.single()["models"].toString())
+    }
+
+    private fun accounts(catalog: Nadi2Result<ModelCatalog>, inUse: Set<String> = emptySet()) =
+        (catalog as Nadi2Result.Success).value.accountsToPick(inUse).map { it.name }
+
+    private fun connect(vararg providers: String) {
+        routes["GET /api/app/models/credentials"] = HttpStatusCode.OK to
+            providers.mapIndexed { i, it -> """{"id":"c$i","provider":"$it","label":"Work","hasKey":true,"isDefault":false}""" }.joinToString(",", "[", "]")
+    }
+
+    private fun threeProviders() {
+        routes["GET /api/app/models"] = HttpStatusCode.OK to
+            listOf("anthropic", "openai", "deepseek").joinToString(",", "[", "]") { """{"provider":"$it","id":"m","label":"M","billing":"Uses your key"}""" }
+        routes["GET /api/app/me"] = HttpStatusCode.OK to me("anthropic", "m")
+        routes["GET /api/app/bots"] = HttpStatusCode.OK to "[${bot("b1", "Writer", modelProvider = "openai", modelId = "m")}]"
+    }
+
+    @Test
+    fun modelsComeWithTheConnectedProviders() = runTest {
+        threeProviders()
+        connect("deepseek", "deepseek")
+        val models = repository.models()
+        val connected = (models as Nadi2Result.Success).value.connected
+        assertEquals(setOf("deepseek"), connected.ids)
+        assertTrue(connected.known)
+        // Once for each of its two connections.
+        assertEquals(listOf("DeepSeek", "DeepSeek"), accounts(models, inUse = setOf("openai")), "neither the default's nor a bot's provider is guessed")
+        assertTrue(requests.none { it.url.encodedPath == "/api/app/bots" })
+    }
+
+    @Test
+    fun aProviderConnectedMeanwhileShowsAtOnce() = runTest {
+        threeProviders()
+        connect("deepseek")
+        repository.models()
+        repository.models()
+        fun reads() = requests.count { it.url.encodedPath == "/api/app/models" }
+        assertEquals(1, reads(), "the list is kept while the connections stay the same")
+        connect("openai", "deepseek")
+        assertEquals(listOf("DeepSeek", "OpenAI"), accounts(repository.models()))
+        assertEquals(2, reads())
+    }
+
+    @Test
+    fun aSecondAccountIsFoundOnlyOnceItIsListed() = runTest {
+        threeProviders()
+        suspend fun find(id: String) = (repository.models() as Nadi2Result.Success).value.let { it.accountOn(id, it.accountsToPick()) }
+        connect("deepseek")
+        assertEquals("deepseek", find("c0")?.id)
+        assertEquals(null, find("c1"), "the account already there is not the new one")
+        connect("deepseek", "deepseek")
+        assertEquals("c1", find("c1")?.credentialId)
+    }
+
+    @Test
+    fun accountsOfAProviderAreOrderedByNameAndBadgedToMatch() = runTest {
+        threeProviders()
+        routes["GET /api/app/models/credentials"] = HttpStatusCode.OK to listOf("DeepSeek 3", "DeepSeek 2", "DeepSeek").withIndex()
+            .joinToString(",", "[", "]") { (i, label) -> """{"id":"c$i","provider":"deepseek","label":"$label","hasKey":true,"isDefault":false}""" }
+        val accounts = (repository.models() as Nadi2Result.Success).value.accountsToPick()
+        assertEquals(listOf(null to null, "DeepSeek 2" to "2", "DeepSeek 3" to "3"), accounts.map { it.label to it.badge })
+        assertEquals(listOf(false, false, true), accounts.map { it.runsUnnamed })
+    }
+
+    @Test
+    fun aCustomServerOffersTheModelsSwitchedOnForIt() = runTest {
+        threeProviders()
+        fun server(id: String, model: String, vararg enabled: String) =
+            """{"id":"$id","provider":"openai-compatible","label":"$id","hasKey":false,"isDefault":false,"modelId":"$model","enabledModelIds":${enabled.joinToString(",", "[", "]") { "\"$it\"" }}}"""
+        routes["GET /api/app/models/credentials"] = HttpStatusCode.OK to "[${server("Home", "qwen3-32b", "qwen3-32b", "gemma-3")}]"
+        val one = (repository.models() as Nadi2Result.Success).value.accountsToPick().single()
+        assertEquals(listOf("qwen3-32b", "gemma-3"), one.models.map { it.id })
+        assertEquals("OpenAI-compatible", one.name)
+
+        routes["GET /api/app/models/credentials"] = HttpStatusCode.OK to "[${server("Home", "qwen3-32b", "qwen3-32b")},${server("Office", "llama-4")}]"
+        val two = (repository.models() as Nadi2Result.Success).value.accountsToPick()
+        assertEquals(listOf("Home" to listOf("qwen3-32b"), "Office" to listOf("llama-4")), two.map { it.credentialId to it.models.map(ModelChoice::id) })
+    }
+
+    @Test
+    fun aServerWithoutTheCredentialsRouteLeavesTheGuess() = runTest {
+        threeProviders()
+        val models = repository.models()
+        assertEquals(ConnectedProviders(setOf("openai"), known = false), (models as Nadi2Result.Success).value.connected)
+        assertEquals(listOf("Anthropic", "OpenAI"), accounts(models))
+        assertEquals(listOf("Anthropic", "DeepSeek", "OpenAI"), accounts(models, inUse = setOf("deepseek")))
+    }
+
+    @Test
+    fun theConnectionsReadLastAreKeptWhenTheyCannotBeReadAgain() = runTest {
+        threeProviders()
+        connect("deepseek")
+        repository.models()
+        routes["GET /api/app/models/credentials"] = HttpStatusCode.InternalServerError to "{}"
+        assertEquals(listOf("DeepSeek"), accounts(repository.models()))
+    }
+
+    @Test
     fun modelsStillLoadWithoutTheAccount() = runTest {
         routes["GET /api/app/models"] = HttpStatusCode.OK to """[{"provider":"openai","id":"gpt-6","label":"GPT-6","billing":"credits"}]"""
         val catalog = (repository.models() as Nadi2Result.Success).value
@@ -133,6 +280,26 @@ class AppApiBotRepositoryTest {
         assertEquals("#A27952", archived.color)
         assertIs<Nadi2Result.Success<Unit>>(repository.restore("b1"))
         assertEquals(listOf("POST", "GET", "POST"), requests.map { it.method.value })
+    }
+
+    @Test
+    fun deletingSaysWhetherMemoriesGoAndWhichGroupsWent() = runTest {
+        routes["GET /api/app/bots/b1/remove-preview"] = HttpStatusCode.OK to """[{"id":"g1","name":"Family"}]"""
+        routes["POST /api/app/bots/b1/remove"] = HttpStatusCode.OK to """{"ok":true,"removedGroupIds":["g1"]}"""
+        assertEquals(Nadi2Result.Success(listOf("Family")), repository.removePreview("b1"))
+        assertEquals(Nadi2Result.Success(setOf("g1")), repository.remove("b1", deleteMemories = true))
+        assertEquals("""{"deleteMemories":true}""", bodies.last().toString())
+    }
+
+    @Test
+    fun aBotThatIsAlreadyGoneCountsAsDeleted() = runTest {
+        val gone = HttpStatusCode.NotFound to """{"code":"NOT_FOUND","status":404,"message":"Not found"}"""
+        routes["GET /api/app/bots/b1/remove-preview"] = gone
+        routes["POST /api/app/bots/b1/remove"] = gone
+        assertEquals(Nadi2Result.Success(emptyList()), repository.removePreview("b1"))
+        assertEquals(Nadi2Result.Success(emptySet()), repository.remove("b1", deleteMemories = false))
+        routes["POST /api/app/bots/b1/remove"] = HttpStatusCode.Forbidden to """{"code":"FORBIDDEN","status":403,"message":"Only the owner can"}"""
+        assertIs<Nadi2Result.Failure>(repository.remove("b1", deleteMemories = false))
     }
 
     @Test

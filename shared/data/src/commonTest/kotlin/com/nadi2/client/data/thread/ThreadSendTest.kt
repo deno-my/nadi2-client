@@ -210,4 +210,61 @@ class ThreadSendTest {
         assertEquals(listOf("r8"), store.state.value.runs.map { it.runId })
         assertEquals(listOf("r7"), store.state.value.failures.map { it.runId })
     }
+
+    @Test
+    fun aQuoteGoesWithTheMessageAndComesBackWithIt() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+        assertTrue(store.send("Why this one?", ReplyQuote("m2", "the early ferry")))
+        assertEquals(ReplyQuote("m2", "the early ferry"), store.state.value.messages.single().reply)
+        runCurrent()
+        val sent = body(server.bodies.single())
+        assertEquals("m2", sent["replyToMessageId"]!!.toString().trim('"'))
+        assertEquals("the early ferry", sent["replyQuote"]!!.toString().trim('"'))
+
+        store.apply(decode(event(11, "thread.message.created", """{"seq":4,"role":"user","messageId":"m4","replyToMessageId":"m2","replyQuote":"the early ferry","blocks":[{"kind":"text","text":"Why this one?"}]}""")))
+        assertEquals(ReplyQuote("m2", "the early ferry"), store.state.value.messages.single().reply)
+    }
+
+    @Test
+    fun aQuoteIsCutToWhatTheServerTakesWithoutBreakingACharacter() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.send("Hm", ReplyQuote("m2", "a".repeat(1_999) + "\uD83D\uDE00 and more"))
+        runCurrent()
+        assertEquals("a".repeat(1_999), body(server.bodies.single())["replyQuote"]!!.toString().trim('"'))
+    }
+
+    @Test
+    fun aReplyToAWholeMessageSendsNoQuotedText() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.send("Yes", ReplyQuote("m2", "The first line", whole = true))
+        runCurrent()
+        val sent = body(server.bodies.single())
+        assertEquals("m2", sent["replyToMessageId"]!!.toString().trim('"'))
+        assertFalse("replyQuote" in sent)
+    }
+
+    @Test
+    fun quotesOfOlderMessagesAreRead() = runTest {
+        val server = FakeThreadServer(this)
+        fun reply(id: String, seq: Int, extra: String) = """{"id":"$id","threadId":"t1","seq":$seq,"role":"user","blocks":[{"kind":"text","text":"Ok"}],$extra,"createdAt":"2026-12-09T10:00:00.000Z"}"""
+        server.json(
+            "/api/app/thread",
+            FakeThreadServer.thread(
+                listOf(
+                    reply("m1", 1, """"replyToMessageId":"m0","replyQuote":"one""""),
+                    reply("m2", 2, """"replyToMessageId":"m0","replyQuote":"one","replyQuotes":[{"messageId":"m0","quote":"one"},{"messageId":"m0","quote":"two"}]"""),
+                    reply("m3", 3, """"replyToMessageId":"m0","replyQuote":"""""),
+                ),
+            ),
+        )
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.load()
+        assertEquals(listOf("one", "one\ntwo", null), store.state.value.messages.map { it.reply?.text })
+    }
 }

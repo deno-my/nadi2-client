@@ -1,5 +1,6 @@
 package com.nadi2.client.desktop.demo
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -9,7 +10,15 @@ import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.JavaLocalPreferences
 import com.nadi2.client.desktop.NativeWindowChrome
 import com.nadi2.client.desktop.fake.FakeNadi2Server
+import com.nadi2.client.desktop.onWindowKey
+import com.nadi2.client.data.notify.AppNotifications
+import com.nadi2.client.data.notify.SystemNotifier
+import com.nadi2.client.desktop.TrayNotifier
+import com.nadi2.client.ui.AppCommand
+import com.nadi2.client.ui.AppCommands
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.nadi2.client.ui.Nadi2App
+import java.io.File
 import java.util.prefs.Preferences
 
 /**
@@ -20,25 +29,40 @@ import java.util.prefs.Preferences
  * names a Java preferences node to keep them in, to try a restart. Use a node of its own, not the
  * real app's `com/nadi2/client`.
  *
+ * NADI2_DEMO_STEPS names a file whose lines work the window, for screenshots (see [followSteps]).
+ *
  * Dev only: this file is in the test source set, so it is not in the app's classpath or in any
  * package built from it. Run: `./gradlew :apps:desktop:runDemo`
  */
 fun main() {
-    val server = FakeNadi2Server()
+    System.setProperty("apple.awt.enableTemplateImages", "true")
+    val server = FakeNadi2Server(showcase = true)
     val session = server.session(signedIn = true)
     println("Nadi2 demo: made-up data from an in-memory server, nothing goes over the network.")
     val preferences = System.getenv("NADI2_DEMO_PREFS_NODE")?.takeIf { it.isNotBlank() }
         ?.let { JavaLocalPreferences(Preferences.userRoot().node(it)) }
         ?: InMemoryLocalPreferences()
 
+    val commands = AppCommands()
+    val tray = TrayNotifier { commands.send(AppCommand.OpenChat(it.botId, it.groupId)) }
+    // macOS draws the badge only on a packaged app that may notify, so it is also said here.
+    val notifier = object : SystemNotifier by tray {
+        override fun badge(unread: Int) {
+            println("Nadi2 demo: $unread on the app icon.")
+            tray.badge(unread)
+        }
+    }
+
     application {
         Window(
             onCloseRequest = ::exitApplication,
             title = "${AppInfo.NAME} (demo data)",
             state = rememberWindowState(width = 1280.dp, height = 800.dp),
+            onPreviewKeyEvent = commands::onWindowKey,
         ) {
+            LaunchedEffect(Unit) { System.getenv("NADI2_DEMO_STEPS")?.takeIf { it.isNotBlank() }?.let { followSteps(window, File(it), notifier) } }
             // Signing out shows the sign-in screen with the fake server's sign-in options.
-            NativeWindowChrome { Nadi2App(session, browserSignInAvailable = false, preferences = preferences) }
+            NativeWindowChrome { Nadi2App(session, browserSignInAvailable = false, preferences = preferences, notifications = AppNotifications(MutableStateFlow(true), notifier), commands = commands) }
         }
     }
 }

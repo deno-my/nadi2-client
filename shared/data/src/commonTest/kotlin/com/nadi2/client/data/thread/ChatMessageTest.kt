@@ -34,7 +34,7 @@ class ChatMessageTest {
                 MessagePart.Text("Here is **a plan**"),
                 MessagePart.Image("a1", "beach.png", "image/png"),
                 MessagePart.File("a2", "plan.pdf", "application/pdf", 20480),
-                MessagePart.Page("p1", "Weekly plan"),
+                MessagePart.Page("p1", "Weekly plan", version = 2),
                 MessagePart.Card(listOf("Total" to "RM 12")),
                 MessagePart.Notice("Which day?\n- Monday"),
             ),

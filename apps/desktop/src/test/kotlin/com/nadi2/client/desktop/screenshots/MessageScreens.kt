@@ -1,6 +1,7 @@
 package com.nadi2.client.desktop.screenshots
 
 import com.nadi2.client.desktop.fake.FakeBots
+import com.nadi2.client.desktop.fake.Showcase
 
 private const val NARROW = """Here are the three, cheapest first:
 
@@ -26,11 +27,17 @@ Thank you for all the hard work on the launch this month. You stayed calm, helpe
 
 Lunch is on me this Friday."""
 
-/** Replies with a table, and a plain one for the message menu and the "Copied" line. */
+private const val PAGE = """{"kind":"page","pageId":"page-penang","version":1,"title":"Penang weekend"}"""
+
+private val VIDEO = """{"kind":"file","artifactId":"art_video","name":"Jetty walk.mp4","mimeType":"video/mp4","size":${Showcase.video().size}}"""
+
+/** Replies with a table, a saved page and a video, and a plain one for the message menu and the "Copied" line. */
 internal val MESSAGE_SCREENS = linkedMapOf(
     "table-narrow" to CardScreen(FakeBots.TRAVEL, "Compare three hotels in Penang for two nights.", listOf(said(NARROW)), status = null),
     "table-wide" to CardScreen(FakeBots.TRAVEL, "Now with everything you know about them.", listOf(said(WIDE)), status = null),
     "message-menu" to CardScreen(FakeBots.WRITER, "Draft a short thank you note to my team", listOf(said(NOTE)), status = null),
     "message-menu-yours" to CardScreen(FakeBots.WRITER, "Draft a short thank you note to my team", listOf(said(NOTE)), status = null),
     "message-copied" to CardScreen(FakeBots.WRITER, "Draft a short thank you note to my team", listOf(said(NOTE)), status = null),
+    "page-card" to CardScreen(FakeBots.TRAVEL, "Put the plan on a page.", listOf(said("The page is ready. I can change the times if you like."), PAGE), status = null),
+    "video-card" to CardScreen(FakeBots.TRAVEL, "Make a short clip of the jetty walk.", listOf(said("Here it is. It runs 42 seconds."), VIDEO), status = null),
 )

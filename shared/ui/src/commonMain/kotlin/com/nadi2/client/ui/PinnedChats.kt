@@ -1,7 +1,6 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -104,12 +103,11 @@ private fun PinnedChat(row: ChatRow, selected: Boolean, avatar: Dp, width: Dp, m
             .clip(RoundedCornerShape(Nadi2Radius.row))
             .background(
                 when {
-                    selected -> colors.sidebarAccent
+                    selected || menuOpen -> colors.sidebarAccent
                     hovered && desktop -> colors.sidebarHover
                     else -> Color.Transparent
                 },
             )
-            .then(if (menuOpen) Modifier.border(2.dp, colors.link, RoundedCornerShape(Nadi2Radius.row)) else Modifier)
             .hoverable(interaction)
             .followedByAvatars(pointer)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
