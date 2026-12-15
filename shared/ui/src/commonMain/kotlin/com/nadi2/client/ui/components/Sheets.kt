@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -92,6 +93,8 @@ fun Nadi2BottomSheet(
     container: Color = Nadi2Theme.colors.dialog,
     /** False where the content runs to the screen's bottom edge and keeps clear of it by itself. */
     insets: Boolean = true,
+    /** False while the content goes back by itself: on an iPhone the sheet would take the swipe from the edge and close. */
+    closesOnBack: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Nadi2Theme.colors
@@ -106,6 +109,7 @@ fun Nadi2BottomSheet(
         scrimColor = colors.overlay,
         dragHandle = { SheetHandle() },
         contentWindowInsets = { if (insets) BottomSheetDefaults.modalWindowInsets else WindowInsets(0) },
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = closesOnBack),
         content = content,
     )
 }

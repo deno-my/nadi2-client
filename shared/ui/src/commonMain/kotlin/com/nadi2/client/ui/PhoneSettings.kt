@@ -131,11 +131,12 @@ fun PhoneSettingsSheet(viewModel: SettingsViewModel, providers: ProvidersViewMod
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val close: () -> Unit = { scope.launch { sheet.hide() }.invokeOnCompletion { if (!sheet.isVisible) onClosed() } }
-    Nadi2BottomSheet(onClosed, sheetState = sheet, container = Nadi2Theme.colors.background, insets = false) {
+    val atFirstPage = state.openPage == null && state.openSoon == null
+    Nadi2BottomSheet(onClosed, sheetState = sheet, container = Nadi2Theme.colors.background, insets = false, closesOnBack = atFirstPage) {
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         // The handle over the pages is 11 points high.
         Box(Modifier.fillMaxWidth().height(height - top - SheetGap - 11.dp)) {
-            PhonePages(phoneSettingsPages(viewModel, state, providers, providersState, close), onBack = { if (state.openPage != SettingsPage.MODELS || !providers.back()) viewModel.closePage() })
+            PhonePages(phoneSettingsPages(viewModel, state, providers, providersState, close), onBack = { if (state.openPage != SettingsPage.MODELS || !providers.back()) viewModel.closePage() }, inSheet = true)
         }
     }
 }

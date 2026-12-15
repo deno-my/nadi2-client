@@ -8,3 +8,11 @@ import androidx.compose.runtime.Composable
  */
 @Composable
 expect fun SystemBack(enabled: Boolean, onBack: () -> Unit)
+
+/**
+ * The swipe from the left edge inside a sheet or dialog on iOS, where the system takes the touch before
+ * [PhonePages] can see it. [onMove] is how far it has come, from 0 to 1, and [onEnd] whether it went
+ * through. It does nothing on the other systems.
+ */
+@Composable
+expect fun SheetBackSwipe(enabled: Boolean, onMove: (Float) -> Unit, onEnd: (Boolean) -> Unit)
