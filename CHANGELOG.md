@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Sections in the chat list: move a bot to one, and make, rename and delete them. The chat menu also has Duplicate, Export chat, Clear conversation and Delete. An action shows only when the server can do it.
 - Videos in a chat show a poster with their length and play in the app, with sound, speed and full screen, on iOS and on Macs with Apple silicon.
 - A saved page opens beside the chat on a computer, with a button for full size, and full screen on a phone. It can be downloaded and shared. This needs a server that can give the page.
+- The iPhone and iPad app is version 2.0.0 and has the Nadi2 app icon.
 - The app icon shows the number of unread chats on macOS and iOS, and a tapped notification opens its chat on iOS.
 - The desktop demo (`./gradlew :apps:desktop:runDemo`) opens chats on made-up data and streams a canned reply, to see streaming without a model.
 - The server can be changed on the sign-in screen, or with `NADI2_SERVER` on the desktop and iOS, for example to a development server at `http://127.0.0.1:3100`.
