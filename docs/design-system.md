@@ -85,7 +85,7 @@ In a chat with one bot, your bubbles take the bot's colour, as calm as it is dra
 
 ## Radii, spacing, elevation
 
-Radii: 6 marks, 8 controls, 10 insets, 12 rows, 14 cards, 16 grouped settings, 18 bubbles, 20 dialogs, 22 composer, 14 page cards, 28 sheets. Spacing steps: 2, 4, 8, 12, 16, 24, 32. Hairlines are 1 point in `border`. Menus and dialogs cast a soft shadow (24 blur, 8 down, 14% black on light, 45% on dark); the selected segment a small one (2 blur, 1 down, 8%).
+Radii: 6 marks, 8 controls, 10 insets, 12 rows, 14 cards, 16 grouped settings, 18 bubbles, 20 dialogs, 22 composer, 14 page cards, 28 sheets, 47 the phone screen over its menu. Spacing steps: 2, 4, 8, 12, 16, 24, 32. Hairlines are 1 point in `border`. Menus and dialogs cast a soft shadow (24 blur, 8 down, 14% black on light, 45% on dark); the selected segment a small one (2 blur, 1 down, 8%).
 
 ## The computer's window
 
@@ -96,6 +96,10 @@ The window is `rail` grey (`#E8E8EB` / `#0F0F0F`). Chats and Settings are each o
 The chat list shows one Space at a time (`SpaceTabs`): a tab for each, with the number of its unread chats, under the search field on a computer and under the top bar on a phone. One Space has no tabs. Tabs that do not fit scroll sideways; the edge fades and says how many unread chats are out of view, as `+8`. On a computer Command 1 to 9 (Control elsewhere) shows a Space, which only the tab's tooltip says. A snoozed chat does not count as unread.
 
 Inside a Space the chats stand under their sections. A menu's actions are only there when the server has their route: the app reads `GET /openapi.json` (`ServerRoute`) and leaves out what the server cannot do.
+
+## The phone menu
+
+The menu lies behind the chat list (`PhoneMenuSlide`). The list moves 300 points aside at full size, with 47 point corners on that side, the `movedScreen` shadow and, in dark, a 1 point edge line. It follows the finger from the left 32 points of the screen and settles with a spring. A swipe that starts elsewhere belongs to the row or tab under it. With Reduce Motion the list jumps and the menu fades in. Rows are in `PhoneMenu`, the Settings rows in `PhoneSettingsRow`; one without a page opens `PhoneComingSoonPage`.
 
 ## Menus and dialogs
 
