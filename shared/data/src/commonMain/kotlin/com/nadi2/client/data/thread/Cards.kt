@@ -38,6 +38,9 @@ const val ANSWER_ALWAYS = "always"
 const val ANSWER_ALLOW_RUN = "run"
 const val ANSWER_DENY = "deny"
 
+/** The answer that allows every site, which the server records for an "Always allow" on any site. */
+const val ANSWER_ALLOW_ANY_SITE = "always_any_site"
+
 private val APPROVAL_IDS = setOf(ANSWER_ALLOW, ANSWER_ALWAYS, ANSWER_ALLOW_RUN, ANSWER_DENY)
 
 /** An option that opens a screen only the web app has, so it is not offered here. */
@@ -319,3 +322,19 @@ enum class CardAccess {
     /** Its reply ended without an answer. */
     CLOSED,
 }
+
+/**
+ * An answered permission that shrinks to one quiet line, as the current app shows it: any approval
+ * but a drafted email or message, a routine's changes, a purchase, or a change to instructions.
+ */
+val MessagePart.Ask.isSettled: Boolean
+    get() = answered && approval && draft == null && routine.isEmpty() && receipt == null && !instructionUpdate
+
+/** It ended in a yes: not denied, cancelled or expired. */
+val MessagePart.Ask.accepted: Boolean
+    get() = !expired && answer != ANSWER_DENY && actions.firstOrNull { it.id == answer }?.outcome != "cancelled"
+
+/** A settled permission's line: the question as a statement, "Allow" and the question mark taken off. */
+fun settledApprovalTitle(text: String): String = text.trim().replace(LEADING_ALLOW, "").removeSuffix("?")
+
+private val LEADING_ALLOW = Regex("^Allow\\s+", RegexOption.IGNORE_CASE)

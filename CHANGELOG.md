@@ -69,6 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - On a Mac, a video the system cannot play, such as one cut short, sound alone or in a format it does not read, says it cannot be played instead of closing the app. A video filmed on a phone held upright still plays upright.
 - On a computer, a menu's submenu, such as a chat's Move to, opens beside the row it comes from and against the menu, on its left when there is no room on the right.
+- An answered permission ("Run on your computer?", a file written or copied, a site, a tool) is one quiet line as in the Nadi2 web app: a chevron, a tick or a cross, what it was for and what became of it ("Allowed once", "Denied" and the rest), in place of a full card. Pressed, it opens to the command or the lines it covered. Several in a row sit close together. One still waiting keeps its full card.
 
 - Kotlin Multiplatform project skeleton with shared modules `core`, `api`, `data` and `ui`.
 - App shells for iOS, macOS, Windows and Linux desktop, the CLI, Android and the web (experimental).
