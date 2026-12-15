@@ -67,7 +67,7 @@ Keep the signing. A build made with `CODE_SIGNING_ALLOWED=NO` has no entitlement
 Install and start it on a simulator that is already running (open the Simulator app first):
 
 ```sh
-xcrun simctl install booted build/DerivedData/Build/Products/Debug-iphonesimulator/Nadi2.app
+xcrun simctl install booted build/DerivedData/Build/Products/Debug-iphonesimulator/"Nadi Bot.app"
 xcrun simctl launch booted com.nadi2.app.dev
 ```
 
