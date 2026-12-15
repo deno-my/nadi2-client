@@ -279,6 +279,9 @@ object Nadi2Radius {
     /** A saved page's card. */
     val pageCard = 14.dp
     val sheet = 28.dp
+
+    /** The phone's chat screen while it is moved aside for the menu: the corner of an iPhone's display. */
+    val screen = 47.dp
 }
 
 /** Sizes in points that every client draws with. */

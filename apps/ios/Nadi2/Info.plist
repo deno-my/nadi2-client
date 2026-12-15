@@ -4,6 +4,9 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- The app uses only the system's HTTPS, which is exempt from export compliance documents. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UILaunchScreen</key>
 	<dict>
 		<!-- The brand mark on the app's background, as the shared app's start-up screen draws it, so a cold start never shows an empty screen. -->
@@ -14,12 +17,15 @@
 		<key>UIImageRespectsSafeAreaInsets</key>
 		<true/>
 	</dict>
-	<!-- Asked the first time someone takes a bot photo with the camera. The photo library and Files need no permission. -->
+	<!-- Asked the first time someone takes a photo with the camera, for a chat or for a bot. The photo library and Files need no permission. -->
 	<key>NSCameraUsageDescription</key>
-	<string>Take a photo to use for a bot.</string>
+	<string>Take a photo to send in a chat or to use for a bot.</string>
 	<!-- Asked the first time someone saves a picture from a chat. Only adding is asked for, never reading the library. -->
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save pictures from your chats to Photos.</string>
+	<!-- Never shown: pictures are chosen in the system picker, which needs no permission. App Store Connect can ask for this text because the app links the photo classes. -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose pictures to send in a chat or to use for a bot.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- Lets a development build reach a Nadi2 server on this Mac over http (127.0.0.1, localhost). -->

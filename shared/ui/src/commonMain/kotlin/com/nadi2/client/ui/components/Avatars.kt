@@ -126,10 +126,10 @@ fun GroupAvatar(members: List<AvatarMember>, size: Dp, modifier: Modifier = Modi
 
 /** A person: their initial on a circle in the secondary fill. */
 @Composable
-fun PersonAvatar(name: String, size: Dp, modifier: Modifier = Modifier) {
+fun PersonAvatar(name: String, size: Dp, modifier: Modifier = Modifier, fill: Color = Nadi2Theme.colors.secondary) {
     val colors = Nadi2Theme.colors
     val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
-    Box(modifier.size(size).clip(CircleShape).background(colors.secondary), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
         Text(
             initial,
             color = colors.foreground,

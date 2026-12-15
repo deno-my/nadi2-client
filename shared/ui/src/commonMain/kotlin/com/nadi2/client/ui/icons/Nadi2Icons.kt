@@ -262,6 +262,14 @@ object Nadi2Icons {
         )
     }
 
+    val CreditCard: ImageVector by lazy {
+        lucide(
+            "CreditCard",
+            "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2Z",
+            "M2 10h20",
+        )
+    }
+
     val Cpu: ImageVector by lazy {
         lucide(
             "Cpu",
@@ -393,6 +401,14 @@ object Nadi2Icons {
             "M12 10v6",
             "M9 13h6",
             "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+        )
+    }
+
+    val Gauge: ImageVector by lazy {
+        lucide(
+            "Gauge",
+            "m12 14 4-4",
+            "M3.34 19a10 10 0 1 1 17.32 0",
         )
     }
 

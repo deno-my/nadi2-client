@@ -3,6 +3,8 @@
 <resources>
     <string name="home_chats">Sembang</string>
     <string name="home_menu">Menu</string>
+    <string name="home_menu_close">Tutup menu</string>
+    <string name="home_profile">Profil</string>
     <string name="home_new_bot">Bot baharu</string>
     <string name="home_pinned">Disemat</string>
     <string name="home_pinned_unread">Disemat, belum dibaca</string>
@@ -25,10 +27,10 @@
     <string name="home_details">Butiran</string>
     <string name="rail_artifacts">Artifak</string>
     <string name="rail_usage">Penggunaan</string>
-    <string name="rail_connect">Sambung</string>
+    <string name="rail_connect">App Connect</string>
     <string name="rail_label">Bahagian utama</string>
     <string name="coming_soon_title">Akan datang</string>
-    <string name="coming_soon_body">%1$s belum sedia lagi. Ia akan tiba dalam kemas kini.</string>
+    <string name="coming_soon_body">Halaman ini belum sedia lagi. Ia akan tiba dalam kemas kini.</string>
     <string name="home_read">Dibaca</string>
     <string name="home_pin">Semat</string>
     <string name="home_unpin">Nyahsemat</string>
@@ -50,7 +52,6 @@
     <string name="home_space_unread">%1$s, %2$s belum dibaca</string>
     <string name="home_more_spaces">Lagi Ruang</string>
     <string name="home_more_spaces_unread">Lagi Ruang, %1$s belum dibaca</string>
-    <string name="home_integrations">Penyepaduan</string>
     <string name="home_back_unread">Kembali, %1$s belum dibaca di Ruang lain</string>
     <string name="home_unassigned">Tanpa bahagian</string>
     <string name="home_move_to">Pindah ke</string>

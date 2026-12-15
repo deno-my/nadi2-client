@@ -88,14 +88,14 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * Sign-in: the sky, the brand, and "Continue in browser", which signs in on the Nadi2 website and
- * returns to the app with an app token. The server can be changed from the note at the bottom, for
- * example to a development server.
+ * returns to the app with an app token. With [canChangeServer] the server can be changed from the
+ * note at the bottom, for example to a development server.
  *
  * On a phone the brand sits in the sky and the sign-in at the bottom; on a computer both sit on
  * one card in the middle of the window.
  */
 @Composable
-fun SignInScreen(session: SessionManager, config: Nadi2Config, browserSignInAvailable: Boolean) {
+fun SignInScreen(session: SessionManager, config: Nadi2Config, browserSignInAvailable: Boolean, canChangeServer: Boolean = true) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val state = rememberSignInState(config)
@@ -132,7 +132,7 @@ fun SignInScreen(session: SessionManager, config: Nadi2Config, browserSignInAvai
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(Nadi2Spacing.xl))
-                SignInActions(state, session, config, browserSignInAvailable)
+                SignInActions(state, session, config, browserSignInAvailable, canChangeServer)
             }
         } else {
             SignInSky(Modifier.fillMaxSize())
@@ -164,7 +164,7 @@ fun SignInScreen(session: SessionManager, config: Nadi2Config, browserSignInAvai
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(Nadi2Spacing.xl))
-                SignInActions(state, session, config, browserSignInAvailable)
+                SignInActions(state, session, config, browserSignInAvailable, canChangeServer)
                 Spacer(Modifier.height(18.dp))
             }
         }
@@ -184,7 +184,7 @@ private fun rememberSignInState(config: Nadi2Config): SignInState = remember(con
 
 /** The browser button, progress and errors, and the server note. */
 @Composable
-private fun ColumnScope.SignInActions(state: SignInState, session: SessionManager, config: Nadi2Config, browserSignInAvailable: Boolean) {
+private fun ColumnScope.SignInActions(state: SignInState, session: SessionManager, config: Nadi2Config, browserSignInAvailable: Boolean, canChangeServer: Boolean) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     val desktop = Nadi2Theme.isDesktop
@@ -232,22 +232,22 @@ private fun ColumnScope.SignInActions(state: SignInState, session: SessionManage
 
     Spacer(Modifier.height(18.dp))
     if (!state.editingServer) {
-        ServerNote(config, enabled = !waiting) { state.editingServer = true }
+        ServerNote(config, enabled = !waiting, onChange = if (canChangeServer) ({ state.editingServer = true }) else null)
     } else {
         ServerEditor(state, session)
     }
 }
 
-/** "Server: app.nadi2.example Change", in the faint footnote style. */
+/** "Server: app.nadi2.example Change", in the faint footnote style; without Change when [onChange] is null. */
 @Composable
-private fun ServerNote(config: Nadi2Config, enabled: Boolean, onChange: () -> Unit) {
+private fun ServerNote(config: Nadi2Config, enabled: Boolean, onChange: (() -> Unit)?) {
     val colors = Nadi2Theme.colors
     val style = Nadi2Theme.type.footnote
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(Res.string.signin_server_note, config.host) + " ", color = colors.faintForeground, style = style)
-        Text(
+        Text(stringResource(Res.string.signin_server_note, config.host), color = colors.faintForeground, style = style)
+        if (onChange != null) Text(
             stringResource(Res.string.signin_server_change),
-            Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onChange),
+            Modifier.padding(start = Nadi2Spacing.xs).clickable(enabled = enabled, role = Role.Button, onClick = onChange),
             color = colors.mutedForeground,
             style = style.copy(textDecoration = TextDecoration.Underline),
         )

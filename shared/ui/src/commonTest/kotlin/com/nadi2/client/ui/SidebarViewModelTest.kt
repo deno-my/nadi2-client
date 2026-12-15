@@ -77,14 +77,14 @@ class AppRailTest {
     }
 
     @Test
-    fun artifactsUsageAndConnectAreComingSoon() {
-        assertEquals(setOf(Destination.ARTIFACTS, Destination.USAGE, Destination.CONNECT), Destination.entries.filter { it.comingSoon }.toSet())
+    fun artifactsUsageConnectAndTheProfileAreComingSoon() {
+        assertEquals(setOf(Destination.ARTIFACTS, Destination.USAGE, Destination.CONNECT, Destination.PROFILE), Destination.entries.filter { it.comingSoon }.toSet())
     }
 
     @Test
-    fun everyPlaceIsInTheBarOnce() {
+    fun everyPlaceButThePhonesProfileIsInTheBarOnce() {
         val all = (RailTopItems + RailBottomItems).map { it.destination }
-        assertEquals(Destination.entries.toSet(), all.toSet())
+        assertEquals(Destination.entries.toSet() - Destination.PROFILE, all.toSet())
         assertEquals(all.size, all.toSet().size)
     }
 }

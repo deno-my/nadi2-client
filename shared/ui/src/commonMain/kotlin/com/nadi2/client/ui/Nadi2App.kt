@@ -48,6 +48,8 @@ class Nadi2Environment(
     val notifications: AppNotifications = AppNotifications.None,
     /** Menu commands, shortcuts and clicked notifications from the platform shell. */
     val commands: AppCommands = AppCommands(),
+    /** Whether sign-in offers another server. Phone shells turn it off in release builds. */
+    val canChangeServer: Boolean = true,
 ) {
     val session: SessionManager = SessionManager(SessionTokenStore(secureStore), browser, defaultConfig)
 
@@ -79,6 +81,7 @@ fun Nadi2App(
         environment.settings,
         environment.notifications,
         environment.commands,
+        environment.canChangeServer,
         menu,
     )
 }
@@ -92,6 +95,7 @@ fun Nadi2App(
     settings: AppSettingsStore = remember(preferences) { AppSettingsStore(preferences, systemLanguageTag()) },
     notifications: AppNotifications = AppNotifications.None,
     commands: AppCommands = remember { AppCommands() },
+    canChangeServer: Boolean = true,
     menu: @Composable (AppMenuLabels) -> Unit = {},
 ) {
     LaunchedEffect(session) { session.restore() }
@@ -103,7 +107,7 @@ fun Nadi2App(
             Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                 when (val s = state) {
                     SessionState.Loading -> StartingUp()
-                    is SessionState.SignedOut -> SignInScreen(session, s.config, browserSignInAvailable)
+                    is SessionState.SignedOut -> SignInScreen(session, s.config, browserSignInAvailable, canChangeServer)
                     is SessionState.SignedIn -> HomeScreen(session, s, settings, preferences = preferences, notifications = notifications, commands = commands)
                 }
             }

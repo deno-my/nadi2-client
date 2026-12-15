@@ -38,7 +38,7 @@ The Compose desktop plugin has no separate debug bundle id, so `apps/desktop/bui
 ## Release process (planned)
 
 1. Update `CHANGELOG.md`: move entries from `Unreleased` into a new version section.
-2. Bump the version in `shared/core` (`AppInfo.VERSION`) and in the app shells.
+2. Bump the version in `shared/core` (`AppInfo.VERSION`) and in the app shells. On iOS, General in Settings shows `MARKETING_VERSION` from the Xcode project; the other apps show `AppInfo.VERSION`.
 3. Open a pull request with those changes and merge it after review.
 4. A maintainer tags the merge commit as `vX.Y.Z`.
 5. The protected release workflow builds and signs the apps from that tag.

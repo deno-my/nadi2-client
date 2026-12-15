@@ -15,8 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A design system: one merged colour set for phones and computers in light and dark, the Inter typeface, Lucide icons, the bots' drawn avatars, and components for chat rows, section headers, search, message bubbles, code blocks, tool and page cards, the composer, sheets and dialogs, settings sections, buttons, switches, segmented controls, and empty and offline states. Your messages take the bot's colour in its chat and a neutral grey in group chats.
 - On macOS the window keeps its traffic lights over a transparent title bar.
 - The screenshot harness renders every screen and component at iPhone and Mac size, light and dark, and can put each beside its design mockup.
-- A signed-in chat list: the chats of one Space at a time, pinned first, bots and groups mixed, with a menu behind the list and Sign out in Settings. Wide windows (Mac, iPad) show the list as a sidebar.
-- Opening a chat: its whole history, loaded a page at a time as you scroll up, with date lines, markdown (paragraphs, headings, lists, quotes, code blocks with copy), attachments as tiles with their kind and size, and pages and cards. Your messages take the bot's colour; in groups they are grey and each bot's reply carries its name. The chat follows new messages live and marks itself read. Phones show the chat full screen with a back button; wide windows show it beside the list, and the rail and menu open a bot's chat.
+- A signed-in chat list: the chats of one Space at a time, pinned first, bots and groups mixed. Wide windows (Mac, iPad) show the list as a sidebar.
+- On a phone the menu lies behind the chat list: the menu button or a swipe from the left edge moves the list aside, and a tap on it, a swipe back or the button closes the menu. It has your profile, Usage, Artifacts, App Connect, Settings and Sign out. With Reduce Motion on, the list does not slide.
+- Settings on a phone lists General, Model, Approvals, Vault, Spaces, Memory, Voice, Computers, Usage, Billing and Activity log. General and Model open; the others say "Coming soon".
+- Opening a chat: its whole history, loaded a page at a time as you scroll up, with date lines, markdown (paragraphs, headings, lists, quotes, code blocks with copy), attachments as tiles with their kind and size, and pages and cards. Your messages take the bot's colour; in groups they are grey and each bot's reply carries its name. The chat follows new messages live and marks itself read. Phones show the chat full screen with a back button; wide windows show it beside the list, and the rail opens a bot's chat.
 - Chatting with a bot: your message shows at once and is sent with a client nonce; a reply streams in as the bot writes it, with its avatar moving beside it and what it is doing ("Working", or the bot's own words). Stop ends the reply. A reply that fails shows an error card with Details, and Try again when the server marked it retryable. A message that could not be sent says why and offers Try again and Delete. On a computer Return sends and Shift+Return starts a new line.
 - Copying a message: right-click it on a computer, or press and hold it on a phone, or use its "..." button. A reply is copied with its markdown. On a computer the text in a bubble can also be selected with the mouse, and Copy then takes only the selected text.
 - The chat list shows which bots are working: the avatar moves as on the web, with a green dot and "Working" in place of the last message, kept current over live updates. A pinned bot moves and has the green dot. Resting bots hold still. A bot with a photo moves and has the dot in the same way, also beside a reply being written.
@@ -37,12 +39,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Sections in the chat list: move a bot to one, and make, rename and delete them. The chat menu also has Duplicate, Export chat, Clear conversation and Delete. An action shows only when the server can do it.
 - Videos in a chat show a poster with their length and play in the app, with sound, speed and full screen, on iOS and on Macs with Apple silicon.
 - A saved page opens beside the chat on a computer, with a button for full size, and full screen on a phone. It can be downloaded and shared. This needs a server that can give the page.
+- The iPhone and iPad app is version 2.0.0 and has the Nadi2 app icon.
 - The app icon shows the number of unread chats on macOS and iOS, and a tapped notification opens its chat on iOS.
 - The desktop demo (`./gradlew :apps:desktop:runDemo`) opens chats on made-up data and streams a canned reply, to see streaming without a model.
-- The server can be changed on the sign-in screen, or with `NADI2_SERVER` on the desktop and iOS, for example to a development server at `http://127.0.0.1:3100`.
+- The server can be changed on the sign-in screen (on iOS and Android only in debug builds), or with `NADI2_SERVER` on the desktop and iOS, for example to a development server at `http://127.0.0.1:3100`.
 
 ### Changed
 
+- Integrations is now called App Connect, in English and Malay.
+- On iOS, General in Settings shows the version of the installed app, and the camera permission also names photos sent in a chat.
 - Softer pages, text and bot colours, the same in light and dark on phones and computers. A new bot can have any of the web app's eleven colours.
 - Buttons, fields, menus and dialogs on a computer are more compact.
 - While a bot works, its steps come first, then its avatar and "Working".

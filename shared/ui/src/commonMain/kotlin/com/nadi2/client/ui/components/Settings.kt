@@ -170,7 +170,8 @@ private fun SettingsRow(
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
     ) {
         if (leading != null) leading()
-        if (icon != null) Nadi2Icon(icon, 18.dp, iconTint ?: colors.mutedForeground)
+        // On touch the title starts 52 points in, where the line between two rows with icons does.
+        if (icon != null) Nadi2Icon(icon, if (desktop) 18.dp else 22.dp, iconTint ?: colors.mutedForeground, Modifier.padding(end = if (desktop) 0.dp else Nadi2Spacing.xxs))
         Column(Modifier.weight(1f)) {
             Text(
                 title,
