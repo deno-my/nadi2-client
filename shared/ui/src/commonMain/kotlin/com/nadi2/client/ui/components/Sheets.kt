@@ -1,6 +1,8 @@
 package com.nadi2.client.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,11 +17,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,11 +31,18 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +61,7 @@ import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.dialogDrawsOwnScrim
 import com.nadi2.client.ui.theme.nadi2DialogProperties
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /** The sheet's drag handle: 36 by 5 points in the input grey, 6 points from the top. */
@@ -100,7 +110,7 @@ fun Nadi2BottomSheet(
     val colors = Nadi2Theme.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        modifier = modifier,
+        modifier = modifier.closesWhenPulledDown(sheetState, onDismiss),
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = Nadi2Radius.sheet, topEnd = Nadi2Radius.sheet),
         containerColor = container,
@@ -113,6 +123,39 @@ fun Nadi2BottomSheet(
         content = content,
     )
 }
+
+/**
+ * Closes a sheet that is let go well below its place, unless the finger was on its way back up. The
+ * sheet decides this too, but it measures the finger against itself while it moves: on an iPhone a
+ * late frame then looks like a flick upwards, and the sheet springs back.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Modifier.closesWhenPulledDown(sheet: SheetState, onClosed: () -> Unit): Modifier {
+    val scope = rememberCoroutineScope()
+    val closed by rememberUpdatedState(onClosed)
+    return pointerInput(sheet) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val place = sheet.requireOffset()
+            val finger = VelocityTracker()
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                finger.addPosition(change.uptimeMillis, change.position + Offset(0f, sheet.requireOffset()))
+                if (!change.pressed) break
+            }
+            if (!isPulledDown((sheet.requireOffset() - place).toDp(), finger.calculateVelocity().y.toDp())) return@awaitEachGesture
+            scope.launch {
+                // After the sheet has made its own choice, which this replaces.
+                withFrameNanos {}
+                sheet.hide()
+            }.invokeOnCompletion { if (!sheet.isVisible) closed() }
+        }
+    }
+}
+
+/** Whether a sheet let go [moved] below its place, at [velocity] a second, is to close. */
+internal fun isPulledDown(moved: Dp, velocity: Dp): Boolean = moved > 120.dp && velocity > (-125).dp
 
 /**
  * The surface of a sheet or dialog drawn in place, without a window: what [Nadi2BottomSheet] and

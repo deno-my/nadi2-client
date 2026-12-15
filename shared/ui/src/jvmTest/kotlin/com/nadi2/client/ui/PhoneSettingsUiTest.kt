@@ -27,6 +27,7 @@ import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
+import com.nadi2.client.ui.components.isPulledDown
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
@@ -40,6 +41,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -143,6 +145,14 @@ class PhoneSettingsUiTest {
         openSettings()
         onNodeWithText("Settings").performTouchInput { drag(center, Offset(0f, 600f)) }
         assertSettingsClosed()
+    }
+
+    @Test
+    fun aSheetClosesWhenLetGoLowUnlessTheFingerWasGoingBackUp() {
+        assertTrue(isPulledDown(moved = 400.dp, velocity = 0.dp))
+        assertTrue(isPulledDown(moved = 200.dp, velocity = 900.dp))
+        assertFalse(isPulledDown(moved = 40.dp, velocity = 0.dp))
+        assertFalse(isPulledDown(moved = 400.dp, velocity = (-900).dp))
     }
 
     @Test
