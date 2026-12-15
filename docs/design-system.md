@@ -103,6 +103,10 @@ A phone's pages are a stack (`PhonePages`): the chat list, then the archived cha
 
 The button at the top left of the chat list shows the person's picture, or the first letter of their name until the server has a picture to give (`Account.pictureUrl`). It opens Settings (`PhoneSettingsSheet`), a sheet that stops 8 points under the status bar and closes with the cross or a swipe down. Its sections are in `PhoneSettingsRow`, and their pages are a `PhonePages` stack inside the sheet. A section with no page yet says "Coming soon".
 
+## Signing in and the first steps
+
+The pages before the chat list use `components/Forms.kt`: `SkyCard` (the card on a computer), `FormField`, `FormButton` (50 high on touch, 42 on a computer), `FormLink` and `ErrorLine`. `SignInSky` draws the sky behind them from `Nadi2Sky`: clouds and a sun in light, stars and a moon in dark. On a phone only the sign-in pages have the sky; on a computer the first steps have it too. While a phone's keyboard is up the clouds and the sun go, as the page moves up to where they are, and sending the form puts the keyboard away so an error under the button can be read.
+
 ## Menus and dialogs
 
 `MenuRequest` describes a menu once; a computer draws it at the pointer, 188 wide with a second menu beside it, and a phone draws it as a card 262 wide that goes to the second menu in place. Groups are parted by a line, the choice in force has a check, and one that deletes for good is red. `ConfirmDialog` asks before archiving, clearing and deleting. `NameDialog` asks for a name.

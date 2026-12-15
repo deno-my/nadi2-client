@@ -1,10 +1,10 @@
 # Nadi2 Client
 
-Open-source client apps for [Nadi2](https://nadi.bot), built with Kotlin Multiplatform and Compose Multiplatform.
+Open-source client apps for [Nadi Bot](https://nadi.bot), built with Kotlin Multiplatform and Compose Multiplatform.
 
-This is one public monorepo for the Nadi2 apps on iOS, macOS, Android, Windows, Linux, the web and the command line. All of them talk to the Nadi2 backend API. The backend is private and is not part of this repository.
+This is one public monorepo for the Nadi Bot apps on iOS, macOS, Android, Windows, Linux, the web and the command line. All of them talk to the Nadi Bot backend API. The backend is private and is not part of this repository.
 
-The existing Nadi2 apps keep working as they do today. This project will replace them platform by platform once it is stable.
+The existing Nadi Bot apps keep working as they do today. This project will replace them platform by platform once it is stable.
 
 ## Platforms and status
 
@@ -26,7 +26,7 @@ iOS and macOS are the primary targets and get attention first. The other platfor
 
 The web client runs on Kotlin/Wasm, which is still experimental. Expect breaking changes and gaps in browser support.
 
-The iOS and Android release application id is `com.nadi2.app`. Debug and development builds use `com.nadi2.app.dev`, so they install next to the release app. The Mac app ships from our website and uses `com.nadi2.desktop`, the same ID as the current Nadi2 Mac app, so it can replace it. Mac development builds use `com.nadi2.desktop.dev`, so they sit beside the installed app. Kotlin packages use the root `com.nadi2.client`.
+The iOS and Android release application id is `com.nadi2.app`. Debug and development builds use `com.nadi2.app.dev`, so they install next to the release app. The Mac app ships from our website and uses `com.nadi2.desktop`, the same ID as the current Nadi Bot Mac app, so it can replace it. Mac development builds use `com.nadi2.desktop.dev`, so they sit beside the installed app. Kotlin packages use the root `com.nadi2.client`.
 
 ## Quick start
 
@@ -52,7 +52,7 @@ To run the iOS app, open `apps/ios/Nadi2.xcodeproj` in Xcode and run the `Nadi2`
 
 - [Development setup](docs/development.md): tools, and how to build and run each app
 - [Architecture](docs/architecture.md): modules and how they depend on each other
-- [API](docs/api.md): how the apps talk to the Nadi2 API
+- [API](docs/api.md): how the apps talk to the Nadi Bot API
 - [Releasing](docs/releasing.md): how official builds are made
 - [Changelog](CHANGELOG.md)
 
@@ -66,4 +66,4 @@ Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problem
 
 Copyright 2026 Denomy. Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
 
-The Nadi2 name and logo are not covered by that license. See [TRADEMARKS.md](TRADEMARKS.md).
+The Nadi Bot name and logo are not covered by that license. See [TRADEMARKS.md](TRADEMARKS.md).

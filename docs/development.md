@@ -93,7 +93,18 @@ To look at the app without a server or an account, run the demo. It opens the re
 ./gradlew :apps:desktop:runDemo
 ```
 
-`NADI2_DEMO_STEPS=<file>` makes the demo follow the lines added to that file, such as `click 200 500` or `key 27`, to take screenshots of the real window without touching the mouse (`DemoSteps.kt`). `NADI2_DEMO_PAGE=slow`, `missing` or `framed` changes how the demo's saved page is served (`Showcase.kt`). `NADI2_DEMO_VIDEO=<file>` puts that video in the demo's chat in place of its own, to try it in the player. The demo's Ops chat holds the transcript cases the current Nadi2 app handles: a routine's hidden prompt, reactions, answered permissions of each kind and one still waiting; `renderScreenshots` draws it as the `parity-*` shots.
+The demo can start in other places: `NADI2_DEMO_START=new` is signed out, and whoever signs in has a new account with its first steps; `signin` is signed out of the usual account. `NADI2_DEMO_UNVERIFIED=true` shows the email banner, `NADI2_DEMO_ZONE=America/New_York` the time zone question, and `NADI2_DEMO_THEME=light` or `dark` sets the theme. Any email works, and any password but `wrong`.
+
+For the iPhone app, serve the same made-up data on this computer and start the simulator's app against it:
+
+```sh
+./gradlew :apps:desktop:runDemoServer
+SIMCTL_CHILD_NADI2_SERVER=http://127.0.0.1:3199 xcrun simctl launch booted com.nadi2.app.dev
+```
+
+`curl -X POST '127.0.0.1:3199/demo?account=new'` changes what it serves: `account=new` or `usual`, and `verified`, `paid`, `verifyFirst`, `firstBotFails` (`true` or `false`) and `zone`. `NADI2_DEMO_PORT` changes the port.
+
+`NADI2_DEMO_STEPS=<file>` makes the demo follow the lines added to that file, such as `click 200 500`, `type aina@example.com` or `key 27`, to take screenshots of the real window without touching the mouse (`DemoSteps.kt`). `NADI2_DEMO_PAGE=slow`, `missing` or `framed` changes how the demo's saved page is served (`Showcase.kt`). `NADI2_DEMO_VIDEO=<file>` puts that video in the demo's chat in place of its own, to try it in the player. The demo's Ops chat holds the transcript cases the current Nadi Bot app handles: a routine's hidden prompt, reactions, answered permissions of each kind and one still waiting; `renderScreenshots` draws it as the `parity-*` shots.
 
 Render the screens and the design-system components offscreen to `apps/desktop/build/screenshots/` with the same data (no window needed). Each shot is drawn at the design mockups' sizes, an iPhone (390 by 844 points) and a Mac window (1280 by 800), in light and dark, at 2x:
 
@@ -103,11 +114,11 @@ Render the screens and the design-system components offscreen to `apps/desktop/b
 
 `-Pnadi2.only=chatlist-mac` renders only the shots whose file name starts with that text. `-Pnadi2.mockups=<folder>` compares with a folder of mockup PNGs named the same way (`chatlist-iphone-light.png`): each comparison, mockup on the left and render on the right, goes to `compare/`. The chat, composer and new-bot shots are built from the components until those screens exist; `components-*.png` shows every component on one sheet. See [design-system.md](design-system.md).
 
-Build a standalone `Nadi2.app` without an installer:
+Build a standalone `Nadi Bot.app` without an installer:
 
 ```sh
 ./gradlew :apps:desktop:createDistributable
-open apps/desktop/build/compose/binaries/main/app/Nadi2.app
+open "apps/desktop/build/compose/binaries/main/app/Nadi Bot.app"
 ```
 
 Build a `.dmg` installer:
@@ -116,7 +127,7 @@ Build a `.dmg` installer:
 ./gradlew :apps:desktop:packageDmg
 ```
 
-These builds use the bundle id `com.nadi2.desktop.dev`, so they sit beside an installed Nadi2 Mac app. The released Mac app uses `com.nadi2.desktop`, which a maintainer sets for release builds with `-Pnadi2.macBundleId=com.nadi2.desktop` (see [releasing.md](releasing.md)). Do not commit that setting.
+These builds use the bundle id `com.nadi2.desktop.dev`, so they sit beside an installed Nadi Bot Mac app. The released Mac app uses `com.nadi2.desktop`, which a maintainer sets for release builds with `-Pnadi2.macBundleId=com.nadi2.desktop` (see [releasing.md](releasing.md)). Do not commit that setting.
 
 These builds are not signed or notarized, so macOS may warn when you open them. Official signed builds are described in [releasing.md](releasing.md).
 
@@ -187,15 +198,15 @@ Build a static production bundle into `apps/web/build/dist/wasmJs/productionExec
 ./gradlew :apps:web:wasmJsBrowserDistribution
 ```
 
-## Running against a local Nadi2 server
+## Running against a local Nadi Bot server
 
-Every app starts on `https://nadi.bot`. To use a Nadi2 server on your machine instead (usually `http://127.0.0.1:3100`):
+Every app starts on `https://nadi.bot`. To use a Nadi Bot server on your machine instead (usually `http://127.0.0.1:3100`):
 
-- In any app, choose **Change** next to the server on the sign-in screen, then **This computer**. From the Android emulator, type `http://10.0.2.2:3100`.
-- Desktop: `NADI2_SERVER=http://127.0.0.1:3100 ./gradlew :apps:desktop:run`. Sign-in opens the system browser, or runs the command in `BROWSER` with the address when that is set.
+- In a development build of any app, choose **Change** next to the server on the sign-in screen, then **This computer**. From the Android emulator, type `http://10.0.2.2:3100`.
+- Desktop: `NADI2_SERVER=http://127.0.0.1:3100 ./gradlew :apps:desktop:run`. **Continue in browser** opens the system browser, or runs the command in `BROWSER` with the address when that is set.
 - iOS: set the environment variable `NADI2_SERVER` in the `Nadi2` scheme (Product > Scheme > Edit Scheme > Run > Arguments). Do not commit that change.
 
-The server must have the App API switched on (`NADI2_APP_API_ENABLED=true`). Browser sign-in works the same in `./gradlew :apps:desktop:run` and the packaged app: the desktop listens on a loopback port for the browser's return. On iOS and Android the browser returns to `nadi2app://auth/callback`.
+The server must have the App API switched on (`NADI2_APP_API_ENABLED=true`). **Continue in browser** and **Change** show only in development builds: `./gradlew :apps:desktop:run`, the Debug configuration on iOS and debug builds on Android. A packaged or release app signs in with Apple, Google or an email and password, so its server needs the routes in [api.md](api.md#authentication). For the browser sign-in the desktop listens on a loopback port for the browser's return. On iOS and Android the browser returns to `nadi2app://auth/callback`.
 
 ## Tests
 

@@ -44,8 +44,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The desktop demo (`./gradlew :apps:desktop:runDemo`) opens chats on made-up data and streams a canned reply, to see streaming without a model.
 - The server can be changed on the sign-in screen (on iOS and Android only in debug builds), or with `NADI2_SERVER` on the desktop and iOS, for example to a development server at `http://127.0.0.1:3100`.
 
+- Signing in inside the app: Apple, Google, or an email and password, with Create account and Forgot password, over a sky that is day in the light theme and night in the dark one. A server that does not offer a way in yet leaves its button out.
+- The first steps of a new account: a short survey, the plan (Free, Monthly or Yearly), setting up your AI, and a first chat with Nadi. On iPhone a plan is paid for through the App Store, at the store's price; on a computer in the browser.
+- A banner over the chat list when your email is not verified, with Resend, and a question when your device is in another time zone than your account.
+
 ### Changed
 
+- The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.
+- "Continue in browser" and changing the server are only in development builds.
 - Integrations is now called App Connect, in English and Malay.
 - On iOS, General in Settings shows the version of the installed app, and the camera permission also names photos sent in a chat.
 - Softer pages, text and bot colours, the same in light and dark on phones and computers. A new bot can have any of the web app's eleven colours.
@@ -72,6 +78,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On an iPhone a dialog dims the whole screen, behind the status bar too, and a sheet pulled down closes instead of sometimes springing back.
 - On a Mac, a video the system cannot play, such as one cut short, sound alone or in a format it does not read, says it cannot be played instead of closing the app. A video filmed on a phone held upright still plays upright.
 - On a computer, a menu's submenu, such as a chat's Move to, opens beside the row it comes from and against the menu, on its left when there is no room on the right.
 - What woke a bot (a routine, a webhook, an email, a chat app's message) no longer shows as your message: as in the Nadi2 web app, only what the bot did with it shows. Background work shows only the cards that need you, and another bot's replies fold under its "replied" line until opened.

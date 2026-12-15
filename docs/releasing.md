@@ -1,6 +1,6 @@
 # Releasing
 
-This page explains the difference between the builds anyone can make and the official Nadi2 builds.
+This page explains the difference between the builds anyone can make and the official Nadi Bot builds.
 
 ## Builds anyone can make
 
@@ -13,7 +13,7 @@ Every contributor can build and run every app without secrets:
 
 The commands are in [development.md](development.md). You never need signing keys, certificates, store accounts or API credentials to contribute, and no pull request should ever add any.
 
-Unsigned builds are for development and testing. Do not publish them as Nadi2 apps; see [TRADEMARKS.md](../TRADEMARKS.md).
+Unsigned builds are for development and testing. Do not publish them as Nadi Bot apps; see [TRADEMARKS.md](../TRADEMARKS.md).
 
 ## Official builds
 
@@ -27,13 +27,24 @@ These release workflows are not in the repository yet. They will be added when t
 
 The iOS and Android store ID is `com.nadi2.app`. Debug and development builds use `com.nadi2.app.dev`.
 
-The Mac app ships from our website, not a store. It uses `com.nadi2.desktop`, the same ID as the current Nadi2 Mac app, so it can replace it. Development builds use `com.nadi2.desktop.dev`, so they sit beside the installed app.
+The Mac app ships from our website, not a store. It uses `com.nadi2.desktop`, the same ID as the current Nadi Bot Mac app, so it can replace it. Development builds use `com.nadi2.desktop.dev`, so they sit beside the installed app.
 
 The Compose desktop plugin has no separate debug bundle id, so `apps/desktop/build.gradle.kts` defaults to `com.nadi2.desktop.dev`. A release build sets the Gradle property `nadi2.macBundleId`:
 
 ```sh
 ./gradlew :apps:desktop:packageDmg -Pnadi2.macBundleId=com.nadi2.desktop
 ```
+
+### Sign in with Apple and the App Store
+
+- iOS: the App ID needs the Sign in with Apple capability (`apps/ios/Nadi2/Nadi2.entitlements`).
+- Mac: Sign in with Apple works only in an app signed with a provisioning profile that has the capability. Give its path as a Gradle property; without it the app has no such entitlement and the button shows an error:
+
+  ```sh
+  ./gradlew :apps:desktop:packageDmg -Pnadi2.macBundleId=com.nadi2.desktop -Pnadi2.macProvisioningProfile=<path>
+  ```
+
+- The paid plans on iPhone are the App Store subscriptions `com.nadi2.app.sub.monthly` and `com.nadi2.app.sub.yearly`. The app shows the price the store gives.
 
 ## Release process (planned)
 

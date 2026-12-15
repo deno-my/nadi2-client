@@ -1,6 +1,6 @@
 # Contributing to Nadi2 Client
 
-Thanks for your interest in improving the Nadi2 apps. This guide explains how to set up the project, how changes get merged and what we expect in a pull request.
+Thanks for your interest in improving the Nadi Bot apps. This guide explains how to set up the project, how changes get merged and what we expect in a pull request.
 
 By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
@@ -9,7 +9,7 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 - Small fixes (typos, small bugs, docs) can go straight to a pull request.
 - For anything bigger, such as a new feature, a new module, a new dependency or a change to the architecture, open an issue first and describe what you want to do and why. Wait for a maintainer to agree on the approach before you write a lot of code. This saves everyone time.
 - Security problems must not be reported in public issues. See [SECURITY.md](SECURITY.md).
-- The Nadi2 backend is private and is not part of this repository. Issues about server behavior are welcome, but fixes to the server happen elsewhere.
+- The Nadi Bot backend is private and is not part of this repository. Issues about server behavior are welcome, but fixes to the server happen elsewhere.
 
 ## Setup
 
