@@ -117,7 +117,7 @@ class ChatListActionsUiTest {
                 Nadi2Theme(darkTheme = dark, formFactor = form, reduceMotion = reduceMotion) {
                     Box(Modifier.size(390.dp, 700.dp)) {
                         ChatListPane(
-                            store, openMenu = {}, wide = form == Nadi2FormFactor.DESKTOP,
+                            store, wide = form == Nadi2FormFactor.DESKTOP,
                             onOpenChat = { opened += it.id }, onEditProfile = { edited += it.id }, onArchived = { archived += it.id }, onDelete = { deleted += it.id },
                         )
                         MenuLayer(menus)

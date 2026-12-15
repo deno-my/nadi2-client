@@ -117,10 +117,19 @@ fun GroupAvatar(members: List<AvatarMember>, size: Dp, modifier: Modifier = Modi
     }
 }
 
-/** A person: their initial on a circle in the secondary fill. */
+/**
+ * A person: their [picture] in a circle, or their initial on the [fill] while there is none or it
+ * has not loaded. A picture is read as a bot's photo is (see [BotPhotos]).
+ */
 @Composable
-fun PersonAvatar(name: String, size: Dp, modifier: Modifier = Modifier, fill: Color = Nadi2Theme.colors.secondary) {
+fun PersonAvatar(name: String, size: Dp, modifier: Modifier = Modifier, fill: Color = Nadi2Theme.colors.secondary, picture: String? = null) {
     val colors = Nadi2Theme.colors
+    val photos = LocalBotPhotos.current
+    val image by produceState(picture?.let { photos?.cached(it) }, picture, photos) { value = picture?.let { photos?.image(it) } }
+    image?.let {
+        Image(it, contentDescription = null, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+        return
+    }
     val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
     Box(modifier.size(size).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
         Text(

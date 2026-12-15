@@ -22,7 +22,13 @@ import kotlinx.coroutines.launch
 
 /** Who is signed in, as far as the app knows yet. */
 @Immutable
-data class Account(val name: String?, val email: String?, val server: String) {
+data class Account(
+    val name: String?,
+    val email: String?,
+    val server: String,
+    /** The person's picture; null until the server has one to give, and then a letter stands in. */
+    val pictureUrl: String? = null,
+) {
     val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: email ?: server
 }
 

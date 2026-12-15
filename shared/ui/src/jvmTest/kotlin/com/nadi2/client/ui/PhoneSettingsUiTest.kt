@@ -1,0 +1,271 @@
+package com.nadi2.client.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
+import com.nadi2.client.core.AppInfo
+import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.auth.InMemorySecureStore
+import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.data.auth.SessionState
+import com.nadi2.client.data.auth.SessionTokenStore
+import com.nadi2.client.ui.theme.Nadi2FormFactor
+import com.nadi2.client.ui.theme.Nadi2Theme
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteChannel
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+
+/** The real home at an iPhone's size: the Settings sheet, and going back with a swipe from the left edge. */
+@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
+class PhoneSettingsUiTest {
+    private val calls = CopyOnWriteArrayList<String>()
+
+    @BeforeTest
+    fun setMain() = Dispatchers.setMain(Dispatchers.Unconfined)
+
+    @AfterTest
+    fun resetMain() = Dispatchers.resetMain()
+
+    private fun phone(reduceMotion: Boolean = false, dark: Boolean = false, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(width = 390, height = 844) {
+        val json = headersOf(HttpHeaders.ContentType, "application/json")
+        val engine = MockEngine { request ->
+            val path = request.url.encodedPath.removePrefix("/api/app")
+            when {
+                path == "/spaces" -> respond(
+                    """{"current":{"id":"home","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[{"id":"home","name":"Home","isDefault":true,
+                        "hasContent":true,"groups":[],"externalConversations":[],"botSections":[],"bots":[{"id":"writer","spaceId":"home","name":"Writer","title":"","color":"#2A92FE",
+                        "notifyOnFinish":true,"pinned":false,"sectionId":null,"unread":false,"parentBotId":null,"preview":"hi","status":"idle","updatedAt":"2026-12-10T01:00:00Z"}]}]}""",
+                    HttpStatusCode.OK, json,
+                )
+                path == "/me" -> respond(
+                    """{"ticketBoardEnabled":false,"userId":"u","email":"aina@example.com","name":"Aina Rahman","spaceId":"home","needsModel":false,"defaultProvider":null,"defaultModel":null,"hostCredentialProvider":null,"computerHost":null,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":false}""",
+                    HttpStatusCode.OK, json,
+                )
+                path.endsWith("/events") -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                else -> {
+                    calls += path
+                    respond("""{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
+                }
+            }
+        }
+        val config = Nadi2Config("https://example.test")
+        val tokens = SessionTokenStore(InMemorySecureStore())
+        val session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
+        runBlocking {
+            tokens.saveToken(config, "t")
+            session.restore()
+        }
+        setContent {
+            Nadi2Theme(darkTheme = dark, formFactor = Nadi2FormFactor.TOUCH, reduceMotion = reduceMotion) {
+                Box(Modifier.requiredSize(390.dp, 844.dp)) { HomeScreen(session, session.state.value as SessionState.SignedIn) }
+            }
+        }
+        waitUntil(timeoutMillis = 5_000) { shows("Writer") && shows("A") }
+        waitForIdle()
+        test()
+    }
+
+    private fun ComposeUiTest.shows(text: String) = onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+
+    private fun ComposeUiTest.pageAt() = onNodeWithTag(PHONE_PAGE_TAG).getUnclippedBoundsInRoot().left
+
+    private fun ComposeUiTest.openSettings() {
+        onNodeWithContentDescription("Settings, Aina Rahman").performClick()
+        waitForIdle()
+        onNodeWithText("Settings").assertIsDisplayed()
+    }
+
+    private fun ComposeUiTest.assertSettingsClosed() {
+        waitForIdle()
+        onNodeWithText("Settings").assertDoesNotExist()
+        assertTrue(shows("Writer"))
+    }
+
+    private fun ComposeUiTest.openChat() {
+        onNodeWithText("Writer").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Back").assertIsDisplayed()
+    }
+
+    /** A slow drag, so its length decides. */
+    private fun TouchInjectionScope.drag(from: Offset, by: Offset, lift: Boolean = true) {
+        down(from)
+        repeat(20) { moveBy(by / 20f, delayMillis = 40) }
+        // The finger rests before it lifts, so there is no flick.
+        repeat(3) { moveBy(Offset.Zero, delayMillis = 60) }
+        if (lift) up()
+    }
+
+    @Test
+    fun theAccountButtonOpensSettingsAndTheCrossClosesIt() = phone {
+        onNodeWithText("A", useUnmergedTree = true).assertIsDisplayed()
+        openSettings()
+        onNodeWithText("Aina Rahman").assertIsDisplayed()
+        onNodeWithText("aina@example.com").assertIsDisplayed()
+        onNodeWithContentDescription("Close").performClick()
+        assertSettingsClosed()
+    }
+
+    @Test
+    fun aSwipeDownClosesSettings() = phone {
+        openSettings()
+        onNodeWithText("Settings").performTouchInput { drag(center, Offset(0f, 600f)) }
+        assertSettingsClosed()
+    }
+
+    @Test
+    fun itsRowsAreInOrderAndTheVersionEndsIt() = phone {
+        openSettings()
+        val rows = listOf("Usage", "Artifacts", "General", "Model", "Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Billing", "Activity log", "Sign out", "Nadi Bot ${AppInfo.VERSION}")
+        val tops = rows.map { onNodeWithText(it).getUnclippedBoundsInRoot().top }
+        assertEquals(tops.sorted(), tops)
+        onNodeWithText("Nadi Bot ${AppInfo.VERSION}").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun everyRowWithNoPageYetSaysComingSoon() = phone(dark = true) {
+        openSettings()
+        for (name in listOf("Usage", "Artifacts", "Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Billing", "Activity log")) {
+            onNodeWithText(name).performScrollTo().performClick()
+            waitForIdle()
+            onNodeWithText(name).assertIsDisplayed()
+            onNodeWithText("Coming soon").assertIsDisplayed()
+            onNodeWithContentDescription("Back").performClick()
+            waitForIdle()
+            onNodeWithText("Settings").assertIsDisplayed()
+        }
+        onNodeWithText("Aina Rahman").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("Profile").assertIsDisplayed()
+        onNodeWithText("Coming soon").assertIsDisplayed()
+    }
+
+    @Test
+    fun generalHasAppearanceAndLanguage() = phone {
+        openSettings()
+        onNodeWithText("General").performClick()
+        waitForIdle()
+        for (name in listOf("Appearance", "System", "Light", "Dark", "Language", "English", "Bahasa Melayu")) onNodeWithText(name).assertIsDisplayed()
+        onNodeWithText("Dark").performClick()
+        waitForIdle()
+        onNodeWithText("Dark").assertIsSelected()
+        // The account, Sign out and the version are on the first page.
+        for (gone in listOf("aina@example.com", "Sign out")) onNodeWithText(gone).assertDoesNotExist()
+        onNodeWithContentDescription("Close").performClick()
+        assertSettingsClosed()
+        // It opens on its first page again.
+        openSettings()
+    }
+
+    @Test
+    fun aSwipeFromTheEdgeGoesBackInSettingsFollowingTheFinger() = phone {
+        openSettings()
+        onNodeWithText("General").performClick()
+        waitForIdle()
+        onNodeWithTag(PHONE_PAGE_TAG).performTouchInput { drag(Offset(8f, 400f), Offset(260f, 0f), lift = false) }
+        waitForIdle()
+        assertTrue(pageAt() > 200.dp, "${pageAt()}")
+        onNodeWithTag(PHONE_PAGE_TAG).performTouchInput { up() }
+        waitForIdle()
+        onNodeWithText("Settings").assertIsDisplayed()
+        onNodeWithText("Appearance").assertDoesNotExist()
+    }
+
+    @Test
+    fun signOutAsksFirst() = phone {
+        openSettings()
+        onNodeWithText("Sign out").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("Sign out?").assertExists()
+        onNodeWithText("Cancel").performClick()
+        waitForIdle()
+        onNodeWithText("Sign out?").assertDoesNotExist()
+    }
+
+    @Test
+    fun inAChatASwipeFromTheEdgeFollowsTheFingerBackToTheList() = phone {
+        openChat()
+        onRoot().performTouchInput { drag(Offset(10f, 400f), Offset(250f, 0f), lift = false) }
+        waitForIdle()
+        // All of the drag but what it took to tell that it was one.
+        assertTrue(pageAt() > 210.dp && pageAt() <= 250.dp, "${pageAt()}")
+        onRoot().performTouchInput { up() }
+        waitForIdle()
+        onNodeWithContentDescription("Back").assertDoesNotExist()
+        onNodeWithText("Writer").assertIsDisplayed()
+    }
+
+    @Test
+    fun aShortSwipeLeavesTheChatOpen() = phone {
+        openChat()
+        onRoot().performTouchInput { drag(Offset(10f, 400f), Offset(120f, 0f)) }
+        waitForIdle()
+        assertEquals(0f, pageAt().value, 0.5f)
+        onNodeWithContentDescription("Back").assertIsDisplayed()
+    }
+
+    @Test
+    fun aDragDownFromTheEdgeOrASwipeElsewhereDoesNotGoBack() = phone {
+        openChat()
+        onRoot().performTouchInput { drag(Offset(10f, 200f), Offset(60f, 300f)) }
+        onRoot().performTouchInput { drag(Offset(150f, 400f), Offset(220f, 0f)) }
+        waitForIdle()
+        onNodeWithContentDescription("Back").assertIsDisplayed()
+    }
+
+    @Test
+    fun onTheListASwipeFromTheEdgeIsTheRowsOwn() = phone {
+        val y = onNodeWithText("Writer").getBoundsInRoot().let { (it.top + it.bottom).value / 2 }
+        calls.clear()
+        onRoot().performTouchInput { drag(Offset(10f, y), Offset(120f, 0f)) }
+        waitUntil(timeoutMillis = 5_000) { "/thread/unread" in calls }
+        assertTrue(shows("Writer"))
+    }
+
+    @Test
+    fun aChatSlidesInAndWithReduceMotionItDoesNot() {
+        fun firstFrames(reduceMotion: Boolean) = phone(reduceMotion) {
+            mainClock.autoAdvance = false
+            onNodeWithText("Writer").performClick()
+            repeat(4) { mainClock.advanceTimeByFrame() }
+            if (reduceMotion) assertEquals(0f, pageAt().value, 0.5f) else assertTrue(pageAt() > 40.dp, "${pageAt()}")
+            mainClock.autoAdvance = true
+            waitForIdle()
+            assertEquals(0f, pageAt().value, 0.5f)
+        }
+        firstFrames(reduceMotion = false)
+        firstFrames(reduceMotion = true)
+    }
+}

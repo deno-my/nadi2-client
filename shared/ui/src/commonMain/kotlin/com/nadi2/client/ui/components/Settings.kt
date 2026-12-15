@@ -76,7 +76,7 @@ class SettingsSectionScope internal constructor() {
             SettingsRow(
                 title, icon = null, subtitle = null, titleColor = null, iconTint = null,
                 // The row itself says it is selected; a described check would replace the row's name.
-                trailing = if (selected) SettingsTrailing.Custom { Nadi2Icon(Nadi2Icons.Check, 18.dp, Nadi2Theme.colors.link) } else null,
+                trailing = if (selected) SettingsTrailing.Custom { Nadi2Icon(Nadi2Icons.Check, 20.dp, Nadi2Theme.colors.foreground) } else null,
                 onClick = null, leading = null,
                 rowModifier = Modifier.selectable(selected, role = Role.RadioButton, onClick = onSelect),
             )

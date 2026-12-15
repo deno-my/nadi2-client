@@ -84,7 +84,8 @@ import org.jetbrains.skia.Surface
  * network and no real account is involved. Test scope only.
  *
  * Screens: signin, chatlist, working (bots at work in the chat list), working-reduced (the same with
- * Reduce Motion on), hover (the pointer over a resting bot's row, Mac), menu (iPhone), settings, signout, sidebar-collapsed and comingsoon
+ * Reduce Motion on), hover (the pointer over a resting bot's row, Mac), settings, settings-general, settings-model,
+ * settings-soon and back-swipe (iPhone), signout, sidebar-collapsed and comingsoon
  * (Mac), empty, offline (the real screens);
  * list-menu, list-snooze, list-shelf, list-shelf-open, list-archive, archived, archived-restored,
  * archived-empty, archived-chat, and on iPhone list-swipe-read and list-swipe (a chat's actions,
@@ -141,11 +142,12 @@ fun main(args: Array<String>) {
                 }) { Home(HomeStart(chatWithBot = FakeBots.NADI)) }
             }
             if (phone) {
-                shot("menu", ready = loaded, interact = { scene ->
-                    // The menu button: 8 points in from the left, in the middle of the 52-point bar under the status bar.
-                    scene.click(Offset((8 + 22) * DENSITY, (STATUS_BAR + 26) * DENSITY))
-                    scene.settle(millis = 700)
-                }) { Home() }
+                val inSettings = { server.spacesServed.get() > 0 }
+                shot("settings-general", ready = inSettings, interact = { it.press("General") }) { Home(Destination.SETTINGS) }
+                shot("settings-model", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { it.press("Model") }) { Home(Destination.SETTINGS) }
+                shot("settings-soon", ready = inSettings, interact = { it.press("Memory") }) { Home(Destination.SETTINGS) }
+                // A chat part of the way back to the list, under a finger that came in from the left edge.
+                shot("back-swipe", ready = { loaded() && server.threadsServed.get() > 0 }, interact = { it.dragFromEdge(170f) }) { Home(HomeStart(chatWithBot = FakeBots.NADI)) }
             }
             // Spaces: the tabs with more than fit, one space with no tabs, and what plus makes.
             val home: @Composable () -> Unit = { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL)) }
@@ -340,7 +342,7 @@ fun main(args: Array<String>) {
             // Connecting providers, each named as its mockup.
             fun providerShot(screen: String, setup: FakeProviders.() -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
                 shot(screen, ready = { server.spacesServed.get() > 0 }, setup = { server.providers = FakeProviders().apply(setup) }, interact = { scene ->
-                    scene.press("Models")
+                    scene.press(if (phone) "Model" else "Models")
                     interact(scene)
                 }) { Home(Destination.SETTINGS) }
             fun connectShot(screen: String, name: String?, setup: FakeProviders.() -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
@@ -742,6 +744,19 @@ private fun ImageComposeScene.drag(name: String, points: Float, release: Boolean
     }
     if (release) sendPointerEvent(PointerEventType.Release, from + Offset((points - 18) * DENSITY, 0f), type = PointerType.Touch)
     settle(millis = 700)
+}
+
+/** Moves a finger [points] to the right from the left edge, and keeps it down. */
+private fun ImageComposeScene.dragFromEdge(points: Float) {
+    val from = Offset(8f * DENSITY, 420f * DENSITY)
+    sendPointerEvent(PointerEventType.Press, from, type = PointerType.Touch)
+    render(clock)
+    val steps = 20
+    for (i in 1..steps) {
+        sendPointerEvent(PointerEventType.Move, from + Offset(points * DENSITY * i / steps, 0f), type = PointerType.Touch)
+        settle(millis = 16)
+    }
+    settle(millis = 200)
 }
 
 /** Right-clicks the message that starts with [text], or with [touch] presses and holds it. */

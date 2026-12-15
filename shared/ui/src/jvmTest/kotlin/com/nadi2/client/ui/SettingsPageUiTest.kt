@@ -40,7 +40,7 @@ class SettingsPageUiTest {
     @androidx.compose.runtime.Composable
     private fun Page(width: Dp) {
         Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
-            DesktopSettingsPage(SettingsPage.entries.first(), Modifier.size(width, 600.dp)) { Box(Modifier.height(200.dp)) }
+            DesktopSettingsPage("General", Modifier.size(width, 600.dp)) { Box(Modifier.height(200.dp)) }
         }
     }
 }

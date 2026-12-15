@@ -2,8 +2,7 @@
 <!-- The home: chat list, sidebar, phone menu, and the shared components. Malay is in values-ms. -->
 <resources>
     <string name="home_chats">Chats</string>
-    <string name="home_menu">Menu</string>
-    <string name="home_menu_close">Close menu</string>
+    <string name="home_settings_of">Settings, %1$s</string>
     <string name="home_profile">Profile</string>
     <string name="home_new_bot">New bot</string>
     <string name="home_pinned">Pinned</string>

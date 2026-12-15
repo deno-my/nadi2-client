@@ -39,10 +39,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -77,6 +79,7 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
 import com.nadi2.client.ui.components.OpenSwipe
+import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.components.PlainTextField
 import com.nadi2.client.ui.components.SearchField
 import com.nadi2.client.ui.components.SectionHeader
@@ -93,9 +96,7 @@ import com.nadi2.client.ui.resources.home_chat_actions
 import com.nadi2.client.ui.resources.home_collapse_sidebar
 import com.nadi2.client.ui.resources.home_expand_sidebar
 import com.nadi2.client.ui.resources.home_export_failed
-import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.home_mark_failed
-import com.nadi2.client.ui.resources.home_menu
 import com.nadi2.client.ui.resources.home_new
 import com.nadi2.client.ui.resources.home_new_bot
 import com.nadi2.client.ui.resources.home_new_space
@@ -104,6 +105,7 @@ import com.nadi2.client.ui.resources.home_no_chats_body
 import com.nadi2.client.ui.resources.home_no_match
 import com.nadi2.client.ui.resources.home_offline_list
 import com.nadi2.client.ui.resources.home_search
+import com.nadi2.client.ui.resources.home_settings_of
 import com.nadi2.client.ui.resources.home_snoozed
 import com.nadi2.client.ui.resources.home_try_again
 import com.nadi2.client.ui.resources.home_unassigned
@@ -111,6 +113,7 @@ import com.nadi2.client.ui.resources.home_unreachable
 import com.nadi2.client.ui.resources.home_unsnooze
 import com.nadi2.client.ui.resources.list_folded
 import com.nadi2.client.ui.resources.list_open
+import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.time.Clock
@@ -197,11 +200,13 @@ internal class FooterAtBottom(private val footer: Int) : Arrangement.Vertical {
 @Composable
 fun ChatListPane(
     store: ChatListStore,
-    openMenu: () -> Unit,
     wide: Boolean,
     onNewBot: () -> Unit = {},
     spaceId: String? = null,
     onSelectSpace: (String) -> Unit = {},
+    /** Whose picture the phone's Settings button shows, and what it opens. */
+    account: Account? = null,
+    onOpenSettings: () -> Unit = {},
     /** The phone's App Connect button. */
     onAppConnect: () -> Unit = {},
     /** The open chat, highlighted in the wide layout. */
@@ -406,7 +411,7 @@ fun ChatListPane(
                         Modifier.fillMaxWidth().padding(start = Nadi2Spacing.lg + chrome.titleBarInset, end = Nadi2Spacing.lg, top = Nadi2Spacing.xs, bottom = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        GlassButton(Nadi2Icons.Menu, stringResource(Res.string.home_menu), openMenu)
+                        AccountButton(account, onOpenSettings)
                         NewMenu(onNewBot, newSpace) { label, open -> GlassButton(Nadi2Icons.Plus, label, open, iconSize = 24.dp) }
                     }
                 }
@@ -648,3 +653,11 @@ internal fun Spinner() {
 
 /** How long the notice that a change to a chat failed stays up. */
 private const val CHANGE_FAILED_NOTICE_MS = 4_000L
+
+/** The phone's Settings button: the person's picture, or the first letter of their name on the glass. */
+@Composable
+private fun AccountButton(account: Account?, onClick: () -> Unit) {
+    val name = account?.displayName.orEmpty()
+    val label = stringResource(Res.string.home_settings_of, name)
+    GlassButton(onClick, Modifier.semantics { contentDescription = label }) { PersonAvatar(name, 38.dp, fill = Color.Transparent, picture = account?.pictureUrl) }
+}

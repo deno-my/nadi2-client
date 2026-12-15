@@ -121,7 +121,6 @@ import com.nadi2.client.ui.resources.home_new_bot
 import com.nadi2.client.ui.resources.home_no_chats
 import com.nadi2.client.ui.resources.home_no_chats_body
 import com.nadi2.client.ui.resources.home_offline_pane
-import com.nadi2.client.ui.resources.home_profile
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -142,8 +141,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The places of the signed-in home. A phone's menu leads to all but the chats it lies behind, and a
- * computer's icon bar to all but the profile. Those not built yet show a Coming soon page.
+ * The places of the signed-in home: a computer's icon bar has them all. On a phone Settings is a
+ * sheet over the chat list. Those not built yet show a Coming soon page.
  */
 enum class Destination(val title: StringResource) {
     CHATS(Res.string.home_chats),
@@ -151,19 +150,18 @@ enum class Destination(val title: StringResource) {
     USAGE(Res.string.rail_usage),
     CONNECT(Res.string.rail_connect),
     SETTINGS(Res.string.settings_title),
-    PROFILE(Res.string.home_profile),
     ;
 
     /** Not built yet: shows the Coming soon page. */
-    val comingSoon: Boolean get() = this == ARTIFACTS || this == USAGE || this == CONNECT || this == PROFILE
+    val comingSoon: Boolean get() = this == ARTIFACTS || this == USAGE || this == CONNECT
 
     /** On a computer, has a second sidebar beside the icon bar: the chat list, or the Settings sections. */
     val hasSecondSidebar: Boolean get() = this == CHATS || this == SETTINGS
 }
 
 /**
- * The signed-in home. On a phone the chat list fills the screen and slides aside to show the menu
- * ([PhoneMenu]) behind it. A wide window is grey with rounded panels on it:
+ * The signed-in home. On a phone the chat list fills the screen, and a chat slides in over
+ * it ([PhonePages]); Settings is a sheet ([PhoneSettingsSheet]). A wide window is grey with rounded panels on it:
  * a strip runs across the top (the sidebar button, the open chat's name, the profile button; in
  * Settings only a close button), the icon bar sits at the left under it and always stays, beside
  * it a second sidebar follows the chosen place (the chat list for Bots, which can collapse; the
@@ -478,7 +476,7 @@ private fun HomeContent(
         }
     }
     val settingsPage: @Composable () -> Unit = {
-        SettingsScreen(settingsModel, providers, onBack = { destination = Destination.CHATS })
+        SettingsScreen(settingsModel, providers)
     }
 
     // "+ Provider" on a computer leads here, and what the New bot form holds is kept.
@@ -588,7 +586,6 @@ private fun HomeContent(
                                 } else {
                                     ChatListPane(
                                         store,
-                                        openMenu = {},
                                         wide = true,
                                         onNewBot = openNewBot,
                                         spaceId = space?.spaceId,
@@ -657,61 +654,56 @@ private fun HomeContent(
                 }
             }
         } else {
-            val menu = rememberPhoneMenuState()
-            // Only the chat list has the menu. Leaving it, for a chat or for a place in the menu, closes the menu.
-            val onList = destination == Destination.CHATS && open == null && profileBot == null && !showArchived
-            LaunchedEffect(onList) { if (!onList) menu.close() }
-            PhoneMenuSlide(
-                menu,
-                swipes = onList,
-                menu = {
-                    PhoneMenu(
-                        account,
-                        signingOut = settingsState.signingOut,
-                        onSelect = {
-                            // Settings opens on its list.
-                            if (it == Destination.SETTINGS) settingsModel.closePage()
-                            destination = it
-                        },
-                        onSignOut = settingsModel::requestSignOut,
-                    )
-                },
-            ) {
-                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    when (destination) {
-                        Destination.CHATS -> if (profileBot != null) {
-                            profile(profileBot!!, false, Modifier)
-                        } else if (open != null) {
-                            chat(open, false)
-                        } else if (showArchived) {
-                            ArchivedPane(archived, wide = false, onBack = closeArchived, onRestored = onRestored, spaceId = space?.spaceId)
-                        } else {
-                            ChatListPane(
-                                store,
-                                openMenu = menu::open,
-                                wide = false,
-                                onNewBot = openNewBot,
-                                spaceId = space?.spaceId,
-                                onSelectSpace = showSpace,
-                                onAppConnect = { destination = Destination.CONNECT },
-                                onOpenChat = openRow,
-                                onEditProfile = {
-                                    profileBot = it.id
-                                    editBot = it.id
-                                },
-                                archivedCount = archivedState.bots.inSpace(space?.spaceId).size,
-                                onOpenArchived = openArchived,
-                                onArchived = { onArchived(it.id) },
-                                onCleared = onCleared,
-                                onDelete = { deleting = it },
-                            )
-                        }
-                        Destination.SETTINGS -> settingsPage()
-                        Destination.ARTIFACTS, Destination.USAGE, Destination.CONNECT, Destination.PROFILE ->
-                            PhoneComingSoonPage(stringResource(destination.title), destination.phoneIcon, onBack = { destination = Destination.CHATS })
-                    }
+            // Each page keeps clear of the status bar and the keyboard by itself, so its background reaches the edges.
+            fun page(id: Any, content: @Composable () -> Unit) = PhonePage(id) { Box(Modifier.fillMaxSize().safeDrawingPadding()) { content() } }
+            val phonePages = buildList {
+                add(
+                    page("chats") {
+                        ChatListPane(
+                            store,
+                            wide = false,
+                            onNewBot = openNewBot,
+                            spaceId = space?.spaceId,
+                            onSelectSpace = showSpace,
+                            account = account,
+                            onOpenSettings = {
+                                settingsModel.closePage()
+                                destination = Destination.SETTINGS
+                            },
+                            onAppConnect = { destination = Destination.CONNECT },
+                            onOpenChat = openRow,
+                            onEditProfile = {
+                                profileBot = it.id
+                                editBot = it.id
+                            },
+                            archivedCount = archivedState.bots.inSpace(space?.spaceId).size,
+                            onOpenArchived = openArchived,
+                            onArchived = { onArchived(it.id) },
+                            onCleared = onCleared,
+                            onDelete = { deleting = it },
+                        )
+                    },
+                )
+                if (showArchived) add(page("archived") { ArchivedPane(archived, wide = false, onBack = closeArchived, onRestored = onRestored, spaceId = space?.spaceId) })
+                if (open != null) add(page(open.key) { chat(open, false) })
+                profileBot?.let { id -> add(page("profile $id") { profile(id, false, Modifier) }) }
+                if (destination.comingSoon) {
+                    val place = destination
+                    add(page(place) { PhoneComingSoonPage(stringResource(place.title), if (place == Destination.CONNECT) Nadi2Icons.Blocks else place.railIcon, onBack = { destination = Destination.CHATS }) })
                 }
             }
+            PhonePages(
+                phonePages,
+                onBack = {
+                    when {
+                        destination.comingSoon -> destination = Destination.CHATS
+                        profileBot != null -> profileBot = null
+                        openChat != null -> openChat = null
+                        else -> closeArchived()
+                    }
+                },
+            )
+            if (destination == Destination.SETTINGS) PhoneSettingsSheet(settingsModel, providers, height = maxHeight, onClosed = { destination = Destination.CHATS })
         }
     }
 

@@ -139,11 +139,12 @@ class SettingsViewModelTest {
 
 class PhoneSettingsRowTest {
     @Test
-    fun theListHasTwoGroupsInOrder() {
+    fun theListHasItsGroupsInOrder() {
         assertEquals(
             listOf(
+                listOf("USAGE", "ARTIFACTS"),
                 listOf("GENERAL", "MODEL", "APPROVALS", "VAULT", "SPACES", "MEMORY", "VOICE", "COMPUTERS"),
-                listOf("USAGE", "BILLING", "ACTIVITY_LOG"),
+                listOf("BILLING", "ACTIVITY_LOG"),
             ),
             PhoneSettingsGroups.map { group -> group.map { it.name } },
         )

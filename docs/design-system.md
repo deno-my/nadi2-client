@@ -85,7 +85,7 @@ In a chat with one bot, your bubbles take the bot's colour, as calm as it is dra
 
 ## Radii, spacing, elevation
 
-Radii: 6 marks, 8 controls, 10 insets, 12 rows, 14 cards, 16 grouped settings, 18 bubbles, 20 dialogs, 22 composer, 14 page cards, 28 sheets, 47 the phone screen over its menu. Spacing steps: 2, 4, 8, 12, 16, 24, 32. Hairlines are 1 point in `border`. Menus and dialogs cast a soft shadow (24 blur, 8 down, 14% black on light, 45% on dark); the selected segment a small one (2 blur, 1 down, 8%).
+Radii: 6 marks, 8 controls, 10 insets, 12 rows, 14 cards, 16 grouped settings, 18 bubbles, 20 dialogs, 22 composer, 14 page cards, 28 sheets. Spacing steps: 2, 4, 8, 12, 16, 24, 32. Hairlines are 1 point in `border`. Menus and dialogs cast a soft shadow (24 blur, 8 down, 14% black on light, 45% on dark); the selected segment a small one (2 blur, 1 down, 8%).
 
 ## The computer's window
 
@@ -97,9 +97,11 @@ The chat list shows one Space at a time (`SpaceTabs`): a tab for each, with the 
 
 Inside a Space the chats stand under their sections. A menu's actions are only there when the server has their route: the app reads `GET /openapi.json` (`ServerRoute`) and leaves out what the server cannot do.
 
-## The phone menu
+## A phone's pages and Settings
 
-The menu lies behind the chat list (`PhoneMenuSlide`). The list moves 300 points aside at full size, with 47 point corners on that side, the `movedScreen` shadow and, in dark, a 1 point edge line. It follows the finger from the left 32 points of the screen and settles with a spring. A swipe that starts elsewhere belongs to the row or tab under it. With Reduce Motion the list jumps and the menu fades in. Rows are in `PhoneMenu`, the Settings rows in `PhoneSettingsRow`; one without a page opens `PhoneComingSoonPage`.
+A phone's pages are a stack (`PhonePages`): the chat list, then the archived chats or a chat, then a bot's profile. A page slides in from the right over the one before, which moves 70 points aside and darkens by 10%. The back button or a swipe from the left 32 points of the screen leads back, and the page follows the finger: past half way, or with a flick, it goes. A swipe that starts elsewhere belongs to what is under it. On the chat list itself the edge is the row's own. With Reduce Motion pages change at once, and still follow the finger.
+
+The button at the top left of the chat list shows the person's picture, or the first letter of their name until the server has a picture to give (`Account.pictureUrl`). It opens Settings (`PhoneSettingsSheet`), a sheet that stops 8 points under the status bar and closes with the cross or a swipe down. Its sections are in `PhoneSettingsRow`, and their pages are a `PhonePages` stack inside the sheet. A section with no page yet says "Coming soon".
 
 ## Menus and dialogs
 

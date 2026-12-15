@@ -2,8 +2,7 @@
 <!-- The home: chat list, sidebar, phone menu, and the shared components. English is in values. -->
 <resources>
     <string name="home_chats">Sembang</string>
-    <string name="home_menu">Menu</string>
-    <string name="home_menu_close">Tutup menu</string>
+    <string name="home_settings_of">Tetapan, %1$s</string>
     <string name="home_profile">Profil</string>
     <string name="home_new_bot">Bot baharu</string>
     <string name="home_pinned">Disemat</string>
