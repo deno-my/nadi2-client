@@ -149,6 +149,12 @@ data class ChatMessage(
     val sendError: String? = null,
     /** The passage this message answers. */
     val reply: ReplyQuote? = null,
+    /** The message this one answers or reacts to, as the server links them. */
+    val replyToMessageId: String? = null,
+    /** It quotes one or more passages, so even one emoji is a message and not a reaction. */
+    val hasReplyQuotes: Boolean = false,
+    /** What the transcript's rules read from the raw blocks, which [parts] leave out. */
+    val blocks: BlockFacts = BlockFacts(),
 ) {
     /** The message's text parts joined, for matching and previews. */
     val plainText: String get() = parts.filterIsInstance<MessagePart.Text>().joinToString("\n") { it.text }
@@ -169,6 +175,8 @@ data class ChatMessage(
             replyToMessageId: String? = null,
             /** The passages it answers, one or several. */
             quotes: List<String?> = emptyList(),
+            /** The server sent `replyQuotes` with at least one quote. */
+            hasReplyQuotes: Boolean = false,
         ): ChatMessage = ChatMessage(
             id = id,
             seq = seq,
@@ -179,6 +187,9 @@ data class ChatMessage(
             authorName = authorName,
             runId = runId,
             reply = quotes.filterNot { it.isNullOrBlank() }.joinToString("\n").takeIf { it.isNotEmpty() }?.let { ReplyQuote(replyToMessageId.orEmpty(), it) },
+            replyToMessageId = replyToMessageId?.takeIf { it.isNotEmpty() },
+            hasReplyQuotes = hasReplyQuotes,
+            blocks = BlockFacts.of(blocks),
         )
 
         /** One block as a part, or null for kinds the chat does not show (live progress, internals). */
@@ -234,3 +245,51 @@ fun List<MessagePart>.copyText(): String = mapNotNull { part ->
         else -> null
     }
 }.filter { it.isNotBlank() }.joinToString("\n\n")
+
+/**
+ * What the transcript's rules need from a message's raw blocks: their kinds in order, and the few
+ * fields of them that decide whether the message shows, folds or counts as a reaction.
+ */
+data class BlockFacts(
+    /** Each block's `kind`, in order, including kinds the chat does not draw. */
+    val kinds: List<String> = emptyList(),
+    /** For a message of exactly one text block, its text as stored. */
+    val soleText: String? = null,
+    /** The `intent` of each `bot_message_received` block, null where it has none. */
+    val receivedIntents: List<String?> = emptyList(),
+    /** A peer receipt the sender saved as unread. */
+    val markUnread: Boolean = false,
+    /** A received peer receipt that says files came with it. */
+    val sharedFiles: Boolean = false,
+    /** A text block another bot's run wrote for the person, shown in line. */
+    val peerInlineText: Boolean = false,
+    /** A steps block another bot's run wrote for the person, shown in line. */
+    val peerInlineSteps: Boolean = false,
+    /** The messages that answered this message's answered questions. */
+    val answerMessageIds: List<String> = emptyList(),
+) {
+    fun has(kind: String): Boolean = kind in kinds
+
+    companion object {
+        fun of(blocks: List<JsonElement>): BlockFacts {
+            val objects = blocks.map { it as? JsonObject }
+            fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
+            fun JsonObject.isTrue(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull == "true"
+            val kinds = objects.map { it?.str("kind").orEmpty() }
+            return BlockFacts(
+                kinds = kinds,
+                soleText = objects.singleOrNull()?.takeIf { it.str("kind") == "text" }?.str("text"),
+                receivedIntents = objects.filter { it?.str("kind") == "bot_message_received" }.map { it?.str("intent") },
+                markUnread = objects.any { it != null && it.str("kind") in PEER_RECEIPT_KINDS && it.isTrue("markUnread") },
+                sharedFiles = objects.any { it?.str("kind") == "bot_message_received" && it.isTrue("hasSharedFiles") },
+                peerInlineText = objects.any { it?.str("kind") == "text" && it.isTrue("peerInline") },
+                peerInlineSteps = objects.any { it?.str("kind") == "steps" && it.isTrue("peerInline") },
+                answerMessageIds = objects.mapNotNull { o ->
+                    o?.takeIf { it.str("kind") == "ask" && it.str("status") == "answered" }?.str("answerMessageId")?.takeIf { it.isNotEmpty() }
+                },
+            )
+        }
+    }
+}
+
+internal val PEER_RECEIPT_KINDS = setOf("bot_message_sent", "bot_message_received")

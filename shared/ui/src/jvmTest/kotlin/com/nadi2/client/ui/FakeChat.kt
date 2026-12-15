@@ -24,14 +24,18 @@ import java.util.concurrent.atomic.AtomicInteger
  * One chat on a made-up server for UI tests: it keeps what was [sent], and a message sent starts a
  * reply that never ends, so the bot stays at work.
  */
-internal class FakeChat(private val messages: List<String> = emptyList()) {
+internal class FakeChat(
+    private val messages: List<String> = emptyList(),
+    /** More fields of `GET /thread`, such as `"activeRuns":[...]`, each with a comma before it. */
+    private val threadExtra: String = "",
+) {
     val sent = CopyOnWriteArrayList<JsonObject>()
     private val runs = AtomicInteger()
 
     private val engine = MockEngine { request ->
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         when (request.url.encodedPath) {
-            "/api/app/thread" -> respond("""{"threadId":"t","cursor":9,"olderCursor":null,"messages":[${messages.joinToString(",")}]}""", HttpStatusCode.OK, json)
+            "/api/app/thread" -> respond("""{"threadId":"t","cursor":9,"olderCursor":null,"messages":[${messages.joinToString(",")}]$threadExtra}""", HttpStatusCode.OK, json)
             "/api/app/thread/events" -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             "/api/app/thread/send" -> {
                 sent += Json.parseToJsonElement((request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()).jsonObject

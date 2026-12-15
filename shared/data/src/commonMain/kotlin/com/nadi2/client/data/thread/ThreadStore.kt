@@ -102,6 +102,12 @@ data class ThreadState(
     val answers: Map<String, CardSend> = emptyMap(),
     /** The signed-in person, once a card needed to know. */
     val userId: String? = null,
+    /**
+     * What started each run the chat has told of (`user`, `routine`, `bot_message`, `tickets` and
+     * so on), by run id: from the last load's runs and from `run.started`. The transcript's rules
+     * read it to tell another bot's runs and background runs from the person's own.
+     */
+    val runTriggers: Map<String, String> = emptyMap(),
 ) {
     val offline: Boolean get() = unreachable || reconnecting
 
@@ -211,6 +217,7 @@ class ThreadStore(
                             ?.let { listOf(RunFailure(it.id, it.botId, it.error ?: FAILED_REPLY, it.retryable == true)) }
                             .orEmpty(),
                         stopping = s.stopping && thread.activeRuns.orEmpty().any { it.status in ACTIVE },
+                        runTriggers = s.runTriggers + (listOfNotNull(thread.run?.let { it.id to it.trigger }) + thread.activeRuns.orEmpty().map { it.id to it.trigger }),
                     )
                 }
                 learnUser()
@@ -240,6 +247,7 @@ class ThreadStore(
                     ChatMessage.from(
                         it.id, it.seq, it.role, it.blocks, it.createdAt, it.botId, it.author?.name, it.runId,
                         it.replyToMessageId, it.replyQuotes?.map { q -> q.quote } ?: listOf(it.replyQuote),
+                        hasReplyQuotes = !it.replyQuotes.isNullOrEmpty(),
                     )
                 }
                 mutableState.update { s ->
@@ -293,6 +301,7 @@ class ThreadStore(
                     runId = event.runId,
                     replyToMessageId = payload.string("replyToMessageId"),
                     quotes = (payload["replyQuotes"] as? JsonArray)?.map { (it as? JsonObject)?.string("quote") } ?: listOf(payload.string("replyQuote")),
+                    hasReplyQuotes = (payload["replyQuotes"] as? JsonArray)?.isNotEmpty() == true,
                 )
                 mutableState.update { s ->
                     s.copy(
@@ -307,9 +316,11 @@ class ThreadStore(
             }
             "thread.message.updated" -> {
                 val id = payload.string("messageId") ?: return
-                val parts = ChatMessage.blocksOf(payload).mapNotNull(ChatMessage::partOf)
+                val blocks = ChatMessage.blocksOf(payload)
+                val parts = blocks.mapNotNull(ChatMessage::partOf)
+                val facts = BlockFacts.of(blocks)
                 mutableState.update { s ->
-                    s.copy(messages = s.messages.map { if (it.id == id) it.copy(parts = parts) else it })
+                    s.copy(messages = s.messages.map { if (it.id == id) it.copy(parts = parts, blocks = facts) else it })
                 }
             }
             "run.started", "run.waiting_input" -> {
@@ -321,6 +332,7 @@ class ThreadStore(
                     s.copy(
                         runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next,
                         failures = s.failures.filter { it.runId != runId },
+                        runTriggers = payload.string("trigger")?.let { s.runTriggers + (runId to it) } ?: s.runTriggers,
                     )
                 }
                 if (waiting && state.value.userId == null) scope.launch { learnUser() }
@@ -608,7 +620,7 @@ class ThreadStore(
     }
 
     private fun ThreadsGetResponse.MessagesItem.toChatMessage() =
-        ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuotes?.map { it.quote } ?: listOf(replyQuote))
+        ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuotes?.map { it.quote } ?: listOf(replyQuote), hasReplyQuotes = !replyQuotes.isNullOrEmpty())
 
     internal companion object {
         const val READ_DEBOUNCE_MILLIS = 800L

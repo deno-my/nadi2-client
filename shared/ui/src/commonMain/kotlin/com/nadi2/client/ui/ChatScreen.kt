@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -73,11 +74,15 @@ import com.nadi2.client.data.thread.Delivery
 import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
+import com.nadi2.client.data.thread.ReactionCount
 import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.data.thread.copyText
+import com.nadi2.client.data.thread.isSettled
+import com.nadi2.client.data.thread.isPeerReceipt
+import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.attachmentDropTarget
 import com.nadi2.client.ui.attach.clipboardAttachments
@@ -101,6 +106,7 @@ import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.MessageSlot
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.ReactionChips
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
 import com.nadi2.client.ui.components.PageCard
@@ -135,6 +141,8 @@ import com.nadi2.client.ui.resources.chat_attachment_image_typed
 import com.nadi2.client.ui.resources.chat_attachment_text
 import com.nadi2.client.ui.resources.chat_bot_fallback_name
 import com.nadi2.client.ui.resources.chat_bot_profile
+import com.nadi2.client.ui.resources.chat_replies_hide
+import com.nadi2.client.ui.resources.chat_replies_show
 import com.nadi2.client.ui.resources.chat_composer_placeholder
 import com.nadi2.client.ui.resources.chat_copied
 import com.nadi2.client.ui.resources.chat_delete
@@ -175,6 +183,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** What the open chat is, as the chat list knows it: its name and how to draw it. */
@@ -196,8 +205,20 @@ sealed interface ChatItem {
 
     data class Separator(override val key: String, val text: String) : ChatItem
 
-    /** [showAuthor]: the first of a run of messages by one bot in a group chat, which names it. */
-    data class Message(override val key: String, val message: ChatMessage, val showAuthor: Boolean) : ChatItem
+    /**
+     * [showAuthor]: the first of a run of messages by one bot in a group chat, which names it.
+     * [reactions]: the chips under it. [folded]: how many of another bot's replies fold under it.
+     */
+    data class Message(
+        override val key: String,
+        val message: ChatMessage,
+        val showAuthor: Boolean,
+        val reactions: List<ReactionCount> = emptyList(),
+        val folded: Int = 0,
+        val expanded: Boolean = false,
+        /** It follows another answered permission of the same bot, so the two quiet lines sit close. */
+        val tight: Boolean = false,
+    ) : ChatItem
 }
 
 /**
@@ -211,6 +232,12 @@ fun chatItems(
     zone: TimeZone,
     group: Boolean,
     labels: ChatTimeLabels = ChatTimeLabels(),
+    /** The reaction chips under each message, by its id. */
+    reactions: Map<String, List<ReactionCount>> = emptyMap(),
+    /** How many replies fold under each of another bot's lines, by its id. */
+    foldedCounts: Map<String, Int> = emptyMap(),
+    /** The lines whose folded replies are open. */
+    expanded: Set<String> = emptySet(),
 ): List<ChatItem> {
     val items = ArrayList<ChatItem>(messages.size + 4)
     var previous: ChatMessage? = null
@@ -221,7 +248,14 @@ fun chatItems(
         if (newDay) items += ChatItem.Separator("sep-${message.id}", formatDateSeparator(time!!, now, zone, labels))
         val showAuthor = group && message.role == MessageRole.BOT &&
             (newDay || previous == null || previous.role != MessageRole.BOT || previous.botId != message.botId)
-        items += ChatItem.Message("msg-${message.clientNonce ?: message.id}", message, showAuthor)
+        items += ChatItem.Message(
+            "msg-${message.clientNonce ?: message.id}", message, showAuthor,
+            reactions = reactions[message.id].orEmpty(),
+            folded = foldedCounts[message.id] ?: 0,
+            expanded = message.id in expanded,
+            tight = !newDay && !showAuthor && previous != null && message.isSettledApprovalOnly && previous.isSettledApprovalOnly &&
+                previous.botId == message.botId && reactions[previous.id].isNullOrEmpty(),
+        )
         previous = message
         if (time != null) lastTime = time
     }
@@ -229,6 +263,17 @@ fun chatItems(
 }
 
 private val SEPARATOR_GAP = 60.minutes
+
+/** A bot's message that is nothing but answered permissions, each one quiet line. */
+private val ChatMessage.isSettledApprovalOnly: Boolean
+    get() = role == MessageRole.BOT && parts.isNotEmpty() && parts.all { it is MessagePart.Ask && it.isSettled }
+
+/** Draws [by] higher than its place and takes that much less room, closing the gap above it. */
+private fun Modifier.pulledUp(by: Dp): Modifier = if (by <= 0.dp) this else layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val pull = by.roundToPx().coerceAtMost(placeable.height)
+    layout(placeable.width, placeable.height - pull) { placeable.place(0, -pull) }
+}
 
 /**
  * What an error card says for a failed reply: a title, and a line of our own, or null when the
@@ -294,7 +339,13 @@ fun ChatScreen(
     }
     val zone = remember { TimeZone.currentSystemDefault() }
     val timeLabels = chatTimeLabels()
-    val items = remember(state.messages, now, header.group, timeLabels) { chatItems(state.messages, now, zone, header.group, timeLabels) }
+    // Which of other bots' lines are open, showing the replies folded under them.
+    var expandedMarkers by remember(store) { mutableStateOf(emptySet<String>()) }
+    val transcript = remember(state.messages, state.runTriggers, expandedMarkers) { transcriptView(state.messages, state.runTriggers, expandedMarkers) }
+    val items = remember(transcript, now, header.group, timeLabels) {
+        chatItems(transcript.messages, now, zone, header.group, timeLabels, transcript.reactions, transcript.foldedCounts, expandedMarkers)
+    }
+    val toggleFold: (String) -> Unit = { id -> expandedMarkers = if (id in expandedMarkers) expandedMarkers - id else expandedMarkers + id }
     val members = remember(state.members, header.members) { (header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
     val retry: () -> Unit = { scope.launch { store.load() } }
@@ -455,7 +506,7 @@ fun ChatScreen(
                     page != null -> PageContent(page, Modifier.fillMaxSize())
                     state.loading && state.messages.isEmpty() -> Spinner()
                     state.error != null && state.messages.isEmpty() -> RetryLine(state.error!!.userText(), retry)
-                    state.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> if (readOnlyBanner == null) Text(
+                    transcript.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> if (readOnlyBanner == null) Text(
                         stringResource(Res.string.chat_say_hello, header.title),
                         Modifier.fillMaxWidth().padding(top = 120.dp),
                         color = colors.faintForeground,
@@ -495,7 +546,7 @@ fun ChatScreen(
                             Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) {
                                 when (item) {
                                     is ChatItem.Separator -> DateSeparator(item.text)
-                                    is ChatItem.Message -> MessageRow(item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard)
+                                    is ChatItem.Message -> MessageRow(item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold)
                                 }
                             }
                         }
@@ -695,12 +746,44 @@ private fun MessageRow(
     onQuote: ((ReplyQuote) -> Unit)?,
     onResend: (String) -> Unit,
     onDiscard: (String) -> Unit,
+    onToggleFold: (String) -> Unit = {},
 ) {
     val message = item.message
     // A message the server does not have yet cannot be answered.
     val quote: ((String?) -> Unit)? = if (onQuote == null || message.delivery != Delivery.SENT) null else { selected -> message.quote(selected)?.let(onQuote) }
+    val pull = if (item.tight) Nadi2Theme.dimens.messageGap - 2.dp else 0.dp
     CompositionLocalProvider(LocalOnQuote provides quote) {
-        MessageBody(item, header, members, onResend, onDiscard)
+        Column(Modifier.fillMaxWidth().pulledUp(pull)) {
+            MessageBody(item, header, members, onResend, onDiscard)
+            // Under another bot's reply line: its replies, folded until opened.
+            if (item.folded > 0) FoldToggle(item.folded, item.expanded, indent = header.group) { onToggleFold(message.id) }
+            // The person's reactions sit under the message, on its side; never under a bot's line.
+            if (!message.isPeerReceipt) {
+                val indent = if (header.group && message.role == MessageRole.BOT) 32.dp else 0.dp
+                ReactionChips(item.reactions, end = message.role == MessageRole.USER, modifier = Modifier.fillMaxWidth().padding(start = indent))
+            }
+        }
+    }
+}
+
+/** Opens or folds the replies another bot sent under its line, in the steps line's style. */
+@Composable
+private fun FoldToggle(count: Int, open: Boolean, indent: Boolean, onToggle: () -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val label = if (open) stringResource(Res.string.chat_replies_hide) else pluralStringResource(Res.plurals.chat_replies_show, count, count)
+    Row(
+        Modifier
+            .padding(start = if (indent) 32.dp else 0.dp, top = 4.dp)
+            .clip(RoundedCornerShape(Nadi2Radius.control))
+            .clickable(role = Role.Button, onClick = onToggle)
+            .height(if (desktop) 24.dp else Nadi2Layout.touchTarget)
+            .padding(end = Nadi2Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Nadi2Icon(if (open) Nadi2Icons.ChevronDown else Nadi2Icons.ChevronRight, if (desktop) 14.dp else 16.dp, colors.mutedForeground)
+        Text(label, color = colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 1)
     }
 }
 
@@ -779,7 +862,10 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
         val steps = message.parts.filterIsInstance<MessagePart.Steps>()
         // The server puts the whole reply's time on its last group of steps.
         ToolSteps(steps.flatMap { it.steps }, steps.lastOrNull()?.durationMillis, running = false, messageId = message.id, runId = message.runId, modifier = indent.padding(bottom = Nadi2Spacing.sm))
-        BotParts(message.parts, indent, message.createdAt)
+        // A message of cards alone has no bubble, and leaves no empty room for one.
+        if (message.parts.any { it !is MessagePart.Ask && it !is MessagePart.Secret && it !is MessagePart.ToolQuestion && it !is MessagePart.Steps }) {
+            BotParts(message.parts, indent, message.createdAt)
+        }
         MessageCards(message, indent)
     }
 }
