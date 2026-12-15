@@ -3,6 +3,7 @@ package com.nadi2.client.android
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -46,6 +47,7 @@ private object AppEnvironment {
             secureStore = AndroidKeystoreSecureStore(context),
             browser = DeepLinkBrowserAuthLauncher(inbox) { url -> openInBrowser(context, url) },
             preferences = SharedPreferencesLocalPreferences(context),
+            canChangeServer = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
         ).also { environment = it }
     }
 
