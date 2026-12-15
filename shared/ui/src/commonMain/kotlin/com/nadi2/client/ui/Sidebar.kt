@@ -90,9 +90,9 @@ val RailBottomItems: List<RailItem> = listOf(
     RailItem(Destination.SETTINGS, Res.string.settings_title, Nadi2Icons.Settings),
 )
 
-/** The icon [destination] has in the icon bar. */
+/** The icon [destination] has on a computer: the icon bar's, or the person's for the profile, which is not in it. */
 val Destination.railIcon: ImageVector
-    get() = (RailTopItems + RailBottomItems).first { it.destination == this }.icon
+    get() = (RailTopItems + RailBottomItems).firstOrNull { it.destination == this }?.icon ?: Nadi2Icons.CircleUser
 
 /** The default width of the second sidebar (the split panel's left pane) for [destination], or zero when it has none. */
 fun secondSidebarWidth(destination: Destination): Dp = when (destination) {
@@ -144,7 +144,7 @@ fun WindowStrip(
 
 /**
  * The computer's left icon bar, under the top strip. It always stays, and has icons only: each
- * place ([RailTopItems]) names itself in a tooltip. At the bottom are Connect, Settings and the
+ * place ([RailTopItems]) names itself in a tooltip. At the bottom are App Connect, Settings and the
  * profile avatar, which opens Settings too. The chosen place gets a rounded fill.
  */
 @Composable

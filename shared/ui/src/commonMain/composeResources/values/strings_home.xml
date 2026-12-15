@@ -3,6 +3,8 @@
 <resources>
     <string name="home_chats">Chats</string>
     <string name="home_menu">Menu</string>
+    <string name="home_menu_close">Close menu</string>
+    <string name="home_profile">Profile</string>
     <string name="home_new_bot">New bot</string>
     <string name="home_pinned">Pinned</string>
     <string name="home_pinned_unread">Pinned, unread</string>
@@ -25,10 +27,10 @@
     <string name="home_details">Details</string>
     <string name="rail_artifacts">Artifacts</string>
     <string name="rail_usage">Usage</string>
-    <string name="rail_connect">Connect</string>
+    <string name="rail_connect">App Connect</string>
     <string name="rail_label">Main sections</string>
     <string name="coming_soon_title">Coming soon</string>
-    <string name="coming_soon_body">%1$s is not ready yet. It will arrive in an update.</string>
+    <string name="coming_soon_body">This page is not ready yet. It will arrive in an update.</string>
     <string name="home_read">Read</string>
     <string name="home_pin">Pin</string>
     <string name="home_unpin">Unpin</string>
@@ -50,7 +52,6 @@
     <string name="home_space_unread">%1$s, %2$s unread</string>
     <string name="home_more_spaces">More Spaces</string>
     <string name="home_more_spaces_unread">More Spaces, %1$s unread</string>
-    <string name="home_integrations">Integrations</string>
     <string name="home_back_unread">Back, %1$s unread in other Spaces</string>
     <string name="home_unassigned">Unassigned</string>
     <string name="home_move_to">Move to</string>

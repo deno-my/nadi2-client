@@ -93,7 +93,7 @@ import com.nadi2.client.ui.resources.home_chat_actions
 import com.nadi2.client.ui.resources.home_collapse_sidebar
 import com.nadi2.client.ui.resources.home_expand_sidebar
 import com.nadi2.client.ui.resources.home_export_failed
-import com.nadi2.client.ui.resources.home_integrations
+import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.home_mark_failed
 import com.nadi2.client.ui.resources.home_menu
 import com.nadi2.client.ui.resources.home_new
@@ -191,7 +191,7 @@ internal class FooterAtBottom(private val footer: Int) : Arrangement.Vertical {
  *
  * On a computer ([wide]) this is the panel beside the open chat, with search and the plus button
  * on top and the tabs under them. On a phone it fills the screen: the menu and plus buttons on
- * top, the tabs under them, and at the bottom Integrations and search over the end of the list.
+ * top, the tabs under them, and at the bottom App Connect and search over the end of the list.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -202,8 +202,8 @@ fun ChatListPane(
     onNewBot: () -> Unit = {},
     spaceId: String? = null,
     onSelectSpace: (String) -> Unit = {},
-    /** The phone's Integrations button. */
-    onIntegrations: () -> Unit = {},
+    /** The phone's App Connect button. */
+    onAppConnect: () -> Unit = {},
     /** The open chat, highlighted in the wide layout. */
     selected: ChatKey? = null,
     onOpenChat: (ChatRow) -> Unit = {},
@@ -383,7 +383,7 @@ fun ChatListPane(
     val tabs: @Composable () -> Unit = {
         if (spaces.size > 1) SpaceTabs(spaces, space?.spaceId, now, onSelect = { onSelectSpace(it) })
     }
-    // On a phone Integrations and search float over the end of the list.
+    // On a phone App Connect and search float over the end of the list.
     Box(Modifier.fillMaxSize().background(colors.background)) {
     Column(Modifier.fillMaxSize()) {
         if (wide) {
@@ -517,7 +517,7 @@ fun ChatListPane(
         }
         }
     }
-        if (!wide) PhoneBar(search, searchFocus, onIntegrations, Modifier.align(Alignment.BottomCenter))
+        if (!wide) PhoneBar(search, searchFocus, onAppConnect, Modifier.align(Alignment.BottomCenter))
     }
     asking?.let { question ->
         ListQuestionDialog(question, store, space?.spaceId, change, onDone = { asking = null }, onArchived, onCleared, onSpaceMade = onSelectSpace)
@@ -550,9 +550,9 @@ private fun NewMenu(onNewBot: () -> Unit, onNewSpace: (() -> Unit)?, button: @Co
 /** How much of the phone's list its bottom bar covers. */
 private val PhoneBarHeight = 64.dp
 
-/** Integrations and search, at the bottom of the phone's list. */
+/** App Connect and search, at the bottom of the phone's list. */
 @Composable
-private fun PhoneBar(search: TextFieldState, focus: FocusRequester, onIntegrations: () -> Unit, modifier: Modifier = Modifier) {
+private fun PhoneBar(search: TextFieldState, focus: FocusRequester, onAppConnect: () -> Unit, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     val page = colors.background
     Row(
@@ -564,7 +564,7 @@ private fun PhoneBar(search: TextFieldState, focus: FocusRequester, onIntegratio
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        GlassButton(Nadi2Icons.Blocks, stringResource(Res.string.home_integrations), onIntegrations, size = 48.dp)
+        GlassButton(Nadi2Icons.Blocks, stringResource(Res.string.rail_connect), onAppConnect, size = 48.dp)
         Row(
             Modifier.weight(1f).height(48.dp).glass(CircleShape).padding(horizontal = Nadi2Spacing.lg),
             verticalAlignment = Alignment.CenterVertically,

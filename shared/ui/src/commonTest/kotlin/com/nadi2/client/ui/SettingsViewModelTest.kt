@@ -117,4 +117,43 @@ class SettingsViewModelTest {
         vm.closePage()
         assertEquals(null, vm.state.value.openPage)
     }
+
+    @Test
+    fun aPhoneRowOpensItsPageOrComingSoon() = runTest {
+        val vm = model()
+        vm.openRow(PhoneSettingsRow.MODEL)
+        assertEquals(SettingsPage.MODELS, vm.state.value.openPage)
+        assertEquals(null, vm.state.value.openSoon)
+        vm.openRow(PhoneSettingsRow.VAULT)
+        assertEquals(null, vm.state.value.openPage)
+        assertEquals(PhoneSettingsRow.VAULT, vm.state.value.openSoon)
+        vm.closePage()
+        assertEquals(null, vm.state.value.openSoon)
+        // "+ Provider" leads to Models whatever was open.
+        vm.openRow(PhoneSettingsRow.VAULT)
+        vm.openPage(SettingsPage.MODELS)
+        assertEquals(SettingsPage.MODELS, vm.state.value.openPage)
+        assertEquals(null, vm.state.value.openSoon)
+    }
+}
+
+class PhoneSettingsRowTest {
+    @Test
+    fun theListHasTwoGroupsInOrder() {
+        assertEquals(
+            listOf(
+                listOf("GENERAL", "MODEL", "APPROVALS", "VAULT", "SPACES", "MEMORY", "VOICE", "COMPUTERS"),
+                listOf("USAGE", "BILLING", "ACTIVITY_LOG"),
+            ),
+            PhoneSettingsGroups.map { group -> group.map { it.name } },
+        )
+    }
+
+    @Test
+    fun onlyGeneralAndModelHaveAPage() {
+        assertEquals(
+            mapOf(PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS),
+            PhoneSettingsRow.entries.mapNotNull { row -> row.page?.let { row to it } }.toMap(),
+        )
+    }
 }

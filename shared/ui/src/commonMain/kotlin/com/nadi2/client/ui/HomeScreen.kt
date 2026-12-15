@@ -14,11 +14,8 @@ import com.nadi2.client.ui.resources.settings_close
 import com.nadi2.client.ui.resources.chat_bot_profile
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -31,14 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -57,9 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -69,10 +56,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -93,7 +77,6 @@ import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
-import com.nadi2.client.data.chats.ChatSpace
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.pages.readPage
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
@@ -103,17 +86,12 @@ import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.appApiFileUploader
-import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.LocalMenuHost
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
-import com.nadi2.client.ui.components.MenuRow
-import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
-import com.nadi2.client.ui.components.PersonAvatar
-import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.files.ChatFiles
 import com.nadi2.client.ui.files.ImageViewerHost
 import com.nadi2.client.ui.files.ImageViewerLayer
@@ -137,13 +115,13 @@ import com.nadi2.client.ui.pages.PagePanel
 import com.nadi2.client.ui.pages.PageRequest
 import com.nadi2.client.ui.photo.BotPhotos
 import com.nadi2.client.ui.photo.LocalBotPhotos
-import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.home_chats
 import com.nadi2.client.ui.resources.home_choose_chat
 import com.nadi2.client.ui.resources.home_new_bot
 import com.nadi2.client.ui.resources.home_no_chats
 import com.nadi2.client.ui.resources.home_no_chats_body
 import com.nadi2.client.ui.resources.home_offline_pane
+import com.nadi2.client.ui.resources.home_profile
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -164,8 +142,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The places of the signed-in home. A phone's menu leads to the chats and Settings; a computer's
- * icon bar leads to every one, and those not built yet show a Coming soon page.
+ * The places of the signed-in home. A phone's menu leads to all but the chats it lies behind, and a
+ * computer's icon bar to all but the profile. Those not built yet show a Coming soon page.
  */
 enum class Destination(val title: StringResource) {
     CHATS(Res.string.home_chats),
@@ -173,21 +151,19 @@ enum class Destination(val title: StringResource) {
     USAGE(Res.string.rail_usage),
     CONNECT(Res.string.rail_connect),
     SETTINGS(Res.string.settings_title),
+    PROFILE(Res.string.home_profile),
     ;
 
     /** Not built yet: shows the Coming soon page. */
-    val comingSoon: Boolean get() = this == ARTIFACTS || this == USAGE || this == CONNECT
+    val comingSoon: Boolean get() = this == ARTIFACTS || this == USAGE || this == CONNECT || this == PROFILE
 
     /** On a computer, has a second sidebar beside the icon bar: the chat list, or the Settings sections. */
     val hasSecondSidebar: Boolean get() = this == CHATS || this == SETTINGS
 }
 
-/** Width of the phone's side menu. */
-val MenuWidth = 300.dp
-
 /**
- * The signed-in home. On a phone the chat list fills the screen and the side menu (account,
- * bots, new bot, settings) slides in over it. A wide window is grey with rounded panels on it:
+ * The signed-in home. On a phone the chat list fills the screen and slides aside to show the menu
+ * ([PhoneMenu]) behind it. A wide window is grey with rounded panels on it:
  * a strip runs across the top (the sidebar button, the open chat's name, the profile button; in
  * Settings only a close button), the icon bar sits at the left under it and always stays, beside
  * it a second sidebar follows the chosen place (the chat list for Bots, which can collapse; the
@@ -399,10 +375,6 @@ private fun HomeContent(
     }
     // The open chat as the list now has it, so a rename or new colour shows at once.
     val open = openChat?.let { o -> state.list.row(o.kind, o.id) ?: o }
-    val openBot: (String) -> Unit = { botId ->
-        state.list.botRow(botId)?.let(openRow)
-        destination = Destination.CHATS
-    }
     val unreadElsewhere = remember(state.list, space?.spaceId) {
         val now = Clock.System.now()
         state.list.spaces.filter { it.spaceId != space?.spaceId }.sumOf { it.unread(now) }
@@ -685,32 +657,27 @@ private fun HomeContent(
                 }
             }
         } else {
-            val drawer = rememberDrawerState(DrawerValue.Closed)
-            ModalNavigationDrawer(
-                drawerState = drawer,
-                scrimColor = Nadi2Theme.colors.overlay,
-                gesturesEnabled = destination == Destination.CHATS && open == null,
-                drawerContent = {
+            val menu = rememberPhoneMenuState()
+            // Only the chat list has the menu. Leaving it, for a chat or for a place in the menu, closes the menu.
+            val onList = destination == Destination.CHATS && open == null && profileBot == null && !showArchived
+            LaunchedEffect(onList) { if (!onList) menu.close() }
+            PhoneMenuSlide(
+                menu,
+                swipes = onList,
+                menu = {
                     PhoneMenu(
-                        space,
                         account,
-                        onOpenBot = {
-                            openBot(it)
-                            scope.launch { drawer.close() }
+                        signingOut = settingsState.signingOut,
+                        onSelect = {
+                            // Settings opens on its list.
+                            if (it == Destination.SETTINGS) settingsModel.closePage()
+                            destination = it
                         },
-                        onNewBot = {
-                            openNewBot()
-                            scope.launch { drawer.close() }
-                        },
-                    ) {
-                        // Settings opens on its sections list.
-                        if (it == Destination.SETTINGS) settingsModel.closePage()
-                        destination = it
-                        scope.launch { drawer.close() }
-                    }
+                        onSignOut = settingsModel::requestSignOut,
+                    )
                 },
             ) {
-                Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background).safeDrawingPadding()) {
+                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                     when (destination) {
                         Destination.CHATS -> if (profileBot != null) {
                             profile(profileBot!!, false, Modifier)
@@ -721,12 +688,12 @@ private fun HomeContent(
                         } else {
                             ChatListPane(
                                 store,
-                                openMenu = { scope.launch { drawer.open() } },
+                                openMenu = menu::open,
                                 wide = false,
                                 onNewBot = openNewBot,
                                 spaceId = space?.spaceId,
                                 onSelectSpace = showSpace,
-                                onIntegrations = { destination = Destination.CONNECT },
+                                onAppConnect = { destination = Destination.CONNECT },
                                 onOpenChat = openRow,
                                 onEditProfile = {
                                     profileBot = it.id
@@ -740,19 +707,15 @@ private fun HomeContent(
                             )
                         }
                         Destination.SETTINGS -> settingsPage()
-                        // Only the list's Integrations button leads here on a phone.
-                        Destination.ARTIFACTS, Destination.USAGE, Destination.CONNECT -> Column(Modifier.fillMaxSize()) {
-                            TopBar(leading = {
-                                Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), { destination = Destination.CHATS }, iconSize = 26.dp)
-                            })
-                            ComingSoonPane(stringResource(destination.title), destination.railIcon)
-                        }
+                        Destination.ARTIFACTS, Destination.USAGE, Destination.CONNECT, Destination.PROFILE ->
+                            PhoneComingSoonPage(stringResource(destination.title), destination.phoneIcon, onBack = { destination = Destination.CHATS })
                     }
                 }
             }
         }
     }
 
+    SignOutQuestion(settingsModel, settingsState)
     deleting?.let { row ->
         DeleteBotDialog(
             row.name,
@@ -910,64 +873,6 @@ private fun WithBotModels(
     )
 }
 
-/** The phone's side menu: the account, the bots of the space that shows, New bot, and Settings at the bottom. */
-@Composable
-private fun PhoneMenu(space: ChatSpace?, account: Account, onOpenBot: (String) -> Unit, onNewBot: () -> Unit, onSelect: (Destination) -> Unit) {
-    val colors = Nadi2Theme.colors
-    val type = Nadi2Theme.type
-    Row(Modifier.width(MenuWidth).fillMaxHeight().background(colors.dialog)) {
-        Column(Modifier.weight(1f).fillMaxHeight().safeDrawingPadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = Nadi2Spacing.lg, bottom = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
-            ) {
-                PersonAvatar(account.displayName, 40.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(account.displayName, color = colors.foreground, style = type.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(account.email ?: account.server, color = colors.mutedForeground, style = type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            val bots = remember(space) { space?.rows.orEmpty().filter { it.kind == ChatRow.Kind.BOT }.sortedBy { it.name.lowercase() } }
-            LazyColumn(Modifier.weight(1f)) {
-                items(bots, key = { "bot-${it.id}" }) { bot ->
-                    MenuRow(bot.name, onClick = { onOpenBot(bot.id) }) { BotAvatar(bot.color, bot.id, 36.dp, logo = bot.logoAvatar) }
-                }
-                item {
-                    MenuRow(stringResource(Res.string.home_new_bot), Modifier.padding(top = Nadi2Spacing.xxs), onClick = onNewBot) { NewBotTile(36.dp) }
-                }
-            }
-            HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = Nadi2Layout.hairline, color = colors.border)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { onSelect(Destination.SETTINGS) }
-                    .padding(start = 22.dp, end = 22.dp, top = Nadi2Spacing.lg, bottom = Nadi2Spacing.lg),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Nadi2Icon(Nadi2Icons.Settings, 22.dp, colors.mutedForeground)
-                Text(stringResource(Res.string.settings_title), color = colors.foreground, style = type.body)
-            }
-        }
-        VerticalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
-    }
-}
-
-/** "New bot": a plus in a dashed circle. */
-@Composable
-private fun NewBotTile(size: Dp) {
-    val colors = Nadi2Theme.colors
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size)) {
-            val stroke = 1.dp.toPx()
-            val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
-            drawCircle(colors.input, radius = this.size.minDimension / 2 - stroke / 2, style = Stroke(stroke, pathEffect = dash))
-        }
-        Nadi2Icon(Nadi2Icons.Plus, 18.dp, colors.foreground)
-    }
-}
-
 /** The wide layout's chat panel while no chat is open: offline notice, or what to do next. */
 @Composable
 private fun ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onNewBot: () -> Unit, modifier: Modifier = Modifier) {
@@ -989,7 +894,7 @@ private fun ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onNe
     }
 }
 
-/** A place not built yet: its name as the page's large title, and that it is coming soon. */
+/** A computer's place not built yet: its name as the page's large title, and that it is coming soon. */
 @Composable
 fun ComingSoonPane(title: String, icon: ImageVector, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
@@ -1001,7 +906,7 @@ fun ComingSoonPane(title: String, icon: ImageVector, modifier: Modifier = Modifi
             style = Nadi2Theme.type.title,
         )
         Box(Modifier.align(Alignment.Center)) {
-            EmptyState(stringResource(Res.string.coming_soon_title), stringResource(Res.string.coming_soon_body, title), icon = icon)
+            EmptyState(stringResource(Res.string.coming_soon_title), stringResource(Res.string.coming_soon_body), icon = icon)
         }
     }
 }

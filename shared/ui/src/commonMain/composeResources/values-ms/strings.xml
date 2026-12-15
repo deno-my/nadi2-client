@@ -7,6 +7,15 @@
     <string name="split_resize">Ubah saiz bar sisi. Klik dua kali untuk menetapkan semula lebarnya.</string>
     <string name="split_resize_profile">Ubah saiz profil bot. Klik dua kali untuk menetapkan semula lebarnya.</string>
     <string name="settings_general">Umum</string>
+    <string name="settings_model">Model</string>
+    <string name="settings_approvals">Kelulusan</string>
+    <string name="settings_vault">Vault</string>
+    <string name="settings_spaces">Ruang</string>
+    <string name="settings_memory">Ingatan</string>
+    <string name="settings_voice">Suara</string>
+    <string name="settings_computers">Komputer</string>
+    <string name="settings_billing">Pengebilan</string>
+    <string name="settings_activity_log">Log aktiviti</string>
     <string name="settings_preferences">Pilihan</string>
     <string name="settings_sections">Bahagian tetapan</string>
     <string name="settings_account">Akaun</string>

@@ -66,6 +66,17 @@ object Nadi2Elevation {
 
     /** The selected segment of a segmented control, light mode only. */
     val segment = Shadow(radius = 2.dp, color = Color.Black, offset = DpOffset(0.dp, 1.dp), alpha = 0.08f)
+
+    /** The phone's chat screen while it is moved aside and the menu shows behind it: wide and soft, the same on every side. */
+    fun movedScreen(dark: Boolean): List<Shadow> =
+        if (dark) {
+            listOf(Shadow(radius = 48.dp, color = Color.Black, alpha = 0.7f))
+        } else {
+            listOf(Shadow(radius = 48.dp, color = Color.Black, alpha = 0.16f), Shadow(radius = 8.dp, color = Color.Black, alpha = 0.04f))
+        }
+
+    /** The line around that screen in dark mode, where a shadow hardly shows. */
+    val movedScreenEdge: Color = tokenColor("#FCFCFC1F")
 }
 
 /** Casts a menu's shadow under a shape. */

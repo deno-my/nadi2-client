@@ -27,8 +27,8 @@ data class Account(val name: String?, val email: String?, val server: String) {
 }
 
 /**
- * A section of Settings: an entry of the sections list (the second sidebar on a computer, the
- * first page on a phone) that opens its own page. A new section is a new entry here and its page in
+ * A section of Settings with its own page: an entry of the second sidebar on a computer, and the
+ * page a [PhoneSettingsRow] opens on a phone. A new section is a new entry here and its page in
  * [SettingsScreen].
  */
 enum class SettingsPage(val title: StringResource) {
@@ -51,6 +51,8 @@ data class SettingsUiState(
      * list. A computer always shows a section beside the list: this one, or the first.
      */
     val openPage: SettingsPage? = null,
+    /** The row of the phone's list whose Coming soon page is open. */
+    val openSoon: PhoneSettingsRow? = null,
     /** The "Sign out?" question is open. */
     val confirmingSignOut: Boolean = false,
     /** Sign-out is under way: the server is revoking the session. */
@@ -95,10 +97,13 @@ class SettingsViewModel(
 
     fun setLanguage(language: AppLanguage) = settings.setLanguage(language)
 
-    fun openPage(page: SettingsPage) = mutableState.update { it.copy(openPage = page) }
+    fun openPage(page: SettingsPage) = mutableState.update { it.copy(openPage = page, openSoon = null) }
+
+    /** Opens what a row of the phone's list leads to. */
+    fun openRow(row: PhoneSettingsRow) = mutableState.update { it.copy(openPage = row.page, openSoon = row.takeIf { row.page == null }) }
 
     /** Back from a section to the sections list. */
-    fun closePage() = mutableState.update { it.copy(openPage = null) }
+    fun closePage() = mutableState.update { it.copy(openPage = null, openSoon = null) }
 
     fun requestSignOut() = mutableState.update { if (it.signingOut) it else it.copy(confirmingSignOut = true) }
 
