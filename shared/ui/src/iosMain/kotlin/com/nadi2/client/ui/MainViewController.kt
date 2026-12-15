@@ -2,6 +2,7 @@ package com.nadi2.client.ui
 
 import androidx.compose.ui.window.ComposeUIViewController
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.auth.IosSocialSignIn
 import com.nadi2.client.data.auth.KeychainSecureStore
 import com.nadi2.client.data.auth.WebAuthSessionLauncher
 import com.nadi2.client.data.prefs.UserDefaultsLocalPreferences
@@ -14,20 +15,28 @@ import kotlin.experimental.ExperimentalNativeApi
  * the Xcode scheme's environment to start with another one, such as http://127.0.0.1:3100.
  */
 @OptIn(ExperimentalNativeApi::class)
-private val environment: Nadi2Environment by lazy {
+private fun environment(shop: StoreKitBridge): Nadi2Environment {
     val server = NSProcessInfo.processInfo.environment["NADI2_SERVER"] as? String
     val commands = AppCommands()
-    Nadi2Environment(
+    return Nadi2Environment(
         secureStore = KeychainSecureStore(),
         browser = WebAuthSessionLauncher(),
         defaultConfig = server?.let { runCatching { Nadi2Config.fromUserInput(it) }.getOrNull() } ?: Nadi2Config(),
         preferences = UserDefaultsLocalPreferences(),
         notifications = iosAppNotifications(commands),
         commands = commands,
+        social = IosSocialSignIn(),
+        sale = PlanSale.Store(AppStorePlans(shop)),
         // The framework is built as the app is: Debug in Xcode gives a debug binary, Release does not.
+        browserSignInAvailable = Platform.isDebugBinary,
         canChangeServer = Platform.isDebugBinary,
     )
 }
 
-/** Entry point for the SwiftUI shell in apps/ios. */
-fun MainViewController(): UIViewController = ComposeUIViewController { Nadi2App(environment) }
+private var started: Nadi2Environment? = null
+
+/** Entry point for the SwiftUI shell in apps/ios, which brings the App Store as [shop]. */
+fun MainViewController(shop: StoreKitBridge): UIViewController {
+    val environment = started ?: environment(shop).also { started = it }
+    return ComposeUIViewController { Nadi2App(environment) }
+}

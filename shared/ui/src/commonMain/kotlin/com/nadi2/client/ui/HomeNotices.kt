@@ -1,25 +1,30 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.ui.components.BusyIcon
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.DialogSurface
@@ -56,11 +61,17 @@ internal fun EmailBanner(state: HomeNotices, onResend: () -> Unit, onDismiss: ()
         verticalAlignment = if (desktop) Alignment.Top else Alignment.CenterVertically,
     ) {
         val resend: @Composable () -> Unit = {
-            if (notice == EmailNotice.UNVERIFIED) {
-                Nadi2Button(
-                    stringResource(Res.string.banner_resend), onResend,
-                    variant = if (desktop) ButtonVariant.SECONDARY else ButtonVariant.GHOST, size = ButtonSize.SMALL, busy = state.sending,
-                )
+            if (desktop) {
+                Nadi2Button(stringResource(Res.string.banner_resend), onResend, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, busy = state.sending)
+            } else {
+                // Only the words, so the sentence beside them keeps to two lines.
+                Box(
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !state.sending, role = Role.Button, onClick = onResend).heightIn(min = 44.dp).padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(Res.string.banner_resend), Modifier.alpha(if (state.sending) 0f else 1f), color = colors.foreground, style = text.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+                    if (state.sending) BusyIcon(16.dp, colors.foreground)
+                }
             }
         }
         Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
@@ -70,7 +81,7 @@ internal fun EmailBanner(state: HomeNotices, onResend: () -> Unit, onDismiss: ()
             // The sidebar is too narrow for the button beside the words.
             if (desktop && notice == EmailNotice.UNVERIFIED) Box(Modifier.padding(top = 8.dp)) { resend() }
         }
-        if (!desktop) resend()
+        if (!desktop && notice == EmailNotice.UNVERIFIED) resend()
         Nadi2IconButton(
             Nadi2Icons.X, stringResource(Res.string.banner_dismiss), onDismiss,
             tint = colors.mutedForeground, iconSize = if (desktop) 15.dp else 16.dp, size = if (desktop) 26.dp else 44.dp,

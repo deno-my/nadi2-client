@@ -5,7 +5,7 @@ import Nadi2UI
 /// Hosts the shared Compose UI from the Kotlin framework Nadi2UI.
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
+        MainViewControllerKt.MainViewController(shop: StoreKitShop())
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -18,7 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.BrowserAuthLauncher
@@ -123,7 +128,7 @@ fun Nadi2App(
             Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                 when (val s = state) {
                     SessionState.Loading -> StartingUp()
-                    is SessionState.SignedOut -> SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer)
+                    is SessionState.SignedOut -> OwnViewModels { SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer) }
                     is SessionState.SignedIn -> key(s) {
                         SignedInApp(session, sale, preferences) { start -> HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands) }
                     }
@@ -153,11 +158,25 @@ private fun SignedInApp(session: SessionManager, sale: PlanSale, preferences: Lo
     if (begun != null) {
         home(begun)
     } else {
-        OnboardingScreen(session, sale, arrived) { end ->
-            if (end.finished) preferences.setBoolean(ONBOARDED, true)
-            start = HomeStart(chatWithBot = end.botId)
+        OwnViewModels {
+            OnboardingScreen(session, sale, arrived) { end ->
+                if (end.finished) preferences.setBoolean(ONBOARDED, true)
+                start = HomeStart(chatWithBot = end.botId)
+            }
         }
     }
+}
+
+/** View models that end with [content], so nothing typed or answered there is left for the next person. */
+@Composable
+private fun OwnViewModels(content: @Composable () -> Unit) {
+    val owner = remember {
+        object : ViewModelStoreOwner {
+            override val viewModelStore = ViewModelStore()
+        }
+    }
+    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides owner, content = content)
 }
 
 /** The preference that this device's account has been through its first steps. */

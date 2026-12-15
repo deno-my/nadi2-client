@@ -1,0 +1,89 @@
+package com.nadi2.client.desktop.fake
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * The account of [FakeNadi2Server]: how it signs in, what a new one still has to do, and its plan.
+ * It answers the routes the app asks the real server for, some of which that one does not have
+ * yet. Any password signs in but "wrong".
+ */
+class FakeAccount(
+    var needsSurvey: Boolean = false,
+    var needsModel: Boolean = false,
+    var billing: Boolean = false,
+    var credits: Boolean = true,
+    var verified: Boolean = true,
+    var timeZone: String? = java.util.TimeZone.getDefault().id,
+    /** Whether making an account first asks for the email to be verified. */
+    var verifyFirst: Boolean = false,
+    /** Whether the paid plan has been paid for, as the server would hear from the payment page. */
+    var paid: Boolean = false,
+    var firstBotFails: Boolean = false,
+) {
+    private var plan = "none"
+
+    class Answer(val status: Int, val body: String)
+
+    fun answer(method: String, path: String, body: JsonObject): Answer? = when (path) {
+        "/api/app/auth/options" -> ok("""{"password":true,"signUp":true,"passwordReset":true,"resetUrl":"https://nadi.example/reset-password","apple":true,"googleClientId":"made-up"}""")
+        "/api/app/auth/sign-in/email" -> if (body.text("password") == "wrong") Answer(401, """{"code":"INVALID_EMAIL_OR_PASSWORD","status":401,"message":"Invalid email or password"}""") else signedIn()
+        "/api/app/auth/sign-up/email" -> {
+            needsSurvey = true
+            needsModel = true
+            if (verifyFirst) ok("""{"verificationRequired":true}""") else signedIn()
+        }
+        "/api/app/auth/sign-in/apple", "/api/app/auth/sign-in/google" -> signedIn()
+        "/api/auth/request-password-reset", "/api/auth/send-verification-email" -> ok("""{"status":true}""")
+        "/api/app/onboarding/survey" -> {
+            needsSurvey = false
+            ok("""{"ok":true}""")
+        }
+        "/api/app/onboarding/use-credit", "/api/app/onboarding/skip-ai" -> {
+            needsModel = false
+            ok("""{"ok":true}""")
+        }
+        "/api/app/onboarding/first-bot" -> if (firstBotFails) Answer(503, """{"code":"UNAVAILABLE","status":503,"message":"Not now"}""") else ok("""{"botId":"${FakeBots.NADI}"}""")
+        "/api/app/billing/plan" -> ok(planJson())
+        "/api/app/billing/refresh" -> {
+            if (paid) plan = "active"
+            ok(planJson())
+        }
+        "/api/app/billing/start-free" -> {
+            plan = "free"
+            ok(planJson())
+        }
+        "/api/app/billing/checkout" -> ok("""{"url":"https://pay.example.test/session"}""")
+        "/api/app/billing/store-account" -> ok("""{"appAccountToken":"6f1c3f0e-6a1e-4d0c-9a5e-2f1d6d0f7a11"}""")
+        "/api/app/billing/store-purchase" -> {
+            plan = "active"
+            ok(planJson())
+        }
+        "/api/app/me/preferences" -> {
+            body.text("timezone")?.let { timeZone = it }
+            ok(meJson())
+        }
+        "/api/app/me" -> if (method == "GET") ok(meJson()) else null
+        else -> null
+    }
+
+    private fun ok(body: String) = Answer(200, body)
+
+    private fun signedIn() = ok("""{"token":"${FakeNadi2Server.TOKEN}","expiresAt":"2036-01-01T00:00:00Z"}""")
+
+    private fun planJson() =
+        """{"access":${plan != "none"},"state":"$plan","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":$needsModel,"storePurchasesEnabled":true}"""
+
+    private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","spaceId":"personal",
+        "needsModel":$needsModel,"needsSignupSurvey":$needsSurvey,"modelCreditsEnabled":$credits,"timezone":${timeZone?.let { "\"$it\"" }},
+        "ticketBoardEnabled":false,"canChooseHostComputer":false,"sandboxProvider":"none",
+        "avatarStyle":"organic","billingEnabled":$billing,"defaultProvider":"anthropic","defaultModel":"claude-sonnet-5-5"}"""
+
+    private fun JsonObject.text(key: String) = this[key]?.jsonPrimitive?.contentOrNull
+
+    companion object {
+        /** Someone who has just made an account on a server that sells plans. */
+        fun new() = FakeAccount(needsSurvey = true, needsModel = true, billing = true)
+    }
+}

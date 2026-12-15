@@ -37,27 +37,46 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.SessionState
+import com.nadi2.client.data.auth.SignInOptions
+import com.nadi2.client.data.auth.SocialCredential
+import com.nadi2.client.data.auth.SocialProvider
+import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.data.chats.SnoozePreset
+import com.nadi2.client.data.onboarding.SurveyUse
+import com.nadi2.client.data.onboarding.TeamSize
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeNadi2Server
+import com.nadi2.client.desktop.fake.FakeProviders
 import com.nadi2.client.desktop.fake.FakeSpace
 import com.nadi2.client.desktop.fake.Showcase
-import com.nadi2.client.desktop.fake.FakeProviders
-import com.nadi2.client.ui.ChatHeader
-import com.nadi2.client.ui.Destination
-import com.nadi2.client.ui.components.BotAvatar
-import com.nadi2.client.ui.HomeScreen
-import com.nadi2.client.ui.HomeStart
 import com.nadi2.client.ui.BotForm
 import com.nadi2.client.ui.BotFormActions
 import com.nadi2.client.ui.BotFormCard
 import com.nadi2.client.ui.BotFormSheetContent
+import com.nadi2.client.ui.ChatHeader
 import com.nadi2.client.ui.DEFAULT_LOOK
+import com.nadi2.client.ui.Destination
+import com.nadi2.client.ui.HomeScreen
+import com.nadi2.client.ui.HomeStart
+import com.nadi2.client.ui.OnboardingActions
+import com.nadi2.client.ui.OnboardingContent
+import com.nadi2.client.ui.OnboardingStep
+import com.nadi2.client.ui.OnboardingUiState
+import com.nadi2.client.ui.PlanChoice
+import com.nadi2.client.ui.PlanOffer
 import com.nadi2.client.ui.SidebarViewModel
 import com.nadi2.client.ui.SignInScreen
+import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.DialogScrim
 import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.components.LocalWindowChrome
@@ -83,7 +102,7 @@ import org.jetbrains.skia.Surface
  * Everything runs against [FakeNadi2Server], an in-memory server on a Ktor MockEngine, so no
  * network and no real account is involved. Test scope only.
  *
- * Screens: signin, chatlist, working (bots at work in the chat list), working-reduced (the same with
+ * Screens: c1-signin to c8-timezone (signing in, and a new account's first steps), chatlist, working (bots at work in the chat list), working-reduced (the same with
  * Reduce Motion on), hover (the pointer over a resting bot's row, Mac), settings, settings-general, settings-model,
  * settings-soon and back-swipe (iPhone), signout, sidebar-collapsed and comingsoon
  * (Mac), empty, offline (the real screens);
@@ -112,10 +131,45 @@ fun main(args: Array<String>) {
                 add(Shot(screen, device, dark, ready, setup, interact, content = content))
             val phone = device == Device.IPHONE
 
-            shot("signin") {
+            // Getting in, each named as its mockup.
+            val signInPage: @Composable () -> Unit = {
                 val session = remember { server.session(signedIn = false) }
-                SignInScreen(session, session.config, browserSignInAvailable = true)
+                // A new page for each shot, not the one the shot before left.
+                val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() } }
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { SignInScreen(session, Nadi2Config(), EveryWayIn, browserSignInAvailable = false, canChangeServer = false) }
             }
+            fun signInShot(screen: String, interact: (ImageComposeScene) -> Unit = {}) = shot(screen, interact = { scene ->
+                scene.settle(millis = 600)
+                interact(scene)
+            }, content = signInPage)
+            signInShot("c1-signin")
+            signInShot("c1-signin-error") { scene ->
+                scene.typeInto("Email", "aina@example.com")
+                scene.typeInto("Password", "wrong")
+                scene.press("Sign in")
+            }
+            signInShot("c2-create-account") { it.press("Sign up") }
+            signInShot("c3-forgot") { it.press("Forgot password?") }
+            signInShot("c3-forgot-sent") { scene ->
+                scene.press("Forgot password?")
+                scene.typeInto("Email", "aina@example.com")
+                scene.press("Send reset link")
+            }
+            fun homeNotice(screen: String, account: () -> FakeAccount, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = loaded, setup = { server.account = account() }, interact = interact) { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL)) }
+            homeNotice("c4-verify-banner", { FakeAccount(verified = false) })
+            homeNotice("c4-verify-banner-sent", { FakeAccount(verified = false) }) { it.press("Resend email") }
+            homeNotice("c8-timezone", { FakeAccount(timeZone = if (TimeZone.currentSystemDefault().id == "Asia/Tokyo") "Europe/London" else "Asia/Tokyo") })
+            fun startShot(screen: String, state: OnboardingUiState) = shot(screen) { OnboardingContent(state, remember { OnboardingActions() }, soldInStore = phone) }
+            val offers = listOf(PlanOffer(PlanChoice.FREE), PlanOffer(PlanChoice.MONTHLY, "$5"), PlanOffer(PlanChoice.YEARLY, "$50", monthsFree = 2))
+            startShot("c5-survey", OnboardingUiState(OnboardingStep.SURVEY, use = SurveyUse.WORK, teamSize = TeamSize.UP_TO_10))
+            startShot("c6-setup-ai", OnboardingUiState(OnboardingStep.AI, creditOffered = true))
+            startShot("c6-first-bot-failed", OnboardingUiState(OnboardingStep.FIRST_BOT, error = Nadi2Error.Http(503, "Not now")))
+            startShot("c7-plan-free", OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.FREE))
+            startShot("c7-plan-monthly", OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.MONTHLY))
+            startShot("c7-plan-yearly", OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.YEARLY))
+            if (!phone) startShot("c7-plan-paying", OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.MONTHLY, paying = true))
+            shot("c6-first-bot", ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = FIRST_QUESTION.json() }) { Home(HomeStart(chatWithBot = FakeBots.NADI)) }
             shot("chatlist", ready = loaded) { Home() }
             // Writer has a photo; Travel planner rests, with a reply not read yet.
             val botsAtWork = {
@@ -485,6 +539,12 @@ fun main(args: Array<String>) {
         }
     }
     println("Wrote screenshots to ${out.absolutePath}")
+}
+
+/** Both buttons, neither of which leads anywhere. */
+private object EveryWayIn : SocialSignIn {
+    override val providers = SocialProvider.entries.toSet()
+    override suspend fun credential(provider: SocialProvider, options: SignInOptions) = Nadi2Result.Success<SocialCredential?>(null)
 }
 
 /** The two frames the mockups use. */

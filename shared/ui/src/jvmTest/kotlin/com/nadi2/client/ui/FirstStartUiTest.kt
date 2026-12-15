@@ -7,6 +7,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.runComposeUiTest
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.ServerRoute
@@ -55,6 +57,8 @@ class FirstStartUiTest {
             path.endsWith("/openapi.json") -> ServerRoute.entries.groupBy { it.path }.entries.joinToString(",", """{"paths":{""", "}}") { (route, all) -> "\"$route\":{" + all.joinToString(",") { "\"${it.method.lowercase()}\":{}" } + "}" }
             path.endsWith("/me") -> """{"ticketBoardEnabled":false,"userId":"u","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","spaceId":"home","needsModel":$model,"needsSignupSurvey":$survey,
                 "timezone":"${kotlinx.datetime.TimeZone.currentSystemDefault().id}","defaultProvider":null,"defaultModel":null,"hostCredentialProvider":null,"computerHost":null,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":false}"""
+            path.endsWith("/auth/options") -> """{"password":true,"signUp":true,"passwordReset":true,"apple":false}"""
+            path.endsWith("/auth/sign-in/email") -> """{"token":"t2","expiresAt":"2036-01-01T00:00:00Z"}"""
             path.endsWith("/onboarding/first-bot") -> """{"botId":"nadi"}"""
             path.contains("/onboarding/") || path.endsWith("/send-verification-email") -> """{"ok":true,"status":true}"""
             path.endsWith("/spaces") -> """{"current":{"id":"home","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[{"id":"home","name":"Home","isDefault":true,
@@ -69,13 +73,13 @@ class FirstStartUiTest {
         }
     }
 
-    private fun app(test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+    private fun app(signedIn: Boolean = true, test: ComposeUiTest.(SessionManager) -> Unit) = runComposeUiTest {
         val config = Nadi2Config("https://example.test")
         val tokens = SessionTokenStore(InMemorySecureStore())
         val session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
-        runBlocking { tokens.saveToken(config, "t") }
+        if (signedIn) runBlocking { tokens.saveToken(config, "t") }
         setContent { Nadi2App(session, browserSignInAvailable = false, preferences = preferences) }
-        test()
+        test(session)
     }
 
     private fun ComposeUiTest.waitFor(text: String) = waitUntil(timeoutMillis = 8_000) { onAllNodes(hasText(text) or hasContentDescription(text)).fetchSemanticsNodes().isNotEmpty() }
@@ -125,5 +129,23 @@ class FirstStartUiTest {
             waitForIdle()
             onNodeWithText("Verification link sent").assertDoesNotExist()
         }
+    }
+
+    @Test
+    fun nothingTypedOrAnsweredIsLeftForTheNextPerson() = app(signedIn = false) { session ->
+        waitFor("Email")
+        onNodeWithContentDescription("Email").performTextInput("aina@example.com")
+        onNodeWithContentDescription("Password").performTextInput("a password")
+        onNodeWithText("Sign in").performClick()
+        waitFor("Welcome to Nadi Bot")
+        onNodeWithText("Continue").performClick()
+        waitFor("Set up your AI")
+        runBlocking { session.signOut() }
+        waitFor("Email")
+        onNodeWithContentDescription("Email").assertTextEquals("")
+        onNodeWithContentDescription("Email").performTextInput("budi@example.com")
+        onNodeWithContentDescription("Password").performTextInput("a password")
+        onNodeWithText("Sign in").performClick()
+        waitFor("Welcome to Nadi Bot")
     }
 }

@@ -205,7 +205,7 @@ fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onDon
 
 /** The step [state] is at. On a computer it is a card in the sky; on a phone it fills the screen. */
 @Composable
-internal fun OnboardingContent(state: OnboardingUiState, actions: OnboardingActions, soldInStore: Boolean) {
+fun OnboardingContent(state: OnboardingUiState, actions: OnboardingActions, soldInStore: Boolean) {
     var leaving by remember { mutableStateOf(false) }
     val account: @Composable () -> Unit = { AccountCorner { leaving = true } }
     // A step starts at its top, whatever the one before was scrolled to.

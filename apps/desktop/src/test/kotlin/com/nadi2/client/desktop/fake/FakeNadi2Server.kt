@@ -92,6 +92,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         bots.putAll(FakeBotProfile.initial().associateBy { it.id })
         removedGroups.clear()
         providers = null
+        account = FakeAccount()
         chats.clear()
         chats.putAll(FakeChat.initial())
     }
@@ -113,6 +114,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         }
         return session
     }
+
+    /** Who signs in, and what they still have to do. */
+    @Volatile
+    var account: FakeAccount = FakeAccount()
 
     /** The bots that are working, by id, as `/spaces` reports them. */
     var working: Set<String> = emptySet()
@@ -160,6 +165,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         addHandler { request ->
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             val query = request.url.parameters
+            account.answer(
+                request.method.value, request.url.encodedPath,
+                bodyText(request).takeIf { it.startsWith("{") }?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap()),
+            )?.let { return@addHandler respond(it.body, HttpStatusCode.fromValue(it.status), json) }
             providers?.let { providers ->
                 val path = request.url.encodedPath
                 if (!path.startsWith("/api/app/models") && path != "/api/app/billing/status") return@let
@@ -223,7 +232,6 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     spacesServed.incrementAndGet()
                     respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups), HttpStatusCode.OK, json)
                 }
-                "/api/app/me" -> respond(ME_JSON, HttpStatusCode.OK, json)
                 "/api/app/models" -> respond(MODELS_JSON, HttpStatusCode.OK, json)
                 "/api/app/models/credentials" -> respond(CREDENTIALS_JSON, HttpStatusCode.OK, json)
                 // Creating and changing bots: the routes the app asks for, which the real server does not have yet.
@@ -427,10 +435,6 @@ private fun threadJson(botId: String?, groupId: String?, fresh: Boolean = false)
  * The made-up account. The bot ids below are chosen so that each bot gets the same drawn body as
  * in the design mockups (the body is picked from a hash of the id).
  */
-private const val ME_JSON = """{"userId":"u1","email":"aina@example.com","name":"Aina Rahman","spaceId":"personal",
-    "needsModel":false,"ticketBoardEnabled":false,"canChooseHostComputer":false,"sandboxProvider":"none",
-    "avatarStyle":"organic","billingEnabled":false,"defaultProvider":"anthropic","defaultModel":"claude-sonnet-5-5"}"""
-
 private const val CREDENTIALS_JSON = """[{"id":"c1","provider":"openrouter","label":"OpenRouter","hasKey":true,"isDefault":false},{"id":"c2","provider":"deepseek","label":"DeepSeek","hasKey":true,"isDefault":false}]"""
 
 private val MODELS_JSON = run {

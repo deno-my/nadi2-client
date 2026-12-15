@@ -125,7 +125,8 @@ internal class MacWebView(private val preview: Boolean = false) {
             if (available) MacSharePicker.runOnMain(work)
         }
 
-        private fun window(): Pointer? =
+        /** The app's window; main thread only. */
+        internal fun window(): Pointer? =
             Window.getWindows().filterIsInstance<ComposeWindow>().firstOrNull { it.isShowing }?.windowHandle?.takeIf { it != 0L }?.let(::Pointer)
 
         /** What [work] answers from the main thread; null when it fails or WebKit stays silent. */

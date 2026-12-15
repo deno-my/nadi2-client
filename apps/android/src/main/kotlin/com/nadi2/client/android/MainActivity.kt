@@ -47,9 +47,12 @@ private object AppEnvironment {
             secureStore = AndroidKeystoreSecureStore(context),
             browser = DeepLinkBrowserAuthLauncher(inbox) { url -> openInBrowser(context, url) },
             preferences = SharedPreferencesLocalPreferences(context),
-            canChangeServer = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+            browserSignInAvailable = debuggable(context),
+            canChangeServer = debuggable(context),
         ).also { environment = it }
     }
+
+    private fun debuggable(context: Context): Boolean = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     private fun openInBrowser(context: Context, url: String): Boolean = try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

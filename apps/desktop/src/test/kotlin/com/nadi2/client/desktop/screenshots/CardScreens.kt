@@ -6,13 +6,13 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
 /** A chat whose last reply waits on a card, as the server sends it. */
-internal class CardScreen(val bot: String, val asked: String, val blocks: List<String>, val status: String? = "waiting_input") {
+internal class CardScreen(val bot: String, val asked: String?, val blocks: List<String>, val status: String? = "waiting_input") {
     fun json(): String {
         val now = Clock.System.now()
         fun message(seq: Int, role: String, block: String, run: String) =
             """{"id":"c$seq","threadId":"t","seq":$seq,"role":"$role","botId":"$bot","runId":"$run","createdAt":"$now",""" +
                 """"blocks":[${block.replace("EXPIRES", (now + 10.minutes).toString())}]}"""
-        val messages = listOf(message(1, "user", """{"kind":"text","text":${JsonPrimitive(asked)}}""", "r")) +
+        val messages = listOfNotNull(asked?.let { message(1, "user", """{"kind":"text","text":${JsonPrimitive(it)}}""", "r") }) +
             blocks.mapIndexed { i, block -> message(i + 2, "bot", block, "r") }
         val run = status?.let {
             """{"id":"r","userId":"u1","botId":"$bot","threadId":"t","taskId":"k","status":"$it","trigger":"user","createdAt":"$now"}"""
@@ -36,6 +36,15 @@ private const val CODE = """{"kind":"ask","text":"Code for penanghotels.example"
 private const val ANSWERED = """"status":"answered","answer":"""""
 
 internal fun said(text: String) = """{"kind":"text","text":${JsonPrimitive(text)}}"""
+
+/** How a new account's first bot opens its chat. */
+internal val FIRST_QUESTION = CardScreen(
+    FakeBots.NADI, null,
+    listOf(
+        """{"kind":"ask","text":"What do you want me on first?","actions":[{"id":"a","label":"Day-to-day work"},{"id":"b","label":"Inbox & email"},""" +
+            """{"id":"c","label":"Research & writing"},{"id":"d","label":"A bit of everything"}]}""",
+    ),
+)
 
 /** The secret cards, by the names of their mockups. What is typed in them is made up. */
 internal val SECRET_SCREENS = linkedMapOf(

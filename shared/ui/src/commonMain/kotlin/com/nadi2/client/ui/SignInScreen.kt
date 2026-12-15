@@ -180,7 +180,7 @@ fun SignInScreen(session: SessionManager, config: Nadi2Config, social: SocialSig
 @Composable
 private fun PhoneSignIn(signUp: Boolean, bottomSpace: Dp, form: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
-        SignInSky(Modifier.fillMaxSize(), orbEnd = 21.dp, orbTop = if (signUp) 56.dp else 70.dp)
+        SignInSky(Modifier.fillMaxSize(), orbEnd = 21.dp, orbTop = if (signUp) 56.dp else 70.dp, clouds = if (signUp) PhoneClouds.take(2) else PhoneClouds)
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val tall = maxHeight > 700.dp
             Column(

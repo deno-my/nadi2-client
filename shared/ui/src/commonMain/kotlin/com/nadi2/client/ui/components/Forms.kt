@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.nadi2.client.ui.SignInSky
+import com.nadi2.client.ui.WindowClouds
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.signin_password_hide
@@ -87,7 +88,7 @@ import org.jetbrains.compose.resources.stringResource
 fun SkyCard(width: Dp, corner: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val colors = Nadi2Theme.colors
     Box(Modifier.fillMaxSize().background(colors.background)) {
-        SignInSky(Modifier.fillMaxSize(), orbEnd = 120.dp, orbTop = 60.dp)
+        SignInSky(Modifier.fillMaxSize(), orbEnd = 120.dp, orbTop = 60.dp, clouds = WindowClouds)
         // The top of the window drags it, as a title bar would.
         LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {}
         val shape = RoundedCornerShape(Nadi2Radius.sheet)
