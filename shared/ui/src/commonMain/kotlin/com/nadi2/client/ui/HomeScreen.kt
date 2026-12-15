@@ -1,17 +1,5 @@
 package com.nadi2.client.ui
 
-import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
-import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.bot_model
-import com.nadi2.client.ui.resources.rail_artifacts
-import com.nadi2.client.ui.resources.rail_connect
-import com.nadi2.client.ui.resources.rail_usage
-import com.nadi2.client.ui.resources.coming_soon_title
-import com.nadi2.client.ui.resources.coming_soon_body
-import com.nadi2.client.ui.resources.settings_title
-import com.nadi2.client.ui.resources.settings_close
-import com.nadi2.client.ui.resources.chat_bot_profile
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -34,8 +22,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -47,15 +35,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
@@ -63,20 +52,22 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nadi2.client.api.app.PreferencesUpdateRequest
 import com.nadi2.client.api.downloadFile
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.currentClientKind
+import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.auth.SessionManager
-import com.nadi2.client.core.currentClientKind
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.bots.AppApiBotRepository
 import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
-import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.pages.readPage
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
@@ -99,28 +90,38 @@ import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.LocalImageViewerHost
 import com.nadi2.client.ui.files.platformFileCacheDisk
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.pages.ChatPagePreviews
 import com.nadi2.client.ui.pages.ChatWidthBesidePage
 import com.nadi2.client.ui.pages.CoversNativeViews
+import com.nadi2.client.ui.pages.LocalAllPagePreviews
 import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.pages.LocalPageHost
-import com.nadi2.client.ui.pages.PageHost
-import com.nadi2.client.ui.pages.ChatPagePreviews
-import com.nadi2.client.ui.pages.LocalAllPagePreviews
 import com.nadi2.client.ui.pages.LocalPagePreviews
-import com.nadi2.client.ui.pages.PagePreviews
-import com.nadi2.client.ui.pages.PageReads
-import com.nadi2.client.ui.pages.rememberPagePreviewRenderer
+import com.nadi2.client.ui.pages.PageHost
 import com.nadi2.client.ui.pages.PageMinWidth
 import com.nadi2.client.ui.pages.PagePanel
+import com.nadi2.client.ui.pages.PagePreviews
+import com.nadi2.client.ui.pages.PageReads
 import com.nadi2.client.ui.pages.PageRequest
+import com.nadi2.client.ui.pages.rememberPagePreviewRenderer
 import com.nadi2.client.ui.photo.BotPhotos
 import com.nadi2.client.ui.photo.LocalBotPhotos
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.bot_model
+import com.nadi2.client.ui.resources.chat_bot_profile
+import com.nadi2.client.ui.resources.coming_soon_body
+import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.home_chats
 import com.nadi2.client.ui.resources.home_choose_chat
 import com.nadi2.client.ui.resources.home_new_bot
 import com.nadi2.client.ui.resources.home_no_chats
 import com.nadi2.client.ui.resources.home_no_chats_body
 import com.nadi2.client.ui.resources.home_offline_pane
+import com.nadi2.client.ui.resources.rail_artifacts
+import com.nadi2.client.ui.resources.rail_connect
+import com.nadi2.client.ui.resources.rail_usage
+import com.nadi2.client.ui.resources.settings_close
+import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -139,6 +140,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.TimeZone
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * The places of the signed-in home: a computer's icon bar has them all. On a phone Settings is a
@@ -280,6 +284,19 @@ private fun HomeContent(
     }
     val settingsState by settingsModel.state.collectAsStateWithLifecycle()
     val account = settingsState.account
+    val noticesModel = viewModel {
+        HomeNoticesViewModel(
+            loadPerson = { session.appApi().me().map { NoticePerson(it.email, it.emailVerified, it.timezone) } },
+            resendEmail = session::resendVerification,
+            saveZone = { zone -> session.appApi().preferencesUpdate(PreferencesUpdateRequest(timezone = zone)).map { } },
+            deviceZone = { TimeZone.currentSystemDefault().id },
+            preferences = preferences,
+        )
+    }
+    val notices by noticesModel.state.collectAsStateWithLifecycle()
+    val window = LocalWindowInfo.current
+    LaunchedEffect(noticesModel) { snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it) noticesModel.returned() } }
+    val banner: @Composable () -> Unit = { EmailBanner(notices, noticesModel::resend, noticesModel::dismissEmail) }
     val providers = viewModel(key = "providers") { ProvidersViewModel(connect.repository) }
     val state by store.state.collectAsStateWithLifecycle()
     val sidebar = viewModel { SidebarViewModel(preferences) }
@@ -604,6 +621,7 @@ private fun HomeContent(
                                         onArchived = { onArchived(it.id) },
                                         onCleared = onCleared,
                                         onDelete = { deleting = it },
+                                        banner = banner,
                                     )
                                 }
                             },
@@ -681,6 +699,7 @@ private fun HomeContent(
                             onArchived = { onArchived(it.id) },
                             onCleared = onCleared,
                             onDelete = { deleting = it },
+                            banner = banner,
                         )
                     },
                 )
@@ -708,6 +727,7 @@ private fun HomeContent(
     }
 
     SignOutQuestion(settingsModel, settingsState)
+    ZoneDialog(notices, noticesModel::switchZone, noticesModel::keepZone)
     deleting?.let { row ->
         DeleteBotDialog(
             row.name,

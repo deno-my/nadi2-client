@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 
 /** The steps of a new account, in order. */
 enum class OnboardingStep { SURVEY, PLAN, AI, FIRST_BOT }
@@ -104,8 +106,8 @@ class OnboardingViewModel(
 
     init {
         scope.launch {
-            val me = loadNewcomer().getOrNull()
-            val routes = loadRoutes()
+            // Nobody waits long for this: the app opens, and the next start asks again.
+            val (me, routes) = withTimeoutOrNull(CHECK_WAIT) { loadNewcomer().getOrNull() to loadRoutes() } ?: (null to null)
             if (me == null || routes == null) return@launch onDone(OnboardingEnd(null, finished = false))
             newcomer = me
             this@OnboardingViewModel.routes = routes
@@ -277,6 +279,9 @@ class OnboardingViewModel(
 
     private fun dollars(cents: Int) = if (cents % 100 == 0) "$${cents / 100}" else "$${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"
 }
+
+/** How long a start waits to learn whether the account is new. */
+private val CHECK_WAIT = 8.seconds
 
 /**
  * Hands a store [purchase] to the server, and takes it off the store's queue once the server has

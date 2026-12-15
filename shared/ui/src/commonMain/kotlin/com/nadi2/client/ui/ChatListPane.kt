@@ -226,6 +226,8 @@ fun ChatListPane(
     onCleared: (ChatRow) -> Unit = {},
     /** Asks whether to delete a bot. */
     onDelete: (ChatRow) -> Unit = {},
+    /** What the account has to be told: on top of the column on a computer, over the chats on a phone. */
+    banner: @Composable () -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -392,6 +394,7 @@ fun ChatListPane(
     Box(Modifier.fillMaxSize().background(colors.background)) {
     Column(Modifier.fillMaxSize()) {
         if (wide) {
+            banner()
             Row(
                 Modifier.fillMaxWidth().padding(start = Nadi2Spacing.md, end = Nadi2Spacing.sm, top = Nadi2Spacing.md, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -417,6 +420,7 @@ fun ChatListPane(
                 }
             }
             tabs()
+            banner()
             if (offline) OfflineBanner(stringResource(Res.string.home_offline_list), onRetry = retry)
         }
         if (changeFailed) OfflineBanner(stringResource(Res.string.home_mark_failed), onRetry = null)

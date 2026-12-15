@@ -8,29 +8,36 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.nadi2.client.data.notify.AppNotifications
-import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.app_loading
-import com.nadi2.client.ui.components.BrandMark
-import org.jetbrains.compose.resources.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.BrowserAuthLauncher
 import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.SecureStore
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
+import com.nadi2.client.data.auth.SocialSignIn
+import com.nadi2.client.data.notify.AppNotifications
+import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.ui.components.BrandMark
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.app_loading
 import com.nadi2.client.ui.theme.Nadi2Theme
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * What a platform shell gives the shared app: where secrets are kept, how the browser opens for
@@ -40,16 +47,20 @@ class Nadi2Environment(
     secureStore: SecureStore,
     browser: BrowserAuthLauncher,
     defaultConfig: Nadi2Config = Nadi2Config(),
-    /** False where the platform cannot run browser sign-in yet (the web build); the sign-in screen then says so. */
-    val browserSignInAvailable: Boolean = true,
+    /** Whether sign-in also offers "Continue in browser". Only development builds do. */
+    val browserSignInAvailable: Boolean = false,
+    /** Apple's and Google's sign-in on this device. */
+    val social: SocialSignIn = SocialSignIn.None,
+    /** Where this app sells a plan: in the browser, in the device's store, or nowhere. */
+    val sale: PlanSale = PlanSale.None,
     /** Small choices kept between launches, such as whether the Mac chat list is open. */
     val preferences: LocalPreferences = InMemoryLocalPreferences(),
     /** System notifications for chat news while the app is in the background. */
     val notifications: AppNotifications = AppNotifications.None,
     /** Menu commands, shortcuts and clicked notifications from the platform shell. */
     val commands: AppCommands = AppCommands(),
-    /** Whether sign-in offers another server. Phone shells turn it off in release builds. */
-    val canChangeServer: Boolean = true,
+    /** Whether sign-in offers another server. Only development builds do. */
+    val canChangeServer: Boolean = false,
 ) {
     val session: SessionManager = SessionManager(SessionTokenStore(secureStore), browser, defaultConfig)
 
@@ -57,12 +68,11 @@ class Nadi2Environment(
     val settings: AppSettingsStore = AppSettingsStore(preferences, systemLanguageTag())
 
     companion object {
-        /** Keeps the session in memory only and has no browser sign-in. For the web build and previews. */
+        /** Keeps the session in memory only. For the web build and previews. */
         fun inMemory(config: Nadi2Config = Nadi2Config()) = Nadi2Environment(
             secureStore = InMemorySecureStore(),
             browser = { null },
             defaultConfig = config,
-            browserSignInAvailable = false,
         )
     }
 }
@@ -82,6 +92,8 @@ fun Nadi2App(
         environment.notifications,
         environment.commands,
         environment.canChangeServer,
+        environment.social,
+        environment.sale,
         menu,
     )
 }
@@ -95,10 +107,14 @@ fun Nadi2App(
     settings: AppSettingsStore = remember(preferences) { AppSettingsStore(preferences, systemLanguageTag()) },
     notifications: AppNotifications = AppNotifications.None,
     commands: AppCommands = remember { AppCommands() },
-    canChangeServer: Boolean = true,
+    canChangeServer: Boolean = false,
+    social: SocialSignIn = SocialSignIn.None,
+    sale: PlanSale = PlanSale.None,
     menu: @Composable (AppMenuLabels) -> Unit = {},
 ) {
     LaunchedEffect(session) { session.restore() }
+    // The next person to sign in here may have a new account.
+    LaunchedEffect(session) { session.state.collect { if (it is SessionState.SignedOut) preferences.setBoolean(ONBOARDED, false) } }
     val chosen by settings.settings.collectAsStateWithLifecycle()
     ProvideAppLanguage(chosen.language.tag) {
         menu(appMenuLabels())
@@ -107,8 +123,10 @@ fun Nadi2App(
             Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                 when (val s = state) {
                     SessionState.Loading -> StartingUp()
-                    is SessionState.SignedOut -> SignInScreen(session, s.config, browserSignInAvailable, canChangeServer)
-                    is SessionState.SignedIn -> HomeScreen(session, s, settings, preferences = preferences, notifications = notifications, commands = commands)
+                    is SessionState.SignedOut -> SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer)
+                    is SessionState.SignedIn -> key(s) {
+                        SignedInApp(session, sale, preferences) { start -> HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands) }
+                    }
                 }
             }
         }
@@ -116,12 +134,42 @@ fun Nadi2App(
 }
 
 /**
+ * A new account's first steps, then [home]. Once an account is through them the app opens at once
+ * ([ONBOARDED] on this device, until someone signs in again); until then every start asks the
+ * server what is left to do.
+ */
+@Composable
+private fun SignedInApp(session: SessionManager, sale: PlanSale, preferences: LocalPreferences, home: @Composable (HomeStart) -> Unit) {
+    var start by remember { mutableStateOf(HomeStart().takeIf { preferences.boolean(ONBOARDED) == true }) }
+    var arrived by remember { mutableIntStateOf(0) }
+    if (sale is PlanSale.Store) {
+        // A purchase can arrive by itself: one a parent approved, or one the app closed on.
+        LaunchedEffect(sale) {
+            val api = AppApiOnboarding(session.appTransport())
+            sale.store.updates.collect { if (deliverPurchase(api, sale.store, it) is Nadi2Result.Success) arrived++ }
+        }
+    }
+    val begun = start
+    if (begun != null) {
+        home(begun)
+    } else {
+        OnboardingScreen(session, sale, arrived) { end ->
+            if (end.finished) preferences.setBoolean(ONBOARDED, true)
+            start = HomeStart(chatWithBot = end.botId)
+        }
+    }
+}
+
+/** The preference that this device's account has been through its first steps. */
+internal const val ONBOARDED = "onboarding.done"
+
+/**
  * While the saved sign-in is read at start-up: the brand mark in the middle, named for screen
  * readers, so the app never opens on an empty screen. On the iPhone it continues the launch
  * screen, which shows the same mark on the same background.
  */
 @Composable
-private fun StartingUp(modifier: Modifier = Modifier) {
+internal fun StartingUp(modifier: Modifier = Modifier) {
     val label = stringResource(Res.string.app_loading)
     // Centred in the safe area, as the iPhone launch screen centres the same mark, so the hand-over does not move it.
     Box(modifier.fillMaxSize().safeDrawingPadding().semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
