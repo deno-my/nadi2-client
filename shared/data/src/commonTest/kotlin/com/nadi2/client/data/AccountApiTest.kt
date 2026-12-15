@@ -132,3 +132,30 @@ class AccountApiTest {
         assertNull(signInProblem(Nadi2Error.Network("x")))
     }
 }
+
+class GoogleSignInTest {
+    @Test
+    fun googlesPageReturnsACodeForTheServer() = runTest {
+        var opened: io.ktor.http.Url? = null
+        val answer = com.nadi2.client.data.auth.googleCredential("id-1") { page ->
+            val redirect = "http://127.0.0.1:4000/callback"
+            opened = io.ktor.http.Url(page(redirect))
+            com.nadi2.client.data.auth.BrowserCallback(redirect, "$redirect?code=c&state=${opened!!.parameters["state"]}")
+        }
+        val credential = assertIs<SocialCredential.Google>(answer.getOrNull())
+        assertEquals(listOf("c", "http://127.0.0.1:4000/callback", "id-1"), listOf(credential.code, credential.redirectUri, credential.clientId))
+        assertEquals("id-1", opened!!.parameters["client_id"])
+        assertEquals("S256", opened!!.parameters["code_challenge_method"])
+    }
+
+    @Test
+    fun cancellingIsNotAnErrorAndNoClientIdIsNotReady() = runTest {
+        assertEquals(Nadi2Result.Success(null), com.nadi2.client.data.auth.googleCredential("id-1") { null })
+        val refused = assertIs<Nadi2Result.Failure>(com.nadi2.client.data.auth.googleCredential(null) { null })
+        assertEquals(SignInProblem.NOT_READY, signInProblem(refused.error))
+    }
+
+    @Test
+    fun anIphoneReturnsToTheClientIdTurnedRound() =
+        assertEquals("com.googleusercontent.apps.12-ab:/oauth2redirect", com.nadi2.client.data.auth.googleIosRedirect("12-ab.apps.googleusercontent.com"))
+}
