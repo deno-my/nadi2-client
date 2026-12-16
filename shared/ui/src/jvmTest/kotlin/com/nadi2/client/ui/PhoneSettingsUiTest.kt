@@ -75,6 +75,12 @@ class PhoneSettingsUiTest {
                     """{"ticketBoardEnabled":false,"userId":"u","email":"aina@example.com","name":"Aina Rahman","spaceId":"home","needsModel":false,"defaultProvider":null,"defaultModel":null,"hostCredentialProvider":null,"computerHost":null,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":false}""",
                     HttpStatusCode.OK, json,
                 )
+                path == "/openapi.json" -> respond("""{"paths":{"/billing/plan":{"get":{}},"/billing/checkout":{"post":{}}}}""", HttpStatusCode.OK, json)
+                path == "/billing/plan" -> respond(
+                    """{"access":true,"state":"none","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":false}""",
+                    HttpStatusCode.OK, json,
+                )
+                path == "/billing/status" -> respond("""{"balanceUsd":18.4,"access":true}""", HttpStatusCode.OK, json)
                 path.endsWith("/events") -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
                 else -> {
                     calls += path
@@ -91,7 +97,7 @@ class PhoneSettingsUiTest {
         }
         setContent {
             Nadi2Theme(darkTheme = dark, formFactor = Nadi2FormFactor.TOUCH, reduceMotion = reduceMotion) {
-                Box(Modifier.requiredSize(390.dp, 844.dp)) { HomeScreen(session, session.state.value as SessionState.SignedIn) }
+                Box(Modifier.requiredSize(390.dp, 844.dp)) { HomeScreen(session, session.state.value as SessionState.SignedIn, sale = PlanSale.Browser) }
             }
         }
         waitUntil(timeoutMillis = 5_000) { shows("Writer") && shows("A") }
@@ -167,7 +173,7 @@ class PhoneSettingsUiTest {
     @Test
     fun everyRowWithNoPageYetSaysComingSoon() = phone(dark = true) {
         openSettings()
-        for (name in listOf("Usage", "Artifacts", "Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Billing", "Activity log")) {
+        for (name in listOf("Usage", "Artifacts", "Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Activity log")) {
             onNodeWithText(name).performScrollTo().performClick()
             waitForIdle()
             onNodeWithText(name).assertIsDisplayed()
@@ -197,6 +203,27 @@ class PhoneSettingsUiTest {
         assertSettingsClosed()
         // It opens on its first page again.
         openSettings()
+    }
+
+    @Test
+    fun billingHasThePlanTheCreditAndThePlansToBuy() = phone {
+        openSettings()
+        onNodeWithText("Billing").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { shows("No paid plan") && shows("Upgrade") }
+        onNodeWithText("$18.40 left").assertIsDisplayed()
+        // Adding credit and the transactions wait for the server.
+        assertEquals(2, onAllNodesWithText("Coming soon").fetchSemanticsNodes().size)
+        onNodeWithText("Upgrade").performClick()
+        waitForIdle()
+        onNodeWithText("Choose a plan").assertIsDisplayed()
+        onNodeWithText("$5 / month").assertIsDisplayed()
+        onNodeWithText("Subscribe").assertIsDisplayed()
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+        onNodeWithText("Billing").assertIsDisplayed()
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+        onNodeWithText("Settings").assertIsDisplayed()
     }
 
     @Test

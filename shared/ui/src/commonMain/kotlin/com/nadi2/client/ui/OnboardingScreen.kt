@@ -375,6 +375,13 @@ private fun ColumnScope.Plan(state: OnboardingUiState, actions: OnboardingAction
         }
     }
     Spacer(Modifier.height(20.dp))
+    PlanCards(state, actions)
+}
+
+/** The plans to pick from, and a way to read them again when the store did not give its prices. */
+@Composable
+internal fun ColumnScope.PlanCards(state: OnboardingUiState, actions: OnboardingActions) {
+    val colors = Nadi2Theme.colors
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         state.offers.forEach { offer -> PlanCard(offer, offer.choice == state.choice) { actions.choosePlan(offer.choice) } }
     }
@@ -435,8 +442,9 @@ private fun PlanCard(offer: PlanOffer, selected: Boolean, onSelect: () -> Unit) 
     }
 }
 
+/** The button for the chosen plan, what it costs, and what happened. */
 @Composable
-private fun PlanFooter(state: OnboardingUiState, actions: OnboardingActions, soldInStore: Boolean) {
+internal fun PlanFooter(state: OnboardingUiState, actions: OnboardingActions, soldInStore: Boolean) {
     val free = state.choice == PlanChoice.FREE
     if (state.choice != null) FormButton(stringResource(if (free) Res.string.plan_start_free else Res.string.plan_subscribe), actions.confirmPlan, busy = state.busy)
     state.error?.let { ErrorLine(if (it is Nadi2Error.Unexpected && it.message.isBlank()) stringResource(Res.string.plan_failed) else it.userText()) }

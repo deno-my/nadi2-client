@@ -150,22 +150,9 @@ class OnboardingViewModel(
     private suspend fun readPlans() {
         val plan = plan ?: return
         val free = listOfNotNull(PlanOffer(PlanChoice.FREE).takeIf { plan.freePlanOffered && ServerRoute.START_FREE in routes })
-        val storeSells = sale is PlanSale.Store && plan.storePurchasesEnabled && ServerRoute.STORE_PURCHASE in routes
-        val paid: List<StorePlan> = when {
-            sale is PlanSale.Store && storeSells -> sale.store.plans()
-            sale is PlanSale.Browser && ServerRoute.CHECKOUT in routes -> plan.subscriptionPrices?.let {
-                listOf(StorePlan(PlanInterval.MONTH, dollars(it.month), it.month / 100.0), StorePlan(PlanInterval.YEAR, dollars(it.year), it.year / 100.0))
-            }.orEmpty()
-            else -> emptyList()
-        }
-        val month = paid.firstOrNull { it.interval == PlanInterval.MONTH }
-        val year = paid.firstOrNull { it.interval == PlanInterval.YEAR }
-        val sold = if (month == null || year == null) emptyList() else listOf(
-            PlanOffer(PlanChoice.MONTHLY, month.price),
-            PlanOffer(PlanChoice.YEARLY, year.price, monthsFree = (12 - year.amount / month.amount + 0.01).toInt().coerceAtLeast(0)),
-        )
+        val (sold, missing) = paidOffers(plan, sale, routes)
         val offers = free + sold
-        mutableState.update { it.copy(offers = offers, plansMissing = storeSells && sold.isEmpty(), choice = it.choice ?: offers.firstOrNull()?.choice) }
+        mutableState.update { it.copy(offers = offers, plansMissing = missing, choice = it.choice ?: offers.firstOrNull()?.choice) }
     }
 
     fun choosePlan(choice: PlanChoice) {
@@ -277,8 +264,31 @@ class OnboardingViewModel(
         }
     }
 
-    private fun dollars(cents: Int) = if (cents % 100 == 0) "$${cents / 100}" else "$${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"
 }
+
+/** The paid plans this app can sell. [missing] means the store should have them but did not give its prices. */
+internal data class PaidOffers(val offers: List<PlanOffer>, val missing: Boolean)
+
+/** Both paid plans with their prices, from the device's store or, on a computer, from the server; none where this app sells nothing. */
+internal suspend fun paidOffers(plan: PlanStatus, sale: PlanSale, routes: Set<ServerRoute>): PaidOffers {
+    val storeSells = sale is PlanSale.Store && plan.storePurchasesEnabled && ServerRoute.STORE_PURCHASE in routes
+    val paid: List<StorePlan> = when {
+        sale is PlanSale.Store && storeSells -> sale.store.plans()
+        sale is PlanSale.Browser && ServerRoute.CHECKOUT in routes -> plan.subscriptionPrices?.let {
+            listOf(StorePlan(PlanInterval.MONTH, dollars(it.month), it.month / 100.0), StorePlan(PlanInterval.YEAR, dollars(it.year), it.year / 100.0))
+        }.orEmpty()
+        else -> emptyList()
+    }
+    val month = paid.firstOrNull { it.interval == PlanInterval.MONTH }
+    val year = paid.firstOrNull { it.interval == PlanInterval.YEAR }
+    val sold = if (month == null || year == null) emptyList() else listOf(
+        PlanOffer(PlanChoice.MONTHLY, month.price),
+        PlanOffer(PlanChoice.YEARLY, year.price, monthsFree = (12 - year.amount / month.amount + 0.01).toInt().coerceAtLeast(0)),
+    )
+    return PaidOffers(sold, missing = storeSells && sold.isEmpty())
+}
+
+private fun dollars(cents: Int) = if (cents % 100 == 0) "$${cents / 100}" else "$${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"
 
 /** How long a start waits to learn whether the account is new. */
 private val CHECK_WAIT = 8.seconds

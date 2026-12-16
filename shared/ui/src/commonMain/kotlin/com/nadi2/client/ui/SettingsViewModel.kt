@@ -3,6 +3,7 @@ package com.nadi2.client.ui
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_general
 import com.nadi2.client.ui.resources.settings_models
 import org.jetbrains.compose.resources.StringResource
@@ -40,6 +41,7 @@ data class Account(
 enum class SettingsPage(val title: StringResource) {
     GENERAL(Res.string.settings_general),
     MODELS(Res.string.settings_models),
+    BILLING(Res.string.settings_billing),
 }
 
 /** Everything the Settings screen shows. */

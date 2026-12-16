@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="billing_subscription">Langganan</string>
+    <string name="billing_subscription_name">Langganan %1$s</string>
+    <string name="billing_active">Aktif</string>
+    <string name="billing_trial">Percubaan</string>
+    <string name="billing_failed">Bayaran gagal</string>
+    <string name="billing_ended">Tamat</string>
+    <string name="billing_unpaid">Tiada pelan berbayar</string>
+    <string name="billing_ended_detail">Bot anda dijeda.</string>
+    <string name="billing_upgrade">Naik taraf</string>
+    <string name="billing_resubscribe">Langgan semula</string>
+    <string name="billing_manage">Urus langganan</string>
+    <string name="billing_plans_title">Pilih pelan</string>
+    <string name="billing_owner_only">Hanya pemilik ruang kerja ini boleh menukar pelannya.</string>
+    <string name="billing_credit">Kredit</string>
+    <string name="billing_add_credit">Tambah kredit</string>
+    <string name="billing_credit_footer">Untuk membayar komputer dan model yang dihoskan. Kunci anda sendiri tidak menggunakan kredit.</string>
+    <string name="billing_transactions">Transaksi</string>
+    <string name="billing_transactions_all">Setiap perubahan kredit</string>
+    <string name="billing_unused">Pelayan ini tidak menggunakan pelan atau kredit.</string>
+</resources>

@@ -108,7 +108,7 @@ class SettingsViewModelTest {
     @Test
     fun listsItsSectionsAndOpensTheirPages() = runTest {
         val vm = model()
-        assertEquals(listOf(SettingsPage.GENERAL, SettingsPage.MODELS), vm.state.value.pages)
+        assertEquals(listOf(SettingsPage.GENERAL, SettingsPage.MODELS, SettingsPage.BILLING), vm.state.value.pages)
         // A phone starts on the sections list; a computer shows the first section beside it.
         assertEquals(null, vm.state.value.openPage)
         assertEquals(SettingsPage.GENERAL, vm.state.value.shownPage)
@@ -151,9 +151,9 @@ class PhoneSettingsRowTest {
     }
 
     @Test
-    fun onlyGeneralAndModelHaveAPage() {
+    fun theRowsWithAPageOpenIt() {
         assertEquals(
-            mapOf(PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS),
+            mapOf(PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS, PhoneSettingsRow.BILLING to SettingsPage.BILLING),
             PhoneSettingsRow.entries.mapNotNull { row -> row.page?.let { row to it } }.toMap(),
         )
     }

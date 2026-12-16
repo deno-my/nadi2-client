@@ -30,7 +30,7 @@ class OnboardingViewModelTest {
     private val noPlan = PlanStatus(false, "none", canManage = true, freePlanOffered = true, subscriptionPrices = PlanPrices(500, 5000), storePurchasesEnabled = true)
     private val paid = noPlan.copy(access = true, state = "active", modelChoicePending = true)
 
-    private class FakeApi(var plan: Nadi2Result<PlanStatus>, val afterPlan: PlanStatus) : OnboardingApi {
+    internal class FakeApi(var plan: Nadi2Result<PlanStatus>, val afterPlan: PlanStatus) : OnboardingApi {
         val calls = mutableListOf<String>()
         var survey: SurveyAnswers? = null
         var surveyAnswer: Nadi2Result<Unit> = Nadi2Result.Success(Unit)
@@ -52,7 +52,7 @@ class OnboardingViewModelTest {
         override suspend fun dismissFocus(botId: String) = error("not part of setting up")
     }
 
-    private class FakeStore(var outcome: PurchaseOutcome = PurchaseOutcome.Cancelled, var plans: List<StorePlan> = both, var owned: List<StorePurchase> = emptyList()) : PlanStore {
+    internal class FakeStore(var outcome: PurchaseOutcome = PurchaseOutcome.Cancelled, var plans: List<StorePlan> = both, var owned: List<StorePurchase> = emptyList()) : PlanStore {
         val finished = mutableListOf<String>()
         val bought = mutableListOf<String>()
         override suspend fun plans() = plans
@@ -256,7 +256,7 @@ class OnboardingViewModelTest {
         assertEquals(OnboardingEnd("nadi", finished = true), done)
     }
 
-    private companion object {
+    internal companion object {
         val both = listOf(StorePlan(PlanInterval.MONTH, "RM 24.90", 24.9), StorePlan(PlanInterval.YEAR, "RM 249.00", 249.0))
     }
 }

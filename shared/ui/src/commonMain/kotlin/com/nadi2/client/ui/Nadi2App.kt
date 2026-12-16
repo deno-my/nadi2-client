@@ -130,7 +130,7 @@ fun Nadi2App(
                     SessionState.Loading -> StartingUp()
                     is SessionState.SignedOut -> OwnViewModels { SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer) }
                     is SessionState.SignedIn -> key(s) {
-                        SignedInApp(session, sale, preferences) { start -> HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands) }
+                        SignedInApp(session, sale, preferences) { start, purchases -> HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases) }
                     }
                 }
             }
@@ -144,7 +144,7 @@ fun Nadi2App(
  * server what is left to do.
  */
 @Composable
-private fun SignedInApp(session: SessionManager, sale: PlanSale, preferences: LocalPreferences, home: @Composable (HomeStart) -> Unit) {
+private fun SignedInApp(session: SessionManager, sale: PlanSale, preferences: LocalPreferences, home: @Composable (HomeStart, purchases: Int) -> Unit) {
     var start by remember { mutableStateOf(HomeStart().takeIf { preferences.boolean(ONBOARDED) == true }) }
     var arrived by remember { mutableIntStateOf(0) }
     if (sale is PlanSale.Store) {
@@ -156,7 +156,7 @@ private fun SignedInApp(session: SessionManager, sale: PlanSale, preferences: Lo
     }
     val begun = start
     if (begun != null) {
-        home(begun)
+        home(begun, arrived)
     } else {
         OwnViewModels {
             OnboardingScreen(session, sale, arrived) { end ->

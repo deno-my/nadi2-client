@@ -100,7 +100,7 @@ enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, va
     MEMORY(Res.string.settings_memory, Nadi2Icons.Brain),
     VOICE(Res.string.settings_voice, Nadi2Icons.Volume),
     COMPUTERS(Res.string.settings_computers, Nadi2Icons.Monitor),
-    BILLING(Res.string.settings_billing, Nadi2Icons.CreditCard),
+    BILLING(Res.string.settings_billing, Nadi2Icons.CreditCard, SettingsPage.BILLING),
     ACTIVITY_LOG(Res.string.settings_activity_log, Nadi2Icons.FileText),
 
     /** The person's own row, over the groups. */
@@ -124,10 +124,17 @@ private val SheetGap = 8.dp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PhoneSettingsSheet(viewModel: SettingsViewModel, providers: ProvidersViewModel, height: Dp, onClosed: () -> Unit) {
+fun PhoneSettingsSheet(viewModel: SettingsViewModel, providers: ProvidersViewModel, billing: BillingViewModel, soldInStore: Boolean, height: Dp, onClosed: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val providersState by providers.state.collectAsStateWithLifecycle()
-    LaunchedEffect(state.openPage) { if (state.openPage == SettingsPage.MODELS) providers.load() }
+    val billingState by billing.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state.openPage) {
+        when (state.openPage) {
+            SettingsPage.MODELS -> providers.load()
+            SettingsPage.BILLING -> billing.load()
+            else -> Unit
+        }
+    }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val close: () -> Unit = { scope.launch { sheet.hide() }.invokeOnCompletion { if (!sheet.isVisible) onClosed() } }
@@ -136,7 +143,15 @@ fun PhoneSettingsSheet(viewModel: SettingsViewModel, providers: ProvidersViewMod
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         // The handle over the pages is 11 points high.
         Box(Modifier.fillMaxWidth().height(height - top - SheetGap - 11.dp)) {
-            PhonePages(phoneSettingsPages(viewModel, state, providers, providersState, close), onBack = { if (state.openPage != SettingsPage.MODELS || !providers.back()) viewModel.closePage() }, inSheet = true)
+            val back = {
+                val within = when (state.openPage) {
+                    SettingsPage.MODELS -> providers.back()
+                    SettingsPage.BILLING -> billing.back()
+                    else -> false
+                }
+                if (!within) viewModel.closePage()
+            }
+            PhonePages(phoneSettingsPages(viewModel, state, providers, providersState, billing, billingState, soldInStore, back, close), onBack = back, inSheet = true)
         }
     }
 }
@@ -147,6 +162,10 @@ private fun phoneSettingsPages(
     state: SettingsUiState,
     providers: ProvidersViewModel,
     providersState: ProvidersUiState,
+    billing: BillingViewModel,
+    billingState: BillingUiState,
+    soldInStore: Boolean,
+    back: () -> Unit,
     close: () -> Unit,
 ): List<PhonePage> = buildList {
     add(
@@ -178,10 +197,15 @@ private fun phoneSettingsPages(
             val shown = providersState.copy(pages = providersState.pages.take(index + 1))
             add(
                 PhonePage(page) {
-                    SheetPage(providerPageTitle(shown), onBack = { if (!providers.back()) viewModel.closePage() }, onClose = close) { ProviderPageContent(providers, shown) }
+                    SheetPage(providerPageTitle(shown), onBack = back, onClose = close) { ProviderPageContent(providers, shown) }
                 },
             )
         }
+        state.openPage == SettingsPage.BILLING -> for (choosing in listOfNotNull(false, true.takeIf { billingState.choosing })) add(
+            PhonePage("billing $choosing") {
+                SheetPage(billingPageTitle(choosing), onBack = back, onClose = close) { BillingPageContent(billing, billingState, soldInStore, choosing) }
+            },
+        )
     }
 }
 

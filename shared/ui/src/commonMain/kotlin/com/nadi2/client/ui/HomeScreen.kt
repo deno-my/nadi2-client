@@ -65,15 +65,16 @@ import com.nadi2.client.data.bots.AppApiBotRepository
 import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
-import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.notify.AppNotifications
+import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.pages.readPage
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
+import com.nadi2.client.data.serverRoutes
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatFileCache
@@ -192,6 +193,10 @@ fun HomeScreen(
     notifications: AppNotifications = AppNotifications.None,
     /** Menu commands and shortcuts from the platform shell. */
     commands: AppCommands = remember { AppCommands() },
+    /** Where this app sells a plan. */
+    sale: PlanSale = PlanSale.None,
+    /** Goes up when a store purchase arrived by itself, which may have started the plan. */
+    purchases: Int = 0,
 ) {
     // View models live as long as this signed-in session: signing out clears them.
     val owner = remember(signedIn) {
@@ -241,7 +246,7 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
             Box(if (viewer.request != null || videos.request != null || menus.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
-                HomeContent(session, signedIn, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands)
+                HomeContent(session, signedIn, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands, sale, purchases)
             }
             if (pages.fullSize) FullSizePage(pages)
             ImageViewerLayer(viewer)
@@ -265,6 +270,8 @@ private fun HomeContent(
     start: HomeStart,
     notifications: AppNotifications,
     commands: AppCommands,
+    sale: PlanSale,
+    purchases: Int,
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(signedIn) {
@@ -300,6 +307,17 @@ private fun HomeContent(
     LaunchedEffect(noticesModel) { snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it) noticesModel.returned() } }
     val banner: @Composable () -> Unit = { EmailBanner(notices, noticesModel::resend, noticesModel::dismissEmail) }
     val providers = viewModel(key = "providers") { ProvidersViewModel(connect.repository) }
+    val browser = LocalUriHandler.current
+    val billing = viewModel(key = "billing") {
+        BillingViewModel(
+            AppApiOnboarding(session.appTransport()),
+            loadBalance = { session.appApi().billingStatus().map { it.balanceUsd } },
+            loadRoutes = { serverRoutes(session.appTransport()) },
+            sale = sale,
+            openUrl = { runCatching { browser.openUri(it) } },
+        )
+    }
+    LaunchedEffect(purchases) { if (purchases > 0) billing.load() }
     val state by store.state.collectAsStateWithLifecycle()
     val sidebar = viewModel { SidebarViewModel(preferences) }
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
@@ -495,7 +513,7 @@ private fun HomeContent(
         }
     }
     val settingsPage: @Composable () -> Unit = {
-        SettingsScreen(settingsModel, providers)
+        SettingsScreen(settingsModel, providers, billing, soldInStore = sale is PlanSale.Store)
     }
 
     // "+ Provider" on a computer leads here, and what the New bot form holds is kept.
@@ -665,6 +683,7 @@ private fun HomeContent(
                                 SettingsSectionsSidebar(settingsState.pages, settingsState.shownPage, onSelect = {
                                     // Models, pressed while one of its pages is open, goes back to its list.
                                     if (it == SettingsPage.MODELS && settingsState.shownPage == it) providers.toRoot()
+                                    if (it == SettingsPage.BILLING) billing.back()
                                     settingsModel.openPage(it)
                                 })
                             },
@@ -688,6 +707,7 @@ private fun HomeContent(
                             account = account,
                             onOpenSettings = {
                                 settingsModel.closePage()
+                                billing.back()
                                 destination = Destination.SETTINGS
                             },
                             onAppConnect = { destination = Destination.CONNECT },
@@ -724,7 +744,7 @@ private fun HomeContent(
                     }
                 },
             )
-            if (destination == Destination.SETTINGS) PhoneSettingsSheet(settingsModel, providers, height = maxHeight, onClosed = { destination = Destination.CHATS })
+            if (destination == Destination.SETTINGS) PhoneSettingsSheet(settingsModel, providers, billing, soldInStore = sale is PlanSale.Store, height = maxHeight, onClosed = { destination = Destination.CHATS })
         }
     }
 

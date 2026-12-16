@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings' Billing page. Malay is in values-ms. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="billing_subscription">Subscription</string>
+    <string name="billing_subscription_name">%1$s Subscription</string>
+    <string name="billing_active">Active</string>
+    <string name="billing_trial">Trial</string>
+    <string name="billing_failed">Payment failed</string>
+    <string name="billing_ended">Ended</string>
+    <string name="billing_unpaid">No paid plan</string>
+    <string name="billing_ended_detail">Your bots are paused.</string>
+    <string name="billing_upgrade">Upgrade</string>
+    <string name="billing_resubscribe">Resubscribe</string>
+    <string name="billing_manage">Manage subscription</string>
+    <string name="billing_plans_title">Choose a plan</string>
+    <string name="billing_owner_only">Only an owner of this workspace can change its plan.</string>
+    <string name="billing_credit">Credit</string>
+    <string name="billing_add_credit">Add credit</string>
+    <string name="billing_credit_footer">Pays for computers and hosted models. Your own keys don’t use credit.</string>
+    <string name="billing_transactions">Transactions</string>
+    <string name="billing_transactions_all">Every credit change</string>
+    <string name="billing_unused">This server does not use plans or credit.</string>
+</resources>

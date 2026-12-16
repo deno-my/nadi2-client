@@ -102,22 +102,32 @@ import org.jetbrains.compose.resources.stringResource
  * The sections are [SettingsSectionsSidebar], the panel beside it. A phone has [PhoneSettingsSheet].
  */
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, providers: ProvidersViewModel, modifier: Modifier = Modifier) {
+fun SettingsScreen(viewModel: SettingsViewModel, providers: ProvidersViewModel, billing: BillingViewModel, soldInStore: Boolean, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val providersState by providers.state.collectAsStateWithLifecycle()
+    val billingState by billing.state.collectAsStateWithLifecycle()
     val shown = state.shownPage
     // Read again each time the page opens, as another device may have changed them.
-    LaunchedEffect(shown) { if (shown == SettingsPage.MODELS) providers.load() }
+    LaunchedEffect(shown) {
+        when (shown) {
+            SettingsPage.MODELS -> providers.load()
+            SettingsPage.BILLING -> billing.load()
+            else -> Unit
+        }
+    }
     SettingsContent(
         state,
         onAppearanceChange = viewModel::setAppearance,
         onLanguageChange = viewModel::setLanguage,
         onSignOut = viewModel::requestSignOut,
-        models = SettingsModels(
+        models = SettingsPages(
             title = providerPageTitle(providersState),
             page = providersState.page,
             onBack = if (providersState.atRoot) null else ({ providers.back() }),
         ) { ProviderPageContent(providers, providersState) },
+        billing = SettingsPages(billingPageTitle(billingState.choosing), billingState.choosing, if (billingState.choosing) ({ billing.back() }) else null) {
+            BillingPageContent(billing, billingState, soldInStore)
+        },
         modifier = modifier,
     )
 }
@@ -139,8 +149,8 @@ fun SignOutQuestion(viewModel: SettingsViewModel, state: SettingsUiState) {
     }
 }
 
-/** The Models section, which has pages of its own: the shown one's title, and back to the one before. */
-class SettingsModels(val title: String, val page: Any, val onBack: (() -> Unit)?, val content: @Composable () -> Unit)
+/** A section which has pages of its own: the shown one's title, and back to the one before. */
+class SettingsPages(val title: String, val page: Any, val onBack: (() -> Unit)?, val content: @Composable () -> Unit)
 
 /** A computer's Settings page: the section chosen in [SettingsSectionsSidebar], under its name. */
 @Composable
@@ -149,12 +159,15 @@ fun SettingsContent(
     onAppearanceChange: (Appearance) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onSignOut: () -> Unit,
-    models: SettingsModels,
+    models: SettingsPages,
+    billing: SettingsPages,
     modifier: Modifier = Modifier,
 ) {
+    val ownPages: @Composable (SettingsPages) -> Unit = { key(it.page) { DesktopSettingsPage(it.title, modifier, it.onBack) { it.content() } } }
     when (val shown = state.shownPage) {
         SettingsPage.GENERAL -> DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, onAppearanceChange, onLanguageChange, onSignOut) }
-        SettingsPage.MODELS -> key(models.page) { DesktopSettingsPage(models.title, modifier, models.onBack) { models.content() } }
+        SettingsPage.MODELS -> ownPages(models)
+        SettingsPage.BILLING -> ownPages(billing)
     }
 }
 
