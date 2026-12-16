@@ -199,7 +199,7 @@ fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onDon
     OnboardingContent(state, actions, soldInStore = sale is PlanSale.Store)
     if (connecting) {
         val repository = remember { AppApiProviderRepository(session.appTransport(), currentClientKind().removeSuffix("-native")) }
-        ProviderSheetHost(repository, onConnected = { model.providerConnected() }, onDismiss = { connecting = false })
+        ProviderSheetHost(repository, onConnected = { model.providerConnected() }, onDismiss = { connecting = false }, setsMainModel = true)
     }
 }
 

@@ -153,6 +153,18 @@ class ProvidersViewModelTest {
     }
 
     @Test
+    fun firstStepsConnectTheMainModelEvenWhenTheServerHasOne() = runTest {
+        providers.firstConnection = false
+        val vm = ProvidersViewModel(providers, ProviderPage.Choose, this, setsMainModel = true).also { it.load() }
+        advanceUntilIdle()
+        val form = vm.openForm(providers.openRouter)
+        form.key.setTextAndPlaceCursorAtEnd(FAKE_KEY)
+        vm.save(form)
+        advanceUntilIdle()
+        assertTrue(providers.requests.single().makeDefault)
+    }
+
+    @Test
     fun aRefusedKeyStaysInItsField() = runTest {
         val vm = loaded()
         val form = vm.openForm(providers.openRouter)

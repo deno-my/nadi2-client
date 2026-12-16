@@ -161,13 +161,13 @@ internal fun ProviderSheet(viewModel: ProvidersViewModel, state: ProvidersUiStat
     }
 }
 
-/** [ProviderSheet] with a view model of its own, which lasts while the sheet is open. */
+/** [ProviderSheet] with a view model of its own, which lasts while the sheet is open. With [setsMainModel] what is connected becomes the main model. */
 @Composable
-internal fun ProviderSheetHost(repository: ProviderRepository, onConnected: (connectionId: String) -> Unit, onDismiss: () -> Unit) {
+internal fun ProviderSheetHost(repository: ProviderRepository, onConnected: (connectionId: String) -> Unit, onDismiss: () -> Unit, setsMainModel: Boolean = false) {
     val connected by rememberUpdatedState(onConnected)
     val dismiss by rememberUpdatedState(onDismiss)
     val viewModel = viewModel(key = "provider-sheet") {
-        ProvidersViewModel(repository, ProviderPage.Choose)
+        ProvidersViewModel(repository, ProviderPage.Choose, setsMainModel = setsMainModel)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.load() }
