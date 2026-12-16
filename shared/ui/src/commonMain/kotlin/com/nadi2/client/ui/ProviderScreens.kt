@@ -224,7 +224,7 @@ private fun ColumnScope.ConnectedProvidersPage(viewModel: ProvidersViewModel, ca
     Column {
         if (desktop) {
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f).semantics { heading() }, color = Nadi2Theme.colors.foreground, style = sized(14, 20).copy(fontWeight = FontWeight.SemiBold))
+                Text(title, Modifier.weight(1f).semantics { heading() }, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.headline)
                 Nadi2Button(add, viewModel::openChoose, size = ButtonSize.SMALL, icon = Nadi2Icons.Plus)
             }
         }
