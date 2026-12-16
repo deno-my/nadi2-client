@@ -110,9 +110,9 @@ internal fun providerPageTitle(state: ProvidersUiState): String = when (val page
     is ProviderPage.Limits -> page.model.label
 }
 
-/** The shown provider page without its title, and the question over it. */
+/** The shown provider page without its title, and the question over it. [underConnected] follows the list of what is connected. */
 @Composable
-internal fun ProviderPageContent(viewModel: ProvidersViewModel, state: ProvidersUiState) {
+internal fun ProviderPageContent(viewModel: ProvidersViewModel, state: ProvidersUiState, underConnected: @Composable () -> Unit = {}) {
     val desktop = Nadi2Theme.isDesktop
     val catalog = state.catalog
     if (catalog == null) {
@@ -131,7 +131,10 @@ internal fun ProviderPageContent(viewModel: ProvidersViewModel, state: Providers
     key(page) {
         Column(if (wide) Modifier.fillMaxWidth() else Modifier.widthIn(max = FormWidth).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
             when (page) {
-                ProviderPage.Connected -> ConnectedProvidersPage(viewModel, catalog)
+                ProviderPage.Connected -> {
+                    ConnectedProvidersPage(viewModel, catalog)
+                    underConnected()
+                }
                 ProviderPage.Choose -> ChooseProviderPage(viewModel, catalog)
                 is ProviderPage.Connect -> ConnectPage(viewModel, state, page.form)
                 is ProviderPage.Server -> ServerForm(viewModel, page.form)
@@ -906,7 +909,7 @@ private fun DisconnectDialog(viewModel: ProvidersViewModel, state: ProvidersUiSt
     }.joinToString(" ")
     Nadi2Dialog(viewModel::cancelDisconnect) {
         ConfirmContent(
-            stringResource(Res.string.provider_disconnect_title, connection.name), message, stringResource(Res.string.provider_disconnect),
+            stringResource(Res.string.provider_disconnect_title, connection.name), message, stringResource(Res.string.provider_disconnect_confirm),
             onConfirm = viewModel::disconnect, onDismiss = viewModel::cancelDisconnect, destructive = true, busy = asked.busy, error = asked.error?.text(),
         )
     }

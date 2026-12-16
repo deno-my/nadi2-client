@@ -124,10 +124,12 @@ private val SheetGap = 8.dp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PhoneSettingsSheet(viewModel: SettingsViewModel, providers: ProvidersViewModel, billing: BillingViewModel, soldInStore: Boolean, height: Dp, onClosed: () -> Unit) {
+fun PhoneSettingsSheet(viewModel: SettingsViewModel, providers: ProvidersViewModel, spaceModels: SpaceModelsViewModel, spaceId: String?, billing: BillingViewModel, soldInStore: Boolean, height: Dp, onClosed: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val providersState by providers.state.collectAsStateWithLifecycle()
+    val spaceModelsState by spaceModels.state.collectAsStateWithLifecycle()
     val billingState by billing.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state.openPage, spaceId, providersState.catalog) { if (state.openPage == SettingsPage.MODELS) spaceModels.load(spaceId) }
     LaunchedEffect(state.openPage) {
         when (state.openPage) {
             SettingsPage.MODELS -> providers.load()
@@ -151,7 +153,7 @@ fun PhoneSettingsSheet(viewModel: SettingsViewModel, providers: ProvidersViewMod
                 }
                 if (!within) viewModel.closePage()
             }
-            PhonePages(phoneSettingsPages(viewModel, state, providers, providersState, billing, billingState, soldInStore, back, close), onBack = back, inSheet = true)
+            PhonePages(phoneSettingsPages(viewModel, state, providers, providersState, { SpaceModelsContent(spaceModels, spaceModelsState) }, billing, billingState, soldInStore, back, close), onBack = back, inSheet = true)
         }
     }
 }
@@ -162,6 +164,7 @@ private fun phoneSettingsPages(
     state: SettingsUiState,
     providers: ProvidersViewModel,
     providersState: ProvidersUiState,
+    underProviders: @Composable () -> Unit,
     billing: BillingViewModel,
     billingState: BillingUiState,
     soldInStore: Boolean,
@@ -202,7 +205,7 @@ private fun phoneSettingsPages(
             val shown = providersState.copy(pages = providersState.pages.take(index + 1))
             add(
                 PhonePage(page) {
-                    SheetPage(providerPageTitle(shown), onBack = back, onClose = close) { ProviderPageContent(providers, shown) }
+                    SheetPage(providerPageTitle(shown), onBack = back, onClose = close) { ProviderPageContent(providers, shown, underProviders) }
                 },
             )
         }

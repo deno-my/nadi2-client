@@ -63,6 +63,7 @@ import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.bots.AppApiBotRepository
 import com.nadi2.client.data.bots.ArchivedBot
+import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
 import com.nadi2.client.data.chats.ChatList
@@ -357,6 +358,17 @@ private fun HomeContent(
         val spaces = HashMap<String?, BotRepository>();
         { space: String? -> spaces.getOrPut(space) { AppApiBotRepository(session.appTransport { space }) } }
     }
+    val spaceModels = viewModel(key = "space-models") {
+        SpaceModelsViewModel(
+            loadCatalog = { botsIn(it).models() },
+            loadOwnModels = { space ->
+                session.appApi { space }.botsList().map { bots ->
+                    bots.filter { it.modelProvider != null && it.modelId != null && it.archivedAt == null }.map { OwnModelBot(it.id, it.name) }
+                }
+            },
+            clearModel = { space, botId -> botsIn(space).saveModels(botId, BotModels(main = null)) },
+        )
+    }
     // How many files a message may carry and how large, as the server says; its defaults until it answers.
     val drafts = remember(signedIn) { ChatDrafts(scope) { row -> appApiFileUploader(session.appTransport { row.spaceId }) } }
     LaunchedEffect(signedIn) {
@@ -518,7 +530,7 @@ private fun HomeContent(
         }
     }
     val settingsPage: @Composable () -> Unit = {
-        SettingsScreen(settingsModel, providers, billing, soldInStore = sale is PlanSale.Store)
+        SettingsScreen(settingsModel, providers, spaceModels, space?.spaceId, billing, soldInStore = sale is PlanSale.Store)
     }
 
     // "+ Provider" on a computer leads here, and what the New bot form holds is kept.
@@ -749,7 +761,7 @@ private fun HomeContent(
                     }
                 },
             )
-            if (destination == Destination.SETTINGS) PhoneSettingsSheet(settingsModel, providers, billing, soldInStore = sale is PlanSale.Store, height = maxHeight, onClosed = { destination = Destination.CHATS })
+            if (destination == Destination.SETTINGS) PhoneSettingsSheet(settingsModel, providers, spaceModels, space?.spaceId, billing, soldInStore = sale is PlanSale.Store, height = maxHeight, onClosed = { destination = Destination.CHATS })
         }
     }
 

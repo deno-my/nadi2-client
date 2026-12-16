@@ -115,12 +115,14 @@ import org.jetbrains.compose.resources.stringResource
  * The sections are [SettingsSectionsSidebar], the panel beside it. A phone has [PhoneSettingsSheet].
  */
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, providers: ProvidersViewModel, billing: BillingViewModel, soldInStore: Boolean, modifier: Modifier = Modifier) {
+fun SettingsScreen(viewModel: SettingsViewModel, providers: ProvidersViewModel, spaceModels: SpaceModelsViewModel, spaceId: String?, billing: BillingViewModel, soldInStore: Boolean, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val providersState by providers.state.collectAsStateWithLifecycle()
+    val spaceModelsState by spaceModels.state.collectAsStateWithLifecycle()
     val billingState by billing.state.collectAsStateWithLifecycle()
     val shown = state.shownPage
     // Read again each time the page opens, as another device may have changed them.
+    LaunchedEffect(shown, spaceId, providersState.catalog) { if (shown == SettingsPage.MODELS) spaceModels.load(spaceId) }
     LaunchedEffect(shown) {
         when (shown) {
             SettingsPage.MODELS -> providers.load()
@@ -138,7 +140,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, providers: ProvidersViewModel, 
             title = providerPageTitle(providersState),
             page = providersState.page,
             onBack = if (providersState.atRoot) null else ({ providers.back() }),
-        ) { ProviderPageContent(providers, providersState) },
+        ) { ProviderPageContent(providers, providersState) { SpaceModelsContent(spaceModels, spaceModelsState) } },
         billing = SettingsPages(billingPageTitle(billingState.choosing), billingState.choosing, if (billingState.choosing) ({ billing.back() }) else null) {
             BillingPageContent(billing, billingState, soldInStore)
         },

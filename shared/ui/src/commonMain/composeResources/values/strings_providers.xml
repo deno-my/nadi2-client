@@ -81,8 +81,9 @@
     <string name="provider_show_all">Show all %1$d models</string>
     <string name="provider_broken">This sign-in no longer works. Your model choices are kept.</string>
     <string name="provider_broken_key">This key no longer works. Your model choices are kept.</string>
-    <string name="provider_disconnect">Disconnect</string>
-    <string name="provider_disconnect_title">Disconnect %1$s?</string>
+    <string name="provider_disconnect">Remove provider</string>
+    <string name="provider_disconnect_title">Remove %1$s?</string>
+    <string name="provider_disconnect_confirm">Remove</string>
     <string name="provider_disconnect_body">This removes the connection from every space.</string>
     <string name="provider_disconnect_uses">%1$s may stop until you reconnect.</string>
     <string name="provider_disconnect_more">%1$s and %2$d more may stop until you reconnect.</string>

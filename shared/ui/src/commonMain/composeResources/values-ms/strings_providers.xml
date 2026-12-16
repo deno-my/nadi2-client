@@ -81,8 +81,9 @@
     <string name="provider_show_all">Tunjukkan semua %1$d model</string>
     <string name="provider_broken">Log masuk ini tidak lagi berfungsi. Pilihan model anda dikekalkan.</string>
     <string name="provider_broken_key">Key ini tidak lagi berfungsi. Pilihan model anda dikekalkan.</string>
-    <string name="provider_disconnect">Putuskan sambungan</string>
-    <string name="provider_disconnect_title">Putuskan sambungan %1$s?</string>
+    <string name="provider_disconnect">Alih keluar penyedia</string>
+    <string name="provider_disconnect_title">Alih keluar %1$s?</string>
+    <string name="provider_disconnect_confirm">Alih keluar</string>
     <string name="provider_disconnect_body">Ini membuang sambungan daripada setiap ruang.</string>
     <string name="provider_disconnect_uses">%1$s mungkin berhenti sehingga anda menyambung semula.</string>
     <string name="provider_disconnect_more">%1$s dan %2$d lagi mungkin berhenti sehingga anda menyambung semula.</string>

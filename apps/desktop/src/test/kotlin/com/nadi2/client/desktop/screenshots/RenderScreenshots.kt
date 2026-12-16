@@ -448,7 +448,7 @@ fun main(args: Array<String>) {
             }
             providerShot("6c-remove") { scene ->
                 scene.press("OpenRouter")
-                scene.press("Disconnect")
+                scene.press("Remove provider")
             }
             providerShot("6d-reconnect") { it.press("ChatGPT subscription") }
             providerShot("6e-replace-key") { scene ->

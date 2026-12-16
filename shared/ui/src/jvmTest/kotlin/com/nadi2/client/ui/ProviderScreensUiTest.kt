@@ -90,7 +90,7 @@ class ProviderScreensUiTest {
     fun aConnectionIsDisconnectedAfterAQuestion() = runComposeUiTest {
         show()
         onNodeWithText("OpenRouter").performClick()
-        onNodeWithText("Disconnect").performClick()
+        onNodeWithText("Remove provider").performClick()
         onNodeWithText("This removes the connection from every space. Writer and Researcher may stop until you reconnect.").assertExists()
         onNodeWithText("Cancel").performClick()
         assertEquals(1, providers.connections.size)

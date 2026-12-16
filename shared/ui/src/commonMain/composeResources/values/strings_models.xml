@@ -39,4 +39,34 @@
         <item quantity="one">%2$s's %1$d backup will be removed.</item>
         <item quantity="other">%2$s's %1$d backups will be removed.</item>
     </plurals>
+    <string name="space_models_default">Default models</string>
+    <string name="space_models_main">Main model</string>
+    <string name="space_models_main_detail">The model your bots use by default.</string>
+    <string name="space_models_main_unset">Not set</string>
+    <string name="space_models_approval">Approval model</string>
+    <string name="space_models_approval_detail">Used when a bot checks with you.</string>
+    <string name="space_models_computer">Computer-use model</string>
+    <string name="space_models_computer_detail">Used when a bot works on a computer.</string>
+    <string name="space_models_media">Media models</string>
+    <string name="space_models_image">Image model</string>
+    <string name="space_models_video">Video model</string>
+    <string name="own_models_title">Bots with their own model</string>
+    <string name="own_models_section">Bot models</string>
+    <string name="own_models_use_main">Use main model</string>
+    <string name="own_models_use_default">Use space default</string>
+    <string name="own_models_confirm">Switch</string>
+    <string name="own_models_confirm_body">Their own model is cleared. You can pick one again in each bot.</string>
+    <string name="own_models_failed">Could not switch %1$s. Try again.</string>
+    <plurals name="own_models_count">
+        <item quantity="one">%1$d bot has its own model: %2$s</item>
+        <item quantity="other">%1$d bots have their own model: %2$s</item>
+    </plurals>
+    <plurals name="own_models_confirm_title">
+        <item quantity="one">Switch %1$d bot to the space default?</item>
+        <item quantity="other">Switch %1$d bots to the space default?</item>
+    </plurals>
+    <plurals name="own_models_done">
+        <item quantity="one">%1$d bot now uses the space default.</item>
+        <item quantity="other">%1$d bots now use the space default.</item>
+    </plurals>
 </resources>
