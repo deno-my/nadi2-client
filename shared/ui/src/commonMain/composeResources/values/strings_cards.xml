@@ -99,4 +99,8 @@
     <string name="secret_error_other_bots">This bot can't use this item. Change it in the Vault, or dismiss the request.</string>
     <string name="secret_error_full">Your Vault is full. Remove items you no longer need, then try again.</string>
     <string name="app_line_notion">Docs, wikis and databases</string>
+    <string name="app_connecting">Connecting</string>
+    <string name="app_connect_offline">Could not connect. Check your connection and try again.</string>
+    <string name="app_connect_refused">Could not connect: %1$s</string>
+    <string name="app_connect_again">Could not connect. Try again.</string>
 </resources>

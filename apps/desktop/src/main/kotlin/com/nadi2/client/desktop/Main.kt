@@ -21,6 +21,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.nadi2.client.core.AppInfo
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.apps.AppConnections
 import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.KeyringSecureStore
 import com.nadi2.client.data.auth.LoopbackBrowserAuthLauncher
@@ -29,6 +30,7 @@ import com.nadi2.client.ui.Nadi2App
 import com.nadi2.client.ui.Nadi2Environment
 import com.nadi2.client.ui.PlanSale
 import com.nadi2.client.ui.signin.DesktopSocialSignIn
+import com.nadi2.client.ui.signin.macWebAuthSession
 import java.awt.Desktop
 import java.net.URI
 
@@ -57,6 +59,7 @@ fun main() {
         canChangeServer = development,
         social = DesktopSocialSignIn(browser),
         sale = PlanSale.Browser,
+        appBrowser = macWebAuthSession(AppConnections.REDIRECT_URI),
         defaultConfig = serverFromEnvironment(),
         preferences = JavaLocalPreferences(),
         notifications = AppNotifications(appActive, notifier),

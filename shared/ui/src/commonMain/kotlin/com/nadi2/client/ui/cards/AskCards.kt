@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nadi2.client.data.apps.AppConnectionsState
 import com.nadi2.client.data.thread.ANSWER_ALLOW
 import com.nadi2.client.data.thread.ANSWER_ALLOW_ANY_SITE
 import com.nadi2.client.data.thread.ANSWER_ALLOW_RUN
@@ -75,7 +76,10 @@ class CardHost(
     val onDismiss: (messageId: String) -> Unit,
     val onChoose: (messageId: String, optionId: String) -> Unit,
     val onDismissChoice: (messageId: String) -> Unit,
-    val onConnectApp: () -> Unit,
+    /** Connects an app; null where none can be connected. */
+    val onConnectApp: ((MessagePart.AppConnect) -> Unit)?,
+    /** Which apps are connected, or being connected. */
+    val apps: AppConnectionsState,
     val onToolAnswer: (messageId: String, values: JsonObject?) -> Unit,
     val onSecret: (messageId: String, value: String) -> Unit,
     val onOpenLogin: (messageId: String) -> Unit,
@@ -111,7 +115,11 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
                     onChoose = { host?.onChoose?.invoke(message.id, it) },
                     onDismiss = { host?.onDismissChoice?.invoke(message.id) },
                 )
-                is MessagePart.AppConnect -> AppConnectCard(card, onConnect = host?.onConnectApp)
+                is MessagePart.AppConnect -> AppConnectCard(
+                    card.copy(connected = card.connected || card.appId in host?.apps?.connected.orEmpty()),
+                    onConnect = host?.onConnectApp?.let { connect -> { connect(card) } },
+                    sent = card.appId?.let { host?.apps?.sending?.get(it) },
+                )
                 is MessagePart.ToolQuestion -> ToolQuestionCard(
                     card, access, sent,
                     formOf = { zone -> host?.forms?.getOrPut(message.id) { ToolFormState(card.fields, zone) } ?: ToolFormState(card.fields, zone) },

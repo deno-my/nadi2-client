@@ -99,4 +99,8 @@
     <string name="secret_error_other_bots">Bot ini tidak boleh menggunakan item ini. Ubahnya dalam Vault, atau tutup permintaan ini.</string>
     <string name="secret_error_full">Vault anda penuh. Buang item yang tidak diperlukan lagi, kemudian cuba lagi.</string>
     <string name="app_line_notion">Dokumen, wiki dan pangkalan data</string>
+    <string name="app_connecting">Menyambung</string>
+    <string name="app_connect_offline">Tidak dapat disambungkan. Semak sambungan anda dan cuba lagi.</string>
+    <string name="app_connect_refused">Tidak dapat disambungkan: %1$s</string>
+    <string name="app_connect_again">Tidak dapat disambungkan. Cuba lagi.</string>
 </resources>

@@ -62,7 +62,7 @@ internal class MacWebView(private val preview: Boolean = false) {
         val web = view ?: return@answer done(null)
         val configuration = send(send(cls("WKSnapshotConfiguration"), "alloc"), "init")
         send(configuration, "setSnapshotWidth:", o.objc_msgSend(cls("NSNumber"), sel("numberWithDouble:"), width))
-        val block = PictureBlock { image ->
+        val block = AnswerBlock { image, _ ->
             done(
                 runCatching {
                     image?.let { o.objc_msgSend(it, sel("CGImageForProposedRect:context:hints:"), null, null, null) }?.let { MacVideo.picture(it).toComposeImageBitmap() }
@@ -198,17 +198,18 @@ internal class MacWebView(private val preview: Boolean = false) {
     }
 
     /**
-     * An Objective-C block that takes an NSImage and an NSError, for a snapshot. A block is a struct:
-     * its class, its flags, its function and its description. A global block is never copied or let
-     * go of, so this holds its memory until it has been called.
+     * An Objective-C block that takes an object and an NSError, as a snapshot or a sign-in page
+     * answers; [work] gets both. A block is a struct: its class, its flags, its function and its
+     * description. A global block is never copied or let go of, so this holds its memory until it
+     * has been called.
      */
-    private class PictureBlock(private val work: (Pointer?) -> Unit) {
-        private val function = object : PictureTaken {
-            override fun invoke(block: Pointer?, image: Pointer?, error: Pointer?) {
+    internal class AnswerBlock(private val work: (value: Pointer?, error: Pointer?) -> Unit) {
+        private val function = object : Answered {
+            override fun invoke(block: Pointer?, value: Pointer?, error: Pointer?) {
                 try {
-                    work(image)
+                    work(value, error)
                 } finally {
-                    waiting -= this@PictureBlock
+                    waiting -= this@AnswerBlock
                 }
             }
         }
@@ -235,12 +236,12 @@ internal class MacWebView(private val preview: Boolean = false) {
             const val GLOBAL_BLOCK = 1 shl 28
 
             // Main thread only.
-            val waiting = HashSet<PictureBlock>()
+            val waiting = HashSet<AnswerBlock>()
         }
     }
 
-    internal interface PictureTaken : Callback {
-        fun invoke(block: Pointer?, image: Pointer?, error: Pointer?)
+    internal interface Answered : Callback {
+        fun invoke(block: Pointer?, value: Pointer?, error: Pointer?)
     }
 
     internal interface DecidePolicy : Callback {

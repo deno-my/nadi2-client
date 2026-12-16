@@ -66,6 +66,8 @@ class Nadi2Environment(
     val commands: AppCommands = AppCommands(),
     /** Whether sign-in offers another server. Only development builds do. */
     val canChangeServer: Boolean = false,
+    /** Shows the sign-in page of an app a bot suggests connecting; null where that is done in the web app. */
+    val appBrowser: BrowserAuthLauncher? = null,
 ) {
     val session: SessionManager = SessionManager(SessionTokenStore(secureStore), browser, defaultConfig)
 
@@ -100,6 +102,7 @@ fun Nadi2App(
         environment.social,
         environment.sale,
         menu,
+        environment.appBrowser,
     )
 }
 
@@ -116,6 +119,7 @@ fun Nadi2App(
     social: SocialSignIn = SocialSignIn.None,
     sale: PlanSale = PlanSale.None,
     menu: @Composable (AppMenuLabels) -> Unit = {},
+    appBrowser: BrowserAuthLauncher? = null,
 ) {
     LaunchedEffect(session) { session.restore() }
     // The next person to sign in here may have a new account.
@@ -130,7 +134,7 @@ fun Nadi2App(
                     SessionState.Loading -> StartingUp()
                     is SessionState.SignedOut -> OwnViewModels { SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer) }
                     is SessionState.SignedIn -> key(s) {
-                        SignedInApp(session, sale, preferences) { start -> HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands) }
+                        SignedInApp(session, sale, preferences) { start -> HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, appBrowser = appBrowser) }
                     }
                 }
             }

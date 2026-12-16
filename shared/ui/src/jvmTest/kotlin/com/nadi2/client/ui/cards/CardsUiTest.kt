@@ -118,6 +118,30 @@ class CardsUiTest {
     }
 
     @Test
+    fun anAppBeingConnectedIsNotConnectedTwice() = runComposeUiTest {
+        show { AppConnectCard(MessagePart.AppConnect("Notion", appId = "notion"), {}, CardSend("notion")) }
+        onNodeWithText("Connect").assertIsNotEnabled()
+        onNodeWithText("Connecting").assertExists()
+    }
+
+    @Test
+    fun anAppThatDidNotConnectSaysWhyAndCanBeTriedAgain() = runComposeUiTest {
+        var tried = 0
+        var error by mutableStateOf<CardError>(CardError.Refused("That sign-in has expired."))
+        var app by mutableStateOf(MessagePart.AppConnect("Notion", appId = "notion"))
+        show { AppConnectCard(app, { tried++ }, CardSend("notion", error)) }
+        onNodeWithText("Could not connect: That sign-in has expired.").assertExists()
+        error = CardError.Refused("")
+        onNodeWithText("Could not connect. Try again.").assertExists()
+        error = CardError.Offline
+        onNodeWithText("Could not connect. Check your connection and try again.").assertExists()
+        onNodeWithText("Connect").performClick()
+        assertEquals(1, tried)
+        app = app.copy(connected = true)
+        onNodeWithText("Could not connect", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun anAnsweredChoiceIsMarkedAndTakesNoOther() = runComposeUiTest {
         val chosen = mutableListOf<String>()
         show { ChoiceCard(focus.copy(answerId = "inbox"), CardAccess.OPEN, null, { chosen += it }, {}) }

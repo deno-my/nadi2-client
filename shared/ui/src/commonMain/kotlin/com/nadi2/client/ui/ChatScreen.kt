@@ -66,6 +66,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.nadi2.client.data.apps.AppConnections
+import com.nadi2.client.data.apps.AppConnectionsState
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatMessage
@@ -325,8 +328,8 @@ fun ChatScreen(
     modelMenu: @Composable () -> Unit = {},
     /** Why a change of model made here was put back. */
     modelNotice: String? = null,
-    /** Opens where the apps this chat suggests are connected. */
-    onConnectApp: () -> Unit = {},
+    /** Connects the apps this chat suggests; null where none can be connected, as in a group. */
+    apps: AppConnections? = null,
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page takes the messages' place, with the composer still under it.
@@ -413,6 +416,15 @@ fun ChatScreen(
     val openSteps = remember(store) { OpenSteps() }
     // The login card whose form is open. The form is drawn here, not in the list, so a row leaving the screen does not close it.
     var loginFor by remember(store) { mutableStateOf<String?>(null) }
+    val appsState = apps?.state?.collectAsState()?.value ?: AppConnectionsState()
+    val suggested = state.messages.flatMapTo(HashSet()) { message -> message.parts.mapNotNull { (it as? MessagePart.AppConnect)?.appId } }
+    if (apps != null && readOnlyBanner == null && suggested.isNotEmpty()) {
+        // The message does not say whether its app is connected. Asked again on coming back, as from connecting it elsewhere.
+        LifecycleResumeEffect(apps, suggested) {
+            val reading = scope.launch { apps.refresh() }
+            onPauseOrDispose { reading.cancel() }
+        }
+    }
     val cardHost = if (readOnlyBanner != null) null else CardHost(
         access = state::cardAccess,
         sent = state.answers::get,
@@ -420,7 +432,8 @@ fun ChatScreen(
         onDismiss = { id -> scope.launch { store.dismiss(id) } },
         onChoose = { id, option -> scope.launch { store.choose(id, option) } },
         onDismissChoice = { id -> scope.launch { store.dismissChoice(id) } },
-        onConnectApp = onConnectApp,
+        onConnectApp = apps?.let { { app -> scope.launch { it.connect(app) } } },
+        apps = appsState,
         onToolAnswer = { id, values -> scope.launch { store.answerToolQuestion(id, values) } },
         onSecret = { id, value -> scope.launch { store.answerSecret(id, value) } },
         onOpenLogin = { loginFor = it },

@@ -63,6 +63,14 @@ The return links:
 
 `nadi2app://` is a scheme of its own, so it never opens the older Nadi Bot apps' `nadi2://` links.
 
+*Signing in to an app a bot suggests*, such as Notion (`AppConnections`), is apart from signing in to
+Nadi Bot. `POST /apps/connect` with `{ botId, appId }` answers the page to open, which returns to the
+older apps' link, `nadi2://mcp-oauth`. On iOS and macOS `ASWebAuthenticationSession` catches that link
+itself, so it is not registered and cannot open the older app. The app checks that `state` is the
+`sessionId` and sends the code to `POST /apps/connect/complete`. `GET /bots/{botId}/apps` says which
+apps are connected. An app that needs a key (`APP_NEEDS_WEB`), a server without these routes (404),
+and the other platforms open the bot's chat in the web app.
+
 The token lapses 30 days after it was last used. Signing out calls `POST /api/app/auth/sign-out`,
 which ends the token on the server, and then forgets it on the device, even when the server cannot
 be reached (the call waits at most 5 seconds). A `401` from any App API route or stream means the

@@ -29,6 +29,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -65,6 +66,9 @@ import com.nadi2.client.data.bots.AppApiBotRepository
 import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.apps.AppApiApps
+import com.nadi2.client.data.apps.AppConnections
+import com.nadi2.client.data.auth.BrowserAuthLauncher
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
@@ -192,6 +196,8 @@ fun HomeScreen(
     notifications: AppNotifications = AppNotifications.None,
     /** Menu commands and shortcuts from the platform shell. */
     commands: AppCommands = remember { AppCommands() },
+    /** Shows the sign-in page of an app a bot suggests connecting; null where that is done in the web app. */
+    appBrowser: BrowserAuthLauncher? = null,
 ) {
     // View models live as long as this signed-in session: signing out clears them.
     val owner = remember(signedIn) {
@@ -241,7 +247,7 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
             Box(if (viewer.request != null || videos.request != null || menus.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
-                HomeContent(session, signedIn, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands)
+                HomeContent(session, signedIn, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands, appBrowser)
             }
             if (pages.fullSize) FullSizePage(pages)
             ImageViewerLayer(viewer)
@@ -265,6 +271,7 @@ private fun HomeContent(
     start: HomeStart,
     notifications: AppNotifications,
     commands: AppCommands,
+    appBrowser: BrowserAuthLauncher?,
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(signedIn) {
@@ -411,6 +418,7 @@ private fun HomeContent(
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
             bots = botsIn(row.spaceId),
             commands = commands,
+            appBrowser = appBrowser,
         ) }
     }
     val onArchived: (String) -> Unit = { botId ->
@@ -805,6 +813,7 @@ private fun OpenChat(
     /** Reads and changes the bot's models; null when the chat is only read. */
     bots: BotRepository? = null,
     commands: AppCommands? = null,
+    appBrowser: BrowserAuthLauncher? = null,
 ) {
     key(row.key) {
         val scope = rememberCoroutineScope()
@@ -819,7 +828,12 @@ private fun OpenChat(
             store.start()
             onDispose { store.stop() }
         }
-        val browser = LocalUriHandler.current
+        val browser by rememberUpdatedState(LocalUriHandler.current)
+        val apps = remember(appBrowser) {
+            row.target.botId?.let { bot ->
+                AppConnections(AppApiApps(session.appTransport { row.spaceId }), bot, appBrowser) { runCatching { browser.openUri(signedIn.config.webChatUrl(bot)) } }
+            }
+        }
         val pages = LocalPageHost.current
         DisposableEffect(pages) { onDispose { pages?.close() } }
         val openPage: ((String, String) -> Unit)? = if (pages != null && canReadPages) ({ id, title -> pages.open(PageRequest(id, title, row.spaceId)) }) else null
@@ -837,9 +851,7 @@ private fun OpenChat(
                             ChatScreen(
                                 store, row.header(), wide, onBack, unreadElsewhere, chatDraft,
                                 onOpenProfile = onOpenProfile, showHeader = !wide, narrow = beside && fits, readOnlyBanner = readOnlyBanner,
-                                modelButton = modelButton, modelMenu = modelMenu, modelNotice = modelNotice,
-                                // The app has no page of its own for connecting apps yet.
-                                onConnectApp = { row.target.botId?.let { bot -> runCatching { browser.openUri(signedIn.config.webChatUrl(bot)) } } },
+                                modelButton = modelButton, modelMenu = modelMenu, modelNotice = modelNotice, apps = apps,
                             )
                         }
                     }

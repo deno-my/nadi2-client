@@ -2,6 +2,7 @@ package com.nadi2.client.ui
 
 import androidx.compose.ui.window.ComposeUIViewController
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.apps.AppConnections
 import com.nadi2.client.data.auth.IosSocialSignIn
 import com.nadi2.client.data.auth.KeychainSecureStore
 import com.nadi2.client.data.auth.WebAuthSessionLauncher
@@ -26,6 +27,7 @@ private fun environment(shop: StoreKitBridge): Nadi2Environment {
         notifications = iosAppNotifications(commands),
         commands = commands,
         social = IosSocialSignIn(),
+        appBrowser = WebAuthSessionLauncher(AppConnections.REDIRECT_URI),
         sale = PlanSale.Store(AppStorePlans(shop)),
         // The framework is built as the app is: Debug in Xcode gives a debug binary, Release does not.
         browserSignInAvailable = Platform.isDebugBinary,
