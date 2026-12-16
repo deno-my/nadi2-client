@@ -88,6 +88,29 @@ class BillingViewModelTest {
     }
 
     @Test
+    fun aPlanThatStartedElsewhereClosesThePlans() = runTest {
+        val model = model(PlanSale.Store(FakeStore(PurchaseOutcome.Pending)))
+        model.openPlans()
+        model.subscribe()
+        assertEquals(PlanNotice.WAITING_FOR_APPROVAL, model.state.value.plans.notice)
+        // Approved later: the purchase is delivered by the app, and the page reads the plan again.
+        api.plan = Nadi2Result.Success(active)
+        model.load()
+        assertFalse(model.state.value.choosing)
+        assertEquals(active, model.state.value.plan)
+    }
+
+    @Test
+    fun thePageOpensOnThePlanNotOnThePlansLeftOpen() = runTest {
+        val model = model()
+        model.openPlans()
+        model.load()
+        assertTrue(model.state.value.choosing)
+        model.open()
+        assertFalse(model.state.value.choosing)
+    }
+
+    @Test
     fun nothingIsSoldToSomeoneWhoCannotBuyOrAlreadySubscribes() = runTest {
         api.plan = Nadi2Result.Success(free.copy(canManage = false))
         assertFalse(model().state.value.canSubscribe)

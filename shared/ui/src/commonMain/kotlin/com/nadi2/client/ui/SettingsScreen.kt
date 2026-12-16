@@ -126,7 +126,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, providers: ProvidersViewModel, 
     LaunchedEffect(shown) {
         when (shown) {
             SettingsPage.MODELS -> providers.load()
-            SettingsPage.BILLING -> billing.load()
+            SettingsPage.BILLING -> billing.open()
             else -> Unit
         }
     }

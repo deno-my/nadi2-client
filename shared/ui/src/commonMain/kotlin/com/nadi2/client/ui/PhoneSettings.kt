@@ -133,7 +133,7 @@ fun PhoneSettingsSheet(viewModel: SettingsViewModel, providers: ProvidersViewMod
     LaunchedEffect(state.openPage) {
         when (state.openPage) {
             SettingsPage.MODELS -> providers.load()
-            SettingsPage.BILLING -> billing.load()
+            SettingsPage.BILLING -> billing.open()
             else -> Unit
         }
     }

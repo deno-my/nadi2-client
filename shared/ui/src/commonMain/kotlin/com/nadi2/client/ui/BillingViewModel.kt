@@ -79,7 +79,13 @@ class BillingViewModel(
 
     private var routes: Set<ServerRoute>? = null
 
-    /** Reads everything again, as each time the page opens. */
+    /** The page opens, on the plan rather than on the plans to buy. */
+    fun open() {
+        back()
+        load()
+    }
+
+    /** Reads everything again. */
     fun load() {
         scope.launch {
             val known = routes ?: loadRoutes()?.also { routes = it }
@@ -91,6 +97,8 @@ class BillingViewModel(
                 is Nadi2Result.Success -> {
                     val balance = loadBalance()
                     mutableState.update { it.copy(plan = plan.value, balanceUsd = (balance.getOrNull() ?: it.balanceUsd), error = (balance as? Nadi2Result.Failure)?.error, unused = false) }
+                    // It started elsewhere, as when a store purchase arrived by itself: nothing is left to choose.
+                    if (plan.value.subscribed) back()
                     readOffers(plan.value, known.orEmpty())
                 }
             }
