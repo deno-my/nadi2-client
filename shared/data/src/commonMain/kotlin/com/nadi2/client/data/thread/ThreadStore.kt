@@ -13,6 +13,7 @@ import com.nadi2.client.api.app.ThreadsSubscribeEvent
 import com.nadi2.client.api.threadUpdates
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.bots.isLogoAvatarSet
+import com.nadi2.client.data.onboarding.OnboardingApi
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.secureRandomBytes
@@ -130,7 +131,7 @@ data class ThreadState(
      * with its reply stopped; a tool's form is answered while the reply is going on.
      */
     fun cardAccess(message: ChatMessage, card: MessagePart): CardAccess {
-        // No reply waits on it: it is answered with a message, at any time.
+        // No reply waits on it, so it can be answered at any time.
         if (card is MessagePart.Choice) return CardAccess.OPEN
         val run = runs.firstOrNull { it.runId == message.runId } ?: return CardAccess.CLOSED
         return when {
@@ -149,6 +150,7 @@ data class ThreadState(
  * @param onSessionRefused Called when the server refuses the session, so the app can sign out.
  * @param readOnly An archived chat: it is loaded, but not followed or marked read, which the server refuses.
  * @param files The composer's files, sent with the next message; null where attaching is off.
+ * @param onboarding Answers the first bot's question; null where no card takes an answer.
  */
 class ThreadStore(
     private val api: Nadi2AppApi,
@@ -158,6 +160,7 @@ class ThreadStore(
     private val retryMillis: Long = 3_000,
     val files: ComposerFiles? = null,
     private val readOnly: Boolean = false,
+    private val onboarding: OnboardingApi? = null,
 ) {
     private val mutableState = MutableStateFlow(ThreadState())
     private val loadLock = Mutex()
@@ -415,25 +418,6 @@ class ThreadStore(
         val body = text.trim()
         val attached = if (files?.state?.value?.files.isNullOrEmpty()) emptyList() else files!!.take()
         if (body.isEmpty() && attached.isEmpty()) return false
-        post(body, attached, reply)
-        return true
-    }
-
-    /**
-     * Answers the [MessagePart.Choice] of message [messageId]: the option's label goes as your
-     * message, quoting the question so the bot knows what it answers. What is in the composer stays
-     * there. Returns false when there is no such option or the question has its answer.
-     */
-    fun choose(messageId: String, optionId: String): Boolean {
-        val message = state.value.messages.withChoiceAnswers().firstOrNull { it.id == messageId } ?: return false
-        val choice = message.parts.firstNotNullOfOrNull { it as? MessagePart.Choice }?.takeIf { it.answerId == null } ?: return false
-        val option = choice.options.firstOrNull { it.id == optionId } ?: return false
-        // Quoted whole: the server writes the question in itself, and drops a passage picked from a question.
-        post(option.label.trim(), emptyList(), ReplyQuote(messageId, choice.question, whole = true))
-        return true
-    }
-
-    private fun post(body: String, attached: List<OutgoingFile>, reply: ReplyQuote?) {
         val nonce = secureRandomBytes(16).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         val message = ChatMessage(
             id = "local-$nonce",
@@ -450,6 +434,7 @@ class ThreadStore(
         if (attached.isNotEmpty()) outgoingFiles[message.id] = attached
         mutableState.update { it.copy(messages = it.messages + message, notice = null) }
         scope.launch { deliver(message) }
+        return true
     }
 
     /** Sends a message that could not be sent again, with the same nonce so the server keeps one copy. */
@@ -584,13 +569,32 @@ class ThreadStore(
         }
     }
 
-    /** Sends a card's answer once, then loads the chat, which shows it as the server recorded it. */
+    /**
+     * Answers the [MessagePart.Choice] of message [messageId] with one of its options. The server
+     * marks the question and writes the bot's reply, with the apps to connect, into the chat.
+     */
+    suspend fun choose(messageId: String, optionId: String): Boolean = answerChoice(messageId, optionId) { api, botId -> api.chooseFocus(botId, optionId) }
+
+    /** Closes the [MessagePart.Choice] of message [messageId] without an answer. */
+    suspend fun dismissChoice(messageId: String): Boolean = answerChoice(messageId, DISMISSED_CHOICE) { api, botId -> api.dismissFocus(botId) }
+
+    private suspend fun answerChoice(messageId: String, answer: String, send: suspend (OnboardingApi, botId: String) -> Nadi2Result<Unit>): Boolean {
+        val api = onboarding ?: return false
+        val botId = target.botId ?: return false
+        return sendCard(messageId, answer) { send(api, botId) }
+    }
+
+    /** Sends the answer of a card a reply waits on. */
     private suspend fun sendAnswer(messageId: String, answer: String, secret: Boolean = false, send: suspend (runId: String) -> Nadi2Result<*>): Boolean {
-        val s = state.value
-        if (s.answers[messageId]?.busy == true) return false
-        val runId = s.messages.firstOrNull { it.id == messageId }?.runId ?: return false
+        val runId = state.value.messages.firstOrNull { it.id == messageId }?.runId ?: return false
+        return sendCard(messageId, answer, secret) { send(runId) }
+    }
+
+    /** Sends a card's answer once, then loads the chat, which shows it as the server recorded it. */
+    private suspend fun sendCard(messageId: String, answer: String, secret: Boolean = false, send: suspend () -> Nadi2Result<*>): Boolean {
+        if (state.value.answers[messageId]?.busy == true) return false
         mutableState.update { it.copy(answers = it.answers + (messageId to CardSend(answer)), notice = null) }
-        return when (val result = send(runId)) {
+        return when (val result = send()) {
             is Nadi2Result.Success<*> -> {
                 load()
                 true

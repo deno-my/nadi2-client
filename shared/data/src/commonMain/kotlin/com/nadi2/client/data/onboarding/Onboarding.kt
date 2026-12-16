@@ -63,6 +63,12 @@ interface OnboardingApi {
 
     /** Makes and greets the first bot, in a space that never had a chat; null in any other. */
     suspend fun firstBot(): Nadi2Result<String?>
+
+    /** Answers the first bot's question with one of its options. Only the first answer counts, from any device. */
+    suspend fun chooseFocus(botId: String, optionId: String): Nadi2Result<Unit>
+
+    /** Closes the first bot's question without an answer. */
+    suspend fun dismissFocus(botId: String): Nadi2Result<Unit>
 }
 
 /** [OnboardingApi] on the App API. These routes are in [com.nadi2.client.data.ServerRoute]; ask only a server that has them. */
@@ -98,6 +104,12 @@ class AppApiOnboarding(private val transport: AppApiTransport) : OnboardingApi {
 
     override suspend fun firstBot() = post("/onboarding/first-bot", FirstBotAnswer.serializer()).map { it.botId }
 
+    override suspend fun chooseFocus(botId: String, optionId: String) =
+        post("/onboarding/choose", FocusBody(botId, optionId), FocusBody.serializer(), JsonObject.serializer()).map { }
+
+    override suspend fun dismissFocus(botId: String) =
+        post("/onboarding/dismiss-focus", FocusBody(botId), FocusBody.serializer(), JsonObject.serializer()).map { }
+
     private suspend fun <T> post(path: String, answer: DeserializationStrategy<T>) = post(path, JsonObject(emptyMap()), JsonObject.serializer(), answer)
 
     private suspend fun <B, T> post(path: String, body: B, serializer: KSerializer<B>, answer: DeserializationStrategy<T>) =
@@ -117,6 +129,9 @@ class AppApiOnboarding(private val transport: AppApiTransport) : OnboardingApi {
 
     @Serializable
     private class StorePurchaseBody(val signedTransaction: String, val store: String)
+
+    @Serializable
+    private class FocusBody(val botId: String, val optionId: String? = null)
 
     @Serializable
     private class FirstBotAnswer(val botId: String? = null)

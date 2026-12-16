@@ -12,6 +12,7 @@ class Nadi2ConfigTest {
         assertEquals("https://nadi.bot", config.baseUrl)
         assertEquals("https://nadi.bot/api/v1", config.restApiUrl)
         assertEquals("https://nadi.bot/api/v1/openapi.json", config.openApiSpecUrl)
+        assertEquals("https://nadi.bot/app/bot1", config.webChatUrl("bot1"))
     }
 
     @Test

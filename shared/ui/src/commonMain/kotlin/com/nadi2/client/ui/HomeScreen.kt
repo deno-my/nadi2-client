@@ -41,6 +41,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -64,6 +65,7 @@ import com.nadi2.client.data.bots.AppApiBotRepository
 import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
@@ -810,12 +812,14 @@ private fun OpenChat(
             ThreadStore(
                 session.appApi { row.spaceId }, row.target, scope,
                 onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft?.files, readOnly = readOnlyBanner != null,
+                onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
             )
         }
         DisposableEffect(store) {
             store.start()
             onDispose { store.stop() }
         }
+        val browser = LocalUriHandler.current
         val pages = LocalPageHost.current
         DisposableEffect(pages) { onDispose { pages?.close() } }
         val openPage: ((String, String) -> Unit)? = if (pages != null && canReadPages) ({ id, title -> pages.open(PageRequest(id, title, row.spaceId)) }) else null
@@ -834,6 +838,8 @@ private fun OpenChat(
                                 store, row.header(), wide, onBack, unreadElsewhere, chatDraft,
                                 onOpenProfile = onOpenProfile, showHeader = !wide, narrow = beside && fits, readOnlyBanner = readOnlyBanner,
                                 modelButton = modelButton, modelMenu = modelMenu, modelNotice = modelNotice,
+                                // The app has no page of its own for connecting apps yet.
+                                onConnectApp = { row.target.botId?.let { bot -> runCatching { browser.openUri(signedIn.config.webChatUrl(bot)) } } },
                             )
                         }
                     }

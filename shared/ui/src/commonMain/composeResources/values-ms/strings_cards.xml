@@ -98,4 +98,5 @@
     <string name="secret_error_blocked">Item ini disekat untuk bot. Benarkannya dalam Vault, atau tutup permintaan ini.</string>
     <string name="secret_error_other_bots">Bot ini tidak boleh menggunakan item ini. Ubahnya dalam Vault, atau tutup permintaan ini.</string>
     <string name="secret_error_full">Vault anda penuh. Buang item yang tidak diperlukan lagi, kemudian cuba lagi.</string>
+    <string name="app_line_notion">Dokumen, wiki dan pangkalan data</string>
 </resources>

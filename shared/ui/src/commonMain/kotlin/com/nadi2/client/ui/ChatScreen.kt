@@ -83,7 +83,6 @@ import com.nadi2.client.data.thread.copyText
 import com.nadi2.client.data.thread.isSettled
 import com.nadi2.client.data.thread.isPeerReceipt
 import com.nadi2.client.data.thread.transcriptView
-import com.nadi2.client.data.thread.withChoiceAnswers
 import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.attachmentDropTarget
 import com.nadi2.client.ui.attach.clipboardAttachments
@@ -326,6 +325,8 @@ fun ChatScreen(
     modelMenu: @Composable () -> Unit = {},
     /** Why a change of model made here was put back. */
     modelNotice: String? = null,
+    /** Opens where the apps this chat suggests are connected. */
+    onConnectApp: () -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page takes the messages' place, with the composer still under it.
@@ -342,7 +343,7 @@ fun ChatScreen(
     val timeLabels = chatTimeLabels()
     // Which of other bots' lines are open, showing the replies folded under them.
     var expandedMarkers by remember(store) { mutableStateOf(emptySet<String>()) }
-    val transcript = remember(state.messages, state.runTriggers, expandedMarkers) { transcriptView(state.messages.withChoiceAnswers(), state.runTriggers, expandedMarkers) }
+    val transcript = remember(state.messages, state.runTriggers, expandedMarkers) { transcriptView(state.messages, state.runTriggers, expandedMarkers) }
     val items = remember(transcript, now, header.group, timeLabels) {
         chatItems(transcript.messages, now, zone, header.group, timeLabels, transcript.reactions, transcript.foldedCounts, expandedMarkers)
     }
@@ -417,7 +418,9 @@ fun ChatScreen(
         sent = state.answers::get,
         onAnswer = { id, answer -> scope.launch { store.answer(id, answer) } },
         onDismiss = { id -> scope.launch { store.dismiss(id) } },
-        onChoose = { id, option -> store.choose(id, option) },
+        onChoose = { id, option -> scope.launch { store.choose(id, option) } },
+        onDismissChoice = { id -> scope.launch { store.dismissChoice(id) } },
+        onConnectApp = onConnectApp,
         onToolAnswer = { id, values -> scope.launch { store.answerToolQuestion(id, values) } },
         onSecret = { id, value -> scope.launch { store.answerSecret(id, value) } },
         onOpenLogin = { loginFor = it },
@@ -865,7 +868,7 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
         // The server puts the whole reply's time on its last group of steps.
         ToolSteps(steps.flatMap { it.steps }, steps.lastOrNull()?.durationMillis, running = false, messageId = message.id, runId = message.runId, modifier = indent.padding(bottom = Nadi2Spacing.sm))
         // A message of cards alone has no bubble, and leaves no empty room for one.
-        if (message.parts.any { it !is MessagePart.Ask && it !is MessagePart.Secret && it !is MessagePart.ToolQuestion && it !is MessagePart.Choice && it !is MessagePart.Steps }) {
+        if (message.parts.any { !it.isCard && it !is MessagePart.Steps }) {
             BotParts(message.parts, indent, message.createdAt)
         }
         MessageCards(message, indent)

@@ -1,6 +1,9 @@
 package com.nadi2.client.ui.cards
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -75,20 +78,52 @@ class CardsUiTest {
     @Test
     fun aChoiceIsMadeWithATap() = runComposeUiTest {
         val chosen = mutableListOf<String>()
-        show { ChoiceCard(focus, CardAccess.OPEN, { chosen += it }) }
+        show { ChoiceCard(focus, CardAccess.OPEN, null, { chosen += it }, { chosen += "dismissed" }) }
         onNodeWithText("What do you want me on first?").assertExists()
-        onNodeWithText("Or type your own answer below.").assertExists()
         onNodeWithText("Inbox & email").performClick()
-        assertEquals(listOf("inbox"), chosen)
+        onNodeWithContentDescription("Dismiss").performClick()
+        assertEquals(listOf("inbox", "dismissed"), chosen)
+    }
+
+    @Test
+    fun aChoiceBeingSentTakesNoOther() = runComposeUiTest {
+        show { ChoiceCard(focus, CardAccess.OPEN, CardSend("inbox"), {}, {}) }
+        onNodeWithText("Sending", substring = true).assertExists()
+        onNodeWithText("Day-to-day work").assertIsNotEnabled()
+        onNodeWithContentDescription("Dismiss").assertDoesNotExist()
+    }
+
+    @Test
+    fun aFailedChoiceSaysSoUntilTheServerHasTheAnswer() = runComposeUiTest {
+        val failed = CardSend("inbox", CardError.Offline)
+        var choice by mutableStateOf(focus)
+        show { ChoiceCard(choice, CardAccess.OPEN, failed, {}, {}) }
+        onNodeWithText("Not sent. Check your connection and try again.").assertExists()
+        choice = focus.copy(answerId = "inbox")
+        onNodeWithText("Not sent. Check your connection and try again.").assertDoesNotExist()
+    }
+
+    @Test
+    fun anAppToConnectOffersItUntilConnected() = runComposeUiTest {
+        var opened = 0
+        var app by mutableStateOf(MessagePart.AppConnect("Notion", appId = "notion"))
+        show { AppConnectCard(app, { opened++ }) }
+        onNodeWithText("Docs, wikis and databases").assertExists()
+        onNodeWithText("Connect").performClick()
+        assertEquals(1, opened)
+        app = MessagePart.AppConnect("Gmail", "Read and send email.", connected = true)
+        onNodeWithText("Read and send email.").assertExists()
+        onNodeWithText("Connected").assertExists()
+        onNodeWithText("Connect").assertDoesNotExist()
     }
 
     @Test
     fun anAnsweredChoiceIsMarkedAndTakesNoOther() = runComposeUiTest {
         val chosen = mutableListOf<String>()
-        show { ChoiceCard(focus.copy(answerId = "inbox"), CardAccess.OPEN, { chosen += it }) }
+        show { ChoiceCard(focus.copy(answerId = "inbox"), CardAccess.OPEN, null, { chosen += it }, {}) }
         onNodeWithText("Inbox & email").assertIsSelected().assertIsNotEnabled()
         onNodeWithText("Day-to-day work").assertIsNotSelected().assertIsNotEnabled().performClick()
-        onNodeWithText("Or type your own answer below.").assertDoesNotExist()
+        onNodeWithContentDescription("Dismiss").assertDoesNotExist()
         assertEquals(emptyList(), chosen)
     }
 

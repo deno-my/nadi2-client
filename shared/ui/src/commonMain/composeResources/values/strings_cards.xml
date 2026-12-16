@@ -98,4 +98,5 @@
     <string name="secret_error_blocked">This item is blocked for bots. Allow it in the Vault, or dismiss the request.</string>
     <string name="secret_error_other_bots">This bot can't use this item. Change it in the Vault, or dismiss the request.</string>
     <string name="secret_error_full">Your Vault is full. Remove items you no longer need, then try again.</string>
+    <string name="app_line_notion">Docs, wikis and databases</string>
 </resources>

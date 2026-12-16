@@ -25,6 +25,9 @@ enum class MessageRole {
 
 /** One piece of a message, as the chat shows it. Block kinds the app does not show yet are left out. */
 sealed interface MessagePart {
+    /** Shown as a card of its own under the message's bubble. */
+    val isCard: Boolean get() = this is Ask || this is Secret || this is ToolQuestion || this is Choice || this is AppConnect
+
     /** Markdown text. */
     data class Text(val text: String) : MessagePart
 
@@ -105,8 +108,8 @@ sealed interface MessagePart {
     }
 
     /**
-     * A question with lettered options that is not tied to a reply, such as the first bot's "What do
-     * you want me on first?". Choosing one sends its label as the person's message.
+     * The first bot's question, "What do you want me on first?", with its lettered options. The
+     * server keeps the answer on it, so every device shows the same.
      */
     data class Choice(
         val question: String,
@@ -114,6 +117,16 @@ sealed interface MessagePart {
         val subtitle: String? = null,
         /** The chosen option's id, once there is one. */
         val answerId: String? = null,
+    ) : MessagePart
+
+    /** An app the bot suggests connecting. */
+    data class AppConnect(
+        val name: String,
+        /** What the app does, when the server says. */
+        val description: String? = null,
+        /** The app's id in the Connect apps list, for one that is in it. The server does not say whether such an app is connected. */
+        val appId: String? = null,
+        val connected: Boolean = false,
     ) : MessagePart
 
     /** A small form a connected tool asks to have filled in while it works. */
@@ -227,6 +240,9 @@ data class ChatMessage(
                 "tool_question" -> toolQuestionPart(o)
                     ?: (o["question"] as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
                 "choice" -> choicePart(o)
+                "app_connect", "curated_app_connect" -> str("name")?.takeIf { it.isNotBlank() }?.let { name ->
+                    MessagePart.AppConnect(name, str("description")?.takeIf { it.isNotBlank() }, str("appId"), connected = str("status") == "connected")
+                }
                 "handoff", "bot_message_sent", "channel_message", "meta" ->
                     str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
                 "bot_message_received" -> str("text")?.takeIf { it.isNotBlank() }?.let { text ->

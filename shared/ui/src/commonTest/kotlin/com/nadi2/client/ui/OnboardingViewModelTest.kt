@@ -48,6 +48,8 @@ class OnboardingViewModelTest {
         override suspend fun useCredit() = Nadi2Result.Success(Unit).also { calls += "credit" }
         override suspend fun decideLater() = Nadi2Result.Success(Unit).also { calls += "later" }
         override suspend fun firstBot() = firstBot.also { calls += "bot" }
+        override suspend fun chooseFocus(botId: String, optionId: String) = error("not part of setting up")
+        override suspend fun dismissFocus(botId: String) = error("not part of setting up")
     }
 
     private class FakeStore(var outcome: PurchaseOutcome = PurchaseOutcome.Cancelled, var plans: List<StorePlan> = both, var owned: List<StorePurchase> = emptyList()) : PlanStore {

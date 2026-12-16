@@ -159,7 +159,7 @@ object ModelMarks {
     }
 
     /** Paths with their fills, where null is drawn in the tint. [offset] is where the artwork's view box starts. */
-    private fun mark(name: String, size: Float, vararg paths: Pair<Long?, String>, offset: Float = 0f, evenOdd: Boolean = false): ImageVector {
+    internal fun mark(name: String, size: Float, vararg paths: Pair<Long?, String>, offset: Float = 0f, evenOdd: Boolean = false): ImageVector {
         val builder = ImageVector.Builder(name, 24.dp, 24.dp, size, size).addGroup(translationX = -offset, translationY = -offset)
         for ((fill, d) in paths) {
             builder.addPath(

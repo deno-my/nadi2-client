@@ -74,6 +74,8 @@ class CardHost(
     val onAnswer: (messageId: String, answer: String) -> Unit,
     val onDismiss: (messageId: String) -> Unit,
     val onChoose: (messageId: String, optionId: String) -> Unit,
+    val onDismissChoice: (messageId: String) -> Unit,
+    val onConnectApp: () -> Unit,
     val onToolAnswer: (messageId: String, values: JsonObject?) -> Unit,
     val onSecret: (messageId: String, value: String) -> Unit,
     val onOpenLogin: (messageId: String) -> Unit,
@@ -87,7 +89,7 @@ val LocalCardHost = staticCompositionLocalOf<CardHost?> { null }
 /** The cards of a bot's message, under its text. */
 @Composable
 internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
-    val cards = message.parts.filter { it is MessagePart.Ask || it is MessagePart.Secret || it is MessagePart.ToolQuestion || it is MessagePart.Choice }
+    val cards = message.parts.filter { it.isCard }
     if (cards.isEmpty()) return
     val host = LocalCardHost.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
@@ -104,7 +106,12 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
                     onSend = { host?.onSecret?.invoke(message.id, it) },
                     onDismiss = { host?.onDismiss?.invoke(message.id) },
                 )
-                is MessagePart.Choice -> ChoiceCard(card, access, onChoose = { host?.onChoose?.invoke(message.id, it) })
+                is MessagePart.Choice -> ChoiceCard(
+                    card, access, sent,
+                    onChoose = { host?.onChoose?.invoke(message.id, it) },
+                    onDismiss = { host?.onDismissChoice?.invoke(message.id) },
+                )
+                is MessagePart.AppConnect -> AppConnectCard(card, onConnect = host?.onConnectApp)
                 is MessagePart.ToolQuestion -> ToolQuestionCard(
                     card, access, sent,
                     formOf = { zone -> host?.forms?.getOrPut(message.id) { ToolFormState(card.fields, zone) } ?: ToolFormState(card.fields, zone) },
@@ -177,17 +184,16 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
     }
 }
 
-/** A question whose options are answered with a message, such as a new account's first one. */
+/** The first bot's question: one of its options answers it, or it is closed without an answer. */
 @Composable
-fun ChoiceCard(choice: MessagePart.Choice, access: CardAccess, onChoose: (String) -> Unit, modifier: Modifier = Modifier) {
+fun ChoiceCard(choice: MessagePart.Choice, access: CardAccess, sent: CardSend?, onChoose: (String) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val answered = choice.answerId != null
-    val open = !answered && access == CardAccess.OPEN
-    CardShell(Nadi2Icons.CircleQuestionMark, choice.question, choice.subtitle.orEmpty(), modifier) {
-        CardOptions(choice.options, chosen = choice.answerId, answered = answered, enabled = open, sent = null, onChoose)
-        when {
-            answered -> Unit
-            open -> CardHint(stringResource(Res.string.card_type_own))
-            else -> CardWaiting(access)
+    val enabled = !answered && access == CardAccess.OPEN && sent?.busy != true
+    CardShell(Nadi2Icons.CircleQuestionMark, choice.question, choice.subtitle.orEmpty(), modifier, onDismiss = if (enabled) onDismiss else null) {
+        CardOptions(choice.options, chosen = choice.answerId, answered = answered, enabled = enabled, sent = sent?.takeIf { it.busy }?.answer, onChoose)
+        if (!answered) {
+            CardSendLine(sent?.takeIf { !it.busy })
+            CardWaiting(access)
         }
     }
 }
