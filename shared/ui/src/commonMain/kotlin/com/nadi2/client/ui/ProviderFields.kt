@@ -220,9 +220,9 @@ private fun PasteLink(onText: (String) -> Unit) {
 /** One choice of a [SelectField]. */
 internal data class SelectOption(val value: String, val label: String)
 
-/** A field whose value comes from a menu; a long menu can be searched. */
+/** A field whose value comes from a menu; a long menu can be searched, with [search] in its empty search field. */
 @Composable
-internal fun SelectField(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, mono: Boolean = false) {
+internal fun SelectField(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, mono: Boolean = false, search: String = stringResource(Res.string.models_search)) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     var open by remember { mutableStateOf(false) }
@@ -247,7 +247,7 @@ internal fun SelectField(label: String, options: List<SelectOption>, value: Stri
         }
         DropdownMenu(open, onDismissRequest = { open = false }, Modifier.widthIn(min = 260.dp).heightIn(max = 360.dp), containerColor = colors.dialog) {
             val searchable = options.size > SEARCHABLE
-            if (searchable) SearchField(query, Modifier.padding(horizontal = 10.dp, vertical = 4.dp).widthIn(max = 320.dp), placeholder = stringResource(Res.string.models_search), onClear = { query.clearText() })
+            if (searchable) SearchField(query, Modifier.padding(horizontal = 10.dp, vertical = 4.dp).widthIn(max = 320.dp), placeholder = search, onClear = { query.clearText() })
             val words = query.text.toString()
             // The chosen one stays in sight at the top of a menu cut short.
             val matches = (if (searchable) options.sortedByDescending { it.value == value } else options).filter { it.label.contains(words.trim(), ignoreCase = true) || it.value.contains(words.trim(), ignoreCase = true) }

@@ -74,6 +74,7 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.coming_soon_body
 import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.home_search
 import com.nadi2.client.ui.resources.settings_account
 import com.nadi2.client.ui.resources.settings_appearance
 import com.nadi2.client.ui.resources.settings_change_password
@@ -427,7 +428,7 @@ private fun SelectRow(label: String, options: List<SelectOption>, value: String,
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Text(label, Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control)
-    SelectField(label, options, value, onSelect, Modifier.width(Nadi2Layout.themeControlWidth))
+    SelectField(label, options, value, onSelect, Modifier.width(Nadi2Layout.themeControlWidth), search = stringResource(Res.string.home_search))
 }
 
 /**
