@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -15,6 +17,7 @@ import com.nadi2.client.data.thread.AskAction
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.CardError
 import com.nadi2.client.data.thread.CardSend
+import com.nadi2.client.data.thread.ChoiceOption
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.ToolField
 import com.nadi2.client.data.thread.ToolQuestionStatus
@@ -65,6 +68,28 @@ class CardsUiTest {
         onNodeWithText("Or type your own answer below.").assertExists()
         onNodeWithText("Seven Terraces").performClick()
         assertEquals(listOf("b1"), answers)
+    }
+
+    private val focus = MessagePart.Choice("What do you want me on first?", listOf(ChoiceOption("day", "A", "Day-to-day work"), ChoiceOption("inbox", "B", "Inbox & email")))
+
+    @Test
+    fun aChoiceIsMadeWithATap() = runComposeUiTest {
+        val chosen = mutableListOf<String>()
+        show { ChoiceCard(focus, CardAccess.OPEN, { chosen += it }) }
+        onNodeWithText("What do you want me on first?").assertExists()
+        onNodeWithText("Or type your own answer below.").assertExists()
+        onNodeWithText("Inbox & email").performClick()
+        assertEquals(listOf("inbox"), chosen)
+    }
+
+    @Test
+    fun anAnsweredChoiceIsMarkedAndTakesNoOther() = runComposeUiTest {
+        val chosen = mutableListOf<String>()
+        show { ChoiceCard(focus.copy(answerId = "inbox"), CardAccess.OPEN, { chosen += it }) }
+        onNodeWithText("Inbox & email").assertIsSelected().assertIsNotEnabled()
+        onNodeWithText("Day-to-day work").assertIsNotSelected().assertIsNotEnabled().performClick()
+        onNodeWithText("Or type your own answer below.").assertDoesNotExist()
+        assertEquals(emptyList(), chosen)
     }
 
     @Test

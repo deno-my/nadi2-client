@@ -5,7 +5,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
@@ -104,6 +103,18 @@ sealed interface MessagePart {
         /** The site as a person knows it, such as `penanghotels.example`. */
         val site: String? get() = origin?.let { siteHost(it, full = kind == SecretKind.CODE) }
     }
+
+    /**
+     * A question with lettered options that is not tied to a reply, such as the first bot's "What do
+     * you want me on first?". Choosing one sends its label as the person's message.
+     */
+    data class Choice(
+        val question: String,
+        val options: List<ChoiceOption>,
+        val subtitle: String? = null,
+        /** The chosen option's id, once there is one. */
+        val answerId: String? = null,
+    ) : MessagePart
 
     /** A small form a connected tool asks to have filled in while it works. */
     data class ToolQuestion(
@@ -215,13 +226,7 @@ data class ChatMessage(
                 "ask" -> secretPart(o) ?: askPart(o) ?: str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
                 "tool_question" -> toolQuestionPart(o)
                     ?: (o["question"] as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
-                // The onboarding card: the App API has no route to answer it.
-                "choice" -> str("question")?.takeIf { it.isNotBlank() }?.let { question ->
-                    val options = (o["options"] as? JsonArray)?.mapNotNull {
-                        it.jsonObject["label"]?.jsonPrimitive?.contentOrNull
-                    }.orEmpty()
-                    MessagePart.Notice(if (options.isEmpty()) question else "$question\n" + options.joinToString("\n") { "- $it" })
-                }
+                "choice" -> choicePart(o)
                 "handoff", "bot_message_sent", "channel_message", "meta" ->
                     str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
                 "bot_message_received" -> str("text")?.takeIf { it.isNotBlank() }?.let { text ->

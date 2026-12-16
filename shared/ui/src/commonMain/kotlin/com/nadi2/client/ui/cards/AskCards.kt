@@ -46,6 +46,7 @@ import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.CardError
 import com.nadi2.client.data.thread.CardSend
 import com.nadi2.client.data.thread.ChatMessage
+import com.nadi2.client.data.thread.ChoiceOption
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.RoutineChange
 import com.nadi2.client.data.thread.isSettled
@@ -72,6 +73,7 @@ class CardHost(
     val sent: (messageId: String) -> CardSend?,
     val onAnswer: (messageId: String, answer: String) -> Unit,
     val onDismiss: (messageId: String) -> Unit,
+    val onChoose: (messageId: String, optionId: String) -> Unit,
     val onToolAnswer: (messageId: String, values: JsonObject?) -> Unit,
     val onSecret: (messageId: String, value: String) -> Unit,
     val onOpenLogin: (messageId: String) -> Unit,
@@ -85,7 +87,7 @@ val LocalCardHost = staticCompositionLocalOf<CardHost?> { null }
 /** The cards of a bot's message, under its text. */
 @Composable
 internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
-    val cards = message.parts.filter { it is MessagePart.Ask || it is MessagePart.Secret || it is MessagePart.ToolQuestion }
+    val cards = message.parts.filter { it is MessagePart.Ask || it is MessagePart.Secret || it is MessagePart.ToolQuestion || it is MessagePart.Choice }
     if (cards.isEmpty()) return
     val host = LocalCardHost.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
@@ -102,6 +104,7 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
                     onSend = { host?.onSecret?.invoke(message.id, it) },
                     onDismiss = { host?.onDismiss?.invoke(message.id) },
                 )
+                is MessagePart.Choice -> ChoiceCard(card, access, onChoose = { host?.onChoose?.invoke(message.id, it) })
                 is MessagePart.ToolQuestion -> ToolQuestionCard(
                     card, access, sent,
                     formOf = { zone -> host?.forms?.getOrPut(message.id) { ToolFormState(card.fields, zone) } ?: ToolFormState(card.fields, zone) },
@@ -174,26 +177,47 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
     }
 }
 
+/** A question whose options are answered with a message, such as a new account's first one. */
+@Composable
+fun ChoiceCard(choice: MessagePart.Choice, access: CardAccess, onChoose: (String) -> Unit, modifier: Modifier = Modifier) {
+    val answered = choice.answerId != null
+    val open = !answered && access == CardAccess.OPEN
+    CardShell(Nadi2Icons.CircleQuestionMark, choice.question, choice.subtitle.orEmpty(), modifier) {
+        CardOptions(choice.options, chosen = choice.answerId, answered = answered, enabled = open, sent = null, onChoose)
+        when {
+            answered -> Unit
+            open -> CardHint(stringResource(Res.string.card_type_own))
+            else -> CardWaiting(access)
+        }
+    }
+}
+
+@Composable
+private fun AskOptions(ask: MessagePart.Ask, enabled: Boolean, sent: String?, onAnswer: (String) -> Unit) = CardOptions(
+    ask.actions.mapIndexed { index, action -> ChoiceOption(action.id, optionLetter(index), action.label) },
+    chosen = if (ask.answered) chosenOption(ask)?.id else null,
+    answered = ask.answered, enabled = enabled, sent = sent, onAnswer = onAnswer,
+)
+
 /** The lettered options of a question; once answered, the chosen one is checked and the others fade. */
 @Composable
-private fun AskOptions(ask: MessagePart.Ask, enabled: Boolean, sent: String?, onAnswer: (String) -> Unit) {
+private fun CardOptions(options: List<ChoiceOption>, chosen: String?, answered: Boolean, enabled: Boolean, sent: String?, onAnswer: (String) -> Unit) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
-    val chosen = if (ask.answered) chosenOption(ask)?.id else null
     val style = Nadi2Theme.type.body.let { if (desktop) Nadi2Theme.type.secondary else it.copy(fontSize = 16.sp, lineHeight = 21.sp) }
     Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-        ask.actions.forEachIndexed { index, action ->
-            val on = action.id == chosen
-            val sending = !ask.answered && sent == action.id
+        for (option in options) {
+            val on = option.id == chosen
+            val sending = !answered && sent == option.id
             val shape = RoundedCornerShape(Nadi2Radius.inset)
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .alpha(if (ask.answered && !on) 0.45f else 1f)
+                    .alpha(if (answered && !on) 0.45f else 1f)
                     .clip(shape)
                     .hairline(if (on) colors.foreground else colors.cardOutline, shape)
-                    .clickable(enabled = enabled, role = Role.Button) { onAnswer(action.id) }
-                    .semantics { if (ask.answered) selected = on }
+                    .clickable(enabled = enabled, role = Role.Button) { onAnswer(option.id) }
+                    .semantics { if (answered) selected = on }
                     .padding(horizontal = if (desktop) 10.dp else 12.dp, vertical = if (desktop) 8.dp else 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -206,13 +230,13 @@ private fun AskOptions(ask: MessagePart.Ask, enabled: Boolean, sent: String?, on
                         Nadi2Icon(Nadi2Icons.Check, if (desktop) 12.dp else 14.dp, colors.primaryForeground)
                     } else {
                         Text(
-                            optionLetter(index),
+                            option.letter,
                             color = colors.mutedForeground,
                             style = Nadi2Theme.type.footnote.copy(fontSize = if (desktop) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold),
                         )
                     }
                 }
-                Text(action.label, Modifier.weight(1f), color = colors.foreground, style = style)
+                Text(option.label, Modifier.weight(1f), color = colors.foreground, style = style)
                 if (sending) Text(stringResource(Res.string.card_sending), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
             }
         }

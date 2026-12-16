@@ -41,8 +41,9 @@ internal fun said(text: String) = """{"kind":"text","text":${JsonPrimitive(text)
 internal val FIRST_QUESTION = CardScreen(
     FakeBots.NADI, null,
     listOf(
-        """{"kind":"ask","text":"What do you want me on first?","actions":[{"id":"a","label":"Day-to-day work"},{"id":"b","label":"Inbox & email"},""" +
-            """{"id":"c","label":"Research & writing"},{"id":"d","label":"A bit of everything"}]}""",
+        """{"kind":"choice","question":"What do you want me on first?","options":[{"id":"day","letter":"A","label":"Day-to-day work"},""" +
+            """{"id":"inbox","letter":"B","label":"Inbox & email"},{"id":"research","letter":"C","label":"Research & writing"},""" +
+            """{"id":"everything","letter":"D","label":"A bit of everything"}]}""",
     ),
 )
 

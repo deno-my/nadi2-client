@@ -130,6 +130,8 @@ data class ThreadState(
      * with its reply stopped; a tool's form is answered while the reply is going on.
      */
     fun cardAccess(message: ChatMessage, card: MessagePart): CardAccess {
+        // No reply waits on it: it is answered with a message, at any time.
+        if (card is MessagePart.Choice) return CardAccess.OPEN
         val run = runs.firstOrNull { it.runId == message.runId } ?: return CardAccess.CLOSED
         return when {
             run.userId != null && userId != null && run.userId != userId -> CardAccess.SOMEONE_ELSE
@@ -413,6 +415,25 @@ class ThreadStore(
         val body = text.trim()
         val attached = if (files?.state?.value?.files.isNullOrEmpty()) emptyList() else files!!.take()
         if (body.isEmpty() && attached.isEmpty()) return false
+        post(body, attached, reply)
+        return true
+    }
+
+    /**
+     * Answers the [MessagePart.Choice] of message [messageId]: the option's label goes as your
+     * message, quoting the question so the bot knows what it answers. What is in the composer stays
+     * there. Returns false when there is no such option or the question has its answer.
+     */
+    fun choose(messageId: String, optionId: String): Boolean {
+        val message = state.value.messages.withChoiceAnswers().firstOrNull { it.id == messageId } ?: return false
+        val choice = message.parts.firstNotNullOfOrNull { it as? MessagePart.Choice }?.takeIf { it.answerId == null } ?: return false
+        val option = choice.options.firstOrNull { it.id == optionId } ?: return false
+        // Quoted whole: the server writes the question in itself, and drops a passage picked from a question.
+        post(option.label.trim(), emptyList(), ReplyQuote(messageId, choice.question, whole = true))
+        return true
+    }
+
+    private fun post(body: String, attached: List<OutgoingFile>, reply: ReplyQuote?) {
         val nonce = secureRandomBytes(16).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         val message = ChatMessage(
             id = "local-$nonce",
@@ -429,7 +450,6 @@ class ThreadStore(
         if (attached.isNotEmpty()) outgoingFiles[message.id] = attached
         mutableState.update { it.copy(messages = it.messages + message, notice = null) }
         scope.launch { deliver(message) }
-        return true
     }
 
     /** Sends a message that could not be sent again, with the same nonce so the server keeps one copy. */
