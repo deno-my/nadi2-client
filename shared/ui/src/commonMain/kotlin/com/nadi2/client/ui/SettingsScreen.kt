@@ -127,7 +127,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, providers: ProvidersViewModel, 
         when (shown) {
             SettingsPage.MODELS -> providers.load()
             SettingsPage.BILLING -> billing.open()
-            else -> Unit
+            SettingsPage.GENERAL, SettingsPage.ACCOUNT -> viewModel.readAccount()
         }
     }
     SettingsContent(

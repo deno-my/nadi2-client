@@ -104,25 +104,35 @@ class SettingsViewModel(
 
     val state: StateFlow<SettingsUiState> = mutableState.asStateFlow()
 
+    private var zoneChanges = 0
+
     init {
         settings.settings
             .onEach { s -> mutableState.update { it.copy(appearance = s.appearance, language = s.language) } }
             .launchIn(scope)
-        scope.launch {
-            val account = runCatching { loadAccount() }.getOrNull() ?: return@launch
-            mutableState.update { it.copy(account = account) }
-        }
+        readAccount()
     }
 
     fun setAppearance(appearance: Appearance) = settings.setAppearance(appearance)
 
     fun setLanguage(language: AppLanguage) = settings.setLanguage(language)
 
+    /** Reads the account again, as when Settings opens: its time zone may have been set since, here or on another device. */
+    fun readAccount() {
+        val before = zoneChanges
+        scope.launch {
+            val account = runCatching { loadAccount() }.getOrNull() ?: return@launch
+            // A zone chosen meanwhile is newer than the one read.
+            mutableState.update { it.copy(account = if (zoneChanges == before) account else account.copy(timeZone = it.account.timeZone)) }
+        }
+    }
+
     /** Shows the zone at once, and puts the old one back when it could not be saved. */
     fun setTimeZone(zone: String) {
         val before = state.value.account.timeZone
         if (zone == before) return
         fun show(zone: String?, failed: Boolean) = mutableState.update { it.copy(account = it.account.copy(timeZone = zone), zoneFailed = failed) }
+        zoneChanges++
         show(zone, failed = false)
         scope.launch {
             // A newer choice is not undone by an older one that failed.

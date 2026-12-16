@@ -109,6 +109,27 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun theAccountIsReadAgainWhenSettingsOpens() = runTest {
+        var account = AINA
+        var gate = CompletableDeferred(Unit)
+        val vm = model(loadAccount = { account.also { gate.await() } })
+        runCurrent()
+        // The app gave the account the computer's zone meanwhile.
+        account = AINA.copy(timeZone = "Asia/Tokyo")
+        vm.readAccount()
+        runCurrent()
+        assertEquals("Asia/Tokyo", vm.state.value.account.timeZone)
+        // A zone chosen while it is being read stays.
+        gate = CompletableDeferred()
+        vm.readAccount()
+        runCurrent()
+        vm.setTimeZone("Europe/Paris")
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals("Europe/Paris", vm.state.value.account.timeZone)
+    }
+
+    @Test
     fun theZonesHaveTheirNamesAndTheChosenOne() {
         val options = timeZoneOptions("Asia/Kuala_Lumpur", "Not set")
         assertEquals("Asia/Kuala Lumpur", options.single { it.value == "Asia/Kuala_Lumpur" }.label)
