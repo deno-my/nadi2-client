@@ -46,7 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Signing in inside the app: Apple, Google, or an email and password, with Create account and Forgot password, over a sky that is day in the light theme and night in the dark one. A server that does not offer a way in yet leaves its button out.
 - The first steps of a new account: a short survey, the plan (Free, Monthly or Yearly), setting up your AI, and a first chat with Nadi. On iPhone a plan is paid for through the App Store, at the store's price; on a computer in the browser.
-- A banner over the chat list when your email is not verified, with Resend, and a question when your device is in another time zone than your account.
+- A banner over the Space tabs and the chat list when your email is not verified, with Resend, and a question when your device is in another time zone than your account.
 
 ### Changed
 
