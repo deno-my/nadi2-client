@@ -254,7 +254,7 @@ private fun ColumnScope.ForgotForm(model: SignInViewModel, state: SignInUiState)
     SubmitButton(stringResource(Res.string.forgot_submit), model, state)
     FormError(state.error)
     Spacer(Modifier.height(if (desktop) 18.dp else 4.dp))
-    FormLink(stringResource(Res.string.forgot_back), model::back)
+    FormLink(stringResource(Res.string.forgot_back), model::back, Modifier.fillMaxWidth())
 }
 
 /** An email is on its way to [address], which [text] names. */
@@ -274,7 +274,7 @@ private fun ColumnScope.EmailSent(text: String, address: String, onBack: () -> U
         textAlign = TextAlign.Center,
     )
     Spacer(Modifier.height(if (desktop) 18.dp else 20.dp))
-    FormLink(stringResource(Res.string.forgot_back), onBack)
+    FormLink(stringResource(Res.string.forgot_back), onBack, Modifier.fillMaxWidth())
 }
 
 @Composable
@@ -388,7 +388,7 @@ private fun ColumnScope.DeveloperActions(model: SignInViewModel, state: SignInUi
                 Nadi2Button(stringResource(Res.string.common_cancel), model::cancel, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
             }
         } else {
-            FormLink(stringResource(Res.string.signin_continue_in_browser), model::signInWithBrowser)
+            FormLink(stringResource(Res.string.signin_continue_in_browser), model::signInWithBrowser, Modifier.fillMaxWidth())
         }
     }
     if (editing) {

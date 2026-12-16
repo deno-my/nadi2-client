@@ -1,5 +1,7 @@
 package com.nadi2.client.ui
 
+import kotlin.test.assertEquals
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -156,6 +158,8 @@ class SignInUiTest {
         onNodeWithText("Send reset link").performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Check your email")).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("If aina@example.com has an account, a link to reset your password is on its way.").assertExists()
+        val middle = onRoot().fetchSemanticsNode().boundsInRoot.center.x
+        assertEquals(middle, onNodeWithText("Back to sign in").fetchSemanticsNode().boundsInRoot.center.x, 1f)
         onNodeWithText("Back to sign in").performClick()
         onNodeWithText("Sign in to Nadi Bot").assertExists()
     }
