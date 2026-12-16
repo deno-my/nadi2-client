@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_name">Nama</string>
+    <string name="account_edit">Edit</string>
+    <string name="account_save">Simpan</string>
+    <string name="account_rename">Namakan semula</string>
+    <string name="account_delete">Padam</string>
+    <string name="account_password_current">Kata laluan semasa</string>
+    <string name="account_password_new">Kata laluan baharu</string>
+    <string name="account_password_again">Sahkan kata laluan</string>
+    <string name="account_password_note">Ini akan melog keluar anda pada peranti lain.</string>
+    <string name="account_password_changed">Kata laluan telah ditukar. Peranti anda yang lain telah dilog keluar.</string>
+    <string name="account_google">Google</string>
+    <string name="account_google_linked">Dipautkan</string>
+    <string name="account_google_waiting">Selesaikan pautan dalam pelayar anda.</string>
+    <string name="account_passkey">Kunci laluan</string>
+    <string name="account_passkey_add">Tambah kunci laluan</string>
+    <string name="account_passkey_options">Pilihan untuk %1$s</string>
+    <string name="account_passkey_rename">Namakan semula %1$s</string>
+    <string name="account_passkey_delete">Padam %1$s</string>
+    <string name="account_passkey_delete_title">Padam “%1$s”?</string>
+    <string name="account_passkey_delete_body">Ini tidak boleh dibuat asal.</string>
+    <string name="account_delete_title">Padam akaun anda?</string>
+    <string name="account_delete_body">Ini memadamkan akaun, bot, perbualan, ingatan, fail dan sambungan tersimpan anda secara kekal. Ini tidak boleh dibuat asal.</string>
+    <string name="account_delete_code">Kod pemadaman</string>
+    <string name="account_delete_code_send">Hantar kod pemadaman</string>
+    <string name="account_delete_code_again">Hantar kod baharu</string>
+    <string name="account_delete_code_sent">Dihantar ke %1$s</string>
+    <string name="account_delete_unavailable">Akaun anda tiada kata laluan, dan pelayan ini tidak boleh menghantar kod melalui e-mel. Minta pihak yang mengendalikan pelayan untuk memadamkannya.</string>
+    <string name="account_store_apple">Langganan App Store anda terus dicaj sehingga anda membatalkannya.</string>
+    <string name="account_store_apple_how">Batalkan dahulu di Tetapan › Akaun Apple › Langganan.</string>
+    <string name="account_store_google">Langganan Google Play anda terus dicaj sehingga anda membatalkannya.</string>
+    <string name="account_store_google_how">Batalkan dahulu di Google Play › Pembayaran dan langganan.</string>
+    <string name="account_store_manage">Urus langganan</string>
+    <string name="account_store_delete_anyway">Padam juga</string>
+    <string name="account_problem_differ">Kata laluan tidak sepadan</string>
+    <string name="account_problem_password">Kata laluan itu tidak betul.</string>
+    <string name="account_problem_length">Gunakan 8 hingga 128 aksara untuk kata laluan anda.</string>
+    <string name="account_problem_code">Kod itu salah atau telah tamat tempoh.</string>
+    <string name="account_problem_google_email">Gunakan akaun Google dengan e-mel yang sama seperti akaun ini, dan sahkan e-mel itu dahulu.</string>
+    <string name="account_problem_google_taken">Akaun Google itu sudah digunakan untuk log masuk ke akaun lain.</string>
+</resources>

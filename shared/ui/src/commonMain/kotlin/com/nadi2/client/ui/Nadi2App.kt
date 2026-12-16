@@ -130,7 +130,7 @@ fun Nadi2App(
                     SessionState.Loading -> StartingUp()
                     is SessionState.SignedOut -> OwnViewModels { SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer) }
                     is SessionState.SignedIn -> key(s) {
-                        SignedInApp(session, sale, preferences) { start, purchases -> HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases) }
+                        SignedInApp(session, sale, preferences) { start, purchases -> HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social) }
                     }
                 }
             }

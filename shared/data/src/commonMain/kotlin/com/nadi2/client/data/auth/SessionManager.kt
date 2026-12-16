@@ -22,7 +22,12 @@ sealed interface SessionState {
     data class SignedOut(val config: Nadi2Config) : SessionState
 
     /** The token is kept out of [toString] so it never lands in a log. */
-    class SignedIn(val config: Nadi2Config, val token: String) : SessionState {
+    class SignedIn(
+        val config: Nadi2Config,
+        val token: String,
+        /** The token took the place of another one, as a new password ends every sign-in before it. */
+        val passwordChanged: Boolean = false,
+    ) : SessionState {
         override fun toString(): String = "SignedIn(server=${config.baseUrl})"
         override fun equals(other: Any?): Boolean = other is SignedIn && other.config == config && other.token == token
         override fun hashCode(): Int = config.hashCode() * 31 + token.hashCode()
@@ -163,6 +168,16 @@ class SessionManager(
     suspend fun onSessionRefused(token: String) {
         val signedIn = state.value as? SessionState.SignedIn ?: return
         if (signedIn.token == token) forget(signedIn.config)
+    }
+
+    /**
+     * Goes on with [token], which the server gave for the one it ended with the old password. When it
+     * cannot be saved the person stays signed in until the app closes.
+     */
+    suspend fun onPasswordChanged(token: String) {
+        val signedIn = state.value as? SessionState.SignedIn ?: return
+        guard { tokens.saveToken(signedIn.config, token) }
+        mutableState.value = SessionState.SignedIn(signedIn.config, token, passwordChanged = true)
     }
 
     /** A client for the App API on the current server, sending the current token. */

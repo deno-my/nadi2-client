@@ -27,6 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -70,6 +71,7 @@ import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_activity_log
 import com.nadi2.client.ui.resources.settings_approvals
 import com.nadi2.client.ui.resources.settings_billing
+import com.nadi2.client.ui.resources.settings_change_password
 import com.nadi2.client.ui.resources.settings_computers
 import com.nadi2.client.ui.resources.settings_general
 import com.nadi2.client.ui.resources.settings_memory
@@ -124,19 +126,20 @@ private val SheetGap = 8.dp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PhoneSettingsSheet(viewModel: SettingsViewModel, providers: ProvidersViewModel, spaceModels: SpaceModelsViewModel, spaceId: String?, billing: BillingViewModel, soldInStore: Boolean, height: Dp, onClosed: () -> Unit) {
+fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onClosed: () -> Unit) {
+    val viewModel = models.settings
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val providersState by providers.state.collectAsStateWithLifecycle()
-    val spaceModelsState by spaceModels.state.collectAsStateWithLifecycle()
-    val billingState by billing.state.collectAsStateWithLifecycle()
-    LaunchedEffect(state.openPage, spaceId, providersState.catalog) { if (state.openPage == SettingsPage.MODELS) spaceModels.load(spaceId) }
+    val providersState by models.providers.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state.openPage, spaceId, providersState.catalog) { if (state.openPage == SettingsPage.MODELS) models.spaceModels.load(spaceId) }
     LaunchedEffect(state.openPage) {
         when (state.openPage) {
-            SettingsPage.MODELS -> providers.load()
-            SettingsPage.BILLING -> billing.open()
+            SettingsPage.MODELS -> models.providers.load()
+            SettingsPage.BILLING -> models.billing.open()
+            SettingsPage.ACCOUNT -> models.account.load()
             else -> Unit
         }
     }
+    DisposableEffect(state.openPage) { onDispose { models.account.leave() } }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val close: () -> Unit = { scope.launch { sheet.hide() }.invokeOnCompletion { if (!sheet.isVisible) onClosed() } }
@@ -147,30 +150,27 @@ fun PhoneSettingsSheet(viewModel: SettingsViewModel, providers: ProvidersViewMod
         Box(Modifier.fillMaxWidth().height(height - top - SheetGap - 11.dp)) {
             val back = {
                 val within = when (state.openPage) {
-                    SettingsPage.MODELS -> providers.back()
-                    SettingsPage.BILLING -> billing.back()
+                    SettingsPage.MODELS -> models.providers.back()
+                    SettingsPage.BILLING -> models.billing.back()
+                    SettingsPage.ACCOUNT -> models.account.close()
                     else -> false
                 }
                 if (!within) viewModel.closePage()
             }
-            PhonePages(phoneSettingsPages(viewModel, state, providers, providersState, { SpaceModelsContent(spaceModels, spaceModelsState) }, billing, billingState, soldInStore, back, close), onBack = back, inSheet = true)
+            PhonePages(phoneSettingsPages(models, state, providersState, back, close), onBack = back, inSheet = true)
         }
     }
 }
 
 @Composable
-private fun phoneSettingsPages(
-    viewModel: SettingsViewModel,
-    state: SettingsUiState,
-    providers: ProvidersViewModel,
-    providersState: ProvidersUiState,
-    underProviders: @Composable () -> Unit,
-    billing: BillingViewModel,
-    billingState: BillingUiState,
-    soldInStore: Boolean,
-    back: () -> Unit,
-    close: () -> Unit,
-): List<PhonePage> = buildList {
+private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, providersState: ProvidersUiState, back: () -> Unit, close: () -> Unit): List<PhonePage> = buildList {
+    val viewModel = models.settings
+    val providers = models.providers
+    val billing = models.billing
+    val account = models.account
+    val spaceModelsState by models.spaceModels.state.collectAsStateWithLifecycle()
+    val billingState by billing.state.collectAsStateWithLifecycle()
+    val accountState by account.state.collectAsStateWithLifecycle()
     add(
         PhonePage("settings") {
             SheetPage(stringResource(Res.string.settings_title), onBack = null, onClose = close) {
@@ -196,22 +196,32 @@ private fun phoneSettingsPages(
                 }
             },
         )
-        state.openPage == SettingsPage.ACCOUNT -> add(
-            PhonePage(SettingsPage.ACCOUNT) {
-                SheetPage(stringResource(SettingsPage.ACCOUNT.title), onBack = back, onClose = close) { AccountSettings(state.account) }
-            },
-        )
+        state.openPage == SettingsPage.ACCOUNT -> {
+            add(
+                PhonePage(SettingsPage.ACCOUNT) {
+                    SheetPage(stringResource(SettingsPage.ACCOUNT.title), onBack = back, onClose = close) {
+                        AccountSettings(account, accountState, state.account)
+                        AccountQuestions(account, accountState, state.account)
+                    }
+                },
+            )
+            if (accountState.step == AccountStep.Password) add(
+                PhonePage(AccountStep.Password) {
+                    SheetPage(stringResource(Res.string.settings_change_password), onBack = back, onClose = close) { PasswordPage(account, accountState) }
+                },
+            )
+        }
         state.openPage == SettingsPage.MODELS -> providersState.pages.forEachIndexed { index, page ->
             val shown = providersState.copy(pages = providersState.pages.take(index + 1))
             add(
                 PhonePage(page) {
-                    SheetPage(providerPageTitle(shown), onBack = back, onClose = close) { ProviderPageContent(providers, shown, underProviders) }
+                    SheetPage(providerPageTitle(shown), onBack = back, onClose = close) { ProviderPageContent(providers, shown) { SpaceModelsContent(models.spaceModels, spaceModelsState) } }
                 },
             )
         }
         state.openPage == SettingsPage.BILLING -> for (choosing in listOfNotNull(false, true.takeIf { billingState.choosing })) add(
             PhonePage("billing $choosing") {
-                SheetPage(billingPageTitle(choosing), onBack = back, onClose = close) { BillingPageContent(billing, billingState, soldInStore, choosing) }
+                SheetPage(billingPageTitle(choosing), onBack = back, onClose = close) { BillingPageContent(billing, billingState, models.soldInStore, choosing) }
             },
         )
     }

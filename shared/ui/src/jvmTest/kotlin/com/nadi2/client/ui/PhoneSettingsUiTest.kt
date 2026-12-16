@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,7 @@ import kotlinx.coroutines.test.setMain
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class PhoneSettingsUiTest {
     private val calls = CopyOnWriteArrayList<String>()
+    private lateinit var session: SessionManager
 
     @BeforeTest
     fun setMain() = Dispatchers.setMain(Dispatchers.Unconfined)
@@ -81,6 +83,10 @@ class PhoneSettingsUiTest {
                     HttpStatusCode.OK, json,
                 )
                 path == "/billing/status" -> respond("""{"balanceUsd":18.4,"access":true}""", HttpStatusCode.OK, json)
+                path == "/account/security" -> respond("""{"hasPassword":true,"passwordChangeEnabled":true,"linkedProviderIds":["credential"],"emailDeletion":false,"passkeys":true}""", HttpStatusCode.OK, json)
+                path == "/account/passkeys" -> respond("""[{"id":"k1","name":"Aina's iPhone","createdAt":"2026-11-03T01:02:03.000Z"}]""", HttpStatusCode.OK, json)
+                path == "/billing/store-subscription" -> respond("""{"store":"app_store"}""", HttpStatusCode.OK, json)
+                path == "/account/delete" -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 path.endsWith("/events") -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
                 else -> {
                     calls += path
@@ -90,14 +96,15 @@ class PhoneSettingsUiTest {
         }
         val config = Nadi2Config("https://example.test")
         val tokens = SessionTokenStore(InMemorySecureStore())
-        val session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
-        runBlocking {
+        session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
+        val signedIn = runBlocking {
             tokens.saveToken(config, "t")
             session.restore()
+            session.state.value as SessionState.SignedIn
         }
         setContent {
             Nadi2Theme(darkTheme = dark, formFactor = Nadi2FormFactor.TOUCH, reduceMotion = reduceMotion) {
-                Box(Modifier.requiredSize(390.dp, 844.dp)) { HomeScreen(session, session.state.value as SessionState.SignedIn, sale = PlanSale.Browser) }
+                Box(Modifier.requiredSize(390.dp, 844.dp)) { HomeScreen(session, signedIn, sale = PlanSale.Browser) }
             }
         }
         waitUntil(timeoutMillis = 5_000) { shows("Writer") && shows("A") }
@@ -182,10 +189,41 @@ class PhoneSettingsUiTest {
             waitForIdle()
             onNodeWithText("Settings").assertIsDisplayed()
         }
-        onNodeWithText("Aina Rahman").performScrollTo().performClick()
+    }
+
+    @Test
+    fun theAccountIsChangedAndDeleted() = phone {
+        openSettings()
+        onNodeWithText("Aina Rahman").performClick()
+        waitUntil(timeoutMillis = 5_000) { shows("Delete account") }
+        for (name in listOf("Account", "Aina Rahman", "Change password", "Passkeys", "Aina's iPhone", "Add passkey")) onNodeWithText(name).assertIsDisplayed()
+        // This device has no Google sign-in here, and making a passkey waits.
+        onNodeWithText("Link Google").assertDoesNotExist()
+        assertEquals(1, onAllNodesWithText("Coming soon").fetchSemanticsNodes().size)
+
+        onNodeWithText("Aina Rahman").performClick()
+        onNodeWithText("Edit name").assertIsDisplayed()
+        onNodeWithText("Cancel").performClick()
+
+        onNodeWithText("Change password").performClick()
         waitForIdle()
-        for (name in listOf("Account", "Aina Rahman", "Edit name", "Link Google", "Change password", "Passkeys", "Delete account")) onNodeWithText(name).assertIsDisplayed()
-        assertEquals(5, onAllNodesWithText("Coming soon").fetchSemanticsNodes().size)
+        onNodeWithContentDescription("Confirm password").assertIsDisplayed()
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+
+        onNodeWithContentDescription("Options for Aina's iPhone").performClick()
+        onNodeWithText("Rename").assertIsDisplayed()
+        onNodeWithText("Delete").performClick()
+        onNodeWithText("This can’t be undone.").assertIsDisplayed()
+        onNodeWithText("Cancel").performClick()
+
+        onNodeWithText("Delete account").performClick()
+        waitUntil(timeoutMillis = 5_000) { shows("Delete anyway") }
+        onNodeWithText("Delete anyway").performClick()
+        onNodeWithText("Delete your account?").assertIsDisplayed()
+        onNodeWithContentDescription("Current password").performTextInput("secret")
+        onNodeWithText("Delete").performClick()
+        waitUntil(timeoutMillis = 5_000) { session.state.value is SessionState.SignedOut }
     }
 
     @Test

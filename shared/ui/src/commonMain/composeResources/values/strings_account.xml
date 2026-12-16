@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The account in Settings: its name, how it signs in, and deleting it. Malay is in values-ms. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="account_name">Name</string>
+    <string name="account_edit">Edit</string>
+    <string name="account_save">Save</string>
+    <string name="account_rename">Rename</string>
+    <string name="account_delete">Delete</string>
+    <string name="account_password_current">Current password</string>
+    <string name="account_password_new">New password</string>
+    <string name="account_password_again">Confirm password</string>
+    <string name="account_password_note">This signs you out on your other devices.</string>
+    <string name="account_password_changed">Password changed. Your other devices are signed out.</string>
+    <string name="account_google">Google</string>
+    <string name="account_google_linked">Linked</string>
+    <string name="account_google_waiting">Finish linking in your browser.</string>
+    <string name="account_passkey">Passkey</string>
+    <string name="account_passkey_add">Add passkey</string>
+    <string name="account_passkey_options">Options for %1$s</string>
+    <string name="account_passkey_rename">Rename %1$s</string>
+    <string name="account_passkey_delete">Delete %1$s</string>
+    <string name="account_passkey_delete_title">Delete “%1$s”?</string>
+    <string name="account_passkey_delete_body">This can’t be undone.</string>
+    <string name="account_delete_title">Delete your account?</string>
+    <string name="account_delete_body">This permanently deletes your account, bots, conversations, memories, files, and saved connections. This cannot be undone.</string>
+    <string name="account_delete_code">Deletion code</string>
+    <string name="account_delete_code_send">Send deletion code</string>
+    <string name="account_delete_code_again">Send a new code</string>
+    <string name="account_delete_code_sent">Sent to %1$s</string>
+    <string name="account_delete_unavailable">Your account has no password, and this server cannot email a code. Ask the people who run the server to delete it.</string>
+    <string name="account_store_apple">Your App Store subscription keeps billing until you cancel it.</string>
+    <string name="account_store_apple_how">Cancel it first in Settings › Apple Account › Subscriptions.</string>
+    <string name="account_store_google">Your Google Play subscription keeps billing until you cancel it.</string>
+    <string name="account_store_google_how">Cancel it first in Google Play › Payments and subscriptions.</string>
+    <string name="account_store_manage">Manage subscription</string>
+    <string name="account_store_delete_anyway">Delete anyway</string>
+    <string name="account_problem_differ">Passwords do not match</string>
+    <string name="account_problem_password">That password is not right.</string>
+    <string name="account_problem_length">Use 8 to 128 characters for your password.</string>
+    <string name="account_problem_code">That code is wrong or has expired.</string>
+    <string name="account_problem_google_email">Use the Google account with the same email as this account, and verify that email first.</string>
+    <string name="account_problem_google_taken">That Google account already signs in to another account.</string>
+</resources>

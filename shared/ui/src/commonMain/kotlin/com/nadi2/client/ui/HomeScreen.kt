@@ -57,7 +57,12 @@ import com.nadi2.client.api.app.PreferencesUpdateRequest
 import com.nadi2.client.api.downloadFile
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.currentClientKind
+import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.map
+import com.nadi2.client.data.auth.AppApiAccountSettings
+import com.nadi2.client.data.auth.SocialCredential
+import com.nadi2.client.data.auth.SocialProvider
+import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
@@ -198,6 +203,8 @@ fun HomeScreen(
     sale: PlanSale = PlanSale.None,
     /** Goes up when a store purchase arrived by itself, which may have started the plan. */
     purchases: Int = 0,
+    /** Google's own sign-in on this device, to link it to the account. */
+    social: SocialSignIn = SocialSignIn.None,
 ) {
     // View models live as long as this signed-in session: signing out clears them.
     val owner = remember(signedIn) {
@@ -247,7 +254,7 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
             Box(if (viewer.request != null || videos.request != null || menus.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
-                HomeContent(session, signedIn, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands, sale, purchases)
+                HomeContent(session, signedIn, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands, sale, purchases, social)
             }
             if (pages.fullSize) FullSizePage(pages)
             ImageViewerLayer(viewer)
@@ -273,6 +280,7 @@ private fun HomeContent(
     commands: AppCommands,
     sale: PlanSale,
     purchases: Int,
+    social: SocialSignIn,
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(signedIn) {
@@ -299,6 +307,24 @@ private fun HomeContent(
     }
     val settingsState by settingsModel.state.collectAsStateWithLifecycle()
     val account = settingsState.account
+    val accountModel = viewModel(key = "account") {
+        // Changing the password starts the home over with a new token, so it opens where the person was.
+        if (signedIn.passwordChanged) settingsModel.openPage(SettingsPage.ACCOUNT)
+        AccountViewModel(
+            AppApiAccountSettings(session.appTransport()),
+            googleAvailable = { SocialProvider.GOOGLE in social.providers && session.signInOptions().getOrNull()?.googleClientId != null },
+            askGoogle = {
+                when (val options = session.signInOptions()) {
+                    is Nadi2Result.Failure -> options
+                    is Nadi2Result.Success -> social.credential(SocialProvider.GOOGLE, options.value).map { it as? SocialCredential.Google }
+                }
+            },
+            onNameChanged = settingsModel::readAccount,
+            onPasswordChanged = session::onPasswordChanged,
+            onDeleted = { session.onSessionRefused(signedIn.token) },
+            passwordChanged = signedIn.passwordChanged,
+        )
+    }
     val noticesModel = viewModel {
         HomeNoticesViewModel(
             loadPerson = { session.appApi().me().map { NoticePerson(it.email, it.emailVerified, it.timezone) } },
@@ -329,7 +355,7 @@ private fun HomeContent(
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
     val splitWidths = viewModel { SplitWidthsViewModel(preferences) }
     val splitWidthsState by splitWidths.state.collectAsStateWithLifecycle()
-    var destination by remember { mutableStateOf(initialDestination) }
+    var destination by remember { mutableStateOf(if (signedIn.passwordChanged) Destination.SETTINGS else initialDestination) }
     var openChat by remember { mutableStateOf<ChatRow?>(null) }
     // The space whose chats show, kept between launches, and the chat left open in each of the others.
     var shownSpace by remember { mutableStateOf(preferences.string(SPACE_KEY)) }
@@ -529,8 +555,9 @@ private fun HomeContent(
             }
         }
     }
+    val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, soldInStore = sale is PlanSale.Store)
     val settingsPage: @Composable () -> Unit = {
-        SettingsScreen(settingsModel, providers, spaceModels, space?.spaceId, billing, soldInStore = sale is PlanSale.Store)
+        SettingsScreen(settingsModels, space?.spaceId)
     }
 
     // "+ Provider" on a computer leads here, and what the New bot form holds is kept.
@@ -761,7 +788,7 @@ private fun HomeContent(
                     }
                 },
             )
-            if (destination == Destination.SETTINGS) PhoneSettingsSheet(settingsModel, providers, spaceModels, space?.spaceId, billing, soldInStore = sale is PlanSale.Store, height = maxHeight, onClosed = { destination = Destination.CHATS })
+            if (destination == Destination.SETTINGS) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = { destination = Destination.CHATS })
         }
     }
 

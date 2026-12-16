@@ -163,7 +163,7 @@ class SignInViewModel(
 
     private fun fail(error: Nadi2Error) = mutableState.update { it.copy(error = SignInError.Refused(error)) }
 
-    private companion object {
+    internal companion object {
         /** The server's own rule for a new password. */
         const val MIN_PASSWORD = 8
     }

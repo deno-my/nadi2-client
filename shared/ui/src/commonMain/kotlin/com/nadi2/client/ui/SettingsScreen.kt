@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,11 +64,9 @@ import com.nadi2.client.ui.components.ErrorLine
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
-import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.components.Segment
 import com.nadi2.client.ui.components.SegmentedControl
 import com.nadi2.client.ui.components.SettingsSection
-import com.nadi2.client.ui.components.SettingsSectionScope
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
@@ -75,22 +74,13 @@ import com.nadi2.client.ui.resources.coming_soon_body
 import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.home_search
-import com.nadi2.client.ui.resources.settings_account
 import com.nadi2.client.ui.resources.settings_appearance
-import com.nadi2.client.ui.resources.settings_change_password
-import com.nadi2.client.ui.resources.settings_data
-import com.nadi2.client.ui.resources.settings_delete_account
-import com.nadi2.client.ui.resources.settings_edit_name
 import com.nadi2.client.ui.resources.settings_kept_computer
 import com.nadi2.client.ui.resources.settings_kept_device
 import com.nadi2.client.ui.resources.settings_language
 import com.nadi2.client.ui.resources.settings_language_footer
-import com.nadi2.client.ui.resources.settings_link_google
-import com.nadi2.client.ui.resources.settings_passkeys
-import com.nadi2.client.ui.resources.settings_password
 import com.nadi2.client.ui.resources.settings_preferences
 import com.nadi2.client.ui.resources.settings_sections
-import com.nadi2.client.ui.resources.settings_security
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_computer
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_device
@@ -111,12 +101,27 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.stringResource
 
+/** The view models behind Settings' pages. */
+class SettingsModels(
+    val settings: SettingsViewModel,
+    val account: AccountViewModel,
+    val providers: ProvidersViewModel,
+    val spaceModels: SpaceModelsViewModel,
+    val billing: BillingViewModel,
+    /** This app buys in the device's store. */
+    val soldInStore: Boolean,
+)
+
 /**
- * A computer's Settings for the signed-in session, from its [viewModel]: the chosen section's page.
+ * A computer's Settings for the signed-in session, from its [models]: the chosen section's page.
  * The sections are [SettingsSectionsSidebar], the panel beside it. A phone has [PhoneSettingsSheet].
  */
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, providers: ProvidersViewModel, spaceModels: SpaceModelsViewModel, spaceId: String?, billing: BillingViewModel, soldInStore: Boolean, modifier: Modifier = Modifier) {
+fun SettingsScreen(models: SettingsModels, spaceId: String?, modifier: Modifier = Modifier) {
+    val viewModel = models.settings
+    val providers = models.providers
+    val spaceModels = models.spaceModels
+    val billing = models.billing
     val state by viewModel.state.collectAsStateWithLifecycle()
     val providersState by providers.state.collectAsStateWithLifecycle()
     val spaceModelsState by spaceModels.state.collectAsStateWithLifecycle()
@@ -128,11 +133,16 @@ fun SettingsScreen(viewModel: SettingsViewModel, providers: ProvidersViewModel, 
         when (shown) {
             SettingsPage.MODELS -> providers.load()
             SettingsPage.BILLING -> billing.open()
-            SettingsPage.GENERAL, SettingsPage.ACCOUNT -> viewModel.readAccount()
+            SettingsPage.GENERAL, SettingsPage.ACCOUNT -> {
+                viewModel.readAccount()
+                models.account.load()
+            }
         }
     }
+    DisposableEffect(shown) { onDispose { models.account.leave() } }
     SettingsContent(
         state,
+        models.account,
         onAppearanceChange = viewModel::setAppearance,
         onLanguageChange = viewModel::setLanguage,
         onTimeZoneChange = viewModel::setTimeZone,
@@ -143,7 +153,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, providers: ProvidersViewModel, 
             onBack = if (providersState.atRoot) null else ({ providers.back() }),
         ) { ProviderPageContent(providers, providersState) { SpaceModelsContent(spaceModels, spaceModelsState) } },
         billing = SettingsPages(billingPageTitle(billingState.choosing), billingState.choosing, if (billingState.choosing) ({ billing.back() }) else null) {
-            BillingPageContent(billing, billingState, soldInStore)
+            BillingPageContent(billing, billingState, models.soldInStore)
         },
         modifier = modifier,
     )
@@ -173,6 +183,7 @@ class SettingsPages(val title: String, val page: Any, val onBack: (() -> Unit)?,
 @Composable
 fun SettingsContent(
     state: SettingsUiState,
+    account: AccountViewModel,
     onAppearanceChange: (Appearance) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onTimeZoneChange: (String) -> Unit,
@@ -183,7 +194,7 @@ fun SettingsContent(
 ) {
     val ownPages: @Composable (SettingsPages) -> Unit = { key(it.page) { DesktopSettingsPage(it.title, modifier, it.onBack) { it.content() } } }
     when (val shown = state.shownPage) {
-        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut) }
+        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut) }
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
     }
@@ -325,21 +336,14 @@ internal fun PhoneComingSoonPage(title: String, icon: ImageVector, onBack: () ->
 @Composable
 private fun GeneralSettings(
     state: SettingsUiState,
+    account: AccountViewModel,
     onAppearanceChange: (Appearance) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onTimeZoneChange: (String) -> Unit,
     onSignOut: () -> Unit,
 ) {
-    val soon = comingSoon()
-    val editName = stringResource(Res.string.settings_edit_name)
-    val password = stringResource(Res.string.settings_password)
-    val google = stringResource(Res.string.settings_link_google)
-    val passkeys = stringResource(Res.string.settings_passkeys)
-    val delete = stringResource(Res.string.settings_delete_account)
-    SettingsSection(stringResource(Res.string.settings_account)) {
-        accountRow(state.account)
-        row(editName, trailing = soon)
-    }
+    val accountState by account.state.collectAsStateWithLifecycle()
+    AccountSection(account, accountState, state.account)
     val languageLabel = stringResource(Res.string.settings_language)
     val zoneLabel = stringResource(Res.string.settings_time_zone)
     val noZone = stringResource(Res.string.settings_time_zone_unset)
@@ -355,12 +359,9 @@ private fun GeneralSettings(
         }
         if (state.zoneFailed) ErrorLine(stringResource(Res.string.zone_failed), Modifier.padding(top = Nadi2Spacing.sm))
     }
-    SettingsSection(stringResource(Res.string.settings_security)) {
-        row(password, trailing = soon)
-        row(google, trailing = soon)
-        row(passkeys, trailing = soon)
-    }
-    SettingsSection(stringResource(Res.string.settings_data)) { row(delete, trailing = soon) }
+    SecuritySection(account, accountState)
+    DeleteSection(account, accountState, state.account)
+    AccountQuestions(account, accountState, state.account)
     Nadi2Button(
         stringResource(if (state.signingOut) Res.string.settings_signing_out else Res.string.settings_sign_out),
         onSignOut,
@@ -375,24 +376,6 @@ private fun GeneralSettings(
         color = Nadi2Theme.colors.faintForeground,
         style = Nadi2Theme.type.footnote,
     )
-}
-
-/** Who is signed in. */
-private fun SettingsSectionScope.accountRow(account: Account) = row(
-    title = account.displayName,
-    subtitle = (account.email ?: account.server).takeIf { it != account.displayName },
-    leading = { PersonAvatar(account.displayName, if (Nadi2Theme.isDesktop) 40.dp else 44.dp, picture = account.pictureUrl) },
-)
-
-/** A phone's Account: who is signed in, how they sign in, and deleting the account. */
-@Composable
-internal fun AccountSettings(account: Account) {
-    val soon = comingSoon()
-    val signIn = listOf(Res.string.settings_edit_name, Res.string.settings_link_google, Res.string.settings_change_password, Res.string.settings_passkeys).map { stringResource(it) }
-    val delete = stringResource(Res.string.settings_delete_account)
-    SettingsSection(null) { accountRow(account) }
-    SettingsSection(null) { signIn.forEach { row(it, trailing = soon) } }
-    SettingsSection(null) { row(delete, trailing = soon) }
 }
 
 /** Every zone a person would look for, by name, with the [chosen] one among them. */
