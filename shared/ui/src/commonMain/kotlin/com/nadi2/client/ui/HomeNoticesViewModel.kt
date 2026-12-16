@@ -114,11 +114,14 @@ class HomeNoticesViewModel(
     fun keepZone() {
         val device = checkedZone
         val account = person?.timeZone
-        if (device != null && account != null) preferences.setString(KEPT_ZONES, keptZones(device, account))
+        if (device != null && account != null) keep(preferences, device, account)
         mutableState.update { it.copy(place = null, zoneFailed = false) }
     }
 
-    private companion object {
-        const val KEPT_ZONES = "zones.kept"
+    companion object {
+        private const val KEPT_ZONES = "zones.kept"
+
+        /** The person chose [zone] themselves, so a [device] in another one is not asked about. */
+        fun keep(preferences: LocalPreferences, device: String, zone: String) = preferences.setString(KEPT_ZONES, keptZones(device, zone))
     }
 }

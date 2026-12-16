@@ -24,7 +24,8 @@ class SettingsViewModelTest {
     private fun TestScope.model(
         loadAccount: suspend () -> Account? = { AINA },
         signOut: suspend () -> Unit = { signOuts++ },
-    ) = SettingsViewModel(store, "127.0.0.1:3100", loadAccount, signOut, backgroundScope)
+        saveZone: suspend (String) -> Boolean = { true },
+    ) = SettingsViewModel(store, "127.0.0.1:3100", loadAccount, signOut, saveZone, backgroundScope)
 
     @Test
     fun showsTheServerUntilTheAccountLoads() = runTest {
@@ -52,7 +53,7 @@ class SettingsViewModelTest {
     fun startsFromTheSavedChoices() = runTest {
         prefs.setString(AppSettingsStore.KEY_APPEARANCE, "dark")
         prefs.setString(AppSettingsStore.KEY_LANGUAGE, "ms")
-        val vm = SettingsViewModel(AppSettingsStore(prefs, "en"), "s", { null }, {}, backgroundScope)
+        val vm = SettingsViewModel(AppSettingsStore(prefs, "en"), "s", { null }, {}, scope = backgroundScope)
         assertEquals(Appearance.DARK, vm.state.value.appearance)
         assertEquals(AppLanguage.MALAY, vm.state.value.language)
         assertEquals(listOf(AppLanguage.ENGLISH, AppLanguage.MALAY), vm.state.value.languages)
@@ -72,6 +73,50 @@ class SettingsViewModelTest {
         assertEquals(AppLanguage.MALAY, vm.state.value.language)
         assertEquals("dark", prefs.string(AppSettingsStore.KEY_APPEARANCE))
         assertEquals("ms", prefs.string(AppSettingsStore.KEY_LANGUAGE))
+    }
+
+    @Test
+    fun theTimeZoneIsSavedToTheAccount() = runTest {
+        val saved = mutableListOf<String>()
+        val vm = model(loadAccount = { AINA.copy(timeZone = "Asia/Tokyo") }, saveZone = { saved += it; true })
+        runCurrent()
+        vm.setTimeZone("Asia/Tokyo")
+        vm.setTimeZone("Asia/Kuala_Lumpur")
+        runCurrent()
+        assertEquals(listOf("Asia/Kuala_Lumpur"), saved)
+        assertEquals("Asia/Kuala_Lumpur", vm.state.value.account.timeZone)
+        assertFalse(vm.state.value.zoneFailed)
+    }
+
+    @Test
+    fun aTimeZoneThatCouldNotBeSavedGoesBack() = runTest {
+        val answer = CompletableDeferred<Boolean>()
+        val vm = model(loadAccount = { AINA.copy(timeZone = "Asia/Tokyo") }, saveZone = { if (it == "Europe/Paris") true else answer.await() })
+        runCurrent()
+        vm.setTimeZone("Asia/Kuala_Lumpur")
+        runCurrent()
+        assertEquals("Asia/Kuala_Lumpur", vm.state.value.account.timeZone)
+        // The older save fails after a newer choice, which stays.
+        vm.setTimeZone("Europe/Paris")
+        answer.complete(false)
+        runCurrent()
+        assertEquals("Europe/Paris", vm.state.value.account.timeZone)
+        assertFalse(vm.state.value.zoneFailed)
+        vm.setTimeZone("Asia/Kuala_Lumpur")
+        runCurrent()
+        assertEquals("Europe/Paris", vm.state.value.account.timeZone)
+        assertTrue(vm.state.value.zoneFailed)
+    }
+
+    @Test
+    fun theZonesHaveTheirNamesAndTheChosenOne() {
+        val options = timeZoneOptions("Asia/Kuala_Lumpur", "Not set")
+        assertEquals("Asia/Kuala Lumpur", options.single { it.value == "Asia/Kuala_Lumpur" }.label)
+        assertTrue(options.any { it.value == "UTC" })
+        assertFalse(options.any { it.value.isEmpty() || it.value.startsWith("Etc/") })
+        assertEquals("Not set", timeZoneOptions(null, "Not set").first().label)
+        // One the device does not list is still shown as the account's.
+        assertTrue(timeZoneOptions("Etc/GMT-9", "Not set").any { it.value == "Etc/GMT-9" })
     }
 
     @Test
@@ -153,7 +198,7 @@ class PhoneSettingsRowTest {
     @Test
     fun theRowsWithAPageOpenIt() {
         assertEquals(
-            mapOf(PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS, PhoneSettingsRow.BILLING to SettingsPage.BILLING),
+            mapOf(PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS, PhoneSettingsRow.BILLING to SettingsPage.BILLING, PhoneSettingsRow.PROFILE to SettingsPage.ACCOUNT),
             PhoneSettingsRow.entries.mapNotNull { row -> row.page?.let { row to it } }.toMap(),
         )
     }

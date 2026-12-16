@@ -31,12 +31,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,16 +58,16 @@ import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.Appearance
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmDialog
-import com.nadi2.client.ui.components.DropdownChoice
 import com.nadi2.client.ui.components.EmptyState
+import com.nadi2.client.ui.components.ErrorLine
 import com.nadi2.client.ui.components.Nadi2Button
-import com.nadi2.client.ui.components.Nadi2Dropdown
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.components.Segment
 import com.nadi2.client.ui.components.SegmentedControl
 import com.nadi2.client.ui.components.SettingsSection
+import com.nadi2.client.ui.components.SettingsSectionScope
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
@@ -76,25 +76,38 @@ import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.settings_account
 import com.nadi2.client.ui.resources.settings_appearance
+import com.nadi2.client.ui.resources.settings_change_password
+import com.nadi2.client.ui.resources.settings_data
+import com.nadi2.client.ui.resources.settings_delete_account
+import com.nadi2.client.ui.resources.settings_edit_name
+import com.nadi2.client.ui.resources.settings_kept_computer
+import com.nadi2.client.ui.resources.settings_kept_device
 import com.nadi2.client.ui.resources.settings_language
 import com.nadi2.client.ui.resources.settings_language_footer
+import com.nadi2.client.ui.resources.settings_link_google
+import com.nadi2.client.ui.resources.settings_passkeys
+import com.nadi2.client.ui.resources.settings_password
 import com.nadi2.client.ui.resources.settings_preferences
 import com.nadi2.client.ui.resources.settings_sections
+import com.nadi2.client.ui.resources.settings_security
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_computer
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_device
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_title
 import com.nadi2.client.ui.resources.settings_signing_out
-import com.nadi2.client.ui.resources.settings_theme
 import com.nadi2.client.ui.resources.settings_theme_dark
 import com.nadi2.client.ui.resources.settings_theme_light
 import com.nadi2.client.ui.resources.settings_theme_system
+import com.nadi2.client.ui.resources.settings_time_zone
+import com.nadi2.client.ui.resources.settings_time_zone_unset
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.settings_version
+import com.nadi2.client.ui.resources.zone_failed
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -119,6 +132,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, providers: ProvidersViewModel, 
         state,
         onAppearanceChange = viewModel::setAppearance,
         onLanguageChange = viewModel::setLanguage,
+        onTimeZoneChange = viewModel::setTimeZone,
         onSignOut = viewModel::requestSignOut,
         models = SettingsPages(
             title = providerPageTitle(providersState),
@@ -158,6 +172,7 @@ fun SettingsContent(
     state: SettingsUiState,
     onAppearanceChange: (Appearance) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
+    onTimeZoneChange: (String) -> Unit,
     onSignOut: () -> Unit,
     models: SettingsPages,
     billing: SettingsPages,
@@ -165,7 +180,7 @@ fun SettingsContent(
 ) {
     val ownPages: @Composable (SettingsPages) -> Unit = { key(it.page) { DesktopSettingsPage(it.title, modifier, it.onBack) { it.content() } } }
     when (val shown = state.shownPage) {
-        SettingsPage.GENERAL -> DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, onAppearanceChange, onLanguageChange, onSignOut) }
+        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut) }
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
     }
@@ -303,26 +318,46 @@ internal fun PhoneComingSoonPage(title: String, icon: ImageVector, onBack: () ->
     }
 }
 
-/** A computer's General: the account, a Preferences card with the theme and the language, Sign out, and the app's version. */
+/** A computer's General: the account, the preferences, how the person signs in, Sign out, and the app's version. */
 @Composable
 private fun GeneralSettings(
     state: SettingsUiState,
     onAppearanceChange: (Appearance) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
+    onTimeZoneChange: (String) -> Unit,
     onSignOut: () -> Unit,
 ) {
-    val account = state.account
+    val soon = comingSoon()
+    val editName = stringResource(Res.string.settings_edit_name)
+    val password = stringResource(Res.string.settings_password)
+    val google = stringResource(Res.string.settings_link_google)
+    val passkeys = stringResource(Res.string.settings_passkeys)
+    val delete = stringResource(Res.string.settings_delete_account)
     SettingsSection(stringResource(Res.string.settings_account)) {
-        row(
-            title = account.displayName,
-            subtitle = account.email?.takeIf { it != account.displayName },
-            leading = { PersonAvatar(account.displayName, 40.dp, picture = account.pictureUrl) },
-        )
+        accountRow(state.account)
+        row(editName, trailing = soon)
     }
-    SettingsSection(stringResource(Res.string.settings_preferences), footer = stringResource(Res.string.settings_language_footer)) {
-        custom { AppearanceRow(state.appearance, onAppearanceChange) }
-        custom { LanguageMenuRow(state.language, state.languages, onLanguageChange) }
+    val languageLabel = stringResource(Res.string.settings_language)
+    val zoneLabel = stringResource(Res.string.settings_time_zone)
+    val noZone = stringResource(Res.string.settings_time_zone_unset)
+    val zone = state.account.timeZone
+    val zones = remember(zone, noZone) { timeZoneOptions(zone, noZone) }
+    Column {
+        SettingsSection(stringResource(Res.string.settings_preferences), footer = stringResource(Res.string.settings_kept_computer)) {
+            custom { AppearanceRow(state.appearance, onAppearanceChange) }
+            custom {
+                SelectRow(languageLabel, state.languages.map { SelectOption(it.tag, it.nativeName) }, state.language.tag) { tag -> AppLanguage.fromTag(tag)?.let(onLanguageChange) }
+            }
+            custom { SelectRow(zoneLabel, zones, zone.orEmpty()) { if (it.isNotEmpty()) onTimeZoneChange(it) } }
+        }
+        if (state.zoneFailed) ErrorLine(stringResource(Res.string.zone_failed), Modifier.padding(top = Nadi2Spacing.sm))
     }
+    SettingsSection(stringResource(Res.string.settings_security)) {
+        row(password, trailing = soon)
+        row(google, trailing = soon)
+        row(passkeys, trailing = soon)
+    }
+    SettingsSection(stringResource(Res.string.settings_data)) { row(delete, trailing = soon) }
     Nadi2Button(
         stringResource(if (state.signingOut) Res.string.settings_signing_out else Res.string.settings_sign_out),
         onSignOut,
@@ -339,6 +374,30 @@ private fun GeneralSettings(
     )
 }
 
+/** Who is signed in. */
+private fun SettingsSectionScope.accountRow(account: Account) = row(
+    title = account.displayName,
+    subtitle = (account.email ?: account.server).takeIf { it != account.displayName },
+    leading = { PersonAvatar(account.displayName, if (Nadi2Theme.isDesktop) 40.dp else 44.dp, picture = account.pictureUrl) },
+)
+
+/** A phone's Account: who is signed in, how they sign in, and deleting the account. */
+@Composable
+internal fun AccountSettings(account: Account) {
+    val soon = comingSoon()
+    val signIn = listOf(Res.string.settings_edit_name, Res.string.settings_link_google, Res.string.settings_change_password, Res.string.settings_passkeys).map { stringResource(it) }
+    val delete = stringResource(Res.string.settings_delete_account)
+    SettingsSection(null) { accountRow(account) }
+    SettingsSection(null) { signIn.forEach { row(it, trailing = soon) } }
+    SettingsSection(null) { row(delete, trailing = soon) }
+}
+
+/** Every zone a person would look for, by name, with the [chosen] one among them. */
+internal fun timeZoneOptions(chosen: String?, unset: String): List<SelectOption> {
+    val places = TimeZone.availableZoneIds.filter { '/' in it && !it.startsWith("Etc/") && !it.startsWith("SystemV/") } + "UTC" + listOfNotNull(chosen)
+    return listOfNotNull(SelectOption("", unset).takeIf { chosen == null }) + places.distinct().sorted().map { SelectOption(it, it.replace('_', ' ')) }
+}
+
 /** A phone's General: the theme, and the languages listed in their own names. */
 @Composable
 internal fun AppearanceAndLanguage(state: SettingsUiState, onAppearanceChange: (Appearance) -> Unit, onLanguageChange: (AppLanguage) -> Unit) {
@@ -351,42 +410,22 @@ internal fun AppearanceAndLanguage(state: SettingsUiState, onAppearanceChange: (
         )
         SegmentedControl(themeSegments(), state.appearance, onAppearanceChange, Modifier.fillMaxWidth(), track = Nadi2Theme.colors.secondary, height = 44.dp)
     }
-    SettingsSection(stringResource(Res.string.settings_language), footer = stringResource(Res.string.settings_language_footer)) {
+    val footer = stringResource(Res.string.settings_language_footer) + "\n\n" + stringResource(Res.string.settings_kept_device)
+    SettingsSection(stringResource(Res.string.settings_language), footer = footer) {
         state.languages.forEach { language ->
             choice(language.nativeName, selected = language == state.language, onSelect = { onLanguageChange(language) })
         }
     }
 }
 
-/** The computer's Language row: the chosen language, and a menu of the others in their own names. */
+/** A computer's row with a menu at its end, as wide as the theme's choices above it. */
 @Composable
-private fun LanguageMenuRow(language: AppLanguage, languages: List<AppLanguage>, onChange: (AppLanguage) -> Unit) {
-    val colors = Nadi2Theme.colors
-    var open by remember { mutableStateOf(false) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.DropdownList) { open = true }
-            .height(Nadi2Theme.dimens.settingsRowHeight)
-            .padding(horizontal = Nadi2Spacing.lg),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(stringResource(Res.string.settings_language), Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.control)
-        Box {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(language.nativeName, color = colors.mutedForeground, style = Nadi2Theme.type.control)
-                Nadi2Icon(Nadi2Icons.ChevronDown, 14.dp, colors.mutedForeground)
-            }
-            Nadi2Dropdown(open, onDismiss = { open = false }) {
-                languages.forEach { option ->
-                    DropdownChoice(option.nativeName, checked = option == language) {
-                        open = false
-                        onChange(option)
-                    }
-                }
-            }
-        }
-    }
+private fun SelectRow(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit) = Row(
+    Modifier.fillMaxWidth().height(Nadi2Theme.dimens.settingsRowHeight).padding(horizontal = Nadi2Spacing.lg),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(label, Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control)
+    SelectField(label, options, value, onSelect, Modifier.width(Nadi2Layout.themeControlWidth))
 }
 
 /**
@@ -411,6 +450,6 @@ private fun AppearanceRow(appearance: Appearance, onChange: (Appearance) -> Unit
     Modifier.fillMaxWidth().height(Nadi2Theme.dimens.settingsRowHeight).padding(horizontal = Nadi2Spacing.lg),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text(stringResource(Res.string.settings_theme), Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control)
+    Text(stringResource(Res.string.settings_appearance), Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control)
     SegmentedControl(themeSegments(), appearance, onChange, Modifier.width(Nadi2Layout.themeControlWidth))
 }

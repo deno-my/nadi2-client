@@ -184,8 +184,8 @@ class PhoneSettingsUiTest {
         }
         onNodeWithText("Aina Rahman").performScrollTo().performClick()
         waitForIdle()
-        onNodeWithText("Profile").assertIsDisplayed()
-        onNodeWithText("Coming soon").assertIsDisplayed()
+        for (name in listOf("Account", "Aina Rahman", "Edit name", "Link Google", "Change password", "Passkeys", "Delete account")) onNodeWithText(name).assertIsDisplayed()
+        assertEquals(5, onAllNodesWithText("Coming soon").fetchSemanticsNodes().size)
     }
 
     @Test

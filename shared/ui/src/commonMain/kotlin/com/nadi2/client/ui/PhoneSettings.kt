@@ -104,7 +104,7 @@ enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, va
     ACTIVITY_LOG(Res.string.settings_activity_log, Nadi2Icons.FileText),
 
     /** The person's own row, over the groups. */
-    PROFILE(Res.string.home_profile, Nadi2Icons.CircleUser),
+    PROFILE(Res.string.home_profile, Nadi2Icons.CircleUser, SettingsPage.ACCOUNT),
 }
 
 /** The groups of the phone's Settings, under the profile row, in order. */
@@ -191,6 +191,11 @@ private fun phoneSettingsPages(
                 SheetPage(stringResource(SettingsPage.GENERAL.title), onBack = viewModel::closePage, onClose = close) {
                     AppearanceAndLanguage(state, viewModel::setAppearance, viewModel::setLanguage)
                 }
+            },
+        )
+        state.openPage == SettingsPage.ACCOUNT -> add(
+            PhonePage(SettingsPage.ACCOUNT) {
+                SheetPage(stringResource(SettingsPage.ACCOUNT.title), onBack = back, onClose = close) { AccountSettings(state.account) }
             },
         )
         state.openPage == SettingsPage.MODELS -> providersState.pages.forEachIndexed { index, page ->

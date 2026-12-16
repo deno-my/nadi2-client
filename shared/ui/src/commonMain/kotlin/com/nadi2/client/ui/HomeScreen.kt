@@ -286,9 +286,14 @@ private fun HomeContent(
             settings,
             server = signedIn.config.host,
             loadAccount = {
-                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host) }
+                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, timeZone = it.timezone) }
             },
             signOut = { session.signOut() },
+            saveZone = { zone ->
+                val saved = session.appApi().preferencesUpdate(PreferencesUpdateRequest(timezone = zone)) is Nadi2Result.Success
+                if (saved) HomeNoticesViewModel.keep(preferences, TimeZone.currentSystemDefault().id, zone)
+                saved
+            },
         )
     }
     val settingsState by settingsModel.state.collectAsStateWithLifecycle()
