@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.bots.ModelChoice
@@ -54,21 +53,29 @@ internal fun SpaceModelsContent(viewModel: SpaceModelsViewModel, state: SpaceMod
     val approvalDetail = stringResource(Res.string.space_models_approval_detail)
     val computer = stringResource(Res.string.space_models_computer)
     val computerDetail = stringResource(Res.string.space_models_computer_detail)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SettingsSection(stringResource(Res.string.space_models_default)) {
-            row(main, subtitle = mainDetail, trailing = SettingsTrailing.Custom {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
-                    if (desktop && state.ownModels.isNotEmpty()) OwnModelsMenu(state.ownModels, viewModel::askToSwitch)
-                    if (state.catalog != null) MainModel(state.catalog.default)
-                }
-            })
-            row(approval, subtitle = approvalDetail, trailing = soon)
-            row(computer, subtitle = computerDetail, trailing = soon)
-        }
-        if (desktop) SwitchResult(state.result)
-    }
-    if (!desktop && (state.ownModels.isNotEmpty() || state.result != null)) {
+    if (desktop) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SettingsSection(stringResource(Res.string.space_models_default)) {
+                row(main, subtitle = mainDetail, trailing = SettingsTrailing.Custom {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
+                        if (state.ownModels.isNotEmpty()) OwnModelsMenu(state.ownModels, viewModel::askToSwitch)
+                        if (state.catalog != null) MainModel(state.catalog.default)
+                    }
+                })
+                row(approval, subtitle = approvalDetail, trailing = soon)
+                row(computer, subtitle = computerDetail, trailing = soon)
+            }
+            SwitchResult(state.result)
+        }
+    } else {
+        val model = state.catalog?.default
+        val unset = stringResource(Res.string.space_models_main_unset)
+        SettingsSection(stringResource(Res.string.space_models_default)) {
+            row(main, subtitle = mainDetail)
+            if (model != null) row(model.label, subtitle = model.providerName, leading = { ProviderTile(model.accountId, model.providerName, 36.dp) })
+            else if (state.catalog != null) row(unset)
+        }
+        if (state.ownModels.isNotEmpty() || state.result != null) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (state.ownModels.isNotEmpty()) {
                 val use = stringResource(Res.string.own_models_use_default)
                 val link = Nadi2Theme.colors.link
@@ -76,6 +83,10 @@ internal fun SpaceModelsContent(viewModel: SpaceModelsViewModel, state: SpaceMod
                 SettingsSection(stringResource(Res.string.own_models_section), footer = footer) { row(use, titleColor = link, onClick = viewModel::askToSwitch) }
             }
             SwitchResult(state.result)
+        }
+        SettingsSection(null) {
+            row(approval, subtitle = approvalDetail, trailing = soon)
+            row(computer, subtitle = computerDetail, trailing = soon)
         }
     }
     val image = stringResource(Res.string.space_models_image)
@@ -94,14 +105,14 @@ internal fun SpaceModelsContent(viewModel: SpaceModelsViewModel, state: SpaceMod
     }
 }
 
-/** The main model's account and name. It is only shown: the App API cannot change it yet. */
+/** The main model's account and name, at the end of a computer's row. It is only shown: the App API cannot change it yet. */
 @Composable
 private fun MainModel(model: ModelChoice?) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
     val colors = Nadi2Theme.colors
-    if (model != null) ProviderTile(model.accountId, model.providerName, if (Nadi2Theme.isDesktop) 20.dp else 24.dp)
+    if (model != null) ProviderTile(model.accountId, model.providerName, 20.dp)
     Text(
         model?.label ?: stringResource(Res.string.space_models_main_unset),
-        Modifier.widthIn(max = if (Nadi2Theme.isDesktop) 260.dp else 140.dp),
+        Modifier.widthIn(max = 260.dp),
         color = if (model == null) colors.mutedForeground else colors.foreground,
         style = Nadi2Theme.type.control,
         maxLines = 1,
@@ -124,8 +135,8 @@ private fun OwnModelsMenu(bots: List<OwnModelBot>, onSwitch: () -> Unit) = Box {
         Text("${bots.size}", color = colors.mutedForeground, style = sized(13, 18))
     }
     Nadi2Dropdown(open, { open = false }, minWidth = 240.dp) {
-        Text(title, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), color = colors.foreground, style = sized(13, 18).copy(fontWeight = FontWeight.SemiBold))
-        for (bot in bots) Text(bot.name, Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp), color = colors.mutedForeground, style = sized(13, 18), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+        for (bot in bots) Text(bot.name, Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp), color = colors.foreground, style = sized(13, 18), maxLines = 1, overflow = TextOverflow.Ellipsis)
         DropdownChoice(stringResource(Res.string.own_models_use_main), startsGroup = true) {
             open = false
             onSwitch()

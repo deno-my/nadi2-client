@@ -74,6 +74,7 @@ import com.nadi2.client.ui.OnboardingStep
 import com.nadi2.client.ui.OnboardingUiState
 import com.nadi2.client.ui.PlanChoice
 import com.nadi2.client.ui.PlanOffer
+import com.nadi2.client.ui.PlanSale
 import com.nadi2.client.ui.SidebarViewModel
 import com.nadi2.client.ui.SignInScreen
 import com.nadi2.client.ui.components.BotAvatar
@@ -103,7 +104,8 @@ import org.jetbrains.skia.Surface
  * network and no real account is involved. Test scope only.
  *
  * Screens: c1-signin to c8-timezone (signing in, and a new account's first steps), chatlist, working (bots at work in the chat list), working-reduced (the same with
- * Reduce Motion on), hover (the pointer over a resting bot's row, Mac), settings, settings-general, settings-model,
+ * Reduce Motion on), hover (the pointer over a resting bot's row, Mac), settings, settings-billing,
+ * settings-plans, settings-account, settings-general, settings-model, settings-models,
  * settings-soon and back-swipe (iPhone), signout, sidebar-collapsed and comingsoon
  * (Mac), empty, offline (the real screens);
  * list-menu, list-snooze, list-shelf, list-shelf-open, list-archive, archived, archived-restored,
@@ -195,8 +197,20 @@ fun main(args: Array<String>) {
                     scene.settle(millis = 500)
                 }) { Home(HomeStart(chatWithBot = FakeBots.NADI)) }
             }
+            val inSettings = { server.spacesServed.get() > 0 }
+            shot("settings-billing", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { it.press("Billing") }) { Home(Destination.SETTINGS) }
+            shot("settings-plans", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { scene ->
+                scene.press("Billing")
+                scene.settle(millis = 800)
+                scene.press("Upgrade")
+            }) { Home(Destination.SETTINGS) }
+            if (!phone) shot("settings-models", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { scene ->
+                scene.press("Models")
+                scene.settle(millis = 800)
+                scene.pressNamed("Bots with their own model")
+            }) { Home(Destination.SETTINGS) }
             if (phone) {
-                val inSettings = { server.spacesServed.get() > 0 }
+                shot("settings-account", ready = inSettings, interact = { it.press("Aina Rahman") }) { Home(Destination.SETTINGS) }
                 shot("settings-general", ready = inSettings, interact = { it.press("General") }) { Home(Destination.SETTINGS) }
                 shot("settings-model", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { it.press("Model") }) { Home(Destination.SETTINGS) }
                 shot("settings-soon", ready = inSettings, interact = { it.press("Memory") }) { Home(Destination.SETTINGS) }
@@ -610,7 +624,7 @@ private fun Home(
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
     val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)) }
-    HomeScreen(session, signedIn, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start)
+    HomeScreen(session, signedIn, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
 }
 
 /** A chat specimen: the whole phone screen, or the Mac home with the specimen in its chat pane. */
