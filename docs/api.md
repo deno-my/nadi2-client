@@ -69,7 +69,7 @@ older apps' link, `nadi2://mcp-oauth`. On iOS and macOS `ASWebAuthenticationSess
 itself, so it is not registered and cannot open the older app. The app checks that `state` is the
 `sessionId` and sends the code to `POST /apps/connect/complete`. `GET /bots/{botId}/apps` says which
 apps are connected. An app that needs a key (`APP_NEEDS_WEB`), a server without these routes (404),
-and the other platforms open the bot's chat in the web app.
+and the other platforms show "Coming soon" on the card. The web app is never opened instead.
 
 The token lapses 30 days after it was last used. Signing out calls `POST /api/app/auth/sign-out`,
 which ends the token on the server, and then forgets it on the device, even when the server cannot

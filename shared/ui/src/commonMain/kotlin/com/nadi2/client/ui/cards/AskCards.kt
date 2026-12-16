@@ -119,6 +119,7 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
                     card.copy(connected = card.connected || card.appId in host?.apps?.connected.orEmpty()),
                     onConnect = host?.onConnectApp?.let { connect -> { connect(card) } },
                     sent = card.appId?.let { host?.apps?.sending?.get(it) },
+                    comingSoon = host?.apps?.isComingSoon(card) == true,
                 )
                 is MessagePart.ToolQuestion -> ToolQuestionCard(
                     card, access, sent,

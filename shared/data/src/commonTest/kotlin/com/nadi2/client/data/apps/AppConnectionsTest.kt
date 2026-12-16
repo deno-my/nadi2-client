@@ -18,6 +18,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class AppConnectionsTest {
     private val notion = MessagePart.AppConnect("Notion", appId = "notion")
@@ -26,13 +28,12 @@ class AppConnectionsTest {
     private class Apps(scope: TestScope, comesBack: suspend () -> String?) {
         val server = FakeThreadServer(scope)
         val opened = mutableListOf<String>()
-        var web = 0
         private var connected = false
         private val browser = BrowserAuthLauncher { url ->
             opened += url("nadi2://mcp-oauth")
             comesBack()?.let { BrowserCallback("nadi2://mcp-oauth", it) }
         }
-        val connections = AppConnections(AppApiApps(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = server.engine)), "b1", browser, openWeb = { web++ })
+        val connections = AppConnections(AppApiApps(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = server.engine)), "b1", browser)
 
         init {
             server.json(START, """{"status":"authorization_required","sessionId":"mobile-1","authorizationUrl":"https://notion.test/authorize"}""")
@@ -53,7 +54,6 @@ class AppConnectionsTest {
         assertEquals(listOf("https://notion.test/authorize"), apps.opened)
         assertEquals(listOf("""{"botId":"b1","appId":"notion"}""", """{"sessionId":"mobile-1","code":"c+1","state":"mobile-1"}"""), apps.server.bodies)
         assertEquals(AppConnectionsState(connected = setOf("notion")), apps.state)
-        assertEquals(0, apps.web)
     }
 
     @Test
@@ -149,23 +149,37 @@ class AppConnectionsTest {
     }
 
     @Test
-    fun anAppThatNeedsAKeyOrAnOlderServerOpensTheWebApp() = runTest {
-        val apps = Apps(this) { error("opened a page") }
-        apps.server.json(START, """{"code":"APP_NEEDS_WEB","status":400,"message":"Connect this app in the web app."}""", HttpStatusCode.BadRequest)
-        apps.connections.connect(notion)
-        apps.server.json(START, """{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound)
-        apps.connections.connect(notion)
-        apps.connections.connect(MessagePart.AppConnect("Gmail"))
-        assertEquals(3, apps.web)
-        assertEquals(AppConnectionsState(), apps.state)
+    fun anAppThatNeedsAKeyOrAnOlderServerIsComingSoonAndNotAskedAgain() = runTest {
+        for ((answer, status) in listOf(
+            """{"code":"APP_NEEDS_WEB","status":400,"message":"Connect this app in the web app."}""" to HttpStatusCode.BadRequest,
+            """{"code":"NOT_FOUND","status":404,"message":"Not found"}""" to HttpStatusCode.NotFound,
+        )) {
+            val apps = Apps(this) { error("opened a page") }
+            apps.server.json(START, answer, status)
+            assertFalse(apps.state.isComingSoon(notion))
+            apps.connections.connect(notion)
+            assertEquals(AppConnectionsState(comingSoon = setOf("notion")), apps.state)
+            assertTrue(apps.state.isComingSoon(notion))
+            apps.connections.connect(notion)
+            assertEquals(1, apps.server.paths(START).size)
+        }
     }
 
     @Test
-    fun withoutASignInPageOfItsOwnTheDeviceOpensTheWebApp() = runTest {
+    fun anAppOfTheOtherKindIsComingSoonFromTheStart() = runTest {
+        val apps = Apps(this) { error("opened a page") }
+        val gmail = MessagePart.AppConnect("Gmail")
+        assertTrue(apps.state.isComingSoon(gmail))
+        apps.connections.connect(gmail)
+        assertEquals(emptyList(), apps.server.requests.toList())
+    }
+
+    @Test
+    fun withoutASignInPageOfItsOwnEveryAppIsComingSoon() = runTest {
         val server = FakeThreadServer(this)
-        var web = 0
-        AppConnections(AppApiApps(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = server.engine)), "b1", browser = null, openWeb = { web++ }).connect(notion)
-        assertEquals(1, web)
+        val connections = AppConnections(AppApiApps(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = server.engine)), "b1", browser = null)
+        assertTrue(connections.state.value.isComingSoon(notion))
+        connections.connect(notion)
         assertEquals(emptyList(), server.requests.toList())
     }
 

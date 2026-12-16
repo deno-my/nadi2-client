@@ -118,6 +118,17 @@ class CardsUiTest {
     }
 
     @Test
+    fun anAppComingSoonTakesNoPressAndSaysConnectedOnceItIs() = runComposeUiTest {
+        var app by mutableStateOf(MessagePart.AppConnect("Gmail", "Read and send email."))
+        show { AppConnectCard(app, { error("pressed") }, comingSoon = true) }
+        onNodeWithText("Coming soon").assertIsNotEnabled().performClick()
+        onNodeWithText("Connect").assertDoesNotExist()
+        app = app.copy(connected = true)
+        onNodeWithText("Connected").assertExists()
+        onNodeWithText("Coming soon").assertDoesNotExist()
+    }
+
+    @Test
     fun anAppBeingConnectedIsNotConnectedTwice() = runComposeUiTest {
         show { AppConnectCard(MessagePart.AppConnect("Notion", appId = "notion"), {}, CardSend("notion")) }
         onNodeWithText("Connect").assertIsNotEnabled()

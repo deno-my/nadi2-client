@@ -161,14 +161,13 @@ fun main(args: Array<String>) {
             homeNotice("c4-verify-banner-sent", { FakeAccount(verified = false) }) { it.press("Resend email") }
             homeNotice("c8-timezone", { FakeAccount(timeZone = if (TimeZone.currentSystemDefault().id == "Asia/Tokyo") "Europe/London" else "Asia/Tokyo") })
             fun startShot(screen: String, state: OnboardingUiState) = shot(screen) { OnboardingContent(state, remember { OnboardingActions() }, soldInStore = phone) }
-            val offers = listOf(PlanOffer(PlanChoice.FREE), PlanOffer(PlanChoice.MONTHLY, "$5"), PlanOffer(PlanChoice.YEARLY, "$50", monthsFree = 2))
+            val offers = listOf(PlanOffer(PlanChoice.FREE), PlanOffer(PlanChoice.MONTHLY, "$5", comingSoon = !phone), PlanOffer(PlanChoice.YEARLY, "$50", monthsFree = 2, comingSoon = !phone))
             startShot("c5-survey", OnboardingUiState(OnboardingStep.SURVEY, use = SurveyUse.WORK, teamSize = TeamSize.UP_TO_10))
             startShot("c6-setup-ai", OnboardingUiState(OnboardingStep.AI, creditOffered = true))
             startShot("c6-first-bot-failed", OnboardingUiState(OnboardingStep.FIRST_BOT, error = Nadi2Error.Http(503, "Not now")))
             startShot("c7-plan-free", OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.FREE))
-            startShot("c7-plan-monthly", OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.MONTHLY))
-            startShot("c7-plan-yearly", OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.YEARLY))
-            if (!phone) startShot("c7-plan-paying", OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.MONTHLY, paying = true))
+            if (phone) startShot("c7-plan-monthly", OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.MONTHLY))
+            if (phone) startShot("c7-plan-yearly", OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.YEARLY))
             shot("c6-first-bot", ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = FIRST_QUESTION.json() }) { Home(HomeStart(chatWithBot = FakeBots.NADI)) }
             shot("chatlist", ready = loaded) { Home() }
             // Writer has a photo; Travel planner rests, with a reply not read yet.

@@ -66,7 +66,7 @@ class Nadi2Environment(
     val commands: AppCommands = AppCommands(),
     /** Whether sign-in offers another server. Only development builds do. */
     val canChangeServer: Boolean = false,
-    /** Shows the sign-in page of an app a bot suggests connecting; null where that is done in the web app. */
+    /** Shows the sign-in page of an app a bot suggests connecting; null where the device has none, so those apps are coming soon. */
     val appBrowser: BrowserAuthLauncher? = null,
 ) {
     val session: SessionManager = SessionManager(SessionTokenStore(secureStore), browser, defaultConfig)

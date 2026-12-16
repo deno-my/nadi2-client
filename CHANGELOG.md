@@ -45,8 +45,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The server can be changed on the sign-in screen (on iOS and Android only in debug builds), or with `NADI2_SERVER` on the desktop and iOS, for example to a development server at `http://127.0.0.1:3100`.
 
 - Signing in inside the app: Apple, Google, or an email and password, with Create account and Forgot password, over a sky that is day in the light theme and night in the dark one. A server that does not offer a way in yet leaves its button out.
-- The first steps of a new account: a short survey, the plan (Free, Monthly or Yearly), setting up your AI, and a first chat with Nadi. On iPhone a plan is paid for through the App Store, at the store's price; on a computer in the browser.
-- Nadi's first question is answered or dismissed as on the web: the reply and the apps it suggests connecting are the same, and an answer given on one device shows on the others. Connect signs in to the app, such as Notion, in the system's sign-in window on an iPhone and a Mac, then shows the app as connected; closing the window changes nothing. Apps that need a key, and Connect on other devices, still open the bot's chat in the web app.
+- The first steps of a new account: a short survey, the plan (Free, Monthly or Yearly), setting up your AI, and a first chat with Nadi. On iPhone a plan is paid for through the App Store, at the store's price; on a computer the paid plans say "Coming soon".
+- Nadi's first question is answered or dismissed as on the web: the reply and the apps it suggests connecting are the same, and an answer given on one device shows on the others. Connect signs in to the app, such as Notion, in the system's sign-in window on an iPhone and a Mac, then shows the app as connected; closing the window changes nothing. Gmail and others connected another way, apps that need a key, and every app on other devices say "Coming soon"; the web app is never opened instead.
+- Connect apps in a bot's profile opens App Connect.
 - A banner over the Space tabs and the chat list when your email is not verified, with Resend, and a question when your device is in another time zone than your account.
 
 ### Changed

@@ -13,7 +13,7 @@
     <string name="bot_edit_instructions">Sunting arahan</string>
     <string name="bot_apps">Aplikasi</string>
     <string name="bot_apps_connect">Sambungkan aplikasi</string>
-    <string name="bot_apps_connect_detail">E-mel, kalendar dan aplikasi lain untuk bot ini. Akan datang.</string>
+    <string name="bot_apps_connect_detail">E-mel, kalendar dan aplikasi lain untuk bot ini</string>
     <string name="bot_notifications">Pemberitahuan</string>
     <string name="bot_edit_title">Sunting bot</string>
     <string name="bot_save">Simpan</string>

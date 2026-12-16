@@ -33,15 +33,11 @@
     <string name="plan_months_free">%1$d months free</string>
     <string name="plan_start_free">Start free</string>
     <string name="plan_subscribe">Subscribe</string>
-    <string name="plan_charged_month">%1$s is charged today, then every month until you cancel.</string>
-    <string name="plan_charged_year">%1$s is charged today, then every year until you cancel.</string>
     <string name="plan_store_terms_month">%1$s/month. Payment is charged to your Apple Account when you confirm the purchase. Renews automatically unless cancelled at least 24 hours before the period ends. Manage or cancel in Settings › Apple Account › Subscriptions.</string>
     <string name="plan_store_terms_year">%1$s/year. Payment is charged to your Apple Account when you confirm the purchase. Renews automatically unless cancelled at least 24 hours before the period ends. Manage or cancel in Settings › Apple Account › Subscriptions.</string>
     <string name="plan_restore">Restore purchases</string>
     <string name="plan_terms">Terms</string>
     <string name="plan_privacy">Privacy</string>
-    <string name="plan_paying">Finish paying in your browser. This page goes on once your plan has started.</string>
-    <string name="plan_check">Check again</string>
     <string name="plan_approval">Waiting for approval. Your plan starts once the purchase is approved.</string>
     <string name="plan_nothing_to_restore">No active plan to restore.</string>
     <string name="plan_prices_missing">Could not load the paid plans.</string>

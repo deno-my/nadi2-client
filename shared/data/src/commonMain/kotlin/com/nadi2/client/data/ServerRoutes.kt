@@ -26,7 +26,6 @@ enum class ServerRoute(val method: String, val path: String) {
     PLAN("GET", "/billing/plan"),
     REFRESH_PLAN("POST", "/billing/refresh"),
     START_FREE("POST", "/billing/start-free"),
-    CHECKOUT("POST", "/billing/checkout"),
     STORE_PURCHASE("POST", "/billing/store-purchase"),
 }
 

@@ -90,6 +90,8 @@ fun BotProfilePane(
     /** Opens the edit form as soon as the bot has loaded, then [onEditOpened] runs. */
     openEdit: Boolean = false,
     onEditOpened: () -> Unit = {},
+    /** Opens App Connect, the same place the icon bar and the phone's chat list lead to. */
+    onAppConnect: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
@@ -112,6 +114,7 @@ fun BotProfilePane(
         onMessage = { state.profile?.let(onMessage) },
         onEdit = viewModel::startEdit,
         models = { BotModelSection(models, modelsState, botName, onOpenBackups = { showBackups = true }) },
+        onAppConnect = onAppConnect,
         onNotifications = viewModel::setNotifications,
         onRetry = viewModel::load,
         modifier = modifier,
@@ -159,6 +162,7 @@ fun BotProfileContent(
     onEdit: () -> Unit,
     /** The Model section's cards, which save on their own. */
     models: @Composable () -> Unit,
+    onAppConnect: () -> Unit,
     onNotifications: (Boolean) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -206,6 +210,8 @@ fun BotProfileContent(
                                 title = appsTitle,
                                 icon = Nadi2Icons.Plug,
                                 subtitle = appsDetail,
+                                trailing = SettingsTrailing.Chevron,
+                                onClick = onAppConnect,
                             )
                         }
                     }

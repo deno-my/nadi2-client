@@ -42,7 +42,6 @@ class OnboardingViewModelTest {
         override suspend fun plan() = plan
         override suspend fun refreshPlan() = Nadi2Result.Success(refreshed).also { calls += "refresh" }
         override suspend fun startFree() = Nadi2Result.Success(afterPlan).also { calls += "free" }
-        override suspend fun checkout(interval: PlanInterval) = Nadi2Result.Success("https://pay.example.test/${interval.wire}").also { calls += "checkout" }
         override suspend fun storeAccountToken() = Nadi2Result.Success("account")
         override suspend fun storePurchase(signedTransaction: String) = delivered.also { calls += "purchase $signedTransaction" }
         override suspend fun useCredit() = Nadi2Result.Success(Unit).also { calls += "credit" }
@@ -65,11 +64,10 @@ class OnboardingViewModelTest {
     private val api = FakeApi(Nadi2Result.Success(noPlan), paid)
     private var newcomer: Nadi2Result<Newcomer> = Nadi2Result.Success(Newcomer(needsSurvey = true, needsModel = true, billing = true, credits = true))
     private var routes: Set<ServerRoute>? = ServerRoute.entries.toSet()
-    private val opened = mutableListOf<String>()
     private var done: OnboardingEnd? = null
 
-    private fun TestScope.model(sale: PlanSale = PlanSale.Browser) =
-        OnboardingViewModel(api, { newcomer }, { routes }, sale, openUrl = { opened += it }, onDone = { done = it }, scope = TestScope(UnconfinedTestDispatcher(testScheduler)))
+    private fun TestScope.model(sale: PlanSale = PlanSale.ComingSoon) =
+        OnboardingViewModel(api, { newcomer }, { routes }, sale, onDone = { done = it }, scope = TestScope(UnconfinedTestDispatcher(testScheduler)))
 
     private val OnboardingViewModel.step get() = state.value.step
 
@@ -127,19 +125,32 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun aComputerPaysInTheBrowserAndGoesOnOnceThePlanStarted() = runTest {
+    fun onAComputerThePaidPlansShowButCannotBeChosen() = runTest {
         val model = model()
         model.continueSurvey()
         val offers = model.state.value.offers
         assertEquals(listOf(PlanChoice.FREE, PlanChoice.MONTHLY, PlanChoice.YEARLY), offers.map { it.choice })
         assertEquals(listOf(null, "$5", "$50"), offers.map { it.price })
         assertEquals(listOf(0, 0, 2), offers.map { it.monthsFree })
-        assertEquals(PlanChoice.FREE, model.state.value.choice)
+        assertEquals(listOf(false, true, true), offers.map { it.comingSoon })
         model.choosePlan(PlanChoice.MONTHLY)
+        assertEquals(PlanChoice.FREE, model.state.value.choice)
         model.confirmPlan()
-        assertEquals(listOf("https://pay.example.test/month"), opened)
-        assertTrue(model.state.value.paying)
-        // Back too early: it waits.
+        assertEquals(listOf("survey", "free"), api.calls)
+    }
+
+    @Test
+    fun withOnlyPlansComingSoonThePlanIsLeftOut() = runTest {
+        api.plan = Nadi2Result.Success(noPlan.copy(freePlanOffered = false))
+        val model = model()
+        model.continueSurvey()
+        assertEquals(OnboardingStep.AI, model.step)
+    }
+
+    @Test
+    fun aPurchaseThatArrivesByItselfGoesOnOnceThePlanStarted() = runTest {
+        val model = model(PlanSale.Store(FakeStore()))
+        model.continueSurvey()
         api.refreshed = noPlan
         model.checkPayment()
         assertEquals(OnboardingStep.PLAN, model.step)
@@ -160,7 +171,6 @@ class OnboardingViewModelTest {
         assertTrue("purchase jws" in api.calls)
         assertEquals(listOf("t1"), store.finished)
         assertEquals(OnboardingStep.AI, model.step)
-        assertEquals(emptyList(), opened)
     }
 
     @Test

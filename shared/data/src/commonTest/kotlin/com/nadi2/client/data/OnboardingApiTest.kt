@@ -68,13 +68,6 @@ class OnboardingApiTest {
     }
 
     @Test
-    fun payingOnAComputerOpensAPage() = runTest {
-        val api = api("/billing/checkout" to """{"url":"https://pay.example.test/1"}""")
-        assertEquals(Nadi2Result.Success("https://pay.example.test/1"), api.checkout(PlanInterval.YEAR))
-        assertEquals("""{"client":"desktop","interval":"year"}""", sent.last().second)
-    }
-
-    @Test
     fun aStorePurchaseIsSentAsTheStoreSignedIt() = runTest {
         val api = api("/billing/store-purchase" to """{"access":true,"state":"active","canManage":true,"doubleSubscription":false}""", "/billing/store-account" to """{"appAccountToken":"0b8f"}""")
         assertEquals("0b8f", api.storeAccountToken().getOrNull())

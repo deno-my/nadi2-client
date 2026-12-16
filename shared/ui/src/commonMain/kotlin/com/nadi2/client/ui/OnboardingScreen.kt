@@ -31,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,7 +38,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -87,10 +85,8 @@ import com.nadi2.client.ui.resources.ai_later
 import com.nadi2.client.ui.resources.ai_own
 import com.nadi2.client.ui.resources.ai_own_detail
 import com.nadi2.client.ui.resources.ai_title
+import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.plan_approval
-import com.nadi2.client.ui.resources.plan_charged_month
-import com.nadi2.client.ui.resources.plan_charged_year
-import com.nadi2.client.ui.resources.plan_check
 import com.nadi2.client.ui.resources.plan_failed
 import com.nadi2.client.ui.resources.plan_feature_apps
 import com.nadi2.client.ui.resources.plan_feature_computer
@@ -102,7 +98,6 @@ import com.nadi2.client.ui.resources.plan_free_price
 import com.nadi2.client.ui.resources.plan_monthly
 import com.nadi2.client.ui.resources.plan_months_free
 import com.nadi2.client.ui.resources.plan_nothing_to_restore
-import com.nadi2.client.ui.resources.plan_paying
 import com.nadi2.client.ui.resources.plan_per_month
 import com.nadi2.client.ui.resources.plan_per_year
 import com.nadi2.client.ui.resources.plan_prices_missing
@@ -137,7 +132,6 @@ import com.nadi2.client.ui.resources.survey_work
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -150,7 +144,6 @@ class OnboardingActions(
     val continueSurvey: () -> Unit = {},
     val choosePlan: (PlanChoice) -> Unit = {},
     val confirmPlan: () -> Unit = {},
-    val checkPayment: () -> Unit = {},
     val loadPlans: () -> Unit = {},
     val restore: () -> Unit = {},
     val connectOwn: () -> Unit = {},
@@ -167,7 +160,6 @@ class OnboardingActions(
  */
 @Composable
 fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onDone: (OnboardingEnd) -> Unit) {
-    val browser = LocalUriHandler.current
     val done by rememberUpdatedState(onDone)
     val scope = rememberCoroutineScope()
     val model = viewModel(key = "onboarding") {
@@ -180,19 +172,15 @@ fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onDon
             },
             loadRoutes = { serverRoutes(session.appTransport()) },
             sale = sale,
-            openUrl = { runCatching { browser.openUri(it) } },
             onDone = { done(it) },
         )
     }
     val state by model.state.collectAsStateWithLifecycle()
-    // Back from the browser, or from another app: the plan may have started meanwhile.
-    val window = LocalWindowInfo.current
-    LaunchedEffect(state.paying) { if (state.paying) snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it) model.checkPayment() } }
     LaunchedEffect(checks) { if (checks > 0) model.checkPayment() }
     var connecting by remember { mutableStateOf(false) }
     val actions = remember(model) {
         OnboardingActions(
-            model.source, model.reason, model::chooseUse, model::chooseTeam, model::continueSurvey, model::choosePlan, model::confirmPlan, model::checkPayment, model::loadPlans,
+            model.source, model.reason, model::chooseUse, model::chooseTeam, model::continueSurvey, model::choosePlan, model::confirmPlan, model::loadPlans,
             model::restorePurchases, { connecting = true }, model::useCredit, model::decideLater, model::makeFirstBot, model::leaveFirstBot, { scope.launch { session.signOut() } },
         )
     }
@@ -398,7 +386,7 @@ private fun PlanCard(offer: PlanOffer, selected: Boolean, onSelect: () -> Unit) 
             .clip(shape)
             .background(colors.dialog)
             .hairline(if (selected) colors.foreground else colors.input, shape, if (selected) 1.5.dp else 1.dp)
-            .selectable(selected, role = Role.RadioButton, onClick = onSelect)
+            .selectable(selected, enabled = !offer.comingSoon, role = Role.RadioButton, onClick = onSelect)
             .padding(horizontal = if (desktop) 16.dp else 14.dp, vertical = if (desktop) 13.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -409,9 +397,16 @@ private fun PlanCard(offer: PlanOffer, selected: Boolean, onSelect: () -> Unit) 
         ) { if (selected) Box(Modifier.size(if (desktop) 8.dp else 10.dp).clip(CircleShape).background(colors.foreground)) }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                Text(stringResource(when (offer.choice) { PlanChoice.FREE -> Res.string.plan_free; PlanChoice.MONTHLY -> Res.string.plan_monthly; PlanChoice.YEARLY -> Res.string.plan_yearly }), color = colors.foreground, style = name)
+                Text(stringResource(when (offer.choice) { PlanChoice.FREE -> Res.string.plan_free; PlanChoice.MONTHLY -> Res.string.plan_monthly; PlanChoice.YEARLY -> Res.string.plan_yearly }), color = if (offer.comingSoon) colors.mutedForeground else colors.foreground, style = name)
                 if (offer.choice == PlanChoice.FREE) Text(stringResource(Res.string.plan_free_price), color = colors.mutedForeground, style = name.copy(fontWeight = FontWeight.Normal))
-                if (offer.monthsFree > 1) {
+                if (offer.comingSoon) {
+                    Text(
+                        stringResource(Res.string.coming_soon_title),
+                        Modifier.clip(RoundedCornerShape(6.dp)).background(colors.secondary).padding(horizontal = 7.dp, vertical = 1.dp),
+                        color = colors.mutedForeground,
+                        style = sized(12, 18).copy(fontWeight = FontWeight.Medium),
+                    )
+                } else if (offer.monthsFree > 1) {
                     Text(
                         stringResource(Res.string.plan_months_free, offer.monthsFree),
                         Modifier.clip(RoundedCornerShape(6.dp)).background(colors.success.copy(alpha = 0.12f)).padding(horizontal = 7.dp, vertical = 1.dp),
@@ -442,14 +437,11 @@ private fun PlanFooter(state: OnboardingUiState, actions: OnboardingActions, sol
     state.error?.let { ErrorLine(if (it is Nadi2Error.Unexpected && it.message.isBlank()) stringResource(Res.string.plan_failed) else it.userText()) }
     state.notice?.let { SmallPrint(stringResource(if (it == PlanNotice.WAITING_FOR_APPROVAL) Res.string.plan_approval else Res.string.plan_nothing_to_restore), live = true) }
     val price = state.offers.firstOrNull { it.choice == state.choice }?.price
-    if (state.paying) {
-        SmallPrint(stringResource(Res.string.plan_paying), live = true)
-        FormLink(stringResource(Res.string.plan_check), actions.checkPayment, quiet = false, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-    } else if (price != null) {
+    if (soldInStore && price != null) {
         val month = state.choice == PlanChoice.MONTHLY
         SmallPrint(
             stringResource(
-                if (soldInStore) (if (month) Res.string.plan_store_terms_month else Res.string.plan_store_terms_year) else if (month) Res.string.plan_charged_month else Res.string.plan_charged_year,
+                if (month) Res.string.plan_store_terms_month else Res.string.plan_store_terms_year,
                 price,
             ),
         )

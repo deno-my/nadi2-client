@@ -29,7 +29,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -42,7 +41,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -196,7 +194,7 @@ fun HomeScreen(
     notifications: AppNotifications = AppNotifications.None,
     /** Menu commands and shortcuts from the platform shell. */
     commands: AppCommands = remember { AppCommands() },
-    /** Shows the sign-in page of an app a bot suggests connecting; null where that is done in the web app. */
+    /** Shows the sign-in page of an app a bot suggests connecting; null where the device has none, so those apps are coming soon. */
     appBrowser: BrowserAuthLauncher? = null,
 ) {
     // View models live as long as this signed-in session: signing out clears them.
@@ -453,6 +451,7 @@ private fun HomeContent(
             onArchived = { onArchived(botId) },
             openEdit = editBot == botId,
             onEditOpened = { editBot = null },
+            onAppConnect = { destination = Destination.CONNECT },
             modifier = modifier,
         )
     }
@@ -828,10 +827,9 @@ private fun OpenChat(
             store.start()
             onDispose { store.stop() }
         }
-        val browser by rememberUpdatedState(LocalUriHandler.current)
         val apps = remember(appBrowser) {
             row.target.botId?.let { bot ->
-                AppConnections(AppApiApps(session.appTransport { row.spaceId }), bot, appBrowser) { runCatching { browser.openUri(signedIn.config.webChatUrl(bot)) } }
+                AppConnections(AppApiApps(session.appTransport { row.spaceId }), bot, appBrowser)
             }
         }
         val pages = LocalPageHost.current

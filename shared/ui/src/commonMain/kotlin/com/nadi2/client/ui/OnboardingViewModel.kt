@@ -39,8 +39,8 @@ data class OnboardingEnd(val botId: String?, val finished: Boolean)
 
 /** Where this app sells a plan. */
 sealed interface PlanSale {
-    /** A computer: the payment page opens in the browser. */
-    data object Browser : PlanSale
+    /** A computer: the paid plans show, and cannot be bought in the app yet. */
+    data object ComingSoon : PlanSale
 
     /** An iPhone: the App Store. */
     class Store(val store: PlanStore) : PlanSale
@@ -51,8 +51,8 @@ sealed interface PlanSale {
 
 enum class PlanChoice(val interval: PlanInterval?) { FREE(null), MONTHLY(PlanInterval.MONTH), YEARLY(PlanInterval.YEAR) }
 
-/** A plan to pick. Free has no [price]. */
-data class PlanOffer(val choice: PlanChoice, val price: String? = null, val monthsFree: Int = 0)
+/** A plan to pick, or only to see when it is [comingSoon]. Free has no [price]. */
+data class PlanOffer(val choice: PlanChoice, val price: String? = null, val monthsFree: Int = 0, val comingSoon: Boolean = false)
 
 enum class PlanNotice { WAITING_FOR_APPROVAL, NOTHING_TO_RESTORE }
 
@@ -66,8 +66,6 @@ data class OnboardingUiState(
     val choice: PlanChoice? = null,
     /** The store did not give its prices. */
     val plansMissing: Boolean = false,
-    /** The payment page is open in the browser. */
-    val paying: Boolean = false,
     val notice: PlanNotice? = null,
     /** "Nadi Bot Credit" can run the AI. */
     val creditOffered: Boolean = false,
@@ -85,7 +83,6 @@ class OnboardingViewModel(
     private val loadNewcomer: suspend () -> Nadi2Result<Newcomer>,
     private val loadRoutes: suspend () -> Set<ServerRoute>?,
     private val sale: PlanSale,
-    private val openUrl: (String) -> Unit,
     private val onDone: (OnboardingEnd) -> Unit,
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
@@ -139,7 +136,7 @@ class OnboardingViewModel(
             plan = api.plan().getOrNull()
             if (plan?.choosing == true) {
                 readPlans()
-                if (state.value.offers.isNotEmpty() || state.value.plansMissing) return show(OnboardingStep.PLAN)
+                if (state.value.offers.any { !it.comingSoon } || state.value.plansMissing) return show(OnboardingStep.PLAN)
             }
         }
         askAboutAi()
@@ -153,38 +150,33 @@ class OnboardingViewModel(
         val storeSells = sale is PlanSale.Store && plan.storePurchasesEnabled && ServerRoute.STORE_PURCHASE in routes
         val paid: List<StorePlan> = when {
             sale is PlanSale.Store && storeSells -> sale.store.plans()
-            sale is PlanSale.Browser && ServerRoute.CHECKOUT in routes -> plan.subscriptionPrices?.let {
+            sale is PlanSale.ComingSoon -> plan.subscriptionPrices?.let {
                 listOf(StorePlan(PlanInterval.MONTH, dollars(it.month), it.month / 100.0), StorePlan(PlanInterval.YEAR, dollars(it.year), it.year / 100.0))
             }.orEmpty()
             else -> emptyList()
         }
         val month = paid.firstOrNull { it.interval == PlanInterval.MONTH }
         val year = paid.firstOrNull { it.interval == PlanInterval.YEAR }
+        val soon = sale is PlanSale.ComingSoon
         val sold = if (month == null || year == null) emptyList() else listOf(
-            PlanOffer(PlanChoice.MONTHLY, month.price),
-            PlanOffer(PlanChoice.YEARLY, year.price, monthsFree = (12 - year.amount / month.amount + 0.01).toInt().coerceAtLeast(0)),
+            PlanOffer(PlanChoice.MONTHLY, month.price, comingSoon = soon),
+            PlanOffer(PlanChoice.YEARLY, year.price, monthsFree = (12 - year.amount / month.amount + 0.01).toInt().coerceAtLeast(0), comingSoon = soon),
         )
         val offers = free + sold
-        mutableState.update { it.copy(offers = offers, plansMissing = storeSells && sold.isEmpty(), choice = it.choice ?: offers.firstOrNull()?.choice) }
+        mutableState.update { it.copy(offers = offers, plansMissing = storeSells && sold.isEmpty(), choice = it.choice ?: offers.firstOrNull { offer -> !offer.comingSoon }?.choice) }
     }
 
     fun choosePlan(choice: PlanChoice) {
-        if (!state.value.busy) mutableState.update { it.copy(choice = choice, paying = false, notice = null, error = null) }
+        if (state.value.offers.any { it.choice == choice && it.comingSoon }) return
+        if (!state.value.busy) mutableState.update { it.copy(choice = choice, notice = null, error = null) }
     }
 
-    /** Starts what is chosen: Free at once, a paid plan in the store or the browser. */
+    /** Starts what is chosen: Free at once, a paid plan in the store. */
     fun confirmPlan() = work {
         val interval = (state.value.choice ?: return@work).interval
         when {
             interval == null -> planAnswered(api.startFree())
             sale is PlanSale.Store -> buy(sale.store, interval)
-            else -> when (val page = api.checkout(interval)) {
-                is Nadi2Result.Failure -> fail(page.error)
-                is Nadi2Result.Success -> {
-                    mutableState.update { it.copy(paying = true) }
-                    openUrl(page.value)
-                }
-            }
         }
     }
 
@@ -211,7 +203,7 @@ class OnboardingViewModel(
         }
     }
 
-    /** Asks whether the plan has started, as when the person comes back from the browser or the store told the app by itself. */
+    /** Asks whether the plan has started, as when the store told the app by itself. */
     fun checkPayment() {
         if (state.value.step != OnboardingStep.PLAN) return
         work {

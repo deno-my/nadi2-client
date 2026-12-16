@@ -84,7 +84,7 @@ fun main() {
         ) {
             LaunchedEffect(Unit) { System.getenv("NADI2_DEMO_STEPS")?.takeIf { it.isNotBlank() }?.let { followSteps(window, File(it), notifier) } }
             // Signing out shows the sign-in screen with the fake server's sign-in options.
-            NativeWindowChrome { Nadi2App(session, browserSignInAvailable = false, social = DemoSocial, sale = PlanSale.Browser, preferences = preferences, notifications = AppNotifications(MutableStateFlow(true), notifier), commands = commands) }
+            NativeWindowChrome { Nadi2App(session, browserSignInAvailable = false, social = DemoSocial, sale = PlanSale.ComingSoon, preferences = preferences, notifications = AppNotifications(MutableStateFlow(true), notifier), commands = commands) }
         }
     }
 }

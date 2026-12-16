@@ -54,7 +54,6 @@ class FakeAccount(
             plan = "free"
             ok(planJson())
         }
-        "/api/app/billing/checkout" -> ok("""{"url":"https://pay.example.test/session"}""")
         "/api/app/billing/store-account" -> ok("""{"appAccountToken":"6f1c3f0e-6a1e-4d0c-9a5e-2f1d6d0f7a11"}""")
         "/api/app/billing/store-purchase" -> {
             plan = "active"

@@ -37,6 +37,7 @@ import com.nadi2.client.ui.resources.app_connect_offline
 import com.nadi2.client.ui.resources.app_connect_refused
 import com.nadi2.client.ui.resources.app_connecting
 import com.nadi2.client.ui.resources.app_line_notion
+import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.provider_connect
 import com.nadi2.client.ui.resources.provider_connected
 import com.nadi2.client.ui.theme.Nadi2Radius
@@ -46,11 +47,11 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * An app the bot suggests connecting: its logo or first letter, its name and what it does.
- * [onConnect] connects it; without one the card only shows the app. [sent] is a connection being
- * made, or why it did not work.
+ * [onConnect] connects it; without one the card only shows the app. [comingSoon] is an app that
+ * cannot be connected from here yet. [sent] is a connection being made, or why it did not work.
  */
 @Composable
-fun AppConnectCard(app: MessagePart.AppConnect, onConnect: (() -> Unit)?, sent: CardSend? = null, modifier: Modifier = Modifier) {
+fun AppConnectCard(app: MessagePart.AppConnect, onConnect: (() -> Unit)?, sent: CardSend? = null, comingSoon: Boolean = false, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val shape = RoundedCornerShape(Nadi2Radius.card)
@@ -74,6 +75,9 @@ fun AppConnectCard(app: MessagePart.AppConnect, onConnect: (() -> Unit)?, sent: 
         }
         when {
             app.connected -> CardStatus(stringResource(Res.string.provider_connected))
+            onConnect != null && comingSoon -> Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                CardButton(stringResource(Res.string.coming_soon_title), ButtonVariant.SECONDARY, enabled = false) {}
+            }
             onConnect != null -> CardButton(stringResource(Res.string.provider_connect), ButtonVariant.PRIMARY, enabled = sent?.busy != true, onConnect)
         }
     }

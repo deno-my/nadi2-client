@@ -33,15 +33,11 @@
     <string name="plan_months_free">Percuma %1$d bulan</string>
     <string name="plan_start_free">Mula percuma</string>
     <string name="plan_subscribe">Langgan</string>
-    <string name="plan_charged_month">%1$s dicaj hari ini, kemudian setiap bulan sehingga anda membatalkan.</string>
-    <string name="plan_charged_year">%1$s dicaj hari ini, kemudian setiap tahun sehingga anda membatalkan.</string>
     <string name="plan_store_terms_month">%1$s/bulan. Bayaran dicaj ke Akaun Apple anda apabila anda mengesahkan pembelian. Diperbaharui secara automatik melainkan dibatalkan sekurang-kurangnya 24 jam sebelum tempoh tamat. Urus atau batalkan di Tetapan › Akaun Apple › Langganan.</string>
     <string name="plan_store_terms_year">%1$s/tahun. Bayaran dicaj ke Akaun Apple anda apabila anda mengesahkan pembelian. Diperbaharui secara automatik melainkan dibatalkan sekurang-kurangnya 24 jam sebelum tempoh tamat. Urus atau batalkan di Tetapan › Akaun Apple › Langganan.</string>
     <string name="plan_restore">Pulihkan pembelian</string>
     <string name="plan_terms">Terma</string>
     <string name="plan_privacy">Privasi</string>
-    <string name="plan_paying">Selesaikan pembayaran di browser anda. Halaman ini akan diteruskan sebaik sahaja pelan anda bermula.</string>
-    <string name="plan_check">Semak semula</string>
     <string name="plan_approval">Menunggu kelulusan. Pelan anda bermula sebaik sahaja pembelian diluluskan.</string>
     <string name="plan_nothing_to_restore">Tiada pelan aktif untuk dipulihkan.</string>
     <string name="plan_prices_missing">Tidak dapat memuatkan pelan berbayar.</string>

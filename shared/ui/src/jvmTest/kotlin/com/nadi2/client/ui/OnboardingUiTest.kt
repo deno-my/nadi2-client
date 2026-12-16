@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,7 +29,6 @@ class OnboardingUiTest {
         continueSurvey = { pressed += "continue" },
         choosePlan = { pressed += it.name },
         confirmPlan = { pressed += "confirm" },
-        checkPayment = { pressed += "check" },
         loadPlans = { pressed += "plans" },
         restore = { pressed += "restore" },
         connectOwn = { pressed += "own" },
@@ -71,13 +72,14 @@ class OnboardingUiTest {
         onNodeWithText("$5 / month", substring = true).assertExists()
         onNodeWithText("2 months free", substring = true).assertExists()
         onNodeWithText("Start free").assertExists()
-        onNodeWithText("is charged today", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun aComputerSaysWhatIsChargedAndHasNoStoreButtons() = page(OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.MONTHLY), forms = listOf(Nadi2FormFactor.DESKTOP)) {
-        onNodeWithText("Subscribe").assertExists()
-        onNodeWithText("$5 is charged today, then every month until you cancel.").assertExists()
+    fun onAComputerThePaidPlansAreComingSoon() = page(OnboardingUiState(OnboardingStep.PLAN, offers = offers.map { it.copy(comingSoon = it.choice != PlanChoice.FREE) }, choice = PlanChoice.FREE), forms = listOf(Nadi2FormFactor.DESKTOP)) {
+        for (plan in listOf("Monthly", "Yearly")) onNode(hasText(plan) and hasText("Coming soon")).performScrollTo().assertIsNotEnabled().performClick()
+        assertEquals(emptyList(), pressed)
+        onNodeWithText("Start free").assertExists()
+        onNodeWithText("Subscribe").assertDoesNotExist()
         onNodeWithText("Restore purchases").assertDoesNotExist()
     }
 
@@ -85,13 +87,6 @@ class OnboardingUiTest {
     fun anIphoneShowsTheStoresTerms() = page(OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.YEARLY), store = true, forms = listOf(Nadi2FormFactor.TOUCH)) {
         onNodeWithText("$50/year. Payment is charged to your Apple Account", substring = true).assertExists()
         for (text in listOf("Restore purchases", "Terms", "Privacy")) onNodeWithText(text).assertExists()
-    }
-
-    @Test
-    fun whilePayingInTheBrowserItWaitsAndCanBeAsked() = page(OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.MONTHLY, paying = true), forms = listOf(Nadi2FormFactor.DESKTOP)) {
-        onNodeWithText("Finish paying in your browser.", substring = true).assertExists()
-        onNodeWithText("Check again").performScrollTo().performClick()
-        assertEquals(listOf("check"), pressed)
     }
 
     @Test

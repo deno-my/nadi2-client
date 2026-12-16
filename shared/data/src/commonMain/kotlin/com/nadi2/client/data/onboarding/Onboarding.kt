@@ -48,9 +48,6 @@ interface OnboardingApi {
     suspend fun refreshPlan(): Nadi2Result<PlanStatus>
     suspend fun startFree(): Nadi2Result<PlanStatus>
 
-    /** The page where a computer pays for a plan. */
-    suspend fun checkout(interval: PlanInterval): Nadi2Result<String>
-
     /** The id a store purchase carries, which ties it to this workspace. */
     suspend fun storeAccountToken(): Nadi2Result<String>
     suspend fun storePurchase(signedTransaction: String): Nadi2Result<PlanStatus>
@@ -90,9 +87,6 @@ class AppApiOnboarding(private val transport: AppApiTransport) : OnboardingApi {
 
     override suspend fun startFree() = post("/billing/start-free", PlanStatus.serializer())
 
-    override suspend fun checkout(interval: PlanInterval) =
-        post("/billing/checkout", CheckoutBody("desktop", interval.wire), CheckoutBody.serializer(), CheckoutAnswer.serializer()).map { it.url }
-
     override suspend fun storeAccountToken() = post("/billing/store-account", StoreAccountAnswer.serializer()).map { it.appAccountToken }
 
     override suspend fun storePurchase(signedTransaction: String) =
@@ -117,12 +111,6 @@ class AppApiOnboarding(private val transport: AppApiTransport) : OnboardingApi {
 
     @Serializable
     private class SurveyBody(val use: String? = null, val teamSize: String? = null, val source: String? = null, val reason: String? = null)
-
-    @Serializable
-    private class CheckoutBody(val client: String, val interval: String)
-
-    @Serializable
-    private class CheckoutAnswer(val url: String)
 
     @Serializable
     private class StoreAccountAnswer(val appAccountToken: String)

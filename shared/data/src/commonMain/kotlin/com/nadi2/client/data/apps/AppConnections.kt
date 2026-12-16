@@ -17,24 +17,36 @@ import kotlinx.coroutines.sync.withLock
 /** The sign-in page could not be opened, which is not the person closing it. */
 class BrowserUnavailable(message: String) : Exception(message)
 
-/** The apps a bot can use, and by app id the connections being made or that failed. */
-data class AppConnectionsState(val connected: Set<String> = emptySet(), val sending: Map<String, CardSend> = emptyMap())
+/**
+ * The apps a bot can use, and by app id the connections being made or that failed.
+ *
+ * @property comingSoon Apps the server said cannot be connected from here.
+ * @property canSignIn This device can show an app's sign-in page.
+ */
+data class AppConnectionsState(
+    val connected: Set<String> = emptySet(),
+    val sending: Map<String, CardSend> = emptyMap(),
+    val comingSoon: Set<String> = emptySet(),
+    val canSignIn: Boolean = true,
+) {
+    /** [app] cannot be connected in this version of the app. */
+    fun isComingSoon(app: MessagePart.AppConnect): Boolean = !canSignIn || app.appId == null || app.appId in comingSoon
+}
 
 /**
  * Connects the apps suggested in the chat of bot [botId], as the older mobile app does: the server
  * begins the sign-in, [browser] shows the app's page over this one, and the code it comes back with
- * is handed to the server. Closing the page or denying access changes nothing.
+ * is handed to the server. Closing the page or denying access changes nothing. An app that cannot be
+ * connected from here is marked as coming soon; the web app is never opened instead.
  *
  * @param browser Shows a sign-in page that returns to [REDIRECT_URI]; null where the device has none.
- * @param openWeb Opens the chat in the web app, for an app that cannot be connected from here.
  */
 class AppConnections(
     private val api: AppsApi,
     private val botId: String,
     private val browser: BrowserAuthLauncher?,
-    private val openWeb: () -> Unit,
 ) {
-    private val mutableState = MutableStateFlow(AppConnectionsState())
+    private val mutableState = MutableStateFlow(AppConnectionsState(canSignIn = browser != null))
     private val reading = Mutex()
 
     val state: StateFlow<AppConnectionsState> = mutableState.asStateFlow()
@@ -45,10 +57,10 @@ class AppConnections(
         if (result is Nadi2Result.Success) mutableState.update { it.copy(connected = result.value) }
     }
 
-    /** Connects [app]. Does nothing while a sign-in to it is open. */
+    /** Connects [app]. Does nothing while a sign-in to it is open, or when it is coming soon. */
     suspend fun connect(app: MessagePart.AppConnect) {
         val appId = app.appId
-        if (appId == null || browser == null) return openWeb()
+        if (appId == null || browser == null || state.value.isComingSoon(app)) return
         if (state.value.sending[appId]?.busy == true) return
         mutableState.update { it.copy(sending = it.sending + (appId to CardSend(appId))) }
         when (val end = signIn(appId, browser)) {
@@ -57,10 +69,7 @@ class AppConnections(
                 refresh()
             }
             End.Cancelled -> settle(appId)
-            End.NeedsWeb -> {
-                settle(appId)
-                openWeb()
-            }
+            End.ComingSoon -> mutableState.update { it.copy(comingSoon = it.comingSoon + appId, sending = it.sending - appId) }
             is End.Failed -> mutableState.update { it.copy(sending = it.sending + (appId to CardSend(appId, end.error))) }
         }
     }
@@ -70,7 +79,7 @@ class AppConnections(
     private suspend fun signIn(appId: String, browser: BrowserAuthLauncher): End {
         val started = when (val result = api.connect(botId, appId)) {
             is Nadi2Result.Success -> result.value ?: return End.Connected
-            is Nadi2Result.Failure -> return if (needsWeb(result.error)) End.NeedsWeb else failed(result.error)
+            is Nadi2Result.Failure -> return if (notFromHere(result.error)) End.ComingSoon else failed(result.error)
         }
         val callback = try {
             browser.authenticate { started.url }
@@ -93,7 +102,7 @@ class AppConnections(
     }
 
     /** The app asks for a key or an address, or the server is older than these routes. */
-    private fun needsWeb(error: Nadi2Error) = error is Nadi2Error.Http && (error.code == NEEDS_WEB || error.status == 404)
+    private fun notFromHere(error: Nadi2Error) = error is Nadi2Error.Http && (error.code == NEEDS_WEB || error.status == 404)
 
     private fun failed(error: Nadi2Error) = End.Failed(if (error is Nadi2Error.Network) CardError.Offline else CardError.Refused(error.message))
 
@@ -102,7 +111,7 @@ class AppConnections(
 
         data object Cancelled : End
 
-        data object NeedsWeb : End
+        data object ComingSoon : End
 
         class Failed(val error: CardError) : End
     }

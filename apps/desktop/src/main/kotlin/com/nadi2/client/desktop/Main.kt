@@ -58,7 +58,7 @@ fun main() {
         browserSignInAvailable = development,
         canChangeServer = development,
         social = DesktopSocialSignIn(browser),
-        sale = PlanSale.Browser,
+        sale = PlanSale.ComingSoon,
         appBrowser = macWebAuthSession(AppConnections.REDIRECT_URI),
         defaultConfig = serverFromEnvironment(),
         preferences = JavaLocalPreferences(),
