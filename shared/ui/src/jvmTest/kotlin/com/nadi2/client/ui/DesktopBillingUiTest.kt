@@ -25,6 +25,8 @@ import com.nadi2.client.data.billing.ModelUsage
 import com.nadi2.client.data.billing.Usage
 import com.nadi2.client.data.billing.UsagePoint
 import com.nadi2.client.data.billing.UsageTotals
+import com.nadi2.client.data.bots.ModelCatalog
+import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.onboarding.MonthlyCredit
 import com.nadi2.client.data.onboarding.PlanPrices
 import com.nadi2.client.data.onboarding.PlanStatus
@@ -60,7 +62,7 @@ class DesktopBillingUiTest {
     fun resetMain() = Dispatchers.resetMain()
 
     private fun page(plan: PlanStatus, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
-        val model = BillingViewModel(FakeApi(Nadi2Result.Success(plan), plan), billing, { Nadi2Result.Success(18.4) }, { ServerRoute.entries.toSet() }, PlanSale.Browser, { opened += it }, CoroutineScope(Dispatchers.Unconfined))
+        val model = BillingViewModel(FakeApi(Nadi2Result.Success(plan), plan), billing, { Nadi2Result.Success(18.4) }, { ServerRoute.entries.toSet() }, PlanSale.Browser, { opened += it }, { null }, CoroutineScope(Dispatchers.Unconfined))
         model.open()
         setContent {
             val state by model.state.collectAsState()
@@ -111,8 +113,9 @@ class DesktopBillingUiTest {
             totals = UsageTotals(128, 3_626_200, 12.57), models = listOf(ModelUsage("openai", "gpt-6", modelCalls = 214, inputTokens = 2_140_300, costUsd = 8.92)),
             overTime = listOf(UsagePoint("2026-12-17"), UsagePoint("2026-12-18", 10)),
         )
-        billing.pages = mapOf(null to CreditPage(rows = listOf(FakeBilling.models, FakeBilling.top), balanceMicros = 18_400_000))
-        val model = UsageViewModel(billing, { 18.4 }, { null }, CoroutineScope(Dispatchers.Unconfined))
+        billing.pages = mapOf(null to CreditPage(rows = listOf(FakeBilling.models.copy(model = "anthropic/claude-sonnet-5.5"), FakeBilling.top), balanceMicros = 18_400_000))
+        val sonnet = ModelChoice("openrouter", "anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5", recommended = false, credit = true)
+        val model = UsageViewModel(billing, { 18.4 }, { ModelCatalog(listOf(sonnet), null, null) }, CoroutineScope(Dispatchers.Unconfined))
         model.open()
         setContent {
             val state by model.state.collectAsState()

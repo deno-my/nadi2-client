@@ -24,6 +24,9 @@ internal val Opus = ModelChoice("anthropic", "opus", "Claude Opus 5.5", true, cr
 internal val Haiku = ModelChoice("openrouter", "haiku", "Claude Haiku 5.5", true, thinkingLevels = LEVELS)
 internal val Sol = ModelChoice("openrouter", "sol", "GPT-6.1 Sol", true)
 
+/** Only approves, so it is in no other list. */
+internal val Jev = ModelChoice("openrouter", "jev", "Jev 1.14", true)
+
 internal val RoleCatalog = ModelCatalog(
     listOf(Sonnet, Opus, Haiku, Sol), "anthropic", "sonnet",
     ConnectedProviders(setOf("openrouter"), known = true, connections = listOf(ConnectedAccount("c1", "openrouter", "Work"))),
@@ -52,7 +55,7 @@ internal class FakeModelRoles(main: BotModels = BotModels(BotModel("anthropic", 
 
     override suspend fun role(role: ModelRole) = answer { roles.getValue(role) }
 
-    override suspend fun options(role: ModelRole) = answer { RoleCatalog.models }
+    override suspend fun options(role: ModelRole) = answer { if (role == ModelRole.APPROVAL) RoleCatalog.models + Jev else RoleCatalog.models }
 
     override suspend fun save(role: ModelRole, before: BotModels, after: BotModels): Nadi2Result<RoleModels> {
         gate?.await()

@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.AppInfo
 import com.nadi2.client.data.billing.CreditRow
+import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.onboarding.PlanInterval
 import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.ui.components.ButtonSize
@@ -132,11 +133,11 @@ internal fun BillingPageContent(viewModel: BillingViewModel, state: BillingUiSta
             if (Nadi2Theme.isDesktop) {
                 DesktopSubscription(viewModel, state, plan)
                 state.balanceUsd?.let { DesktopCredit(viewModel, state, plan, it) }
-                state.transactions?.let { DesktopTransactions(it, onShowCredit) }
+                state.transactions?.let { DesktopTransactions(it, state.catalog, onShowCredit) }
             } else {
                 PhoneSubscription(viewModel, state, plan)
                 state.balanceUsd?.let { PhoneCredit(viewModel, state, plan, it) }
-                state.transactions?.let { PhoneTransactions(it, onShowCredit) }
+                state.transactions?.let { PhoneTransactions(it, state.catalog, onShowCredit) }
             }
             BillingQuestions(viewModel, state, plan)
         }
@@ -270,7 +271,7 @@ private fun DesktopCredit(viewModel: BillingViewModel, state: BillingUiState, pl
 }
 
 @Composable
-private fun DesktopTransactions(rows: List<CreditRow>, onShowAll: () -> Unit) {
+private fun DesktopTransactions(rows: List<CreditRow>, catalog: ModelCatalog?, onShowAll: () -> Unit) {
     val colors = Nadi2Theme.colors
     Column {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -286,7 +287,7 @@ private fun DesktopTransactions(rows: List<CreditRow>, onShowAll: () -> Unit) {
             for (row in rows) custom {
                 TableRow {
                     Cell(row.whenText(), width = 100.dp, ink = colors.mutedForeground)
-                    Cell(listOfNotNull(row.title(), row.callCount()).joinToString(", "), weight = 1f)
+                    Cell(listOfNotNull(row.title(catalog), row.callCount()).joinToString(", "), weight = 1f)
                     Cell(row.owner().orEmpty(), width = 140.dp, ink = colors.mutedForeground)
                     Cell(creditMoney(row.amountMicros), width = 76.dp, end = true, ink = creditInk(row.amountMicros))
                 }
@@ -368,12 +369,12 @@ private fun PhoneCredit(viewModel: BillingViewModel, state: BillingUiState, plan
 }
 
 @Composable
-private fun PhoneTransactions(rows: List<CreditRow>, onShowAll: () -> Unit) {
+private fun PhoneTransactions(rows: List<CreditRow>, catalog: ModelCatalog?, onShowAll: () -> Unit) {
     val all = stringResource(Res.string.billing_transactions_all)
     val none = stringResource(Res.string.billing_transactions_none)
     val colors = Nadi2Theme.colors
     SettingsSection(stringResource(Res.string.billing_transactions)) {
-        for (row in rows) creditRow(row)
+        for (row in rows) creditRow(row, catalog)
         if (rows.isEmpty()) row(none, titleColor = colors.mutedForeground) else row(all, titleColor = colors.link, trailing = SettingsTrailing.Chevron, onClick = onShowAll)
     }
 }

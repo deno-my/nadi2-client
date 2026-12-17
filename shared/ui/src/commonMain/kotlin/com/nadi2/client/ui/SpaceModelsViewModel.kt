@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -95,8 +96,12 @@ class SpaceModelsViewModel(
         mutableState.update { it.copy(result = null, error = null, mediaNotice = null, options = emptyMap()) }
         loading?.cancel()
         loading = scope.launch {
-            launch { readCatalog() }
-            for (editor in editors.values) launch { editor.load() }
+            val catalog = async { readCatalog() }
+            for ((role, editor) in editors) launch {
+                editor.load()
+                // Some models only approve, so no other list has their names.
+                if (role == ModelRole.APPROVAL) rolesIn(spaceId).options(role).getOrNull()?.let { models -> catalog.await()?.let { publishOptions(role, it, models) } }
+            }
             if (savingMedia?.isActive != true) launch { rolesIn(spaceId).media().getOrNull()?.let { media -> mutableState.update { it.copy(media = media) } } }
             loadOwnModels(spaceId).getOrNull()?.let { bots -> mutableState.update { it.copy(ownModels = bots) } }
         }
@@ -120,13 +125,15 @@ class SpaceModelsViewModel(
             val catalog = readCatalog() ?: return@launch
             val result = rolesIn(space).options(role)
             if (space != spaceId) return@launch
-            mutableState.update { state ->
-                when (result) {
-                    is Nadi2Result.Success -> state.copy(options = state.options + (role to catalog.forRole(role, result.value, state.roles[role]?.models?.serverDefault)))
-                    is Nadi2Result.Failure -> state.copy(roles = state.roles.mapValues { (key, value) -> if (key == role) value.copy(notice = result.error.botLoadText()) else value })
-                }
+            when (result) {
+                is Nadi2Result.Success -> publishOptions(role, catalog, result.value)
+                is Nadi2Result.Failure -> mutableState.update { state -> state.copy(roles = state.roles.mapValues { (key, value) -> if (key == role) value.copy(notice = result.error.botLoadText()) else value }) }
             }
         }
+    }
+
+    private fun publishOptions(role: ModelRole, catalog: ModelCatalog, models: List<ModelChoice>) = mutableState.update { state ->
+        state.copy(options = state.options + (role to catalog.forRole(role, models, state.roles[role]?.models?.serverDefault)))
     }
 
     /** [credentialId] names the connection to run it on, when its provider has several. */

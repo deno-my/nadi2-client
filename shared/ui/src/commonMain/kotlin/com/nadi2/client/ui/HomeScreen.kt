@@ -342,17 +342,6 @@ private fun HomeContent(
     val banner: @Composable () -> Unit = { EmailBanner(notices, noticesModel::resend, noticesModel::dismissEmail) }
     val providers = viewModel(key = "providers") { ProvidersViewModel(connect.repository) }
     val browser = LocalUriHandler.current
-    val billing = viewModel(key = "billing") {
-        BillingViewModel(
-            AppApiOnboarding(session.appTransport()),
-            AppApiBilling(session.appTransport()),
-            loadBalance = { session.appApi().billingStatus().map { it.balanceUsd } },
-            loadRoutes = { serverRoutes(session.appTransport()) },
-            sale = sale,
-            openUrl = { runCatching { browser.openUri(it) } },
-        )
-    }
-    LaunchedEffect(purchases) { if (purchases > 0) billing.load() }
     val state by store.state.collectAsStateWithLifecycle()
     val sidebar = viewModel { SidebarViewModel(preferences) }
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
@@ -400,6 +389,18 @@ private fun HomeContent(
             onMainChanged = { for (space in store.state.value.list.spaces.map { it.spaceId } + null) botsIn(space).mainModelChanged() },
         )
     }
+    val billing = viewModel(key = "billing") {
+        BillingViewModel(
+            AppApiOnboarding(session.appTransport()),
+            AppApiBilling(session.appTransport()),
+            loadBalance = { session.appApi().billingStatus().map { it.balanceUsd } },
+            loadRoutes = { serverRoutes(session.appTransport()) },
+            sale = sale,
+            openUrl = { runCatching { browser.openUri(it) } },
+            loadCatalog = { botsIn(spaceNow()?.spaceId).models().getOrNull() },
+        )
+    }
+    LaunchedEffect(purchases) { if (purchases > 0) billing.load() }
     val usage = viewModel(key = "usage") {
         UsageViewModel(
             AppApiBilling(session.appTransport()),

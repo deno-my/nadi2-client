@@ -30,7 +30,7 @@ class BillingViewModelTest {
     private val billing = FakeBilling(active)
 
     private fun TestScope.model(sale: PlanSale = PlanSale.Browser) =
-        BillingViewModel(api, billing, { balance }, { ServerRoute.entries.toSet() }, sale, { opened += it }, TestScope(UnconfinedTestDispatcher(testScheduler))).also { it.load() }
+        BillingViewModel(api, billing, { balance }, { ServerRoute.entries.toSet() }, sale, { opened += it }, { null }, TestScope(UnconfinedTestDispatcher(testScheduler))).also { it.load() }
 
     @Test
     fun saysHowThePlanStands() {

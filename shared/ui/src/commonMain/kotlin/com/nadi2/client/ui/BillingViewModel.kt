@@ -9,6 +9,7 @@ import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.billing.BillingApi
 import com.nadi2.client.data.billing.CancelReason
 import com.nadi2.client.data.billing.CreditRow
+import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.billing.SwitchPreview
 import com.nadi2.client.data.onboarding.OnboardingApi
 import com.nadi2.client.data.onboarding.PlanInterval
@@ -76,6 +77,8 @@ data class BillingUiState(
     val balanceUsd: Double? = null,
     /** The newest changes of the credit; null where they cannot be read. */
     val transactions: List<CreditRow>? = null,
+    /** Names the models in [transactions]. */
+    val catalog: ModelCatalog? = null,
     val error: Nadi2Error? = null,
     /** The server has no plans and no credit. */
     val unused: Boolean = false,
@@ -126,6 +129,7 @@ class BillingViewModel(
     private val loadRoutes: suspend () -> Set<ServerRoute>?,
     private val sale: PlanSale,
     private val openUrl: (String) -> Unit,
+    private val loadCatalog: suspend () -> ModelCatalog?,
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
@@ -187,7 +191,8 @@ class BillingViewModel(
     private suspend fun readTransactions(plan: PlanStatus) {
         if (!plan.canManage || ServerRoute.CREDIT_USAGE !in state.value.routes) return
         val page = billing.credit(CreditRange.LAST_3_MONTHS.filter(), limit = LATEST).getOrNull() ?: return
-        mutableState.update { it.copy(transactions = (page.live + page.rows).take(LATEST)) }
+        val catalog = loadCatalog()
+        mutableState.update { it.copy(transactions = (page.live + page.rows).take(LATEST), catalog = catalog) }
     }
 
     private suspend fun readOffers(plan: PlanStatus) {

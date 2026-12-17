@@ -55,6 +55,11 @@ class SpaceModelsViewModelTest {
     }
 
     @Test
+    fun knowsTheApprovalModelsNameBeforeItsPickerOpens() = runTest {
+        assertEquals("Jev 1.14", model().state.value.options[ModelRole.APPROVAL]?.find("openrouter", "jev")?.label)
+    }
+
+    @Test
     fun ordersAndReplacesTheFallbacks() = runTest {
         val model = model()
         model.moveFallback(ModelRole.MAIN, 1, 0)

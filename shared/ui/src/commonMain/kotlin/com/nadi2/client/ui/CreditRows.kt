@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.billing.CreditRow
 import com.nadi2.client.data.billing.TEAM_COMPUTER
+import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.ui.components.SettingsSectionScope
 import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.resources.Res
@@ -65,9 +66,13 @@ internal fun creditMoney(micros: Long, signed: Boolean = true): String {
     }
 }
 
+/** The model as the picker names it, which the credit has only the id of. */
+private fun ModelCatalog?.creditModel(id: String): String =
+    this?.models?.run { firstOrNull { it.credit && it.id == id } ?: firstOrNull { it.id == id } }?.name ?: id.substringAfterLast('/')
+
 @Composable
-internal fun CreditRow.title(): String = when (kind) {
-    "model" -> stringResource(Res.string.credit_row_model, model ?: stringResource(Res.string.usage_unlisted_model))
+internal fun CreditRow.title(catalog: ModelCatalog?): String = when (kind) {
+    "model" -> stringResource(Res.string.credit_row_model, model?.let(catalog::creditModel) ?: stringResource(Res.string.usage_unlisted_model))
     "computer" -> stringResource(if (live) Res.string.credit_row_computer_live else Res.string.credit_row_computer, size.orEmpty().uppercase(), minutes ?: 0)
     "topup" -> stringResource(Res.string.credit_row_top_up)
     "refund" -> stringResource(Res.string.credit_row_refund)
@@ -112,7 +117,7 @@ internal fun CreditRow.whenText(): String = if (live) stringResource(Res.string.
 internal fun creditInk(micros: Long): Color = if (micros > 0) Nadi2Theme.colors.success else Nadi2Theme.colors.foreground
 
 /** A phone's row for a change of the credit. */
-internal fun SettingsSectionScope.creditRow(row: CreditRow, onClick: (() -> Unit)? = null, under: (@Composable () -> Unit)? = null) = custom {
+internal fun SettingsSectionScope.creditRow(row: CreditRow, catalog: ModelCatalog?, onClick: (() -> Unit)? = null, under: (@Composable () -> Unit)? = null) = custom {
     val colors = Nadi2Theme.colors
     Column {
         Row(
@@ -122,7 +127,7 @@ internal fun SettingsSectionScope.creditRow(row: CreditRow, onClick: (() -> Unit
             horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
         ) {
             Column(Modifier.weight(1f)) {
-                Text(row.title(), color = colors.foreground, style = Nadi2Theme.type.control)
+                Text(row.title(catalog), color = colors.foreground, style = Nadi2Theme.type.control)
                 Text(listOfNotNull(row.whenText(), row.owner(), row.callCount()).joinToString(", "), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
             }
             Text(creditMoney(row.amountMicros), color = creditInk(row.amountMicros), style = Nadi2Theme.type.secondary)

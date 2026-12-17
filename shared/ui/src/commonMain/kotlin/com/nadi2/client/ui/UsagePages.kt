@@ -585,7 +585,7 @@ private fun DesktopCreditPage(viewModel: UsageViewModel, state: UsageUiState, pa
         }
         val rows = page.live + page.rows
         if (rows.isEmpty()) custom { TableRow { Cell(none, weight = 1f, ink = muted) } }
-        for (row in rows) custom { DesktopCreditRow(row, row.key in state.calls, state.calls[row.key]) { viewModel.toggleCalls(row.key) } }
+        for (row in rows) custom { DesktopCreditRow(row, state.catalog, row.key in state.calls, state.calls[row.key]) { viewModel.toggleCalls(row.key) } }
     }
     val spenders = page.byBot.filter { it.spentMicros != 0L }
     if (spenders.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -595,7 +595,7 @@ private fun DesktopCreditPage(viewModel: UsageViewModel, state: UsageUiState, pa
 }
 
 @Composable
-private fun DesktopCreditRow(row: CreditRow, open: Boolean, calls: CreditCalls?, onToggle: () -> Unit) {
+private fun DesktopCreditRow(row: CreditRow, catalog: ModelCatalog?, open: Boolean, calls: CreditCalls?, onToggle: () -> Unit) {
     val opens = row.kind == "model" && !row.live
     val toggle = stringResource(if (open) Res.string.credit_calls_close else Res.string.credit_calls_open)
     Column {
@@ -603,7 +603,7 @@ private fun DesktopCreditRow(row: CreditRow, open: Boolean, calls: CreditCalls?,
             Cell(row.whenText(), width = 100.dp)
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (row.live) LiveMark()
-                Cell(listOfNotNull(row.title(), row.callCount()).joinToString(", "))
+                Cell(listOfNotNull(row.title(catalog), row.callCount()).joinToString(", "))
                 if (opens) Nadi2Icon(if (open) Nadi2Icons.ChevronUp else Nadi2Icons.ChevronDown, 14.dp, Nadi2Theme.colors.mutedForeground)
             }
             Cell(row.owner().orEmpty(), width = 130.dp)
@@ -646,7 +646,7 @@ private fun PhoneCreditPage(viewModel: UsageViewModel, state: UsageUiState, page
         if (rows.isEmpty()) row(none, titleColor = muted)
         for (row in rows) {
             val opens = row.kind == "model" && !row.live
-            creditRow(row, onClick = if (opens) ({ viewModel.toggleCalls(row.key) }) else null, under = if (row.key in state.calls) ({ Calls(state.calls[row.key]) }) else null)
+            creditRow(row, state.catalog, onClick = if (opens) ({ viewModel.toggleCalls(row.key) }) else null, under = if (row.key in state.calls) ({ Calls(state.calls[row.key]) }) else null)
         }
     }
 }
