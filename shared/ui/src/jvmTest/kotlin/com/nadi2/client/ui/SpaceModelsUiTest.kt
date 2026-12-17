@@ -5,13 +5,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import com.nadi2.client.core.Nadi2Result
-import com.nadi2.client.data.bots.ModelCatalog
-import com.nadi2.client.data.bots.ModelChoice
+import com.nadi2.client.data.models.ConnectionKind
+import com.nadi2.client.data.models.ModelRole
+import com.nadi2.client.data.models.ProviderConnection
+import com.nadi2.client.data.models.ProviderModel
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.CoroutineScope
@@ -26,19 +30,94 @@ class SpaceModelsUiTest {
 
     private fun ComposeUiTest.show(formFactor: Nadi2FormFactor) {
         val vm = SpaceModelsViewModel(
-            loadCatalog = { Nadi2Result.Success(ModelCatalog(listOf(ModelChoice("anthropic", "sonnet", "Claude Sonnet 5.5", true)), "anthropic", "sonnet")) },
+            loadCatalog = { Nadi2Result.Success(RoleCatalog) },
             loadOwnModels = { Nadi2Result.Success(listOf(OwnModelBot("w", "Writer"), OwnModelBot("r", "Researcher"))) },
             clearModel = { _, bot -> Nadi2Result.Success(cleared.add(bot)) },
+            rolesIn = { roles },
             scope = CoroutineScope(Dispatchers.Unconfined),
         ).also { it.load(null) }
+        val manage = ManageModels(connection = { id -> connection.takeIf { it.id == id } }, openProvider = { opened += it.id }, openModel = { at, model -> opened += "${at.id} ${model.id}" })
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = formFactor) {
                 val state by vm.state.collectAsState()
-                Column { SpaceModelsContent(vm, state) }
+                Column { SpaceModelsContent(vm, state, manage) }
             }
         }
         waitForIdle()
         onNodeWithText("Claude Sonnet 5.5").assertExists()
+    }
+
+    private val roles = FakeModelRoles()
+    private val opened = mutableListOf<String>()
+    private val connection = ProviderConnection("c1", "openrouter", "OpenRouter", "Work", ConnectionKind.API_KEY, catalog = listOf(ProviderModel("haiku", "Claude Haiku 5.5")))
+    private val main get() = roles.roles.getValue(ModelRole.MAIN).chosen
+
+    @Test
+    fun aComputerPicksTheMainModel() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP)
+        onAllNodesWithText("Coming soon").assertCountEquals(0)
+        onNodeWithText("Claude Sonnet 5.5").performClick()
+        waitForIdle()
+        onNodeWithText("Main model for all your bots").assertExists()
+        onNodeWithText("Claude Opus 5.5").performClick()
+        waitForIdle()
+        assertEquals("opus", main.main?.modelId)
+    }
+
+    @Test
+    fun aComputerOrdersTheFallbacksAndOpensTheirProvider() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP)
+        onNodeWithText("2 fallbacks").performClick()
+        onAllNodesWithText("OpenRouter (Work)").assertCountEquals(2)
+        onNodeWithContentDescription("Move GPT-6.1 Sol up").performClick()
+        waitForIdle()
+        assertEquals(listOf(OnSol, OnHaiku), main.backups)
+        onNodeWithContentDescription("Claude Haiku 5.5 options").performClick()
+        onNodeWithText("Manage model").performClick()
+        onNodeWithContentDescription("Claude Haiku 5.5 options").performClick()
+        onNodeWithText("Manage provider").performClick()
+        assertEquals(listOf("c1 haiku", "c1"), opened)
+        onNodeWithContentDescription("Remove GPT-6.1 Sol").performClick()
+        waitForIdle()
+        onNodeWithText("1 fallback").assertExists()
+    }
+
+    @Test
+    fun theMenuSetsThinkingAndRemoves() = runComposeUiTest {
+        show(Nadi2FormFactor.TOUCH)
+        onNodeWithText("Nadi Bot Credit, Thinking: Medium").assertExists()
+        onNodeWithContentDescription("Claude Sonnet 5.5 options").performClick()
+        onNodeWithText("Manage provider").assertDoesNotExist()
+        onNodeWithText("Thinking").performClick()
+        onNodeWithText("High").performClick()
+        waitForIdle()
+        assertEquals("high", main.main?.thinking)
+        onNodeWithContentDescription("Claude Sonnet 5.5 options").performClick()
+        onNodeWithText("Remove").performClick()
+        waitForIdle()
+        assertEquals(OnHaiku, main.main)
+    }
+
+    @Test
+    fun theOtherRolesSayWhatRunsUntilOneIsChosen() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP)
+        onNodeWithText("Default (Claude Opus 5.5)").assertExists()
+        onNodeWithText("Same as main model").performClick()
+        waitForIdle()
+        onNodeWithText("GPT-6.1 Sol").assertDoesNotExist()
+        onNodeWithText("Claude Opus 5.5").performClick()
+        waitForIdle()
+        assertEquals("opus", roles.roles.getValue(ModelRole.COMPUTER).chosen.main?.modelId)
+    }
+
+    @Test
+    fun aComputerChoosesTheImageModel() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP)
+        onNodeWithText("Video model").assertDoesNotExist()
+        onNodeWithText("GPT Image 2 OpenRouter (Work)").performClick()
+        onNodeWithText("Flux OpenRouter (Work)").performClick()
+        waitForIdle()
+        assertEquals(roles.otherImage, roles.shownMedia.image.chosen)
     }
 
     private fun ComposeUiTest.confirm() {

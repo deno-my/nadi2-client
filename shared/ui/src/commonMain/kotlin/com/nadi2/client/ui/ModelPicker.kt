@@ -155,6 +155,12 @@ data class ModelPickerState(
     val thinkingOnDefault: Boolean = true,
     /** The keys that open the picker and step through the levels work here. */
     val showShortcuts: Boolean = false,
+    /** What following the default is called, when not by the default model's name. */
+    val defaultLabel: String? = null,
+    /** False where the server leaves the thinking level to the model. */
+    val offersThinking: Boolean = true,
+    /** Says what the choice is for, when that is not one bot. */
+    val note: String? = null,
 ) {
     /** The model the thinking level is for. */
     val running: ModelChoice? get() = if (onDefault) catalog.default else selected?.let { catalog.find(it.provider, it.modelId) }
@@ -553,7 +559,7 @@ private fun AccountModels(state: ModelPickerState, account: ModelAccount?, actio
                 Column {
                     val name = state.catalog.default?.name ?: state.catalog.defaultModel
                     ModelOption(
-                        if (name == null) stringResource(Res.string.bot_model_default) else stringResource(Res.string.bot_model_default_named, name),
+                        state.defaultLabel ?: if (name == null) stringResource(Res.string.bot_model_default) else stringResource(Res.string.bot_model_default_named, name),
                         state.onDefault,
                         actions.onDefault,
                     )
@@ -572,7 +578,7 @@ private fun LazyListScope.modelOptions(state: ModelPickerState, account: ModelAc
 }
 
 /** "OpenRouter (Work)", where the provider has several connections. */
-private val ModelAccount.fullName: String get() = if (credentialId == null || label == null) name else if (label.orEmpty().startsWith(name)) label.orEmpty() else "$name ($label)"
+internal val ModelAccount.fullName: String get() = if (credentialId == null || label == null) name else if (label.orEmpty().startsWith(name)) label.orEmpty() else "$name ($label)"
 
 /** The chosen model is this one, on this account's connection. One saved without a connection runs where the server puts it. */
 private fun ModelPickerState.chose(model: ModelChoice, account: ModelAccount?): Boolean {
@@ -654,8 +660,8 @@ private fun PickerFoot(state: ModelPickerState, onThinking: (String) -> Unit) {
     val desktop = Nadi2Theme.isDesktop
     val running = state.running
     val level = state.thinking ?: running?.defaultThinking()
-    val levels = if (state.onDefault && !state.thinkingOnDefault) emptyList() else running?.thinkingOptions(level).orEmpty()
-    val note = if (!state.onDefault && state.botName != null && state.selected != null) stringResource(Res.string.models_saved_for, state.botName) else null
+    val levels = if (!state.offersThinking || state.onDefault && !state.thinkingOnDefault) emptyList() else running?.thinkingOptions(level).orEmpty()
+    val note = state.note ?: if (!state.onDefault && state.botName != null && state.selected != null) stringResource(Res.string.models_saved_for, state.botName) else null
     val shortcuts = desktop && state.showShortcuts
     val problem = state.problem?.text()
     if (levels.isEmpty() && note == null && problem == null && !shortcuts) return

@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -217,8 +218,13 @@ private fun PasteLink(onText: (String) -> Unit) {
     }
 }
 
-/** One choice of a [SelectField]. */
-internal data class SelectOption(val value: String, val label: String)
+/** One choice of a [SelectField]; [detail] follows its label in a quieter colour. */
+internal data class SelectOption(val value: String, val label: String, val detail: String? = null) {
+    val words: String get() = listOfNotNull(label, detail).joinToString(" ")
+
+    @Composable
+    fun text(): AnnotatedString = AnnotatedString(words, listOf(AnnotatedString.Range(SpanStyle(Nadi2Theme.colors.mutedForeground), label.length, words.length)))
+}
 
 /** A field whose value comes from a menu; a long menu can be searched, with [search] in its empty search field. */
 @Composable
@@ -227,7 +233,7 @@ internal fun SelectField(label: String, options: List<SelectOption>, value: Stri
     val desktop = Nadi2Theme.isDesktop
     var open by remember { mutableStateOf(false) }
     val query = rememberTextFieldState()
-    val shown = options.firstOrNull { it.value == value }?.label ?: value
+    val shown = options.firstOrNull { it.value == value } ?: SelectOption(value, value)
     val style = if (mono) monoField() else Nadi2Theme.type.body
     Box(modifier) {
         FieldBox(
@@ -238,11 +244,11 @@ internal fun SelectField(label: String, options: List<SelectOption>, value: Stri
                 }
                 .semantics {
                     contentDescription = label
-                    stateDescription = shown
+                    stateDescription = shown.words
                 },
             focused = false, failed = false, enabled = enabled,
         ) {
-            Text(shown, Modifier.weight(1f), color = colors.foreground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(shown.text(), Modifier.weight(1f), color = colors.foreground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Nadi2Icon(Nadi2Icons.ChevronDown, if (desktop) 15.dp else 18.dp, colors.mutedForeground)
         }
         SelectMenu(open, query, options, value, onSelect, onClose = { open = false }, search, style)
@@ -258,10 +264,10 @@ internal fun SelectMenu(open: Boolean, query: TextFieldState, options: List<Sele
         if (searchable) SearchField(query, Modifier.padding(horizontal = 10.dp, vertical = 4.dp).widthIn(max = 320.dp), placeholder = search, onClear = { query.clearText() })
         val words = query.text.toString()
         // The chosen one stays in sight at the top of a menu cut short.
-        val matches = (if (searchable) options.sortedByDescending { it.value == value } else options).filter { it.label.contains(words.trim(), ignoreCase = true) || it.value.contains(words.trim(), ignoreCase = true) }
+        val matches = (if (searchable) options.sortedByDescending { it.value == value } else options).filter { it.words.contains(words.trim(), ignoreCase = true) || it.value.contains(words.trim(), ignoreCase = true) }
         matches.take(MENU_ROWS).forEach { option ->
             DropdownMenuItem(
-                text = { Text(option.label, color = colors.foreground, style = style) },
+                text = { Text(option.text(), color = colors.foreground, style = style) },
                 onClick = {
                     onClose()
                     onSelect(option.value)

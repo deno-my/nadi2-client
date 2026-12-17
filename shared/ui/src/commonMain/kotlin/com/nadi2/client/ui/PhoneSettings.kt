@@ -222,7 +222,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
             val shown = providersState.copy(pages = providersState.pages.take(index + 1))
             add(
                 PhonePage(page) {
-                    SheetPage(providerPageTitle(shown), onBack = back, onClose = close) { ProviderPageContent(providers, shown) { SpaceModelsContent(models.spaceModels, spaceModelsState) } }
+                    SheetPage(providerPageTitle(shown), onBack = back, onClose = close) { ProviderPageContent(providers, shown) { SpaceModelsContent(models.spaceModels, spaceModelsState, remember(providers) { ManageModels(providers) }) } }
                 },
             )
         }

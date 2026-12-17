@@ -48,6 +48,20 @@
     <string name="space_models_media">Model media</string>
     <string name="space_models_image">Model imej</string>
     <string name="space_models_video">Model video</string>
+    <string name="role_same_as_main">Sama dengan model utama</string>
+    <string name="role_needs_screen">Pilih model yang boleh melihat skrin</string>
+    <string name="role_main_note">Model utama untuk semua bot anda</string>
+    <string name="role_fallbacks">Sandaran</string>
+    <string name="role_add_fallback">Tambah sandaran</string>
+    <string name="role_manage_model">Urus model</string>
+    <string name="role_manage_provider">Urus penyedia</string>
+    <string name="role_remove">Buang</string>
+    <string name="role_change">Tukar %1$s</string>
+    <string name="role_options">Pilihan %1$s</string>
+    <string name="role_source_thinking">%1$s, Pemikiran: %2$s</string>
+    <plurals name="role_fallbacks_count">
+        <item quantity="other">%1$d sandaran</item>
+    </plurals>
     <string name="own_models_title">Bot dengan model sendiri</string>
     <string name="own_models_section">Model bot</string>
     <string name="own_models_use_main">Guna model utama</string>

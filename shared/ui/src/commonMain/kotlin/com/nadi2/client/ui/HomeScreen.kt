@@ -75,6 +75,7 @@ import com.nadi2.client.data.bots.BotRepository
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.models.AppApiModelRoles
 import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.onboarding.AppApiOnboarding
@@ -395,6 +396,8 @@ private fun HomeContent(
                 }
             },
             clearModel = { space, botId -> botsIn(space).saveModels(botId, BotModels(main = null)) },
+            rolesIn = { space -> AppApiModelRoles(session.appTransport { space }) },
+            onMainChanged = { for (space in store.state.value.list.spaces.map { it.spaceId } + null) botsIn(space).mainModelChanged() },
         )
     }
     val usage = viewModel(key = "usage") {

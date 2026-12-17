@@ -50,6 +50,21 @@
     <string name="space_models_media">Media models</string>
     <string name="space_models_image">Image model</string>
     <string name="space_models_video">Video model</string>
+    <string name="role_same_as_main">Same as main model</string>
+    <string name="role_needs_screen">Choose a model that can see the screen</string>
+    <string name="role_main_note">Main model for all your bots</string>
+    <string name="role_fallbacks">Fallbacks</string>
+    <string name="role_add_fallback">Add fallback</string>
+    <string name="role_manage_model">Manage model</string>
+    <string name="role_manage_provider">Manage provider</string>
+    <string name="role_remove">Remove</string>
+    <string name="role_change">Change %1$s</string>
+    <string name="role_options">%1$s options</string>
+    <string name="role_source_thinking">%1$s, Thinking: %2$s</string>
+    <plurals name="role_fallbacks_count">
+        <item quantity="one">%1$d fallback</item>
+        <item quantity="other">%1$d fallbacks</item>
+    </plurals>
     <string name="own_models_title">Bots with their own model</string>
     <string name="own_models_section">Bot models</string>
     <string name="own_models_use_main">Use main model</string>

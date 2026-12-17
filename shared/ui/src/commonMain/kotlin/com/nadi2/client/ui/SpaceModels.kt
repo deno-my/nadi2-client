@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,7 +29,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.nadi2.client.data.bots.ModelChoice
+import com.nadi2.client.data.models.MediaChoice
+import com.nadi2.client.data.models.MediaKind
+import com.nadi2.client.data.models.MediaModel
+import com.nadi2.client.data.models.ModelRole
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.DropdownChoice
 import com.nadi2.client.ui.components.ErrorLine
@@ -44,37 +50,19 @@ import org.jetbrains.compose.resources.stringResource
 
 /** What Settings' Models has under the providers: the default models, the media models, and the bots with a model of their own. */
 @Composable
-internal fun SpaceModelsContent(viewModel: SpaceModelsViewModel, state: SpaceModelsUiState) {
+internal fun SpaceModelsContent(viewModel: SpaceModelsViewModel, state: SpaceModelsUiState, manage: ManageModels = ManageModels()) {
     val desktop = Nadi2Theme.isDesktop
-    val soon = comingSoon()
-    val main = stringResource(Res.string.space_models_main)
-    val mainDetail = stringResource(Res.string.space_models_main_detail)
-    val approval = stringResource(Res.string.space_models_approval)
-    val approvalDetail = stringResource(Res.string.space_models_approval_detail)
-    val computer = stringResource(Res.string.space_models_computer)
-    val computerDetail = stringResource(Res.string.space_models_computer_detail)
+    val setting: @Composable (ModelRole) -> Unit = { role ->
+        val ownModels: @Composable () -> Unit = { if (desktop && role == ModelRole.MAIN && state.ownModels.isNotEmpty()) OwnModelsMenu(state.ownModels, viewModel::askToSwitch) }
+        if (state.fixed) FixedRole(state, role, ownModels) else RoleSetting(viewModel, state, role, manage, ownModels)
+    }
     if (desktop) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSection(stringResource(Res.string.space_models_default)) {
-                row(main, subtitle = mainDetail, trailing = SettingsTrailing.Custom {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
-                        if (state.ownModels.isNotEmpty()) OwnModelsMenu(state.ownModels, viewModel::askToSwitch)
-                        if (state.catalog != null) MainModel(state.catalog.default)
-                    }
-                })
-                row(approval, subtitle = approvalDetail, trailing = soon)
-                row(computer, subtitle = computerDetail, trailing = soon)
-            }
+            SettingsSection(stringResource(Res.string.space_models_default)) { for (role in ModelRole.entries) custom { setting(role) } }
             SwitchResult(state.result)
         }
     } else {
-        val model = state.catalog?.default
-        val unset = stringResource(Res.string.space_models_main_unset)
-        SettingsSection(stringResource(Res.string.space_models_default)) {
-            row(main, subtitle = mainDetail)
-            if (model != null) row(model.label, subtitle = model.providerName, leading = { ProviderTile(model.accountId, model.providerName, 36.dp) })
-            else if (state.catalog != null) row(unset)
-        }
+        SettingsSection(stringResource(Res.string.space_models_default)) { custom { setting(ModelRole.MAIN) } }
         if (state.ownModels.isNotEmpty() || state.result != null) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (state.ownModels.isNotEmpty()) {
                 val use = stringResource(Res.string.own_models_use_default)
@@ -84,17 +72,11 @@ internal fun SpaceModelsContent(viewModel: SpaceModelsViewModel, state: SpaceMod
             }
             SwitchResult(state.result)
         }
-        SettingsSection(null) {
-            row(approval, subtitle = approvalDetail, trailing = soon)
-            row(computer, subtitle = computerDetail, trailing = soon)
-        }
+        SettingsSection(null) { custom { setting(ModelRole.APPROVAL) } }
+        SettingsSection(null) { custom { setting(ModelRole.COMPUTER) } }
     }
-    val image = stringResource(Res.string.space_models_image)
-    val video = stringResource(Res.string.space_models_video)
-    SettingsSection(stringResource(Res.string.space_models_media)) {
-        row(image, trailing = soon)
-        row(video, trailing = soon)
-    }
+    if (state.error != null) RetryLine(state.error.text(), viewModel::retry)
+    MediaSettings(state, viewModel::setMedia)
     if (state.confirming) Nadi2Dialog(viewModel::cancelSwitch) {
         ConfirmContent(
             pluralStringResource(Res.plurals.own_models_confirm_title, state.ownModels.size, state.ownModels.size),
@@ -105,19 +87,80 @@ internal fun SpaceModelsContent(viewModel: SpaceModelsViewModel, state: SpaceMod
     }
 }
 
-/** The main model's account and name, at the end of a computer's row. It is only shown: the App API cannot change it yet. */
+/** A role on a server that cannot change it: the main model is named, and the others are to come. */
 @Composable
-private fun MainModel(model: ModelChoice?) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+private fun FixedRole(state: SpaceModelsUiState, role: ModelRole, extra: @Composable () -> Unit) {
     val colors = Nadi2Theme.colors
-    if (model != null) ProviderTile(model.accountId, model.providerName, 20.dp)
-    Text(
-        model?.label ?: stringResource(Res.string.space_models_main_unset),
-        Modifier.widthIn(max = 260.dp),
-        color = if (model == null) colors.mutedForeground else colors.foreground,
-        style = Nadi2Theme.type.control,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    val model = state.catalog?.default.takeIf { role == ModelRole.MAIN }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = Nadi2Theme.dimens.settingsRowHeight).padding(horizontal = Nadi2Spacing.lg, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
+    ) {
+        RoleTitle(role)
+        extra()
+        if (model != null) AccountMark(model.accountId, model.providerName, 16.dp)
+        Text(
+            model?.name ?: stringResource(if (role == ModelRole.MAIN) Res.string.space_models_main_unset else Res.string.coming_soon_title),
+            Modifier.widthIn(max = 220.dp),
+            color = if (model == null) colors.mutedForeground else colors.foreground,
+            style = Nadi2Theme.type.control,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** The image and video models, each shown once one of the person's connections makes them. */
+@Composable
+private fun MediaSettings(state: SpaceModelsUiState, onChoose: (MediaKind, MediaModel) -> Unit) {
+    val media = state.media ?: return
+    val kinds = MediaKind.entries.filter { media[it].options.isNotEmpty() }.ifEmpty { return }
+    val titles = kinds.associateWith { stringResource(if (it == MediaKind.IMAGE) Res.string.space_models_image else Res.string.space_models_video) }
+    val notice: @Composable () -> Unit = { state.mediaNotice?.let { ErrorLine(it.text()) } }
+    if (Nadi2Theme.isDesktop) {
+        Column {
+            SettingsSection(stringResource(Res.string.space_models_media)) {
+                for (kind in kinds) row(titles.getValue(kind), trailing = SettingsTrailing.Custom { MediaField(media[kind], titles.getValue(kind)) { onChoose(kind, it) } })
+            }
+            notice()
+        }
+    } else {
+        for (kind in kinds) SettingsSection(titles.getValue(kind)) { custom { MediaRow(media[kind], titles.getValue(kind)) { onChoose(kind, it) } } }
+        notice()
+    }
+}
+
+private val MediaModel.key: String get() = "$credentialId $modelId"
+
+private fun MediaChoice.toOptions() = options.map { SelectOption(it.key, it.label, it.connectionLabel) }
+
+private fun MediaChoice.find(key: String) = options.first { it.key == key }
+
+@Composable
+private fun MediaField(choice: MediaChoice, title: String, onChoose: (MediaModel) -> Unit) =
+    SelectField(title, choice.toOptions(), choice.chosen?.key ?: stringResource(Res.string.bot_model_choose), { onChoose(choice.find(it)) }, Modifier.width(270.dp))
+
+@Composable
+private fun MediaRow(choice: MediaChoice, title: String, onChoose: (MediaModel) -> Unit) = Box {
+    val colors = Nadi2Theme.colors
+    val chosen = choice.chosen
+    var open by remember { mutableStateOf(false) }
+    val query = rememberTextFieldState()
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.DropdownList, onClickLabel = title) {
+            query.clearText()
+            open = true
+        }.heightIn(min = 56.dp).padding(horizontal = Nadi2Spacing.lg, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(chosen?.label ?: stringResource(Res.string.bot_model_choose), color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (chosen != null) Text(chosen.connectionLabel, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
+    }
+    SelectMenu(open, query, choice.toOptions(), chosen?.key.orEmpty(), { onChoose(choice.find(it)) }, onClose = { open = false }, stringResource(Res.string.models_search))
 }
 
 /** A computer's count of the bots with their own model, which opens their names and the way back to the main model. */

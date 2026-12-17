@@ -153,7 +153,7 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, modifier: Modifier 
             title = providerPageTitle(providersState),
             page = providersState.page,
             onBack = if (providersState.atRoot) null else ({ providers.back() }),
-        ) { ProviderPageContent(providers, providersState) { SpaceModelsContent(spaceModels, spaceModelsState) } },
+        ) { ProviderPageContent(providers, providersState) { SpaceModelsContent(spaceModels, spaceModelsState, remember(providers) { ManageModels(providers) }) } },
         billing = SettingsPages(billingPageTitle(billingState.choosing), billingState.choosing, if (billingState.choosing) ({ billing.back() }) else null) {
             BillingPageContent(billing, billingState, models.showCredit)
         },
