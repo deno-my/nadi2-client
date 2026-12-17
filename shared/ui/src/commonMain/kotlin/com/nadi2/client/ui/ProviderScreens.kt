@@ -110,9 +110,12 @@ internal fun providerPageTitle(state: ProvidersUiState): String = when (val page
     is ProviderPage.Limits -> page.model.label
 }
 
-/** The shown provider page without its title, and the question over it. [underConnected] follows the list of what is connected. */
+/**
+ * The shown provider page without its title, and the question over it. [underConnected] follows the list of what is connected.
+ * [onCredit] adds credit on a computer, and opens it on a phone.
+ */
 @Composable
-internal fun ProviderPageContent(viewModel: ProvidersViewModel, state: ProvidersUiState, underConnected: @Composable () -> Unit = {}) {
+internal fun ProviderPageContent(viewModel: ProvidersViewModel, state: ProvidersUiState, onCredit: (() -> Unit)? = null, underConnected: @Composable () -> Unit = {}) {
     val desktop = Nadi2Theme.isDesktop
     val catalog = state.catalog
     if (catalog == null) {
@@ -132,7 +135,7 @@ internal fun ProviderPageContent(viewModel: ProvidersViewModel, state: Providers
         Column(if (wide) Modifier.fillMaxWidth() else Modifier.widthIn(max = FormWidth).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
             when (page) {
                 ProviderPage.Connected -> {
-                    ConnectedProvidersPage(viewModel, catalog)
+                    ConnectedProvidersPage(viewModel, catalog, onCredit)
                     underConnected()
                 }
                 ProviderPage.Choose -> ChooseProviderPage(viewModel, catalog)
@@ -210,7 +213,7 @@ internal fun ProviderSheetContent(viewModel: ProvidersViewModel, state: Provider
 // ---- what is connected ----
 
 @Composable
-private fun ColumnScope.ConnectedProvidersPage(viewModel: ProvidersViewModel, catalog: ProviderCatalog) {
+private fun ColumnScope.ConnectedProvidersPage(viewModel: ProvidersViewModel, catalog: ProviderCatalog, onCredit: (() -> Unit)?) {
     val desktop = Nadi2Theme.isDesktop
     val tile = if (desktop) 32.dp else 36.dp
     val title = stringResource(Res.string.providers_title)
@@ -231,7 +234,15 @@ private fun ColumnScope.ConnectedProvidersPage(viewModel: ProvidersViewModel, ca
         if (catalog.credit != null || rows.isNotEmpty()) {
             SettingsSection(title.takeUnless { desktop }) {
                 if (catalog.credit != null) {
-                    row(ModelCatalog.CREDIT_NAME, subtitle = builtIn, leading = { ProviderTile(ModelAccount.CREDIT, ModelCatalog.CREDIT_NAME, tile) }, trailing = balance?.let { SettingsTrailing.Value(it) })
+                    val trailing = SettingsTrailing.Custom {
+                        if (balance != null) Text(balance, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
+                        when {
+                            onCredit == null -> Unit
+                            desktop -> Nadi2Button(stringResource(Res.string.billing_add_credit), onCredit, Modifier.padding(start = 12.dp), ButtonVariant.SECONDARY, ButtonSize.SMALL)
+                            else -> Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, Nadi2Theme.colors.faintForeground)
+                        }
+                    }
+                    row(ModelCatalog.CREDIT_NAME, subtitle = builtIn, leading = { ProviderTile(ModelAccount.CREDIT, ModelCatalog.CREDIT_NAME, tile) }, trailing = trailing, onClick = onCredit.takeUnless { desktop })
                 }
                 for ((connection, summary) in rows) {
                     val status = if (connection.needsSignIn) broken else working

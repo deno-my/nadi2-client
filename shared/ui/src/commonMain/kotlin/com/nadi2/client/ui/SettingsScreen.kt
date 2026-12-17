@@ -132,7 +132,10 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, modifier: Modifier 
     LaunchedEffect(shown, spaceId, providersState.catalog) { if (shown == SettingsPage.MODELS) spaceModels.load(spaceId) }
     LaunchedEffect(shown) {
         when (shown) {
-            SettingsPage.MODELS -> providers.load()
+            SettingsPage.MODELS -> {
+                providers.load()
+                billing.load()
+            }
             SettingsPage.BILLING -> billing.open()
             SettingsPage.USAGE -> Unit
             SettingsPage.GENERAL, SettingsPage.ACCOUNT -> {
@@ -142,6 +145,10 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, modifier: Modifier 
         }
     }
     DisposableEffect(shown) { onDispose { models.account.leave() } }
+    val addCredit = {
+        billing.askForCreditOnOpening()
+        viewModel.openPage(SettingsPage.BILLING)
+    }
     SettingsContent(
         state,
         models.account,
@@ -153,7 +160,7 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, modifier: Modifier 
             title = providerPageTitle(providersState),
             page = providersState.page,
             onBack = if (providersState.atRoot) null else ({ providers.back() }),
-        ) { ProviderPageContent(providers, providersState) { SpaceModelsContent(spaceModels, spaceModelsState, remember(providers) { ManageModels(providers) }) } },
+        ) { ProviderPageContent(providers, providersState, addCredit.takeIf { billingState.canAddCredit }) { SpaceModelsContent(spaceModels, spaceModelsState, remember(providers) { ManageModels(providers) }) } },
         billing = SettingsPages(billingPageTitle(billingState.choosing), billingState.choosing, if (billingState.choosing) ({ billing.back() }) else null) {
             BillingPageContent(billing, billingState, models.showCredit)
         },

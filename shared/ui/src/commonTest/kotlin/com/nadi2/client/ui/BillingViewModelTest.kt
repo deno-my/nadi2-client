@@ -74,6 +74,17 @@ class BillingViewModelTest {
     }
 
     @Test
+    fun addCreditInModelsOpensBillingOnTheQuestionOnce() = runTest {
+        api.plan = Nadi2Result.Success(monthly)
+        val model = model()
+        model.askForCreditOnOpening()
+        model.open()
+        assertEquals(BillingStep.AddCredit(), model.state.value.step)
+        model.open()
+        assertNull(model.state.value.step)
+    }
+
+    @Test
     fun anIPhoneBuysCreditInTheStore() = runTest {
         val sold = Nadi2Result.Success(active.copy(subscriptionStore = "app_store"))
         api.plan = sold

@@ -134,6 +134,7 @@ class BillingViewModel(
     val state: StateFlow<BillingUiState> = mutableState.asStateFlow()
 
     private var routesKnown = false
+    private var askForCredit = false
 
     /** The page opens, on the plan rather than on the plans to buy. */
     fun open() {
@@ -153,7 +154,13 @@ class BillingViewModel(
         scope.launch { read(freshPlan()) }
     }
 
+    /** The next [open] asks at once how much credit to add. */
+    fun askForCreditOnOpening() {
+        askForCredit = true
+    }
+
     private suspend fun read(plan: Nadi2Result<PlanStatus>) {
+        val askForCredit = askForCredit.also { askForCredit = false }
         if (!routesKnown) loadRoutes()?.let { routes ->
             routesKnown = true
             mutableState.update { it.copy(routes = routes) }
@@ -168,6 +175,7 @@ class BillingViewModel(
                 mutableState.update { it.copy(plan = plan.value, balanceUsd = (balance.getOrNull() ?: it.balanceUsd), error = (balance as? Nadi2Result.Failure)?.error, unused = false) }
                 // It started elsewhere, as when a store purchase arrived by itself: nothing is left to choose.
                 if (plan.value.subscribed) back()
+                if (askForCredit) askToAddCredit()
                 readOffers(plan.value)
                 readTransactions(plan.value)
             }
