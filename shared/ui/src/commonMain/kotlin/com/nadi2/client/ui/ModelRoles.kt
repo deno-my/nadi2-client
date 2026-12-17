@@ -338,8 +338,10 @@ private fun FallbackRow(state: SpaceModelsUiState, role: ModelRole, model: BotMo
         if (desktop) {
             Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(colors.secondary), contentAlignment = Alignment.Center) { Text("${index + 1}", color = colors.mutedForeground, style = sized(12, 16)) }
             AccountMark(source.id, source.name, 15.dp)
-            Text(name, Modifier.weight(1f, fill = false), color = colors.foreground, style = Nadi2Theme.type.control, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(source.fullName, Modifier.weight(1f), color = colors.mutedForeground, style = Nadi2Theme.type.control, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(name, Modifier.weight(1f, fill = false), color = colors.foreground, style = Nadi2Theme.type.control, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(source.fullName, color = colors.mutedForeground, style = Nadi2Theme.type.control, maxLines = 1)
+            }
         } else {
             Text("${index + 1}", Modifier.width(10.dp), color = colors.mutedForeground, style = Nadi2Theme.type.body)
             Column(Modifier.weight(1f)) {

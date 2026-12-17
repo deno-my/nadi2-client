@@ -286,7 +286,7 @@ private fun DesktopTransactions(rows: List<CreditRow>, catalog: ModelCatalog?, o
             if (rows.isEmpty()) custom { TableRow { Cell(none, weight = 1f, ink = colors.mutedForeground) } }
             for (row in rows) custom {
                 TableRow {
-                    Cell(row.whenText(), width = 100.dp, ink = colors.mutedForeground)
+                    Cell(row.whenText(), width = WhenWidth, ink = colors.mutedForeground)
                     Cell(listOfNotNull(row.title(catalog), row.callCount()).joinToString(", "), weight = 1f)
                     Cell(row.owner().orEmpty(), width = 140.dp, ink = colors.mutedForeground)
                     Cell(creditMoney(row.amountMicros), width = 76.dp, end = true, ink = creditInk(row.amountMicros))

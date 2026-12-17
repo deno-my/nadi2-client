@@ -136,6 +136,9 @@ internal fun SettingsSectionScope.creditRow(row: CreditRow, catalog: ModelCatalo
     }
 }
 
+/** Holds the longest day and time, as "28 Dec 10:44 AM". */
+internal val WhenWidth = 120.dp
+
 /** A cell of a computer's table. */
 @Composable
 internal fun RowScope.Cell(text: String, weight: Float? = null, width: Dp? = null, end: Boolean = false, ink: Color = Nadi2Theme.colors.foreground, strong: Boolean = false) = Text(

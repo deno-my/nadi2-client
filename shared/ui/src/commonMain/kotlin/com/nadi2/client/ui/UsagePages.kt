@@ -576,7 +576,7 @@ private fun DesktopCreditPage(viewModel: UsageViewModel, state: UsageUiState, pa
     SettingsSection(null) {
         custom {
             TableRow {
-                Cell(stringResource(Res.string.credit_when), width = 100.dp, ink = muted, strong = true)
+                Cell(stringResource(Res.string.credit_when), width = WhenWidth, ink = muted, strong = true)
                 Cell(stringResource(Res.string.credit_what), weight = 1f, ink = muted, strong = true)
                 Cell(stringResource(Res.string.usage_bot), width = 130.dp, ink = muted, strong = true)
                 Cell(stringResource(Res.string.credit_amount), width = 80.dp, end = true, ink = muted, strong = true)
@@ -600,7 +600,7 @@ private fun DesktopCreditRow(row: CreditRow, catalog: ModelCatalog?, open: Boole
     val toggle = stringResource(if (open) Res.string.credit_calls_close else Res.string.credit_calls_open)
     Column {
         TableRow(if (opens) Modifier.clickable(onClickLabel = toggle, role = Role.Button, onClick = onToggle) else Modifier) {
-            Cell(row.whenText(), width = 100.dp)
+            Cell(row.whenText(), width = WhenWidth)
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (row.live) LiveMark()
                 Cell(listOfNotNull(row.title(catalog), row.callCount()).joinToString(", "))
