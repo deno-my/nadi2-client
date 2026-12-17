@@ -23,9 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -39,7 +37,6 @@ import com.nadi2.client.data.auth.accountProblem
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmContent
-import com.nadi2.client.ui.components.DialogSurface
 import com.nadi2.client.ui.components.DropdownChoice
 import com.nadi2.client.ui.components.ErrorLine
 import com.nadi2.client.ui.components.FieldGap
@@ -55,17 +52,13 @@ import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsSectionScope
 import com.nadi2.client.ui.components.SettingsTrailing
-import com.nadi2.client.ui.components.dialogTitleStyle
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.account_delete
 import com.nadi2.client.ui.resources.account_delete_body
 import com.nadi2.client.ui.resources.account_delete_code
-import com.nadi2.client.ui.resources.account_delete_code_again
 import com.nadi2.client.ui.resources.account_delete_code_send
-import com.nadi2.client.ui.resources.account_delete_code_sent
-import com.nadi2.client.ui.resources.account_delete_title
 import com.nadi2.client.ui.resources.account_delete_unavailable
 import com.nadi2.client.ui.resources.account_edit
 import com.nadi2.client.ui.resources.account_google
@@ -93,11 +86,7 @@ import com.nadi2.client.ui.resources.account_problem_password
 import com.nadi2.client.ui.resources.account_rename
 import com.nadi2.client.ui.resources.account_save
 import com.nadi2.client.ui.resources.account_store_apple
-import com.nadi2.client.ui.resources.account_store_apple_how
-import com.nadi2.client.ui.resources.account_store_delete_anyway
 import com.nadi2.client.ui.resources.account_store_google
-import com.nadi2.client.ui.resources.account_store_google_how
-import com.nadi2.client.ui.resources.account_store_manage
 import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.common_cancel
 import com.nadi2.client.ui.resources.settings_account
@@ -122,7 +111,6 @@ private const val MAX_PERSON_NAME = 80
 private const val MAX_PASSKEY_NAME = 100
 
 internal const val APPLE_SUBSCRIPTIONS = "https://apps.apple.com/account/subscriptions"
-private const val GOOGLE_SUBSCRIPTIONS = "https://play.google.com/store/account/subscriptions"
 
 @Composable
 private fun AccountIssue.text(): String = when (this) {
@@ -245,52 +233,31 @@ internal fun AccountQuestions(viewModel: AccountViewModel, state: AccountUiState
                 { viewModel.removePasskey(step.passkey) }, dismiss, destructive = true, busy = state.busy, error = issue,
             )
         }
-        AccountStep.Delete -> if (phone) state.security?.let { DeleteDialogs(viewModel, state, it, account, issue, dismiss) }
+        AccountStep.Delete -> if (phone) state.security?.let { DeleteDialogs(viewModel, state, it, issue, dismiss) }
     }
 }
 
 @Composable
-private fun DeleteDialogs(viewModel: AccountViewModel, state: AccountUiState, security: AccountSecurity, account: Account, issue: String?, dismiss: () -> Unit) {
-    var warned by remember { mutableStateOf(false) }
-    val store = state.store
-    if (store != null && !warned) return Nadi2Dialog(dismiss) { StoreWarning(store, onAnyway = { warned = true }, onDismiss = dismiss) }
+private fun DeleteDialogs(viewModel: AccountViewModel, state: AccountUiState, security: AccountSecurity, issue: String?, dismiss: () -> Unit) {
     val proof = rememberTextFieldState()
     val ready = proof.text.isNotBlank()
     val delete = { if (ready) viewModel.delete(deletionProof(security, proof)) }
+    val title = stringResource(Res.string.settings_delete_account)
     Nadi2Dialog(dismiss) {
         ConfirmContent(
-            stringResource(Res.string.account_delete_title), stringResource(Res.string.account_delete_body), stringResource(Res.string.account_delete),
+            title, stringResource(Res.string.account_delete_body), title,
             delete, dismiss, destructive = true, confirmEnabled = ready, busy = state.busy, error = issue,
         ) {
+            state.store?.let { Text(it.note(), Modifier.padding(top = Nadi2Spacing.md), color = Nadi2Theme.colors.warning, style = Nadi2Theme.type.secondary) }
             Spacer(Modifier.height(Nadi2Spacing.lg))
-            DeletionProofFields(viewModel, state, security, account, proof, delete)
+            DeletionProofFields(viewModel, state, security, proof, delete)
         }
     }
 }
 
-/** Said before an account is deleted whose store subscription goes on. */
+/** Said inside the question to delete an account whose store subscription goes on billing, in the web's words. */
 @Composable
-private fun StoreWarning(store: SubscriptionStore, onAnyway: () -> Unit, onDismiss: () -> Unit) {
-    val browser = LocalUriHandler.current
-    val colors = Nadi2Theme.colors
-    DialogSurface {
-        Text(store.warning(), Modifier.semantics { heading() }, color = colors.foreground, style = dialogTitleStyle)
-        Text(store.how(), Modifier.padding(top = 10.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-        Column(Modifier.padding(top = 22.dp), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-            Nadi2Button(stringResource(Res.string.account_store_manage), { runCatching { browser.openUri(store.page) } }, Modifier.fillMaxWidth())
-            Nadi2Button(stringResource(Res.string.account_store_delete_anyway), onAnyway, Modifier.fillMaxWidth(), variant = ButtonVariant.DESTRUCTIVE)
-            Nadi2Button(stringResource(Res.string.common_cancel), onDismiss, Modifier.fillMaxWidth(), variant = ButtonVariant.SECONDARY)
-        }
-    }
-}
-
-private val SubscriptionStore.page: String get() = if (this == SubscriptionStore.APP_STORE) APPLE_SUBSCRIPTIONS else GOOGLE_SUBSCRIPTIONS
-
-@Composable
-private fun SubscriptionStore.warning() = stringResource(if (this == SubscriptionStore.APP_STORE) Res.string.account_store_apple else Res.string.account_store_google)
-
-@Composable
-private fun SubscriptionStore.how() = stringResource(if (this == SubscriptionStore.APP_STORE) Res.string.account_store_apple_how else Res.string.account_store_google_how)
+private fun SubscriptionStore.note() = stringResource(if (this == SubscriptionStore.APP_STORE) Res.string.account_store_apple else Res.string.account_store_google)
 
 // ---------- A computer ----------
 
@@ -377,7 +344,7 @@ private fun DesktopPasskey(viewModel: AccountViewModel, state: AccountUiState, p
 
 /** A computer's Data: deleting the account, with its questions in the same place. */
 @Composable
-internal fun DeleteSection(viewModel: AccountViewModel, state: AccountUiState, account: Account) {
+internal fun DeleteSection(viewModel: AccountViewModel, state: AccountUiState) {
     val security = state.security ?: return
     val title = stringResource(Res.string.settings_delete_account)
     val delete = stringResource(Res.string.account_delete)
@@ -390,7 +357,7 @@ internal fun DeleteSection(viewModel: AccountViewModel, state: AccountUiState, a
             custom {
                 Column(Modifier.padding(Nadi2Spacing.lg), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
                     Text(title, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control)
-                    DeleteForm(viewModel, state, security, account)
+                    DeleteForm(viewModel, state, security)
                 }
             }
         }
@@ -398,7 +365,7 @@ internal fun DeleteSection(viewModel: AccountViewModel, state: AccountUiState, a
 }
 
 @Composable
-private fun DeleteForm(viewModel: AccountViewModel, state: AccountUiState, security: AccountSecurity, account: Account) {
+private fun DeleteForm(viewModel: AccountViewModel, state: AccountUiState, security: AccountSecurity) {
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(Nadi2Radius.card)
     val proof = rememberTextFieldState()
@@ -412,8 +379,8 @@ private fun DeleteForm(viewModel: AccountViewModel, state: AccountUiState, secur
             Nadi2Icon(Nadi2Icons.TriangleAlert, 16.dp, colors.destructive, Modifier.padding(top = 2.dp))
             Text(stringResource(Res.string.account_delete_body), color = colors.foreground, style = Nadi2Theme.type.control)
         }
-        state.store?.let { Text("${it.warning()} ${it.how()}", color = colors.warning, style = Nadi2Theme.type.control) }
-        Column { DeletionProofFields(viewModel, state, security, account, proof, delete) }
+        state.store?.let { Text(it.note(), color = colors.warning, style = Nadi2Theme.type.control) }
+        Column { DeletionProofFields(viewModel, state, security, proof, delete) }
         state.issue?.let { IssueLine(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
             Nadi2Button(stringResource(Res.string.settings_delete_account), delete, variant = ButtonVariant.DESTRUCTIVE, enabled = ready, busy = state.busy)
@@ -426,26 +393,19 @@ private fun DeleteForm(viewModel: AccountViewModel, state: AccountUiState, secur
 
 private fun deletionProof(security: AccountSecurity, typed: TextFieldState): DeletionProof = typed.text.toString().let { if (security.hasPassword) DeletionProof.Password(it) else DeletionProof.Code(it.trim()) }
 
-/** What proves who is deleting: the password, or a code by email for an account without one. */
+/** What proves who is deleting: the password, or for an account without one a code that is emailed first. */
 @Composable
-private fun ColumnScope.DeletionProofFields(viewModel: AccountViewModel, state: AccountUiState, security: AccountSecurity, account: Account, proof: TextFieldState, onDone: () -> Unit) {
-    val colors = Nadi2Theme.colors
+private fun ColumnScope.DeletionProofFields(viewModel: AccountViewModel, state: AccountUiState, security: AccountSecurity, proof: TextFieldState, onDone: () -> Unit) {
     if (security.hasPassword) return FormField(proof, stringResource(Res.string.account_password_current), "", FormFieldKind.PASSWORD, onDone = onDone)
-    if (!security.emailDeletion) return Text(stringResource(Res.string.account_delete_unavailable), color = colors.foreground, style = Nadi2Theme.type.secondary)
+    if (!security.emailDeletion) return Text(stringResource(Res.string.account_delete_unavailable), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.secondary)
     val desktop = Nadi2Theme.isDesktop
     Nadi2Button(
-        stringResource(if (state.codeSent) Res.string.account_delete_code_again else Res.string.account_delete_code_send), viewModel::sendDeletionCode,
+        stringResource(Res.string.account_delete_code_send), viewModel::sendDeletionCode,
         if (desktop) Modifier else Modifier.fillMaxWidth(), variant = if (desktop) ButtonVariant.OUTLINE else ButtonVariant.SECONDARY, enabled = !state.busy,
     )
-    FieldGap()
-    FormField(proof, stringResource(Res.string.account_delete_code), "", FormFieldKind.EMAIL, maxLength = 128, onDone = onDone)
-    if (state.codeSent && account.email != null) {
-        Text(
-            stringResource(Res.string.account_delete_code_sent, account.email),
-            Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
-            color = colors.mutedForeground,
-            style = Nadi2Theme.type.caption,
-        )
+    if (state.codeSent) {
+        FieldGap()
+        FormField(proof, stringResource(Res.string.account_delete_code), "", FormFieldKind.EMAIL, maxLength = 128, onDone = onDone)
     }
 }
 

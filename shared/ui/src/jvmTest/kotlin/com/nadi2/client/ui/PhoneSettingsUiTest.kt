@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -62,7 +63,7 @@ class PhoneSettingsUiTest {
     @AfterTest
     fun resetMain() = Dispatchers.resetMain()
 
-    private fun phone(reduceMotion: Boolean = false, dark: Boolean = false, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(width = 390, height = 844) {
+    private fun phone(reduceMotion: Boolean = false, dark: Boolean = false, security: String = PASSWORD_SECURITY, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(width = 390, height = 844) {
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         val engine = MockEngine { request ->
             val path = request.url.encodedPath.removePrefix("/api/app")
@@ -95,7 +96,11 @@ class PhoneSettingsUiTest {
                     HttpStatusCode.OK, json,
                 )
                 path == "/billing/status" -> respond("""{"balanceUsd":18.4,"access":true}""", HttpStatusCode.OK, json)
-                path == "/account/security" -> respond("""{"hasPassword":true,"passwordChangeEnabled":true,"linkedProviderIds":["credential"],"emailDeletion":false,"passkeys":true}""", HttpStatusCode.OK, json)
+                path == "/account/security" -> respond(security, HttpStatusCode.OK, json)
+                path == "/account/delete/code" -> {
+                    calls += path
+                    respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                }
                 path == "/account/passkeys" -> respond("""[{"id":"k1","name":"Aina's iPhone","createdAt":"2026-11-03T01:02:03.000Z"}]""", HttpStatusCode.OK, json)
                 path == "/billing/store-subscription" -> respond("""{"store":"app_store"}""", HttpStatusCode.OK, json)
                 path == "/account/delete" -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
@@ -122,6 +127,11 @@ class PhoneSettingsUiTest {
         waitUntil(timeoutMillis = 5_000) { shows("Writer") && shows("A") }
         waitForIdle()
         test()
+    }
+
+    private companion object {
+        const val PASSWORD_SECURITY = """{"hasPassword":true,"passwordChangeEnabled":true,"linkedProviderIds":["credential"],"emailDeletion":false,"passkeys":true}"""
+        const val NO_PASSWORD_SECURITY = """{"hasPassword":false,"passwordChangeEnabled":false,"linkedProviderIds":["google","apple"],"emailDeletion":true,"passkeys":true}"""
     }
 
     private fun ComposeUiTest.shows(text: String) = onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
@@ -230,11 +240,35 @@ class PhoneSettingsUiTest {
         onNodeWithText("Cancel").performClick()
 
         onNodeWithText("Delete account").performClick()
-        waitUntil(timeoutMillis = 5_000) { shows("Delete anyway") }
-        onNodeWithText("Delete anyway").performClick()
-        onNodeWithText("Delete your account?").assertIsDisplayed()
+        // The store note is in the dialog, in the web's words.
+        waitUntil(timeoutMillis = 5_000) { shows("Your App Store subscription keeps billing until you cancel it. Cancel it first in Settings › Apple Account › Subscriptions.") }
+        onNodeWithText("This permanently deletes your account and data.").assertIsDisplayed()
+        onNodeWithText("Delete anyway").assertDoesNotExist()
+        onNodeWithText("Send deletion code").assertDoesNotExist()
+        onNodeWithText("Sign in again").assertDoesNotExist()
+        onNodeWithContentDescription("Deletion code").assertDoesNotExist()
         onNodeWithContentDescription("Current password").performTextInput("secret")
-        onNodeWithText("Delete").performClick()
+        onAllNodesWithText("Delete account").onLast().performClick()
+        waitUntil(timeoutMillis = 5_000) { session.state.value is SessionState.SignedOut }
+    }
+
+    @Test
+    fun anAccountWithoutAPasswordSendsACodeBeforeTheFieldAppears() = phone(security = NO_PASSWORD_SECURITY) {
+        openSettings()
+        onNodeWithText("Aina Rahman").performClick()
+        waitUntil(timeoutMillis = 5_000) { shows("Delete account") }
+        onNodeWithText("Delete account").performClick()
+        waitUntil(timeoutMillis = 5_000) { shows("Send deletion code") }
+        onNodeWithText("Sign in again").assertDoesNotExist()
+        onNodeWithContentDescription("Current password").assertDoesNotExist()
+        onNodeWithContentDescription("Deletion code").assertDoesNotExist()
+
+        onNodeWithText("Send deletion code").performClick()
+        waitUntil(timeoutMillis = 5_000) { calls.contains("/account/delete/code") }
+        onNodeWithContentDescription("Deletion code").performTextInput("123456")
+        onNodeWithText("Send deletion code").assertIsDisplayed()
+        onNodeWithText("Sent to", substring = true).assertDoesNotExist()
+        onAllNodesWithText("Delete account").onLast().performClick()
         waitUntil(timeoutMillis = 5_000) { session.state.value is SessionState.SignedOut }
     }
 

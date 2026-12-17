@@ -376,7 +376,7 @@ private fun GeneralSettings(
         if (state.zoneFailed) ErrorLine(stringResource(Res.string.zone_failed), Modifier.padding(top = Nadi2Spacing.sm))
     }
     SecuritySection(account, accountState)
-    DeleteSection(account, accountState, state.account)
+    DeleteSection(account, accountState)
     AccountQuestions(account, accountState, state.account)
     Nadi2Button(
         stringResource(if (state.signingOut) Res.string.settings_signing_out else Res.string.settings_sign_out),
