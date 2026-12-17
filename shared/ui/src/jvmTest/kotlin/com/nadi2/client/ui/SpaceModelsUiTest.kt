@@ -122,6 +122,7 @@ class SpaceModelsUiTest {
 
     private fun ComposeUiTest.confirm() {
         onNodeWithText("Switch 2 bots to the space default?").assertExists()
+        onNodeWithText("Their own model and backup models are cleared. You can pick them again in each bot.").assertExists()
         assertTrue(cleared.isEmpty())
         onNodeWithText("Switch").performClick()
         waitForIdle()

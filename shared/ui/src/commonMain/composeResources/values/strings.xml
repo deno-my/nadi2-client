@@ -7,7 +7,6 @@
     <string name="split_resize">Resize the sidebar. Double-click to reset its width.</string>
     <string name="split_resize_profile">Resize the bot profile. Double-click to reset its width.</string>
     <string name="settings_general">General</string>
-    <string name="settings_model">Model</string>
     <string name="settings_approvals">Approvals</string>
     <string name="settings_vault">Vault</string>
     <string name="settings_spaces">Spaces</string>

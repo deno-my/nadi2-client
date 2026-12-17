@@ -212,7 +212,7 @@ fun main(args: Array<String>) {
             if (phone) {
                 shot("settings-account", ready = inSettings, interact = { it.press("Aina Rahman") }) { Home(Destination.SETTINGS) }
                 shot("settings-general", ready = inSettings, interact = { it.press("General") }) { Home(Destination.SETTINGS) }
-                shot("settings-model", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { it.press("Model") }) { Home(Destination.SETTINGS) }
+                shot("settings-model", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { it.press("Models") }) { Home(Destination.SETTINGS) }
                 shot("settings-soon", ready = inSettings, interact = { it.press("Memory") }) { Home(Destination.SETTINGS) }
                 // A chat part of the way back to the list, under a finger that came in from the left edge.
                 shot("back-swipe", ready = { loaded() && server.threadsServed.get() > 0 }, interact = { it.dragFromEdge(170f) }) { Home(HomeStart(chatWithBot = FakeBots.NADI)) }
@@ -410,7 +410,7 @@ fun main(args: Array<String>) {
             // Connecting providers, each named as its mockup.
             fun providerShot(screen: String, setup: FakeProviders.() -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
                 shot(screen, ready = { server.spacesServed.get() > 0 }, setup = { server.providers = FakeProviders().apply(setup) }, interact = { scene ->
-                    scene.press(if (phone) "Model" else "Models")
+                    scene.press("Models")
                     interact(scene)
                 }) { Home(Destination.SETTINGS) }
             fun connectShot(screen: String, name: String?, setup: FakeProviders.() -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =

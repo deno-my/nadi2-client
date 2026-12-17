@@ -183,7 +183,7 @@ class PhoneSettingsUiTest {
     @Test
     fun itsRowsAreInOrderAndTheVersionEndsIt() = phone {
         openSettings()
-        val rows = listOf("Usage", "Artifacts", "General", "Model", "Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Billing", "Activity log", "Sign out", "Nadi Bot ${AppInfo.VERSION}")
+        val rows = listOf("Usage", "Artifacts", "General", "Models", "Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Billing", "Activity log", "Sign out", "Nadi Bot ${AppInfo.VERSION}")
         val tops = rows.map { onNodeWithText(it).getUnclippedBoundsInRoot().top }
         assertEquals(tops.sorted(), tops)
         onNodeWithText("Nadi Bot ${AppInfo.VERSION}").performScrollTo().assertIsDisplayed()

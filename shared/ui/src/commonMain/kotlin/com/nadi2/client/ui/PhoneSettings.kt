@@ -75,7 +75,7 @@ import com.nadi2.client.ui.resources.settings_change_password
 import com.nadi2.client.ui.resources.settings_computers
 import com.nadi2.client.ui.resources.settings_general
 import com.nadi2.client.ui.resources.settings_memory
-import com.nadi2.client.ui.resources.settings_model
+import com.nadi2.client.ui.resources.settings_models
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_signing_out
 import com.nadi2.client.ui.resources.settings_title
@@ -96,7 +96,7 @@ enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, va
     USAGE(Res.string.rail_usage, Nadi2Icons.Gauge, SettingsPage.USAGE),
     ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers),
     GENERAL(Res.string.settings_general, Nadi2Icons.Settings, SettingsPage.GENERAL),
-    MODEL(Res.string.settings_model, Nadi2Icons.Cpu, SettingsPage.MODELS),
+    MODEL(Res.string.settings_models, Nadi2Icons.Cpu, SettingsPage.MODELS),
     APPROVALS(Res.string.settings_approvals, Nadi2Icons.ShieldCheck),
     VAULT(Res.string.settings_vault, Nadi2Icons.KeyRound),
     SPACES(Res.string.home_spaces, Nadi2Icons.LayoutGrid),

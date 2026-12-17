@@ -67,7 +67,7 @@
     <string name="own_models_use_main">Guna model utama</string>
     <string name="own_models_use_default">Guna lalai ruang</string>
     <string name="own_models_confirm">Tukar</string>
-    <string name="own_models_confirm_body">Model sendiri bot dikosongkan. Anda boleh memilihnya semula dalam setiap bot.</string>
+    <string name="own_models_confirm_body">Model sendiri dan model sandaran bot dikosongkan. Anda boleh memilihnya semula dalam setiap bot.</string>
     <string name="own_models_failed">Tidak dapat menukar %1$s. Cuba lagi.</string>
     <plurals name="own_models_count">
         <item quantity="other">%1$d bot mempunyai model sendiri: %2$s</item>
