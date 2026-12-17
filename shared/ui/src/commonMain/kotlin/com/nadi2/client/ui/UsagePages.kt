@@ -621,7 +621,7 @@ private fun Calls(calls: CreditCalls?) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     Column(
-        Modifier.fillMaxWidth().background(colors.secondary.copy(alpha = 0.5f)).padding(start = if (desktop) 126.dp else Nadi2Spacing.lg, end = if (desktop) 14.dp else Nadi2Spacing.lg, top = 8.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().background(colors.secondary).padding(start = if (desktop) 126.dp else Nadi2Spacing.lg, end = if (desktop) 14.dp else Nadi2Spacing.lg, top = 8.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         for (call in calls.calls) Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
