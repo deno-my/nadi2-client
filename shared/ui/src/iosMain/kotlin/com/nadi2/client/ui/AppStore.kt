@@ -3,6 +3,7 @@ package com.nadi2.client.ui
 import com.nadi2.client.data.onboarding.PlanInterval
 import com.nadi2.client.data.onboarding.PlanStore
 import com.nadi2.client.data.onboarding.PurchaseOutcome
+import com.nadi2.client.data.onboarding.StoreCredit
 import com.nadi2.client.data.onboarding.StorePlan
 import com.nadi2.client.data.onboarding.StorePurchase
 import kotlinx.coroutines.channels.awaitClose
@@ -40,8 +41,17 @@ internal class AppStorePlans(private val shop: StoreKitBridge) : PlanStore {
         PRODUCTS.entries.firstOrNull { it.value == item.productId }?.let { StorePlan(it.key, item.price, item.amount) }
     }
 
-    override suspend fun buy(interval: PlanInterval, accountToken: String): PurchaseOutcome {
-        val answer = ask { done -> shop.buy(PRODUCTS.getValue(interval), accountToken, done) }
+    override suspend fun buy(interval: PlanInterval, accountToken: String) = buy(PRODUCTS.getValue(interval), accountToken)
+
+    override suspend fun credits(): List<StoreCredit> {
+        val sold = ask<List<StoreItem>> { done -> shop.items(CREDITS.values.toList(), done) }.associateBy { it.productId }
+        return CREDITS.mapNotNull { (dollars, product) -> sold[product]?.let { StoreCredit(dollars, it.price) } }
+    }
+
+    override suspend fun buyCredit(dollars: Int, accountToken: String) = buy(CREDITS.getValue(dollars), accountToken)
+
+    private suspend fun buy(productId: String, accountToken: String): PurchaseOutcome {
+        val answer = ask { done -> shop.buy(productId, accountToken, done) }
         return when {
             answer.receipt != null -> PurchaseOutcome.Bought(answer.receipt.purchase())
             answer.pending -> PurchaseOutcome.Pending
@@ -55,7 +65,7 @@ internal class AppStorePlans(private val shop: StoreKitBridge) : PlanStore {
     override suspend fun finish(id: String) = ask { done -> shop.finish(id) { done(Unit) } }
 
     override val updates: Flow<StorePurchase> = callbackFlow {
-        val stop = shop.watch(PRODUCTS.values.toList()) { trySend(it.purchase()) }
+        val stop = shop.watch(PRODUCTS.values + CREDITS.values) { trySend(it.purchase()) }
         awaitClose { stop() }
     }
 
@@ -67,5 +77,6 @@ internal class AppStorePlans(private val shop: StoreKitBridge) : PlanStore {
 
     private companion object {
         val PRODUCTS = mapOf(PlanInterval.MONTH to "com.nadi2.app.sub.monthly", PlanInterval.YEAR to "com.nadi2.app.sub.yearly")
+        val CREDITS = listOf(5, 20, 50, 100).associateWith { "com.nadi2.app.credits.$it" }
     }
 }

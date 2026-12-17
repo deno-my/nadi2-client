@@ -77,9 +77,21 @@ class PhoneSettingsUiTest {
                     """{"ticketBoardEnabled":false,"userId":"u","email":"aina@example.com","name":"Aina Rahman","spaceId":"home","needsModel":false,"defaultProvider":null,"defaultModel":null,"hostCredentialProvider":null,"computerHost":null,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":false}""",
                     HttpStatusCode.OK, json,
                 )
-                path == "/openapi.json" -> respond("""{"paths":{"/billing/plan":{"get":{}},"/billing/checkout":{"post":{}}}}""", HttpStatusCode.OK, json)
+                path == "/openapi.json" -> respond("""{"paths":{"/billing/plan":{"get":{}},"/billing/checkout":{"post":{}},"/billing/credit":{"post":{}},"/usage/credit":{"get":{}}}}""", HttpStatusCode.OK, json)
                 path == "/billing/plan" -> respond(
-                    """{"access":true,"state":"none","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":false}""",
+                    """{"access":true,"state":"none","canManage":true,"freePlanOffered":true,"freePlan":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":false,"purchasedCreditUsd":18.4}""",
+                    HttpStatusCode.OK, json,
+                )
+                path == "/usage/credit" -> respond(
+                    """{"live":[],"rows":[{"key":"m1","at":"2026-12-03T05:15:00.000Z","kind":"model","amountMicros":-460000,"botId":"writer","botName":"Writer","model":"Claude Sonnet 5.5","calls":14},
+                        {"key":"t1","at":"2026-12-03T05:10:00.000Z","kind":"topup","amountMicros":20000000}],"nextCursor":null,"totals":{"addedMicros":20000000,"computersMicros":0,"modelsMicros":-460000},"byBot":[],"balanceMicros":18400000}""",
+                    HttpStatusCode.OK, json,
+                )
+                path == "/usage/credit/calls" -> respond("""{"calls":[{"id":"c1","at":"2026-12-03T05:15:00.000Z","inputTokens":1200,"outputTokens":300,"amountMicros":-460000}],"total":1}""", HttpStatusCode.OK, json)
+                path == "/usage/limits" -> respond("""[{"credentialId":"c","name":"ChatGPT subscription","label":"Work","windows":[{"period":"session","usedPercent":34,"resetsAt":null}]}]""", HttpStatusCode.OK, json)
+                path == "/usage" -> respond(
+                    """{"bots":[{"id":"writer","name":"Writer","deleted":false,"runs":128,"totalTokens":3626200,"costUsd":12.57}],"modelOptions":[],"totals":{"runs":128,"totalTokens":3626200,"costUsd":12.57,"tokensPartial":false},
+                        "models":[{"provider":"openai","model":"openai/gpt-6","hosted":false,"modelCalls":214,"inputTokens":1,"cachedTokens":1,"outputTokens":1,"costUsd":8.92}],"overTimeUnit":"day","overTime":[{"date":"2026-12-17","totalTokens":0},{"date":"2026-12-18","totalTokens":10}]}""",
                     HttpStatusCode.OK, json,
                 )
                 path == "/billing/status" -> respond("""{"balanceUsd":18.4,"access":true}""", HttpStatusCode.OK, json)
@@ -180,7 +192,7 @@ class PhoneSettingsUiTest {
     @Test
     fun everyRowWithNoPageYetSaysComingSoon() = phone(dark = true) {
         openSettings()
-        for (name in listOf("Usage", "Artifacts", "Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Activity log")) {
+        for (name in listOf("Artifacts", "Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Activity log")) {
             onNodeWithText(name).performScrollTo().performClick()
             waitForIdle()
             onNodeWithText(name).assertIsDisplayed()
@@ -247,11 +259,18 @@ class PhoneSettingsUiTest {
     fun billingHasThePlanTheCreditAndThePlansToBuy() = phone {
         openSettings()
         onNodeWithText("Billing").performScrollTo().performClick()
-        waitUntil(timeoutMillis = 5_000) { shows("No paid plan") && shows("Upgrade") }
+        waitUntil(timeoutMillis = 5_000) { shows("Free") && shows("Upgrade") && shows("Show all") }
         onNodeWithText("$18.40 left").assertIsDisplayed()
-        // Adding credit and the transactions wait for the server.
-        assertEquals(2, onAllNodesWithText("Coming soon").fetchSemanticsNodes().size)
-        onNodeWithText("Upgrade").performClick()
+        onNodeWithText("Add credit").assertIsDisplayed()
+        onNodeWithText("Coming soon").assertDoesNotExist()
+        onNodeWithText("Show all").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { shows("Credit usage") && shows("Balance now") }
+        onNodeWithText("Models, Claude Sonnet 5.5").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("1.2K in, 300 out").assertExists()
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+        onNodeWithText("Upgrade").performScrollTo().performClick()
         waitForIdle()
         onNodeWithText("Choose a plan").assertIsDisplayed()
         onNodeWithText("$5 / month").assertIsDisplayed()
@@ -262,6 +281,22 @@ class PhoneSettingsUiTest {
         onNodeWithContentDescription("Back").performClick()
         waitForIdle()
         onNodeWithText("Settings").assertIsDisplayed()
+    }
+
+    @Test
+    fun usageHasTheActivityAndLeadsToTheCredit() = phone {
+        openSettings()
+        onNodeWithText("Usage").performClick()
+        waitUntil(timeoutMillis = 5_000) { shows("$12.57") && shows("ChatGPT subscription") && shows("$18.40 left") }
+        for (text in listOf("34%", "128", "3.6M", "gpt-6", "OpenAI, 214 calls", "$8.92")) onNodeWithText(text).assertExists()
+        onNodeWithText("By bot").performScrollTo().performClick()
+        onNodeWithText("128 runs").assertExists()
+        onNodeWithText("Credit usage").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { shows("Balance now") }
+        onNodeWithText("Export CSV").assertExists()
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+        onNodeWithText("Balance now").assertDoesNotExist()
     }
 
     @Test

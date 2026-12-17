@@ -244,6 +244,8 @@ fun ConfirmContent(
     confirmEnabled: Boolean = true,
     busy: Boolean = false,
     error: String? = null,
+    /** In place of "Cancel", where that is the name of the action. */
+    dismissLabel: String = stringResource(Res.string.common_cancel),
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
@@ -258,7 +260,7 @@ fun ConfirmContent(
             Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.destructive, style = Nadi2Theme.type.secondary)
         }
         Spacer(Modifier.height(if (desktop) Nadi2Spacing.lg else 22.dp))
-        DialogButtons(confirmLabel, onConfirm, onDismiss, destructive = destructive, enabled = confirmEnabled, busy = busy)
+        DialogButtons(confirmLabel, onConfirm, onDismiss, destructive = destructive, enabled = confirmEnabled, busy = busy, dismissLabel = dismissLabel)
     }
 }
 
@@ -271,11 +273,12 @@ internal fun DialogButtons(
     destructive: Boolean = false,
     enabled: Boolean = true,
     busy: Boolean = false,
+    dismissLabel: String = stringResource(Res.string.common_cancel),
 ) {
     val desktop = Nadi2Theme.isDesktop
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
         Nadi2Button(
-            stringResource(Res.string.common_cancel), onDismiss,
+            dismissLabel, onDismiss,
             variant = if (desktop) ButtonVariant.SECONDARY else ButtonVariant.GHOST,
             enabled = !busy,
             height = if (desktop) null else 40.dp,

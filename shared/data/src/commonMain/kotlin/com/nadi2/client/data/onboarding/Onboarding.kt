@@ -3,6 +3,7 @@ package com.nadi2.client.data.onboarding
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
+import kotlin.time.Instant
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -19,9 +20,15 @@ enum class PlanInterval(val wire: String) { MONTH("month"), YEAR("year") }
 
 /** The subscription's prices in US cents. */
 @Serializable
-data class PlanPrices(val month: Int, val year: Int)
+data class PlanPrices(val month: Int, val year: Int) {
+    fun of(interval: PlanInterval): Int = if (interval == PlanInterval.YEAR) year else month
+}
 
-/** The workspace's plan, as far as choosing one needs it. */
+/** Credit that comes with the plan and is gone at [expiresAt]. */
+@Serializable
+data class MonthlyCredit(val usd: Double, val expiresAt: Instant)
+
+/** The workspace's plan. What an older server does not say keeps its default. */
 @Serializable
 data class PlanStatus(
     val access: Boolean,
@@ -34,7 +41,30 @@ data class PlanStatus(
     val modelChoicePending: Boolean = false,
     /** The server takes purchases made in the App Store. */
     val storePurchasesEnabled: Boolean = false,
+    /** On Free, which a paid plan replaces. */
+    val freePlan: Boolean = false,
+    /** The workspace was given its plan, so there is none to buy. */
+    val complimentary: Boolean = false,
+    /** People the subscription pays for. [subscriptionPrices] are for one. */
+    val seats: Int = 1,
+    /** `month` or `year`, of a subscription. */
+    val interval: String? = null,
+    /** Who sold the subscription: `web`, `app_store` or `google_play`. */
+    val subscriptionStore: String? = null,
+    /** The payment provider knows the workspace, so its card and invoices have a page. */
+    val hasCustomer: Boolean = false,
+    val trialEndsAt: Instant? = null,
+    val currentPeriodEndsAt: Instant? = null,
+    val cancelAtPeriodEnd: Boolean = false,
+    val endedAt: Instant? = null,
+    val monthlyCredit: MonthlyCredit? = null,
+    val purchasedCreditUsd: Double? = null,
+    val creditPurchasesEnabled: Boolean = true,
+    /** Added to a credit payment, in hundredths of a percent. */
+    val processingFeeBps: Int = 0,
 ) {
+    val billedEvery: PlanInterval? get() = PlanInterval.entries.firstOrNull { it.wire == interval }
+
     /** A first plan is still to be chosen. */
     val choosing: Boolean get() = !access && canManage && (state == "none" || state == "incomplete")
 }

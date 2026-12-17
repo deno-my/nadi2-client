@@ -6,11 +6,16 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.billing.BillingApi
+import com.nadi2.client.data.billing.CancelReason
+import com.nadi2.client.data.billing.CreditRow
+import com.nadi2.client.data.billing.SwitchPreview
 import com.nadi2.client.data.onboarding.OnboardingApi
 import com.nadi2.client.data.onboarding.PlanInterval
 import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.data.onboarding.PlanStore
 import com.nadi2.client.data.onboarding.PurchaseOutcome
+import com.nadi2.client.data.onboarding.StoreCredit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,8 +33,12 @@ enum class PlanStanding {
 
     /** The subscription ended and nothing took its place, so the bots are paused. */
     ENDED,
+    FREE,
 
-    /** No subscription. The workspace may still have access, on Free or on a plan it was given; the server does not say which. */
+    /** The workspace was given its plan. */
+    GIVEN,
+
+    /** No subscription, from a server that does not say more. */
     UNPAID,
 }
 
@@ -38,12 +47,26 @@ val PlanStatus.standing: PlanStanding
         "active" -> PlanStanding.ACTIVE
         "trialing" -> PlanStanding.TRIAL
         "past_due", "unpaid", "paused" -> PlanStanding.PAYMENT_FAILED
-        "canceled" -> if (access) PlanStanding.UNPAID else PlanStanding.ENDED
-        else -> PlanStanding.UNPAID
+        else -> when {
+            complimentary -> PlanStanding.GIVEN
+            freePlan -> PlanStanding.FREE
+            state == "canceled" && !access -> PlanStanding.ENDED
+            else -> PlanStanding.UNPAID
+        }
     }
 
 /** A subscription runs, so there is none to buy. */
-private val PlanStatus.subscribed: Boolean get() = standing == PlanStanding.ACTIVE || standing == PlanStanding.TRIAL || standing == PlanStanding.PAYMENT_FAILED
+internal val PlanStatus.subscribed: Boolean get() = standing == PlanStanding.ACTIVE || standing == PlanStanding.TRIAL || standing == PlanStanding.PAYMENT_FAILED
+
+/** What Billing asks over its page. */
+sealed interface BillingStep {
+    /** [packs] are the store's amounts: null while they load. A computer takes any amount instead. */
+    data class AddCredit(val packs: List<StoreCredit>? = null) : BillingStep
+
+    /** [preview] is null in a trial, when nothing is charged yet. */
+    data class Switch(val to: PlanInterval, val preview: SwitchPreview?) : BillingStep
+    data object Cancel : BillingStep
+}
 
 @Immutable
 data class BillingUiState(
@@ -51,6 +74,8 @@ data class BillingUiState(
     val plan: PlanStatus? = null,
     /** Null where the server sells no credit. */
     val balanceUsd: Double? = null,
+    /** The newest changes of the credit; null where they cannot be read. */
+    val transactions: List<CreditRow>? = null,
     val error: Nadi2Error? = null,
     /** The server has no plans and no credit. */
     val unused: Boolean = false,
@@ -58,14 +83,45 @@ data class BillingUiState(
     val choosing: Boolean = false,
     /** The plans to buy and how buying goes, for the same cards a new account chooses from. */
     val plans: OnboardingUiState = OnboardingUiState(),
+    val routes: Set<ServerRoute> = emptySet(),
+    /** This app buys in the device's store. */
+    val soldInStore: Boolean = false,
+    val step: BillingStep? = null,
+    /** A change of the plan, or a payment for credit, is under way. */
+    val busy: Boolean = false,
+    /** Why the last change was refused. */
+    val refused: Nadi2Error? = null,
+    /** Someone else must approve the credit that was bought, such as a parent. */
+    val creditPending: Boolean = false,
+    /** A page to pay or manage on is open in the browser, so the plan and the credit are read again on coming back. */
+    val inBrowser: Boolean = false,
 ) {
-    /** This person can buy a plan in this app, and the workspace has no subscription. */
-    val canSubscribe: Boolean get() = plan?.let { it.canManage && !it.subscribed } == true && (plans.offers.isNotEmpty() || plans.plansMissing)
+    /** This person can buy a plan in this app, and the workspace has no subscription and was given none. */
+    val canSubscribe: Boolean get() = plan?.let { it.canManage && !it.subscribed && !it.complimentary } == true && (plans.offers.isNotEmpty() || plans.plansMissing)
+
+    /** Credit can be bought here once a plan runs. */
+    val sellsCredit: Boolean get() = plan != null && plan.canManage && plan.creditPurchasesEnabled && if (soldInStore) plan.storePurchasesEnabled else ServerRoute.ADD_CREDIT in routes
+    val canAddCredit: Boolean get() = sellsCredit && plan?.access == true
+
+    /** The subscription was sold by the store this app buys in, or by the web for an app that pays in the browser. */
+    val soldHere: Boolean get() = plan?.subscriptionStore.let { if (soldInStore) it == "app_store" else it == null || it == "web" }
+
+    private val changeable: Boolean get() = plan != null && plan.canManage && plan.subscribed && soldHere
+
+    /** The store's own page, or the payment provider's, with the card and the invoices. */
+    val canManage: Boolean get() = changeable && (soldInStore || (ServerRoute.BILLING_PORTAL in routes && plan?.hasCustomer == true))
+    val canCancel: Boolean get() = changeable && !soldInStore && ServerRoute.CANCEL_PLAN in routes
+
+    /** The interval to switch to. Not while the last payment failed or the plan is ending: that is settled first. */
+    val switchTo: PlanInterval?
+        get() = plan?.billedEvery?.takeIf { changeable && !soldInStore && ServerRoute.SWITCH_PLAN in routes && !plan.cancelAtPeriodEnd && plan.standing != PlanStanding.PAYMENT_FAILED }
+            ?.let { if (it == PlanInterval.YEAR) PlanInterval.MONTH else PlanInterval.YEAR }
 }
 
-/** Settings' Billing: the plan, the credit left, and buying a paid plan in the browser or the store. */
+/** Settings' Billing: the plan, the credit, and paying for either in the browser or the store. */
 class BillingViewModel(
     private val api: OnboardingApi,
+    private val billing: BillingApi,
     private val loadBalance: suspend () -> Nadi2Result<Double?>,
     private val loadRoutes: suspend () -> Set<ServerRoute>?,
     private val sale: PlanSale,
@@ -73,45 +129,66 @@ class BillingViewModel(
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
-    private val mutableState = MutableStateFlow(BillingUiState())
+    private val mutableState = MutableStateFlow(BillingUiState(soldInStore = sale is PlanSale.Store))
 
     val state: StateFlow<BillingUiState> = mutableState.asStateFlow()
 
-    private var routes: Set<ServerRoute>? = null
+    private var routesKnown = false
 
     /** The page opens, on the plan rather than on the plans to buy. */
     fun open() {
         back()
+        mutableState.update { it.copy(step = null, refused = null, creditPending = false, inBrowser = false) }
         load()
     }
 
     /** Reads everything again. */
     fun load() {
-        scope.launch {
-            val known = routes ?: loadRoutes()?.also { routes = it }
-            when (val plan = api.plan()) {
-                is Nadi2Result.Failure -> {
-                    val unused = (plan.error as? Nadi2Error.Http)?.status == 404
-                    mutableState.update { it.copy(unused = unused, error = plan.error.takeIf { !unused }) }
-                }
-                is Nadi2Result.Success -> {
-                    val balance = loadBalance()
-                    mutableState.update { it.copy(plan = plan.value, balanceUsd = (balance.getOrNull() ?: it.balanceUsd), error = (balance as? Nadi2Result.Failure)?.error, unused = false) }
-                    // It started elsewhere, as when a store purchase arrived by itself: nothing is left to choose.
-                    if (plan.value.subscribed) back()
-                    readOffers(plan.value, known.orEmpty())
-                }
+        scope.launch { read(api.plan()) }
+    }
+
+    /** The person is back from the browser, where they may have paid or changed the plan. */
+    fun returned() {
+        if (!state.value.inBrowser) return
+        scope.launch { read(freshPlan()) }
+    }
+
+    private suspend fun read(plan: Nadi2Result<PlanStatus>) {
+        if (!routesKnown) loadRoutes()?.let { routes ->
+            routesKnown = true
+            mutableState.update { it.copy(routes = routes) }
+        }
+        when (plan) {
+            is Nadi2Result.Failure -> {
+                val unused = (plan.error as? Nadi2Error.Http)?.status == 404
+                mutableState.update { it.copy(unused = unused, error = plan.error.takeIf { !unused }) }
+            }
+            is Nadi2Result.Success -> {
+                val balance = loadBalance()
+                mutableState.update { it.copy(plan = plan.value, balanceUsd = (balance.getOrNull() ?: it.balanceUsd), error = (balance as? Nadi2Result.Failure)?.error, unused = false) }
+                // It started elsewhere, as when a store purchase arrived by itself: nothing is left to choose.
+                if (plan.value.subscribed) back()
+                readOffers(plan.value)
+                readTransactions(plan.value)
             }
         }
     }
 
-    private suspend fun readOffers(plan: PlanStatus, routes: Set<ServerRoute>) {
-        if (!plan.canManage || plan.subscribed) return editPlans { it.copy(offers = emptyList(), plansMissing = false) }
-        val (offers, missing) = paidOffers(plan, sale, routes)
+    private suspend fun freshPlan() = if (ServerRoute.REFRESH_PLAN in state.value.routes) api.refreshPlan() else api.plan()
+
+    private suspend fun readTransactions(plan: PlanStatus) {
+        if (!plan.canManage || ServerRoute.CREDIT_USAGE !in state.value.routes) return
+        val page = billing.credit(CreditRange.LAST_3_MONTHS.filter(), limit = LATEST).getOrNull() ?: return
+        mutableState.update { it.copy(transactions = (page.live + page.rows).take(LATEST)) }
+    }
+
+    private suspend fun readOffers(plan: PlanStatus) {
+        if (!plan.canManage || plan.subscribed || plan.complimentary) return editPlans { it.copy(offers = emptyList(), plansMissing = false) }
+        val (offers, missing) = paidOffers(plan, sale, state.value.routes)
         editPlans { it.copy(offers = offers, plansMissing = missing, choice = it.choice ?: offers.firstOrNull()?.choice) }
     }
 
-    fun loadPlans() = work { readOffers(state.value.plan ?: return@work, routes.orEmpty()) }
+    fun loadPlans() = work { readOffers(state.value.plan ?: return@work) }
 
     fun openPlans() = mutableState.update { if (it.canSubscribe) it.copy(choosing = true) else it }
 
@@ -163,21 +240,113 @@ class BillingViewModel(
     }
 
     /** Asks whether the plan has started, as when the person comes back from the browser or a purchase arrived by itself. */
-    fun checkPayment() = work {
-        answered(if (ServerRoute.REFRESH_PLAN in routes.orEmpty()) api.refreshPlan() else api.plan())
-    }
+    fun checkPayment() = work { answered(freshPlan()) }
 
     /** A subscription that runs closes the plans. Any other answer leaves them as they are, since paying may still go on. */
     private suspend fun answered(answer: Nadi2Result<PlanStatus>) {
         when (answer) {
             is Nadi2Result.Failure -> fail(answer.error)
-            is Nadi2Result.Success -> {
-                mutableState.update { it.copy(plan = answer.value) }
-                if (!answer.value.subscribed) return
-                back()
-                // A plan may come with credit.
-                loadBalance().getOrNull()?.let { balance -> mutableState.update { it.copy(balanceUsd = balance) } }
+            // The plan may come with credit, which is read with it.
+            is Nadi2Result.Success -> if (answer.value.subscribed) read(answer) else mutableState.update { it.copy(plan = answer.value) }
+        }
+    }
+
+    fun askToAddCredit() {
+        if (!state.value.canAddCredit || state.value.busy) return
+        mutableState.update { it.copy(step = BillingStep.AddCredit(), refused = null, creditPending = false) }
+        loadPacks()
+    }
+
+    fun loadPacks() {
+        val store = (sale as? PlanSale.Store)?.store ?: return
+        fun show(packs: List<StoreCredit>?) = mutableState.update { if (it.step is BillingStep.AddCredit) it.copy(step = BillingStep.AddCredit(packs)) else it }
+        show(null)
+        scope.launch { show(store.credits()) }
+    }
+
+    /** Pays for [dollars] of credit, in the browser or in the store. */
+    fun addCredit(dollars: Int) = change {
+        val store = (sale as? PlanSale.Store)?.store ?: return@change openPage(billing.addCredit(dollars))
+        val account = when (val token = api.storeAccountToken()) {
+            is Nadi2Result.Failure -> return@change refuse(token.error)
+            is Nadi2Result.Success -> token.value
+        }
+        when (val outcome = store.buyCredit(dollars, account)) {
+            is PurchaseOutcome.Bought -> settle(deliverPurchase(api, store, outcome.purchase))
+            PurchaseOutcome.Pending -> mutableState.update { it.copy(step = null, creditPending = true) }
+            PurchaseOutcome.Cancelled -> Unit
+            PurchaseOutcome.Failed -> refuse(Nadi2Error.Unexpected(""))
+        }
+    }
+
+    /** Opens the page where the subscription, its card and its invoices are kept. */
+    fun manage() {
+        if (!state.value.canManage) return
+        if (sale is PlanSale.Store) {
+            mutableState.update { it.copy(inBrowser = true) }
+            openUrl(APPLE_SUBSCRIPTIONS)
+        } else {
+            change { openPage(billing.portal()) }
+        }
+    }
+
+    fun askToSwitch() {
+        val to = state.value.switchTo ?: return
+        change {
+            if (state.value.plan?.standing == PlanStanding.TRIAL) return@change ask(BillingStep.Switch(to, null))
+            when (val preview = billing.previewSwitch(to)) {
+                is Nadi2Result.Failure -> refuse(preview.error)
+                is Nadi2Result.Success -> ask(BillingStep.Switch(to, preview.value))
             }
+        }
+    }
+
+    fun switchPlan() {
+        val to = (state.value.step as? BillingStep.Switch)?.to ?: return
+        change { settle(billing.switchTo(to)) }
+    }
+
+    fun askToCancel() {
+        if (state.value.canCancel && !state.value.busy) ask(BillingStep.Cancel)
+    }
+
+    fun cancelPlan(reason: CancelReason?) = change { settle(billing.cancel(reason)) }
+
+    /** Keeps a plan that was to end. */
+    fun resumePlan() = change { settle(billing.resume()) }
+
+    fun closeStep() = mutableState.update { if (it.busy) it else it.copy(step = null, refused = null) }
+
+    private fun ask(step: BillingStep) = mutableState.update { it.copy(step = step, refused = null) }
+
+    private fun refuse(error: Nadi2Error) = mutableState.update { it.copy(refused = error) }
+
+    private fun openPage(page: Nadi2Result<String>) {
+        when (page) {
+            is Nadi2Result.Failure -> refuse(page.error)
+            is Nadi2Result.Success -> {
+                mutableState.update { it.copy(step = null, inBrowser = true) }
+                openUrl(page.value)
+            }
+        }
+    }
+
+    private suspend fun settle(answer: Nadi2Result<PlanStatus>) {
+        when (answer) {
+            is Nadi2Result.Failure -> refuse(answer.error)
+            is Nadi2Result.Success -> {
+                mutableState.update { it.copy(step = null) }
+                read(answer)
+            }
+        }
+    }
+
+    private fun change(block: suspend () -> Unit) {
+        if (state.value.busy) return
+        mutableState.update { it.copy(busy = true, refused = null) }
+        scope.launch {
+            block()
+            mutableState.update { it.copy(busy = false) }
         }
     }
 
@@ -193,5 +362,9 @@ class BillingViewModel(
             block()
             editPlans { it.copy(busy = false) }
         }
+    }
+
+    private companion object {
+        const val LATEST = 4
     }
 }

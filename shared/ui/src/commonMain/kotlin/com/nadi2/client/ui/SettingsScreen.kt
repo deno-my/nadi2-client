@@ -108,8 +108,9 @@ class SettingsModels(
     val providers: ProvidersViewModel,
     val spaceModels: SpaceModelsViewModel,
     val billing: BillingViewModel,
-    /** This app buys in the device's store. */
-    val soldInStore: Boolean,
+    val usage: UsageViewModel,
+    /** Billing leads to every change of the credit. */
+    val showCredit: () -> Unit,
 )
 
 /**
@@ -133,6 +134,7 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, modifier: Modifier 
         when (shown) {
             SettingsPage.MODELS -> providers.load()
             SettingsPage.BILLING -> billing.open()
+            SettingsPage.USAGE -> Unit
             SettingsPage.GENERAL, SettingsPage.ACCOUNT -> {
                 viewModel.readAccount()
                 models.account.load()
@@ -153,7 +155,7 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, modifier: Modifier 
             onBack = if (providersState.atRoot) null else ({ providers.back() }),
         ) { ProviderPageContent(providers, providersState) { SpaceModelsContent(spaceModels, spaceModelsState) } },
         billing = SettingsPages(billingPageTitle(billingState.choosing), billingState.choosing, if (billingState.choosing) ({ billing.back() }) else null) {
-            BillingPageContent(billing, billingState, models.soldInStore)
+            BillingPageContent(billing, billingState, models.showCredit)
         },
         modifier = modifier,
     )
@@ -197,6 +199,8 @@ fun SettingsContent(
         SettingsPage.GENERAL, SettingsPage.ACCOUNT -> DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut) }
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
+        // A place of its own here, outside Settings.
+        SettingsPage.USAGE -> Unit
     }
 }
 
@@ -268,22 +272,27 @@ fun SettingsSectionsSidebar(
     onSelect: (SettingsPage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    SectionsSidebar(stringResource(Res.string.settings_title), stringResource(Res.string.settings_sections), pages.map { it to stringResource(it.title) }, selected, onSelect, modifier)
+}
+
+/** A second sidebar with the [pages] of one place under its large [title]. */
+@Composable
+internal fun <T : Enum<T>> SectionsSidebar(title: String, label: String, pages: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
-    val sectionsLabel = stringResource(Res.string.settings_sections)
     Column(modifier.fillMaxHeight()) {
         Text(
-            stringResource(Res.string.settings_title),
+            title,
             Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = PanelTitleTop, bottom = Nadi2Spacing.md).semantics { heading() },
             color = colors.foreground,
             style = Nadi2Theme.type.title,
             maxLines = 1,
         )
         LazyColumn(
-            Modifier.fillMaxSize().selectableGroup().semantics { contentDescription = sectionsLabel },
+            Modifier.fillMaxSize().selectableGroup().semantics { contentDescription = label },
             contentPadding = PaddingValues(horizontal = Nadi2Spacing.sm, vertical = Nadi2Spacing.xs),
             verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xxs),
         ) {
-            items(pages, key = { it.name }) { page -> SectionsSidebarRow(stringResource(page.title), page == selected) { onSelect(page) } }
+            items(pages, key = { it.first.name }) { (page, name) -> SectionsSidebarRow(name, page == selected) { onSelect(page) } }
         }
     }
 }

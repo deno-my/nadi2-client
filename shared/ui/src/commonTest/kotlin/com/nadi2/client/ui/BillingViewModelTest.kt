@@ -3,6 +3,8 @@ package com.nadi2.client.ui
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.billing.CancelReason
+import com.nadi2.client.data.onboarding.PlanInterval
 import com.nadi2.client.data.onboarding.PlanPrices
 import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.data.onboarding.PurchaseOutcome
@@ -25,8 +27,10 @@ class BillingViewModelTest {
     private var balance: Nadi2Result<Double?> = Nadi2Result.Success(18.4)
     private val opened = mutableListOf<String>()
 
+    private val billing = FakeBilling(active)
+
     private fun TestScope.model(sale: PlanSale = PlanSale.Browser) =
-        BillingViewModel(api, { balance }, { ServerRoute.entries.toSet() }, sale, { opened += it }, TestScope(UnconfinedTestDispatcher(testScheduler))).also { it.load() }
+        BillingViewModel(api, billing, { balance }, { ServerRoute.entries.toSet() }, sale, { opened += it }, TestScope(UnconfinedTestDispatcher(testScheduler))).also { it.load() }
 
     @Test
     fun saysHowThePlanStands() {
@@ -38,6 +42,120 @@ class BillingViewModelTest {
         // Free after a subscription: the bots are not paused.
         assertEquals(PlanStanding.UNPAID, standing(true, "canceled"))
         assertEquals(PlanStanding.UNPAID, standing(true, "none"))
+        assertEquals(PlanStanding.FREE, PlanStatus(true, "canceled", freePlan = true).standing)
+        assertEquals(PlanStanding.GIVEN, PlanStatus(true, "none", complimentary = true).standing)
+    }
+
+    private val monthly = active.copy(interval = "month", subscriptionStore = "web", hasCustomer = true)
+
+    @Test
+    fun aGivenPlanIsNotOfferedAnother() = runTest {
+        api.plan = Nadi2Result.Success(free.copy(complimentary = true, freePlan = true))
+        val state = model().state.value
+        assertFalse(state.canSubscribe)
+        assertTrue(state.canAddCredit)
+    }
+
+    @Test
+    fun aComputerAddsCreditInTheBrowserAndReadsItOnComingBack() = runTest {
+        api.plan = Nadi2Result.Success(monthly)
+        api.refreshed = monthly
+        val model = model()
+        model.askToAddCredit()
+        assertEquals(BillingStep.AddCredit(), model.state.value.step)
+        model.addCredit(20)
+        assertEquals("add 20", billing.done.last())
+        assertEquals(listOf("https://pay.example.test/credit"), opened)
+        assertNull(model.state.value.step)
+        balance = Nadi2Result.Success(38.4)
+        model.returned()
+        assertEquals(38.4, model.state.value.balanceUsd)
+        assertEquals(listOf(FakeBilling.top), model.state.value.transactions)
+    }
+
+    @Test
+    fun anIPhoneBuysCreditInTheStore() = runTest {
+        val sold = Nadi2Result.Success(active.copy(subscriptionStore = "app_store"))
+        api.plan = sold
+        api.delivered = sold
+        val store = FakeStore(PurchaseOutcome.Bought(StorePurchase("7", "signed")))
+        val model = model(PlanSale.Store(store))
+        model.askToAddCredit()
+        assertEquals(listOf(5, 20), (model.state.value.step as BillingStep.AddCredit).packs?.map { it.dollars })
+        balance = Nadi2Result.Success(23.4)
+        model.addCredit(5)
+        assertEquals(listOf("credit 5 account"), store.bought)
+        assertEquals(listOf("7"), store.finished)
+        assertNull(model.state.value.step)
+        assertEquals(23.4, model.state.value.balanceUsd)
+        store.outcome = PurchaseOutcome.Pending
+        model.askToAddCredit()
+        model.addCredit(5)
+        assertTrue(model.state.value.creditPending)
+        // Its subscription is kept on Apple's page.
+        model.manage()
+        assertEquals(listOf(APPLE_SUBSCRIPTIONS), opened)
+        assertFalse(model.state.value.canCancel)
+    }
+
+    @Test
+    fun aSubscriptionIsSwitchedCancelledAndResumed() = runTest {
+        api.plan = Nadi2Result.Success(monthly)
+        val model = model()
+        assertEquals(PlanInterval.YEAR, model.state.value.switchTo)
+        model.askToSwitch()
+        assertEquals(4710, (model.state.value.step as BillingStep.Switch).preview?.totalCents)
+        billing.changed = monthly.copy(interval = "year")
+        model.switchPlan()
+        assertEquals(PlanInterval.MONTH, model.state.value.switchTo)
+
+        model.askToCancel()
+        billing.changed = monthly.copy(cancelAtPeriodEnd = true)
+        model.cancelPlan(CancelReason.UNUSED)
+        assertNull(model.state.value.step)
+        assertNull(model.state.value.switchTo)
+        assertTrue(model.state.value.canCancel)
+        billing.changed = monthly
+        model.resumePlan()
+        assertEquals(listOf("preview year", "switch year", "cancel unused", "resume"), billing.done.filterNot { it.startsWith("credit") })
+        assertFalse(model.state.value.plan!!.cancelAtPeriodEnd)
+    }
+
+    @Test
+    fun aTrialSwitchesWithNothingToPayAndARefusalStaysInItsQuestion() = runTest {
+        api.plan = Nadi2Result.Success(monthly.copy(state = "trialing"))
+        val model = model()
+        model.askToSwitch()
+        assertEquals(BillingStep.Switch(PlanInterval.YEAR, null), model.state.value.step)
+        billing.refusal = Nadi2Error.Http(400, "The card was declined", "BAD_REQUEST")
+        model.switchPlan()
+        assertTrue(model.state.value.step != null)
+        assertEquals(billing.refusal, model.state.value.refused)
+        assertFalse(model.state.value.busy)
+        model.closeStep()
+        assertNull(model.state.value.refused)
+    }
+
+    @Test
+    fun aPlanSoldElsewhereIsNotChangedHere() = runTest {
+        api.plan = Nadi2Result.Success(monthly.copy(subscriptionStore = "app_store"))
+        val computer = model().state.value
+        assertFalse(computer.canManage || computer.canCancel || computer.switchTo != null)
+        assertTrue(computer.canAddCredit)
+        api.plan = Nadi2Result.Success(monthly)
+        assertFalse(model(PlanSale.Store(FakeStore())).state.value.canManage)
+    }
+
+    @Test
+    fun creditNeedsAPlanThatRunsAndAFailedPaymentIsSettledFirst() = runTest {
+        api.plan = Nadi2Result.Success(monthly.copy(access = false, state = "canceled"))
+        val ended = model().state.value
+        assertTrue(ended.sellsCredit)
+        assertFalse(ended.canAddCredit)
+        api.plan = Nadi2Result.Success(monthly.copy(state = "past_due"))
+        val failed = model().state.value
+        assertTrue(failed.canManage)
+        assertNull(failed.switchTo)
     }
 
     @Test

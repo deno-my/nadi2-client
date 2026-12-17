@@ -10,6 +10,7 @@ import com.nadi2.client.data.onboarding.PlanPrices
 import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.data.onboarding.PlanStore
 import com.nadi2.client.data.onboarding.PurchaseOutcome
+import com.nadi2.client.data.onboarding.StoreCredit
 import com.nadi2.client.data.onboarding.StorePlan
 import com.nadi2.client.data.onboarding.StorePurchase
 import com.nadi2.client.data.onboarding.SurveyAnswers
@@ -57,6 +58,8 @@ class OnboardingViewModelTest {
         val bought = mutableListOf<String>()
         override suspend fun plans() = plans
         override suspend fun buy(interval: PlanInterval, accountToken: String) = outcome.also { bought += "${interval.wire} $accountToken" }
+        override suspend fun credits() = listOf(StoreCredit(5, "RM 24.90"), StoreCredit(20, "RM 99.90"))
+        override suspend fun buyCredit(dollars: Int, accountToken: String) = outcome.also { bought += "credit $dollars $accountToken" }
         override suspend fun restore() = owned
         override suspend fun finish(id: String) { finished += id }
         override val updates = emptyFlow<StorePurchase>()

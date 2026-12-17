@@ -8,6 +8,7 @@ import kotlin.time.Instant
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 
 /** How the account signs in. */
@@ -79,7 +80,7 @@ class AppApiAccountSettings(private val transport: AppApiTransport) : AccountSet
     override suspend fun linkGoogle(credential: SocialCredential.Google) =
         done("/account/google", GoogleLink(credential.code, credential.codeVerifier, credential.redirectUri, credential.clientId), GoogleLink.serializer())
 
-    override suspend fun passkeys() = transport.get("/account/passkeys", emptyList(), kotlinx.serialization.builtins.ListSerializer(Passkey.serializer()))
+    override suspend fun passkeys() = transport.get("/account/passkeys", emptyList(), ListSerializer(Passkey.serializer()))
 
     override suspend fun renamePasskey(id: String, name: String) = done("/account/passkeys/$id", Name(name), Name.serializer())
 

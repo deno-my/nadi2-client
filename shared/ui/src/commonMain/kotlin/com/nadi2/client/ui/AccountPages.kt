@@ -121,7 +121,7 @@ import org.jetbrains.compose.resources.stringResource
 private const val MAX_PERSON_NAME = 80
 private const val MAX_PASSKEY_NAME = 100
 
-private const val APPLE_SUBSCRIPTIONS = "https://apps.apple.com/account/subscriptions"
+internal const val APPLE_SUBSCRIPTIONS = "https://apps.apple.com/account/subscriptions"
 private const val GOOGLE_SUBSCRIPTIONS = "https://play.google.com/store/account/subscriptions"
 
 @Composable
@@ -142,7 +142,7 @@ private fun AccountIssue.text(): String = when (this) {
 private fun Passkey.label(): String = name ?: stringResource(Res.string.account_passkey)
 
 @Composable
-private fun Instant.day(): String = chatTimeLabels().date(toLocalDateTime(TimeZone.currentSystemDefault()).date, withYear = true)
+internal fun Instant.day(): String = chatTimeLabels().date(toLocalDateTime(TimeZone.currentSystemDefault()).date, withYear = true)
 
 /** Who is signed in. */
 private fun SettingsSectionScope.accountRow(account: Account, trailing: SettingsTrailing?, onClick: (() -> Unit)? = null) = row(

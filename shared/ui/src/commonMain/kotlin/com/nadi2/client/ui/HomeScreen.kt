@@ -64,6 +64,7 @@ import com.nadi2.client.data.auth.SocialCredential
 import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.billing.AppApiBilling
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.bots.AppApiBotRepository
@@ -166,10 +167,10 @@ enum class Destination(val title: StringResource) {
     ;
 
     /** Not built yet: shows the Coming soon page. */
-    val comingSoon: Boolean get() = this == ARTIFACTS || this == USAGE || this == CONNECT
+    val comingSoon: Boolean get() = this == ARTIFACTS || this == CONNECT
 
-    /** On a computer, has a second sidebar beside the icon bar: the chat list, or the Settings sections. */
-    val hasSecondSidebar: Boolean get() = this == CHATS || this == SETTINGS
+    /** On a computer, has a second sidebar beside the icon bar: the chat list, or the pages of Usage or Settings. */
+    val hasSecondSidebar: Boolean get() = this == CHATS || this == USAGE || this == SETTINGS
 }
 
 /**
@@ -343,6 +344,7 @@ private fun HomeContent(
     val billing = viewModel(key = "billing") {
         BillingViewModel(
             AppApiOnboarding(session.appTransport()),
+            AppApiBilling(session.appTransport()),
             loadBalance = { session.appApi().billingStatus().map { it.balanceUsd } },
             loadRoutes = { serverRoutes(session.appTransport()) },
             sale = sale,
@@ -395,6 +397,18 @@ private fun HomeContent(
             clearModel = { space, botId -> botsIn(space).saveModels(botId, BotModels(main = null)) },
         )
     }
+    val usage = viewModel(key = "usage") {
+        UsageViewModel(
+            AppApiBilling(session.appTransport()),
+            loadBalance = {
+                val readable = ServerRoute.CREDIT_USAGE in serverRoutes(session.appTransport()).orEmpty() && AppApiOnboarding(session.appTransport()).plan().getOrNull()?.canManage == true
+                if (readable) session.appApi().billingStatus().getOrNull()?.balanceUsd else null
+            },
+            loadCatalog = { botsIn(spaceNow()?.spaceId).models().getOrNull() },
+        )
+    }
+    val usageState by usage.state.collectAsStateWithLifecycle()
+    LaunchedEffect(destination) { if (destination == Destination.USAGE) usage.open() }
     // How many files a message may carry and how large, as the server says; its defaults until it answers.
     val drafts = remember(signedIn) { ChatDrafts(scope) { row -> appApiFileUploader(session.appTransport { row.spaceId }) } }
     LaunchedEffect(signedIn) {
@@ -555,8 +569,11 @@ private fun HomeContent(
             }
         }
     }
-    val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, soldInStore = sale is PlanSale.Store)
     val settingsPage: @Composable () -> Unit = {
+        val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = {
+            usage.turnTo(UsagePage.CREDIT)
+            destination = Destination.USAGE
+        })
         SettingsScreen(settingsModels, space?.spaceId)
     }
 
@@ -583,6 +600,7 @@ private fun HomeContent(
             val splitScreen = when (destination) {
                 Destination.CHATS -> SplitScreen.BOTS
                 Destination.SETTINGS -> SplitScreen.SETTINGS
+                Destination.USAGE -> SplitScreen.USAGE
                 else -> null
             }
             val leftShown = if (splitScreen == SplitScreen.BOTS) listShown else 1f
@@ -719,6 +737,7 @@ private fun HomeContent(
                             },
                         )
                         destination.comingSoon -> ComingSoonPane(stringResource(destination.title), destination.railIcon, page.panel())
+                        destination == Destination.USAGE -> split(SplitScreen.USAGE, page, null, { UsageSidebar(usageState, usage::open) }, { UsageScreen(usage, usageState) })
                         else -> split(
                             SplitScreen.SETTINGS,
                             page,
@@ -752,6 +771,7 @@ private fun HomeContent(
                             onOpenSettings = {
                                 settingsModel.closePage()
                                 billing.back()
+                                usage.back()
                                 destination = Destination.SETTINGS
                             },
                             onAppConnect = { destination = Destination.CONNECT },
@@ -788,6 +808,7 @@ private fun HomeContent(
                     }
                 },
             )
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) })
             if (destination == Destination.SETTINGS) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = { destination = Destination.CHATS })
         }
     }

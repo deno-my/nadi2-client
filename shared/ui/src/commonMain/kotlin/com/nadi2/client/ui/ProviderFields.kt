@@ -245,23 +245,30 @@ internal fun SelectField(label: String, options: List<SelectOption>, value: Stri
             Text(shown, Modifier.weight(1f), color = colors.foreground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Nadi2Icon(Nadi2Icons.ChevronDown, if (desktop) 15.dp else 18.dp, colors.mutedForeground)
         }
-        DropdownMenu(open, onDismissRequest = { open = false }, Modifier.widthIn(min = 260.dp).heightIn(max = 360.dp), containerColor = colors.dialog) {
-            val searchable = options.size > SEARCHABLE
-            if (searchable) SearchField(query, Modifier.padding(horizontal = 10.dp, vertical = 4.dp).widthIn(max = 320.dp), placeholder = search, onClear = { query.clearText() })
-            val words = query.text.toString()
-            // The chosen one stays in sight at the top of a menu cut short.
-            val matches = (if (searchable) options.sortedByDescending { it.value == value } else options).filter { it.label.contains(words.trim(), ignoreCase = true) || it.value.contains(words.trim(), ignoreCase = true) }
-            matches.take(MENU_ROWS).forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.label, color = colors.foreground, style = style) },
-                    onClick = {
-                        open = false
-                        onSelect(option.value)
-                    },
-                    modifier = Modifier.semantics { selected = option.value == value },
-                    trailingIcon = if (option.value == value) ({ Nadi2Icon(Nadi2Icons.Check, 16.dp, colors.link) }) else null,
-                )
-            }
+        SelectMenu(open, query, options, value, onSelect, onClose = { open = false }, search, style)
+    }
+}
+
+/** The menu of a [SelectField], or of another control that picks one of [options]. */
+@Composable
+internal fun SelectMenu(open: Boolean, query: TextFieldState, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, onClose: () -> Unit, search: String, style: TextStyle = Nadi2Theme.type.body) {
+    val colors = Nadi2Theme.colors
+    DropdownMenu(open, onDismissRequest = onClose, Modifier.widthIn(min = 260.dp).heightIn(max = 360.dp), containerColor = colors.dialog) {
+        val searchable = options.size > SEARCHABLE
+        if (searchable) SearchField(query, Modifier.padding(horizontal = 10.dp, vertical = 4.dp).widthIn(max = 320.dp), placeholder = search, onClear = { query.clearText() })
+        val words = query.text.toString()
+        // The chosen one stays in sight at the top of a menu cut short.
+        val matches = (if (searchable) options.sortedByDescending { it.value == value } else options).filter { it.label.contains(words.trim(), ignoreCase = true) || it.value.contains(words.trim(), ignoreCase = true) }
+        matches.take(MENU_ROWS).forEach { option ->
+            DropdownMenuItem(
+                text = { Text(option.label, color = colors.foreground, style = style) },
+                onClick = {
+                    onClose()
+                    onSelect(option.value)
+                },
+                modifier = Modifier.semantics { selected = option.value == value },
+                trailingIcon = if (option.value == value) ({ Nadi2Icon(Nadi2Icons.Check, 16.dp, colors.link) }) else null,
+            )
         }
     }
 }

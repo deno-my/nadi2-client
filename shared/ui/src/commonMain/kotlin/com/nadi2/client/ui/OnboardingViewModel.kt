@@ -275,7 +275,7 @@ internal suspend fun paidOffers(plan: PlanStatus, sale: PlanSale, routes: Set<Se
     val paid: List<StorePlan> = when {
         sale is PlanSale.Store && storeSells -> sale.store.plans()
         sale is PlanSale.Browser && ServerRoute.CHECKOUT in routes -> plan.subscriptionPrices?.let {
-            listOf(StorePlan(PlanInterval.MONTH, dollars(it.month), it.month / 100.0), StorePlan(PlanInterval.YEAR, dollars(it.year), it.year / 100.0))
+            listOf(StorePlan(PlanInterval.MONTH, priceText(it.month), it.month / 100.0), StorePlan(PlanInterval.YEAR, priceText(it.year), it.year / 100.0))
         }.orEmpty()
         else -> emptyList()
     }
@@ -288,7 +288,8 @@ internal suspend fun paidOffers(plan: PlanStatus, sale: PlanSale, routes: Set<Se
     return PaidOffers(sold, missing = storeSells && sold.isEmpty())
 }
 
-private fun dollars(cents: Int) = if (cents % 100 == 0) "$${cents / 100}" else "$${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"
+/** "$5" for 500 cents, "$5.50" for 550. */
+internal fun priceText(cents: Int): String = if (cents % 100 == 0) "$${cents / 100}" else "$${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"
 
 /** How long a start waits to learn whether the account is new. */
 private val CHECK_WAIT = 8.seconds

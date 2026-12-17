@@ -28,6 +28,11 @@ enum class ServerRoute(val method: String, val path: String) {
     START_FREE("POST", "/billing/start-free"),
     CHECKOUT("POST", "/billing/checkout"),
     STORE_PURCHASE("POST", "/billing/store-purchase"),
+    ADD_CREDIT("POST", "/billing/credit"),
+    BILLING_PORTAL("POST", "/billing/portal"),
+    SWITCH_PLAN("POST", "/billing/switch"),
+    CANCEL_PLAN("POST", "/billing/cancel"),
+    CREDIT_USAGE("GET", "/usage/credit"),
 }
 
 /** The routes this server has, or null when it could not be asked. A server with no description has none of them. */

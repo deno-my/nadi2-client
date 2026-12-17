@@ -3,6 +3,7 @@ package com.nadi2.client.ui
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_account
 import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_general
@@ -48,10 +49,13 @@ enum class SettingsPage(val title: StringResource) {
 
     /** A phone's only; on a computer it is part of General. */
     ACCOUNT(Res.string.settings_account),
+
+    /** A phone's only; a computer has it in the icon bar. */
+    USAGE(Res.string.rail_usage),
 }
 
 /** A computer's sections, in the order listed. */
-val DesktopSettingsPages: List<SettingsPage> = SettingsPage.entries - SettingsPage.ACCOUNT
+val DesktopSettingsPages: List<SettingsPage> = SettingsPage.entries - setOf(SettingsPage.ACCOUNT, SettingsPage.USAGE)
 
 /** Everything the Settings screen shows. */
 @Immutable

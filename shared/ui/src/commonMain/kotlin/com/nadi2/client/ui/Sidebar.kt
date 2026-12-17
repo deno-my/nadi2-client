@@ -97,7 +97,7 @@ val Destination.railIcon: ImageVector
 /** The default width of the second sidebar (the split panel's left pane) for [destination], or zero when it has none. */
 fun secondSidebarWidth(destination: Destination): Dp = when (destination) {
     Destination.CHATS -> SidebarWidth
-    Destination.SETTINGS -> SectionsSidebarWidth
+    Destination.USAGE, Destination.SETTINGS -> SectionsSidebarWidth
     else -> 0.dp
 }
 

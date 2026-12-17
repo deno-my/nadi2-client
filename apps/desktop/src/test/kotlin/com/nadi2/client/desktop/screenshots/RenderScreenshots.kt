@@ -322,7 +322,7 @@ fun main(args: Array<String>) {
                 scene.press("Delete")
             }
             if (!phone) shot("sidebar-collapsed", ready = loaded) { Home(listOpen = false, start = HomeStart(chatWithBot = FakeBots.WRITER)) }
-            if (!phone) shot("comingsoon", ready = loaded) { Home(Destination.USAGE) }
+            if (!phone) shot("comingsoon", ready = loaded) { Home(Destination.ARTIFACTS) }
             shot("empty", ready = loaded, setup = { server.empty = true }) { Home() }
             shot("offline", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home() }
 

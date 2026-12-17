@@ -82,6 +82,7 @@ import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.settings_vault
 import com.nadi2.client.ui.resources.settings_version
 import com.nadi2.client.ui.resources.settings_voice
+import com.nadi2.client.ui.resources.usage_credit
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -92,7 +93,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /** A row of the phone's Settings list. It opens [page], or the Coming soon page where there is none yet. */
 enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, val page: SettingsPage? = null) {
-    USAGE(Res.string.rail_usage, Nadi2Icons.Gauge),
+    USAGE(Res.string.rail_usage, Nadi2Icons.Gauge, SettingsPage.USAGE),
     ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers),
     GENERAL(Res.string.settings_general, Nadi2Icons.Settings, SettingsPage.GENERAL),
     MODEL(Res.string.settings_model, Nadi2Icons.Cpu, SettingsPage.MODELS),
@@ -135,6 +136,7 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
         when (state.openPage) {
             SettingsPage.MODELS -> models.providers.load()
             SettingsPage.BILLING -> models.billing.open()
+            SettingsPage.USAGE -> models.usage.open()
             SettingsPage.ACCOUNT -> models.account.load()
             else -> Unit
         }
@@ -151,7 +153,8 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
             val back = {
                 val within = when (state.openPage) {
                     SettingsPage.MODELS -> models.providers.back()
-                    SettingsPage.BILLING -> models.billing.back()
+                    SettingsPage.BILLING -> models.usage.back() || models.billing.back()
+                    SettingsPage.USAGE -> models.usage.back()
                     SettingsPage.ACCOUNT -> models.account.close()
                     else -> false
                 }
@@ -171,6 +174,10 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
     val spaceModelsState by models.spaceModels.state.collectAsStateWithLifecycle()
     val billingState by billing.state.collectAsStateWithLifecycle()
     val accountState by account.state.collectAsStateWithLifecycle()
+    val usage = models.usage
+    val usageState by usage.state.collectAsStateWithLifecycle()
+    // Over Usage, and over Billing, which leads to it.
+    val creditPage = PhonePage(UsagePage.CREDIT) { SheetPage(stringResource(Res.string.usage_credit), onBack = back, onClose = close) { CreditContent(usage, usageState) } }
     add(
         PhonePage("settings") {
             SheetPage(stringResource(Res.string.settings_title), onBack = null, onClose = close) {
@@ -219,11 +226,18 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
                 },
             )
         }
-        state.openPage == SettingsPage.BILLING -> for (choosing in listOfNotNull(false, true.takeIf { billingState.choosing })) add(
-            PhonePage("billing $choosing") {
-                SheetPage(billingPageTitle(choosing), onBack = back, onClose = close) { BillingPageContent(billing, billingState, models.soldInStore, choosing) }
-            },
-        )
+        state.openPage == SettingsPage.BILLING -> {
+            for (choosing in listOfNotNull(false, true.takeIf { billingState.choosing })) add(
+                PhonePage("billing $choosing") {
+                    SheetPage(billingPageTitle(choosing), onBack = back, onClose = close) { BillingPageContent(billing, billingState, models.showCredit, choosing) }
+                },
+            )
+            if (usageState.page == UsagePage.CREDIT) add(creditPage)
+        }
+        state.openPage == SettingsPage.USAGE -> {
+            add(PhonePage(SettingsPage.USAGE) { SheetPage(stringResource(SettingsPage.USAGE.title), onBack = back, onClose = close) { PhoneUsageContent(usage, usageState) } })
+            if (usageState.page == UsagePage.CREDIT) add(creditPage)
+        }
     }
 }
 
