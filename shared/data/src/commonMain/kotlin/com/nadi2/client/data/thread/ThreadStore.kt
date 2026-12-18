@@ -19,7 +19,9 @@ import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.secureRandomBytes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -172,6 +174,8 @@ class ThreadStore(
     private val endedRuns = HashSet<String>()
     /** The files of messages being sent, by message id, until the server has the message. */
     private val outgoingFiles = HashMap<String, List<OutgoingFile>>()
+    /** Ends the live connection's wait between tries. */
+    private val wake = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     val state: StateFlow<ThreadState> = mutableState.asStateFlow()
 
@@ -196,8 +200,13 @@ class ThreadStore(
         job = null
     }
 
-    /** Loads the newest page again, keeping messages still being sent. */
-    suspend fun load() = loadLock.withLock {
+    /**
+     * Loads the newest page again, keeping messages still being sent. [userInitiated] marks a load
+     * the person asked for (Try now): a live connection that dropped then tries again at once
+     * instead of after its wait.
+     */
+    suspend fun load(userInitiated: Boolean = false) = loadLock.withLock {
+        if (userInitiated) wake.tryEmit(Unit)
         when (val result = api.threadsGet(botId = target.botId, groupId = target.groupId)) {
             is Nadi2Result.Success -> {
                 val thread = result.value
@@ -272,7 +281,7 @@ class ThreadStore(
 
     private suspend fun follow(from: Long) {
         var connectedBefore = false
-        api.threadUpdates(from, target.botId, target.groupId).collect { update ->
+        api.threadUpdates(from, target.botId, target.groupId, wake = wake).collect { update ->
             when (update) {
                 LiveUpdate.Connected -> {
                     mutableState.update { it.copy(live = true, reconnecting = false) }

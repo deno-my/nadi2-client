@@ -246,6 +246,26 @@ class ChatListTest {
     }
 
     @Test
+    fun tryNowOpensTheLiveConnectionAtOnce() = runTest {
+        var up = false
+        val store = storeOn(mutableListOf(ok), streamUp = { up })
+        store.start()
+        runCurrent()
+        // A long outage: the live connection waits longer and longer between tries.
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertTrue(store.state.value.offline)
+
+        up = true
+        store.refresh(userInitiated = true)
+        advanceTimeBy(100)
+        runCurrent()
+        assertTrue(store.state.value.live)
+        assertEquals(false, store.state.value.offline)
+        store.stop()
+    }
+
+    @Test
     fun aRefusedLoadIsAnErrorNotOffline() = runTest {
         val store = storeOn(mutableListOf({ { respond("""{"code":"INTERNAL","status":500,"message":"Boom"}""", HttpStatusCode.InternalServerError, headersOf(HttpHeaders.ContentType, "application/json")) } }))
         store.refresh()

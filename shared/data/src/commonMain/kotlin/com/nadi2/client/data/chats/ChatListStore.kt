@@ -105,6 +105,8 @@ class ChatListStore(
     /** Previews read from bots' chats, by bot id, with the [ChatRow.updatedAt] they were read at. */
     private val questions = HashMap<String, Pair<Instant?, String>>()
     private val questionLock = Mutex()
+    /** Ends the live connection's wait between tries. */
+    private val wake = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     val state: StateFlow<ChatListState> = mutableState.asStateFlow()
 
@@ -282,12 +284,16 @@ class ChatListStore(
     }
 
     /**
-     * Loads the list once. [userInitiated] marks a refresh the person asked for, so the screen
-     * shows its pull-to-refresh spinner. When the server cannot be reached the last list stays
-     * and the state says [ChatListState.unreachable].
+     * Loads the list once. [userInitiated] marks a refresh the person asked for (pull to refresh,
+     * Try now), so the screen shows its pull-to-refresh spinner and a live connection that dropped
+     * tries again at once instead of after its wait. When the server cannot be reached the last
+     * list stays and the state says [ChatListState.unreachable].
      */
     suspend fun refresh(userInitiated: Boolean = false) = loadLock.withLock {
-        if (userInitiated) mutableState.update { it.copy(refreshing = true) }
+        if (userInitiated) {
+            mutableState.update { it.copy(refreshing = true) }
+            wake.tryEmit(Unit)
+        }
         when (val result = api.spacesList()) {
             is Nadi2Result.Success -> {
                 serverList = ChatList.from(result.value)
@@ -317,7 +323,7 @@ class ChatListStore(
             launch { loadRoutes() }
             var connectedBefore = false
             var pending: Job? = null
-            api.notificationUpdates().collect { update ->
+            api.notificationUpdates(wake = wake).collect { update ->
                 when (update) {
                     LiveUpdate.Connected -> {
                         mutableState.update { it.copy(live = true) }

@@ -350,7 +350,7 @@ fun ChatScreen(
     val toggleFold: (String) -> Unit = { id -> expandedMarkers = if (id in expandedMarkers) expandedMarkers - id else expandedMarkers + id }
     val members = remember(state.members, header.members) { (header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
-    val retry: () -> Unit = { scope.launch { store.load() } }
+    val retry: () -> Unit = { scope.launch { store.load(userInitiated = true) } }
     val send: () -> Unit = {
         if (store.send(draft.text.text.toString(), draft.quote)) {
             draft.text.clearText()
