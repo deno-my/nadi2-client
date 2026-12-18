@@ -153,7 +153,7 @@ class RoutineEditorUiTest {
         onNodeWithText("Copy it now. It will not be shown again.").assertExists()
         onNodeWithText("Done").performClick()
         waitUntilExactlyOneExists(hasText("https://app.nadi2.example/api/v1/bots/b1/webhook"))
-        onNodeWithText("••••••••").assertExists()
+        onNodeWithText("••••••").assertExists()
     }
 
     @Test

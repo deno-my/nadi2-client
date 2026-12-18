@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nadi2.client.data.routines.CronPreset
 import com.nadi2.client.data.routines.EventTrigger
 import com.nadi2.client.data.routines.RoutineContext
@@ -84,6 +85,7 @@ internal fun EventTriggerCards(
                     draft.emailSenders,
                     onSelect = { senders -> if (editable) onDraft { it.copy(emailSenders = senders) } },
                     track = if (Nadi2Theme.isDesktop) colors.muted else colors.background,
+                    widthByLabel = true,
                 )
             }
             Conditions(draft, EventTrigger.EMAIL, editable, onDraft)
@@ -189,9 +191,9 @@ private fun InboundCard(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
             Text(stringResource(Res.string.routine_key), Modifier.width(44.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
             // The mono face has no bullet, so the dots are in the text face.
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                Text("Bearer", color = colors.foreground, style = Nadi2Theme.type.mono, maxLines = 1)
-                Text("••••••••", color = colors.foreground, style = Nadi2Theme.type.control, maxLines = 1)
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Bearer", color = colors.foreground, style = Nadi2Theme.type.mono, maxLines = 1, softWrap = false)
+                Text("••••••", color = colors.foreground, style = Nadi2Theme.type.caption.copy(letterSpacing = (-0.5).sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
             }
             if (canAddInbound && editable) {
                 Nadi2Button(stringResource(Res.string.routine_new_key), { confirming = true }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, icon = Nadi2Icons.KeyRound, pill = !Nadi2Theme.isDesktop)

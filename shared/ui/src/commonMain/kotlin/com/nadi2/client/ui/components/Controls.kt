@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -118,6 +119,8 @@ fun <T> SegmentedControl(
     /** The fill behind the segments; on a menu or sheet the secondary fill shows better. */
     track: Color = Nadi2Theme.colors.muted,
     height: Dp = Nadi2Theme.dimens.segmentHeight,
+    /** Shares the width by label length rather than equally, for one long label beside a short one. */
+    widthByLabel: Boolean = false,
 ) {
     val colors = Nadi2Theme.colors
     val dimens = Nadi2Theme.dimens
@@ -138,7 +141,7 @@ fun <T> SegmentedControl(
             )
             Row(
                 Modifier
-                    .weight(1f)
+                    .weight(if (widthByLabel) segment.label.length + 4f else 1f)
                     .height(height)
                     .then(if (on && !colors.isDark) Modifier.dropShadow(shape, Nadi2Elevation.segment) else Modifier)
                     .clip(shape)
@@ -150,7 +153,14 @@ fun <T> SegmentedControl(
             ) {
                 val ink = if (on) colors.foreground else colors.mutedForeground
                 segment.icon?.let { Nadi2Icon(it, 15.dp, ink) }
-                Text(segment.label, color = ink, style = labelStyle.copy(fontWeight = FontWeight.Medium), maxLines = 1)
+                Text(
+                    segment.label,
+                    color = ink,
+                    style = labelStyle.copy(fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
