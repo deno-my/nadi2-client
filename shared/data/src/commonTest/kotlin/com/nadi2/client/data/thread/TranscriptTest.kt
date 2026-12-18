@@ -351,6 +351,39 @@ class TranscriptTest {
     }
 
     @Test
+    fun thePersonsOwnReactionsAreMarkedAndCountOnceEach() {
+        val parent = person("parent", "Hello")
+        val messages = listOf(
+            parent,
+            person("a", "👍", "parent").copy(authorId = "me"),
+            // Sent twice before the server kept one each: it counts once.
+            person("b", "👍", "parent").copy(authorId = "me"),
+            person("c", "👍", "parent").copy(authorId = "someone"),
+            person("d", "🎉", "parent").copy(authorId = "someone"),
+        )
+        assertEquals(listOf(ReactionCount("👍", 2, mine = true), ReactionCount("🎉", 1)), projectMessageReactions(messages, me = "me").reactions["parent"])
+        // Without knowing who is signed in, none is theirs and every one counts.
+        assertEquals(listOf(ReactionCount("👍", 3), ReactionCount("🎉", 1)), projectMessageReactions(messages).reactions["parent"])
+    }
+
+    @Test
+    fun reactionsBeingSentShowAtOnce() {
+        val parent = person("parent", "Hello")
+        val messages = listOf(parent, person("a", "👍", "parent").copy(authorId = "me"), person("d", "🎉", "parent").copy(authorId = "someone"))
+        val pending = mapOf(
+            ReactionKey("parent", "👍") to false,
+            ReactionKey("parent", "🎉") to true,
+            ReactionKey("parent", "❤️") to true,
+            ReactionKey("gone", "👍") to true,
+        )
+        assertEquals(
+            listOf(ReactionCount("🎉", 2, mine = true), ReactionCount("❤️", 1, mine = true)),
+            projectMessageReactions(messages, me = "me", pending = pending).reactions["parent"],
+        )
+        assertEquals(null, projectMessageReactions(listOf(parent, person("a", "👍", "parent").copy(authorId = "me")), "me", mapOf(ReactionKey("parent", "👍") to false)).reactions["parent"])
+    }
+
+    @Test
     fun keepsAQuotingReplyWhoseSavedTextIsOneEmojiAsAMessage() {
         val reply = message("quotes", null, """[{"kind":"text","text":"👍"}]""", role = "user", replyTo = "parent", quotes = true)
         assertNull(messageReaction(reply))

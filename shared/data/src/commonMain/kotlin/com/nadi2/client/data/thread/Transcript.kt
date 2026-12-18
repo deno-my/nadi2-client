@@ -12,7 +12,7 @@ package com.nadi2.client.data.thread
  * - A reply of one emoji to a message is a reaction: a chip under that message, not a bubble.
  */
 
-/** The emoji a reaction can be, as the server takes them. */
+/** The emoji a reaction can be, as the server takes them, in the order the menu offers them. */
 val MESSAGE_REACTIONS: List<String> = listOf("👍", "👎", "❤️", "😂", "🎉", "😮")
 
 /** The run triggers whose messages stay out of the chat but for cards that need the person. */
@@ -169,17 +169,25 @@ fun messageReaction(message: ChatMessage): String? {
     return message.blocks.soleText?.takeIf { it in MESSAGE_REACTIONS }
 }
 
-/** One chip under a message: an emoji and how many times it was sent. */
-data class ReactionCount(val emoji: String, val count: Int)
+/** One chip under a message: an emoji, how many people sent it, and whether the signed-in person is one of them. */
+data class ReactionCount(val emoji: String, val count: Int, val mine: Boolean = false)
+
+/** One person's emoji on one message: each person has at most one of each. */
+data class ReactionKey(val messageId: String, val emoji: String)
 
 /** The messages that show, and the reaction chips under each, by message id, in the order first sent. */
 data class ReactionView(val visibleMessages: List<ChatMessage>, val reactions: Map<String, List<ReactionCount>>)
 
-/** Takes reactions out of [messages] and counts them on the messages they react to. */
-fun projectMessageReactions(messages: List<ChatMessage>): ReactionView {
+/**
+ * Takes reactions out of [messages] and counts them on the messages they react to. Those by [me]
+ * are marked as the person's own. [pending] are the person's changes the server has not sent back
+ * yet: true adds their emoji, false takes it away.
+ */
+fun projectMessageReactions(messages: List<ChatMessage>, me: String? = null, pending: Map<ReactionKey, Boolean> = emptyMap()): ReactionView {
     val parents = messages.associateBy { it.id }
     val answerMessageIds = messages.flatMap { it.blocks.answerMessageIds }.toSet()
     val counts = LinkedHashMap<String, LinkedHashMap<String, Int>>()
+    val mine = HashSet<ReactionKey>()
     val visible = messages.filter { message ->
         // A question's linked answer is its own bubble even when it is one emoji.
         if (message.id in answerMessageIds) return@filter true
@@ -190,11 +198,24 @@ fun projectMessageReactions(messages: List<ChatMessage>): ReactionView {
         if (emoji == null || parentId == null || parent == null || (messageReaction(parent) != null && parent.id !in answerMessageIds) || parentId == message.id) {
             return@filter true
         }
+        val key = ReactionKey(parentId, emoji)
+        // A second one from the same person (sent before the server kept one each) counts once.
+        if (me != null && message.authorId == me && !mine.add(key)) return@filter false
         val forParent = counts.getOrPut(parentId) { LinkedHashMap() }
         forParent[emoji] = (forParent[emoji] ?: 0) + 1
         false
     }
-    return ReactionView(visible, counts.mapValues { (_, byEmoji) -> byEmoji.map { (emoji, count) -> ReactionCount(emoji, count) } })
+    for ((key, add) in pending) {
+        if (add == (key in mine) || key.messageId !in parents) continue
+        val forParent = counts.getOrPut(key.messageId) { LinkedHashMap() }
+        val count = (forParent[key.emoji] ?: 0) + if (add) 1 else -1
+        if (count > 0) forParent[key.emoji] = count else forParent.remove(key.emoji)
+        if (add) mine += key else mine -= key
+    }
+    return ReactionView(
+        visible,
+        counts.filterValues { it.isNotEmpty() }.mapValues { (id, byEmoji) -> byEmoji.map { (emoji, count) -> ReactionCount(emoji, count, ReactionKey(id, emoji) in mine) } },
+    )
 }
 
 /** What an open chat draws: its messages, the reaction chips under them, and what folds under each line. */
@@ -209,7 +230,13 @@ data class TranscriptView(
  * The chat as the person sees it: [messages] with the rules above applied, the lines in
  * [expandedMarkerIds] opened, and reactions as chips. [runTriggers] says what started each run.
  */
-fun transcriptView(messages: List<ChatMessage>, runTriggers: Map<String, String> = emptyMap(), expandedMarkerIds: Set<String> = emptySet()): TranscriptView {
+fun transcriptView(
+    messages: List<ChatMessage>,
+    runTriggers: Map<String, String> = emptyMap(),
+    expandedMarkerIds: Set<String> = emptySet(),
+    me: String? = null,
+    pendingReactions: Map<ReactionKey, Boolean> = emptyMap(),
+): TranscriptView {
     val transcript = foldPeerReplies(
         messages,
         TranscriptOptions(
@@ -218,6 +245,6 @@ fun transcriptView(messages: List<ChatMessage>, runTriggers: Map<String, String>
             backgroundRunIds = runTriggers.filterValues { it in BACKGROUND_RUN_TRIGGERS }.keys,
         ),
     )
-    val reactions = projectMessageReactions(expandPeerReplies(transcript, expandedMarkerIds))
+    val reactions = projectMessageReactions(expandPeerReplies(transcript, expandedMarkerIds), me, pendingReactions)
     return TranscriptView(reactions.visibleMessages, reactions.reactions, transcript.folded.mapValues { (_, replies) -> replies.count { messageReaction(it) == null } }.filterValues { it > 0 })
 }

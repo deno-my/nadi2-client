@@ -479,12 +479,14 @@ private fun HomeContent(
     // A computer has room for one thing beside the chat: the page or the profile.
     LaunchedEffect(pages?.request) { if (pages?.request != null) profileBot = null }
     LaunchedEffect(profileBot) { if (profileBot != null) pages?.close() }
-    val canReadPages = ServerRoute.READ_PAGE in store.routes.collectAsState().value
+    val routes = store.routes.collectAsState().value
+    val canReadPages = ServerRoute.READ_PAGE in routes
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
         key(cleared) { OpenChat(
             session, signedIn, row, wide,
             unreadElsewhere = unreadElsewhere,
             canReadPages = canReadPages,
+            routes = routes,
             draft = drafts.of(row),
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
@@ -894,6 +896,8 @@ private fun OpenChat(
     readOnlyBanner: (@Composable () -> Unit)? = null,
     unreadElsewhere: Int = 0,
     canReadPages: Boolean = false,
+    /** The routes the server has, for what the chat offers. */
+    routes: Set<ServerRoute> = emptySet(),
     /** Reads and changes the bot's models; null when the chat is only read. */
     bots: BotRepository? = null,
     commands: AppCommands? = null,
@@ -905,6 +909,7 @@ private fun OpenChat(
                 session.appApi { row.spaceId }, row.target, scope,
                 onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft?.files, readOnly = readOnlyBanner != null,
                 onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
+                reactions = ServerRoute.REACT in routes && readOnlyBanner == null,
             )
         }
         DisposableEffect(store) {
@@ -930,6 +935,7 @@ private fun OpenChat(
                                 store, row.header(), wide, onBack, unreadElsewhere, chatDraft,
                                 onOpenProfile = onOpenProfile, showHeader = !wide, narrow = beside && fits, readOnlyBanner = readOnlyBanner,
                                 modelButton = modelButton, modelMenu = modelMenu, modelNotice = modelNotice, commands = commands,
+                                canReact = ServerRoute.REACT in routes && readOnlyBanner == null,
                                 // The app has no page of its own for connecting apps yet.
                                 onConnectApp = { row.target.botId?.let { bot -> runCatching { browser.openUri(signedIn.config.webChatUrl(bot)) } } },
                             )

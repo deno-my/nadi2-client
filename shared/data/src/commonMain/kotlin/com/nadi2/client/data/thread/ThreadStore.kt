@@ -6,6 +6,7 @@ import com.nadi2.client.api.app.ThreadsAnswerRequest
 import com.nadi2.client.api.app.ThreadsAnswerToolQuestionRequest
 import com.nadi2.client.api.app.ThreadsGetResponse
 import com.nadi2.client.api.app.ThreadsMarkReadRequest
+import com.nadi2.client.api.app.ThreadsReactRequest
 import com.nadi2.client.api.app.ThreadsRetryRequest
 import com.nadi2.client.api.app.ThreadsSendRequest
 import com.nadi2.client.api.app.ThreadsStopRequest
@@ -111,7 +112,15 @@ data class ThreadState(
      * read it to tell another bot's runs and background runs from the person's own.
      */
     val runTriggers: Map<String, String> = emptyMap(),
+    /** The person's reactions sent and not yet back from the server: true added, false taken back. */
+    val pendingReactions: Map<ReactionKey, Boolean> = emptyMap(),
 ) {
+    /** Whether the person has [emoji] on [messageId], counting what is being sent. */
+    fun hasReacted(messageId: String, emoji: String): Boolean {
+        pendingReactions[ReactionKey(messageId, emoji)]?.let { return it }
+        return userId != null && messages.any { it.replyToMessageId == messageId && it.authorId == userId && messageReaction(it) == emoji }
+    }
+
     val offline: Boolean get() = unreachable || reconnecting
 
     /** A bot is working on a reply, so the composer offers Stop. One waiting for an answer is not. */
@@ -163,6 +172,8 @@ class ThreadStore(
     val files: ComposerFiles? = null,
     private val readOnly: Boolean = false,
     private val onboarding: OnboardingApi? = null,
+    /** The server takes reactions (`POST /thread/react`), so the chat learns who is signed in to mark their own. */
+    private val reactions: Boolean = false,
 ) {
     private val mutableState = MutableStateFlow(ThreadState())
     private val loadLock = Mutex()
@@ -182,6 +193,9 @@ class ThreadStore(
     /** Loads the chat and follows it until [stop]. Calling it again does nothing while it runs. */
     fun start() {
         if (job?.isActive == true) return
+        if (reactions && state.value.userId == null) {
+            scope.launch { api.me().getOrNull()?.userId?.let { me -> mutableState.update { it.copy(userId = me) } } }
+        }
         job = scope.launch {
             // Until the first load works (offline at open), try again every few seconds.
             while (cursor == null) {
@@ -261,7 +275,7 @@ class ThreadStore(
                     ChatMessage.from(
                         it.id, it.seq, it.role, it.blocks, it.createdAt, it.botId, it.author?.name, it.runId,
                         it.replyToMessageId, it.replyQuotes?.map { q -> q.quote } ?: listOf(it.replyQuote),
-                        hasReplyQuotes = !it.replyQuotes.isNullOrEmpty(),
+                        hasReplyQuotes = !it.replyQuotes.isNullOrEmpty(), authorId = it.author?.id,
                     )
                 }
                 mutableState.update { s ->
@@ -312,6 +326,7 @@ class ThreadStore(
                     createdAt = event.createdAt,
                     botId = event.botId.takeIf { payload.string("role") == "bot" },
                     authorName = (payload["author"] as? JsonObject)?.string("name"),
+                    authorId = (payload["author"] as? JsonObject)?.string("id"),
                     runId = event.runId,
                     replyToMessageId = payload.string("replyToMessageId"),
                     quotes = (payload["replyQuotes"] as? JsonArray)?.map { (it as? JsonObject)?.string("quote") } ?: listOf(payload.string("replyQuote")),
@@ -326,6 +341,7 @@ class ThreadStore(
                     )
                 }
                 if (message.role == MessageRole.BOT) scheduleRead()
+                if (message.replyToMessageId != null && state.value.pendingReactions.isNotEmpty()) settleReactions()
                 if (message.hasOpenCard && state.value.userId == null) scope.launch { learnUser() }
             }
             "thread.message.updated" -> {
@@ -409,6 +425,13 @@ class ThreadStore(
                         stopping = s.stopping && runs.isNotEmpty(),
                     )
                 }
+            }
+            "thread.message.reaction" -> {
+                // A reaction taken back: its message goes.
+                if ((payload["removed"] as? JsonPrimitive)?.booleanOrNull != true) return
+                val id = payload.string("messageId") ?: return
+                mutableState.update { s -> s.copy(messages = s.messages.filter { it.id != id }) }
+                settleReactions()
             }
             "thread.cleared" -> {
                 mutableState.update { it.copy(messages = it.messages.filter { m -> m.delivery != Delivery.SENT }, hasOlder = false) }
@@ -516,6 +539,48 @@ class ThreadStore(
     }
 
     /** Asks the server to stop the replies being written. */
+    /**
+     * Puts the person's [emoji] on [messageId], or takes it back when it is there: each person has
+     * one of each emoji on a message. It shows at once and the server's copy takes its place.
+     */
+    suspend fun react(messageId: String, emoji: String) {
+        val key = ReactionKey(messageId, emoji)
+        val add = !state.value.hasReacted(messageId, emoji)
+        mutableState.update { it.copy(pendingReactions = it.pendingReactions + (key to add), notice = null) }
+        val nonce = secureRandomBytes(16).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+        when (val result = api.threadsReact(ThreadsReactRequest(target.botId, target.groupId, messageId, emoji, nonce, active = add))) {
+            is Nadi2Result.Success -> {
+                mutableState.update { it.copy(pendingReactions = it.pendingReactions + (key to result.value.reacted)) }
+                settleReactions()
+                // The live update may never come (the stream is down): load the chat again instead.
+                if (key in state.value.pendingReactions) {
+                    delay(REACTION_SETTLE_MS)
+                    if (key in state.value.pendingReactions) {
+                        load()
+                        mutableState.update { it.copy(pendingReactions = it.pendingReactions - key) }
+                    }
+                }
+            }
+            is Nadi2Result.Failure -> {
+                mutableState.update { it.copy(pendingReactions = it.pendingReactions - key) }
+                failed(result.error, quiet = true)
+                mutableState.update { it.copy(notice = "Could not react: ${result.error.message}") }
+            }
+        }
+    }
+
+    /** Drops the reactions being sent that the messages now show as wanted. */
+    private fun settleReactions() {
+        mutableState.update { s ->
+            if (s.pendingReactions.isEmpty() || s.userId == null) return@update s
+            s.copy(
+                pendingReactions = s.pendingReactions.filter { (key, add) ->
+                    add != s.messages.any { it.replyToMessageId == key.messageId && it.authorId == s.userId && messageReaction(it) == key.emoji }
+                },
+            )
+        }
+    }
+
     suspend fun stopReplies() {
         if (!state.value.working) return
         mutableState.update { it.copy(stopping = true, notice = null) }
@@ -656,6 +721,9 @@ class ThreadStore(
         const val READ_DEBOUNCE_MILLIS = 800L
         const val FAILED_REPLY = "The bot could not finish this reply."
 
+        /** How long a reaction the server took waits for its live update before the chat loads again. */
+        const val REACTION_SETTLE_MS = 5_000L
+
         const val WAITING = "waiting_input"
 
         private val ChatMessage.hasOpenCard: Boolean
@@ -753,4 +821,4 @@ class ThreadStore(
 }
 
 internal fun ThreadsGetResponse.MessagesItem.toChatMessage() =
-    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuotes?.map { it.quote } ?: listOf(replyQuote), hasReplyQuotes = !replyQuotes.isNullOrEmpty())
+    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuotes?.map { it.quote } ?: listOf(replyQuote), hasReplyQuotes = !replyQuotes.isNullOrEmpty(), authorId = author?.id)

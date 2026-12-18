@@ -106,6 +106,8 @@ import com.nadi2.client.ui.components.DateSeparator
 import com.nadi2.client.ui.components.ErrorCard
 import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.LocalOnQuote
+import com.nadi2.client.ui.components.LocalMessageActions
+import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.MessageSlot
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
@@ -334,6 +336,8 @@ fun ChatScreen(
     onConnectApp: () -> Unit = {},
     /** The menu's commands; on a computer Command-F opens the find bar. */
     commands: AppCommands? = null,
+    /** The server takes reactions: the message menu offers emoji and the chips under a message are buttons. */
+    canReact: Boolean = false,
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page takes the messages' place, with the composer still under it.
@@ -350,7 +354,10 @@ fun ChatScreen(
     val timeLabels = chatTimeLabels()
     // Which of other bots' lines are open, showing the replies folded under them.
     var expandedMarkers by remember(store) { mutableStateOf(emptySet<String>()) }
-    val transcript = remember(state.messages, state.runTriggers, expandedMarkers) { transcriptView(state.messages, state.runTriggers, expandedMarkers) }
+    val transcript = remember(state.messages, state.runTriggers, expandedMarkers, state.userId, state.pendingReactions) {
+        transcriptView(state.messages, state.runTriggers, expandedMarkers, state.userId, state.pendingReactions)
+    }
+    val onReact: ((String, String) -> Unit)? = if (canReact) ({ id, emoji -> scope.launch { store.react(id, emoji) } }) else null
     val items = remember(transcript, now, header.group, timeLabels) {
         chatItems(transcript.messages, now, zone, header.group, timeLabels, transcript.reactions, transcript.foldedCounts, expandedMarkers)
     }
@@ -580,7 +587,7 @@ fun ChatScreen(
                                             null
                                         }
                                         CompositionLocalProvider(LocalFindMarks provides marks) {
-                                            MessageRow(item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold)
+                                            MessageRow(item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold, onReact = onReact)
                                         }
                                     }
                                 }
@@ -793,12 +800,16 @@ private fun MessageRow(
     onResend: (String) -> Unit,
     onDiscard: (String) -> Unit,
     onToggleFold: (String) -> Unit = {},
+    /** Puts or takes back the person's emoji on a message; null where the chat takes no reactions. */
+    onReact: ((messageId: String, emoji: String) -> Unit)? = null,
 ) {
     val message = item.message
-    // A message the server does not have yet cannot be answered.
+    // A message the server does not have yet cannot be answered, or reacted to.
     val quote: ((String?) -> Unit)? = if (onQuote == null || message.delivery != Delivery.SENT) null else { selected -> message.quote(selected)?.let(onQuote) }
+    val react: ((String) -> Unit)? = if (onReact == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { emoji -> onReact(message.id, emoji) }
+    val actions = remember(react != null, item.reactions) { MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }) }
     val pull = if (item.tight) Nadi2Theme.dimens.messageGap - 2.dp else 0.dp
-    CompositionLocalProvider(LocalOnQuote provides quote) {
+    CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions) {
         Column(Modifier.fillMaxWidth().pulledUp(pull)) {
             MessageBody(item, header, members, onResend, onDiscard)
             // Under another bot's reply line: its replies, folded until opened.
@@ -806,7 +817,7 @@ private fun MessageRow(
             // The person's reactions sit under the message, on its side; never under a bot's line.
             if (!message.isPeerReceipt) {
                 val indent = if (header.group && message.role == MessageRole.BOT) 32.dp else 0.dp
-                ReactionChips(item.reactions, end = message.role == MessageRole.USER, modifier = Modifier.fillMaxWidth().padding(start = indent))
+                ReactionChips(item.reactions, end = message.role == MessageRole.USER, modifier = Modifier.fillMaxWidth().padding(start = indent), onReact = react)
             }
         }
     }

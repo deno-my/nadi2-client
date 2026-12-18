@@ -236,6 +236,8 @@ data class ChatMessage(
     val botId: String? = null,
     /** The person or bot named as author, when the server names one. */
     val authorName: String? = null,
+    /** The id of the person or bot named as author, when the server names one. */
+    val authorId: String? = null,
     val runId: String? = null,
     val delivery: Delivery = Delivery.SENT,
     /** For a message being sent: the id the app gave it, so the server's copy can replace it. */
@@ -272,6 +274,7 @@ data class ChatMessage(
             quotes: List<String?> = emptyList(),
             /** The server sent `replyQuotes` with at least one quote. */
             hasReplyQuotes: Boolean = false,
+            authorId: String? = null,
         ): ChatMessage = ChatMessage(
             id = id,
             seq = seq,
@@ -280,6 +283,7 @@ data class ChatMessage(
             createdAt = createdAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
             botId = botId,
             authorName = authorName,
+            authorId = authorId,
             runId = runId,
             reply = quotes.filterNot { it.isNullOrBlank() }.joinToString("\n").takeIf { it.isNotEmpty() }?.let { ReplyQuote(replyToMessageId.orEmpty(), it) },
             replyToMessageId = replyToMessageId?.takeIf { it.isNotEmpty() },
