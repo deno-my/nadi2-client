@@ -24,6 +24,7 @@ import com.nadi2.client.data.auth.SignInOptions
 import com.nadi2.client.data.auth.SocialCredential
 import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -67,9 +68,12 @@ class SignInUiTest {
     }
     private val session = SessionManager(SessionTokenStore(InMemorySecureStore()), { null }, config, engine).also { runBlocking { it.restore() } }
 
+    /** What Apple's or Google's own sheet answers; null is the person closing it. */
+    private var credential: Nadi2Result<SocialCredential?> = Nadi2Result.Success(null)
+
     private val social = object : SocialSignIn {
         override val providers = SocialProvider.entries.toSet()
-        override suspend fun credential(provider: SocialProvider, options: SignInOptions) = Nadi2Result.Success<SocialCredential?>(null)
+        override suspend fun credential(provider: SocialProvider, options: SignInOptions) = credential
     }
 
     private fun screen(form: Nadi2FormFactor, browser: Boolean = false, changeServer: Boolean = false, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
@@ -122,6 +126,24 @@ class SignInUiTest {
             onNodeWithContentDescription("Password").performTextInput("a password")
             onNodeWithText("Sign in").performClick()
             waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("That email and password don’t match an account.")).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    @Test
+    fun appleFailingIsSaidInPlainWordsAndCancellingSaysNothing() {
+        val raw = "The operation couldn’t be completed. (com.apple.AuthenticationServices.AuthorizationError error 1000.)"
+        val plain = "Apple sign-in didn’t finish. Try again or use another way to sign in."
+        credential = Nadi2Result.Failure(Nadi2Error.Unexpected(raw))
+        both {
+            onNodeWithText("Continue with Apple").performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText(plain)).fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithText(raw, substring = true).assertDoesNotExist()
+        }
+        credential = Nadi2Result.Success(null)
+        both {
+            onNodeWithText("Continue with Apple").performClick()
+            waitForIdle()
+            onNodeWithText(plain).assertDoesNotExist()
         }
     }
 

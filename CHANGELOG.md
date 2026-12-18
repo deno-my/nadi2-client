@@ -91,6 +91,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A chat that only holds a bot's question, such as the first bot's "What do you want me on first?", shows the question in the chat list instead of nothing.
 - Try now on the offline notice, in the chat list and in a chat, opens the live connection again at once, so the notice goes as soon as the server answers instead of after the next timed try, which could be half a minute away after a long outage.
 - VoiceOver names every text field by its placeholder, such as "Search providers", the chat list's "Search" and the message box's "Message Nadi", instead of reading an unnamed text field, and no longer reads the placeholder a second time.
+- When Apple sign-in fails before reaching the server, the sign-in page says "Apple sign-in didn’t finish. Try again or use another way to sign in." instead of Apple's own error text. Closing Apple's sheet still says nothing.
 
 - Kotlin Multiplatform project skeleton with shared modules `core`, `api`, `data` and `ui`.
 - App shells for iOS, macOS, Windows and Linux desktop, the CLI, Android and the web (experimental).

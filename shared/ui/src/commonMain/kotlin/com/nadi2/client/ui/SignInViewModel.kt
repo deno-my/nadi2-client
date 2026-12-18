@@ -41,6 +41,9 @@ enum class SignInWork { EMAIL, APPLE, GOOGLE, BROWSER }
 sealed interface SignInError {
     data class Field(val problem: FieldProblem) : SignInError
     data class Refused(val error: Nadi2Error) : SignInError
+
+    /** Apple's own sheet failed before the server was asked. Its words are for developers, so the screen says it in its own. */
+    data object AppleFailed : SignInError
 }
 
 @Immutable
@@ -126,6 +129,10 @@ class SignInViewModel(
 
     fun signInWith(provider: SocialProvider) = run(if (provider == SocialProvider.APPLE) SignInWork.APPLE else SignInWork.GOOGLE, "") {
         when (val credential = social.credential(provider, state.value.options)) {
+            is Nadi2Result.Failure if provider == SocialProvider.APPLE -> {
+                mutableState.update { it.copy(error = SignInError.AppleFailed) }
+                null
+            }
             is Nadi2Result.Failure -> credential
             is Nadi2Result.Success -> credential.value?.let { session.signInWith(it) }
         }

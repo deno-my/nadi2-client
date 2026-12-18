@@ -98,6 +98,7 @@ import com.nadi2.client.ui.resources.signin_name_hint
 import com.nadi2.client.ui.resources.signin_no_account
 import com.nadi2.client.ui.resources.signin_or
 import com.nadi2.client.ui.resources.signin_password
+import com.nadi2.client.ui.resources.signin_problem_apple
 import com.nadi2.client.ui.resources.signin_problem_closed
 import com.nadi2.client.ui.resources.signin_problem_email
 import com.nadi2.client.ui.resources.signin_problem_name
@@ -364,6 +365,7 @@ private fun FormError(error: SignInError?) {
                 FieldProblem.SHORT_PASSWORD -> Res.string.signin_problem_short_password
             },
         )
+        SignInError.AppleFailed -> stringResource(Res.string.signin_problem_apple)
         is SignInError.Refused -> when (signInProblem(error.error)) {
             SignInProblem.WRONG_PASSWORD -> stringResource(Res.string.signin_problem_wrong)
             SignInProblem.EMAIL_TAKEN -> stringResource(Res.string.signin_problem_taken)
