@@ -67,6 +67,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Run now starts a routine at once (one press is one run) and says "Routine started", with Open chat when the run went to a group chat. Run history: on a computer the latest five runs sit under the editor, a failed one with its error and Details; on a phone they have their own page, where a failed run opens a sheet with the error, Copy and Run now. Load older runs reads 20 more at a time. A run with a reply opens its chat at that reply, reading back as far as needed.
 
+- A routine keeps its place in the list when it is switched off or changed, so a second press lands on the same row. The list is in soonest-first order each time it opens.
+
 ### Changed
 
 - The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.

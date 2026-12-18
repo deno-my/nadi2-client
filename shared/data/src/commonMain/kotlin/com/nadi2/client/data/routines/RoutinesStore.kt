@@ -57,7 +57,7 @@ class RoutinesStore(val api: RoutinesApi, val botId: String) {
                 confirmed = result.value.associateBy { it.id }
                 // A switch still on its way keeps the place it was pressed to.
                 val shown = result.value.map { r -> wanted[r.id]?.let { r.copy(active = it) } ?: r }
-                mutableState.update { it.copy(routines = shown.upcomingFirst(), loaded = true, error = null) }
+                mutableState.update { it.copy(routines = keepPlaces(it.routines, shown), loaded = true, error = null) }
             }
             // A server without routines for the app never loads, so the profile shows no section.
             is Nadi2Result.Failure -> mutableState.update { it.copy(error = if (it.routines.isEmpty()) result.error.message else null) }
@@ -144,7 +144,9 @@ class RoutinesStore(val api: RoutinesApi, val botId: String) {
             is Nadi2Result.Success -> {
                 val saved = result.value
                 confirmed = confirmed + (saved.id to saved)
-                mutableState.update { s -> s.copy(routines = (s.routines.filterNot { it.id == saved.id } + saved).upcomingFirst()) }
+                mutableState.update { s ->
+                    s.copy(routines = if (s.routines.any { it.id == saved.id }) s.routines.map { if (it.id == saved.id) saved else it } else keepPlaces(s.routines, s.routines + saved))
+                }
                 SaveResult.Saved(saved)
             }
             is Nadi2Result.Failure -> {
@@ -167,6 +169,23 @@ class RoutinesStore(val api: RoutinesApi, val botId: String) {
         mutableState.update { s -> s.copy(routines = s.routines.map { if (it.id == id) change(it) else it }) }
 
     companion object {
+        /**
+         * [fresh] in the order [shown] had them, so a row does not jump away while the person is at
+         * the list (a paused routine has no next run and would sort last); new ones go in soonest
+         * first. The first load is soonest first.
+         */
+        internal fun keepPlaces(shown: List<Routine>, fresh: List<Routine>): List<Routine> {
+            if (shown.isEmpty()) return fresh.upcomingFirst()
+            val place = shown.withIndex().associate { (i, r) -> r.id to i }
+            val (known, added) = fresh.partition { it.id in place }
+            val result = known.sortedBy { place.getValue(it.id) }.toMutableList()
+            for (routine in added.upcomingFirst()) {
+                val at = result.indexOfFirst { it.active && routine.active && it.nextRunAt != null && routine.nextRunAt != null && it.nextRunAt > routine.nextRunAt }
+                if (at >= 0) result.add(at, routine) else result.add(routine)
+            }
+            return result
+        }
+
         fun newNonce(): String = "app-run-" + Random.nextLong().toULong().toString(36)
     }
 }

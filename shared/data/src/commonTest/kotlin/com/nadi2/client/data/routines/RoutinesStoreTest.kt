@@ -33,6 +33,20 @@ class RoutinesStoreTest {
     }
 
     @Test
+    fun aRowKeepsItsPlaceWhenItIsSwitchedOff() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/bots/b1/routines", "[${json("r1", "Daily", next = "2026-12-19T23:00:00.000Z")},${json("r2", "Weekly", next = "2026-12-25T01:00:00.000Z")}]")
+        val routines = store(server)
+        routines.refresh()
+        // The server answers a pause with no next run, which would sort it last.
+        server.json("/api/app/routines/r1", json("r1", "Daily", active = false))
+        server.json("/api/app/bots/b1/routines", "[${json("r1", "Daily", active = false)},${json("r2", "Weekly", next = "2026-12-25T01:00:00.000Z")},${json("r3", "Hourly", next = "2026-12-19T20:00:00.000Z")}]")
+        routines.setActive("r1", false)
+        routines.refresh()
+        assertEquals(listOf("Daily", "Hourly", "Weekly"), routines.state.value.routines.map { it.name })
+    }
+
+    @Test
     fun theLastPressWins() = runTest {
         val server = FakeThreadServer(this)
         server.json("/api/app/bots/b1/routines", "[${json("r1", "Daily")}]")
