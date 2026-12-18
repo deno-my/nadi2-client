@@ -22,6 +22,22 @@ data class NoticePerson(val email: String, val emailVerified: Boolean?, val time
 
 enum class EmailNotice { UNVERIFIED, SENT }
 
+/** What `GET /billing/status` says about the space's credit. */
+data class CreditStatus(val balanceUsd: Double?, val access: Boolean, val canManage: Boolean, val purchasesEnabled: Boolean?)
+
+/** Credit is running low: [canManage] adds it, anyone else asks the owner. */
+data class LowCredit(val canManage: Boolean)
+
+/** Under this many dollars, credit is low. */
+const val LOW_CREDIT_USD = 0.30
+
+/** Whether [status] is low on credit: a space that runs on credit, can buy it, and has under [LOW_CREDIT_USD] left. */
+fun lowCredit(status: CreditStatus): LowCredit? {
+    val balance = status.balanceUsd ?: return null
+    if (!status.access || status.purchasesEnabled == false || balance >= LOW_CREDIT_USD) return null
+    return LowCredit(status.canManage)
+}
+
 data class HomeNotices(
     /** The banner over the chat list; null for none. */
     val email: EmailNotice? = null,
@@ -31,6 +47,10 @@ data class HomeNotices(
     val place: String? = null,
     val switching: Boolean = false,
     val zoneFailed: Boolean = false,
+    /** Credit is low; null otherwise or where the server could not say. */
+    val lowCredit: LowCredit? = null,
+    /** The person manages the space's billing, so credit can be added from a chat's credit notice. */
+    val canAddCredit: Boolean = false,
 )
 
 /** The two things the app may have to say about the account: its email is not verified, and this device is in another time zone. */
@@ -40,6 +60,8 @@ class HomeNoticesViewModel(
     private val saveZone: suspend (zone: String) -> Nadi2Result<Unit>,
     private val deviceZone: () -> String,
     private val preferences: LocalPreferences,
+    /** Reads the space's credit; null where the app does not show credit. */
+    private val loadCredit: (suspend () -> Nadi2Result<CreditStatus>)? = null,
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
@@ -59,10 +81,21 @@ class HomeNoticesViewModel(
 
     /** The app is in front again: the email may have been verified meanwhile, or the device have travelled. */
     fun returned() {
-        if (state.value.email != null || deviceZone() != checkedZone) check()
+        if (state.value.email != null || deviceZone() != checkedZone) check() else checkCredit()
+    }
+
+    /** Reads the credit again, as after a purchase or on coming back to the app. */
+    fun checkCredit() {
+        val load = loadCredit ?: return
+        scope.launch {
+            // A failed read keeps what was shown.
+            val status = (load() as? Nadi2Result.Success)?.value ?: return@launch
+            mutableState.update { it.copy(lowCredit = lowCredit(status), canAddCredit = status.canManage && status.purchasesEnabled != false) }
+        }
     }
 
     private fun check() {
+        checkCredit()
         scope.launch {
             val device = deviceZone()
             val me = (loadPerson() as? Nadi2Result.Success)?.value ?: return@launch

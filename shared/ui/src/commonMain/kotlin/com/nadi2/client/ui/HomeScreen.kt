@@ -65,6 +65,7 @@ import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.billing.AppApiBilling
+import com.nadi2.client.data.billing.creditBalance
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.bots.AppApiBotRepository
@@ -336,12 +337,21 @@ private fun HomeContent(
             saveZone = { zone -> session.appApi().preferencesUpdate(PreferencesUpdateRequest(timezone = zone)).map { } },
             deviceZone = { TimeZone.currentSystemDefault().id },
             preferences = preferences,
+            loadCredit = { session.appTransport().creditBalance().map { CreditStatus(it.balanceUsd, it.access, it.canManage == true, it.creditPurchasesEnabled) } },
         )
     }
     val notices by noticesModel.state.collectAsStateWithLifecycle()
     val window = LocalWindowInfo.current
     LaunchedEffect(noticesModel) { snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it) noticesModel.returned() } }
-    val banner: @Composable () -> Unit = { EmailBanner(notices, noticesModel::resend, noticesModel::dismissEmail) }
+    // Add credit, from the low credit notice or a chat's credit card: the billing page, asking how much at once.
+    var addCreditAsked by remember { mutableStateOf(0) }
+    val addCredit: () -> Unit = { addCreditAsked++ }
+    val banner: @Composable () -> Unit = {
+        Column {
+            LowCreditBanner(notices, addCredit)
+            EmailBanner(notices, noticesModel::resend, noticesModel::dismissEmail)
+        }
+    }
     val providers = viewModel(key = "providers") { ProvidersViewModel(connect.repository) }
     val browser = LocalUriHandler.current
     val state by store.state.collectAsStateWithLifecycle()
@@ -395,20 +405,37 @@ private fun HomeContent(
         BillingViewModel(
             AppApiOnboarding(session.appTransport()),
             AppApiBilling(session.appTransport()),
-            loadBalance = { session.appApi().billingStatus().map { it.balanceUsd } },
+            loadBalance = { session.appTransport().creditBalance().map { it.balanceUsd } },
             loadRoutes = { serverRoutes(session.appTransport()) },
             sale = sale,
             openUrl = { runCatching { browser.openUri(it) } },
             loadCatalog = { botsIn(spaceNow()?.spaceId).models().getOrNull() },
         )
     }
-    LaunchedEffect(purchases) { if (purchases > 0) billing.load() }
+    LaunchedEffect(purchases) {
+        if (purchases > 0) {
+            billing.load()
+            noticesModel.checkCredit()
+        }
+    }
+    // Back at the chats, as from Billing after adding credit: the low credit notice may be out of date.
+    var wasAway by remember { mutableStateOf(false) }
+    LaunchedEffect(destination) {
+        if (destination != Destination.CHATS) wasAway = true
+        else if (wasAway) noticesModel.checkCredit()
+    }
+    LaunchedEffect(addCreditAsked) {
+        if (addCreditAsked == 0) return@LaunchedEffect
+        billing.askForCreditOnOpening()
+        settingsModel.openPage(SettingsPage.BILLING)
+        destination = Destination.SETTINGS
+    }
     val usage = viewModel(key = "usage") {
         UsageViewModel(
             AppApiBilling(session.appTransport()),
             loadBalance = {
                 val readable = ServerRoute.CREDIT_USAGE in serverRoutes(session.appTransport()).orEmpty() && AppApiOnboarding(session.appTransport()).plan().getOrNull()?.canManage == true
-                if (readable) session.appApi().billingStatus().getOrNull()?.balanceUsd else null
+                if (readable) session.appTransport().creditBalance().getOrNull()?.balanceUsd else null
             },
             loadCatalog = { botsIn(spaceNow()?.spaceId).models().getOrNull() },
         )
@@ -493,6 +520,7 @@ private fun HomeContent(
             routes = routes,
             onPins = { chatPins = it },
             onOpenBot = { id -> state.list.botRow(id)?.let(openRow) },
+            onAddCredit = if (notices.canAddCredit) addCredit else null,
             draft = drafts.of(row),
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
@@ -910,6 +938,8 @@ private fun OpenChat(
     onPins: (PinsStore?) -> Unit = {},
     /** Opens another bot's chat. */
     onOpenBot: ((String) -> Unit)? = null,
+    /** Opens the billing page to add credit; null for someone who does not manage billing. */
+    onAddCredit: (() -> Unit)? = null,
     /** Reads and changes the bot's models; null when the chat is only read. */
     bots: BotRepository? = null,
     commands: AppCommands? = null,
@@ -956,6 +986,7 @@ private fun OpenChat(
                                 pins = pins,
                                 canStopHelpers = ServerRoute.STOP_HELPER in routes,
                                 onOpenBot = onOpenBot,
+                                onAddCredit = onAddCredit,
                                 // The app has no page of its own for connecting apps yet.
                                 onConnectApp = { row.target.botId?.let { bot -> runCatching { browser.openUri(signedIn.config.webChatUrl(bot)) } } },
                             )

@@ -58,6 +58,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - React to a message from its menu with one of six emoji. Each person has one of each emoji on a message: picking it again, or tapping your own chip, takes it back. Your own reactions are lit. Needs a server with POST /thread/react; the pinned App API description now has it.
 - Pinned messages: Pin message and Unpin message in a message's menu, and a pin button that lists the chat's pins (under the button on a computer, in a sheet on a phone). Picking one loads it if it is further back, scrolls to it and rings it for a moment. A full list says why in the server's words.
 - A running helper's card has Stop, which stops only that helper, on a server with POST /thread/stop-helper. The card of a bot this one made opens that bot's chat.
+- A low credit notice above the chat list when the space has under $0.30 of credit and can buy more. Someone who manages billing gets Add credit, which opens the billing page asking how much; anyone else is told to ask the account owner. A chat's credit notice offers Add credit to them too.
 
 ### Changed
 

@@ -1,6 +1,7 @@
 package com.nadi2.client.data.models
 
 import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.data.billing.creditBalance
 import com.nadi2.client.api.app.ModelsCancelOAuthRequest
 import com.nadi2.client.api.app.ModelsCredentialsItem
 import com.nadi2.client.api.app.ModelsDisconnectRequest
@@ -72,7 +73,7 @@ class AppApiProviderRepository(private val transport: AppApiTransport, private v
 
     override suspend fun load(): Nadi2Result<ProviderCatalog> = coroutineScope {
         val listing = async { api.modelsList() }
-        val billing = async { api.billingStatus() }
+        val billing = async { transport.creditBalance() }
         val me = async { api.me() }
         val credentials = when (val result = api.modelsCredentials()) {
             is Nadi2Result.Success -> result.value
