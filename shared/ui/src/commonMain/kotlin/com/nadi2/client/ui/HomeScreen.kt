@@ -64,6 +64,14 @@ import com.nadi2.client.data.auth.SocialCredential
 import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.artifacts.Artifact
+import com.nadi2.client.data.artifacts.ArtifactsApi
+import com.nadi2.client.ui.artifacts.ArtifactBots
+import com.nadi2.client.ui.artifacts.ArtifactsPage
+import com.nadi2.client.ui.artifacts.ArtifactsViewModel
+import com.nadi2.client.ui.artifacts.PhoneArtifactViewer
+import com.nadi2.client.ui.artifacts.PhoneArtifactsContent
+import com.nadi2.client.ui.artifacts.PhoneBotArtifactsPage
 import com.nadi2.client.data.billing.AppApiBilling
 import com.nadi2.client.data.billing.creditBalance
 import com.nadi2.client.data.auth.SessionManager
@@ -171,7 +179,7 @@ enum class Destination(val title: StringResource) {
     ;
 
     /** Not built yet: shows the Coming soon page. */
-    val comingSoon: Boolean get() = this == ARTIFACTS || this == CONNECT
+    val comingSoon: Boolean get() = this == CONNECT
 
     /** On a computer, has a second sidebar beside the icon bar: the chat list, or the pages of Usage or Settings. */
     val hasSecondSidebar: Boolean get() = this == CHATS || this == USAGE || this == SETTINGS
@@ -226,11 +234,13 @@ fun HomeScreen(
         BotPhotos(transport::bytes)
     }
     // Chat files are read with this session's token and kept on disk by id; signing out empties the store.
+    // A file of the Artifacts page names no chat, so it is read in the space whose files show.
     val chatFiles = remember(signedIn) {
         val transport = session.appTransport()
+        val shownSpace = session.appTransport { preferences.string(SPACE_KEY) }
         platformFileCacheDisk()?.let { disk ->
             ChatFiles(
-                ChatFileCache(disk, { id, target, onChunk -> transport.downloadFile(id, target.botId, target.groupId, onChunk = onChunk) }),
+                ChatFileCache(disk, { id, target, onChunk -> (if (target == null) shownSpace else transport).downloadFile(id, target?.botId, target?.groupId, onChunk = onChunk) }),
             )
         }
     }
@@ -454,6 +464,21 @@ private fun HomeContent(
     // The bot whose profile opens with its edit form, from the chat list's menu.
     var editBot by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(profileBot) { if (profileBot != editBot) editBot = null }
+    // The Artifacts of the space that shows.
+    val artifactsSpace = space?.spaceId
+    val artifacts = viewModel(key = "artifacts-$artifactsSpace") { ArtifactsViewModel(ArtifactsApi(session.appTransport { artifactsSpace })) }
+    val artifactBots = remember(space) { ArtifactBots(space?.rows.orEmpty().filter { it.kind == ChatRow.Kind.BOT }) }
+    // On a phone: the file open full screen, from the list it was opened in, and the bot whose files its profile opened.
+    var phoneArtifact by remember { mutableStateOf<Pair<ArtifactsViewModel, Artifact>?>(null) }
+    var botArtifacts by remember { mutableStateOf<String?>(null) }
+    val openBotOfArtifact: (String) -> Unit = { botId ->
+        phoneArtifact = null
+        botArtifacts = null
+        profileBot = null
+        settingsModel.closePage()
+        state.list.botRow(botId)?.let(openRow)
+        destination = Destination.CHATS
+    }
     var newBot by remember { mutableStateOf(start.newBot) }
     // The archived bots: their count ends the chat list, and the list replaces it when open.
     val archived = viewModel(key = "archived") {
@@ -579,6 +604,14 @@ private fun HomeContent(
                     openRow(row)
                     destination = Destination.CHATS
                     if (!wide) profileBot = null
+                }
+            },
+            onOpenArtifacts = {
+                if (wide) {
+                    artifacts.showBot(botId)
+                    destination = Destination.ARTIFACTS
+                } else {
+                    botArtifacts = botId
                 }
             },
             modifier = modifier,
@@ -802,6 +835,7 @@ private fun HomeContent(
                                 }
                             },
                         )
+                        destination == Destination.ARTIFACTS -> ArtifactsPage(artifacts, artifactBots, onOpenBot = openBotOfArtifact, modifier = page.panel())
                         destination.comingSoon -> ComingSoonPane(stringResource(destination.title), destination.railIcon, page.panel())
                         destination == Destination.USAGE -> split(SplitScreen.USAGE, page, null, { UsageSidebar(usageState, usage::open) }, { UsageScreen(usage, usageState) })
                         else -> split(
@@ -858,6 +892,17 @@ private fun HomeContent(
                 if (showArchived) add(page("archived") { ArchivedPane(archived, wide = false, onBack = closeArchived, onRestored = onRestored, spaceId = space?.spaceId) })
                 if (open != null) add(page(open.key) { chat(open, false) })
                 profileBot?.let { id -> add(page("profile $id") { profile(id, false, Modifier) }) }
+                botArtifacts?.let { id ->
+                    add(
+                        page("artifacts $id") {
+                            val ofBot = viewModel(key = "artifacts-$artifactsSpace-$id") { ArtifactsViewModel(ArtifactsApi(session.appTransport { artifactsSpace }), botId = id) }
+                            PhoneBotArtifactsPage(ofBot, artifactBots, onBack = { botArtifacts = null }, onOpen = { phoneArtifact = ofBot to it })
+                        },
+                    )
+                }
+                phoneArtifact?.let { (model, file) ->
+                    add(page("artifact ${file.id}") { PhoneArtifactViewer(model, file, artifactBots, onBack = { phoneArtifact = null }, onOpenBot = openBotOfArtifact) })
+                }
                 if (destination.comingSoon) {
                     val place = destination
                     add(page(place) { PhoneComingSoonPage(stringResource(place.title), if (place == Destination.CONNECT) Nadi2Icons.Blocks else place.railIcon, onBack = { destination = Destination.CHATS }) })
@@ -867,15 +912,20 @@ private fun HomeContent(
                 phonePages,
                 onBack = {
                     when {
+                        phoneArtifact != null -> phoneArtifact = null
                         destination.comingSoon -> destination = Destination.CHATS
+                        botArtifacts != null -> botArtifacts = null
                         profileBot != null -> profileBot = null
                         openChat != null -> openChat = null
                         else -> closeArchived()
                     }
                 },
             )
-            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) })
-            if (destination == Destination.SETTINGS) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = { destination = Destination.CHATS })
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }) {
+                PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
+            }
+            // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.
+            if (destination == Destination.SETTINGS && phoneArtifact == null) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = { destination = Destination.CHATS })
         }
     }
 

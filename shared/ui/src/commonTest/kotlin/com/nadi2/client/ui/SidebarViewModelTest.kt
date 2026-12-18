@@ -77,8 +77,8 @@ class AppRailTest {
     }
 
     @Test
-    fun artifactsAndConnectAreComingSoon() {
-        assertEquals(setOf(Destination.ARTIFACTS, Destination.CONNECT), Destination.entries.filter { it.comingSoon }.toSet())
+    fun connectIsComingSoon() {
+        assertEquals(setOf(Destination.CONNECT), Destination.entries.filter { it.comingSoon }.toSet())
     }
 
     @Test

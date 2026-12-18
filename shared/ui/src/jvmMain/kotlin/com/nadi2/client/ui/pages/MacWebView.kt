@@ -4,6 +4,7 @@ import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.nadi2.client.ui.artifacts.htmlPreviewAllows
 import com.nadi2.client.ui.files.MacSharePicker
 import com.nadi2.client.ui.files.NSRect
 import com.nadi2.client.ui.video.MacVideo
@@ -23,9 +24,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * A WKWebView over the app's window, called through the Objective-C runtime with JNA. AppKit runs
  * on the process's main thread, so each call is queued there, in order. Call it from one thread.
- * A [preview] is only for its picture: it opens no links and screen readers pass it by.
+ * A [preview] is only for its picture: it opens no links and screen readers pass it by. A [locked]
+ * view opens no links either and loads only its own document.
  */
-internal class MacWebView(private val preview: Boolean = false) {
+internal class MacWebView(private val preview: Boolean = false, private val locked: Boolean = false) {
     // Main thread only.
     private var view: Pointer? = null
     private var parent: Pointer? = null
@@ -33,7 +35,8 @@ internal class MacWebView(private val preview: Boolean = false) {
 
     fun load(html: String) = onMain {
         val web = view ?: create() ?: return@onMain
-        if (!preview) shown += web
+        if (!preview && !locked) shown += web
+        if (locked) lockedViews += web
         send(web, "loadHTMLString:baseURL:", nsString(html), null)
     }
 
@@ -76,6 +79,7 @@ internal class MacWebView(private val preview: Boolean = false) {
     fun close() = onMain {
         val web = view ?: return@onMain
         shown -= web
+        lockedViews -= web
         send(web, "setNavigationDelegate:", null)
         send(web, "stopLoading")
         send(web, "removeFromSuperview")
@@ -120,6 +124,9 @@ internal class MacWebView(private val preview: Boolean = false) {
 
         /** The views that are open, for [links] to know its own. */
         private val shown = HashSet<Pointer>()
+
+        /** The locked views, which may not leave their document at all. */
+        private val lockedViews = HashSet<Pointer>()
 
         private fun onMain(work: () -> Unit) {
             if (available) MacSharePicker.runOnMain(work)
@@ -176,7 +183,9 @@ internal class MacWebView(private val preview: Boolean = false) {
                     val scheme = url.substringBefore(':').lowercase()
                     val target = send(action, "targetFrame")
                     val inFrame = target != null && (Pointer.nativeValue(send(target, "isMainFrame")) and 0xff) == 0L
-                    if (scheme == "about" || inFrame) {
+                    if (web in lockedViews) {
+                        if (htmlPreviewAllows(url, mainFrame = !inFrame)) policy = ALLOW
+                    } else if (scheme == "about" || inFrame) {
                         policy = ALLOW
                     } else if (Pointer.nativeValue(send(action, "navigationType")) == LINK_ACTIVATED && scheme in OUTSIDE && web in shown) {
                         java.awt.EventQueue.invokeLater { runCatching { Desktop.getDesktop().browse(URI(url)) } }

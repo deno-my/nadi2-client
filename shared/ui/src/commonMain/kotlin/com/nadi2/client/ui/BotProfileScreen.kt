@@ -12,6 +12,7 @@ import com.nadi2.client.ui.openwork.OpenWorkSheets
 import com.nadi2.client.ui.openwork.OpenWorkUndoToast
 import com.nadi2.client.ui.openwork.OpenWorkViewModel
 import com.nadi2.client.ui.openwork.rememberOpenWorkNav
+import com.nadi2.client.ui.artifacts.BotArtifactsSection
 import com.nadi2.client.ui.routines.ProfileStep
 import com.nadi2.client.ui.routines.RoutineListContent
 import com.nadi2.client.ui.routines.RoutinePages
@@ -116,6 +117,8 @@ fun BotProfilePane(
     onOpenGroup: ((String) -> Unit)? = null,
     /** Opens the bot's chat (or [groupId]'s) at [messageId], for a run's reply. */
     onOpenRun: (groupId: String?, messageId: String) -> Unit = { _, _ -> },
+    /** Opens the list of the files this bot made; null hides the Artifacts section. */
+    onOpenArtifacts: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
@@ -123,6 +126,7 @@ fun BotProfilePane(
     val models = viewModel(key = "bot-models-$botId") { BotModelsViewModel(repository, botId) }
     val modelsState by models.state.collectAsStateWithLifecycle()
     val routinesApi = remember(repository) { repository.routines() }
+    val artifactsApi = remember(repository) { repository.artifacts() }
     val routines = routinesApi?.let { api -> viewModel(key = "routines-$botId") { RoutinesViewModel(api, botId) } }
     val openWorkApi = remember(repository) { repository.openWork() }
     val openWork = openWorkApi?.let { api -> viewModel(key = "open-work-$botId") { OpenWorkViewModel(api, botId) } }
@@ -182,6 +186,9 @@ fun BotProfilePane(
             }
         },
         openWork = openWork?.let { vm -> { OpenWorkSection(vm, work, botName) } },
+        artifacts = artifactsApi?.takeIf { onOpenArtifacts != null }?.let { api ->
+            { BotArtifactsSection(api, botId, botName) { onOpenArtifacts?.invoke() } }
+        },
         onNotifications = viewModel::setNotifications,
         onRetry = viewModel::load,
     )
@@ -247,6 +254,8 @@ fun BotProfileContent(
     routines: (@Composable () -> Unit)? = null,
     /** The Open work section, which puts its own label; null where the server has no open work for the app. */
     openWork: (@Composable () -> Unit)? = null,
+    /** The Artifacts section, which puts its own label and hides while the bot has made no files. */
+    artifacts: (@Composable () -> Unit)? = null,
     onNotifications: (Boolean) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -285,6 +294,7 @@ fun BotProfileContent(
                     }
                     if (routines != null) Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) { routines() }
                     openWork?.invoke()
+                    artifacts?.invoke()
                     ProfileSection(stringResource(Res.string.bot_instructions)) {
                         SettingsSection(null) {
                             custom { InstructionsRow(profile.instructions, onEdit) }

@@ -40,18 +40,19 @@ interface CacheWrite {
 
 /**
  * The files of the chats, read once from the server and kept on disk by id. Two readers of the
- * same file share one download. [fetch] reads a file's bytes for its chat into the write it gets.
+ * same file share one download. [fetch] reads a file's bytes for its chat into the write it gets;
+ * a file of the Space's Artifacts has no chat to name, and its target is null.
  */
 class ChatFileCache(
     private val disk: FileCacheDisk,
-    private val fetch: suspend (artifactId: String, target: ChatTarget, onChunk: suspend (ByteArray, Int) -> Unit) -> Nadi2Result<*>,
+    private val fetch: suspend (artifactId: String, target: ChatTarget?, onChunk: suspend (ByteArray, Int) -> Unit) -> Nadi2Result<*>,
     private val maxBytes: Long = DEFAULT_MAX_BYTES,
 ) {
     private val locks = HashMap<String, Mutex>()
     private val locksLock = Mutex()
 
-    /** Where the file is on this device, reading it first when it is not stored yet. */
-    suspend fun file(artifactId: String, target: ChatTarget): Nadi2Result<String> {
+    /** Where the file is on this device, reading it first when it is not stored yet. A null [target] reads it without a chat. */
+    suspend fun file(artifactId: String, target: ChatTarget?): Nadi2Result<String> {
         if (!isCacheKey(artifactId)) return Nadi2Result.Failure(Nadi2Error.Unexpected("This file cannot be opened."))
         disk.find(artifactId)?.let { return Nadi2Result.Success(it) }
         val lock = locksLock.withLock { locks.getOrPut(artifactId) { Mutex() } }

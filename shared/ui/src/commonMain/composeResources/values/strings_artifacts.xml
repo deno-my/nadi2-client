@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Space's files: the Artifacts page, its viewer and the bot profile's row. Malay is in values-ms. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="artifacts_search">Search artifacts</string>
+    <string name="artifacts_all_bots">All bots</string>
+    <string name="artifacts_all_time">All time</string>
+    <string name="artifacts_today">Today</string>
+    <string name="artifacts_this_week">This week</string>
+    <string name="artifacts_this_month">This month</string>
+    <string name="artifacts_all_files">All files</string>
+    <string name="artifacts_made_by_bots">Made by bots</string>
+    <string name="artifacts_show_cards">Show as cards</string>
+    <string name="artifacts_show_list">Show as a list</string>
+    <string name="artifacts_empty_title">No artifacts yet</string>
+    <string name="artifacts_empty_text">Files your bots create, like reports, docs and images, collect here.</string>
+    <string name="artifacts_no_match_title">No matching artifacts</string>
+    <string name="artifacts_no_match_query">Nothing matches “%1$s” with these filters.</string>
+    <string name="artifacts_no_match">Nothing matches these filters.</string>
+    <string name="artifacts_clear_filters">Clear filters</string>
+    <string name="artifacts_load_failed">Could not load artifacts.</string>
+    <string name="artifacts_bot_files">Files %1$s made</string>
+    <string name="artifact_version_when">v%1$d (%2$s)</string>
+    <string name="artifact_version_ago">v%1$d, %2$s</string>
+    <string name="artifact_latest">Latest</string>
+    <string name="artifact_versions">Versions</string>
+    <string name="artifact_versions_text">%1$s saves a new version each time it changes this file.</string>
+    <string name="artifact_copy">Copy</string>
+    <string name="artifact_copy_text">Copy text</string>
+    <string name="artifact_copied">Copied</string>
+    <string name="artifact_share">Share</string>
+    <string name="artifact_download">Download</string>
+    <string name="artifact_save_to_files">Save to Files</string>
+    <string name="artifact_more">More</string>
+    <string name="artifact_open_bot">Open %1$s</string>
+    <string name="artifact_hide_list">Hide the list</string>
+    <string name="artifact_show_list">Show the list</string>
+    <string name="artifact_delete">Delete</string>
+    <string name="artifact_delete_title">Delete "%1$s"?</string>
+    <plurals name="artifact_delete_text">
+        <item quantity="one">This deletes this artifact. This can't be undone.</item>
+        <item quantity="other">This deletes all %1$d versions of this artifact. This can't be undone.</item>
+    </plurals>
+    <string name="artifact_isolated">Isolated preview: no access to your account</string>
+    <string name="artifact_no_preview">There is no preview for this kind of file. Open it in another app.</string>
+    <string name="artifact_open_in">Open in…</string>
+    <string name="artifact_load_failed">Could not load this file.</string>
+    <string name="artifact_try_again">Try again</string>
+    <string name="artifact_just_now">Just now</string>
+    <string name="artifact_minutes_ago">%1$d min ago</string>
+    <plurals name="artifact_hours_ago">
+        <item quantity="one">%1$d hour ago</item>
+        <item quantity="other">%1$d hours ago</item>
+    </plurals>
+    <string name="artifact_day_time">%1$s, %2$s</string>
+</resources>

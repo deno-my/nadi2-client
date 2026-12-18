@@ -1,5 +1,6 @@
 package com.nadi2.client.data.bots
 
+import com.nadi2.client.data.artifacts.ArtifactsApi
 import com.nadi2.client.data.openwork.OpenWorkApi
 import com.nadi2.client.data.routines.RoutinesApi
 import com.nadi2.client.api.AppApiTransport
@@ -330,6 +331,9 @@ interface BotRepository {
     /** The bots' open work in this space, or null where the app has no server to ask. */
     fun openWork(): OpenWorkApi? = null
 
+    /** The space's Artifacts, or null where the app has no server to ask. */
+    fun artifacts(): ArtifactsApi? = null
+
     /** The models on offer, with the providers that are connected now. */
     suspend fun models(): Nadi2Result<ModelCatalog>
 
@@ -383,6 +387,7 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
     override fun routines(): RoutinesApi = routinesApi
 
     override fun openWork(): OpenWorkApi = openWorkApi
+    override fun artifacts(): ArtifactsApi = ArtifactsApi(transport)
 
     override suspend fun profile(botId: String): Nadi2Result<BotProfile> = api.botsGet(botId).map { it.toProfile() }
 

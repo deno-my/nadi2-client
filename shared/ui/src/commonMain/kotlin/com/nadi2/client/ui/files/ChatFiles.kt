@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * The chat files of the signed-in session: each file read once and kept on disk by id
- * ([ChatFileCache]), and pictures decoded for the chat (small) and the viewer (whole), the most
+ * ([ChatFileCache]; a null target reads a file of the Space's Artifacts, which has no chat), and pictures decoded for the chat (small) and the viewer (whole), the most
  * recent kept in memory.
  */
 @Stable
@@ -43,7 +43,7 @@ class ChatFiles(val cache: ChatFileCache) {
     fun cachedImage(artifactId: String): ImageBitmap? = whole[artifactId]
 
     /** The picture for a chat bubble; null when it cannot be read or is not a picture. */
-    suspend fun thumbnail(artifactId: String, target: ChatTarget): ImageBitmap? {
+    suspend fun thumbnail(artifactId: String, target: ChatTarget?): ImageBitmap? {
         small[artifactId]?.let { return it }
         val image = whole[artifactId] ?: decoded(artifactId, target) ?: return null
         val thumb = withContext(Dispatchers.Default) { shrink(image, THUMBNAIL_EDGE) }
@@ -52,7 +52,7 @@ class ChatFiles(val cache: ChatFileCache) {
     }
 
     /** The whole picture for the viewer, at most [VIEWER_EDGE] pixels on its longest edge. */
-    suspend fun image(artifactId: String, target: ChatTarget): ImageBitmap? {
+    suspend fun image(artifactId: String, target: ChatTarget?): ImageBitmap? {
         whole[artifactId]?.let { return it }
         val image = decoded(artifactId, target) ?: return null
         whole[artifactId] = image
@@ -63,14 +63,14 @@ class ChatFiles(val cache: ChatFileCache) {
     fun cachedPoster(artifactId: String): VideoPoster? = posters[artifactId]
 
     /** The first picture and length of the video [name]; null when it cannot be read or played here. */
-    suspend fun poster(artifactId: String, name: String, target: ChatTarget): VideoPoster? {
+    suspend fun poster(artifactId: String, name: String, target: ChatTarget?): VideoPoster? {
         posters[artifactId]?.let { return it }
         val path = (cache.file(artifactId, target) as? Nadi2Result.Success)?.value ?: return null
         return videoPoster(path, safeFileName(name, "video.mp4"))?.also { posters[artifactId] = it }
     }
 
     /** Where the file is on this device, reading it first when needed. */
-    suspend fun path(artifactId: String, target: ChatTarget): Nadi2Result<String> = cache.file(artifactId, target)
+    suspend fun path(artifactId: String, target: ChatTarget?): Nadi2Result<String> = cache.file(artifactId, target)
 
     /** Forgets every file and picture, as signing out does. */
     fun clear() {
@@ -80,7 +80,7 @@ class ChatFiles(val cache: ChatFileCache) {
         cache.clear()
     }
 
-    private suspend fun decoded(artifactId: String, target: ChatTarget): ImageBitmap? {
+    private suspend fun decoded(artifactId: String, target: ChatTarget?): ImageBitmap? {
         val path = (cache.file(artifactId, target) as? Nadi2Result.Success)?.value ?: return null
         // One big decode at a time keeps memory steady when a chat opens with many pictures.
         return decodeLock.withLock {

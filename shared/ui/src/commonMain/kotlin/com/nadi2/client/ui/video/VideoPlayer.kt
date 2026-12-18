@@ -64,7 +64,7 @@ class VideoHost {
     var request: VideoRequest? by mutableStateOf(null)
         private set
 
-    fun open(file: MessagePart.File, target: ChatTarget) {
+    fun open(file: MessagePart.File, target: ChatTarget?) {
         request = VideoRequest(file, target)
     }
 
@@ -73,7 +73,7 @@ class VideoHost {
     }
 }
 
-data class VideoRequest(val file: MessagePart.File, val target: ChatTarget)
+data class VideoRequest(val file: MessagePart.File, val target: ChatTarget?)
 
 /** The window's video player; null where there is none, and a video is then a file card. */
 val LocalVideoHost = staticCompositionLocalOf<VideoHost?> { null }

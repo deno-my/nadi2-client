@@ -64,10 +64,11 @@ expect val pageWebAvailable: Boolean
 
 /**
  * [html], a whole document, in the platform's own web view. A link in it opens in the browser. It
- * has nothing of the app's: no session, no files.
+ * has nothing of the app's: no session, no files. A [locked] view goes nowhere at all: it only
+ * shows its own document ([com.nadi2.client.ui.artifacts.htmlPreviewAllows]) and opens no link.
  */
 @Composable
-expect fun PageWeb(html: String, modifier: Modifier)
+expect fun PageWeb(html: String, modifier: Modifier, locked: Boolean = false)
 
 /** How many layers are open over the app's content. A native view would cover them, so it hides meanwhile. */
 internal object LayersOverNativeViews {
