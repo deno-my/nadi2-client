@@ -70,6 +70,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A routine keeps its place in the list when it is switched off or changed, so a second press lands on the same row. The list is in soonest-first order each time it opens.
 
 - On iPhone, VoiceOver offers a routine's Pause or Resume and Delete as actions on its row, as the swipe does.
+- Bot templates: start a bot that already knows its job (Morning briefing, Inbox triage, PR reviewer, Topic watch) from "From a template" in the + menu, "Add from a template" in an empty chat list, or New Bot from Template in the Mac menu bar. Each shows a sample of what it sends, what it adds (its instructions, skill and paused routine, each opening to show its text) and the apps it works with. Create bot makes it and opens its chat; a template whose bot you already have offers Open instead. An account with no time zone saved gets this device's first, so the routine runs at the right hour.
 
 ### Changed
 

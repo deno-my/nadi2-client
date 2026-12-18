@@ -36,6 +36,9 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.SerializationStrategy
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /** The bytes of one file to upload: its length, and a reader opened once per attempt. */
 interface UploadBody {
@@ -339,6 +342,7 @@ class AppApiTransport(
                     status = response.status.value,
                     message = apiError?.message ?: response.status.description,
                     code = apiError?.code,
+                    reason = ((apiError?.data as? JsonObject)?.get("reason") as? JsonPrimitive)?.contentOrNull,
                 )
             }
         }
