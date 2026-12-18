@@ -94,6 +94,8 @@ import com.nadi2.client.ui.cards.LocalCardHost
 import com.nadi2.client.ui.cards.LoginFormHost
 import com.nadi2.client.ui.cards.MessageCards
 import com.nadi2.client.ui.cards.RichCard
+import com.nadi2.client.ui.cards.RichCardHost
+import com.nadi2.client.ui.cards.LocalRichCardHost
 import com.nadi2.client.ui.cards.isRich
 import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.components.BotAvatar
@@ -346,6 +348,12 @@ fun ChatScreen(
     canReact: Boolean = false,
     /** The chat's pinned messages, where the server has them: Pin in the message menu, and the list's jumps. */
     pins: PinsStore? = null,
+    /** The server can stop one helper: a running helper's card offers Stop. */
+    canStopHelpers: Boolean = false,
+    /** Opens another bot's chat, from the card of a bot this one made. */
+    onOpenBot: ((String) -> Unit)? = null,
+    /** Opens where credit is added, for someone who manages billing; null for anyone else. */
+    onAddCredit: (() -> Unit)? = null,
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page takes the messages' place, with the composer still under it.
@@ -522,7 +530,17 @@ fun ChatScreen(
         if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
 
-    CompositionLocalProvider(LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied) {
+    val richCards = remember(store, canStopHelpers, onOpenBot, onAddCredit, readOnlyBanner == null) {
+        RichCardHost(
+            onStopHelper = if (canStopHelpers && readOnlyBanner == null) ({ id -> scope.launch { store.stopHelper(id) } }) else null,
+            onAddCredit = onAddCredit,
+            onOpenBot = onOpenBot,
+        )
+    }
+    CompositionLocalProvider(
+        LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied,
+        LocalRichCardHost provides richCards,
+    ) {
     Box(
         Modifier
             .fillMaxSize()

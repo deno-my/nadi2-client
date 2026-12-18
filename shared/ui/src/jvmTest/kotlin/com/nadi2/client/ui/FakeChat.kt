@@ -35,6 +35,8 @@ internal class FakeChat(
     var pinAnswer: Pair<HttpStatusCode, String> = HttpStatusCode.OK to """{"ok":true}""",
 ) {
     val pinCalls = CopyOnWriteArrayList<JsonObject>()
+    /** Other requests with a body: their path and body. */
+    val posted = CopyOnWriteArrayList<Pair<String, String>>()
     val sent = CopyOnWriteArrayList<JsonObject>()
     private val runs = AtomicInteger()
 
@@ -53,7 +55,10 @@ internal class FakeChat(
                 val run = runs.incrementAndGet()
                 respond("""{"taskId":"t$run","runId":"r$run","seq":${20 + run}}""", HttpStatusCode.OK, json)
             }
-            else -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
+            else -> {
+                (request.body as? OutgoingContent.ByteArrayContent)?.let { posted += request.url.encodedPath to it.bytes().decodeToString() }
+                respond("""{"ok":true}""", HttpStatusCode.OK, json)
+            }
         }
     }
 

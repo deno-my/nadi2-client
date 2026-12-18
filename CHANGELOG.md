@@ -57,6 +57,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The rich cards the web shows: bar, line and dot charts (other charts show their rows as a table), products side by side with pictures, prices and ratings, a helper's progress, a coding agent's branch and pull request, a routine's change, a feedback receipt, a computer's credit notice, a bot that was made, and what is left to set up after an import. Skill, connected app, computer and call cards say to open Nadi Bot on the web.
 - React to a message from its menu with one of six emoji. Each person has one of each emoji on a message: picking it again, or tapping your own chip, takes it back. Your own reactions are lit. Needs a server with POST /thread/react; the pinned App API description now has it.
 - Pinned messages: Pin message and Unpin message in a message's menu, and a pin button that lists the chat's pins (under the button on a computer, in a sheet on a phone). Picking one loads it if it is further back, scrolls to it and rings it for a moment. A full list says why in the server's words.
+- A running helper's card has Stop, which stops only that helper, on a server with POST /thread/stop-helper. The card of a bot this one made opens that bot's chat.
 
 ### Changed
 

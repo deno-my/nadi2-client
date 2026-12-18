@@ -7,6 +7,7 @@ import com.nadi2.client.api.app.ThreadsAnswerToolQuestionRequest
 import com.nadi2.client.api.app.ThreadsGetResponse
 import com.nadi2.client.api.app.ThreadsMarkReadRequest
 import com.nadi2.client.api.app.ThreadsReactRequest
+import com.nadi2.client.api.app.ThreadsStopHelperRequest
 import com.nadi2.client.api.app.ThreadsRetryRequest
 import com.nadi2.client.api.app.ThreadsSendRequest
 import com.nadi2.client.api.app.ThreadsStopRequest
@@ -596,6 +597,17 @@ class ThreadStore(
             )
         }
     }
+
+    /** Stops the one helper the card [messageId] stands for; the chat's turn and other helpers go on. */
+    suspend fun stopHelper(messageId: String): Boolean =
+        when (val result = api.threadsStopHelper(ThreadsStopHelperRequest(target.botId, target.groupId, messageId))) {
+            is Nadi2Result.Success -> true
+            is Nadi2Result.Failure -> {
+                failed(result.error, quiet = true)
+                mutableState.update { it.copy(notice = "Could not stop the helper: ${result.error.message}") }
+                false
+            }
+        }
 
     suspend fun stopReplies() {
         if (!state.value.working) return

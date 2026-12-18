@@ -492,6 +492,7 @@ private fun HomeContent(
             canReadPages = canReadPages,
             routes = routes,
             onPins = { chatPins = it },
+            onOpenBot = { id -> state.list.botRow(id)?.let(openRow) },
             draft = drafts.of(row),
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
@@ -907,6 +908,8 @@ private fun OpenChat(
     routes: Set<ServerRoute> = emptySet(),
     /** Told of the open chat's pinned messages, for the window's top strip; null as it closes. */
     onPins: (PinsStore?) -> Unit = {},
+    /** Opens another bot's chat. */
+    onOpenBot: ((String) -> Unit)? = null,
     /** Reads and changes the bot's models; null when the chat is only read. */
     bots: BotRepository? = null,
     commands: AppCommands? = null,
@@ -951,6 +954,8 @@ private fun OpenChat(
                                 modelButton = modelButton, modelMenu = modelMenu, modelNotice = modelNotice, commands = commands,
                                 canReact = ServerRoute.REACT in routes && readOnlyBanner == null,
                                 pins = pins,
+                                canStopHelpers = ServerRoute.STOP_HELPER in routes,
+                                onOpenBot = onOpenBot,
                                 // The app has no page of its own for connecting apps yet.
                                 onConnectApp = { row.target.botId?.let { bot -> runCatching { browser.openUri(signedIn.config.webChatUrl(bot)) } } },
                             )
