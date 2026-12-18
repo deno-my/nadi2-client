@@ -1,0 +1,168 @@
+package com.nadi2.client.ui.routines
+
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.waitUntilExactlyOneExists
+import com.nadi2.client.data.bots.ModelCatalog
+import com.nadi2.client.ui.theme.Nadi2FormFactor
+import com.nadi2.client.ui.theme.Nadi2Theme
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class RoutineEditorUiTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @AfterTest
+    fun stop() = scope.cancel()
+
+    private class Seen {
+        var backs = 0
+        val opened = mutableListOf<ProfileStep>()
+    }
+
+    private fun ComposeUiTest.show(server: FakeRoutineServer, step: ProfileStep.Editor, wide: Boolean = true): Seen {
+        val seen = Seen()
+        val viewModel = RoutinesViewModel(server.api, "b1", scope)
+        viewModel.refresh()
+        waitUntil(timeoutMillis = 5_000) { viewModel.state.value.loaded }
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = if (wide) Nadi2FormFactor.DESKTOP else Nadi2FormFactor.TOUCH) {
+                RoutineEditorPage(
+                    viewModel, step, "Nadi", wide, ModelCatalog.EMPTY, onClose = {}, onBack = { seen.backs++ }, open = { seen.opened += it },
+                    history = {}, lastRun = { null },
+                )
+            }
+        }
+        return seen
+    }
+
+    private val morning = FakeRoutineServer.routine("r1", "Morning briefing")
+
+    @Test
+    fun aNewRoutineNeedsANameAndAnInstruction() = runComposeUiTest {
+        val server = FakeRoutineServer()
+        server.json("/api/app/bots/b1/routines", "[]")
+        val seen = show(server, ProfileStep.Editor(null))
+        onNodeWithText("Every day at 9:00 AM").assertExists()
+        onNodeWithText("Save").performClick()
+        waitUntilExactlyOneExists(hasText("Name this routine."))
+        onNode(hasSetTextAction() and hasContentDescription("Name")).performTextInput("Morning briefing")
+        onNodeWithText("Save").performClick()
+        waitUntilExactlyOneExists(hasText("Write what this routine should do."))
+        onNode(hasSetTextAction() and hasContentDescription("Instruction")).performTextInput("Summarise my day.")
+        server.routes["/api/app/bots/b1/routines"] = { request ->
+            if (request.method.value == "POST") respond(morning, HttpStatusCode.OK, FakeRoutineServer.JSON)
+            else respond("[]", HttpStatusCode.OK, FakeRoutineServer.JSON)
+        }
+        onNodeWithText("Save").performClick()
+        waitUntil(timeoutMillis = 5_000) { seen.backs == 1 }
+        val body = server.sent("/api/app/bots/b1/routines").single()
+        assertTrue(body.contains("\"name\":\"Morning briefing\"") && body.contains("\"prompt\":\"Summarise my day.\"") && body.contains("\"crons\":[\"0 9 * * *\"]"), body)
+    }
+
+    @Test
+    fun aSaveSendsOnlyWhatChanged() = runComposeUiTest {
+        val server = FakeRoutineServer(listOf(morning))
+        server.json("/api/app/routines/r1", FakeRoutineServer.routine("r1", "Morning news"))
+        val seen = show(server, ProfileStep.Editor("r1"))
+        waitUntilExactlyOneExists(hasText("Every day at 7:00 AM"))
+        val name = onNode(hasSetTextAction() and hasContentDescription("Name"))
+        name.performTextClearance()
+        name.performTextInput("Morning news")
+        onNodeWithText("Save").performClick()
+        waitUntil(timeoutMillis = 5_000) { seen.backs == 1 }
+        assertEquals("""{"name":"Morning news"}""", server.sent("/api/app/routines/r1").single())
+    }
+
+    @Test
+    fun aChangeMadeElsewhereKeepsTheEdits() = runComposeUiTest {
+        val server = FakeRoutineServer(listOf(morning))
+        server.json("/api/app/routines/r1", """{"code":"CONFLICT","status":409,"message":"Routine changed; retry."}""", HttpStatusCode.Conflict)
+        val seen = show(server, ProfileStep.Editor("r1"))
+        onNode(hasSetTextAction() and hasContentDescription("Instruction")).performTextInput(" Then rest.")
+        onNodeWithText("Save").performClick()
+        waitUntilExactlyOneExists(hasText("This routine changed elsewhere. Your edits are kept, so save again."))
+        assertEquals(0, seen.backs)
+        onNodeWithText("Do it. Then rest.").assertExists()
+    }
+
+    @Test
+    fun leavingWithEditsAsksFirst() = runComposeUiTest {
+        val server = FakeRoutineServer(listOf(morning))
+        val seen = show(server, ProfileStep.Editor("r1"))
+        onNode(hasSetTextAction() and hasContentDescription("Name")).performTextInput("!")
+        onNodeWithContentDescription("Back").performClick()
+        waitUntilExactlyOneExists(hasText("Discard unsaved changes?"))
+        assertEquals(0, seen.backs)
+        onNodeWithText("Discard").performClick()
+        assertEquals(1, seen.backs)
+    }
+
+    @Test
+    fun deleteAsksAndRemovesIt() = runComposeUiTest {
+        val server = FakeRoutineServer(listOf(morning))
+        val seen = show(server, ProfileStep.Editor("r1"))
+        onNodeWithText("Delete").performClick()
+        waitUntilExactlyOneExists(hasText("Delete Morning briefing?"))
+        onNodeWithText("This deletes the routine and its run history. You can't undo this.").assertExists()
+        onAllNodes(hasText("Delete"))[1].performClick()
+        waitUntil(timeoutMillis = 5_000) { seen.backs == 1 }
+        assertEquals(1, server.sent("/api/app/routines/r1/remove").size)
+    }
+
+    @Test
+    fun someoneElsesRoutineIsReadOnlyWithMakeACopy() = runComposeUiTest {
+        val theirs = FakeRoutineServer.routine("r2", "Team stand-up notes", extra = ",\"editable\":false,\"canUseInboundTriggers\":false,\"runsAs\":{\"name\":\"Farid\",\"isViewer\":false}")
+        val server = FakeRoutineServer(listOf(theirs))
+        val seen = show(server, ProfileStep.Editor("r2"), wide = false)
+        waitUntilExactlyOneExists(hasText("Only Farid can change this routine."))
+        onNodeWithText("Save").assertDoesNotExist()
+        onNodeWithText("Add trigger").assertDoesNotExist()
+        onNodeWithText("Make a copy").performClick()
+        assertEquals(listOf<ProfileStep>(ProfileStep.Editor(null, copyOf = "r2")), seen.opened)
+    }
+
+    @Test
+    fun aWebhookTriggerShowsItsNewKeyOnce() = runComposeUiTest {
+        val server = FakeRoutineServer(listOf(morning))
+        server.json("/api/app/bots/b1/webhook", """{"path":"/api/v1/bots/b1/webhook","secret":"whsec_first"}""")
+        show(server, ProfileStep.Editor("r1"))
+        onNodeWithText("Add trigger").performClick()
+        waitUntilExactlyOneExists(hasText("When a webhook fires"))
+        onNodeWithText("Slack message").assertExists()
+        onNodeWithText("When a webhook fires").performClick()
+        waitUntilExactlyOneExists(hasText("whsec_first"))
+        onNodeWithText("Copy it now. It will not be shown again.").assertExists()
+        onNodeWithText("Done").performClick()
+        waitUntilExactlyOneExists(hasText("https://app.nadi2.example/api/v1/bots/b1/webhook"))
+        onNodeWithText("Bearer ••••••••").assertExists()
+    }
+
+    @Test
+    fun aRunGoingToAGroupOffersItsChat() = runComposeUiTest {
+        val server = FakeRoutineServer(listOf(morning))
+        server.json("/api/app/routines/r1/run", """{"runId":"run1","groupId":"g1"}""")
+        show(server, ProfileStep.Editor("r1"))
+        onNodeWithText("Run now").performClick()
+        waitUntil(timeoutMillis = 5_000) { server.sent("/api/app/routines/r1/run").isNotEmpty() }
+        assertTrue(server.sent("/api/app/routines/r1/run").single().startsWith("{\"clientNonce\":\"app-run-"))
+    }
+}

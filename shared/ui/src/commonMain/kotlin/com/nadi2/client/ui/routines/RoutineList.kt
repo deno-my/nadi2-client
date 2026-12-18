@@ -161,6 +161,26 @@ class RoutinesViewModel(
         work.launch { onResult(store.save(original, draft)) }
     }
 
+    /** Makes sure the bot has a webhook key; [onNewKey] gets it when this made it, to show once. */
+    fun ensureWebhook(onNewKey: (String) -> Unit) {
+        work.launch {
+            when (val result = api.ensureWebhook(botId)) {
+                is Nadi2Result.Success -> result.value.secret?.let(onNewKey)
+                is Nadi2Result.Failure -> store.showNotice(result.error.message)
+            }
+        }
+    }
+
+    /** Replaces the bot's webhook key; [onNewKey] gets the new one, to show once. */
+    fun rotateWebhook(onNewKey: (String) -> Unit, onFailed: (String) -> Unit) {
+        work.launch {
+            when (val result = api.rotateWebhook(botId)) {
+                is Nadi2Result.Success -> result.value.secret?.let(onNewKey)
+                is Nadi2Result.Failure -> onFailed(result.error.message)
+            }
+        }
+    }
+
     fun dismissToast() {
         mutableToast.value = null
     }

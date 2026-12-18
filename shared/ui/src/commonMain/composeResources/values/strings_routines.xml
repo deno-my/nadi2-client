@@ -46,10 +46,10 @@
     <string name="routine_ends_month">In a month</string>
     <string name="routine_ends_3months">In 3 months</string>
     <string name="routine_advanced">Advanced</string>
-    <string name="routine_bots_model">Bot\'s model</string>
+    <string name="routine_bots_model">Bot's model</string>
     <string name="routine_model">Model</string>
     <string name="routine_thinking">Thinking</string>
-    <string name="routine_thinking_default">Model\'s default</string>
+    <string name="routine_thinking_default">Model's default</string>
     <string name="routine_in_chat">Run in the chat</string>
     <string name="routine_in_chat_detail">Runs as a turn in this chat, with what was said before.</string>
     <string name="routine_remember">Remember reported and skipped items</string>
@@ -69,8 +69,8 @@
     <string name="routine_trigger_email_add">When an email arrives</string>
     <string name="routine_trigger_webhook_add">When a webhook fires</string>
     <string name="routine_trigger_git_add">Git event</string>
-    <string name="routine_trigger_creator_only">Only the bot\'s creator can add these.</string>
-    <string name="routine_trigger_watch_note">Change watches are set up in the chat.</string>
+    <string name="routine_trigger_creator_only">Only the bot's creator can add these.</string>
+    <string name="routine_trigger_watch_note">Change watches are set up by asking %1$s in the chat.</string>
     <string name="routine_email_none">This bot has no email address yet. Give it one in the web app.</string>
     <string name="routine_email_who">Who can start it</string>
     <string name="routine_email_only_me">Only me</string>
@@ -95,7 +95,7 @@
     <string name="routine_watch_tool">A tool</string>
     <string name="routine_watch_http">A web page</string>
     <string name="routine_watch_restock">A product restock</string>
-    <string name="routine_watch_mcp">A connected app\'s event</string>
+    <string name="routine_watch_mcp">A connected app's event</string>
     <string name="routine_watch_every">Checks every %1$d minutes</string>
     <string name="routine_watch_last">Last check %1$s: %2$s</string>
     <string name="routine_watch_in_stock">In stock</string>
@@ -117,7 +117,7 @@
     <string name="routine_started">Routine started</string>
     <string name="routine_open_chat">Open chat</string>
     <string name="routine_delete_title">Delete %1$s?</string>
-    <string name="routine_delete_text">This deletes the routine and its run history. You can\'t undo this.</string>
+    <string name="routine_delete_text">This deletes the routine and its run history. You can't undo this.</string>
     <string name="routine_discard_title">Discard unsaved changes?</string>
     <string name="routine_discard">Discard</string>
     <string name="routine_keep_editing">Keep editing</string>
@@ -136,4 +136,8 @@
     <string name="run_at">%1$s, %2$s</string>
     <string name="routines_pause">Pause</string>
     <string name="routines_resume">Resume</string>
+    <string name="routine_discard_text">Your changes to this routine will be lost.</string>
+    <string name="routine_one_time">Runs once</string>
+    <string name="routine_ends_on">Ends %1$s</string>
+    <string name="routine_name_too_long">Use at most 80 characters.</string>
 </resources>

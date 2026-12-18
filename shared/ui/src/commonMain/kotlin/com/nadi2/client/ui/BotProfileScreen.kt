@@ -144,8 +144,8 @@ fun BotProfilePane(
         ) {
             RoutineListContent(routines, botName, onNew = { open(ProfileStep.Editor(null)) }, onOpen = { open(ProfileStep.Editor(it.id)) })
         }
-        is ProfileStep.Editor -> if (routines != null) RoutinePages(routines, page, botName, wide, onClose, back, open, onOpenRun)
-        is ProfileStep.History -> if (routines != null) RoutinePages(routines, page, botName, wide, onClose, back, open, onOpenRun)
+        is ProfileStep.Editor -> if (routines != null) RoutinePages(routines, page, botName, wide, modelsState.catalog, onClose, back, open, onOpenRun)
+        is ProfileStep.History -> if (routines != null) RoutinePages(routines, page, botName, wide, modelsState.catalog, onClose, back, open, onOpenRun)
         null -> BotProfileContent(
         state = state,
         wide = wide,

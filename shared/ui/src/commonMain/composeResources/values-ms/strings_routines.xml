@@ -70,7 +70,7 @@
     <string name="routine_trigger_webhook_add">Apabila webhook dihantar</string>
     <string name="routine_trigger_git_add">Peristiwa Git</string>
     <string name="routine_trigger_creator_only">Hanya pencipta bot boleh menambah ini.</string>
-    <string name="routine_trigger_watch_note">Pemantauan perubahan disediakan dalam sembang.</string>
+    <string name="routine_trigger_watch_note">Pemantauan perubahan disediakan dengan meminta %1$s dalam sembang.</string>
     <string name="routine_email_none">Bot ini belum ada alamat e-mel. Berikan satu dalam aplikasi web.</string>
     <string name="routine_email_who">Siapa boleh memulakannya</string>
     <string name="routine_email_only_me">Saya sahaja</string>
@@ -136,4 +136,8 @@
     <string name="run_at">%1$s, %2$s</string>
     <string name="routines_pause">Jeda</string>
     <string name="routines_resume">Sambung</string>
+    <string name="routine_discard_text">Perubahan anda pada rutin ini akan hilang.</string>
+    <string name="routine_one_time">Berjalan sekali</string>
+    <string name="routine_ends_on">Tamat %1$s</string>
+    <string name="routine_name_too_long">Gunakan paling banyak 80 aksara.</string>
 </resources>

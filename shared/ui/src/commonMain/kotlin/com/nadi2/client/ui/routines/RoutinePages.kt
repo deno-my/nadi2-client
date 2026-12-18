@@ -1,6 +1,8 @@
 package com.nadi2.client.ui.routines
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import com.nadi2.client.data.bots.ModelCatalog
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -39,11 +41,19 @@ fun RoutinePages(
     page: ProfileStep,
     botName: String,
     wide: Boolean,
+    catalog: ModelCatalog,
     onClose: () -> Unit,
     onBack: () -> Unit,
     open: (ProfileStep) -> Unit,
     onOpenRun: (groupId: String?, messageId: String) -> Unit,
 ) {
-    // The editor arrives with the next change.
-    onBack()
+    when (page) {
+        is ProfileStep.Editor -> RoutineEditorPage(
+            viewModel, page, botName, wide, catalog, onClose, onBack, open,
+            history = {},
+            lastRun = { null },
+        )
+        // The run history arrives with the next change.
+        else -> LaunchedEffect(page) { onBack() }
+    }
 }
