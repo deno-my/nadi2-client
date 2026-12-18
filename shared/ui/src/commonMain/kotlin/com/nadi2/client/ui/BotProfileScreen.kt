@@ -6,6 +6,12 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import com.nadi2.client.ui.resources.routines_title
+import com.nadi2.client.ui.openwork.OpenWorkPages
+import com.nadi2.client.ui.openwork.OpenWorkSection
+import com.nadi2.client.ui.openwork.OpenWorkSheets
+import com.nadi2.client.ui.openwork.OpenWorkUndoToast
+import com.nadi2.client.ui.openwork.OpenWorkViewModel
+import com.nadi2.client.ui.openwork.rememberOpenWorkNav
 import com.nadi2.client.ui.routines.ProfileStep
 import com.nadi2.client.ui.routines.RoutineListContent
 import com.nadi2.client.ui.routines.RoutinePages
@@ -118,6 +124,9 @@ fun BotProfilePane(
     val modelsState by models.state.collectAsStateWithLifecycle()
     val routinesApi = remember(repository) { repository.routines() }
     val routines = routinesApi?.let { api -> viewModel(key = "routines-$botId") { RoutinesViewModel(api, botId) } }
+    val openWorkApi = remember(repository) { repository.openWork() }
+    val openWork = openWorkApi?.let { api -> viewModel(key = "open-work-$botId") { OpenWorkViewModel(api, botId) } }
+    val work = rememberOpenWorkNav(botId, wide)
     // The pages opened from the profile, the newest on top; Back leaves the top one.
     var pages by remember(botId) { mutableStateOf(listOf<ProfileStep>()) }
     val open: (ProfileStep) -> Unit = { pages = pages + it }
@@ -133,8 +142,16 @@ fun BotProfilePane(
         }
         LaunchedEffect(routines, routineChanges) { routineChanges.collect { routines.refresh() } }
     }
+    if (openWork != null) {
+        LifecycleResumeEffect(openWork) {
+            openWork.refresh()
+            onPauseOrDispose { }
+        }
+        // The same signals tell when a run ends, after which the bot may have changed its list.
+        LaunchedEffect(openWork, routineChanges) { routineChanges.collect { openWork.refresh() } }
+    }
     Box(modifier) {
-    when (val page = pages.lastOrNull()) {
+    if (openWork != null && work.pages.isNotEmpty()) OpenWorkPages(openWork, work, botName, wide, onClose) else when (val page = pages.lastOrNull()) {
         ProfileStep.Backups -> ProfilePage(stringResource(Res.string.backups_title), wide, onClose, onBack = back) {
             BackupModelsContent(models, modelsState, botName)
         }
@@ -164,9 +181,14 @@ fun BotProfilePane(
                 )
             }
         },
+        openWork = openWork?.let { vm -> { OpenWorkSection(vm, work, botName) } },
         onNotifications = viewModel::setNotifications,
         onRetry = viewModel::load,
     )
+    }
+    if (openWork != null) {
+        OpenWorkUndoToast(openWork, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp))
+        OpenWorkSheets(openWork, work, botName)
     }
     if (routines != null) {
         val toast by routines.toast.collectAsStateWithLifecycle()
@@ -223,6 +245,8 @@ fun BotProfileContent(
     models: @Composable () -> Unit,
     /** The Routines section, which puts its own label; null where the server has no routines for the app. */
     routines: (@Composable () -> Unit)? = null,
+    /** The Open work section, which puts its own label; null where the server has no open work for the app. */
+    openWork: (@Composable () -> Unit)? = null,
     onNotifications: (Boolean) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -260,6 +284,7 @@ fun BotProfileContent(
                         models()
                     }
                     if (routines != null) Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) { routines() }
+                    openWork?.invoke()
                     ProfileSection(stringResource(Res.string.bot_instructions)) {
                         SettingsSection(null) {
                             custom { InstructionsRow(profile.instructions, onEdit) }

@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - On iPhone, VoiceOver offers a routine's Pause or Resume and Delete as actions on its row, as the swipe does.
 
+- A bot's profile has an Open work section under Routines: what the bot took on that needs more than one step, three at a time with "Show more" for the rest, parked items last with Reopen. A + adds an item (a sheet on a phone, a row at the top on a computer). Tapping an item opens it to change what needs doing, its notes and its status. Ticking an item marks it done, and removing one (a swipe on a phone, the X on a computer, or Remove in the item) needs no confirm: both show a toast with Undo. Someone who cannot edit the bot can add items but sees the boxes dimmed. An empty list keeps the section with a line saying what shows there. The list reads again when the profile opens, when the app comes back and when a run ends.
+
 ### Changed
 
 - The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.

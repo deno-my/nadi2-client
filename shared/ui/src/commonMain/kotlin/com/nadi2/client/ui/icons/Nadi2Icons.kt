@@ -194,6 +194,15 @@ object Nadi2Icons {
         )
     }
 
+    val CirclePause: ImageVector by lazy {
+        lucide(
+            "CirclePause",
+            "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+            "M10 15L10 9",
+            "M14 15L14 9",
+        )
+    }
+
     val CircleQuestionMark: ImageVector by lazy {
         lucide(
             "CircleQuestionMark",
