@@ -560,6 +560,14 @@ private fun HomeContent(
             onArchived = { onArchived(botId) },
             openEdit = editBot == botId,
             onEditOpened = { editBot = null },
+            routineChanges = store.routineChanges,
+            onOpenGroup = { groupId ->
+                state.list.row(ChatRow.Kind.GROUP, groupId)?.let { row ->
+                    openRow(row)
+                    destination = Destination.CHATS
+                    if (!wide) profileBot = null
+                }
+            },
             modifier = modifier,
         )
     }

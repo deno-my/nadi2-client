@@ -420,6 +420,26 @@ object Nadi2Icons {
         )
     }
 
+    val GitBranch: ImageVector by lazy {
+        lucide(
+            "GitBranch",
+            "M6 3v12",
+            "M15 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+            "M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+            "M18 9a9 9 0 0 1-9 9",
+        )
+    }
+
+    val Repeat: ImageVector by lazy {
+        lucide(
+            "Repeat",
+            "m17 2 4 4-4 4",
+            "M3 11v-1a4 4 0 0 1 4-4h14",
+            "m7 22-4-4 4-4",
+            "M21 13v1a4 4 0 0 1-4 4H3",
+        )
+    }
+
     val Globe: ImageVector by lazy {
         lucide(
             "Globe",

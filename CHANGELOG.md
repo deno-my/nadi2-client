@@ -60,6 +60,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A running helper's card has Stop, which stops only that helper, on a server with POST /thread/stop-helper. The card of a bot this one made opens that bot's chat.
 - A low credit notice above the chat list when the space has under $0.30 of credit and can buy more. Someone who manages billing gets Add credit, which opens the billing page asking how much; anyone else is told to ask the account owner. A chat's credit notice offers Add credit to them too.
 
+- A bot's profile has a Routines section: the three that run soonest, a + to make one and "Show all" for the full list. Each says what starts it and when it runs next, or why it is off ("Paused after 5 failed runs" when the server switched it off). A switch turns one on or off at once; a run going now shows "Running" with a green dot and Stop. On a phone a row swipes right to pause or resume and left to delete. The list reads again when the app comes back and when the server says a routine changed.
+
 ### Changed
 
 - The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.

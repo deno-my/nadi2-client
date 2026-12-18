@@ -127,6 +127,11 @@ class ChatListStore(
     /** The server's chat alerts (a bot replied, failed or needs help) as they arrive, for system notifications. */
     val alerts: SharedFlow<ChatAlert> = mutableAlerts.asSharedFlow()
 
+    private val mutableRoutineChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** A routine was made, changed or deleted, or a run started or ended: an open routine list reads again. */
+    val routineChanges: SharedFlow<Unit> = mutableRoutineChanges.asSharedFlow()
+
     /** Marks a chat read or unread (`POST /thread/read` or `/thread/unread`). */
     suspend fun setUnread(row: ChatRow, unread: Boolean): Nadi2Result<Unit> = change(row, { it.copy(unread = unread) }) { transport ->
         val api = Nadi2AppApi(transport)
@@ -324,6 +329,7 @@ class ChatListStore(
             var connectedBefore = false
             var pending: Job? = null
             api.notificationUpdates(wake = wake).collect { update ->
+                if (update is LiveUpdate.Event && update.value.type in ROUTINE_CHANGES) mutableRoutineChanges.tryEmit(Unit)
                 when (update) {
                     LiveUpdate.Connected -> {
                         mutableState.update { it.copy(live = true) }
@@ -381,5 +387,8 @@ class ChatListStore(
          * started or ended, sent at once), `pins` and `organizations`.
          */
         val LIST_CHANGES = setOf("roster", "runs", "alert", "pins", "organizations")
+
+        /** Notification types after which a bot's routines may read differently. */
+        val ROUTINE_CHANGES = setOf("routines", "runs")
     }
 }

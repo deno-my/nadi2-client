@@ -1,6 +1,20 @@
 package com.nadi2.client.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import com.nadi2.client.ui.resources.routines_title
+import com.nadi2.client.ui.routines.ProfileStep
+import com.nadi2.client.ui.routines.RoutineListContent
+import com.nadi2.client.ui.routines.RoutinePages
+import com.nadi2.client.ui.routines.RoutineStartedToast
+import com.nadi2.client.ui.routines.RoutinesAddButton
+import com.nadi2.client.ui.routines.RoutinesSection
+import com.nadi2.client.ui.routines.RoutinesViewModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import com.nadi2.client.ui.components.hairline
 import androidx.compose.runtime.remember
 import androidx.compose.animation.core.tween
@@ -90,32 +104,80 @@ fun BotProfilePane(
     /** Opens the edit form as soon as the bot has loaded, then [onEditOpened] runs. */
     openEdit: Boolean = false,
     onEditOpened: () -> Unit = {},
+    /** Fires when the server says a routine or a run changed, so open routine lists read again. */
+    routineChanges: Flow<Unit> = emptyFlow(),
+    /** Opens a group chat, for a routine run that went to one; null hides Open chat. */
+    onOpenGroup: ((String) -> Unit)? = null,
+    /** Opens the bot's chat (or [groupId]'s) at [messageId], for a run's reply. */
+    onOpenRun: (groupId: String?, messageId: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val models = viewModel(key = "bot-models-$botId") { BotModelsViewModel(repository, botId) }
     val modelsState by models.state.collectAsStateWithLifecycle()
-    var showBackups by remember(botId) { mutableStateOf(false) }
+    val routinesApi = remember(repository) { repository.routines() }
+    val routines = routinesApi?.let { api -> viewModel(key = "routines-$botId") { RoutinesViewModel(api, botId) } }
+    // The pages opened from the profile, the newest on top; Back leaves the top one.
+    var pages by remember(botId) { mutableStateOf(listOf<ProfileStep>()) }
+    val open: (ProfileStep) -> Unit = { pages = pages + it }
+    val back: () -> Unit = { pages = pages.dropLast(1) }
     val botName = state.profile?.name.orEmpty()
     LaunchedEffect(state.savedChanges) {
         if (state.savedChanges > 0) onChanged()
     }
-    if (showBackups) {
-        ProfilePage(stringResource(Res.string.backups_title), wide, onClose, onBack = { showBackups = false }, modifier = modifier) {
+    if (routines != null) {
+        LifecycleResumeEffect(routines) {
+            routines.refresh()
+            onPauseOrDispose { }
+        }
+        LaunchedEffect(routines, routineChanges) { routineChanges.collect { routines.refresh() } }
+    }
+    Box(modifier) {
+    when (val page = pages.lastOrNull()) {
+        ProfileStep.Backups -> ProfilePage(stringResource(Res.string.backups_title), wide, onClose, onBack = back) {
             BackupModelsContent(models, modelsState, botName)
         }
-    } else BotProfileContent(
+        ProfileStep.Routines -> if (routines != null) ProfilePage(
+            stringResource(Res.string.routines_title), wide, onClose, onBack = back,
+            actions = { RoutinesAddButton(onNew = { open(ProfileStep.Editor(null)) }) },
+        ) {
+            RoutineListContent(routines, botName, onNew = { open(ProfileStep.Editor(null)) }, onOpen = { open(ProfileStep.Editor(it.id)) })
+        }
+        is ProfileStep.Editor -> if (routines != null) RoutinePages(routines, page, botName, wide, onClose, back, open, onOpenRun)
+        is ProfileStep.History -> if (routines != null) RoutinePages(routines, page, botName, wide, onClose, back, open, onOpenRun)
+        null -> BotProfileContent(
         state = state,
         wide = wide,
         onClose = onClose,
         onMessage = { state.profile?.let(onMessage) },
         onEdit = viewModel::startEdit,
-        models = { BotModelSection(models, modelsState, botName, onOpenBackups = { showBackups = true }) },
+        models = { BotModelSection(models, modelsState, botName, onOpenBackups = { open(ProfileStep.Backups) }) },
+        routines = routines?.let { vm ->
+            {
+                RoutinesSection(
+                    vm,
+                    onNew = { open(ProfileStep.Editor(null)) },
+                    onOpen = { open(ProfileStep.Editor(it.id)) },
+                    onShowAll = { open(ProfileStep.Routines) },
+                    label = { text, action -> ProfileSectionLabel(text, action) },
+                )
+            }
+        },
         onNotifications = viewModel::setNotifications,
         onRetry = viewModel::load,
-        modifier = modifier,
     )
+    }
+    if (routines != null) {
+        val toast by routines.toast.collectAsStateWithLifecycle()
+        RoutineStartedToast(
+            toast,
+            onOpenChat = onOpenGroup,
+            onDismiss = routines::dismissToast,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp),
+        )
+    }
+    }
     LaunchedEffect(openEdit, state.profile != null) {
         if (openEdit && state.profile != null) {
             viewModel.startEdit()
@@ -159,6 +221,8 @@ fun BotProfileContent(
     onEdit: () -> Unit,
     /** The Model section's cards, which save on their own. */
     models: @Composable () -> Unit,
+    /** The Routines section, which puts its own label; null where the server has no routines for the app. */
+    routines: (@Composable () -> Unit)? = null,
     onNotifications: (Boolean) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -195,6 +259,7 @@ fun BotProfileContent(
                     ProfileSection(stringResource(Res.string.bot_model)) {
                         models()
                     }
+                    if (routines != null) Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) { routines() }
                     ProfileSection(stringResource(Res.string.bot_instructions)) {
                         SettingsSection(null) {
                             custom { InstructionsRow(profile.instructions, onEdit) }
@@ -224,10 +289,10 @@ fun BotProfileContent(
 
 /** The bar over the profile, and over a page opened from it, which [onBack] leaves. */
 @Composable
-private fun ProfileBar(title: String, wide: Boolean, onClose: () -> Unit, onBack: (() -> Unit)?) {
+internal fun ProfileBar(title: String, wide: Boolean, onClose: () -> Unit, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
     val colors = Nadi2Theme.colors
     if (wide) {
-        PaneHeader(hairline = false, startInset = if (onBack != null) -Nadi2Spacing.sm else 0.dp, actions = { CloseButton(onClose) }) {
+        PaneHeader(hairline = false, startInset = if (onBack != null) -Nadi2Spacing.sm else 0.dp, actions = { actions(); CloseButton(onClose) }) {
             if (onBack != null) Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, tint = colors.mutedForeground, iconSize = 18.dp, square = true)
             Text(title, Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle)
         }
@@ -235,15 +300,24 @@ private fun ProfileBar(title: String, wide: Boolean, onClose: () -> Unit, onBack
         TopBar(
             leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack ?: onClose, iconSize = 26.dp) },
             center = { if (onBack != null) TopBarTitle(title) },
+            trailing = actions,
         )
     }
 }
 
 /** A page opened from the profile, in its place. */
 @Composable
-private fun ProfilePage(title: String, wide: Boolean, onClose: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun ProfilePage(
+    title: String,
+    wide: Boolean,
+    onClose: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable () -> Unit,
+) {
     Column(modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
-        ProfileBar(title, wide, onClose, onBack)
+        ProfileBar(title, wide, onClose, onBack, actions)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 20.dp else Nadi2Spacing.lg).padding(top = if (wide) 8.dp else 12.dp, bottom = Nadi2Spacing.xl),
         ) { content() }
@@ -278,6 +352,18 @@ private fun ProfileHead(profile: BotProfile, wide: Boolean, onMessage: () -> Uni
             Nadi2Button(stringResource(Res.string.bot_message), onMessage, variant = ButtonVariant.SECONDARY, size = size, icon = Nadi2Icons.MessageSquare)
             Nadi2Button(stringResource(Res.string.bot_edit), onEdit, variant = ButtonVariant.SECONDARY, size = size, icon = Nadi2Icons.Pencil)
         }
+    }
+}
+
+/** A section's small muted label, with [action] (such as +) at its end. */
+@Composable
+internal fun ProfileSectionLabel(label: String, action: @Composable () -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = if (Nadi2Theme.isDesktop) 0.dp else Nadi2Spacing.lg).heightIn(min = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f).semantics { heading() }, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption)
+        Box(Modifier.height(20.dp).wrapContentHeight(unbounded = true), contentAlignment = Alignment.Center) { action() }
     }
 }
 
