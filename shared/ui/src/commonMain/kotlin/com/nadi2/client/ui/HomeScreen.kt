@@ -87,6 +87,8 @@ import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ThreadStore
+import com.nadi2.client.data.thread.PinsStore
+import androidx.compose.foundation.layout.Arrangement
 import com.nadi2.client.data.thread.appApiFileUploader
 import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.LocalMenuHost
@@ -480,6 +482,8 @@ private fun HomeContent(
     LaunchedEffect(pages?.request) { if (pages?.request != null) profileBot = null }
     LaunchedEffect(profileBot) { if (profileBot != null) pages?.close() }
     val routes = store.routes.collectAsState().value
+    // The open chat's pinned messages: on a computer their button is in the window's top strip.
+    var chatPins by remember { mutableStateOf<PinsStore?>(null) }
     val canReadPages = ServerRoute.READ_PAGE in routes
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
         key(cleared) { OpenChat(
@@ -487,6 +491,7 @@ private fun HomeContent(
             unreadElsewhere = unreadElsewhere,
             canReadPages = canReadPages,
             routes = routes,
+            onPins = { chatPins = it },
             draft = drafts.of(row),
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
@@ -632,8 +637,10 @@ private fun HomeContent(
                         when {
                             destination == Destination.SETTINGS ->
                                 Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.settings_close), { destination = Destination.CHATS }, tint = colors.mutedForeground, iconSize = 17.dp, square = true)
-                            destination == Destination.CHATS && toggleProfile != null ->
-                                Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), toggleProfile, tint = colors.mutedForeground, square = true)
+                            destination == Destination.CHATS -> Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
+                                if (open != null) chatPins?.let { PinnedMessagesButton(it) }
+                                if (toggleProfile != null) Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), toggleProfile, tint = colors.mutedForeground, square = true)
+                            }
                         }
                     },
                 ) {
@@ -898,6 +905,8 @@ private fun OpenChat(
     canReadPages: Boolean = false,
     /** The routes the server has, for what the chat offers. */
     routes: Set<ServerRoute> = emptySet(),
+    /** Told of the open chat's pinned messages, for the window's top strip; null as it closes. */
+    onPins: (PinsStore?) -> Unit = {},
     /** Reads and changes the bot's models; null when the chat is only read. */
     bots: BotRepository? = null,
     commands: AppCommands? = null,
@@ -915,6 +924,11 @@ private fun OpenChat(
         DisposableEffect(store) {
             store.start()
             onDispose { store.stop() }
+        }
+        val pins = remember { if (ServerRoute.PINS in routes) PinsStore(session.appApi { row.spaceId }, row.target) else null }
+        DisposableEffect(pins) {
+            onPins(pins)
+            onDispose { onPins(null) }
         }
         val browser = LocalUriHandler.current
         val pages = LocalPageHost.current
@@ -936,6 +950,7 @@ private fun OpenChat(
                                 onOpenProfile = onOpenProfile, showHeader = !wide, narrow = beside && fits, readOnlyBanner = readOnlyBanner,
                                 modelButton = modelButton, modelMenu = modelMenu, modelNotice = modelNotice, commands = commands,
                                 canReact = ServerRoute.REACT in routes && readOnlyBanner == null,
+                                pins = pins,
                                 // The app has no page of its own for connecting apps yet.
                                 onConnectApp = { row.target.botId?.let { bot -> runCatching { browser.openUri(signedIn.config.webChatUrl(bot)) } } },
                             )

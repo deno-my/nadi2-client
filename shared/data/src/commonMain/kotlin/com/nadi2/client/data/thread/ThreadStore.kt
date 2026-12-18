@@ -263,6 +263,22 @@ class ThreadStore(
         mutableState.update { it.copy(userId = me) }
     }
 
+    /**
+     * Makes sure [messageId] is loaded, reading older pages until it is, at most [maxPages] of
+     * them. Returns false when the chat no longer has it.
+     */
+    suspend fun reveal(messageId: String, maxPages: Int = 25): Boolean {
+        repeat(maxPages) {
+            if (state.value.messages.any { it.id == messageId }) return true
+            if (!state.value.hasOlder) return false
+            val before = olderCursor
+            loadOlder()
+            // A page that did not load (offline) ends the search.
+            if (olderCursor == before) return state.value.messages.any { it.id == messageId }
+        }
+        return state.value.messages.any { it.id == messageId }
+    }
+
     /** Loads the page before the oldest message shown. */
     suspend fun loadOlder() {
         val before = olderCursor ?: return

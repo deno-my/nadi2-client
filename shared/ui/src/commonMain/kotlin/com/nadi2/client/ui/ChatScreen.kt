@@ -107,6 +107,9 @@ import com.nadi2.client.ui.components.ErrorCard
 import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.LocalMessageActions
+import com.nadi2.client.ui.components.LocalBubbleRing
+import com.nadi2.client.data.thread.PinsStore
+import com.nadi2.client.ui.resources.pins_gone
 import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.MessageSlot
 import com.nadi2.client.ui.components.Nadi2Button
@@ -187,6 +190,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.StringResource
@@ -338,6 +344,8 @@ fun ChatScreen(
     commands: AppCommands? = null,
     /** The server takes reactions: the message menu offers emoji and the chips under a message are buttons. */
     canReact: Boolean = false,
+    /** The chat's pinned messages, where the server has them: Pin in the message menu, and the list's jumps. */
+    pins: PinsStore? = null,
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page takes the messages' place, with the composer still under it.
@@ -358,6 +366,31 @@ fun ChatScreen(
         transcriptView(state.messages, state.runTriggers, expandedMarkers, state.userId, state.pendingReactions)
     }
     val onReact: ((String, String) -> Unit)? = if (canReact) ({ id, emoji -> scope.launch { store.react(id, emoji) } }) else null
+    val pinsState = pins?.state?.collectAsState()?.value
+    val pinnedIds = remember(pinsState?.pins) { pinsState?.pins?.mapTo(HashSet()) { it.messageId }.orEmpty() }
+    val onPin: ((ChatMessage) -> Unit)? = if (pins != null && readOnlyBanner == null) ({ message ->
+        scope.launch { pins.setPinned(message.id, message.id !in pinnedIds, message.plainText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(140)) }
+    }) else null
+    val pinDetail = chatPinDetail(state.messages, header, now, zone, timeLabels)
+    // A pin picked from the list: the message, loaded if need be, ringed for a moment.
+    var ringed by remember(store) { mutableStateOf<String?>(null) }
+    var jumpTo by remember(store) { mutableStateOf<String?>(null) }
+    var pinNotice by remember(store) { mutableStateOf<String?>(null) }
+    val goneNotice = stringResource(Res.string.pins_gone)
+    LaunchedEffect(pins) {
+        if (pins == null) return@LaunchedEffect
+        pins.load()
+        pins.jumps.collect { id ->
+            pinNotice = null
+            if (store.reveal(id)) jumpTo = id else pinNotice = goneNotice
+        }
+    }
+    LaunchedEffect(ringed) {
+        if (ringed != null) {
+            delay(JUMP_RING_MS)
+            ringed = null
+        }
+    }
     val items = remember(transcript, now, header.group, timeLabels) {
         chatItems(transcript.messages, now, zone, header.group, timeLabels, transcript.reactions, transcript.foldedCounts, expandedMarkers)
     }
@@ -462,6 +495,17 @@ fun ChatScreen(
     val liveKeys = state.failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
 
     LoadOlderWhenAtTop(listState, store, state)
+    val jumpIndex by rememberUpdatedState(jumpTo?.let { id ->
+        items.indexOfFirst { it is ChatItem.Message && it.message.id == id }.takeIf { it >= 0 }?.let { at -> writing.size + state.failures.size + (items.size - 1 - at) }
+    })
+    LaunchedEffect(jumpTo) {
+        val id = jumpTo ?: return@LaunchedEffect
+        // The message may be a page or two back, still being drawn.
+        val index = withTimeoutOrNull(3_000) { snapshotFlow { jumpIndex }.filterNotNull().first() } ?: return@LaunchedEffect
+        listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height / 3)
+        ringed = id
+        jumpTo = null
+    }
     // The current match scrolls to the middle of the transcript.
     LaunchedEffect(currentMatch) {
         val match = currentMatch ?: return@LaunchedEffect
@@ -502,6 +546,7 @@ fun ChatScreen(
                 PaneHeader(
                     startInset = if (onShowList != null) -Nadi2Spacing.sm else 0.dp,
                     actions = {
+                        if (pins != null) PinnedMessagesButton(pins, pinDetail)
                         if (onOpenProfile != null) {
                             Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), onOpenProfile, tint = colors.mutedForeground, square = true)
                         }
@@ -516,6 +561,7 @@ fun ChatScreen(
                 TopBar(
                     hairline = true,
                     leading = { BackButton(unreadElsewhere, onBack) },
+                    trailing = { if (pins != null) PinnedMessagesButton(pins, pinDetail) },
                     center = {
                         ChatTitle(
                             header, 28.dp, onOpenProfile,
@@ -587,7 +633,10 @@ fun ChatScreen(
                                             null
                                         }
                                         CompositionLocalProvider(LocalFindMarks provides marks) {
-                                            MessageRow(item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold, onReact = onReact)
+                                            MessageRow(
+                                                item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold, onReact = onReact,
+                                                onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
+                                            )
                                         }
                                     }
                                 }
@@ -612,7 +661,7 @@ fun ChatScreen(
                 Modifier.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide && !narrow) 18.dp else if (wide) 12.dp else 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                (state.notice ?: attachNotice ?: modelNotice)?.let {
+                (state.notice ?: pinsState?.notice ?: pinNotice ?: attachNotice ?: modelNotice)?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
                 if (readOnlyBanner == null) Composer(
@@ -802,14 +851,22 @@ private fun MessageRow(
     onToggleFold: (String) -> Unit = {},
     /** Puts or takes back the person's emoji on a message; null where the chat takes no reactions. */
     onReact: ((messageId: String, emoji: String) -> Unit)? = null,
+    /** Pins or unpins a message; null where the chat takes no pins. */
+    onPin: ((ChatMessage) -> Unit)? = null,
+    pinned: Boolean = false,
+    /** Jumped to from the pinned list just now. */
+    ringed: Boolean = false,
 ) {
     val message = item.message
     // A message the server does not have yet cannot be answered, or reacted to.
     val quote: ((String?) -> Unit)? = if (onQuote == null || message.delivery != Delivery.SENT) null else { selected -> message.quote(selected)?.let(onQuote) }
     val react: ((String) -> Unit)? = if (onReact == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { emoji -> onReact(message.id, emoji) }
-    val actions = remember(react != null, item.reactions) { MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }) }
+    val pin: (() -> Unit)? = if (onPin == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { { onPin(message) } }
+    val actions = remember(react != null, item.reactions, pin != null, pinned, message) {
+        MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }, pin, pinned)
+    }
     val pull = if (item.tight) Nadi2Theme.dimens.messageGap - 2.dp else 0.dp
-    CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions) {
+    CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions, LocalBubbleRing provides ringed) {
         Column(Modifier.fillMaxWidth().pulledUp(pull)) {
             MessageBody(item, header, members, onResend, onDiscard)
             // Under another bot's reply line: its replies, folded until opened.
@@ -1109,3 +1166,6 @@ fun formatSize(bytes: Long): String = when {
         if (tenths % 10 == 0L) "${tenths / 10} MB" else "${tenths / 10}.${tenths % 10} MB"
     }
 }
+
+/** How long a message jumped to from the pinned list wears its ring. */
+private const val JUMP_RING_MS = 1_600L

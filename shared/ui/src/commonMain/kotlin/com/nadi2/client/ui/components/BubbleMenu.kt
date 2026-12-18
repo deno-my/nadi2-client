@@ -80,6 +80,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.sp
 import com.nadi2.client.data.thread.MESSAGE_REACTIONS
 import com.nadi2.client.ui.resources.chat_reaction_add
+import com.nadi2.client.ui.resources.chat_pin
+import com.nadi2.client.ui.resources.chat_unpin
 import com.nadi2.client.ui.resources.chat_reaction_remove
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.overlapping
@@ -105,7 +107,13 @@ internal class MessageActions(
     val onReact: ((emoji: String) -> Unit)? = null,
     /** The emoji the person has on the message. */
     val reacted: Set<String> = emptySet(),
+    /** Pins the message or unpins it; null where the chat takes no pins. */
+    val onPin: (() -> Unit)? = null,
+    val pinned: Boolean = false,
 )
+
+/** The message was just jumped to: its bubble wears a ring for a moment. */
+internal val LocalBubbleRing = compositionLocalOf { false }
 
 internal val LocalMessageActions = compositionLocalOf { MessageActions() }
 
@@ -350,6 +358,12 @@ private fun MessageMenu(expanded: Boolean, copyText: String, selected: String, o
                 MenuChoice(Nadi2Icons.Reply, stringResource(Res.string.chat_quote)) {
                     onDismiss()
                     onQuote(selected.ifEmpty { null })
+                }
+            }
+            actions.onPin?.let { pin ->
+                MenuChoice(Nadi2Icons.Pin, stringResource(if (actions.pinned) Res.string.chat_unpin else Res.string.chat_pin)) {
+                    onDismiss()
+                    pin()
                 }
             }
             if (onSelectText != null) {

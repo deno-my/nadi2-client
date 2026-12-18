@@ -5,6 +5,7 @@ import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.ComposerFiles
+import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.ThreadStore
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -28,7 +29,12 @@ internal class FakeChat(
     private val messages: List<String> = emptyList(),
     /** More fields of `GET /thread`, such as `"activeRuns":[...]`, each with a comma before it. */
     private val threadExtra: String = "",
+    /** What `GET /thread/pins` answers. */
+    var pins: String = "[]",
+    /** The status `POST /thread/pin` answers with, and its body. */
+    var pinAnswer: Pair<HttpStatusCode, String> = HttpStatusCode.OK to """{"ok":true}""",
 ) {
+    val pinCalls = CopyOnWriteArrayList<JsonObject>()
     val sent = CopyOnWriteArrayList<JsonObject>()
     private val runs = AtomicInteger()
 
@@ -36,6 +42,11 @@ internal class FakeChat(
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         when (request.url.encodedPath) {
             "/api/app/thread" -> respond("""{"threadId":"t","cursor":9,"olderCursor":null,"messages":[${messages.joinToString(",")}]$threadExtra}""", HttpStatusCode.OK, json)
+            "/api/app/thread/pins" -> respond(pins, HttpStatusCode.OK, json)
+            "/api/app/thread/pin" -> {
+                pinCalls += Json.parseToJsonElement((request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()).jsonObject
+                respond(pinAnswer.second, pinAnswer.first, json)
+            }
             "/api/app/thread/events" -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             "/api/app/thread/send" -> {
                 sent += Json.parseToJsonElement((request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()).jsonObject
@@ -46,8 +57,12 @@ internal class FakeChat(
         }
     }
 
+    private val api = Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine))
+
     fun store(scope: CoroutineScope, botId: String = BOT, files: ComposerFiles? = null): ThreadStore =
-        ThreadStore(Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)), ChatTarget(botId = botId), scope, files = files)
+        ThreadStore(api, ChatTarget(botId = botId), scope, files = files)
+
+    fun pinsStore(botId: String = BOT): PinsStore = PinsStore(api, ChatTarget(botId = botId))
 
     companion object {
         const val BOT = "bot-nadi-225"

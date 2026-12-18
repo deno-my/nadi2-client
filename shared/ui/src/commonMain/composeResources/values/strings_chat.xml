@@ -107,4 +107,12 @@
     <string name="chat_reaction_add">React with %1$s</string>
     <string name="chat_reaction_remove">Take back your %1$s</string>
     <string name="chat_reaction_yours">You reacted</string>
+    <string name="pins_title">Pinned messages</string>
+    <string name="pins_hint">Tap one to see it in the chat. To unpin, press and hold the message.</string>
+    <string name="pins_picture">Picture</string>
+    <string name="chat_pin">Pin message</string>
+    <string name="chat_unpin">Unpin message</string>
+    <string name="pins_gone">That message is no longer in the chat.</string>
+    <string name="pins_you">You</string>
+    <string name="pins_detail">%1$s, %2$s</string>
 </resources>
