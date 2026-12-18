@@ -69,6 +69,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A routine keeps its place in the list when it is switched off or changed, so a second press lands on the same row. The list is in soonest-first order each time it opens.
 
+- On iPhone, VoiceOver offers a routine's Pause or Resume and Delete as actions on its row, as the swipe does.
+
 ### Changed
 
 - The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.

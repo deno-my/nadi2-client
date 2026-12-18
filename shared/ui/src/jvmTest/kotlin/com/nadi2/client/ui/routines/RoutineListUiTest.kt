@@ -1,8 +1,12 @@
 package com.nadi2.client.ui.routines
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithText
@@ -26,11 +30,17 @@ class RoutineListUiTest {
     @AfterTest
     fun stop() = scope.cancel()
 
-    private fun ComposeUiTest.show(server: FakeRoutineServer, full: Boolean, onShowAll: () -> Unit = {}, onOpen: (String) -> Unit = {}): RoutinesViewModel {
+    private fun ComposeUiTest.show(
+        server: FakeRoutineServer,
+        full: Boolean,
+        onShowAll: () -> Unit = {},
+        onOpen: (String) -> Unit = {},
+        formFactor: Nadi2FormFactor = Nadi2FormFactor.DESKTOP,
+    ): RoutinesViewModel {
         val viewModel = RoutinesViewModel(server.api, "b1", scope)
         viewModel.refresh()
         setContent {
-            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+            Nadi2Theme(darkTheme = false, formFactor = formFactor) {
                 Column {
                     if (full) {
                         RoutineListContent(viewModel, "Nadi", onNew = {}, onOpen = { onOpen(it.id) })
@@ -88,6 +98,26 @@ class RoutineListUiTest {
         assertEquals("""{"botId":"b1","runId":"run9"}""", server.sent("/api/app/routines/r3/stop").single())
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Running")).fetchSemanticsNodes().isEmpty() }
     }
+
+    @Test
+    fun aScreenReaderReachesThePhoneSwipeActions() = runComposeUiTest {
+        val server = FakeRoutineServer(listOf(five[1]))
+        server.json("/api/app/routines/r2", FakeRoutineServer.routine("r2", "Morning briefing", active = false))
+        show(server, full = true, formFactor = Nadi2FormFactor.TOUCH)
+        waitUntilExactlyOneExists(hasText("Morning briefing"))
+        // On the row a screen reader focuses, the one that opens the routine, not a wrapper around it.
+        val row = onNode(hasCustomAction("Pause") and hasClickAction() and hasText("Morning briefing"))
+        val actions = row.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(listOf("Pause", "Delete"), actions.map { it.label })
+        runOnIdle { actions.first().action() }
+        waitUntil(timeoutMillis = 5_000) { server.sent("/api/app/routines/r2").isNotEmpty() }
+        assertEquals("""{"active":false}""", server.sent("/api/app/routines/r2").single())
+        runOnIdle { onNode(hasCustomAction("Resume")).fetchSemanticsNode().config[SemanticsActions.CustomActions].last().action() }
+        onNodeWithText("Delete Morning briefing?").assertExists()
+    }
+
+    private fun hasCustomAction(label: String): SemanticsMatcher =
+        SemanticsMatcher("has the action $label") { node -> node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { action -> action.label == label } }
 
     @Test
     fun withNoRoutinesTheListOffersToMakeOne() = runComposeUiTest {

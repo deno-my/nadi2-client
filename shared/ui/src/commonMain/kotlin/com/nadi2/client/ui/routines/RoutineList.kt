@@ -30,8 +30,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -265,25 +267,29 @@ fun RoutineListContent(
             RoutineCard {
                 state.routines.forEachIndexed { index, routine ->
                     if (index > 0) RowDivider()
+                    val leading = SwipeAction(
+                        if (routine.active) pause else resume,
+                        if (routine.active) Nadi2Icons.Pause else Nadi2Icons.Play,
+                        colors.mutedForeground,
+                    ) { viewModel.setActive(routine.id, !routine.active) }
+                    val trailing = listOf(SwipeAction(delete, Nadi2Icons.Trash2, colors.destructive) { deleting = routine })
                     val row = @Composable {
                         RoutineRow(
                             routine,
                             onOpen = { onOpen(routine) },
                             onActive = { viewModel.setActive(routine.id, it) },
                             onStop = { viewModel.stop(routine.id) },
-                            modifier = if (desktop) Modifier else Modifier.background(colors.card),
+                            // VoiceOver and TalkBack offer the swipe actions on the row they focus.
+                            modifier = if (desktop) {
+                                Modifier
+                            } else {
+                                Modifier.background(colors.card).semantics {
+                                    customActions = (listOf(leading) + trailing).map { action -> CustomAccessibilityAction(action.label) { action.onClick(); true } }
+                                }
+                            },
                         )
                     }
-                    if (desktop) row() else SwipeRow(
-                        key = routine.id,
-                        openSwipe = openSwipe,
-                        leading = SwipeAction(
-                            if (routine.active) pause else resume,
-                            if (routine.active) Nadi2Icons.Pause else Nadi2Icons.Play,
-                            colors.mutedForeground,
-                        ) { viewModel.setActive(routine.id, !routine.active) },
-                        trailing = listOf(SwipeAction(delete, Nadi2Icons.Trash2, colors.destructive) { deleting = routine }),
-                    ) { row() }
+                    if (desktop) row() else SwipeRow(key = routine.id, openSwipe = openSwipe, leading = leading, trailing = trailing) { row() }
                 }
             }
             Text(

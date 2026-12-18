@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -604,7 +605,8 @@ private fun ValueRow(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
     ) {
         Nadi2Icon(icon, 22.dp, colors.mutedForeground, Modifier.padding(end = Nadi2Spacing.xxs))
         Text(title, Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.control, maxLines = 1)
-        Text(value, color = colors.mutedForeground, style = Nadi2Theme.type.control, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        // Measured before the weighted title, so the value and chevron sit at the right edge.
+        Text(value, color = colors.mutedForeground, style = Nadi2Theme.type.control, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
         Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
     }
 }
