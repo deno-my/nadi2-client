@@ -92,4 +92,5 @@
         <item>Sab</item>
         <item>Ahd</item>
     </string-array>
+    <string name="chat_jump_newest">Lompat ke mesej terbaharu</string>
 </resources>

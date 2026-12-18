@@ -12,6 +12,9 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsFocused
@@ -154,5 +157,18 @@ class ChatScreenUiTest {
         onNodeWithText("Quote").performClick()
         onNodeWithTag(QUOTE_TAG).assertTextContains("early")
         onNodeWithText("Done").assertDoesNotExist()
+    }
+
+    @Test
+    fun jumpToTheNewestShowsOnlyAwayFromTheBottomAndBringsItBack() = runComposeUiTest {
+        val long = (1..30).map { FakeChat.message("j$it", it, if (it % 2 == 0) "bot" else "user", "Line number $it") }
+        show(FakeChat(long))
+        waitFor("Line number 30")
+        onNodeWithContentDescription("Jump to the newest message").assertDoesNotExist()
+        onNode(hasScrollToIndexAction()).performScrollToIndex(25)
+        waitForIdle()
+        onNodeWithContentDescription("Jump to the newest message").assertExists().performClick()
+        waitUntil(timeoutMillis = 5_000) { runCatching { onNodeWithText("Line number 30").assertIsDisplayed() }.isSuccess }
+        waitUntil(timeoutMillis = 5_000) { runCatching { onNodeWithContentDescription("Jump to the newest message").assertDoesNotExist() }.isSuccess }
     }
 }

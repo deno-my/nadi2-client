@@ -51,6 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The first steps of a new account: a short survey, the plan (Free, Monthly or Yearly), setting up your AI, and a first chat with Nadi. On iPhone a plan is paid for through the App Store, at the store's price; on a computer in the browser.
 - Nadi's first question is answered or dismissed as on the web: the reply and the apps it suggests connecting are the same, and an answer given on one device shows on the others. Connect opens the bot's chat in the web app.
 - A banner over the Space tabs and the chat list when your email is not verified, with Resend, and a question when your device is in another time zone than your account.
+- A round button over the bottom of a chat brings back the newest message. It shows once you scroll more than a little way up, and fades in and out unless Reduce Motion is on.
 
 ### Changed
 

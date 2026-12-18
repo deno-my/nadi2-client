@@ -99,4 +99,5 @@
         <item>Sat</item>
         <item>Sun</item>
     </string-array>
+    <string name="chat_jump_newest">Jump to the newest message</string>
 </resources>

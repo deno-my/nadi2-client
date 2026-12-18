@@ -115,6 +115,8 @@ import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.UserBubble
 import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.components.JumpToNewest
+import com.nadi2.client.ui.components.rememberAwayFromNewest
 import com.nadi2.client.ui.files.ChatFileHost
 import com.nadi2.client.ui.files.FileCard
 import com.nadi2.client.ui.files.ImageViewerHost
@@ -557,6 +559,13 @@ fun ChatScreen(
                         }
                         if (state.loadingOlder) item(key = "older") { Spinner() }
                     }
+                }
+                if (page == null) {
+                    JumpToNewest(
+                        rememberAwayFromNewest(listState),
+                        onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                    )
                 }
             }
             val side = if (wide && !narrow) 32.dp else 12.dp
