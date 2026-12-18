@@ -80,7 +80,7 @@ internal fun EventTriggerCards(
             if (domain != null) {
                 SmallLabel(stringResource(Res.string.routine_email_who))
                 SegmentedControl(
-                    listOf(Segment(stringResource(Res.string.routine_email_only_me), "owner"), Segment(stringResource(Res.string.routine_email_domain, domain), "domain")),
+                    listOf(Segment("owner", stringResource(Res.string.routine_email_only_me)), Segment("domain", stringResource(Res.string.routine_email_domain, domain))),
                     draft.emailSenders,
                     onSelect = { senders -> if (editable) onDraft { it.copy(emailSenders = senders) } },
                     track = if (Nadi2Theme.isDesktop) colors.muted else colors.background,
@@ -188,7 +188,11 @@ private fun InboundCard(
         if (url != null) CopyLine(stringResource(Res.string.routine_url), url)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
             Text(stringResource(Res.string.routine_key), Modifier.width(44.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-            Text("Bearer ••••••••", Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.mono, maxLines = 1)
+            // The mono face has no bullet, so the dots are in the text face.
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                Text("Bearer", color = colors.foreground, style = Nadi2Theme.type.mono, maxLines = 1)
+                Text("••••••••", color = colors.foreground, style = Nadi2Theme.type.control, maxLines = 1)
+            }
             if (canAddInbound && editable) {
                 Nadi2Button(stringResource(Res.string.routine_new_key), { confirming = true }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, icon = Nadi2Icons.KeyRound, pill = !Nadi2Theme.isDesktop)
             }

@@ -153,7 +153,22 @@ class RoutineEditorUiTest {
         onNodeWithText("Copy it now. It will not be shown again.").assertExists()
         onNodeWithText("Done").performClick()
         waitUntilExactlyOneExists(hasText("https://app.nadi2.example/api/v1/bots/b1/webhook"))
-        onNodeWithText("Bearer ••••••••").assertExists()
+        onNodeWithText("••••••••").assertExists()
+    }
+
+    @Test
+    fun anEmailTriggerSaysWhoCanStartIt() = runComposeUiTest {
+        val invoices = FakeRoutineServer.routine("r4", "Invoice emails", crons = "[]", extra = ",\"emailSenders\":\"owner\"")
+        val server = FakeRoutineServer(listOf(invoices))
+        server.json("/api/app/routines/r4", invoices)
+        show(server, ProfileStep.Editor("r4"))
+        waitUntilExactlyOneExists(hasText("Anyone at @rahman.my"))
+        onNodeWithText("nadi.aina@nadi2.example").assertExists()
+        onNodeWithText("Only me").assertExists()
+        onNodeWithText("Anyone at @rahman.my").performClick()
+        onNodeWithText("Save").performClick()
+        waitUntil(timeoutMillis = 5_000) { server.sent("/api/app/routines/r4").isNotEmpty() }
+        assertEquals("""{"emailSenders":"domain"}""", server.sent("/api/app/routines/r4").single())
     }
 
     @Test
