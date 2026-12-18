@@ -50,10 +50,10 @@ fun RoutinePages(
     when (page) {
         is ProfileStep.Editor -> RoutineEditorPage(
             viewModel, page, botName, wide, catalog, onClose, onBack, open,
-            history = {},
-            lastRun = { null },
+            history = { RunHistoryInline(viewModel, it, onOpenRun) },
+            lastRun = { lastRunText(it) },
         )
-        // The run history arrives with the next change.
+        is ProfileStep.History -> RunHistoryPage(viewModel, page.routineId, wide, onClose, onBack, onOpenRun)
         else -> LaunchedEffect(page) { onBack() }
     }
 }

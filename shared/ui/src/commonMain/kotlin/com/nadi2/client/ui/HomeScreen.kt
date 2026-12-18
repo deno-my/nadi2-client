@@ -512,6 +512,8 @@ private fun HomeContent(
     // The open chat's pinned messages: on a computer their button is in the window's top strip.
     var chatPins by remember { mutableStateOf<PinsStore?>(null) }
     val canReadPages = ServerRoute.READ_PAGE in routes
+    // A routine run's reply to show when its chat opens: the chat's key and the message.
+    var jumpToMessage by remember { mutableStateOf<Pair<Any, String>?>(null) }
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
         key(cleared) { OpenChat(
             session, signedIn, row, wide,
@@ -526,6 +528,8 @@ private fun HomeContent(
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
             bots = botsIn(row.spaceId),
             commands = commands,
+            jumpRequest = jumpToMessage?.takeIf { it.first == row.key }?.second,
+            onJumpHandled = { jumpToMessage = null },
         ) }
     }
     val onArchived: (String) -> Unit = { botId ->
@@ -561,6 +565,15 @@ private fun HomeContent(
             openEdit = editBot == botId,
             onEditOpened = { editBot = null },
             routineChanges = store.routineChanges,
+            onOpenRun = { groupId, messageId ->
+                val row = groupId?.let { state.list.row(ChatRow.Kind.GROUP, it) } ?: state.list.botRow(botId)
+                if (row != null) {
+                    jumpToMessage = row.key to messageId
+                    openRow(row)
+                    destination = Destination.CHATS
+                    if (!wide) profileBot = null
+                }
+            },
             onOpenGroup = { groupId ->
                 state.list.row(ChatRow.Kind.GROUP, groupId)?.let { row ->
                     openRow(row)
@@ -951,6 +964,9 @@ private fun OpenChat(
     /** Reads and changes the bot's models; null when the chat is only read. */
     bots: BotRepository? = null,
     commands: AppCommands? = null,
+    /** A message to show as the chat opens; [onJumpHandled] clears it. */
+    jumpRequest: String? = null,
+    onJumpHandled: () -> Unit = {},
 ) {
     key(row.key) {
         val scope = rememberCoroutineScope()
@@ -995,6 +1011,8 @@ private fun OpenChat(
                                 canStopHelpers = ServerRoute.STOP_HELPER in routes,
                                 onOpenBot = onOpenBot,
                                 onAddCredit = onAddCredit,
+                                jumpRequest = jumpRequest,
+                                onJumpHandled = onJumpHandled,
                                 // The app has no page of its own for connecting apps yet.
                                 onConnectApp = { row.target.botId?.let { bot -> runCatching { browser.openUri(signedIn.config.webChatUrl(bot)) } } },
                             )
