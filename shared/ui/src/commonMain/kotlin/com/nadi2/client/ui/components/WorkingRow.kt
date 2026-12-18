@@ -55,7 +55,7 @@ fun WorkingWord(modifier: Modifier = Modifier) {
 
 /** Passes a band of [light] over what this draws, left to right, in the same frames as the bots at work ([workingFrames]). Only the drawing runs again for each frame. */
 @Composable
-private fun Modifier.shimmer(light: Color): Modifier {
+internal fun Modifier.shimmer(light: Color): Modifier {
     val clock = LocalAvatarClock.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var time by remember { mutableLongStateOf(clock()) }
@@ -74,3 +74,7 @@ private fun Modifier.shimmer(light: Color): Modifier {
         )
     }
 }
+
+/** The shimmer of a chat at work, for other words that say work is going on, such as a routine's "Running". */
+@Composable
+internal fun Modifier.workingShimmer(): Modifier = shimmer(if (Nadi2Theme.colors.isDark) Color.White else tokenColor("#C9CCD2"))

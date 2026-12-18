@@ -60,6 +60,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A running helper's card has Stop, which stops only that helper, on a server with POST /thread/stop-helper. The card of a bot this one made opens that bot's chat.
 - A low credit notice above the chat list when the space has under $0.30 of credit and can buy more. Someone who manages billing gets Add credit, which opens the billing page asking how much; anyone else is told to ask the account owner. A chat's credit notice offers Add credit to them too.
 
+- A bot's profile has a Routines section: the three that run soonest, a + to make one and "Show all" for the full list. Each says what starts it and when it runs next, or why it is off ("Paused after 5 failed runs" when the server switched it off). A switch turns one on or off at once; a run going now shows "Running" with a green dot and Stop. On a phone a row swipes right to pause or resume and left to delete. The list reads again when the app comes back and when the server says a routine changed.
+
+- The routine editor: Active, Run now, Name, Instruction and When to run (in the routine's time zone), with a card for each trigger. Schedules pick How often and a time, or take a cron line. Ends, Advanced (model, thinking, Run in the chat, Remember reported and skipped items) and, on a phone, Run history open from rows. Save sends only what changed and is refused with "Name this routine." or "Write what this routine should do." when those are empty. A routine changed elsewhere meanwhile keeps your edits to save again, and leaving with edits asks "Discard unsaved changes?". Delete asks first. Another member's routine is read only, says whose it is, and offers Make a copy, which starts paused and without the triggers only the bot's creator can add.
+- Event triggers in the editor: email to the bot's address (Only me, or anyone at your domain), a chat app's messages, a webhook and Git events with their address, a hidden key and New key (shown once), "Only when it contains" words, and conditions the chat set, each removable. A change watch shows what it checks and can be removed; it is changed by asking the bot in the chat. Only the bot's creator is offered the email, chat app, webhook and Git triggers.
+
+- Run now starts a routine at once (one press is one run) and says "Routine started", with Open chat when the run went to a group chat. Run history: on a computer the latest five runs sit under the editor, a failed one with its error and Details; on a phone they have their own page, where a failed run opens a sheet with the error, Copy and Run now. Load older runs reads 20 more at a time. A run with a reply opens its chat at that reply, reading back as far as needed.
+
+- A routine keeps its place in the list when it is switched off or changed, so a second press lands on the same row. The list is in soonest-first order each time it opens.
+
+- On iPhone, VoiceOver offers a routine's Pause or Resume and Delete as actions on its row, as the swipe does.
+
 ### Changed
 
 - The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.

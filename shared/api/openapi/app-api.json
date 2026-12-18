@@ -10617,6 +10617,3052 @@
         ]
       }
     },
+    "/bots/{botId}/webhook": {
+      "post": {
+        "operationId": "bots.ensureWebhookSecret",
+        "description": "Makes sure the bot has a webhook key, for a routine's webhook or Git trigger. `secret` is there only when this call made the key: show it once. `path` is where senders post, after the server's `inboundOrigin` from `/me`, or its own address. Only the bot's creator may make a key.",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "name": "botId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "secret": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "webhookConfigured": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "webhookConfigured"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/bots/{botId}/webhook/rotate": {
+      "post": {
+        "operationId": "bots.rotateWebhookSecret",
+        "description": "Replaces the bot's webhook key and answers the new one, the only time it is shown. Senders with the old key stop working. Only the bot's creator may.",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "name": "botId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "secret": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "webhookConfigured": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "secret",
+                    "path",
+                    "webhookConfigured"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/bots/{botId}/routines": {
+      "get": {
+        "operationId": "routines.list",
+        "description": "The bot's routines that the signed-in member can see. `activeRunId` names a run that is going now, which `/routines/{routineId}/stop` stops. `editable` false means another member owns it: they may still switch it on or off, run it, copy it or delete it. `failurePaused` says the server switched it off after its runs kept failing; switching it on clears that.",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "name": "botId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "botId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "prompt": {
+                        "type": "string"
+                      },
+                      "crons": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "timezone": {
+                        "type": "string"
+                      },
+                      "active": {
+                        "type": "boolean"
+                      },
+                      "activeRunId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "notify": {
+                        "type": "boolean"
+                      },
+                      "inChat": {
+                        "type": "boolean",
+                        "default": false
+                      },
+                      "rememberItems": {
+                        "type": "boolean"
+                      },
+                      "webhookEnabled": {
+                        "type": "boolean"
+                      },
+                      "githubEnabled": {
+                        "type": "boolean"
+                      },
+                      "messageProvider": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 50,
+                            "pattern": "^[a-z0-9._-]+$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "emailSenders": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "owner",
+                              "domain"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "eventFilters": {
+                        "type": "object",
+                        "propertyNames": {
+                          "enum": [
+                            "webhook",
+                            "git",
+                            "email",
+                            "chat",
+                            "watch"
+                          ],
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": "object",
+                          "properties": {
+                            "contains": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 10,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              }
+                            },
+                            "where": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              },
+                              "additionalProperties": {
+                                "type": "array",
+                                "minItems": 1,
+                                "maxItems": 50,
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "default": {}
+                      },
+                      "modelProvider": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "modelId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "thinkingLevel": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "off",
+                              "minimal",
+                              "low",
+                              "medium",
+                              "high",
+                              "xhigh",
+                              "max"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "watch": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "enum": [
+                                  "files",
+                                  "command",
+                                  "tool",
+                                  "http",
+                                  "mcp",
+                                  "restock"
+                                ],
+                                "type": "string"
+                              },
+                              "paths": {
+                                "type": "array",
+                                "minItems": 1,
+                                "maxItems": 20,
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500
+                                }
+                              },
+                              "command": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2000
+                              },
+                              "tool": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "url": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2000
+                              },
+                              "args": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              },
+                              "mcpEvent": {
+                                "type": "object",
+                                "properties": {
+                                  "serverId": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256
+                                  },
+                                  "arguments": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "boolean"
+                                        },
+                                        {
+                                          "type": "null"
+                                        },
+                                        {
+                                          "type": "array",
+                                          "items": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "boolean"
+                                              },
+                                              {
+                                                "type": "null"
+                                              },
+                                              {
+                                                "type": "array",
+                                                "items": {
+                                                  "anyOf": [
+                                                    {},
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              {
+                                                "type": "object",
+                                                "propertyNames": {
+                                                  "type": "string"
+                                                },
+                                                "additionalProperties": {}
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "propertyNames": {
+                                            "type": "string"
+                                          },
+                                          "additionalProperties": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "boolean"
+                                              },
+                                              {
+                                                "type": "null"
+                                              },
+                                              {
+                                                "type": "array",
+                                                "items": {
+                                                  "anyOf": [
+                                                    {},
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              {
+                                                "type": "object",
+                                                "propertyNames": {
+                                                  "type": "string"
+                                                },
+                                                "additionalProperties": {}
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "default": {}
+                                  }
+                                },
+                                "required": [
+                                  "serverId",
+                                  "name"
+                                ]
+                              },
+                              "track": {
+                                "type": "array",
+                                "minItems": 1,
+                                "maxItems": 5,
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100
+                                }
+                              },
+                              "variant": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "everyMinutes": {
+                                "type": "integer",
+                                "minimum": 5,
+                                "maximum": 1440,
+                                "default": 15
+                              },
+                              "loud": {
+                                "type": "boolean",
+                                "default": false
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "watchState": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "checkedAt": {
+                                "type": "string"
+                              },
+                              "outcome": {
+                                "enum": [
+                                  "baseline",
+                                  "unchanged",
+                                  "changed",
+                                  "failed"
+                                ],
+                                "type": "string"
+                              },
+                              "retrying": {
+                                "type": "boolean"
+                              },
+                              "fingerprint": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "entries": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "detail": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "restock": {
+                                "type": "object",
+                                "properties": {
+                                  "availability": {
+                                    "enum": [
+                                      "available",
+                                      "unavailable",
+                                      "unknown"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "lastKnownAvailability": {
+                                    "enum": [
+                                      "available",
+                                      "unavailable"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "unknownChecks": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 100
+                                  },
+                                  "productName": {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  "variant": {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  "price": {
+                                    "type": "string",
+                                    "maxLength": 80
+                                  },
+                                  "seller": {
+                                    "type": "string",
+                                    "maxLength": 120
+                                  }
+                                },
+                                "required": [
+                                  "availability"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "checkedAt",
+                              "outcome",
+                              "fingerprint",
+                              "detail"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "lastRunAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "nextRunAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "endsAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "scheduleDelayed": {
+                        "type": "boolean"
+                      },
+                      "createdAt": {
+                        "type": "string"
+                      },
+                      "editable": {
+                        "type": "boolean"
+                      },
+                      "canUseInboundTriggers": {
+                        "type": "boolean"
+                      },
+                      "runsAs": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "isViewer": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "isViewer"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "useComputer": {
+                        "type": "boolean"
+                      },
+                      "alwaysAllowNote": {
+                        "enum": [
+                          "group",
+                          "other_owner",
+                          "shared_space",
+                          "other_chat",
+                          "watch",
+                          "events",
+                          "not_approved",
+                          "webhook"
+                        ],
+                        "type": "string"
+                      },
+                      "failurePaused": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "botId",
+                      "name",
+                      "prompt",
+                      "crons",
+                      "timezone",
+                      "active",
+                      "notify",
+                      "webhookEnabled",
+                      "githubEnabled",
+                      "messageProvider",
+                      "modelProvider",
+                      "modelId",
+                      "thinkingLevel",
+                      "watch",
+                      "watchState",
+                      "lastRunAt",
+                      "nextRunAt",
+                      "createdAt",
+                      "failurePaused"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "routines.create",
+        "description": "Makes a routine for the bot. It needs a trigger: `crons`, `webhookEnabled`, `githubEnabled`, `messageProvider` or `emailSenders`. Only the bot's creator may add a webhook, Git or email trigger. A refusal's `message` is a sentence to show.",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "name": "botId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "crons": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "default": []
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "default": "UTC"
+                  },
+                  "notify": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "inChat": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "rememberItems": {
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "webhookEnabled": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "githubEnabled": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "messageProvider": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 50,
+                        "pattern": "^[a-z0-9._-]+$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "emailSenders": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "owner",
+                          "domain"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "eventFilters": {
+                    "type": "object",
+                    "propertyNames": {
+                      "enum": [
+                        "webhook",
+                        "git",
+                        "email",
+                        "chat",
+                        "watch"
+                      ],
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "contains": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 10,
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          }
+                        },
+                        "where": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "additionalProperties": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "default": {}
+                  },
+                  "modelProvider": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "modelId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "thinkingLevel": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "off",
+                          "minimal",
+                          "low",
+                          "medium",
+                          "high",
+                          "xhigh",
+                          "max"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "watch": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "files",
+                              "command",
+                              "tool",
+                              "http",
+                              "mcp",
+                              "restock"
+                            ],
+                            "type": "string"
+                          },
+                          "paths": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500
+                            }
+                          },
+                          "command": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2000
+                          },
+                          "tool": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "url": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2000
+                          },
+                          "args": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          },
+                          "mcpEvent": {
+                            "type": "object",
+                            "properties": {
+                              "serverId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256
+                              },
+                              "arguments": {
+                                "default": {}
+                              }
+                            },
+                            "required": [
+                              "serverId",
+                              "name"
+                            ]
+                          },
+                          "track": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 5,
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            }
+                          },
+                          "variant": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "everyMinutes": {
+                            "type": "integer",
+                            "minimum": 5,
+                            "maximum": 1440,
+                            "default": 15
+                          },
+                          "loud": {
+                            "type": "boolean",
+                            "default": false
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "endsAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "prompt"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "botId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "crons": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "timezone": {
+                      "type": "string"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "activeRunId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "notify": {
+                      "type": "boolean"
+                    },
+                    "inChat": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "rememberItems": {
+                      "type": "boolean"
+                    },
+                    "webhookEnabled": {
+                      "type": "boolean"
+                    },
+                    "githubEnabled": {
+                      "type": "boolean"
+                    },
+                    "messageProvider": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 50,
+                          "pattern": "^[a-z0-9._-]+$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "emailSenders": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "owner",
+                            "domain"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "eventFilters": {
+                      "type": "object",
+                      "propertyNames": {
+                        "enum": [
+                          "webhook",
+                          "git",
+                          "email",
+                          "chat",
+                          "watch"
+                        ],
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "contains": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 10,
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "where": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "additionalProperties": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "default": {}
+                    },
+                    "modelProvider": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "modelId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "thinkingLevel": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "off",
+                            "minimal",
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "watch": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "enum": [
+                                "files",
+                                "command",
+                                "tool",
+                                "http",
+                                "mcp",
+                                "restock"
+                              ],
+                              "type": "string"
+                            },
+                            "paths": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 20,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 500
+                              }
+                            },
+                            "command": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2000
+                            },
+                            "tool": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "url": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2000
+                            },
+                            "args": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            },
+                            "mcpEvent": {
+                              "type": "object",
+                              "properties": {
+                                "serverId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "arguments": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "boolean"
+                                      },
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "boolean"
+                                            },
+                                            {
+                                              "type": "null"
+                                            },
+                                            {
+                                              "type": "array",
+                                              "items": {
+                                                "anyOf": [
+                                                  {},
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string"
+                                              },
+                                              "additionalProperties": {}
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "boolean"
+                                            },
+                                            {
+                                              "type": "null"
+                                            },
+                                            {
+                                              "type": "array",
+                                              "items": {
+                                                "anyOf": [
+                                                  {},
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string"
+                                              },
+                                              "additionalProperties": {}
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "default": {}
+                                }
+                              },
+                              "required": [
+                                "serverId",
+                                "name"
+                              ]
+                            },
+                            "track": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 5,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              }
+                            },
+                            "variant": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "everyMinutes": {
+                              "type": "integer",
+                              "minimum": 5,
+                              "maximum": 1440,
+                              "default": 15
+                            },
+                            "loud": {
+                              "type": "boolean",
+                              "default": false
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "watchState": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "checkedAt": {
+                              "type": "string"
+                            },
+                            "outcome": {
+                              "enum": [
+                                "baseline",
+                                "unchanged",
+                                "changed",
+                                "failed"
+                              ],
+                              "type": "string"
+                            },
+                            "retrying": {
+                              "type": "boolean"
+                            },
+                            "fingerprint": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "entries": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "detail": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "restock": {
+                              "type": "object",
+                              "properties": {
+                                "availability": {
+                                  "enum": [
+                                    "available",
+                                    "unavailable",
+                                    "unknown"
+                                  ],
+                                  "type": "string"
+                                },
+                                "lastKnownAvailability": {
+                                  "enum": [
+                                    "available",
+                                    "unavailable"
+                                  ],
+                                  "type": "string"
+                                },
+                                "unknownChecks": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "productName": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                "variant": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                "price": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                },
+                                "seller": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                }
+                              },
+                              "required": [
+                                "availability"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "checkedAt",
+                            "outcome",
+                            "fingerprint",
+                            "detail"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lastRunAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "nextRunAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "endsAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "scheduleDelayed": {
+                      "type": "boolean"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "editable": {
+                      "type": "boolean"
+                    },
+                    "canUseInboundTriggers": {
+                      "type": "boolean"
+                    },
+                    "runsAs": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "isViewer": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "isViewer"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "useComputer": {
+                      "type": "boolean"
+                    },
+                    "alwaysAllowNote": {
+                      "enum": [
+                        "group",
+                        "other_owner",
+                        "shared_space",
+                        "other_chat",
+                        "watch",
+                        "events",
+                        "not_approved",
+                        "webhook"
+                      ],
+                      "type": "string"
+                    },
+                    "failurePaused": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "botId",
+                    "name",
+                    "prompt",
+                    "crons",
+                    "timezone",
+                    "active",
+                    "notify",
+                    "webhookEnabled",
+                    "githubEnabled",
+                    "messageProvider",
+                    "modelProvider",
+                    "modelId",
+                    "thinkingLevel",
+                    "watch",
+                    "watchState",
+                    "lastRunAt",
+                    "nextRunAt",
+                    "createdAt",
+                    "failurePaused"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/routines/{routineId}": {
+      "post": {
+        "operationId": "routines.update",
+        "description": "Changes the fields sent and keeps the others. Any member may send `active` alone; only the routine's owner may change anything else. A routine changed elsewhere at the same moment answers 409 `CONFLICT`: read it again and resend.",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "name": "routineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "crons": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "notify": {
+                    "type": "boolean"
+                  },
+                  "inChat": {
+                    "type": "boolean"
+                  },
+                  "rememberItems": {
+                    "type": "boolean"
+                  },
+                  "useComputer": {
+                    "type": "boolean"
+                  },
+                  "webhookEnabled": {
+                    "type": "boolean"
+                  },
+                  "githubEnabled": {
+                    "type": "boolean"
+                  },
+                  "messageProvider": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 50,
+                        "pattern": "^[a-z0-9._-]+$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "emailSenders": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "owner",
+                          "domain"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "eventFilters": {
+                    "type": "object",
+                    "propertyNames": {
+                      "enum": [
+                        "webhook",
+                        "git",
+                        "email",
+                        "chat",
+                        "watch"
+                      ],
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "contains": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 10,
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          }
+                        },
+                        "where": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "additionalProperties": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "modelProvider": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "modelId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "thinkingLevel": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "off",
+                          "minimal",
+                          "low",
+                          "medium",
+                          "high",
+                          "xhigh",
+                          "max"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "runAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "watch": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "files",
+                              "command",
+                              "tool",
+                              "http",
+                              "mcp",
+                              "restock"
+                            ],
+                            "type": "string"
+                          },
+                          "paths": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500
+                            }
+                          },
+                          "command": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2000
+                          },
+                          "tool": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "url": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2000
+                          },
+                          "args": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          },
+                          "mcpEvent": {
+                            "type": "object",
+                            "properties": {
+                              "serverId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256
+                              },
+                              "arguments": {
+                                "default": {}
+                              }
+                            },
+                            "required": [
+                              "serverId",
+                              "name"
+                            ]
+                          },
+                          "track": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 5,
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            }
+                          },
+                          "variant": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "everyMinutes": {
+                            "type": "integer",
+                            "minimum": 5,
+                            "maximum": 1440,
+                            "default": 15
+                          },
+                          "loud": {
+                            "type": "boolean",
+                            "default": false
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "endsAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "botId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "crons": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "timezone": {
+                      "type": "string"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "activeRunId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "notify": {
+                      "type": "boolean"
+                    },
+                    "inChat": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "rememberItems": {
+                      "type": "boolean"
+                    },
+                    "webhookEnabled": {
+                      "type": "boolean"
+                    },
+                    "githubEnabled": {
+                      "type": "boolean"
+                    },
+                    "messageProvider": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 50,
+                          "pattern": "^[a-z0-9._-]+$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "emailSenders": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "owner",
+                            "domain"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "eventFilters": {
+                      "type": "object",
+                      "propertyNames": {
+                        "enum": [
+                          "webhook",
+                          "git",
+                          "email",
+                          "chat",
+                          "watch"
+                        ],
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "contains": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 10,
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "where": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "additionalProperties": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "default": {}
+                    },
+                    "modelProvider": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "modelId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "thinkingLevel": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "off",
+                            "minimal",
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "watch": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "enum": [
+                                "files",
+                                "command",
+                                "tool",
+                                "http",
+                                "mcp",
+                                "restock"
+                              ],
+                              "type": "string"
+                            },
+                            "paths": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 20,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 500
+                              }
+                            },
+                            "command": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2000
+                            },
+                            "tool": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "url": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2000
+                            },
+                            "args": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            },
+                            "mcpEvent": {
+                              "type": "object",
+                              "properties": {
+                                "serverId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "arguments": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "boolean"
+                                      },
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "boolean"
+                                            },
+                                            {
+                                              "type": "null"
+                                            },
+                                            {
+                                              "type": "array",
+                                              "items": {
+                                                "anyOf": [
+                                                  {},
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string"
+                                              },
+                                              "additionalProperties": {}
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "boolean"
+                                            },
+                                            {
+                                              "type": "null"
+                                            },
+                                            {
+                                              "type": "array",
+                                              "items": {
+                                                "anyOf": [
+                                                  {},
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string"
+                                              },
+                                              "additionalProperties": {}
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "default": {}
+                                }
+                              },
+                              "required": [
+                                "serverId",
+                                "name"
+                              ]
+                            },
+                            "track": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 5,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              }
+                            },
+                            "variant": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "everyMinutes": {
+                              "type": "integer",
+                              "minimum": 5,
+                              "maximum": 1440,
+                              "default": 15
+                            },
+                            "loud": {
+                              "type": "boolean",
+                              "default": false
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "watchState": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "checkedAt": {
+                              "type": "string"
+                            },
+                            "outcome": {
+                              "enum": [
+                                "baseline",
+                                "unchanged",
+                                "changed",
+                                "failed"
+                              ],
+                              "type": "string"
+                            },
+                            "retrying": {
+                              "type": "boolean"
+                            },
+                            "fingerprint": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "entries": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "detail": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "restock": {
+                              "type": "object",
+                              "properties": {
+                                "availability": {
+                                  "enum": [
+                                    "available",
+                                    "unavailable",
+                                    "unknown"
+                                  ],
+                                  "type": "string"
+                                },
+                                "lastKnownAvailability": {
+                                  "enum": [
+                                    "available",
+                                    "unavailable"
+                                  ],
+                                  "type": "string"
+                                },
+                                "unknownChecks": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "productName": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                "variant": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                "price": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                },
+                                "seller": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                }
+                              },
+                              "required": [
+                                "availability"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "checkedAt",
+                            "outcome",
+                            "fingerprint",
+                            "detail"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lastRunAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "nextRunAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "endsAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "scheduleDelayed": {
+                      "type": "boolean"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "editable": {
+                      "type": "boolean"
+                    },
+                    "canUseInboundTriggers": {
+                      "type": "boolean"
+                    },
+                    "runsAs": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "isViewer": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "isViewer"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "useComputer": {
+                      "type": "boolean"
+                    },
+                    "alwaysAllowNote": {
+                      "enum": [
+                        "group",
+                        "other_owner",
+                        "shared_space",
+                        "other_chat",
+                        "watch",
+                        "events",
+                        "not_approved",
+                        "webhook"
+                      ],
+                      "type": "string"
+                    },
+                    "failurePaused": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "botId",
+                    "name",
+                    "prompt",
+                    "crons",
+                    "timezone",
+                    "active",
+                    "notify",
+                    "webhookEnabled",
+                    "githubEnabled",
+                    "messageProvider",
+                    "modelProvider",
+                    "modelId",
+                    "thinkingLevel",
+                    "watch",
+                    "watchState",
+                    "lastRunAt",
+                    "nextRunAt",
+                    "createdAt",
+                    "failurePaused"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/routines/{routineId}/remove": {
+      "post": {
+        "operationId": "routines.remove",
+        "description": "Deletes the routine and its run history. Any member may.",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "name": "routineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/routines/{routineId}/run": {
+      "post": {
+        "operationId": "routines.testRun",
+        "description": "Runs the routine now. A repeat with the same `clientNonce` starts nothing new. `groupId` is the group chat the run went to, null when it ran in the bot's own chat.",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "name": "routineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clientNonce": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "groupId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "runId",
+                    "groupId"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/routines/{routineId}/stop": {
+      "post": {
+        "operationId": "routines.stopRun",
+        "description": "Stops the routine's run `runId` (its `activeRunId`). A finished run is left.",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "name": "routineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "botId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "runId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "botId",
+                  "runId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/routines/{routineId}/runs": {
+      "get": {
+        "operationId": "routines.history",
+        "description": "The routine's runs, newest first. For older ones, send the answer's `nextCursor` back as `beforeId` and `beforeCreatedAt`; it is null after the oldest.",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "name": "routineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "beforeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "beforeCreatedAt",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "botId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "groupId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "enum": [
+                              "queued",
+                              "leased",
+                              "running",
+                              "waiting_input",
+                              "waiting_takeover",
+                              "completed",
+                              "failed",
+                              "cancelled"
+                            ],
+                            "type": "string"
+                          },
+                          "error": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "startedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lateSince": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "completedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "messageId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "botId",
+                          "groupId",
+                          "status",
+                          "error",
+                          "createdAt",
+                          "startedAt",
+                          "lateSince",
+                          "completedAt",
+                          "messageId"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "createdAt"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "runs",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/bots/{botId}/chat-apps": {
+      "get": {
+        "operationId": "messaging.status",
+        "description": "The chat apps whose messages can start this bot's routines, as `messageProvider` values such as `slack` or `telegram`. Empty when none is connected to this bot.",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "name": "botId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "providers"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/bot-sections": {
       "get": {
         "operationId": "botSections.list",
@@ -19821,7 +22867,7 @@
     "/notifications/events": {
       "get": {
         "operationId": "notifications.subscribe",
-        "description": "Alerts and change signals for the signed-in account in this space. A signal carries no content: it names what to read again. `alert` carries `alert`, a chat that finished, failed, needs help or asks to take over a computer. `roster` means the chat list may have changed (bots, groups, sections, spaces, or read and snoozed state): read `/spaces`, `/bots`, `/groups` and `/bot-sections`. New messages arrive on each chat's `/thread/events` instead. `preferences` and `deploymentModel` mean read `/me` and `/models`. `organizations` means read `/organizations`. `messagePins` means a chat's pinned messages changed: read the open chat's `/thread/pins`. `heartbeat` keeps the connection open. Every other type names data this API does not serve and can be ignored. The stream opens with a `roster` signal, so a reconnect catches up.",
+        "description": "Alerts and change signals for the signed-in account in this space. A signal carries no content: it names what to read again. `alert` carries `alert`, a chat that finished, failed, needs help or asks to take over a computer. `roster` means the chat list may have changed (bots, groups, sections, spaces, or read and snoozed state): read `/spaces`, `/bots`, `/groups` and `/bot-sections`. New messages arrive on each chat's `/thread/events` instead. `preferences` and `deploymentModel` mean read `/me` and `/models`. `organizations` means read `/organizations`. `messagePins` means a chat's pinned messages changed: read the open chat's `/thread/pins`. `routines` means a routine was made, changed or deleted, and `runs` that a run started or ended: read the shown bot's `/bots/{botId}/routines`. `heartbeat` keeps the connection open. Every other type names data this API does not serve and can be ignored. The stream opens with a `roster` signal, so a reconnect catches up.",
         "tags": [
           "Threads"
         ],

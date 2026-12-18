@@ -354,6 +354,9 @@ fun ChatScreen(
     onOpenBot: ((String) -> Unit)? = null,
     /** Opens where credit is added, for someone who manages billing; null for anyone else. */
     onAddCredit: (() -> Unit)? = null,
+    /** A message to show as the chat opens, such as a routine run's reply; [onJumpHandled] runs once it was looked for. */
+    jumpRequest: String? = null,
+    onJumpHandled: () -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page takes the messages' place, with the composer still under it.
@@ -385,6 +388,14 @@ fun ChatScreen(
     var jumpTo by remember(store) { mutableStateOf<String?>(null) }
     var pinNotice by remember(store) { mutableStateOf<String?>(null) }
     val goneNotice = stringResource(Res.string.pins_gone)
+    LaunchedEffect(jumpRequest) {
+        val id = jumpRequest ?: return@LaunchedEffect
+        // The first page has to arrive before older ones can be read.
+        snapshotFlow { store.state.value.loading }.first { !it }
+        pinNotice = null
+        if (store.reveal(id)) jumpTo = id else pinNotice = goneNotice
+        onJumpHandled()
+    }
     LaunchedEffect(pins) {
         if (pins == null) return@LaunchedEffect
         pins.load()
