@@ -25,6 +25,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -455,15 +457,18 @@ fun ChatListPane(
         val shelfOpen = shelf && (!snoozedFolded || query.isNotBlank())
         val archivedShown = archivedCount > 0 && query.isBlank()
         val footer = (if (shelf) 1 else 0) + (if (shelfOpen) layout.snoozed.size else 0) + (if (archivedShown) 1 else 0) + 1
+        val spinning = state.loading && spaces.isEmpty()
+        val unreachableLine = state.unreachable && spaces.isEmpty()
+        val noMatch = state.loaded && state.error == null && !state.unreachable && query.isNotBlank() && layout.isEmpty
         LazyColumn(Modifier.fillMaxSize(), listState, verticalArrangement = if (wide) FooterAtBottom(footer) else Arrangement.Top) {
             state.error?.let { error ->
                 item { RetryLine(error.userText(), retry) }
             }
-            if (state.loading && spaces.isEmpty()) item { Spinner() }
-            if (state.unreachable && spaces.isEmpty()) {
+            if (spinning) item { Spinner() }
+            if (unreachableLine) {
                 item { RetryLine(stringResource(Res.string.home_unreachable), retry) }
             }
-            if (state.loaded && state.error == null && !state.unreachable && query.isNotBlank() && layout.isEmpty) {
+            if (noMatch) {
                 item {
                     Text(
                         stringResource(Res.string.home_no_match, query.trim()),
@@ -523,6 +528,29 @@ fun ChatListPane(
                 item(key = "archived", contentType = "header") { ArchivedRow(archivedCount, onOpenArchived) }
             }
             item { Spacer(Modifier.height(if (wide) Nadi2Spacing.xl else PhoneBarHeight + Nadi2Spacing.xl)) }
+        }
+        if (!wide && query.isBlank()) {
+            // The unread chats scrolled out of view above and below, each pill taking you to the nearest.
+            val lead = listOf(state.error != null, spinning, unreachableLine, noMatch).count { it }
+            val unreadItems = remember(lead, layout, collapsed.toSet()) {
+                unreadListItems(lead, layout.pinned, layout.groups.map { ListGroupSpan(it.rows, it.title != null && it.key in collapsed) })
+            }
+            val cover = with(LocalDensity.current) { PhoneBarHeight.roundToPx() }
+            val offscreen by remember(listState, unreadItems, cover) { derivedStateOf { offscreenUnreads(unreadItems, listState.layoutInfo, cover) } }
+            if (offscreen.aboveCount > 0) {
+                UnreadJumpPill(
+                    offscreen.aboveCount, above = true,
+                    onClick = { scope.launch { listState.animateScrollToItem(offscreen.above.first()) } },
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = Nadi2Spacing.sm),
+                )
+            }
+            if (offscreen.belowCount > 0) {
+                UnreadJumpPill(
+                    offscreen.belowCount, above = false,
+                    onClick = { scope.launch { listState.animateScrollToItem(offscreen.below.first()) } },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = PhoneBarHeight + Nadi2Spacing.md),
+                )
+            }
         }
         }
     }
