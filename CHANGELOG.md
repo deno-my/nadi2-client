@@ -90,6 +90,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An answered permission ("Run on your computer?", a file written or copied, a site, a tool) is one quiet line as in the Nadi2 web app: a chevron, a tick or a cross, what it was for and what became of it ("Allowed once", "Denied" and the rest), in place of a full card. Pressed, it opens to the command or the lines it covered. Several in a row sit close together. One still waiting keeps its full card.
 - A chat that only holds a bot's question, such as the first bot's "What do you want me on first?", shows the question in the chat list instead of nothing.
 - Try now on the offline notice, in the chat list and in a chat, opens the live connection again at once, so the notice goes as soon as the server answers instead of after the next timed try, which could be half a minute away after a long outage.
+- VoiceOver names every text field by its placeholder, such as "Search providers", the chat list's "Search" and the message box's "Message Nadi", instead of reading an unnamed text field, and no longer reads the placeholder a second time.
 
 - Kotlin Multiplatform project skeleton with shared modules `core`, `api`, `data` and `ui`.
 - App shells for iOS, macOS, Windows and Linux desktop, the CLI, Android and the web (experimental).

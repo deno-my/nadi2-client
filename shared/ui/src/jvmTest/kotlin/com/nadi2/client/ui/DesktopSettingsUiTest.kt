@@ -64,7 +64,7 @@ class DesktopSettingsUiTest {
         assertEquals(1, onAllNodesWithText("Coming soon", substring = true).fetchSemanticsNodes().size)
 
         onNodeWithText("Asia/Tokyo").performClick()
-        onNodeWithText("Search").assertExists()
+        onNodeWithContentDescription("Search").assertExists()
         onNode(hasSetTextAction()).performTextInput("kuala")
         onNodeWithText("Asia/Kuala Lumpur").performClick()
         assertEquals("Asia/Kuala_Lumpur", state.account.timeZone)
