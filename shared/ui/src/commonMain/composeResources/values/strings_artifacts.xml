@@ -37,8 +37,8 @@
     <string name="artifact_delete">Delete</string>
     <string name="artifact_delete_title">Delete "%1$s"?</string>
     <plurals name="artifact_delete_text">
-        <item quantity="one">This deletes this artifact. This can't be undone.</item>
-        <item quantity="other">This deletes all %1$d versions of this artifact. This can't be undone.</item>
+        <item quantity="one">This deletes this file. You can't undo this.</item>
+        <item quantity="other">This deletes all %1$d versions of this file. You can't undo this.</item>
     </plurals>
     <string name="artifact_isolated">Isolated preview: no access to your account</string>
     <string name="artifact_no_preview">There is no preview for this kind of file. Open it in another app.</string>

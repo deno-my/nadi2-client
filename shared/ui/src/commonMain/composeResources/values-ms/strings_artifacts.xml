@@ -37,8 +37,8 @@
     <string name="artifact_delete">Padam</string>
     <string name="artifact_delete_title">Padam "%1$s"?</string>
     <plurals name="artifact_delete_text">
-        <item quantity="one">Ini memadam artifak ini. Ia tidak boleh dibuat asal.</item>
-        <item quantity="other">Ini memadam kesemua %1$d versi artifak ini. Ia tidak boleh dibuat asal.</item>
+        <item quantity="one">Ini memadam fail ini. Anda tidak boleh membuat asal.</item>
+        <item quantity="other">Ini memadam kesemua %1$d versi fail ini. Anda tidak boleh membuat asal.</item>
     </plurals>
     <string name="artifact_isolated">Pratonton terasing: tiada akses ke akaun anda</string>
     <string name="artifact_no_preview">Tiada pratonton untuk jenis fail ini. Bukanya dalam app lain.</string>

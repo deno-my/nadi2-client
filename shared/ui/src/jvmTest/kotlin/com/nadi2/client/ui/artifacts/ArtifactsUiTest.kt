@@ -130,7 +130,7 @@ class ArtifactsUiTest {
         onNodeWithContentDescription("More").performClick()
         onNodeWithText("Delete").performClick()
         waitUntilExactlyOneExists(hasText("Delete \"Penang photos.zip\"?"))
-        onNodeWithText("This deletes all 3 versions of this artifact. This can't be undone.").assertExists()
+        onNodeWithText("This deletes all 3 versions of this file. You can't undo this.").assertExists()
         onAllDelete().performClick()
         waitUntilExactlyOneExists(hasText("No artifacts yet"), timeoutMillis = 10_000)
         assertTrue("POST /api/app/artifacts/a1/remove" in server.requests)
