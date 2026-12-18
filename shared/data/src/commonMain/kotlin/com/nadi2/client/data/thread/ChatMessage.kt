@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlin.time.Instant
 
@@ -129,6 +130,36 @@ sealed interface MessagePart {
         val connected: Boolean = false,
     ) : MessagePart
 
+    /** A chart the bot drew: an Observable Plot [spec] and its rows of [data], as the server keeps them. */
+    data class Chart(val name: String, val spec: JsonObject, val data: JsonArray) : MessagePart
+
+    /** Products the bot found, shown side by side. */
+    data class Products(val items: List<Product>) : MessagePart
+
+    /** A helper the bot started for part of the work, and how it is going. */
+    data class Helper(val name: String, val task: String, val status: HelperStatus, val body: String) : MessagePart
+
+    /** A remote coding agent's work: its [title], [status] as the server says it, branch and pull request. */
+    data class CloudAgent(val title: String, val status: String, val url: String?, val branch: String?, val prUrl: String?) : MessagePart
+
+    /** A routine was created, changed, switched on or off, deleted or ended: [change] is the server's word for which. */
+    data class RoutineEvent(val change: String, val name: String) : MessagePart
+
+    /** Feedback or a bug report the person sent through the bot. */
+    data class FeedbackReceipt(val bug: Boolean, val description: String, val reportId: String) : MessagePart
+
+    /** A computer's credit notice: running [low], or out of credit and paused. [text] is the server's sentence. */
+    data class CreditNotice(val low: Boolean, val text: String) : MessagePart
+
+    /** A bot this bot made, archived or deleted. [status] is the server's word. */
+    data class ChildBot(val botId: String, val name: String, val status: String) : MessagePart
+
+    /** What is left to set up after a bot was brought in from elsewhere: the names of the things to finish. */
+    data class ImportSetup(val items: List<String>) : MessagePart
+
+    /** A card this app cannot show yet (skills, connected app views, computers, calls). [kind] is the block's kind. */
+    data class WebOnly(val kind: String) : MessagePart
+
     /** A small form a connected tool asks to have filled in while it works. */
     data class ToolQuestion(
         val source: String,
@@ -137,6 +168,46 @@ sealed interface MessagePart {
         val status: ToolQuestionStatus,
         val expiresAt: Instant?,
     ) : MessagePart
+}
+
+/** One product of a [MessagePart.Products] card. [image] is the first picture's address. */
+data class Product(
+    val title: String,
+    val href: String?,
+    val image: String?,
+    val price: String?,
+    val badge: String?,
+    val store: String?,
+    val rating: Double?,
+    val reviews: Int?,
+)
+
+/** How a helper stands. A helper the person stopped is stored as failed with the result "stopped". */
+enum class HelperStatus { RUNNING, COMPLETED, FAILED, STOPPED }
+
+internal const val STOPPED_HELPER_RESULT = "stopped"
+
+/** The server's notices about a computer's credit, word for word, as its own client reads them. */
+internal const val CREDIT_PAUSED_NOTICE = "Out of credit. Your computer was saved and paused."
+internal val CREDIT_LOW_NOTICE = Regex("""^Credit runs out in about (\d+) minutes? \((\$\d+\.\d\d) left\)\. The computer will save and pause then\.$""")
+
+/** Cards that need what this app does not have yet: they say to use the web. */
+internal val WEB_ONLY_KINDS = setOf("skill_install", "skill_draft", "mcp_approval", "app", "computer", "voice_call", "call_request")
+
+private fun productOf(element: JsonElement): Product? {
+    val o = element as? JsonObject ?: return null
+    fun str(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    val title = str("title") ?: return null
+    return Product(
+        title = title,
+        href = str("href"),
+        image = (o["images"] as? JsonArray)?.firstNotNullOfOrNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { url -> url.isNotBlank() } },
+        price = str("price"),
+        badge = str("badge"),
+        store = str("store"),
+        rating = (o["rating"] as? JsonPrimitive)?.doubleOrNull,
+        reviews = (o["reviews"] as? JsonPrimitive)?.intOrNull,
+    )
 }
 
 /** Whether a message of yours reached the server. */
@@ -240,10 +311,51 @@ data class ChatMessage(
                 "tool_question" -> toolQuestionPart(o)
                     ?: (o["question"] as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
                 "choice" -> choicePart(o)
+                "chart" -> MessagePart.Chart(
+                    str("name").orEmpty(),
+                    o["spec"] as? JsonObject ?: JsonObject(emptyMap()),
+                    o["data"] as? JsonArray ?: JsonArray(emptyList()),
+                )
+                "products" -> (o["items"] as? JsonArray)?.mapNotNull { productOf(it) }?.takeIf { it.isNotEmpty() }?.let { MessagePart.Products(it) }
+                "subagent" -> {
+                    val status = str("status")
+                    val result = str("result")
+                    val stopped = status == "failed" && result == STOPPED_HELPER_RESULT
+                    MessagePart.Helper(
+                        str("name").orEmpty(),
+                        str("task").orEmpty(),
+                        when {
+                            status == "running" -> HelperStatus.RUNNING
+                            stopped -> HelperStatus.STOPPED
+                            status == "failed" -> HelperStatus.FAILED
+                            else -> HelperStatus.COMPLETED
+                        },
+                        if (stopped) "" else result?.takeIf { it.isNotBlank() } ?: str("progress").orEmpty(),
+                    )
+                }
+                "cloud_agent" -> MessagePart.CloudAgent(
+                    str("title").orEmpty(), str("status").orEmpty(), str("url")?.takeIf { it.isNotBlank() },
+                    str("branch")?.takeIf { it.isNotBlank() }, str("prUrl")?.takeIf { it.isNotBlank() },
+                )
+                "routine_event" -> MessagePart.RoutineEvent(str("change").orEmpty(), str("name").orEmpty())
+                "feedback_receipt" -> MessagePart.FeedbackReceipt(str("reportKind") == "bug", str("description").orEmpty(), str("reportId").orEmpty())
+                "child_bot" -> str("botId")?.let { MessagePart.ChildBot(it, str("name").orEmpty(), str("status").orEmpty()) }
+                "import_setup" -> if (str("undone") == "true") null else (o["items"] as? JsonArray)?.mapNotNull { item ->
+                    val i = item as? JsonObject ?: return@mapNotNull null
+                    ((i["title"] ?: i["name"]) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                }?.takeIf { it.isNotEmpty() }?.let { MessagePart.ImportSetup(it) }
+                in WEB_ONLY_KINDS -> MessagePart.WebOnly(str("kind")!!)
+                "meta" -> str("text")?.takeIf { it.isNotBlank() }?.let { text ->
+                    when {
+                        text == CREDIT_PAUSED_NOTICE -> MessagePart.CreditNotice(low = false, text)
+                        CREDIT_LOW_NOTICE.matches(text) -> MessagePart.CreditNotice(low = true, text)
+                        else -> MessagePart.Notice(text)
+                    }
+                }
                 "app_connect", "curated_app_connect" -> str("name")?.takeIf { it.isNotBlank() }?.let { name ->
                     MessagePart.AppConnect(name, str("description")?.takeIf { it.isNotBlank() }, str("appId"), connected = str("status") == "connected")
                 }
-                "handoff", "bot_message_sent", "channel_message", "meta" ->
+                "handoff", "bot_message_sent", "channel_message" ->
                     str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
                 "bot_message_received" -> str("text")?.takeIf { it.isNotBlank() }?.let { text ->
                     MessagePart.Notice(str("fromBotName")?.let { "$it: $text" } ?: text)

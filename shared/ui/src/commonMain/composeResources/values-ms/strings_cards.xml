@@ -99,4 +99,34 @@
     <string name="secret_error_other_bots">Bot ini tidak boleh menggunakan item ini. Ubahnya dalam Vault, atau tutup permintaan ini.</string>
     <string name="secret_error_full">Vault anda penuh. Buang item yang tidak diperlukan lagi, kemudian cuba lagi.</string>
     <string name="app_line_notion">Dokumen, wiki dan pangkalan data</string>
+    <string name="card_chart_as_table">Ditunjukkan sebagai jadual</string>
+    <string name="card_chart_described">Carta, %1$s: %2$s</string>
+    <string name="card_feedback_sent">Maklum balas dihantar</string>
+    <string name="card_bug_report_sent">Laporan pepijat dihantar</string>
+    <string name="card_receipt">Resit %1$s</string>
+    <string name="card_helper_running">Sedang berjalan</string>
+    <string name="card_helper_completed">Selesai</string>
+    <string name="card_helper_failed">Gagal</string>
+    <string name="card_helper_stopped">Dihentikan</string>
+    <string name="card_helper_stop">Hentikan</string>
+    <string name="card_status_done">Siap</string>
+    <string name="card_status_cancelled">Dibatalkan</string>
+    <string name="card_status_expired">Tamat tempoh</string>
+    <string name="card_pull_request">Pull request</string>
+    <string name="card_routine_created">Rutin "%1$s" dicipta</string>
+    <string name="card_routine_updated">Rutin "%1$s" dikemas kini</string>
+    <string name="card_routine_enabled">Rutin "%1$s" dihidupkan</string>
+    <string name="card_routine_disabled">Rutin "%1$s" dimatikan</string>
+    <string name="card_routine_deleted">Rutin "%1$s" dipadam</string>
+    <string name="card_routine_ended">Rutin "%1$s" tamat</string>
+    <string name="card_child_created">%1$s dicipta</string>
+    <string name="card_child_archived">%1$s diarkibkan</string>
+    <string name="card_child_deleted">%1$s dipadam</string>
+    <string name="card_import_setup">Selesaikan persediaan</string>
+    <string name="card_use_web">Buka Nadi Bot di web untuk menggunakan ini.</string>
+    <string name="card_products_previous">Produk sebelumnya</string>
+    <string name="card_products_next">Lagi produk</string>
+    <plurals name="card_chart_more_rows">
+        <item quantity="other">%1$d baris lagi</item>
+    </plurals>
 </resources>

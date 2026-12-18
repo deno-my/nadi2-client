@@ -1,0 +1,99 @@
+package com.nadi2.client.data.thread
+
+import com.nadi2.client.api.Nadi2Json
+import kotlinx.serialization.json.JsonArray
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+/** The rich blocks the web shows, in the shapes the server's own tests send them. */
+class RichPartsTest {
+    private fun parts(json: String) = (Nadi2Json.parseToJsonElement(json) as JsonArray).map { ChatMessage.partOf(it) }
+
+    @Test
+    fun chartsKeepTheirSpecAndRows() {
+        val chart = assertIs<MessagePart.Chart>(
+            parts("""[{"kind":"chart","name":"Visitors","spec":{"title":"Visitors to George Town","marks":[{"type":"barY","options":{"x":"month","y":"visitors"}}]},"data":[{"month":"Jan","visitors":42}]}]""").single(),
+        )
+        assertEquals("Visitors", chart.name)
+        assertEquals(1, chart.data.size)
+        assertEquals(1, (chart.spec["marks"] as JsonArray).size)
+    }
+
+    @Test
+    fun productsTakeTheirFirstPicture() {
+        val products = assertIs<MessagePart.Products>(
+            parts(
+                """[{"kind":"products","items":[
+                  {"title":"Packable rain jacket","href":"https://shop.test/j","images":["https://img.test/1.jpg","https://img.test/2.jpg"],"price":"RM 189","badge":"Best seller","store":"Decathlon","rating":4.6,"reviews":812},
+                  {"title":"  ","images":["https://img.test/3.jpg"]}
+                ]}]""",
+            ).single(),
+        )
+        assertEquals(listOf(Product("Packable rain jacket", "https://shop.test/j", "https://img.test/1.jpg", "RM 189", "Best seller", "Decathlon", 4.6, 812)), products.items)
+    }
+
+    @Test
+    fun helpersSayHowTheyStand() {
+        val got = parts(
+            """[
+              {"kind":"subagent","agentId":"a","name":"Hotel prices","task":"Compare three hotels","status":"running","progress":"Two of three"},
+              {"kind":"subagent","agentId":"b","name":"B","task":"t","status":"completed","result":"Found it","progress":"old"},
+              {"kind":"subagent","agentId":"c","name":"C","task":"t","status":"failed","result":"stopped"},
+              {"kind":"subagent","agentId":"d","name":"D","task":"t","status":"failed","result":"No network"}
+            ]""",
+        )
+        assertEquals(
+            listOf(
+                MessagePart.Helper("Hotel prices", "Compare three hotels", HelperStatus.RUNNING, "Two of three"),
+                MessagePart.Helper("B", "t", HelperStatus.COMPLETED, "Found it"),
+                MessagePart.Helper("C", "t", HelperStatus.STOPPED, ""),
+                MessagePart.Helper("D", "t", HelperStatus.FAILED, "No network"),
+            ),
+            got,
+        )
+    }
+
+    @Test
+    fun theOtherCards() {
+        val got = parts(
+            """[
+              {"kind":"cloud_agent","agentId":"x","title":"Fix the dates","status":"finished","url":"https://agent.test/x","branch":"fix/dates","prUrl":"https://git.test/pr/4"},
+              {"kind":"routine_event","change":"created","name":"Price check every morning","webhook":true},
+              {"kind":"feedback_receipt","reportId":"FB-2041","reportKind":"bug","description":"The dates were a day off."},
+              {"kind":"child_bot","botId":"b9","name":"Scout","status":"created"},
+              {"kind":"import_setup","items":[{"kind":"model","title":"DeepSeek V4","provider":"deepseek"},{"kind":"routine","routineId":"r","name":"Daily digest"}]},
+              {"kind":"import_setup","items":[],"undone":true},
+              {"kind":"mcp_approval","name":"Linear","serverId":"s","transport":"http","endpoint":null,"needsOAuth":true,"status":"pending"},
+              {"kind":"voice_call","callId":"c"}
+            ]""",
+        )
+        assertEquals(
+            listOf(
+                MessagePart.CloudAgent("Fix the dates", "finished", "https://agent.test/x", "fix/dates", "https://git.test/pr/4"),
+                MessagePart.RoutineEvent("created", "Price check every morning"),
+                MessagePart.FeedbackReceipt(bug = true, "The dates were a day off.", "FB-2041"),
+                MessagePart.ChildBot("b9", "Scout", "created"),
+                MessagePart.ImportSetup(listOf("DeepSeek V4", "Daily digest")),
+                null,
+                MessagePart.WebOnly("mcp_approval"),
+                MessagePart.WebOnly("voice_call"),
+            ),
+            got,
+        )
+    }
+
+    @Test
+    fun creditNoticesAreTheServersExactSentences() {
+        val got = parts(
+            """[
+              {"kind":"meta","text":"Credit runs out in about 12 minutes (${'$'}0.21 left). The computer will save and pause then."},
+              {"kind":"meta","text":"Credit runs out in about 1 minute (${'$'}0.02 left). The computer will save and pause then."},
+              {"kind":"meta","text":"Out of credit. Your computer was saved and paused."},
+              {"kind":"meta","text":"Some other note"}
+            ]""",
+        )
+        assertEquals(listOf(true, true, false), got.take(3).map { assertIs<MessagePart.CreditNotice>(it).low })
+        assertEquals(MessagePart.Notice("Some other note"), got[3])
+    }
+}

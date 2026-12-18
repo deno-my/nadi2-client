@@ -93,6 +93,8 @@ import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.LocalCardHost
 import com.nadi2.client.ui.cards.LoginFormHost
 import com.nadi2.client.ui.cards.MessageCards
+import com.nadi2.client.ui.cards.RichCard
+import com.nadi2.client.ui.cards.isRich
 import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.BotBubble
@@ -908,7 +910,7 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
         ToolSteps(steps.flatMap { it.steps }, steps.lastOrNull()?.durationMillis, running = false, messageId = message.id, runId = message.runId, modifier = indent.padding(bottom = Nadi2Spacing.sm))
         // A message of cards alone has no bubble, and leaves no empty room for one.
         if (message.parts.any { !it.isCard && it !is MessagePart.Steps }) {
-            BotParts(message.parts, indent, message.createdAt)
+            BotParts(message.parts, indent, message.createdAt, messageId = message.id)
         }
         MessageCards(message, indent)
     }
@@ -916,7 +918,7 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
 
 /** A bot's message parts: text, notices and tables in the bubble; pages and attachments under it. */
 @Composable
-internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, at: Instant? = null, trailing: @Composable ColumnScope.() -> Unit = {}) {
+internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, at: Instant? = null, messageId: String = "", trailing: @Composable ColumnScope.() -> Unit = {}) {
     val inBubble = parts.filter { it is MessagePart.Text || it is MessagePart.Notice || it is MessagePart.Card }
     // Where each part's find matches start among the message's.
     val query = LocalFindMarks.current?.query
@@ -946,6 +948,8 @@ internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, a
                 trailing()
             }
         }
+        // Charts, products, helpers and the other rich parts, each on its own.
+        for (part in parts) if (part.isRich) RichCard(part, messageId)
         for (part in parts) if (part is MessagePart.Page) SavedPageCard(part, at)
         Attachments(parts, Alignment.CenterStart)
     }

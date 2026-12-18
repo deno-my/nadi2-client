@@ -54,6 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A round button over the bottom of a chat brings back the newest message. It shows once you scroll more than a little way up, and fades in and out unless Reduce Motion is on.
 - Find in chat on a computer: Command-F opens a bar at the top right of the open chat that finds words in the loaded messages, ignoring case and extra spaces, marks every match and scrolls to the current one. Return and Shift-Return step through the matches and Escape closes it. Option-Command-F searches the chat list, as Command-F did before; the Chats menu has both.
 - On a phone, blue pills over the chat list say how many unread chats are scrolled out of view above and below ("2 unread"), and a tap brings the nearest one into view. Snoozed chats do not count, and only the space shown counts.
+- The rich cards the web shows: bar, line and dot charts (other charts show their rows as a table), products side by side with pictures, prices and ratings, a helper's progress, a coding agent's branch and pull request, a routine's change, a feedback receipt, a computer's credit notice, a bot that was made, and what is left to set up after an import. Skill, connected app, computer and call cards say to open Nadi Bot on the web.
 
 ### Changed
 
