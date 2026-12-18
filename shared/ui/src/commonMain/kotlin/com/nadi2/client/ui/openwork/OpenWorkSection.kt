@@ -98,6 +98,8 @@ import com.nadi2.client.ui.routines.RoutineNotice
 import com.nadi2.client.ui.routines.RowDivider
 import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.DarkColors
+import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -522,7 +524,8 @@ fun OpenWorkUndoToast(viewModel: OpenWorkViewModel, modifier: Modifier = Modifie
             Text(
                 stringResource(Res.string.openwork_undo),
                 Modifier.clip(CircleShape).clickable(role = Role.Button) { shown?.let(viewModel::undo) }.padding(horizontal = 10.dp, vertical = 4.dp),
-                color = colors.primaryForeground,
+                // The toast takes the other theme's colours, so its link does too.
+                color = if (colors.isDark) LightColors.link else DarkColors.link,
                 style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.SemiBold),
             )
         }
