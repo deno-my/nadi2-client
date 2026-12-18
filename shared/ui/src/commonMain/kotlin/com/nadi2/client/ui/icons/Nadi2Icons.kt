@@ -448,14 +448,6 @@ object Nadi2Icons {
         )
     }
 
-    val ArrowUpRight: ImageVector by lazy {
-        lucide(
-            "ArrowUpRight",
-            "M7 7h10v10",
-            "M7 17 17 7",
-        )
-    }
-
     val ListView: ImageVector by lazy {
         lucide(
             "List",
