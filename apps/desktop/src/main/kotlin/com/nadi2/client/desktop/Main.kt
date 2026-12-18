@@ -94,7 +94,7 @@ fun main() {
 }
 
 /**
- * The menu bar, with the Mac's keyboard shortcuts: New Bot (Command-N), Find (Command-F),
+ * The menu bar, with the Mac's keyboard shortcuts: New Bot (Command-N), New Bot from Template, Find (Command-F),
  * Choose Model (Shift-Command-M), Next Thinking Level (Shift-Command-E), Settings
  * (Command-comma), and Show or Hide Sidebar (Control-Command-S). Sending is Return in
  * the message field, or Command-Return.
@@ -104,6 +104,7 @@ private fun FrameWindowScope.AppMenuBar(labels: AppMenuLabels, commands: AppComm
     MenuBar {
         Menu(labels.chats) {
             Item(labels.newChat, shortcut = KeyShortcut(Key.N, meta = true), onClick = { commands.send(AppCommand.NewChat) })
+            Item(labels.newFromTemplate, onClick = { commands.send(AppCommand.NewFromTemplate) })
             Item(labels.findInChat, shortcut = KeyShortcut(Key.F, meta = true), onClick = { commands.send(AppCommand.FindInChat) })
             Item(labels.searchChats, shortcut = KeyShortcut(Key.F, meta = true, alt = true), onClick = { commands.send(AppCommand.Search) })
             Separator()

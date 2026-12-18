@@ -102,6 +102,8 @@ import com.nadi2.client.ui.resources.home_mark_failed
 import com.nadi2.client.ui.resources.home_new
 import com.nadi2.client.ui.resources.home_new_bot
 import com.nadi2.client.ui.resources.home_new_space
+import com.nadi2.client.ui.resources.templates_add_from
+import com.nadi2.client.ui.resources.templates_from
 import com.nadi2.client.ui.resources.home_no_chats
 import com.nadi2.client.ui.resources.home_no_chats_body
 import com.nadi2.client.ui.resources.home_no_match
@@ -204,6 +206,8 @@ fun ChatListPane(
     store: ChatListStore,
     wide: Boolean,
     onNewBot: () -> Unit = {},
+    /** Opens the bot templates; null where there are none to offer. */
+    onFromTemplate: (() -> Unit)? = null,
     spaceId: String? = null,
     onSelectSpace: (String) -> Unit = {},
     /** Whose picture the phone's Settings button shows, and what it opens. */
@@ -403,7 +407,7 @@ fun ChatListPane(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SearchField(search, Modifier.weight(1f).focusRequester(searchFocus))
-                NewMenu(onNewBot, newSpace) { label, open ->
+                NewMenu(onNewBot, onFromTemplate, newSpace) { label, open ->
                     Nadi2IconButton(Nadi2Icons.Plus, label, open, tint = colors.mutedForeground, iconSize = 18.dp, square = true)
                 }
             }
@@ -417,7 +421,7 @@ fun ChatListPane(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         AccountButton(account, onOpenSettings)
-                        NewMenu(onNewBot, newSpace) { label, open -> GlassButton(Nadi2Icons.Plus, label, open, iconSize = 24.dp) }
+                        NewMenu(onNewBot, onFromTemplate, newSpace) { label, open -> GlassButton(Nadi2Icons.Plus, label, open, iconSize = 24.dp) }
                     }
                 }
             }
@@ -440,6 +444,8 @@ fun ChatListPane(
                         stringResource(Res.string.home_no_chats_body),
                         actionLabel = stringResource(Res.string.home_new_bot),
                         onAction = onNewBot,
+                        linkLabel = onFromTemplate?.let { stringResource(Res.string.templates_add_from) },
+                        onLink = { onFromTemplate?.invoke() },
                     )
                 }
             }
@@ -563,8 +569,8 @@ fun ChatListPane(
 
 /** The plus button, and its menu where there is more to make than a bot. [button] gets its name and what it does. */
 @Composable
-private fun NewMenu(onNewBot: () -> Unit, onNewSpace: (() -> Unit)?, button: @Composable (String, () -> Unit) -> Unit) {
-    if (onNewSpace == null) {
+private fun NewMenu(onNewBot: () -> Unit, onFromTemplate: (() -> Unit)?, onNewSpace: (() -> Unit)?, button: @Composable (String, () -> Unit) -> Unit) {
+    if (onFromTemplate == null && onNewSpace == null) {
         button(stringResource(Res.string.home_new_bot), onNewBot)
         return
     }
@@ -576,9 +582,17 @@ private fun NewMenu(onNewBot: () -> Unit, onNewSpace: (() -> Unit)?, button: @Co
                 open = false
                 onNewBot()
             }
-            DropdownChoice(stringResource(Res.string.home_new_space), Nadi2Icons.LayoutGrid) {
-                open = false
-                onNewSpace()
+            if (onFromTemplate != null) {
+                DropdownChoice(stringResource(Res.string.templates_from), Nadi2Icons.LayoutTemplate) {
+                    open = false
+                    onFromTemplate()
+                }
+            }
+            if (onNewSpace != null) {
+                DropdownChoice(stringResource(Res.string.home_new_space), Nadi2Icons.LayoutGrid) {
+                    open = false
+                    onNewSpace()
+                }
             }
         }
     }

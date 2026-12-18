@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Templat bot. Bahasa Inggeris dalam values. Tiada sengkang em atau titik tengah dalam teks. -->
+<resources>
+    <string name="templates_title">Templat bot</string>
+    <string name="templates_intro">Mulakan dengan bot yang sudah tahu tugasnya. Ia datang dengan arahan, satu kemahiran dan satu rutin.</string>
+    <string name="templates_from">Daripada templat</string>
+    <string name="templates_add_from">Tambah daripada templat</string>
+    <string name="templates_load_failed">Tidak dapat memuatkan templat.</string>
+    <string name="menu_new_from_template">Bot Baharu daripada Templat…</string>
+    <string name="template_create">Cipta bot</string>
+    <string name="template_creating">Mencipta…</string>
+    <string name="template_open">Buka</string>
+    <string name="template_made">Anda sudah ada bot ini. Bukanya untuk menyambung dari tempat anda berhenti.</string>
+    <string name="template_changed">Templat ini baru sahaja dikemas kini. Semak sekali lagi.</string>
+    <string name="template_create_failed">Tidak dapat mencipta bot</string>
+    <string name="template_open_failed">Tidak dapat membuka bot</string>
+    <string name="template_adds">Menambah</string>
+    <string name="template_works_with">Berfungsi dengan</string>
+    <string name="template_instructions">Arahan</string>
+    <string name="template_skill">Kemahiran</string>
+    <string name="template_routine_paused">%1$s, dijeda sehingga anda menghidupkannya</string>
+    <string name="template_connected">Disambungkan</string>
+    <string name="template_not_connected">Tidak disambungkan</string>
+    <string name="template_after_create">Selepas anda menciptanya, sembang akan meminta anda menyambungkan apa yang belum ada dan menghidupkan rutin.</string>
+</resources>

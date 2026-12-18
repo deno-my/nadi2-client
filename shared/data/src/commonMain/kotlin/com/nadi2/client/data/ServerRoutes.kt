@@ -15,6 +15,7 @@ enum class ServerRoute(val method: String, val path: String) {
     RENAME_SECTION("POST", "/bot-sections/{sectionId}"),
     REMOVE_SECTION("POST", "/bot-sections/{sectionId}/remove"),
     DUPLICATE_BOT("POST", "/bots/{botId}/duplicate"),
+    BOT_TEMPLATES("GET", "/bot-templates"),
     REMOVE_BOT("POST", "/bots/{botId}/remove"),
     CLEAR_CHAT("POST", "/thread/clear"),
     EXPORT_CHAT("GET", "/thread/export"),

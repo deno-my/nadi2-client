@@ -49,6 +49,14 @@ object Nadi2Icons {
         )
     }
 
+    val ArrowUpRight: ImageVector by lazy {
+        lucide(
+            "ArrowUpRight",
+            "M7 7h10v10",
+            "M7 17 17 7",
+        )
+    }
+
     val ArrowUp: ImageVector by lazy {
         lucide(
             "ArrowUp",
@@ -70,6 +78,14 @@ object Nadi2Icons {
             "Blocks",
             "M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2",
             "M15 2h6a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1Z",
+        )
+    }
+
+    val BookOpen: ImageVector by lazy {
+        lucide(
+            "BookOpen",
+            "M12 7v14",
+            "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
         )
     }
 
@@ -106,6 +122,16 @@ object Nadi2Icons {
             "M18 17V9",
             "M13 17V5",
             "M8 17v-3",
+        )
+    }
+
+    val Calendar: ImageVector by lazy {
+        lucide(
+            "Calendar",
+            "M8 2v3",
+            "M16 2v3",
+            "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+            "M3 9h18",
         )
     }
 
@@ -486,6 +512,16 @@ object Nadi2Icons {
         )
     }
 
+    val GitPullRequest: ImageVector by lazy {
+        lucide(
+            "GitPullRequest",
+            "M15 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+            "M3 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+            "M13 6h3a2 2 0 0 1 2 2v7",
+            "M6 9L6 21",
+        )
+    }
+
     val Repeat: ImageVector by lazy {
         lucide(
             "Repeat",
@@ -546,7 +582,7 @@ object Nadi2Icons {
     val Inbox: ImageVector by lazy {
         lucide(
             "Inbox",
-            "M22 L12 L16 L12 L14 L15 L10 L15 L8 L12 L2 L12",
+            "M22 12L16 12L14 15L10 15L8 12L2 12",
             "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
         )
     }
@@ -596,6 +632,15 @@ object Nadi2Icons {
             "M15 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1Z",
             "M15 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1Z",
             "M4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1Z",
+        )
+    }
+
+    val LayoutTemplate: ImageVector by lazy {
+        lucide(
+            "LayoutTemplate",
+            "M4 3h16a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1Z",
+            "M4 14h7a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-7a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1Z",
+            "M17 14h3a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1Z",
         )
     }
 
@@ -938,6 +983,19 @@ object Nadi2Icons {
             "M20 12h2",
             "m6.34 17.66-1.41 1.41",
             "m19.07 4.93-1.41 1.41",
+        )
+    }
+
+    val Telescope: ImageVector by lazy {
+        lucide(
+            "Telescope",
+            "m10.065 12.493-6.18 1.318a.934.934 0 0 1-1.108-.702l-.537-2.15a1.07 1.07 0 0 1 .691-1.265l13.504-4.44",
+            "m13.56 11.747 4.332-.924",
+            "m16 21-3.105-6.21",
+            "M16.485 5.94a2 2 0 0 1 1.455-2.425l1.09-.272a1 1 0 0 1 1.212.727l1.515 6.06a1 1 0 0 1-.727 1.213l-1.09.272a2 2 0 0 1-2.425-1.455z",
+            "m6.158 8.633 1.114 4.456",
+            "m8 21 3.105-6.21",
+            "M10 13a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
         )
     }
 

@@ -81,6 +81,9 @@ import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.bots.BotTemplatesApi
+import com.nadi2.client.data.bots.BotTemplatesStore
+import com.nadi2.client.data.bots.TemplateBot
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
@@ -144,6 +147,9 @@ import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_close
 import com.nadi2.client.ui.resources.settings_title
+import com.nadi2.client.ui.resources.templates_add_from
+import com.nadi2.client.ui.templates.BotTemplatesFlow
+import com.nadi2.client.ui.templates.BotTemplatesViewModel
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -618,6 +624,9 @@ private fun HomeContent(
         )
     }
     val openNewBot: () -> Unit = { newBot = true }
+    // The bot templates, on a server that has them.
+    var templatesOpen by remember { mutableStateOf(false) }
+    val openTemplates: (() -> Unit)? = if (ServerRoute.BOT_TEMPLATES in routes) ({ templatesOpen = true }) else null
     val onCleared: (ChatRow) -> Unit = { if (openChat?.key == it.key) cleared++ }
     val searchFocus = remember { FocusRequester() }
     var focusSearch by remember { mutableStateOf(0) }
@@ -637,6 +646,7 @@ private fun HomeContent(
         commands.commands.collect { command ->
             when (command) {
                 AppCommand.NewChat -> openNewBot()
+                AppCommand.NewFromTemplate -> openTemplates?.invoke()
                 AppCommand.Search -> searchChats()
                 // The open chat opens its find bar; with none open, Command-F searches the list.
                 AppCommand.FindInChat -> if (destination != Destination.CHATS || openChat == null) searchChats()
@@ -786,6 +796,7 @@ private fun HomeContent(
                                         store,
                                         wide = true,
                                         onNewBot = openNewBot,
+                                        onFromTemplate = openTemplates,
                                         spaceId = space?.spaceId,
                                         onSelectSpace = showSpace,
                                         selected = open?.key,
@@ -830,6 +841,7 @@ private fun HomeContent(
                                         offline = state.offline,
                                         onRetry = { scope.launch { store.refresh(userInitiated = true) } },
                                         onNewBot = openNewBot,
+                                        onFromTemplate = openTemplates,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -865,6 +877,7 @@ private fun HomeContent(
                             store,
                             wide = false,
                             onNewBot = openNewBot,
+                            onFromTemplate = openTemplates,
                             spaceId = space?.spaceId,
                             onSelectSpace = showSpace,
                             account = account,
@@ -938,6 +951,32 @@ private fun HomeContent(
             delete = { deleteMemories -> store.remove(row, deleteMemories) },
             onDeleted = { groupIds -> onDeleted(row.id, groupIds) },
             onDismiss = { deleting = null },
+        )
+    }
+    if (templatesOpen) {
+        val spaceId = space?.spaceId
+        val templates = viewModel(key = "templates-$spaceId") {
+            BotTemplatesViewModel(BotTemplatesStore(BotTemplatesApi(session.appApi { spaceId }, deviceZone = { TimeZone.currentSystemDefault().id })))
+        }
+        BotTemplatesFlow(
+            templates,
+            wide = Nadi2Theme.isDesktop,
+            onDismiss = { templatesOpen = false },
+            openBot = { bot ->
+                // The server's answer to a create describes the bot, which the list may not have yet. A
+                // bot known only by its id, from the template list, must be in the list read again.
+                val described = bot.color != null
+                val row = state.list.botRow(bot.id)
+                    ?: if (described) bot.toChatRow() else store.refresh().let { store.state.value.list.botRow(bot.id) }
+                if (row != null) {
+                    templatesOpen = false
+                    openRow(row)
+                    profileBot = null
+                    destination = Destination.CHATS
+                    if (described) scope.launch { store.refresh() }
+                }
+                row != null
+            },
         )
     }
     if (newBot) {
@@ -1118,7 +1157,7 @@ private fun WithBotModels(
 
 /** The wide layout's chat panel while no chat is open: offline notice, or what to do next. */
 @Composable
-private fun ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onNewBot: () -> Unit, modifier: Modifier = Modifier) {
+private fun ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onNewBot: () -> Unit, onFromTemplate: (() -> Unit)?, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     Column(modifier) {
         if (offline) OfflineBanner(stringResource(Res.string.home_offline_pane), onRetry = onRetry)
@@ -1129,6 +1168,8 @@ private fun ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onNe
                     stringResource(Res.string.home_no_chats_body),
                     actionLabel = stringResource(Res.string.home_new_bot),
                     onAction = onNewBot,
+                    linkLabel = onFromTemplate?.let { stringResource(Res.string.templates_add_from) },
+                    onLink = { onFromTemplate?.invoke() },
                 )
             } else {
                 Text(stringResource(Res.string.home_choose_chat), color = colors.faintForeground, style = Nadi2Theme.type.secondary, textAlign = TextAlign.Center)
@@ -1180,6 +1221,21 @@ internal fun ArchivedBot.toChatRow() = ChatRow(
     kind = ChatRow.Kind.BOT,
     name = name,
     preview = preview,
+    updatedAt = null,
+    color = color,
+    memberColors = emptyList(),
+    pinned = false,
+    unread = false,
+    spaceId = spaceId,
+    logoAvatar = logoAvatar,
+)
+
+/** A chat row for a bot a template just made, which the list may not have yet. */
+private fun TemplateBot.toChatRow() = ChatRow(
+    id = id,
+    kind = ChatRow.Kind.BOT,
+    name = name,
+    preview = "",
     updatedAt = null,
     color = color,
     memberColors = emptyList(),

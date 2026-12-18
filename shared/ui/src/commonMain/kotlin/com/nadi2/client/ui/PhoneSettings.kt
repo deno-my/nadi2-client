@@ -118,7 +118,7 @@ val PhoneSettingsGroups: List<List<PhoneSettingsRow>> = listOf(
 ).map { range -> PhoneSettingsRow.entries.filter { it in range } }
 
 /** The space between the status bar and the sheet. */
-private val SheetGap = 8.dp
+internal val SheetGap = 8.dp
 
 /**
  * A phone's Settings: a sheet over the chat list, [height] high but for the status bar. The cross
@@ -248,7 +248,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
 
 /** A page of the sheet: its header, and [content] that fills the rest. */
 @Composable
-private fun SheetFrame(title: String, onBack: (() -> Unit)?, onClose: () -> Unit, content: @Composable () -> Unit) {
+internal fun SheetFrame(title: String, onBack: (() -> Unit)?, onClose: () -> Unit, content: @Composable () -> Unit) {
     val colors = Nadi2Theme.colors
     Column(Modifier.fillMaxSize()) {
         // With the handle above it the header is 64 points high, the title a little under its middle.
@@ -270,7 +270,7 @@ private fun SheetFrame(title: String, onBack: (() -> Unit)?, onClose: () -> Unit
 
 /** A [SheetFrame] whose groups scroll. */
 @Composable
-private fun SheetPage(title: String, onBack: (() -> Unit)?, onClose: () -> Unit, content: @Composable () -> Unit) = SheetFrame(title, onBack, onClose) {
+internal fun SheetPage(title: String, onBack: (() -> Unit)?, onClose: () -> Unit, content: @Composable () -> Unit) = SheetFrame(title, onBack, onClose) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = 6.dp).navigationBarsPadding().padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
