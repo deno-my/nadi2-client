@@ -140,4 +140,8 @@
     <string name="routine_one_time">Runs once</string>
     <string name="routine_ends_on">Ends %1$s</string>
     <string name="routine_name_too_long">Use at most 80 characters.</string>
+    <!-- What Siri says after "Run a routine in Nadi Bot". -->
+    <string name="siri_started">Started.</string>
+    <string name="siri_signed_out">Open Nadi Bot and sign in first.</string>
+    <string name="siri_offline">Nadi Bot could not reach its server. Try again in a moment.</string>
 </resources>

@@ -10,6 +10,9 @@
 		A10000000000000000000001 /* Nadi2App.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* Nadi2App.swift */; };
 		A10000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* ContentView.swift */; };
 		A10000000000000000000007 /* StoreKitShop.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* StoreKitShop.swift */; };
+		A10000000000000000000009 /* RoutineIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* RoutineIntents.swift */; };
+		A1000000000000000000000A /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* Localizable.xcstrings */; };
+		A1000000000000000000000B /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* AppShortcuts.xcstrings */; };
 		A10000000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* Assets.xcassets */; };
 		A10000000000000000000006 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
@@ -18,6 +21,9 @@
 		A20000000000000000000001 /* Nadi2App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Nadi2App.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A20000000000000000000007 /* StoreKitShop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreKitShop.swift; sourceTree = "<group>"; };
+		A20000000000000000000009 /* RoutineIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutineIntents.swift; sourceTree = "<group>"; };
+		A2000000000000000000000A /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		A2000000000000000000000B /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AppShortcuts.xcstrings; sourceTree = "<group>"; };
 		A20000000000000000000008 /* Nadi2.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Nadi2.entitlements; sourceTree = "<group>"; };
 		A20000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A20000000000000000000005 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -50,6 +56,9 @@
 				A20000000000000000000001 /* Nadi2App.swift */,
 				A20000000000000000000002 /* ContentView.swift */,
 				A20000000000000000000007 /* StoreKitShop.swift */,
+				A20000000000000000000009 /* RoutineIntents.swift */,
+				A2000000000000000000000A /* Localizable.xcstrings */,
+				A2000000000000000000000B /* AppShortcuts.xcstrings */,
 				A20000000000000000000008 /* Nadi2.entitlements */,
 				A20000000000000000000003 /* Info.plist */,
 				A20000000000000000000005 /* Assets.xcassets */,
@@ -103,6 +112,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				ms,
 				Base,
 			);
 			mainGroup = A40000000000000000000001;
@@ -122,6 +132,8 @@
 			files = (
 				A10000000000000000000005 /* Assets.xcassets in Resources */,
 				A10000000000000000000006 /* PrivacyInfo.xcprivacy in Resources */,
+				A1000000000000000000000A /* Localizable.xcstrings in Resources */,
+				A1000000000000000000000B /* AppShortcuts.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -157,6 +169,7 @@
 				A10000000000000000000001 /* Nadi2App.swift in Sources */,
 				A10000000000000000000002 /* ContentView.swift in Sources */,
 				A10000000000000000000007 /* StoreKitShop.swift in Sources */,
+				A10000000000000000000009 /* RoutineIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

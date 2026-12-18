@@ -46,6 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The app icon shows the number of unread chats on macOS and iOS, and a tapped notification opens its chat on iOS.
 - The desktop demo (`./gradlew :apps:desktop:runDemo`) opens chats on made-up data and streams a canned reply, to see streaming without a model.
 - The server can be changed on the sign-in screen (on iOS and Android only in debug builds), or with `NADI2_SERVER` on the desktop and iOS, for example to a development server at `http://127.0.0.1:3100`.
+- On iPhone, Siri and Shortcuts can run a routine: "Run a routine in Nadi Bot" lists the routines of the Space the app showed last and runs the one picked. Siri answers "Started." or the server's reason, in English or Malay.
 
 - Signing in inside the app: Apple, Google, or an email and password, with Create account and Forgot password, over a sky that is day in the light theme and night in the dark one. A server that does not offer a way in yet leaves its button out.
 - The first steps of a new account: a short survey, the plan (Free, Monthly or Yearly), setting up your AI, and a first chat with Nadi. On iPhone a plan is paid for through the App Store, at the store's price; on a computer in the browser.
