@@ -538,15 +538,18 @@ private fun HomeContent(
         val minutes = flow { while (true) { emit(Unit); delay(1.minutes) } }
         notifications.showUnread(combine(store.state, minutes) { s, _ -> s.list.unread(Clock.System.now()) })
     }
+    val searchChats: () -> Unit = {
+        destination = Destination.CHATS
+        if (!sidebarState.expanded) sidebar.toggle()
+        focusSearch++
+    }
     LaunchedEffect(commands) {
         commands.commands.collect { command ->
             when (command) {
                 AppCommand.NewChat -> openNewBot()
-                AppCommand.Search -> {
-                    destination = Destination.CHATS
-                    if (!sidebarState.expanded) sidebar.toggle()
-                    focusSearch++
-                }
+                AppCommand.Search -> searchChats()
+                // The open chat opens its find bar; with none open, Command-F searches the list.
+                AppCommand.FindInChat -> if (destination != Destination.CHATS || openChat == null) searchChats()
                 // Only the chat list collapses. From any other place this leads to it, open.
                 AppCommand.ToggleSidebar -> if (destination == Destination.CHATS) {
                     sidebar.toggle()
@@ -926,7 +929,7 @@ private fun OpenChat(
                             ChatScreen(
                                 store, row.header(), wide, onBack, unreadElsewhere, chatDraft,
                                 onOpenProfile = onOpenProfile, showHeader = !wide, narrow = beside && fits, readOnlyBanner = readOnlyBanner,
-                                modelButton = modelButton, modelMenu = modelMenu, modelNotice = modelNotice,
+                                modelButton = modelButton, modelMenu = modelMenu, modelNotice = modelNotice, commands = commands,
                                 // The app has no page of its own for connecting apps yet.
                                 onConnectApp = { row.target.botId?.let { bot -> runCatching { browser.openUri(signedIn.config.webChatUrl(bot)) } } },
                             )

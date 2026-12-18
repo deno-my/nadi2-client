@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,8 @@ import com.nadi2.client.ui.components.BubbleTable
 import com.nadi2.client.ui.components.BubbleText
 import com.nadi2.client.ui.components.CodeBlock
 import com.nadi2.client.ui.components.inlineMarkdown
+import com.nadi2.client.ui.components.parseInlineMarkdown
+import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -189,34 +192,72 @@ fun parseMarkdown(source: String): List<MdBlock> {
     return blocks
 }
 
-/** A message's Markdown, laid out with the bubble components. Code blocks copy to the clipboard. */
+/** The inline Markdown of each block that find searches, in the order [MarkdownContent] draws them. Code is left out. */
+private fun findSources(block: MdBlock): List<String> = when (block) {
+    is MdBlock.Paragraph -> listOf(block.text)
+    is MdBlock.Heading -> listOf(block.text)
+    is MdBlock.Bullets -> block.items
+    is MdBlock.Numbered -> block.items
+    is MdBlock.Quote -> listOf(block.text)
+    is MdBlock.Table -> block.header + block.rows.flatten()
+    is MdBlock.Code, MdBlock.Rule -> emptyList()
+}
+
+/** The words of [source] as the bubble shows them, one string for each piece of text that find searches. */
+fun markdownFindSegments(source: String): List<String> = parseMarkdown(source).flatMap(::blockFindSegments)
+
+private fun blockFindSegments(block: MdBlock): List<String> = findSources(block).map { parseInlineMarkdown(it, LightColors, FontFamily.Monospace).text }
+
+/**
+ * A message's Markdown, laid out with the bubble components. Code blocks copy to the clipboard.
+ * While the find bar is open its matches are marked; [findFrom] is how many of the message's
+ * matches come before this text.
+ */
 @Suppress("DEPRECATION") // LocalClipboard needs a platform ClipEntry; the text clipboard works on every target.
 @Composable
-fun MarkdownContent(source: String) {
+fun MarkdownContent(source: String, findFrom: Int = 0) {
     val blocks = remember(source) { parseMarkdown(source) }
     val clipboard = LocalClipboardManager.current
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
-    for (block in blocks) {
+    val marks = LocalFindMarks.current
+    // Where each block's matches start among the message's, so every text marks the right current match.
+    val starts = remember(blocks, marks?.query, findFrom) {
+        var seen = findFrom
+        blocks.map { block -> seen.also { seen += if (marks == null) 0 else findCount(blockFindSegments(block), marks.query) } }
+    }
+    @Composable
+    fun marked(texts: List<String>, from: Int): List<AnnotatedString> {
+        var seen = from
+        return texts.map { text ->
+            val inline = inlineMarkdown(text)
+            inline.findMarked(seen).also { if (marks != null) seen += findRanges(inline.text, marks.query).size }
+        }
+    }
+    blocks.forEachIndexed { index, block ->
+        val at = starts[index]
         when (block) {
-            is MdBlock.Paragraph -> BubbleText(inlineMarkdown(block.text))
+            is MdBlock.Paragraph -> BubbleText(marked(listOf(block.text), at).single())
             is MdBlock.Heading -> Text(
-                inlineMarkdown(block.text),
+                marked(listOf(block.text), at).single(),
                 color = colors.foreground,
                 style = (if (block.level <= 2) type.cardTitle else type.body).copy(fontWeight = FontWeight.SemiBold),
             )
-            is MdBlock.Bullets -> BubbleList(block.items.map { inlineMarkdown(it) })
-            is MdBlock.Numbered -> BubbleList(block.items.map { inlineMarkdown(it) }, ordered = true)
+            is MdBlock.Bullets -> BubbleList(marked(block.items, at))
+            is MdBlock.Numbered -> BubbleList(marked(block.items, at), ordered = true)
             is MdBlock.Code -> CodeBlock(block.code, block.language.ifBlank { "text" }, onCopy = { clipboard.setText(AnnotatedString(block.code)) })
             is MdBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                 Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(colors.border))
                 Column(Modifier.fillMaxWidth()) {
-                    Text(inlineMarkdown(block.text), color = colors.mutedForeground, style = type.body)
+                    Text(marked(listOf(block.text), at).single(), color = colors.mutedForeground, style = type.body)
                 }
             }
-            is MdBlock.Table -> BubbleTable(
-                block.header.map { inlineMarkdown(it) },
-                block.rows.map { row -> row.map { inlineMarkdown(it) } },
+            is MdBlock.Table -> {
+                val cells = marked(block.header + block.rows.flatten(), at)
+                val width = block.header.size
+                BubbleTable(
+                cells.take(width),
+                cells.drop(width).chunked(width.coerceAtLeast(1)),
                 block.alignments.map {
                     when (it) {
                         MdAlign.START -> TextAlign.Start
@@ -224,7 +265,8 @@ fun MarkdownContent(source: String) {
                         MdAlign.END -> TextAlign.End
                     }
                 },
-            )
+                )
+            }
             MdBlock.Rule -> HorizontalDivider(Modifier.padding(vertical = Nadi2Spacing.xs), thickness = Nadi2Layout.hairline, color = colors.border)
         }
     }

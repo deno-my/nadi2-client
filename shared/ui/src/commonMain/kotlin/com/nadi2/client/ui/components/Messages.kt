@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import com.nadi2.client.ui.findMarked
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
@@ -82,7 +83,7 @@ fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier
                 .clip(RoundedCornerShape(Nadi2Radius.bubble))
                 .background(colors.background)
                 .padding(horizontal = 14.dp, vertical = 9.dp),
-        ) { Text(text, color = colors.foreground, style = Nadi2Theme.type.body) }
+        ) { Text(AnnotatedString(text).findMarked(0), color = colors.foreground, style = Nadi2Theme.type.body) }
     }
 }
 

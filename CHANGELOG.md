@@ -52,6 +52,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Nadi's first question is answered or dismissed as on the web: the reply and the apps it suggests connecting are the same, and an answer given on one device shows on the others. Connect opens the bot's chat in the web app.
 - A banner over the Space tabs and the chat list when your email is not verified, with Resend, and a question when your device is in another time zone than your account.
 - A round button over the bottom of a chat brings back the newest message. It shows once you scroll more than a little way up, and fades in and out unless Reduce Motion is on.
+- Find in chat on a computer: Command-F opens a bar at the top right of the open chat that finds words in the loaded messages, ignoring case and extra spaces, marks every match and scrolls to the current one. Return and Shift-Return step through the matches and Escape closes it. Option-Command-F searches the chat list, as Command-F did before; the Chats menu has both.
 
 ### Changed
 

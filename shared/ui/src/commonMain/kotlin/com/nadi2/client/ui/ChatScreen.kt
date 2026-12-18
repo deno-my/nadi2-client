@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -329,6 +330,8 @@ fun ChatScreen(
     modelNotice: String? = null,
     /** Opens where the apps this chat suggests are connected. */
     onConnectApp: () -> Unit = {},
+    /** The menu's commands; on a computer Command-F opens the find bar. */
+    commands: AppCommands? = null,
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page takes the messages' place, with the composer still under it.
@@ -352,6 +355,13 @@ fun ChatScreen(
     val toggleFold: (String) -> Unit = { id -> expandedMarkers = if (id in expandedMarkers) expandedMarkers - id else expandedMarkers + id }
     val members = remember(state.members, header.members) { (header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
+    val find = remember(store) { FindInChatState() }
+    LaunchedEffect(commands, wide) {
+        if (wide) commands?.commands?.collect { if (it == AppCommand.FindInChat) find.show() }
+    }
+    val findQuery = find.query.text.toString()
+    val matches = remember(items, findQuery, find.open) { if (find.open) findMatches(items, findQuery) else emptyList() }
+    val currentMatch = matches.getOrNull(find.index.coerceIn(0, (matches.size - 1).coerceAtLeast(0)))
     val retry: () -> Unit = { scope.launch { store.load(userInitiated = true) } }
     val send: () -> Unit = {
         if (store.send(draft.text.text.toString(), draft.quote)) {
@@ -443,6 +453,14 @@ fun ChatScreen(
     val liveKeys = state.failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
 
     LoadOlderWhenAtTop(listState, store, state)
+    // The current match scrolls to the middle of the transcript.
+    LaunchedEffect(currentMatch) {
+        val match = currentMatch ?: return@LaunchedEffect
+        val at = items.indexOfFirst { it.key == match.itemKey }
+        if (at < 0) return@LaunchedEffect
+        val index = writing.size + state.failures.size + (items.size - 1 - at)
+        listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height / 3)
+    }
     // A new message at the bottom scrolls into view when the reader was already at the bottom.
     LaunchedEffect(items.lastOrNull()?.key) {
         if (listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
@@ -553,12 +571,24 @@ fun ChatScreen(
                             Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) {
                                 when (item) {
                                     is ChatItem.Separator -> DateSeparator(item.text)
-                                    is ChatItem.Message -> MessageRow(item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold)
+                                    is ChatItem.Message -> {
+                                        val marks = if (find.open && matches.isNotEmpty()) {
+                                            FindMarks(findQuery, if (currentMatch?.itemKey == item.key) currentMatch.occurrence else -1)
+                                        } else {
+                                            null
+                                        }
+                                        CompositionLocalProvider(LocalFindMarks provides marks) {
+                                            MessageRow(item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold)
+                                        }
+                                    }
                                 }
                             }
                         }
                         if (state.loadingOlder) item(key = "older") { Spinner() }
                     }
+                }
+                if (find.open && page == null) {
+                    FindBar(find, matches.size, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp))
                 }
                 if (page == null) {
                     JumpToNewest(
@@ -821,7 +851,7 @@ private fun MessageBody(
         }
         MessageRole.BOT -> BotMessage(message, header, members[message.botId], item.showAuthor)
         MessageRole.SYSTEM -> Text(
-            message.plainText,
+            AnnotatedString(message.plainText).findMarked(0),
             Modifier.fillMaxWidth().padding(vertical = Nadi2Spacing.xs),
             color = Nadi2Theme.colors.faintForeground,
             style = Nadi2Theme.type.caption,
@@ -888,13 +918,27 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
 @Composable
 internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, at: Instant? = null, trailing: @Composable ColumnScope.() -> Unit = {}) {
     val inBubble = parts.filter { it is MessagePart.Text || it is MessagePart.Notice || it is MessagePart.Card }
+    // Where each part's find matches start among the message's.
+    val query = LocalFindMarks.current?.query
+    val findFrom = remember(inBubble, query) {
+        var seen = 0
+        inBubble.map { part ->
+            seen.also {
+                if (query != null) seen += when (part) {
+                    is MessagePart.Text -> findCount(markdownFindSegments(part.text), query)
+                    is MessagePart.Notice -> findRanges(part.text, query).size
+                    else -> 0
+                }
+            }
+        }
+    }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (inBubble.isNotEmpty()) {
             BotBubble(copyText = parts.copyText()) {
-                for (part in inBubble) {
+                inBubble.forEachIndexed { i, part ->
                     when (part) {
-                        is MessagePart.Text -> MarkdownContent(part.text)
-                        is MessagePart.Notice -> Text(part.text, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
+                        is MessagePart.Text -> MarkdownContent(part.text, findFrom[i])
+                        is MessagePart.Notice -> Text(AnnotatedString(part.text).findMarked(findFrom[i]), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
                         is MessagePart.Card -> CardTable(part)
                         else -> Unit
                     }

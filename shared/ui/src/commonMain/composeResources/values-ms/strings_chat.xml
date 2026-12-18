@@ -93,4 +93,8 @@
         <item>Ahd</item>
     </string-array>
     <string name="chat_jump_newest">Lompat ke mesej terbaharu</string>
+    <string name="find_in_chat">Cari dalam sembang</string>
+    <string name="find_no_matches">Tiada padanan</string>
+    <string name="find_previous">Padanan sebelumnya</string>
+    <string name="find_next">Padanan seterusnya</string>
 </resources>
