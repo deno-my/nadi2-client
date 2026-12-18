@@ -84,4 +84,4 @@ private fun onTrackpadPinch(pane: JComponent, onZoom: (Float) -> Unit): (() -> U
     val remove = gestures.getMethod("removeGestureListenerFrom", JComponent::class.java, gestureListener)
     val stop: () -> Unit = { remove.invoke(null, pane, listener) }
     stop
-}.onFailure { System.err.println("Nadi2: no trackpad pinch: $it") }.getOrNull()
+}.onFailure { System.err.println("Nadi Bot: no trackpad pinch: $it") }.getOrNull()

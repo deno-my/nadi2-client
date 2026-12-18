@@ -83,7 +83,7 @@ data class ModelChoice(
     val id: String,
     val label: String,
     val recommended: Boolean,
-    /** Runs on Nadi2 Credit rather than the person's own key. */
+    /** Runs on Nadi Bot Credit rather than the person's own key. */
     val credit: Boolean = false,
     /** The server runs it without a key of the person's own. */
     val managed: Boolean = credit,
@@ -93,6 +93,8 @@ data class ModelChoice(
     val thinkingLevels: List<String> = emptyList(),
     /** The provider is used by signing in to it, not with a key. */
     val signsIn: Boolean = false,
+    /** Names the credit that pays for it, where a save has to. */
+    val creditOfferingId: String? = null,
 ) {
     /** Unique within a catalog, for list keys. */
     val key: String get() = "$provider/$id"
@@ -172,7 +174,7 @@ data class ModelCatalog(
         HashMap<Pair<String, String>, ModelChoice>().also { map -> models.forEach { map.getOrPut(canonicalProvider(it.provider) to it.id) { it } } }
     }
 
-    /** Every account with its models: Nadi2 Credit first, then the providers by name. */
+    /** Every account with its models: Nadi Bot Credit first, then the providers by name. */
     val accounts: List<ModelAccount> by lazy {
         models.groupBy { it.accountId }
             .map { (id, models) -> ModelAccount(id, if (id == ModelAccount.CREDIT) CREDIT_NAME else models.first().providerName, models) }
@@ -180,7 +182,7 @@ data class ModelCatalog(
     }
 
     /**
-     * The accounts to pick models from: Nadi2 Credit and the connected providers. Of a provider
+     * The accounts to pick models from: Nadi Bot Credit and the connected providers. Of a provider
      * that is not connected, only the models the server runs without a key are offered.
      *
      * When the server does not say what is connected, a provider also counts when the default
@@ -199,8 +201,8 @@ data class ModelCatalog(
     /** The account once for each of its provider's connections, named apart when there are several. */
     private fun perConnection(account: ModelAccount): List<ModelAccount> {
         if (account.isCredit) return listOf(account)
-        val own = connected.connections.filter { canonicalProvider(it.provider) == account.id }
-        fun label(connection: ConnectedAccount) = connection.label.trim().takeUnless { it.isEmpty() || it == connection.provider || it == account.name }
+        val own = connectionsOf(account.id)
+        fun label(connection: ConnectedAccount) = connection.labelIn(account.name)
         if (own.size < 2) return listOf(account.copy(label = own.firstOrNull()?.let(::label)))
         // The server lists the one changed last first, and runs a model with no connection named on it.
         val unnamed = own.first()
@@ -216,6 +218,22 @@ data class ModelCatalog(
                 runsUnnamed = connection === unnamed,
             )
         }
+    }
+
+    private fun connectionsOf(provider: String) = connected.connections.filter { canonicalProvider(it.provider) == canonicalProvider(provider) }
+
+    private fun ConnectedAccount.labelIn(providerName: String): String? = label.trim().takeUnless { it.isEmpty() || it == provider || it == providerName }
+
+    /** What runs [model], without its models: Nadi Bot Credit, or the connection it names or else the server would take. */
+    fun sourceOf(model: BotModel): ModelAccount {
+        val choice = find(model.provider, model.modelId)
+        if (model.creditOfferingId != null || model.credentialId == null && choice?.credit == true) return ModelAccount(ModelAccount.CREDIT, CREDIT_NAME, emptyList())
+        val own = connectionsOf(model.provider)
+        val connection = own.firstOrNull { it.id == model.credentialId } ?: own.firstOrNull()
+        val name = (choice ?: ModelChoice(model.provider, model.modelId, model.modelId, recommended = false)).providerName
+        // The email of the only sign-in says nothing here.
+        val label = connection?.labelIn(name)?.takeUnless { own.size == 1 && '@' in it }
+        return ModelAccount(canonicalProvider(model.provider), name, emptyList(), credentialId = connection?.id, label = label)
     }
 
     /** The one of [accounts] that runs on a connection; null until the catalog has that connection. */
@@ -248,7 +266,7 @@ data class ModelCatalog(
 
     companion object {
         /** A product name, the same in every language. */
-        const val CREDIT_NAME: String = "Nadi2 Credit"
+        const val CREDIT_NAME: String = "Nadi Bot Credit"
 
         val EMPTY = ModelCatalog(emptyList(), null, null)
     }
@@ -307,6 +325,9 @@ interface BotRepository {
     /** The models on offer, with the providers that are connected now. */
     suspend fun models(): Nadi2Result<ModelCatalog>
 
+    /** The person's default model changed, so [models] must be read again. */
+    fun mainModelChanged() = Unit
+
     /** The bot's main model and its backups. */
     suspend fun botModels(botId: String): Nadi2Result<BotModels>
 
@@ -353,6 +374,10 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
 
     private val catalogLock = Mutex()
     private var catalog: Pair<TimeMark, ModelCatalog>? = null
+
+    override fun mainModelChanged() {
+        catalog = null
+    }
 
     /**
      * The list is long and every open chat asks for it, so it is kept for a minute. The connected
@@ -516,10 +541,11 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
 
         /**
          * Chat models a person can pick: no placeholders or decision-only models. Those on Nadi2
-         * Credit come first, in the server's order, then the rest, recommended first.
+         * Credit come first, in the server's order, then the rest, recommended first. With
+         * [decisions] the models that only answer yes or no are there too, which can approve.
          */
-        fun List<ModelsListItem>.toChoices(): List<ModelChoice> = asSequence()
-            .filter { it.placeholder != true && it.protocol != "decisions" }
+        fun List<ModelsListItem>.toChoices(decisions: Boolean = false): List<ModelChoice> = asSequence()
+            .filter { it.placeholder != true && (decisions || it.protocol != "decisions") }
             .map {
                 val credit = it.ownKeyProviderName != null || it.creditOfferingId != null
                 ModelChoice(
@@ -528,6 +554,7 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
                     serverProviderName = it.ownKeyProviderName ?: it.providerName,
                     signsIn = it.auth == "oauth" || it.auth == "cli",
                     thinkingLevels = it.thinkingLevels ?: it.defaultCapabilities?.thinkingLevels.orEmpty(),
+                    creditOfferingId = it.creditOfferingId,
                 )
             }
             .distinctBy { it.provider to it.id }

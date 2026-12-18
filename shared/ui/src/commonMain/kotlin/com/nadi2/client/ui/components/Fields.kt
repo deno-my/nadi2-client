@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -101,7 +102,10 @@ fun Nadi2TextField(
     }
 }
 
-/** An unstyled text field with a placeholder, the core the other fields wrap. */
+/**
+ * An unstyled text field with a placeholder, the core the other fields wrap. Screen readers name the
+ * field by [label], or else by its placeholder, which is drawn apart from it and not read again.
+ */
 @Composable
 internal fun PlainTextField(
     state: TextFieldState,
@@ -119,7 +123,7 @@ internal fun PlainTextField(
     // Derived, so typing recomposes the field only when it becomes empty or stops being empty.
     val isEmpty by remember(state) { derivedStateOf { state.text.isEmpty() } }
     Box(modifier, contentAlignment = Alignment.CenterStart) {
-        if (isEmpty) Text(placeholder, color = placeholderColor, style = style, maxLines = if (singleLine) 1 else Int.MAX_VALUE)
+        if (isEmpty) Text(placeholder, Modifier.clearAndSetSemantics {}, color = placeholderColor, style = style, maxLines = if (singleLine) 1 else Int.MAX_VALUE)
         BasicTextField(
             state = state,
             enabled = enabled,
@@ -128,7 +132,7 @@ internal fun PlainTextField(
             keyboardOptions = keyboardOptions,
             textStyle = style.copy(color = colors.foreground),
             cursorBrush = SolidColor(colors.foreground),
-            modifier = Modifier.fillMaxWidth().then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label ?: placeholder },
         )
     }
 }

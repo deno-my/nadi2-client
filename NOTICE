@@ -26,4 +26,5 @@ Licensed under the ISC License:
 The marks of model makers in shared/ui/src/commonMain/kotlin/com/nadi2/client/ui/icons/ModelMarks.kt
 are trademarks of their owners and are used only to name their models. The artwork is from Simple
 Icons (https://simpleicons.org, CC0 1.0), except OpenAI's, from T3 Code, Copyright (c) T3 Tools Inc.,
-licensed under the MIT License, and ILMU's, from its own site.
+licensed under the MIT License, and ILMU's, from its own site. Notion's logo, in AppMarks.kt beside
+it, is a trademark of its owner and is used only to name the app.

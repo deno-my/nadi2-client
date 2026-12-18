@@ -40,6 +40,7 @@ fun NameDialog(
     initial: String = "",
     busy: Boolean = false,
     error: String? = null,
+    maxLength: Int = MAX_NAME,
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -60,7 +61,7 @@ fun NameDialog(
                     if (it.type == KeyEventType.KeyDown) confirm()
                     true
                 },
-                inputTransformation = InputTransformation.maxLength(MAX_NAME),
+                inputTransformation = InputTransformation.maxLength(maxLength),
                 label = label,
             )
             if (error != null) Text(error, Modifier.padding(top = Nadi2Spacing.sm), color = colors.destructive, style = Nadi2Theme.type.caption)

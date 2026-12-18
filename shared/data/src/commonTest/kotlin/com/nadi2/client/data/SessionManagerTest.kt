@@ -136,6 +136,24 @@ class SessionManagerTest {
     }
 
     @Test
+    fun theFormerAddressGivesWayToTheNewOneOnceSignedOut() = runTest {
+        val store = InMemorySecureStore()
+        val former = Nadi2Config(Nadi2Config.FORMER_BASE_URL)
+        SessionTokenStore(store).saveLastServer(former)
+        SessionTokenStore(store).saveToken(former, "old-token")
+        val manager = manager(store)
+
+        manager.restore()
+        assertEquals(SessionState.SignedIn(former, "old-token"), manager.state.value, "nobody is signed out by the move")
+
+        manager.signOut()
+        assertEquals(SessionState.SignedOut(config), manager.state.value)
+        val next = manager(store)
+        next.restore()
+        assertEquals(SessionState.SignedOut(config), next.state.value)
+    }
+
+    @Test
     fun aRefusedSessionIsForgottenOnlyIfItIsCurrent() = runTest {
         val manager = manager()
         manager.restore()

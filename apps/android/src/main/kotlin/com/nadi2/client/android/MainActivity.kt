@@ -3,6 +3,7 @@ package com.nadi2.client.android
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -46,8 +47,12 @@ private object AppEnvironment {
             secureStore = AndroidKeystoreSecureStore(context),
             browser = DeepLinkBrowserAuthLauncher(inbox) { url -> openInBrowser(context, url) },
             preferences = SharedPreferencesLocalPreferences(context),
+            browserSignInAvailable = debuggable(context),
+            canChangeServer = debuggable(context),
         ).also { environment = it }
     }
+
+    private fun debuggable(context: Context): Boolean = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     private fun openInBrowser(context: Context, url: String): Boolean = try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

@@ -239,11 +239,16 @@ fun Modifier.glass(shape: Shape): Modifier {
 
 /** A round button floating over the phone's page, such as the menu button over the chat list. */
 @Composable
-fun GlassButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 44.dp, iconSize: Dp = 22.dp) {
+fun GlassButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 44.dp, iconSize: Dp = 22.dp) =
+    GlassButton(onClick, modifier, size) { Nadi2Icon(icon, iconSize, Nadi2Theme.colors.foreground, contentDescription = contentDescription) }
+
+/** A [GlassButton] with its own content, which names it for a screen reader. */
+@Composable
+fun GlassButton(onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 44.dp, content: @Composable () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     Box(
         modifier.size(size).glass(CircleShape).clickable(interaction, indication = null, role = Role.Button, onClick = onClick).alpha(if (pressed) 0.6f else 1f),
         contentAlignment = Alignment.Center,
-    ) { Nadi2Icon(icon, iconSize, Nadi2Theme.colors.foreground, contentDescription = contentDescription) }
+    ) { content() }
 }

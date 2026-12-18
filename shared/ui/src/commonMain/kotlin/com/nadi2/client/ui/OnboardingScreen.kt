@@ -1,0 +1,554 @@
+package com.nadi2.client.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nadi2.client.core.AppInfo
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.currentClientKind
+import com.nadi2.client.core.map
+import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.data.models.AppApiProviderRepository
+import com.nadi2.client.data.onboarding.AppApiOnboarding
+import com.nadi2.client.data.onboarding.SurveyUse
+import com.nadi2.client.data.onboarding.TeamSize
+import com.nadi2.client.data.serverRoutes
+import com.nadi2.client.ui.components.BrandMark
+import com.nadi2.client.ui.components.BusyIcon
+import com.nadi2.client.ui.components.ButtonSize
+import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.ConfirmDialog
+import com.nadi2.client.ui.components.ErrorLine
+import com.nadi2.client.ui.components.FormButton
+import com.nadi2.client.ui.components.FormField
+import com.nadi2.client.ui.components.FormFieldKind
+import com.nadi2.client.ui.components.FormLink
+import com.nadi2.client.ui.components.FormTitle
+import com.nadi2.client.ui.components.GlassButton
+import com.nadi2.client.ui.components.Nadi2Button
+import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.SkyCard
+import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.ai_credit
+import com.nadi2.client.ui.resources.ai_credit_detail
+import com.nadi2.client.ui.resources.ai_detail
+import com.nadi2.client.ui.resources.ai_later
+import com.nadi2.client.ui.resources.ai_own
+import com.nadi2.client.ui.resources.ai_own_detail
+import com.nadi2.client.ui.resources.ai_title
+import com.nadi2.client.ui.resources.plan_approval
+import com.nadi2.client.ui.resources.plan_charged_month
+import com.nadi2.client.ui.resources.plan_charged_year
+import com.nadi2.client.ui.resources.plan_check
+import com.nadi2.client.ui.resources.plan_failed
+import com.nadi2.client.ui.resources.plan_feature_apps
+import com.nadi2.client.ui.resources.plan_feature_computer
+import com.nadi2.client.ui.resources.plan_feature_key
+import com.nadi2.client.ui.resources.plan_feature_routines
+import com.nadi2.client.ui.resources.plan_free
+import com.nadi2.client.ui.resources.plan_free_detail
+import com.nadi2.client.ui.resources.plan_free_price
+import com.nadi2.client.ui.resources.plan_monthly
+import com.nadi2.client.ui.resources.plan_months_free
+import com.nadi2.client.ui.resources.plan_nothing_to_restore
+import com.nadi2.client.ui.resources.plan_paying
+import com.nadi2.client.ui.resources.plan_per_month
+import com.nadi2.client.ui.resources.plan_per_year
+import com.nadi2.client.ui.resources.plan_prices_missing
+import com.nadi2.client.ui.resources.plan_privacy
+import com.nadi2.client.ui.resources.plan_restore
+import com.nadi2.client.ui.resources.plan_start_free
+import com.nadi2.client.ui.resources.plan_store_terms_month
+import com.nadi2.client.ui.resources.plan_store_terms_year
+import com.nadi2.client.ui.resources.plan_subscribe
+import com.nadi2.client.ui.resources.plan_terms
+import com.nadi2.client.ui.resources.plan_title
+import com.nadi2.client.ui.resources.plan_yearly
+import com.nadi2.client.ui.resources.settings_sign_out
+import com.nadi2.client.ui.resources.settings_sign_out_confirm_computer
+import com.nadi2.client.ui.resources.settings_sign_out_confirm_device
+import com.nadi2.client.ui.resources.settings_sign_out_confirm_title
+import com.nadi2.client.ui.resources.start_account
+import com.nadi2.client.ui.resources.start_bot_failed
+import com.nadi2.client.ui.resources.start_continue
+import com.nadi2.client.ui.resources.start_open_chats
+import com.nadi2.client.ui.resources.start_preparing
+import com.nadi2.client.ui.resources.start_try_again
+import com.nadi2.client.ui.resources.survey_both
+import com.nadi2.client.ui.resources.survey_optional
+import com.nadi2.client.ui.resources.survey_personal
+import com.nadi2.client.ui.resources.survey_reason
+import com.nadi2.client.ui.resources.survey_source
+import com.nadi2.client.ui.resources.survey_team
+import com.nadi2.client.ui.resources.survey_title
+import com.nadi2.client.ui.resources.survey_use
+import com.nadi2.client.ui.resources.survey_work
+import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+
+/** What the pages of [OnboardingContent] can do. */
+class OnboardingActions(
+    val source: TextFieldState = TextFieldState(),
+    val reason: TextFieldState = TextFieldState(),
+    val chooseUse: (SurveyUse) -> Unit = {},
+    val chooseTeam: (TeamSize) -> Unit = {},
+    val continueSurvey: () -> Unit = {},
+    val choosePlan: (PlanChoice) -> Unit = {},
+    val confirmPlan: () -> Unit = {},
+    val checkPayment: () -> Unit = {},
+    val loadPlans: () -> Unit = {},
+    val restore: () -> Unit = {},
+    val connectOwn: () -> Unit = {},
+    val useCredit: () -> Unit = {},
+    val decideLater: () -> Unit = {},
+    val makeFirstBot: () -> Unit = {},
+    val leaveFirstBot: () -> Unit = {},
+    val signOut: () -> Unit = {},
+)
+
+/**
+ * A new account's first steps, over the whole app until [onDone]. [sale] is where this app sells a
+ * plan, and [checks] goes up when a purchase arrived by itself, which may have started the plan.
+ */
+@Composable
+fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onDone: (OnboardingEnd) -> Unit) {
+    val browser = LocalUriHandler.current
+    val done by rememberUpdatedState(onDone)
+    val scope = rememberCoroutineScope()
+    val model = viewModel(key = "onboarding") {
+        OnboardingViewModel(
+            api = AppApiOnboarding(session.appTransport()),
+            loadNewcomer = {
+                session.appApi().me().map {
+                    Newcomer(needsSurvey = it.needsSignupSurvey == true, needsModel = it.needsModel, billing = it.billingEnabled, credits = it.modelCreditsEnabled == true)
+                }
+            },
+            loadRoutes = { serverRoutes(session.appTransport()) },
+            sale = sale,
+            openUrl = { runCatching { browser.openUri(it) } },
+            onDone = { done(it) },
+        )
+    }
+    val state by model.state.collectAsStateWithLifecycle()
+    // Back from the browser, or from another app: the plan may have started meanwhile.
+    val window = LocalWindowInfo.current
+    LaunchedEffect(state.paying) { if (state.paying) snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it) model.checkPayment() } }
+    LaunchedEffect(checks) { if (checks > 0) model.checkPayment() }
+    var connecting by remember { mutableStateOf(false) }
+    val actions = remember(model) {
+        OnboardingActions(
+            model.source, model.reason, model::chooseUse, model::chooseTeam, model::continueSurvey, model::choosePlan, model::confirmPlan, model::checkPayment, model::loadPlans,
+            model::restorePurchases, { connecting = true }, model::useCredit, model::decideLater, model::makeFirstBot, model::leaveFirstBot, { scope.launch { session.signOut() } },
+        )
+    }
+    OnboardingContent(state, actions, soldInStore = sale is PlanSale.Store)
+    if (connecting) {
+        val repository = remember { AppApiProviderRepository(session.appTransport(), currentClientKind().removeSuffix("-native")) }
+        ProviderSheetHost(repository, onConnected = { model.providerConnected() }, onDismiss = { connecting = false }, setsMainModel = true)
+    }
+}
+
+/** The step [state] is at. On a computer it is a card in the sky; on a phone it fills the screen. */
+@Composable
+fun OnboardingContent(state: OnboardingUiState, actions: OnboardingActions, soldInStore: Boolean) {
+    var leaving by remember { mutableStateOf(false) }
+    val account: @Composable () -> Unit = { AccountCorner { leaving = true } }
+    // A step starts at its top, whatever the one before was scrolled to.
+    key(state.step) {
+        when (state.step) {
+            null -> StartingUp()
+            OnboardingStep.SURVEY -> StepPage(account, progress = 0, footer = { FormButton(stringResource(Res.string.start_continue), actions.continueSurvey, busy = state.busy) }) { Survey(state, actions) }
+            OnboardingStep.PLAN -> StepPage(account, progress = null, footer = { PlanFooter(state, actions, soldInStore) }) { Plan(state, actions) }
+            OnboardingStep.AI -> StepPage(account, progress = 1, footer = { FormLink(stringResource(Res.string.ai_later), { if (!state.busy) actions.decideLater() }, quiet = true) }) { SetUpAi(state, actions) }
+            OnboardingStep.FIRST_BOT -> FirstBot(state, actions, account)
+        }
+    }
+    if (leaving) {
+        ConfirmDialog(
+            title = stringResource(Res.string.settings_sign_out_confirm_title),
+            message = stringResource(if (Nadi2Theme.isDesktop) Res.string.settings_sign_out_confirm_computer else Res.string.settings_sign_out_confirm_device),
+            confirmLabel = stringResource(Res.string.settings_sign_out),
+            destructive = true,
+            onConfirm = {
+                leaving = false
+                actions.signOut()
+            },
+            onDismiss = { leaving = false },
+        )
+    }
+}
+
+/** The way out of these steps: signing out. */
+@Composable
+private fun AccountCorner(onClick: () -> Unit) {
+    val label = stringResource(Res.string.start_account)
+    if (!Nadi2Theme.isDesktop) {
+        GlassButton(Nadi2Icons.User, label, onClick, iconSize = 20.dp)
+        return
+    }
+    Box(Modifier.size(30.dp).clip(CircleShape).background(Nadi2Theme.colors.dialog).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Nadi2Icon(Nadi2Icons.User, 17.dp, Nadi2Theme.colors.mutedForeground, contentDescription = label)
+    }
+}
+
+/** [progress] is the part of the five that is done; null leaves the bar out, and the page starts beside the account button. */
+@Composable
+private fun StepPage(account: @Composable () -> Unit, progress: Int?, footer: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (Nadi2Theme.isDesktop) {
+        SkyCard(480.dp, corner = account) {
+            if (progress != null) StepProgress(progress)
+            content()
+            Spacer(Modifier.height(if (progress == null || progress == 1) 18.dp else 20.dp))
+            footer()
+        }
+        return
+    }
+    Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background).safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = if (progress == null) 14.dp else 54.dp, bottom = Nadi2Spacing.lg)) {
+                if (progress != null) StepProgress(progress, Modifier.padding(end = 64.dp))
+                content()
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { footer() }
+        }
+        Box(Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = 1.dp)) { account() }
+    }
+}
+
+@Composable
+private fun StepProgress(done: Int, modifier: Modifier = Modifier) {
+    val colors = Nadi2Theme.colors
+    Row(
+        modifier.fillMaxWidth().semantics { progressBarRangeInfo = ProgressBarRangeInfo(done + 1f, 0f..STEPS.toFloat(), STEPS - 1) },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        repeat(STEPS) { Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(4.dp)).background(if (it <= done) colors.mutedForeground else colors.secondary)) }
+    }
+}
+
+/** The web's onboarding has five parts, and the bar counts them the same way. */
+private const val STEPS = 5
+
+@Composable
+private fun StepTitle(text: String) = FormTitle(text, Modifier.padding(top = if (Nadi2Theme.isDesktop) 18.dp else 22.dp), align = TextAlign.Start)
+
+// ---- survey ----
+
+@Composable
+private fun Question(text: String) {
+    val desktop = Nadi2Theme.isDesktop
+    Text(
+        text,
+        Modifier.padding(top = if (desktop) 18.dp else 20.dp, bottom = if (desktop) 8.dp else 9.dp),
+        color = Nadi2Theme.colors.foreground,
+        style = (if (desktop) sized(14, 20) else sized(16, 21)).copy(fontWeight = FontWeight.Medium),
+    )
+}
+
+@Composable
+private fun Survey(state: OnboardingUiState, actions: OnboardingActions) {
+    val desktop = Nadi2Theme.isDesktop
+    StepTitle(stringResource(Res.string.survey_title, AppInfo.NAME))
+    Question(stringResource(Res.string.survey_use, AppInfo.NAME))
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+        for ((use, label, icon) in listOf(
+            Triple(SurveyUse.PERSONAL, Res.string.survey_personal, Nadi2Icons.User),
+            Triple(SurveyUse.WORK, Res.string.survey_work, Nadi2Icons.Briefcase),
+            Triple(SurveyUse.BOTH, Res.string.survey_both, Nadi2Icons.Layers),
+        )) {
+            Choice(state.use == use, { actions.chooseUse(use) }, RoundedCornerShape(12.dp), Modifier.weight(1f).height(if (desktop) 74.dp else 78.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Nadi2Icon(icon, if (desktop) 20.dp else 22.dp, Nadi2Theme.colors.mutedForeground)
+                    Text(stringResource(label), color = Nadi2Theme.colors.foreground, style = (if (desktop) sized(14, 20) else sized(17, 22)).copy(fontWeight = FontWeight.Medium), maxLines = 1)
+                }
+            }
+        }
+    }
+    if (state.use == SurveyUse.WORK || state.use == SurveyUse.BOTH) {
+        Question(stringResource(Res.string.survey_team))
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(if (desktop) 8.dp else 6.dp)) {
+            for ((size, label) in TeamSize.entries.zip(listOf("1", "2–10", "11–50", "51–200", "200+"))) {
+                val on = state.teamSize == size
+                // As wide as its words ask for, and all of them together as wide as the page.
+                Choice(on, { actions.chooseTeam(size) }, CircleShape, Modifier.weight(0.6f + label.length * 0.2f).height(if (desktop) 34.dp else 44.dp)) {
+                    Text(label, color = Nadi2Theme.colors.foreground, style = (if (desktop) sized(14, 20) else sized(15, 20)).copy(fontWeight = if (on) FontWeight.Medium else FontWeight.Normal), maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
+    val source = stringResource(Res.string.survey_source)
+    Question(source)
+    FormField(actions.source, null, "", FormFieldKind.TEXT, description = source, maxLength = 500)
+    val reason = stringResource(Res.string.survey_reason, AppInfo.NAME)
+    Question(reason)
+    FormField(actions.reason, null, stringResource(Res.string.survey_optional), FormFieldKind.LONG_TEXT, description = reason, maxLength = 2_000)
+}
+
+/** One of a few answers: outlined, and darker and filled when it is the one. */
+@Composable
+private fun Choice(selected: Boolean, onSelect: () -> Unit, shape: Shape, modifier: Modifier, content: @Composable () -> Unit) {
+    val colors = Nadi2Theme.colors
+    Box(
+        modifier
+            .clip(shape)
+            .background(if (selected) colors.secondary else colors.dialog)
+            .hairline(if (selected) colors.foreground else colors.input, shape, if (selected) 1.5.dp else 1.dp)
+            .selectable(selected, role = Role.RadioButton, onClick = onSelect),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+// ---- plan ----
+
+@Composable
+private fun ColumnScope.Plan(state: OnboardingUiState, actions: OnboardingActions) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    BrandMark(if (desktop) 48.dp else 52.dp, Modifier.align(Alignment.CenterHorizontally))
+    FormTitle(stringResource(Res.string.plan_title, AppInfo.NAME), Modifier.padding(top = 14.dp, bottom = 18.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(if (desktop) 9.dp else 11.dp)) {
+        for (feature in listOf(
+            stringResource(Res.string.plan_feature_computer),
+            stringResource(Res.string.plan_feature_routines),
+            stringResource(Res.string.plan_feature_key, AppInfo.NAME),
+            stringResource(Res.string.plan_feature_apps),
+        )) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Nadi2Icon(Nadi2Icons.Check, 17.dp, colors.mutedForeground, Modifier.padding(top = 2.dp))
+                Text(feature, color = colors.foreground, style = if (desktop) sized(14, 20) else sized(16, 21))
+            }
+        }
+    }
+    Spacer(Modifier.height(20.dp))
+    PlanCards(state, actions)
+}
+
+/** The plans to pick from, and a way to read them again when the store did not give its prices. */
+@Composable
+internal fun ColumnScope.PlanCards(state: OnboardingUiState, actions: OnboardingActions) {
+    val colors = Nadi2Theme.colors
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        state.offers.forEach { offer -> PlanCard(offer, offer.choice == state.choice) { actions.choosePlan(offer.choice) } }
+    }
+    if (state.plansMissing) {
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.plan_prices_missing), Modifier.weight(1f), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+            Nadi2Button(stringResource(Res.string.start_try_again), actions.loadPlans, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, busy = state.busy)
+        }
+    }
+}
+
+@Composable
+private fun PlanCard(offer: PlanOffer, selected: Boolean, onSelect: () -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val shape = RoundedCornerShape(14.dp)
+    val name = (if (desktop) sized(15, 22) else sized(17, 22)).copy(fontWeight = FontWeight.Medium)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.dialog)
+            .hairline(if (selected) colors.foreground else colors.input, shape, if (selected) 1.5.dp else 1.dp)
+            .selectable(selected, role = Role.RadioButton, onClick = onSelect)
+            .padding(horizontal = if (desktop) 16.dp else 14.dp, vertical = if (desktop) 13.dp else 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.padding(top = if (desktop) 3.dp else 1.dp).size(if (desktop) 16.dp else 20.dp)
+                .hairline(if (selected) colors.foreground else colors.input, CircleShape, 1.5.dp),
+            contentAlignment = Alignment.Center,
+        ) { if (selected) Box(Modifier.size(if (desktop) 8.dp else 10.dp).clip(CircleShape).background(colors.foreground)) }
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                Text(stringResource(when (offer.choice) { PlanChoice.FREE -> Res.string.plan_free; PlanChoice.MONTHLY -> Res.string.plan_monthly; PlanChoice.YEARLY -> Res.string.plan_yearly }), color = colors.foreground, style = name)
+                if (offer.choice == PlanChoice.FREE) Text(stringResource(Res.string.plan_free_price), color = colors.mutedForeground, style = name.copy(fontWeight = FontWeight.Normal))
+                if (offer.monthsFree > 1) {
+                    Text(
+                        stringResource(Res.string.plan_months_free, offer.monthsFree),
+                        Modifier.clip(RoundedCornerShape(6.dp)).background(colors.success.copy(alpha = 0.12f)).padding(horizontal = 7.dp, vertical = 1.dp),
+                        color = colors.success,
+                        style = sized(12, 18).copy(fontWeight = FontWeight.Medium),
+                    )
+                }
+            }
+            val price = offer.price.orEmpty()
+            Text(
+                when (offer.choice) {
+                    PlanChoice.FREE -> stringResource(Res.string.plan_free_detail)
+                    PlanChoice.MONTHLY -> stringResource(Res.string.plan_per_month, price)
+                    PlanChoice.YEARLY -> stringResource(Res.string.plan_per_year, price)
+                },
+                Modifier.padding(top = 2.dp),
+                color = colors.mutedForeground,
+                style = if (desktop) sized(13, 18) else sized(14, 19),
+            )
+        }
+    }
+}
+
+/** The button for the chosen plan, what it costs, and what happened. */
+@Composable
+internal fun PlanFooter(state: OnboardingUiState, actions: OnboardingActions, soldInStore: Boolean) {
+    val free = state.choice == PlanChoice.FREE
+    if (state.choice != null) FormButton(stringResource(if (free) Res.string.plan_start_free else Res.string.plan_subscribe), actions.confirmPlan, busy = state.busy)
+    state.error?.let { ErrorLine(if (it is Nadi2Error.Unexpected && it.message.isBlank()) stringResource(Res.string.plan_failed) else it.userText()) }
+    state.notice?.let { SmallPrint(stringResource(if (it == PlanNotice.WAITING_FOR_APPROVAL) Res.string.plan_approval else Res.string.plan_nothing_to_restore), live = true) }
+    val price = state.offers.firstOrNull { it.choice == state.choice }?.price
+    if (state.paying) {
+        SmallPrint(stringResource(Res.string.plan_paying), live = true)
+        FormLink(stringResource(Res.string.plan_check), actions.checkPayment, quiet = false, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+    } else if (price != null) {
+        val month = state.choice == PlanChoice.MONTHLY
+        SmallPrint(
+            stringResource(
+                if (soldInStore) (if (month) Res.string.plan_store_terms_month else Res.string.plan_store_terms_year) else if (month) Res.string.plan_charged_month else Res.string.plan_charged_year,
+                price,
+            ),
+        )
+    }
+    if (soldInStore) {
+        val browser = LocalUriHandler.current
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+            LegalLink(stringResource(Res.string.plan_restore), actions.restore)
+            LegalLink(stringResource(Res.string.plan_terms)) { browser.openUri(TERMS_URL) }
+            LegalLink(stringResource(Res.string.plan_privacy)) { browser.openUri(PRIVACY_URL) }
+        }
+    }
+}
+
+@Composable
+private fun SmallPrint(text: String, live: Boolean = false) = Text(
+    text,
+    Modifier.fillMaxWidth().padding(top = 10.dp).then(if (live) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier),
+    color = Nadi2Theme.colors.mutedForeground,
+    style = if (Nadi2Theme.isDesktop) sized(12, 17) else sized(12, 16),
+    textAlign = TextAlign.Center,
+)
+
+@Composable
+private fun LegalLink(label: String, onClick: () -> Unit) =
+    Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).height(Nadi2Layout.touchTarget).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+        Text(label, color = Nadi2Theme.colors.mutedForeground, style = sized(13, 18))
+    }
+
+// ---- AI ----
+
+@Composable
+private fun SetUpAi(state: OnboardingUiState, actions: OnboardingActions) {
+    val desktop = Nadi2Theme.isDesktop
+    StepTitle(stringResource(Res.string.ai_title))
+    Text(stringResource(Res.string.ai_detail), Modifier.padding(top = 8.dp, bottom = if (desktop) 22.dp else 26.dp), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.body)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AiOption(Nadi2Icons.KeyRound, Nadi2Theme.colors.foreground, stringResource(Res.string.ai_own), stringResource(Res.string.ai_own_detail), actions.connectOwn)
+        if (state.creditOffered) {
+            AiOption(Nadi2Icons.CircleDollarSign, Nadi2Theme.colors.success, stringResource(Res.string.ai_credit, AppInfo.NAME), stringResource(Res.string.ai_credit_detail, AppInfo.NAME), actions.useCredit, busy = state.busy)
+        }
+    }
+    state.error?.let { ErrorLine(it.userText()) }
+}
+
+@Composable
+private fun AiOption(icon: ImageVector, tint: Color, title: String, detail: String, onClick: () -> Unit, busy: Boolean = false) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val shape = RoundedCornerShape(if (desktop) 12.dp else 18.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (desktop) colors.dialog else colors.card)
+            .then(if (desktop) Modifier.hairline(colors.input, shape) else Modifier)
+            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = if (desktop) 16.dp else 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(if (desktop) colors.secondary else colors.dialog), contentAlignment = Alignment.Center) {
+            if (busy) BusyIcon(19.dp, tint) else Nadi2Icon(icon, 19.dp, tint)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, color = colors.foreground, style = (if (desktop) sized(15, 22) else sized(17, 22)).copy(fontWeight = FontWeight.Medium))
+            Text(detail, Modifier.padding(top = 2.dp), color = colors.mutedForeground, style = if (desktop) sized(14, 20) else sized(15, 20))
+        }
+        Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.mutedForeground)
+    }
+}
+
+// ---- first bot ----
+
+/** The first bot is made by the server, and its chat opens with a question. Only a failure needs a page. */
+@Composable
+private fun FirstBot(state: OnboardingUiState, actions: OnboardingActions, account: @Composable () -> Unit) {
+    val error = state.error
+    if (error == null) {
+        val label = stringResource(Res.string.start_preparing)
+        Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+            BusyIcon(24.dp, Nadi2Theme.colors.mutedForeground)
+        }
+        return
+    }
+    StepPage(account, progress = STEPS - 1, footer = {
+        FormButton(stringResource(Res.string.start_try_again), actions.makeFirstBot, busy = state.busy)
+        Spacer(Modifier.height(if (Nadi2Theme.isDesktop) 14.dp else 4.dp))
+        FormLink(stringResource(Res.string.start_open_chats), actions.leaveFirstBot, quiet = true)
+    }) {
+        StepTitle(stringResource(Res.string.start_bot_failed))
+        Text(error.userText(), Modifier.padding(top = 8.dp), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.body)
+    }
+}

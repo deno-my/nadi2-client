@@ -54,6 +54,9 @@ enum class SplitScreen(val preferenceKey: String, val defaultWidth: Dp, val endP
 
     /** The Settings sections beside the section's page. */
     SETTINGS("split.settings.leftWidth", SectionsSidebarWidth),
+
+    /** Usage's pages beside the shown one. */
+    USAGE("split.usage.leftWidth", SectionsSidebarWidth),
 }
 
 /** How wide a split panel's left pane may be dragged. */

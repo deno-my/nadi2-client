@@ -28,8 +28,14 @@ data class Nadi2Config(
     /** Base URL of the sign-in routes. They are not part of the App API description. */
     val authUrl: String get() = "${baseUrl.trimEnd('/')}/api/auth"
 
+    /** A bot's chat in the web app, for what the app cannot do itself. */
+    fun webChatUrl(botId: String): String = "${baseUrl.trimEnd('/')}/app/$botId"
+
     companion object {
-        const val DEFAULT_BASE_URL: String = "https://nadi2.com"
+        const val DEFAULT_BASE_URL: String = "https://nadi.bot"
+
+        /** The address before [DEFAULT_BASE_URL]. People signed in there stay so until they sign out. */
+        const val FORMER_BASE_URL: String = "https://nadi2.com"
 
         /** A Nadi2 server running on this machine for development. */
         const val DEV_BASE_URL: String = "http://127.0.0.1:3100"

@@ -19,7 +19,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * Hand-written stub of the Nadi2 REST client.
  *
  * This class will be replaced by a client generated from the public OpenAPI
- * description at https://nadi2.com/api/v1/openapi.json. Until then it only
+ * description at https://nadi.bot/api/v1/openapi.json. Until then it only
  * covers what the app shells need to prove the wiring works.
  */
 class Nadi2Api(

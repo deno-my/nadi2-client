@@ -38,7 +38,7 @@
     <string name="provider_or_key">or use an API key</string>
     <string name="provider_sign_in_with">Sign in with %1$s</string>
     <string name="provider_hint_claude">Uses your Claude Pro or Max plan.</string>
-    <string name="provider_hint_chatgpt">Sign in with ChatGPT Plus or Pro. It uses your OpenAI plan, not Nadi2 Credit.</string>
+    <string name="provider_hint_chatgpt">Sign in with ChatGPT Plus or Pro. It uses your OpenAI plan, not Nadi Bot Credit.</string>
     <string name="provider_open_settings">Open settings</string>
     <string name="provider_get_code">Get a sign-in code</string>
     <string name="provider_enter_code">Enter this code at %1$s</string>
@@ -57,7 +57,7 @@
     <string name="provider_signin_failed">The sign-in did not finish. Start again.</string>
     <string name="provider_nothing_connected">Nothing was connected.</string>
     <string name="provider_server_url">Server URL</string>
-    <string name="provider_server_help">Nadi2 must be able to reach this address.</string>
+    <string name="provider_server_help">Nadi Bot must be able to reach this address.</string>
     <string name="provider_unreachable">Could not reach this model server</string>
     <string name="provider_finding">Finding models…</string>
     <string name="provider_model_other">Other model…</string>
@@ -81,8 +81,9 @@
     <string name="provider_show_all">Show all %1$d models</string>
     <string name="provider_broken">This sign-in no longer works. Your model choices are kept.</string>
     <string name="provider_broken_key">This key no longer works. Your model choices are kept.</string>
-    <string name="provider_disconnect">Disconnect</string>
-    <string name="provider_disconnect_title">Disconnect %1$s?</string>
+    <string name="provider_disconnect">Remove provider</string>
+    <string name="provider_disconnect_title">Remove %1$s?</string>
+    <string name="provider_disconnect_confirm">Remove</string>
     <string name="provider_disconnect_body">This removes the connection from every space.</string>
     <string name="provider_disconnect_uses">%1$s may stop until you reconnect.</string>
     <string name="provider_disconnect_more">%1$s and %2$d more may stop until you reconnect.</string>

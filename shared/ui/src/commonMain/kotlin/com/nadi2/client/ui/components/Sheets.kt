@@ -1,6 +1,8 @@
 package com.nadi2.client.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,29 +12,42 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -41,12 +56,12 @@ import com.nadi2.client.ui.pages.CoversNativeViews
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_cancel
 import com.nadi2.client.ui.resources.common_close
-import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.dialogDrawsOwnScrim
 import com.nadi2.client.ui.theme.nadi2DialogProperties
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /** The sheet's drag handle: 36 by 5 points in the input grey, 6 points from the top. */
@@ -85,22 +100,62 @@ fun Nadi2BottomSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    container: Color = Nadi2Theme.colors.dialog,
+    /** False where the content runs to the screen's bottom edge and keeps clear of it by itself. */
+    insets: Boolean = true,
+    /** False while the content goes back by itself: on an iPhone the sheet would take the swipe from the edge and close. */
+    closesOnBack: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Nadi2Theme.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        modifier = modifier,
+        modifier = modifier.closesWhenPulledDown(sheetState, onDismiss),
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = Nadi2Radius.sheet, topEnd = Nadi2Radius.sheet),
-        containerColor = colors.dialog,
+        containerColor = container,
         contentColor = colors.foreground,
         tonalElevation = 0.dp,
         scrimColor = colors.overlay,
         dragHandle = { SheetHandle() },
+        contentWindowInsets = { if (insets) BottomSheetDefaults.modalWindowInsets else WindowInsets(0) },
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = closesOnBack),
         content = content,
     )
 }
+
+/**
+ * Closes a sheet that is let go well below its place, unless the finger was on its way back up. The
+ * sheet decides this too, but it measures the finger against itself while it moves: on an iPhone a
+ * late frame then looks like a flick upwards, and the sheet springs back.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Modifier.closesWhenPulledDown(sheet: SheetState, onClosed: () -> Unit): Modifier {
+    val scope = rememberCoroutineScope()
+    val closed by rememberUpdatedState(onClosed)
+    return pointerInput(sheet) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val place = sheet.requireOffset()
+            val finger = VelocityTracker()
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                finger.addPosition(change.uptimeMillis, change.position + Offset(0f, sheet.requireOffset()))
+                if (!change.pressed) break
+            }
+            if (!isPulledDown((sheet.requireOffset() - place).toDp(), finger.calculateVelocity().y.toDp())) return@awaitEachGesture
+            scope.launch {
+                // After the sheet has made its own choice, which this replaces.
+                withFrameNanos {}
+                sheet.hide()
+            }.invokeOnCompletion { if (!sheet.isVisible) closed() }
+        }
+    }
+}
+
+/** Whether a sheet let go [moved] below its place, at [velocity] a second, is to close. */
+internal fun isPulledDown(moved: Dp, velocity: Dp): Boolean = moved > 120.dp && velocity > (-125).dp
 
 /**
  * The surface of a sheet or dialog drawn in place, without a window: what [Nadi2BottomSheet] and
@@ -164,6 +219,7 @@ fun DialogScrim(onDismiss: () -> Unit, drawScrim: Boolean = true, content: @Comp
             // neither the scrim nor the card becomes a screen-sized, unnamed button to assistive
             // technology, in front of the dialog's own buttons. Escape or Back still dismisses.
             .pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 36.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -188,6 +244,8 @@ fun ConfirmContent(
     confirmEnabled: Boolean = true,
     busy: Boolean = false,
     error: String? = null,
+    /** In place of "Cancel", where that is the name of the action. */
+    dismissLabel: String = stringResource(Res.string.common_cancel),
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
@@ -202,7 +260,7 @@ fun ConfirmContent(
             Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.destructive, style = Nadi2Theme.type.secondary)
         }
         Spacer(Modifier.height(if (desktop) Nadi2Spacing.lg else 22.dp))
-        DialogButtons(confirmLabel, onConfirm, onDismiss, destructive = destructive, enabled = confirmEnabled, busy = busy)
+        DialogButtons(confirmLabel, onConfirm, onDismiss, destructive = destructive, enabled = confirmEnabled, busy = busy, dismissLabel = dismissLabel)
     }
 }
 
@@ -215,11 +273,12 @@ internal fun DialogButtons(
     destructive: Boolean = false,
     enabled: Boolean = true,
     busy: Boolean = false,
+    dismissLabel: String = stringResource(Res.string.common_cancel),
 ) {
     val desktop = Nadi2Theme.isDesktop
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
         Nadi2Button(
-            stringResource(Res.string.common_cancel), onDismiss,
+            dismissLabel, onDismiss,
             variant = if (desktop) ButtonVariant.SECONDARY else ButtonVariant.GHOST,
             enabled = !busy,
             height = if (desktop) null else 40.dp,

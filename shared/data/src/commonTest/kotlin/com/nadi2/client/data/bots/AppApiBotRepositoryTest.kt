@@ -74,8 +74,8 @@ class AppApiBotRepositoryTest {
     fun modelsKnowNadi2CreditAndTheirThinkingLevels() = runTest {
         routes["GET /api/app/models"] = HttpStatusCode.OK to """[
             {"provider":"deepseek","id":"v4","label":"DeepSeek V4","billing":"own","providerName":"DeepSeek"},
-            {"provider":"openrouter","id":"sonnet","label":"Claude Sonnet 5.5","billing":"Uses Nadi2 credits","managed":true,"providerName":"Nadi2 Credit","ownKeyProviderName":"OpenRouter","thinkingLevels":["off","low","medium","high"]},
-            {"provider":"openrouter","id":"haiku","label":"Claude Haiku 5.5","billing":"Uses Nadi2 credits","managed":true,"providerName":"Nadi2 Credit","ownKeyProviderName":"OpenRouter"}
+            {"provider":"openrouter","id":"sonnet","label":"Claude Sonnet 5.5","billing":"Uses Nadi Bot credits","managed":true,"providerName":"Nadi Bot Credit","ownKeyProviderName":"OpenRouter","thinkingLevels":["off","low","medium","high"]},
+            {"provider":"openrouter","id":"haiku","label":"Claude Haiku 5.5","billing":"Uses Nadi Bot credits","managed":true,"providerName":"Nadi Bot Credit","ownKeyProviderName":"OpenRouter"}
         ]"""
         val catalog = (repository.models() as Nadi2Result.Success).value
         assertEquals(listOf("sonnet", "haiku", "v4"), catalog.models.map { it.id })

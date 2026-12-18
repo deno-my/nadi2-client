@@ -1,0 +1,92 @@
+package com.nadi2.client.desktop.demo
+
+import com.nadi2.client.desktop.fake.FakeAccount
+import com.nadi2.client.desktop.fake.FakeNadi2Server
+import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import io.ktor.client.HttpClient
+import io.ktor.client.request.prepareRequest
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.contentType
+import io.ktor.http.parseQueryString
+import io.ktor.utils.io.readAvailable
+import kotlinx.coroutines.runBlocking
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.util.concurrent.Executors
+
+/**
+ * [FakeNadi2Server] on a port of this computer, for an app that runs outside this process, such as
+ * the one in the iPhone simulator. Any email and any password but "wrong" sign in.
+ *
+ * `curl -X POST '127.0.0.1:3199/demo?account=new'` changes the account: `account` is `new` or
+ * `usual`, `verified`, `paid`, `verifyFirst` and `firstBotFails` are `true` or `false`, and `zone` is a time zone.
+ *
+ * Dev only, like [main] of the demo. Run: `./gradlew :apps:desktop:runDemoServer`
+ */
+fun main() {
+    val port = System.getenv("NADI2_DEMO_PORT")?.toIntOrNull() ?: 3199
+    val fake = FakeNadi2Server(showcase = true)
+    val client = HttpClient(fake.engine()) { expectSuccess = false }
+    // Nobody but this computer can reach it.
+    val http = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0)
+    http.executor = Executors.newCachedThreadPool()
+    http.createContext("/") { exchange ->
+        runCatching {
+            exchange.use { if (it.requestURI.path == "/demo") change(fake, it) else runBlocking { pass(client, it) } }
+        }
+    }
+    http.start()
+    println("Nadi Bot demo server: http://127.0.0.1:$port, made-up data only.")
+}
+
+private fun change(fake: FakeNadi2Server, exchange: HttpExchange) {
+    val asked = parseQueryString(exchange.requestURI.rawQuery.orEmpty())
+    when (asked["account"]) {
+        "new" -> {
+            fake.account = FakeAccount.new()
+            fake.thread = FIRST_QUESTION.json()
+        }
+        "usual" -> {
+            fake.account = FakeAccount()
+            fake.thread = null
+        }
+    }
+    fun flag(name: String, set: (Boolean) -> Unit) = asked[name]?.toBooleanStrictOrNull()?.let(set)
+    flag("verified") { fake.account.verified = it }
+    flag("paid") { fake.account.paid = it }
+    flag("verifyFirst") { fake.account.verifyFirst = it }
+    flag("firstBotFails") { fake.account.firstBotFails = it }
+    asked["zone"]?.let { fake.account.timeZone = it }
+    exchange.sendResponseHeaders(204, -1)
+}
+
+private suspend fun pass(client: HttpClient, exchange: HttpExchange) {
+    val body = exchange.requestBody.readBytes()
+    client.prepareRequest("https://example.test${exchange.requestURI}") {
+        method = HttpMethod.parse(exchange.requestMethod)
+        for ((name, values) in exchange.requestHeaders) if (name !in NOT_PASSED) values.forEach { headers.append(name, it) }
+        if (body.isNotEmpty()) {
+            exchange.requestHeaders.getFirst(HttpHeaders.ContentType)?.let { contentType(io.ktor.http.ContentType.parse(it)) }
+            setBody(body)
+        }
+    }.execute { answer ->
+        answer.headers[HttpHeaders.ContentType]?.let { exchange.responseHeaders.add(HttpHeaders.ContentType, it) }
+        exchange.sendResponseHeaders(answer.status.value, 0)
+        val channel = answer.bodyAsChannel()
+        val piece = ByteArray(16 * 1024)
+        while (true) {
+            val read = channel.readAvailable(piece)
+            if (read < 0) break
+            exchange.responseBody.write(piece, 0, read)
+            exchange.responseBody.flush()
+        }
+    }
+}
+
+/** What the HTTP client writes by itself. */
+private val NOT_PASSED = setOf("Content-type", "Content-length", "Host", "Connection", "Accept-encoding", "Transfer-encoding")

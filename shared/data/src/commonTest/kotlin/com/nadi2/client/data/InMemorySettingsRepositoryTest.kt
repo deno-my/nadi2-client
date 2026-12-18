@@ -8,7 +8,7 @@ class InMemorySettingsRepositoryTest {
     @Test
     fun startsWithPublicServerAndNoKey() {
         val repo = InMemorySettingsRepository()
-        assertEquals("https://nadi2.com", repo.settings.value.config.baseUrl)
+        assertEquals("https://nadi.bot", repo.settings.value.config.baseUrl)
         assertNull(repo.settings.value.apiKey)
     }
 

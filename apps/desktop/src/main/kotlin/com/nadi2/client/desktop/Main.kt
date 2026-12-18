@@ -27,6 +27,8 @@ import com.nadi2.client.data.auth.LoopbackBrowserAuthLauncher
 import com.nadi2.client.data.prefs.JavaLocalPreferences
 import com.nadi2.client.ui.Nadi2App
 import com.nadi2.client.ui.Nadi2Environment
+import com.nadi2.client.ui.PlanSale
+import com.nadi2.client.ui.signin.DesktopSocialSignIn
 import java.awt.Desktop
 import java.net.URI
 
@@ -41,13 +43,20 @@ fun main() {
         bringToFront()
         commands.send(AppCommand.OpenChat(alert.botId, alert.groupId))
     }
+    // A packaged app names its own launcher; `./gradlew run` does not.
+    val development = System.getProperty("jpackage.app-path") == null
+    val browser = LoopbackBrowserAuthLauncher { url -> openInBrowser(url) }
     val environment = Nadi2Environment(
         secureStore = KeyringSecureStore.createOrNull() ?: InMemorySecureStore().also {
-            System.err.println("Nadi2: no OS keyring found; your sign-in is kept only until the app quits.")
+            System.err.println("Nadi Bot: no OS keyring found; your sign-in is kept only until the app quits.")
         },
         // Sign-in returns to a loopback port, so it works the same in the packaged app, in
         // `./gradlew run`, and on every desktop system, with no URL scheme to register.
-        browser = LoopbackBrowserAuthLauncher { url -> openInBrowser(url) },
+        browser = browser,
+        browserSignInAvailable = development,
+        canChangeServer = development,
+        social = DesktopSocialSignIn(browser),
+        sale = PlanSale.Browser,
         defaultConfig = serverFromEnvironment(),
         preferences = JavaLocalPreferences(),
         notifications = AppNotifications(appActive, notifier),
@@ -108,11 +117,11 @@ private fun FrameWindowScope.AppMenuBar(labels: AppMenuLabels, commands: AppComm
     }
 }
 
-/** `-Dnadi2.server=...` or `NADI2_SERVER`, for example http://127.0.0.1:3100; nadi2.com otherwise. */
+/** `-Dnadi2.server=...` or `NADI2_SERVER`, for example http://127.0.0.1:3100; nadi.bot otherwise. */
 private fun serverFromEnvironment(): Nadi2Config {
     val value = System.getProperty("nadi2.server") ?: System.getenv("NADI2_SERVER") ?: return Nadi2Config()
     return runCatching { Nadi2Config.fromUserInput(value) }.getOrElse {
-        System.err.println("Nadi2: ignoring server \"$value\": ${it.message}")
+        System.err.println("Nadi Bot: ignoring server \"$value\": ${it.message}")
         Nadi2Config()
     }
 }

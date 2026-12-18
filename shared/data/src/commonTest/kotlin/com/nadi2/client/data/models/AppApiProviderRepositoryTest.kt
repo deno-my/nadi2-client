@@ -52,7 +52,7 @@ class AppApiProviderRepositoryTest {
         answer(
             "GET /models",
             """[
-            {"provider":"anthropic","id":"sonnet","label":"Sonnet","billing":"b","managed":true,"providerName":"Nadi2 Credit","ownKeyProviderName":"Anthropic"},
+            {"provider":"anthropic","id":"sonnet","label":"Sonnet","billing":"b","managed":true,"providerName":"Nadi Bot Credit","ownKeyProviderName":"Anthropic"},
             {"provider":"openrouter","id":"a/b","label":"A: B","billing":"b","providerName":"OpenRouter","dataRetentionControl":true},
             {"provider":"openai-codex","id":"gpt","label":"GPT","billing":"b","auth":"oauth","subscriptionName":"ChatGPT subscription"},
             {"provider":"some-cli","id":"x","label":"X","billing":"b","auth":"cli"},

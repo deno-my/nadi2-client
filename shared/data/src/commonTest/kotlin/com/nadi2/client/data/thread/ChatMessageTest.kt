@@ -36,7 +36,7 @@ class ChatMessageTest {
                 MessagePart.File("a2", "plan.pdf", "application/pdf", 20480),
                 MessagePart.Page("p1", "Weekly plan", version = 2),
                 MessagePart.Card(listOf("Total" to "RM 12")),
-                MessagePart.Notice("Which day?\n- Monday"),
+                MessagePart.Choice("Which day?", listOf(ChoiceOption("1", "A", "Monday"))),
             ),
             message.parts,
         )

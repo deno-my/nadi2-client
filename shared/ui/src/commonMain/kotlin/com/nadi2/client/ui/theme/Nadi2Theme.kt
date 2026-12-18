@@ -66,6 +66,9 @@ object Nadi2Elevation {
 
     /** The selected segment of a segmented control, light mode only. */
     val segment = Shadow(radius = 2.dp, color = Color.Black, offset = DpOffset(0.dp, 1.dp), alpha = 0.08f)
+
+    /** A phone's page while it slides over the one before: soft, toward the page it uncovers. */
+    val movedPage = Shadow(radius = 30.dp, color = Color.Black, offset = DpOffset((-8).dp, 0.dp), alpha = 0.16f)
 }
 
 /** Casts a menu's shadow under a shape. */
@@ -86,7 +89,7 @@ fun Nadi2Colors.toColorScheme(): ColorScheme {
         secondaryContainer = accent,
         onSecondaryContainer = accentForeground,
         tertiary = Nadi2Brand.accent,
-        onTertiary = Nadi2Brand.ink,
+        onTertiary = Color.White,
         background = background,
         onBackground = foreground,
         surface = background,

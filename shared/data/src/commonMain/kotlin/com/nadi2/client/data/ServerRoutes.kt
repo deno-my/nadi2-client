@@ -19,6 +19,20 @@ enum class ServerRoute(val method: String, val path: String) {
     CLEAR_CHAT("POST", "/thread/clear"),
     EXPORT_CHAT("GET", "/thread/export"),
     READ_PAGE("GET", "/pages/{pageId}"),
+    SURVEY("POST", "/onboarding/survey"),
+    FIRST_BOT("POST", "/onboarding/first-bot"),
+    USE_CREDIT("POST", "/onboarding/use-credit"),
+    DECIDE_LATER("POST", "/onboarding/skip-ai"),
+    PLAN("GET", "/billing/plan"),
+    REFRESH_PLAN("POST", "/billing/refresh"),
+    START_FREE("POST", "/billing/start-free"),
+    CHECKOUT("POST", "/billing/checkout"),
+    STORE_PURCHASE("POST", "/billing/store-purchase"),
+    ADD_CREDIT("POST", "/billing/credit"),
+    BILLING_PORTAL("POST", "/billing/portal"),
+    SWITCH_PLAN("POST", "/billing/switch"),
+    CANCEL_PLAN("POST", "/billing/cancel"),
+    CREDIT_USAGE("GET", "/usage/credit"),
 }
 
 /** The routes this server has, or null when it could not be asked. A server with no description has none of them. */

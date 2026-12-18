@@ -84,7 +84,7 @@ class LoopbackBrowserAuthLauncher(
 
         val DONE_PAGE = """
             <!DOCTYPE html>
-            <html lang="en"><head><meta charset="utf-8"><title>Nadi2</title>
+            <html lang="en"><head><meta charset="utf-8"><title>Nadi Bot</title>
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <style>
               body { font: 16px/1.5 -apple-system, system-ui, sans-serif; display: grid; place-items: center;
@@ -92,7 +92,7 @@ class LoopbackBrowserAuthLauncher(
               @media (prefers-color-scheme: dark) { body { color: #f2f3f5; background: #141414; } }
               p { color: #7c818a; }
             </style></head>
-            <body><main><h1>You can go back to Nadi2</h1><p>Sign-in finished. You can close this tab.</p></main></body></html>
+            <body><main><h1>You can go back to Nadi Bot</h1><p>Sign-in finished. You can close this tab.</p></main></body></html>
         """.trimIndent()
     }
 }

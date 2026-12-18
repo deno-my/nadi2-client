@@ -9,13 +9,19 @@ import com.nadi2.client.api.notificationUpdates
 import com.nadi2.client.api.snoozeThread
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.bots.AppApiBotRepository
 import com.nadi2.client.data.bots.BotChanges
 import com.nadi2.client.data.bots.SectionChange
+import com.nadi2.client.data.chats.ChatList.Companion.oneLine
 import com.nadi2.client.data.notify.ChatAlert
 import com.nadi2.client.data.serverRoutes
+import com.nadi2.client.data.thread.ChatMessage
+import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.data.thread.toChatMessage
+import com.nadi2.client.data.thread.userVisibleMessages
 import io.ktor.http.encodeURLPathPart
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -96,6 +102,11 @@ class ChatListStore(
     private var serverList = ChatList.EMPTY
     private val edits = mutableListOf<Edit>()
     private var watchJob: Job? = null
+    /** Previews read from bots' chats, by bot id, with the [ChatRow.updatedAt] they were read at. */
+    private val questions = HashMap<String, Pair<Instant?, String>>()
+    private val questionLock = Mutex()
+    /** Ends the live connection's wait between tries. */
+    private val wake = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     val state: StateFlow<ChatListState> = mutableState.asStateFlow()
 
@@ -243,21 +254,52 @@ class ChatListStore(
         result
     }.await()
 
-    /** Shows the server's list with the changes it does not have yet. */
-    private fun showList() = mutableState.update { it.copy(list = edits.fold(serverList) { list, edit -> edit.apply(list) }) }
+    /** Shows the server's list, with the questions it leaves out, and the changes it does not have yet. */
+    private fun showList() = mutableState.update { it.copy(list = edits.fold(serverList.withQuestions()) { list, edit -> edit.apply(list) }) }
+
+    private fun ChatList.withQuestions(): ChatList = if (questions.isEmpty()) this else copy(
+        spaces = spaces.map { space ->
+            space.copy(rows = space.rows.map { row ->
+                val read = questions[row.id]?.takeIf { row.kind == ChatRow.Kind.BOT && row.preview.isBlank() && it.first == row.updatedAt }
+                if (read == null) row else row.copy(preview = read.second)
+            })
+        },
+    )
 
     /**
-     * Loads the list once. [userInitiated] marks a refresh the person asked for, so the screen
-     * shows its pull-to-refresh spinner. When the server cannot be reached the last list stays
-     * and the state says [ChatListState.unreachable].
+     * The server previews a chat by its newest text, so a chat that only asks a question, such as
+     * the first bot's "What do you want me on first?", comes with none. Those chats are read once
+     * each time they change, and show their question.
+     */
+    private suspend fun readQuestions() = questionLock.withLock {
+        val blank = serverList.spaces.flatMap { it.rows }.filter {
+            it.kind == ChatRow.Kind.BOT && it.preview.isBlank() && questions[it.id]?.first != it.updatedAt
+        }
+        if (blank.isEmpty()) return@withLock
+        for (row in blank) {
+            val thread = Nadi2AppApi(transport(row.spaceId)).threadsGet(botId = row.id).getOrNull() ?: continue
+            questions[row.id] = row.updatedAt to questionOf(thread.messages.map { it.toChatMessage() })
+        }
+        loadLock.withLock { showList() }
+    }
+
+    /**
+     * Loads the list once. [userInitiated] marks a refresh the person asked for (pull to refresh,
+     * Try now), so the screen shows its pull-to-refresh spinner and a live connection that dropped
+     * tries again at once instead of after its wait. When the server cannot be reached the last
+     * list stays and the state says [ChatListState.unreachable].
      */
     suspend fun refresh(userInitiated: Boolean = false) = loadLock.withLock {
-        if (userInitiated) mutableState.update { it.copy(refreshing = true) }
+        if (userInitiated) {
+            mutableState.update { it.copy(refreshing = true) }
+            wake.tryEmit(Unit)
+        }
         when (val result = api.spacesList()) {
             is Nadi2Result.Success -> {
                 serverList = ChatList.from(result.value)
                 showList()
                 mutableState.update { it.copy(loading = false, refreshing = false, error = null, unreachable = false) }
+                scope.launch { readQuestions() }
             }
             is Nadi2Result.Failure -> {
                 val error = result.error
@@ -281,7 +323,7 @@ class ChatListStore(
             launch { loadRoutes() }
             var connectedBefore = false
             var pending: Job? = null
-            api.notificationUpdates().collect { update ->
+            api.notificationUpdates(wake = wake).collect { update ->
                 when (update) {
                     LiveUpdate.Connected -> {
                         mutableState.update { it.copy(live = true) }
@@ -321,6 +363,17 @@ class ChatListStore(
     }
 
     private companion object {
+        /** The newest question a chat asks the person, one line; empty when it asks none. */
+        fun questionOf(messages: List<ChatMessage>): String = userVisibleMessages(messages).asReversed().firstNotNullOfOrNull { message ->
+            message.parts.firstNotNullOfOrNull { part ->
+                when (part) {
+                    is MessagePart.Choice -> part.question
+                    is MessagePart.Ask if !part.approval -> part.text
+                    else -> null
+                }
+            }
+        }?.oneLine().orEmpty()
+
         /**
          * Notification types that can change names, order, previews, unread or working marks:
          * `roster` (bots, groups, spaces; a chat read, unread or snoozed; any event in a chat of

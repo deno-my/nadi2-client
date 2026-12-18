@@ -46,7 +46,7 @@ class ThemeTest {
             assertEquals(tokenColor("#E3E5E8"), dark.foreground)
         }
         assertEquals(LightColors.unread, DarkColors.unread)
-        assertEquals(tokenColor("#3DDC97"), Nadi2Brand.accent)
+        assertEquals(tokenColor("#6366F1"), Nadi2Brand.accent)
     }
 
     @Test

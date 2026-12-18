@@ -1,9 +1,14 @@
 package com.nadi2.client.ui.cards
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -15,6 +20,7 @@ import com.nadi2.client.data.thread.AskAction
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.CardError
 import com.nadi2.client.data.thread.CardSend
+import com.nadi2.client.data.thread.ChoiceOption
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.ToolField
 import com.nadi2.client.data.thread.ToolQuestionStatus
@@ -65,6 +71,60 @@ class CardsUiTest {
         onNodeWithText("Or type your own answer below.").assertExists()
         onNodeWithText("Seven Terraces").performClick()
         assertEquals(listOf("b1"), answers)
+    }
+
+    private val focus = MessagePart.Choice("What do you want me on first?", listOf(ChoiceOption("day", "A", "Day-to-day work"), ChoiceOption("inbox", "B", "Inbox & email")))
+
+    @Test
+    fun aChoiceIsMadeWithATap() = runComposeUiTest {
+        val chosen = mutableListOf<String>()
+        show { ChoiceCard(focus, CardAccess.OPEN, null, { chosen += it }, { chosen += "dismissed" }) }
+        onNodeWithText("What do you want me on first?").assertExists()
+        onNodeWithText("Inbox & email").performClick()
+        onNodeWithContentDescription("Dismiss").performClick()
+        assertEquals(listOf("inbox", "dismissed"), chosen)
+    }
+
+    @Test
+    fun aChoiceBeingSentTakesNoOther() = runComposeUiTest {
+        show { ChoiceCard(focus, CardAccess.OPEN, CardSend("inbox"), {}, {}) }
+        onNodeWithText("Sending", substring = true).assertExists()
+        onNodeWithText("Day-to-day work").assertIsNotEnabled()
+        onNodeWithContentDescription("Dismiss").assertDoesNotExist()
+    }
+
+    @Test
+    fun aFailedChoiceSaysSoUntilTheServerHasTheAnswer() = runComposeUiTest {
+        val failed = CardSend("inbox", CardError.Offline)
+        var choice by mutableStateOf(focus)
+        show { ChoiceCard(choice, CardAccess.OPEN, failed, {}, {}) }
+        onNodeWithText("Not sent. Check your connection and try again.").assertExists()
+        choice = focus.copy(answerId = "inbox")
+        onNodeWithText("Not sent. Check your connection and try again.").assertDoesNotExist()
+    }
+
+    @Test
+    fun anAppToConnectOffersItUntilConnected() = runComposeUiTest {
+        var opened = 0
+        var app by mutableStateOf(MessagePart.AppConnect("Notion", appId = "notion"))
+        show { AppConnectCard(app, { opened++ }) }
+        onNodeWithText("Docs, wikis and databases").assertExists()
+        onNodeWithText("Connect").performClick()
+        assertEquals(1, opened)
+        app = MessagePart.AppConnect("Gmail", "Read and send email.", connected = true)
+        onNodeWithText("Read and send email.").assertExists()
+        onNodeWithText("Connected").assertExists()
+        onNodeWithText("Connect").assertDoesNotExist()
+    }
+
+    @Test
+    fun anAnsweredChoiceIsMarkedAndTakesNoOther() = runComposeUiTest {
+        val chosen = mutableListOf<String>()
+        show { ChoiceCard(focus.copy(answerId = "inbox"), CardAccess.OPEN, null, { chosen += it }, {}) }
+        onNodeWithText("Inbox & email").assertIsSelected().assertIsNotEnabled()
+        onNodeWithText("Day-to-day work").assertIsNotSelected().assertIsNotEnabled().performClick()
+        onNodeWithContentDescription("Dismiss").assertDoesNotExist()
+        assertEquals(emptyList(), chosen)
     }
 
     @Test

@@ -10,8 +10,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -56,10 +58,14 @@ data class Backoff(
  * Keeps a live connection open: runs [connect], and when the connection fails or ends, waits by
  * [backoff] and connects again. The wait resets once a connection is accepted. A refused session
  * (401 or 403) stops with [LiveUpdate.Stopped] instead of retrying. Cancel the collector to stop.
+ *
+ * A signal on [wake] during a wait ends it, so the next try starts at once, as when the person
+ * presses Try now.
  */
 fun <T> reconnecting(
     backoff: Backoff = Backoff(),
     random: Random = Random.Default,
+    wake: Flow<Unit>? = null,
     connect: () -> Flow<SseItem<T>>,
 ): Flow<LiveUpdate<T>> = flow {
     var failures = 0
@@ -87,7 +93,7 @@ fun <T> reconnecting(
         failures++
         val wait = backoff.delayFor(failures, random)
         emit(LiveUpdate.Reconnecting(failures, wait, cause ?: Nadi2Error.Network("The server closed the live connection.")))
-        delay(wait)
+        if (wake == null) delay(wait) else withTimeoutOrNull(wait) { wake.first() }
     }
 }
 
@@ -96,23 +102,24 @@ private const val HEARTBEAT = "heartbeat"
 /**
  * Live events of one chat, named by [botId] or [groupId]. Starts after [cursor] (the `cursor` of
  * `GET /thread/head`, or -1 for everything) and resumes after the last event seen when it
- * reconnects. Heartbeats are dropped.
+ * reconnects. Heartbeats are dropped. A signal on [wake] ends a wait between tries.
  */
 fun Nadi2AppApi.threadUpdates(
     cursor: Long,
     botId: String? = null,
     groupId: String? = null,
     backoff: Backoff = Backoff(),
+    wake: Flow<Unit>? = null,
 ): Flow<LiveUpdate<ThreadsSubscribeEvent>> = flow {
     var last = cursor
     emitAll(
-        reconnecting(backoff) { threadsSubscribe(last, botId, groupId) }
+        reconnecting(backoff, wake = wake) { threadsSubscribe(last, botId, groupId) }
             .filterNot { it is LiveUpdate.Event && it.value.type == HEARTBEAT }
             .onEach { if (it is LiveUpdate.Event) last = max(last, it.value.seq) },
     )
 }
 
-/** Alerts and change signals for the signed-in account, kept open. Heartbeats are dropped. */
-fun Nadi2AppApi.notificationUpdates(backoff: Backoff = Backoff()): Flow<LiveUpdate<NotificationsSubscribeEvent>> =
-    reconnecting(backoff) { notificationsSubscribe() }
+/** Alerts and change signals for the signed-in account, kept open. Heartbeats are dropped. A signal on [wake] ends a wait between tries. */
+fun Nadi2AppApi.notificationUpdates(backoff: Backoff = Backoff(), wake: Flow<Unit>? = null): Flow<LiveUpdate<NotificationsSubscribeEvent>> =
+    reconnecting(backoff, wake = wake) { notificationsSubscribe() }
         .filterNot { it is LiveUpdate.Event && it.value.type == HEARTBEAT }

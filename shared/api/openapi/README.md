@@ -8,11 +8,11 @@ the network. Do not edit the generated code; change the generator in
 
 ## Refreshing it
 
-The server publishes the same document at `https://nadi2.com/api/app/openapi.json` once the App API
+The server publishes the same document at `https://nadi.bot/api/app/openapi.json` once the App API
 is switched on there. To pick up a newer version:
 
 ```sh
-curl -fsS https://nadi2.com/api/app/openapi.json -o shared/api/openapi/app-api.json
+curl -fsS https://nadi.bot/api/app/openapi.json -o shared/api/openapi/app-api.json
 ./gradlew :shared:api:generateAppApi :shared:api:jvmTest
 ```
 

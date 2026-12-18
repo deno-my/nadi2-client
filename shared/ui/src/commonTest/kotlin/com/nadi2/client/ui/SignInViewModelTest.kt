@@ -1,0 +1,159 @@
+package com.nadi2.client.ui
+
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.auth.AccountApi
+import com.nadi2.client.data.auth.InMemorySecureStore
+import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.data.auth.SessionState
+import com.nadi2.client.data.auth.SessionTokenStore
+import com.nadi2.client.data.auth.SignInAnswer
+import com.nadi2.client.data.auth.SignInOptions
+import com.nadi2.client.data.auth.SocialCredential
+import com.nadi2.client.data.auth.SocialProvider
+import com.nadi2.client.data.auth.SocialSignIn
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+
+class SignInViewModelTest {
+    private class FakeAccounts : AccountApi {
+        val calls = mutableListOf<String>()
+        var options: Nadi2Result<SignInOptions> = Nadi2Result.Success(SignInOptions(resetUrl = "https://example.test/reset"))
+        var answer: Nadi2Result<SignInAnswer> = Nadi2Result.Success(SignInAnswer.Token("t"))
+        var emails: Nadi2Result<Unit> = Nadi2Result.Success(Unit)
+        var hold: CompletableDeferred<Unit>? = null
+
+        override suspend fun options() = options
+        override suspend fun signIn(email: String, password: String) = answer.also { calls += "in $email"; hold?.await() }
+        override suspend fun signUp(name: String, email: String, password: String) = answer.also { calls += "up $name $email" }
+        override suspend fun signInWith(credential: SocialCredential) = answer.also { calls += "social ${credential::class.simpleName}" }
+        override suspend fun requestPasswordReset(email: String, redirectTo: String?) = emails.also { calls += "reset $email $redirectTo" }
+        override suspend fun resendVerification(email: String) = emails
+        override fun close() = Unit
+    }
+
+    private class FakeSocial(val answer: Nadi2Result<SocialCredential?>) : SocialSignIn {
+        override val providers = SocialProvider.entries.toSet()
+        override suspend fun credential(provider: SocialProvider, options: SignInOptions) = answer
+    }
+
+    private val accounts = FakeAccounts()
+    private lateinit var session: SessionManager
+
+    private suspend fun TestScope.model(social: SocialSignIn = SocialSignIn.None): SignInViewModel {
+        session = SessionManager(SessionTokenStore(InMemorySecureStore()), { null }, Nadi2Config("https://example.test"), accounts = { accounts })
+        session.restore()
+        return SignInViewModel(session, social, TestScope(UnconfinedTestDispatcher(testScheduler)))
+    }
+
+    private fun SignInViewModel.fill(email: String = "aina@example.com", password: String = "a password", name: String = "Aina") {
+        this.name.setTextAndPlaceCursorAtEnd(name)
+        this.email.setTextAndPlaceCursorAtEnd(email)
+        this.password.setTextAndPlaceCursorAtEnd(password)
+    }
+
+    @Test
+    fun anEmailAndPasswordSignIn() = runTest {
+        val model = model()
+        model.fill()
+        model.submit()
+        assertEquals(listOf("in aina@example.com"), accounts.calls)
+        assertIs<SessionState.SignedIn>(session.state.value)
+    }
+
+    @Test
+    fun emptyFieldsAreAskedForAndNothingIsSent() = runTest {
+        val model = model()
+        model.submit()
+        assertEquals(SignInError.Field(FieldProblem.EMAIL), model.state.value.error)
+        model.fill(password = "")
+        model.submit()
+        assertEquals(SignInError.Field(FieldProblem.PASSWORD), model.state.value.error)
+        model.open(SignInPage.SIGN_UP)
+        assertNull(model.state.value.error)
+        model.fill(name = " ")
+        model.submit()
+        assertEquals(SignInError.Field(FieldProblem.NAME), model.state.value.error)
+        model.fill(password = "short")
+        model.submit()
+        assertEquals(SignInError.Field(FieldProblem.SHORT_PASSWORD), model.state.value.error)
+        assertEquals(emptyList(), accounts.calls)
+    }
+
+    @Test
+    fun aWrongPasswordStaysOnThePage() = runTest {
+        accounts.answer = Nadi2Result.Failure(Nadi2Error.Unauthorized("x"))
+        val model = model()
+        model.fill()
+        model.submit()
+        assertIs<SignInError.Refused>(model.state.value.error)
+        assertEquals(SignInPage.SIGN_IN, model.state.value.page)
+        assertNull(model.state.value.busy)
+    }
+
+    @Test
+    fun aNewAccountMayHaveToVerifyItsEmail() = runTest {
+        accounts.answer = Nadi2Result.Success(SignInAnswer.VerifyEmail)
+        val model = model()
+        model.open(SignInPage.SIGN_UP)
+        model.fill()
+        model.submit()
+        assertEquals(SignInPage.VERIFY_SENT, model.state.value.page)
+        assertEquals("aina@example.com", model.state.value.sentTo)
+        // The password does not wait in memory on a page that does not ask for it.
+        assertEquals("", model.password.text.toString())
+    }
+
+    @Test
+    fun aResetLinkIsAskedForWithTheEmailTypedSoFar() = runTest {
+        val model = model()
+        model.fill()
+        model.open(SignInPage.FORGOT)
+        model.submit()
+        assertEquals(listOf("reset aina@example.com https://example.test/reset"), accounts.calls)
+        assertEquals(SignInPage.RESET_SENT, model.state.value.page)
+        model.back()
+        assertEquals(SignInPage.SIGN_IN, model.state.value.page)
+    }
+
+    @Test
+    fun appleSignsInAndCancellingSaysNothing() = runTest {
+        model(FakeSocial(Nadi2Result.Success(SocialCredential.Apple("i", "n", null)))).signInWith(SocialProvider.APPLE)
+        assertEquals(listOf("social Apple"), accounts.calls)
+        assertIs<SessionState.SignedIn>(session.state.value)
+        val cancelled = model(FakeSocial(Nadi2Result.Success(null)))
+        cancelled.signInWith(SocialProvider.GOOGLE)
+        assertNull(cancelled.state.value.error)
+        assertNull(cancelled.state.value.busy)
+        assertEquals(1, accounts.calls.size)
+    }
+
+    @Test
+    fun onlyTheWaysInThatBothSidesHaveAreShown() = runTest {
+        accounts.options = Nadi2Result.Success(SignInOptions(providers = setOf(SocialProvider.GOOGLE)))
+        assertEquals(listOf(SocialProvider.GOOGLE), model(FakeSocial(Nadi2Result.Success(null))).state.value.providers)
+        assertEquals(emptyList(), model().state.value.providers)
+        // A server that cannot be asked hides nothing.
+        accounts.options = Nadi2Result.Failure(Nadi2Error.Network("x"))
+        assertEquals(SocialProvider.entries, model(FakeSocial(Nadi2Result.Success(null))).state.value.providers)
+    }
+
+    @Test
+    fun aSecondPressWhileWorkingSendsNothing() = runTest {
+        accounts.hold = CompletableDeferred()
+        val model = model()
+        model.fill()
+        model.submit()
+        model.submit()
+        assertEquals(SignInWork.EMAIL, model.state.value.busy)
+        assertEquals(1, accounts.calls.size)
+    }
+}

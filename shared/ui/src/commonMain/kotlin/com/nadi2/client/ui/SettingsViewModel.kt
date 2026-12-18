@@ -3,6 +3,9 @@ package com.nadi2.client.ui
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.rail_usage
+import com.nadi2.client.ui.resources.settings_account
+import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_general
 import com.nadi2.client.ui.resources.settings_models
 import org.jetbrains.compose.resources.StringResource
@@ -22,19 +25,37 @@ import kotlinx.coroutines.launch
 
 /** Who is signed in, as far as the app knows yet. */
 @Immutable
-data class Account(val name: String?, val email: String?, val server: String) {
+data class Account(
+    val name: String?,
+    val email: String?,
+    val server: String,
+    /** The person's picture; null until the server has one to give, and then a letter stands in. */
+    val pictureUrl: String? = null,
+    /** The zone the bots tell the time in (`Asia/Kuala_Lumpur`); null when none is saved. */
+    val timeZone: String? = null,
+) {
     val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: email ?: server
 }
 
 /**
- * A section of Settings: an entry of the sections list (the second sidebar on a computer, the
- * first page on a phone) that opens its own page. A new section is a new entry here and its page in
+ * A section of Settings with its own page: an entry of the second sidebar on a computer ([DesktopSettingsPages]),
+ * and the page a [PhoneSettingsRow] opens on a phone. A new section is a new entry here and its page in
  * [SettingsScreen].
  */
 enum class SettingsPage(val title: StringResource) {
     GENERAL(Res.string.settings_general),
     MODELS(Res.string.settings_models),
+    BILLING(Res.string.settings_billing),
+
+    /** A phone's only; on a computer it is part of General. */
+    ACCOUNT(Res.string.settings_account),
+
+    /** A phone's only; a computer has it in the icon bar. */
+    USAGE(Res.string.rail_usage),
 }
+
+/** A computer's sections, in the order listed. */
+val DesktopSettingsPages: List<SettingsPage> = SettingsPage.entries - setOf(SettingsPage.ACCOUNT, SettingsPage.USAGE)
 
 /** Everything the Settings screen shows. */
 @Immutable
@@ -45,19 +66,23 @@ data class SettingsUiState(
     /** The languages on offer, in the order shown. */
     val languages: List<AppLanguage> = AppLanguage.entries,
     /** The sections, in the order listed. */
-    val pages: List<SettingsPage> = SettingsPage.entries,
+    val pages: List<SettingsPage> = DesktopSettingsPages,
     /**
      * The section open on a phone, where the sections list is a page of its own; null shows the
      * list. A computer always shows a section beside the list: this one, or the first.
      */
     val openPage: SettingsPage? = null,
+    /** The row of the phone's list whose Coming soon page is open. */
+    val openSoon: PhoneSettingsRow? = null,
     /** The "Sign out?" question is open. */
     val confirmingSignOut: Boolean = false,
     /** Sign-out is under way: the server is revoking the session. */
     val signingOut: Boolean = false,
+    /** The account did not take the chosen time zone, so the one before is back. */
+    val zoneFailed: Boolean = false,
 ) {
     /** The section a computer shows beside the list. */
-    val shownPage: SettingsPage get() = openPage ?: pages.first()
+    val shownPage: SettingsPage get() = openPage?.takeIf { it in pages } ?: pages.first()
 }
 
 /**
@@ -72,6 +97,8 @@ class SettingsViewModel(
     server: String,
     private val loadAccount: suspend () -> Account?,
     private val signOut: suspend () -> Unit,
+    /** Saves the time zone to the account, and answers whether it did. */
+    private val saveZone: suspend (zone: String) -> Boolean = { false },
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
@@ -81,24 +108,49 @@ class SettingsViewModel(
 
     val state: StateFlow<SettingsUiState> = mutableState.asStateFlow()
 
+    private var zoneChanges = 0
+
     init {
         settings.settings
             .onEach { s -> mutableState.update { it.copy(appearance = s.appearance, language = s.language) } }
             .launchIn(scope)
-        scope.launch {
-            val account = runCatching { loadAccount() }.getOrNull() ?: return@launch
-            mutableState.update { it.copy(account = account) }
-        }
+        readAccount()
     }
 
     fun setAppearance(appearance: Appearance) = settings.setAppearance(appearance)
 
     fun setLanguage(language: AppLanguage) = settings.setLanguage(language)
 
-    fun openPage(page: SettingsPage) = mutableState.update { it.copy(openPage = page) }
+    /** Reads the account again, as when Settings opens: its time zone may have been set since, here or on another device. */
+    fun readAccount() {
+        val before = zoneChanges
+        scope.launch {
+            val account = runCatching { loadAccount() }.getOrNull() ?: return@launch
+            // A zone chosen meanwhile is newer than the one read.
+            mutableState.update { it.copy(account = if (zoneChanges == before) account else account.copy(timeZone = it.account.timeZone)) }
+        }
+    }
+
+    /** Shows the zone at once, and puts the old one back when it could not be saved. */
+    fun setTimeZone(zone: String) {
+        val before = state.value.account.timeZone
+        if (zone == before) return
+        fun show(zone: String?, failed: Boolean) = mutableState.update { it.copy(account = it.account.copy(timeZone = zone), zoneFailed = failed) }
+        zoneChanges++
+        show(zone, failed = false)
+        scope.launch {
+            // A newer choice is not undone by an older one that failed.
+            if (!saveZone(zone) && state.value.account.timeZone == zone) show(before, failed = true)
+        }
+    }
+
+    fun openPage(page: SettingsPage) = mutableState.update { it.copy(openPage = page, openSoon = null) }
+
+    /** Opens what a row of the phone's list leads to. */
+    fun openRow(row: PhoneSettingsRow) = mutableState.update { it.copy(openPage = row.page, openSoon = row.takeIf { row.page == null }) }
 
     /** Back from a section to the sections list. */
-    fun closePage() = mutableState.update { it.copy(openPage = null) }
+    fun closePage() = mutableState.update { it.copy(openPage = null, openSoon = null) }
 
     fun requestSignOut() = mutableState.update { if (it.signingOut) it else it.copy(confirmingSignOut = true) }
 

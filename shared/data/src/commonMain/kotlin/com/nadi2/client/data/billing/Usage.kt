@@ -1,0 +1,56 @@
+package com.nadi2.client.data.billing
+
+import kotlin.time.Instant
+import kotlinx.serialization.Serializable
+
+enum class UsageRange(val wire: String) { TODAY("today"), WEEK("7d"), MONTH("30d"), ALL("all") }
+
+/** A model as the usage names it. */
+@Serializable
+data class UsageModel(val provider: String, val model: String, /** Paid with credit. */ val hosted: Boolean = false)
+
+data class UsageFilter(val range: UsageRange = UsageRange.MONTH, val botId: String? = null, val model: UsageModel? = null)
+
+@Serializable
+data class UsageTotals(val runs: Int = 0, val totalTokens: Long? = null, val costUsd: Double? = null, /** Some use had no count, so there were more tokens. */ val tokensPartial: Boolean = false)
+
+@Serializable
+data class UsageBot(val id: String, val name: String? = null, val deleted: Boolean = false, val runs: Int = 0, val costUsd: Double? = null)
+
+@Serializable
+data class ModelUsage(
+    val provider: String,
+    val model: String,
+    val hosted: Boolean = false,
+    val modelCalls: Int = 0,
+    val inputTokens: Long? = null,
+    val cachedTokens: Long? = null,
+    val outputTokens: Long? = null,
+    val costUsd: Double? = null,
+) {
+    val id: UsageModel get() = UsageModel(provider, model, hosted)
+}
+
+/** One bar of the chart: the day it starts on, such as `2026-12-18`, and the tokens used. */
+@Serializable
+data class UsagePoint(val date: String, val totalTokens: Long? = null)
+
+/** What the person's bots used. [bots] and [modelOptions] are the choices to narrow it by. */
+@Serializable
+data class Usage(
+    val bots: List<UsageBot> = emptyList(),
+    val modelOptions: List<UsageModel> = emptyList(),
+    val totals: UsageTotals = UsageTotals(),
+    val models: List<ModelUsage> = emptyList(),
+    /** `day` or `month`. */
+    val overTimeUnit: String = "day",
+    val overTime: List<UsagePoint> = emptyList(),
+)
+
+/** How much of an allowance is used. [period] is `session`, `week` or `month`. */
+@Serializable
+data class PlanWindow(val period: String, val usedPercent: Double, val resetsAt: Instant? = null)
+
+/** A linked AI subscription's allowances. */
+@Serializable
+data class PlanLimits(val credentialId: String, val name: String, val label: String = "", val windows: List<PlanWindow> = emptyList())

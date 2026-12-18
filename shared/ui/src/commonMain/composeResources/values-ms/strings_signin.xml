@@ -1,11 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="signin_title">Log masuk ke %1$s</string>
-    <string name="signin_subtitle_desktop">Anda akan selesaikan log masuk di laman web %1$s, kemudian kembali ke aplikasi.</string>
-    <string name="signin_subtitle_mobile">Anda akan selesaikan log masuk di laman web %1$s, kemudian kembali ke sini.</string>
-    <string name="signin_tagline">Pembantu AI anda</string>
+    <string name="signin_tagline">Pembantu AI</string>
     <string name="signin_continue_in_browser">Teruskan dalam pelayar</string>
-    <string name="signin_unavailable">Log masuk belum tersedia dalam binaan ini. Gunakan aplikasi %1$s untuk telefon atau komputer anda.</string>
     <string name="signin_waiting">Selesaikan log masuk dalam pelayar anda…</string>
     <string name="signin_server_note">Pelayan: %1$s</string>
     <string name="signin_server_change">Tukar</string>
@@ -14,4 +11,41 @@
     <string name="signin_server_this_computer">Komputer ini</string>
     <string name="signin_server_save">Simpan</string>
     <string name="signin_error_network">Tidak dapat menghubungi pelayan. Semak sambungan anda.</string>
+    <string name="signin_with_apple">Teruskan dengan Apple</string>
+    <string name="signin_with_google">Teruskan dengan Google</string>
+    <string name="signin_or">atau</string>
+    <string name="signin_name">Nama</string>
+    <string name="signin_name_hint">Nama anda</string>
+    <string name="signin_email">E-mel</string>
+    <string name="signin_email_hint">Alamat e-mel anda</string>
+    <string name="signin_password">Kata laluan</string>
+    <string name="signin_password_show">Tunjukkan kata laluan</string>
+    <string name="signin_password_hide">Sembunyikan kata laluan</string>
+    <string name="signin_submit">Log masuk</string>
+    <string name="signin_forgot">Lupa kata laluan?</string>
+    <string name="signin_no_account">Belum ada akaun?</string>
+    <string name="signin_sign_up">Daftar</string>
+    <string name="signup_title_phone">Cipta akaun anda</string>
+    <string name="signup_title_computer">Cipta akaun %1$s anda</string>
+    <string name="signup_submit">Cipta akaun</string>
+    <string name="signup_have_account">Sudah ada akaun?</string>
+    <string name="signup_accept">Dengan meneruskan, anda menerima %1$s dan %2$s.</string>
+    <string name="signup_terms">Syarat Perkhidmatan</string>
+    <string name="signup_privacy">Dasar Privasi</string>
+    <string name="forgot_title">Tetapkan semula kata laluan anda</string>
+    <string name="forgot_submit">Hantar pautan tetapan semula</string>
+    <string name="forgot_back">Kembali ke log masuk</string>
+    <string name="email_check_title">Semak e-mel anda</string>
+    <string name="forgot_sent">Jika %1$s mempunyai akaun, pautan untuk menetapkan semula kata laluan anda sedang dihantar.</string>
+    <string name="verify_sent">Kami telah menghantar pautan ke %1$s. Buka pautan itu untuk mengesahkan e-mel anda, kemudian log masuk.</string>
+    <string name="signin_problem_name">Masukkan nama anda.</string>
+    <string name="signin_problem_email">Masukkan alamat e-mel anda.</string>
+    <string name="signin_problem_password">Masukkan kata laluan anda.</string>
+    <string name="signin_problem_short_password">Gunakan sekurang-kurangnya 8 aksara untuk kata laluan anda.</string>
+    <string name="signin_problem_wrong">E-mel dan kata laluan itu tidak sepadan dengan mana-mana akaun.</string>
+    <string name="signin_problem_taken">E-mel itu sudah mempunyai akaun. Sila log masuk.</string>
+    <string name="signin_problem_closed">Akaun baharu ditutup pada pelayan ini.</string>
+    <string name="signin_problem_not_allowed">Pelayan ini tidak menerima alamat e-mel itu.</string>
+    <string name="signin_problem_not_ready">Pelayan ini belum boleh log masuk anda daripada aplikasi.</string>
+    <string name="signin_problem_apple">Log masuk Apple tidak selesai. Cuba lagi atau gunakan cara lain untuk log masuk.</string>
 </resources>

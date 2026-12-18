@@ -15,14 +15,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A design system: one merged colour set for phones and computers in light and dark, the Inter typeface, Lucide icons, the bots' drawn avatars, and components for chat rows, section headers, search, message bubbles, code blocks, tool and page cards, the composer, sheets and dialogs, settings sections, buttons, switches, segmented controls, and empty and offline states. Your messages take the bot's colour in its chat and a neutral grey in group chats.
 - On macOS the window keeps its traffic lights over a transparent title bar.
 - The screenshot harness renders every screen and component at iPhone and Mac size, light and dark, and can put each beside its design mockup.
-- A signed-in chat list: the chats of one Space at a time, pinned first, bots and groups mixed, with a menu behind the list and Sign out in Settings. Wide windows (Mac, iPad) show the list as a sidebar.
-- Opening a chat: its whole history, loaded a page at a time as you scroll up, with date lines, markdown (paragraphs, headings, lists, quotes, code blocks with copy), attachments as tiles with their kind and size, and pages and cards. Your messages take the bot's colour; in groups they are grey and each bot's reply carries its name. The chat follows new messages live and marks itself read. Phones show the chat full screen with a back button; wide windows show it beside the list, and the rail and menu open a bot's chat.
+- A signed-in chat list: the chats of one Space at a time, pinned first, bots and groups mixed. Wide windows (Mac, iPad) show the list as a sidebar.
+- On a phone your picture (your initial for now) at the top left of the chat list opens Settings: your profile, Usage, Artifacts, General, Model, Approvals, Vault, Spaces, Memory, Voice, Computers, Billing, Activity log, Sign out and the app's version. Your profile, General, Model and Billing open; the others say "Coming soon". The cross or a swipe down closes it.
+- Billing in Settings: how the plan stands, the credit left, and buying a monthly or yearly plan, in the browser on a computer and in the App Store on an iPhone. Adding credit, managing the subscription and the transactions say "Coming soon".
+- The account in Settings: the time zone can be changed on a computer. Editing the name, the password, Google, passkeys and deleting the account say "Coming soon".
+- Models in Settings also shows the main model and which bots have a model of their own, and puts those bots back on the default together after asking.
+- On a phone a swipe from the left edge goes back, and the page follows your finger: from a chat to the list, and from a page of Settings to the one before.
+- Opening a chat: its whole history, loaded a page at a time as you scroll up, with date lines, markdown (paragraphs, headings, lists, quotes, code blocks with copy), attachments as tiles with their kind and size, and pages and cards. Your messages take the bot's colour; in groups they are grey and each bot's reply carries its name. The chat follows new messages live and marks itself read. Phones show the chat full screen with a back button; wide windows show it beside the list, and the rail opens a bot's chat.
 - Chatting with a bot: your message shows at once and is sent with a client nonce; a reply streams in as the bot writes it, with its avatar moving beside it and what it is doing ("Working", or the bot's own words). Stop ends the reply. A reply that fails shows an error card with Details, and Try again when the server marked it retryable. A message that could not be sent says why and offers Try again and Delete. On a computer Return sends and Shift+Return starts a new line.
 - Copying a message: right-click it on a computer, or press and hold it on a phone, or use its "..." button. A reply is copied with its markdown. On a computer the text in a bubble can also be selected with the mouse, and Copy then takes only the selected text.
 - The chat list shows which bots are working: the avatar moves as on the web, with a green dot and "Working" in place of the last message, kept current over live updates. A pinned bot moves and has the green dot. Resting bots hold still. A bot with a photo moves and has the dot in the same way, also beside a reply being written.
 - Actions on a bot's chat in the list: mark as read or unread, pin, snooze (1 hour, 3 hours, tomorrow 9:00 or Monday 9:00) and archive. On a computer they are in the right-click menu, with Edit profile and the arrow keys working; on a phone in the menu of a long press and behind swipes, right for Read and left for Pin, Snooze and Archive. Archiving asks first.
 - Deleting a bot for good: last and in red in the menus of its chat in the list, and beside Restore above an archived chat. It asks first, names the groups that would go too, and keeps the bot's memories unless "Also delete its memories" is ticked.
-- Choosing a bot's model from the message box: its button opens a picker with Nadi2 Credit and the model providers you have connected at the left and the chosen account's models at the right, a search across all of them, your default model first, and the thinking level at the bottom. On a Mac, Shift-Command-M opens it and Shift-Command-E steps through the thinking levels.
+- Choosing a bot's model from the message box: its button opens a picker with Nadi Bot Credit and the model providers you have connected at the left and the chosen account's models at the right, a search across all of them, your default model first, and the thinking level at the bottom. On a Mac, Shift-Command-M opens it and Shift-Command-E steps through the thinking levels.
 - Backup models in a bot's profile: up to 5, tried in order when its model fails, each with its own thinking level. Going back to the default model asks first when that removes backups.
 - Snoozed chats leave the list for a folded Snoozed shelf at its end, with when each comes back, and return by themselves. On a computer Unsnooze shows in the row under the pointer.
 - The chat list ends with Archived and how many there are in the Space.
@@ -37,12 +42,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Sections in the chat list: move a bot to one, and make, rename and delete them. The chat menu also has Duplicate, Export chat, Clear conversation and Delete. An action shows only when the server can do it.
 - Videos in a chat show a poster with their length and play in the app, with sound, speed and full screen, on iOS and on Macs with Apple silicon.
 - A saved page opens beside the chat on a computer, with a button for full size, and full screen on a phone. It can be downloaded and shared. This needs a server that can give the page.
+- The iPhone and iPad app is version 2.0.0 and has the Nadi2 app icon.
 - The app icon shows the number of unread chats on macOS and iOS, and a tapped notification opens its chat on iOS.
 - The desktop demo (`./gradlew :apps:desktop:runDemo`) opens chats on made-up data and streams a canned reply, to see streaming without a model.
-- The server can be changed on the sign-in screen, or with `NADI2_SERVER` on the desktop and iOS, for example to a development server at `http://127.0.0.1:3100`.
+- The server can be changed on the sign-in screen (on iOS and Android only in debug builds), or with `NADI2_SERVER` on the desktop and iOS, for example to a development server at `http://127.0.0.1:3100`.
+
+- Signing in inside the app: Apple, Google, or an email and password, with Create account and Forgot password, over a sky that is day in the light theme and night in the dark one. A server that does not offer a way in yet leaves its button out.
+- The first steps of a new account: a short survey, the plan (Free, Monthly or Yearly), setting up your AI, and a first chat with Nadi. On iPhone a plan is paid for through the App Store, at the store's price; on a computer in the browser.
+- Nadi's first question is answered or dismissed as on the web: the reply and the apps it suggests connecting are the same, and an answer given on one device shows on the others. Connect opens the bot's chat in the web app.
+- A banner over the Space tabs and the chat list when your email is not verified, with Resend, and a question when your device is in another time zone than your account.
 
 ### Changed
 
+- The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.
+- "Continue in browser" and changing the server are only in development builds.
+- Integrations is now called App Connect, in English and Malay.
+- On iOS, General in Settings shows the version of the installed app, and the camera permission also names photos sent in a chat.
 - Softer pages, text and bot colours, the same in light and dark on phones and computers. A new bot can have any of the web app's eleven colours.
 - Buttons, fields, menus and dialogs on a computer are more compact.
 - While a bot works, its steps come first, then its avatar and "Working".
@@ -67,11 +82,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On an iPhone a dialog dims the whole screen, behind the status bar too, and a sheet pulled down closes instead of sometimes springing back.
 - On a Mac, a video the system cannot play, such as one cut short, sound alone or in a format it does not read, says it cannot be played instead of closing the app. A video filmed on a phone held upright still plays upright.
 - On a computer, a menu's submenu, such as a chat's Move to, opens beside the row it comes from and against the menu, on its left when there is no room on the right.
 - What woke a bot (a routine, a webhook, an email, a chat app's message) no longer shows as your message: as in the Nadi2 web app, only what the bot did with it shows. Background work shows only the cards that need you, and another bot's replies fold under its "replied" line until opened.
 - A reaction (a reply of one emoji to a message) shows as a small chip under that message, counted per emoji, on either side of the chat, instead of a bubble of its own.
 - An answered permission ("Run on your computer?", a file written or copied, a site, a tool) is one quiet line as in the Nadi2 web app: a chevron, a tick or a cross, what it was for and what became of it ("Allowed once", "Denied" and the rest), in place of a full card. Pressed, it opens to the command or the lines it covered. Several in a row sit close together. One still waiting keeps its full card.
+- A chat that only holds a bot's question, such as the first bot's "What do you want me on first?", shows the question in the chat list instead of nothing.
+- Try now on the offline notice, in the chat list and in a chat, opens the live connection again at once, so the notice goes as soon as the server answers instead of after the next timed try, which could be half a minute away after a long outage.
+- VoiceOver names every text field by its placeholder, such as "Search providers", the chat list's "Search" and the message box's "Message Nadi", instead of reading an unnamed text field, and no longer reads the placeholder a second time.
+- When Apple sign-in fails before reaching the server, the sign-in page says "Apple sign-in didn’t finish. Try again or use another way to sign in." instead of Apple's own error text. Closing Apple's sheet still says nothing.
 
 - Kotlin Multiplatform project skeleton with shared modules `core`, `api`, `data` and `ui`.
 - App shells for iOS, macOS, Windows and Linux desktop, the CLI, Android and the web (experimental).

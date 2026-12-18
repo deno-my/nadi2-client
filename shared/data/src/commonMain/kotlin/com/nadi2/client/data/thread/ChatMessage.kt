@@ -5,7 +5,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
@@ -26,6 +25,9 @@ enum class MessageRole {
 
 /** One piece of a message, as the chat shows it. Block kinds the app does not show yet are left out. */
 sealed interface MessagePart {
+    /** Shown as a card of its own under the message's bubble. */
+    val isCard: Boolean get() = this is Ask || this is Secret || this is ToolQuestion || this is Choice || this is AppConnect
+
     /** Markdown text. */
     data class Text(val text: String) : MessagePart
 
@@ -104,6 +106,28 @@ sealed interface MessagePart {
         /** The site as a person knows it, such as `penanghotels.example`. */
         val site: String? get() = origin?.let { siteHost(it, full = kind == SecretKind.CODE) }
     }
+
+    /**
+     * The first bot's question, "What do you want me on first?", with its lettered options. The
+     * server keeps the answer on it, so every device shows the same.
+     */
+    data class Choice(
+        val question: String,
+        val options: List<ChoiceOption>,
+        val subtitle: String? = null,
+        /** The chosen option's id, once there is one. */
+        val answerId: String? = null,
+    ) : MessagePart
+
+    /** An app the bot suggests connecting. */
+    data class AppConnect(
+        val name: String,
+        /** What the app does, when the server says. */
+        val description: String? = null,
+        /** The app's id in the Connect apps list, for one that is in it. The server does not say whether such an app is connected. */
+        val appId: String? = null,
+        val connected: Boolean = false,
+    ) : MessagePart
 
     /** A small form a connected tool asks to have filled in while it works. */
     data class ToolQuestion(
@@ -215,12 +239,9 @@ data class ChatMessage(
                 "ask" -> secretPart(o) ?: askPart(o) ?: str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
                 "tool_question" -> toolQuestionPart(o)
                     ?: (o["question"] as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
-                // The onboarding card: the App API has no route to answer it.
-                "choice" -> str("question")?.takeIf { it.isNotBlank() }?.let { question ->
-                    val options = (o["options"] as? JsonArray)?.mapNotNull {
-                        it.jsonObject["label"]?.jsonPrimitive?.contentOrNull
-                    }.orEmpty()
-                    MessagePart.Notice(if (options.isEmpty()) question else "$question\n" + options.joinToString("\n") { "- $it" })
+                "choice" -> choicePart(o)
+                "app_connect", "curated_app_connect" -> str("name")?.takeIf { it.isNotBlank() }?.let { name ->
+                    MessagePart.AppConnect(name, str("description")?.takeIf { it.isNotBlank() }, str("appId"), connected = str("status") == "connected")
                 }
                 "handoff", "bot_message_sent", "channel_message", "meta" ->
                     str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }

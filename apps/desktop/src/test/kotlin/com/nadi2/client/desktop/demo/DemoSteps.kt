@@ -16,7 +16,7 @@ import kotlin.concurrent.thread
 /**
  * Works the demo's window from a file, for screenshots of the real app without taking the mouse:
  * each line added to [file] is one step, with points from the window's top left corner. `click x
- * y`, `menu x y` (right click), `move x y`, `wheel x y n` (down by n notches), `key CODE [meta]` with a [KeyEvent] code, `size w h`, and
+ * y`, `menu x y` (right click), `move x y`, `wheel x y n` (down by n notches), `key CODE [meta]` with a [KeyEvent] code, `type words`, `size w h`, and
  * `alert`, a bot's news as a notification.
  */
 internal fun followSteps(window: Window, file: File, notifier: SystemNotifier) = thread(isDaemon = true, name = "demo steps") {
@@ -50,6 +50,13 @@ private fun take(window: Window, step: List<String>) {
             val target = canvas(window)
             val at = javax.swing.SwingUtilities.convertPoint(window, numbers[0], numbers[1], target)
             target.dispatchEvent(MouseWheelEvent(target, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), 0, at.x, at.y, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, numbers[2]))
+        }
+        "type" -> {
+            val target = canvas(window)
+            for (c in step.drop(1).joinToString(" ")) {
+                val event = KeyEvent(target, KeyEvent.KEY_TYPED, System.currentTimeMillis(), 0, KeyEvent.VK_UNDEFINED, c)
+                for (l in target.keyListeners) l.keyTyped(event)
+            }
         }
         "size" -> window.setSize(numbers[0], numbers[1])
         "key" -> for (kind in listOf(KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED)) {

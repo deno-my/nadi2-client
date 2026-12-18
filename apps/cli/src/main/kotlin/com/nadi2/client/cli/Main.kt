@@ -11,14 +11,14 @@ import com.nadi2.client.core.Nadi2Config
 
 /** The `nadi2` command. Today it only reports what it would talk to. */
 class Nadi2Command : CliktCommand(name = "nadi2") {
-    private val server: String by option("--server", help = "Nadi2 server URL")
+    private val server: String by option("--server", help = "Nadi Bot server URL")
         .default(Nadi2Config.DEFAULT_BASE_URL)
 
     init {
         versionOption(AppInfo.VERSION, names = setOf("--version"), message = { "${AppInfo.NAME} CLI $it" })
     }
 
-    override fun help(context: Context): String = "Command-line client for Nadi2."
+    override fun help(context: Context): String = "Command-line client for Nadi Bot."
 
     override fun run() {
         val config = Nadi2Config.fromUserInput(server)

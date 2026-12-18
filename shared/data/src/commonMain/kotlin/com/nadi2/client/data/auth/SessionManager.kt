@@ -6,6 +6,7 @@ import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.map
 import com.nadi2.client.core.Pkce
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CancellationException
@@ -21,7 +22,12 @@ sealed interface SessionState {
     data class SignedOut(val config: Nadi2Config) : SessionState
 
     /** The token is kept out of [toString] so it never lands in a log. */
-    class SignedIn(val config: Nadi2Config, val token: String) : SessionState {
+    class SignedIn(
+        val config: Nadi2Config,
+        val token: String,
+        /** The token took the place of another one, as a new password ends every sign-in before it. */
+        val passwordChanged: Boolean = false,
+    ) : SessionState {
         override fun toString(): String = "SignedIn(server=${config.baseUrl})"
         override fun equals(other: Any?): Boolean = other is SignedIn && other.config == config && other.token == token
         override fun hashCode(): Int = config.hashCode() * 31 + token.hashCode()
@@ -38,6 +44,8 @@ class SessionManager(
     private val browser: BrowserAuthLauncher,
     private val defaultConfig: Nadi2Config = Nadi2Config(),
     private val engine: HttpClientEngine? = null,
+    /** Signing in and up inside the app. Tests and demos may pass a fake. */
+    private val accounts: (Nadi2Config) -> AccountApi = { HttpAccountApi(it, engine) },
 ) {
     private val mutableState = MutableStateFlow<SessionState>(SessionState.Loading)
 
@@ -67,7 +75,7 @@ class SessionManager(
         } catch (e: Exception) {
             null
         }
-        mutableState.value = if (token != null) SessionState.SignedIn(config, token) else SessionState.SignedOut(config)
+        mutableState.value = if (token != null) SessionState.SignedIn(config, token) else signedOut(config)
     }
 
     /** Points the app at another server. Only while signed out. */
@@ -108,6 +116,40 @@ class SessionManager(
         }
     }
 
+    /** The ways in that the server has. */
+    suspend fun signInOptions(): Nadi2Result<SignInOptions> = withAccounts { it.options() }
+
+    suspend fun signIn(email: String, password: String): Nadi2Result<SignInStep> = enter { it.signIn(email.trim(), password) }
+
+    suspend fun signUp(name: String, email: String, password: String): Nadi2Result<SignInStep> = enter { it.signUp(name.trim(), email.trim(), password) }
+
+    /** Signs in, or up the first time, with what Apple or Google gave. */
+    suspend fun signInWith(credential: SocialCredential): Nadi2Result<SignInStep> = enter { it.signInWith(credential) }
+
+    suspend fun requestPasswordReset(email: String, redirectTo: String?): Nadi2Result<Unit> = withAccounts { it.requestPasswordReset(email.trim(), redirectTo) }
+
+    suspend fun resendVerification(email: String): Nadi2Result<Unit> = withAccounts { it.resendVerification(email) }
+
+    private suspend fun enter(ask: suspend (AccountApi) -> Nadi2Result<SignInAnswer>): Nadi2Result<SignInStep> {
+        val config = config
+        return when (val answer = withAccounts(ask)) {
+            is Nadi2Result.Failure -> answer
+            is Nadi2Result.Success -> when (val step = answer.value) {
+                SignInAnswer.VerifyEmail -> Nadi2Result.Success(SignInStep.VERIFY_EMAIL)
+                is SignInAnswer.Token -> completeSignIn(config, step.token).map { SignInStep.SIGNED_IN }
+            }
+        }
+    }
+
+    private suspend fun <T> withAccounts(ask: suspend (AccountApi) -> T): T {
+        val api = accounts(config)
+        return try {
+            ask(api)
+        } finally {
+            api.close()
+        }
+    }
+
     /**
      * Ends the app token on the server when it answers within a few seconds, then forgets the
      * token on this device whatever the answer, so signing out always works offline.
@@ -126,6 +168,16 @@ class SessionManager(
     suspend fun onSessionRefused(token: String) {
         val signedIn = state.value as? SessionState.SignedIn ?: return
         if (signedIn.token == token) forget(signedIn.config)
+    }
+
+    /**
+     * Goes on with [token], which the server gave for the one it ended with the old password. When it
+     * cannot be saved the person stays signed in until the app closes.
+     */
+    suspend fun onPasswordChanged(token: String) {
+        val signedIn = state.value as? SessionState.SignedIn ?: return
+        guard { tokens.saveToken(signedIn.config, token) }
+        mutableState.value = SessionState.SignedIn(signedIn.config, token, passwordChanged = true)
     }
 
     /** A client for the App API on the current server, sending the current token. */
@@ -166,8 +218,12 @@ class SessionManager(
 
     private suspend fun forget(config: Nadi2Config) {
         guard { tokens.clearToken(config) }
-        mutableState.value = SessionState.SignedOut(config)
+        mutableState.value = signedOut(config)
     }
+
+    /** Signed out of [config]. The former address gives way to the new one here, where no session is lost by it. */
+    private fun signedOut(config: Nadi2Config) =
+        SessionState.SignedOut(if (config.baseUrl == Nadi2Config.FORMER_BASE_URL) defaultConfig else config)
 
     private suspend fun <T> withAuth(config: Nadi2Config = this.config, block: suspend (Nadi2AuthApi) -> T): T {
         val auth = Nadi2AuthApi(config, engine)

@@ -32,6 +32,8 @@ class FakeThreadServer(private val scope: TestScope) {
     val bodies = mutableListOf<String>()
     val routes = mutableMapOf<String, MockRequestHandleScope.(HttpRequestData) -> HttpResponseData>()
     var stream: ByteChannel = ByteChannel()
+    /** False while the live connection cannot be opened. */
+    var streamUp = true
 
     val engine = MockEngine.create {
         dispatcher = StandardTestDispatcher(scope.testScheduler)
@@ -39,6 +41,7 @@ class FakeThreadServer(private val scope: TestScope) {
             requests += request
             (request.body as? OutgoingContent.ByteArrayContent)?.let { bodies += it.bytes().decodeToString() }
             if (request.url.encodedPath == "/api/app/thread/events") {
+                if (!streamUp) throw IllegalStateException("connection refused")
                 return@addHandler respond(stream, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             }
             routes[request.url.encodedPath]?.invoke(this, request)
@@ -190,6 +193,28 @@ class ThreadStoreTest {
         runCurrent()
         assertEquals(false, store.state.value.unreachable)
         assertEquals(listOf("Hi"), store.state.value.messages.map { it.plainText })
+        store.stop()
+    }
+
+    @Test
+    fun tryNowOpensTheLiveConnectionAtOnce() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 0, "user", "Hi"))))
+        server.streamUp = false
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.start()
+        runCurrent()
+        // A long outage: the live connection waits longer and longer between tries.
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertTrue(store.state.value.offline)
+
+        server.streamUp = true
+        store.load(userInitiated = true)
+        advanceTimeBy(100)
+        runCurrent()
+        assertTrue(store.state.value.live)
+        assertEquals(false, store.state.value.offline)
         store.stop()
     }
 

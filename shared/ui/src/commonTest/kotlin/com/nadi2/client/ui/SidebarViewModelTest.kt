@@ -71,14 +71,14 @@ class AppRailTest {
     }
 
     @Test
-    fun onlyBotsAndSettingsHaveASecondSidebar() {
-        assertEquals(setOf(Destination.CHATS, Destination.SETTINGS), Destination.entries.filter { it.hasSecondSidebar }.toSet())
+    fun onlyBotsUsageAndSettingsHaveASecondSidebar() {
+        assertEquals(setOf(Destination.CHATS, Destination.USAGE, Destination.SETTINGS), Destination.entries.filter { it.hasSecondSidebar }.toSet())
         Destination.entries.forEach { assertEquals(it.hasSecondSidebar, secondSidebarWidth(it) > 0.dp, it.name) }
     }
 
     @Test
-    fun artifactsUsageAndConnectAreComingSoon() {
-        assertEquals(setOf(Destination.ARTIFACTS, Destination.USAGE, Destination.CONNECT), Destination.entries.filter { it.comingSoon }.toSet())
+    fun artifactsAndConnectAreComingSoon() {
+        assertEquals(setOf(Destination.ARTIFACTS, Destination.CONNECT), Destination.entries.filter { it.comingSoon }.toSet())
     }
 
     @Test

@@ -379,6 +379,8 @@ class ProvidersViewModel(
     private val root: ProviderPage = ProviderPage.Connected,
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** A new connection becomes the main model whatever the server runs on now, as when a new account sets up its AI. */
+    private val setsMainModel: Boolean = false,
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(ProvidersUiState(pages = listOf(root)))
 
@@ -388,6 +390,8 @@ class ProvidersViewModel(
 
     /** The code pasted from the provider's page. */
     val pastedCode = TextFieldState()
+
+    private val becomesMain: Boolean get() = setsMainModel || state.value.catalog?.firstConnection == true
 
     private var signingIn: Job? = null
     private var probe: Job? = null
@@ -485,7 +489,7 @@ class ProvidersViewModel(
     /** Saves the key or server of [form]; the server tries it at the provider first. */
     fun save(form: ProviderForm) {
         if (!form.ready) return
-        val request = form.request(makeDefault = state.value.catalog?.firstConnection == true)
+        val request = form.request(makeDefault = becomesMain)
         form.busy = true
         form.error = null
         scope.launch {
@@ -559,7 +563,7 @@ class ProvidersViewModel(
         stopSignIn(SignInStop.REPLACED)
         mutableState.update { it.copy(signIn = ProviderSignInState(starting = true)) }
         signingIn = scope.launch {
-            val makeDefault = connection == null && state.value.catalog?.firstConnection == true
+            val makeDefault = connection == null && becomesMain
             when (val result = repository.beginSignIn(provider, connection?.id, offer?.name, connection?.modelId, makeDefault)) {
                 is Nadi2Result.Failure -> mutableState.update { it.copy(signIn = ProviderSignInState(error = result.error.botWriteText())) }
                 is Nadi2Result.Success -> {

@@ -1,24 +1,9 @@
 package com.nadi2.client.ui
 
-import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
-import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.bot_model
-import com.nadi2.client.ui.resources.rail_artifacts
-import com.nadi2.client.ui.resources.rail_connect
-import com.nadi2.client.ui.resources.rail_usage
-import com.nadi2.client.ui.resources.coming_soon_title
-import com.nadi2.client.ui.resources.coming_soon_body
-import com.nadi2.client.ui.resources.settings_title
-import com.nadi2.client.ui.resources.settings_close
-import com.nadi2.client.ui.resources.chat_bot_profile
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -31,21 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -57,63 +35,65 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nadi2.client.api.app.PreferencesUpdateRequest
 import com.nadi2.client.api.downloadFile
 import com.nadi2.client.core.Nadi2Result
-import com.nadi2.client.data.ServerRoute
-import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.core.currentClientKind
+import com.nadi2.client.core.getOrNull
+import com.nadi2.client.core.map
+import com.nadi2.client.data.auth.AppApiAccountSettings
+import com.nadi2.client.data.auth.SocialCredential
+import com.nadi2.client.data.auth.SocialProvider
+import com.nadi2.client.data.auth.SocialSignIn
+import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.billing.AppApiBilling
+import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.bots.AppApiBotRepository
 import com.nadi2.client.data.bots.ArchivedBot
+import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
-import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
-import com.nadi2.client.data.chats.ChatSpace
+import com.nadi2.client.data.models.AppApiModelRoles
+import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.notify.AppNotifications
+import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.pages.readPage
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
+import com.nadi2.client.data.serverRoutes
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.appApiFileUploader
-import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.LocalMenuHost
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
-import com.nadi2.client.ui.components.MenuRow
-import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
-import com.nadi2.client.ui.components.PersonAvatar
-import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.files.ChatFiles
 import com.nadi2.client.ui.files.ImageViewerHost
 import com.nadi2.client.ui.files.ImageViewerLayer
@@ -121,29 +101,38 @@ import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.LocalImageViewerHost
 import com.nadi2.client.ui.files.platformFileCacheDisk
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.pages.ChatPagePreviews
 import com.nadi2.client.ui.pages.ChatWidthBesidePage
 import com.nadi2.client.ui.pages.CoversNativeViews
+import com.nadi2.client.ui.pages.LocalAllPagePreviews
 import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.pages.LocalPageHost
-import com.nadi2.client.ui.pages.PageHost
-import com.nadi2.client.ui.pages.ChatPagePreviews
-import com.nadi2.client.ui.pages.LocalAllPagePreviews
 import com.nadi2.client.ui.pages.LocalPagePreviews
-import com.nadi2.client.ui.pages.PagePreviews
-import com.nadi2.client.ui.pages.PageReads
-import com.nadi2.client.ui.pages.rememberPagePreviewRenderer
+import com.nadi2.client.ui.pages.PageHost
 import com.nadi2.client.ui.pages.PageMinWidth
 import com.nadi2.client.ui.pages.PagePanel
+import com.nadi2.client.ui.pages.PagePreviews
+import com.nadi2.client.ui.pages.PageReads
 import com.nadi2.client.ui.pages.PageRequest
+import com.nadi2.client.ui.pages.rememberPagePreviewRenderer
 import com.nadi2.client.ui.photo.BotPhotos
 import com.nadi2.client.ui.photo.LocalBotPhotos
-import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.bot_model
+import com.nadi2.client.ui.resources.chat_bot_profile
+import com.nadi2.client.ui.resources.coming_soon_body
+import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.home_chats
 import com.nadi2.client.ui.resources.home_choose_chat
 import com.nadi2.client.ui.resources.home_new_bot
 import com.nadi2.client.ui.resources.home_no_chats
 import com.nadi2.client.ui.resources.home_no_chats_body
 import com.nadi2.client.ui.resources.home_offline_pane
+import com.nadi2.client.ui.resources.rail_artifacts
+import com.nadi2.client.ui.resources.rail_connect
+import com.nadi2.client.ui.resources.rail_usage
+import com.nadi2.client.ui.resources.settings_close
+import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -162,10 +151,13 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.TimeZone
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 
 /**
- * The places of the signed-in home. A phone's menu leads to the chats and Settings; a computer's
- * icon bar leads to every one, and those not built yet show a Coming soon page.
+ * The places of the signed-in home: a computer's icon bar has them all. On a phone Settings is a
+ * sheet over the chat list. Those not built yet show a Coming soon page.
  */
 enum class Destination(val title: StringResource) {
     CHATS(Res.string.home_chats),
@@ -176,18 +168,15 @@ enum class Destination(val title: StringResource) {
     ;
 
     /** Not built yet: shows the Coming soon page. */
-    val comingSoon: Boolean get() = this == ARTIFACTS || this == USAGE || this == CONNECT
+    val comingSoon: Boolean get() = this == ARTIFACTS || this == CONNECT
 
-    /** On a computer, has a second sidebar beside the icon bar: the chat list, or the Settings sections. */
-    val hasSecondSidebar: Boolean get() = this == CHATS || this == SETTINGS
+    /** On a computer, has a second sidebar beside the icon bar: the chat list, or the pages of Usage or Settings. */
+    val hasSecondSidebar: Boolean get() = this == CHATS || this == USAGE || this == SETTINGS
 }
 
-/** Width of the phone's side menu. */
-val MenuWidth = 300.dp
-
 /**
- * The signed-in home. On a phone the chat list fills the screen and the side menu (account,
- * bots, new bot, settings) slides in over it. A wide window is grey with rounded panels on it:
+ * The signed-in home. On a phone the chat list fills the screen, and a chat slides in over
+ * it ([PhonePages]); Settings is a sheet ([PhoneSettingsSheet]). A wide window is grey with rounded panels on it:
  * a strip runs across the top (the sidebar button, the open chat's name, the profile button; in
  * Settings only a close button), the icon bar sits at the left under it and always stays, beside
  * it a second sidebar follows the chosen place (the chat list for Bots, which can collapse; the
@@ -212,6 +201,12 @@ fun HomeScreen(
     notifications: AppNotifications = AppNotifications.None,
     /** Menu commands and shortcuts from the platform shell. */
     commands: AppCommands = remember { AppCommands() },
+    /** Where this app sells a plan. */
+    sale: PlanSale = PlanSale.None,
+    /** Goes up when a store purchase arrived by itself, which may have started the plan. */
+    purchases: Int = 0,
+    /** Google's own sign-in on this device, to link it to the account. */
+    social: SocialSignIn = SocialSignIn.None,
 ) {
     // View models live as long as this signed-in session: signing out clears them.
     val owner = remember(signedIn) {
@@ -261,7 +256,7 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
             Box(if (viewer.request != null || videos.request != null || menus.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
-                HomeContent(session, signedIn, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands)
+                HomeContent(session, signedIn, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands, sale, purchases, social)
             }
             if (pages.fullSize) FullSizePage(pages)
             ImageViewerLayer(viewer)
@@ -285,6 +280,9 @@ private fun HomeContent(
     start: HomeStart,
     notifications: AppNotifications,
     commands: AppCommands,
+    sale: PlanSale,
+    purchases: Int,
+    social: SocialSignIn,
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(signedIn) {
@@ -299,20 +297,57 @@ private fun HomeContent(
             settings,
             server = signedIn.config.host,
             loadAccount = {
-                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host) }
+                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, timeZone = it.timezone) }
             },
             signOut = { session.signOut() },
+            saveZone = { zone ->
+                val saved = session.appApi().preferencesUpdate(PreferencesUpdateRequest(timezone = zone)) is Nadi2Result.Success
+                if (saved) HomeNoticesViewModel.keep(preferences, TimeZone.currentSystemDefault().id, zone)
+                saved
+            },
         )
     }
     val settingsState by settingsModel.state.collectAsStateWithLifecycle()
     val account = settingsState.account
+    val accountModel = viewModel(key = "account") {
+        // Changing the password starts the home over with a new token, so it opens where the person was.
+        if (signedIn.passwordChanged) settingsModel.openPage(SettingsPage.ACCOUNT)
+        AccountViewModel(
+            AppApiAccountSettings(session.appTransport()),
+            googleAvailable = { SocialProvider.GOOGLE in social.providers && session.signInOptions().getOrNull()?.googleClientId != null },
+            askGoogle = {
+                when (val options = session.signInOptions()) {
+                    is Nadi2Result.Failure -> options
+                    is Nadi2Result.Success -> social.credential(SocialProvider.GOOGLE, options.value).map { it as? SocialCredential.Google }
+                }
+            },
+            onNameChanged = settingsModel::readAccount,
+            onPasswordChanged = session::onPasswordChanged,
+            onDeleted = { session.onSessionRefused(signedIn.token) },
+            passwordChanged = signedIn.passwordChanged,
+        )
+    }
+    val noticesModel = viewModel {
+        HomeNoticesViewModel(
+            loadPerson = { session.appApi().me().map { NoticePerson(it.email, it.emailVerified, it.timezone) } },
+            resendEmail = session::resendVerification,
+            saveZone = { zone -> session.appApi().preferencesUpdate(PreferencesUpdateRequest(timezone = zone)).map { } },
+            deviceZone = { TimeZone.currentSystemDefault().id },
+            preferences = preferences,
+        )
+    }
+    val notices by noticesModel.state.collectAsStateWithLifecycle()
+    val window = LocalWindowInfo.current
+    LaunchedEffect(noticesModel) { snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it) noticesModel.returned() } }
+    val banner: @Composable () -> Unit = { EmailBanner(notices, noticesModel::resend, noticesModel::dismissEmail) }
     val providers = viewModel(key = "providers") { ProvidersViewModel(connect.repository) }
+    val browser = LocalUriHandler.current
     val state by store.state.collectAsStateWithLifecycle()
     val sidebar = viewModel { SidebarViewModel(preferences) }
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
     val splitWidths = viewModel { SplitWidthsViewModel(preferences) }
     val splitWidthsState by splitWidths.state.collectAsStateWithLifecycle()
-    var destination by remember { mutableStateOf(initialDestination) }
+    var destination by remember { mutableStateOf(if (signedIn.passwordChanged) Destination.SETTINGS else initialDestination) }
     var openChat by remember { mutableStateOf<ChatRow?>(null) }
     // The space whose chats show, kept between launches, and the chat left open in each of the others.
     var shownSpace by remember { mutableStateOf(preferences.string(SPACE_KEY)) }
@@ -341,6 +376,43 @@ private fun HomeContent(
         val spaces = HashMap<String?, BotRepository>();
         { space: String? -> spaces.getOrPut(space) { AppApiBotRepository(session.appTransport { space }) } }
     }
+    val spaceModels = viewModel(key = "space-models") {
+        SpaceModelsViewModel(
+            loadCatalog = { botsIn(it).models() },
+            loadOwnModels = { space ->
+                session.appApi { space }.botsList().map { bots ->
+                    bots.filter { it.modelProvider != null && it.modelId != null && it.archivedAt == null }.map { OwnModelBot(it.id, it.name) }
+                }
+            },
+            clearModel = { space, botId -> botsIn(space).saveModels(botId, BotModels(main = null)) },
+            rolesIn = { space -> AppApiModelRoles(session.appTransport { space }) },
+            onMainChanged = { for (space in store.state.value.list.spaces.map { it.spaceId } + null) botsIn(space).mainModelChanged() },
+        )
+    }
+    val billing = viewModel(key = "billing") {
+        BillingViewModel(
+            AppApiOnboarding(session.appTransport()),
+            AppApiBilling(session.appTransport()),
+            loadBalance = { session.appApi().billingStatus().map { it.balanceUsd } },
+            loadRoutes = { serverRoutes(session.appTransport()) },
+            sale = sale,
+            openUrl = { runCatching { browser.openUri(it) } },
+            loadCatalog = { botsIn(spaceNow()?.spaceId).models().getOrNull() },
+        )
+    }
+    LaunchedEffect(purchases) { if (purchases > 0) billing.load() }
+    val usage = viewModel(key = "usage") {
+        UsageViewModel(
+            AppApiBilling(session.appTransport()),
+            loadBalance = {
+                val readable = ServerRoute.CREDIT_USAGE in serverRoutes(session.appTransport()).orEmpty() && AppApiOnboarding(session.appTransport()).plan().getOrNull()?.canManage == true
+                if (readable) session.appApi().billingStatus().getOrNull()?.balanceUsd else null
+            },
+            loadCatalog = { botsIn(spaceNow()?.spaceId).models().getOrNull() },
+        )
+    }
+    val usageState by usage.state.collectAsStateWithLifecycle()
+    LaunchedEffect(destination) { if (destination == Destination.USAGE) usage.open() }
     // How many files a message may carry and how large, as the server says; its defaults until it answers.
     val drafts = remember(signedIn) { ChatDrafts(scope) { row -> appApiFileUploader(session.appTransport { row.spaceId }) } }
     LaunchedEffect(signedIn) {
@@ -399,10 +471,6 @@ private fun HomeContent(
     }
     // The open chat as the list now has it, so a rename or new colour shows at once.
     val open = openChat?.let { o -> state.list.row(o.kind, o.id) ?: o }
-    val openBot: (String) -> Unit = { botId ->
-        state.list.botRow(botId)?.let(openRow)
-        destination = Destination.CHATS
-    }
     val unreadElsewhere = remember(state.list, space?.spaceId) {
         val now = Clock.System.now()
         state.list.spaces.filter { it.spaceId != space?.spaceId }.sumOf { it.unread(now) }
@@ -506,7 +574,11 @@ private fun HomeContent(
         }
     }
     val settingsPage: @Composable () -> Unit = {
-        SettingsScreen(settingsModel, providers, onBack = { destination = Destination.CHATS })
+        val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = {
+            usage.turnTo(UsagePage.CREDIT)
+            destination = Destination.USAGE
+        })
+        SettingsScreen(settingsModels, space?.spaceId)
     }
 
     // "+ Provider" on a computer leads here, and what the New bot form holds is kept.
@@ -532,6 +604,7 @@ private fun HomeContent(
             val splitScreen = when (destination) {
                 Destination.CHATS -> SplitScreen.BOTS
                 Destination.SETTINGS -> SplitScreen.SETTINGS
+                Destination.USAGE -> SplitScreen.USAGE
                 else -> null
             }
             val leftShown = if (splitScreen == SplitScreen.BOTS) listShown else 1f
@@ -616,7 +689,6 @@ private fun HomeContent(
                                 } else {
                                     ChatListPane(
                                         store,
-                                        openMenu = {},
                                         wide = true,
                                         onNewBot = openNewBot,
                                         spaceId = space?.spaceId,
@@ -635,6 +707,7 @@ private fun HomeContent(
                                         onArchived = { onArchived(it.id) },
                                         onCleared = onCleared,
                                         onDelete = { deleting = it },
+                                        banner = banner,
                                     )
                                 }
                             },
@@ -668,6 +741,7 @@ private fun HomeContent(
                             },
                         )
                         destination.comingSoon -> ComingSoonPane(stringResource(destination.title), destination.railIcon, page.panel())
+                        destination == Destination.USAGE -> split(SplitScreen.USAGE, page, null, { UsageSidebar(usageState, usage::open) }, { UsageScreen(usage, usageState) })
                         else -> split(
                             SplitScreen.SETTINGS,
                             page,
@@ -676,6 +750,7 @@ private fun HomeContent(
                                 SettingsSectionsSidebar(settingsState.pages, settingsState.shownPage, onSelect = {
                                     // Models, pressed while one of its pages is open, goes back to its list.
                                     if (it == SettingsPage.MODELS && settingsState.shownPage == it) providers.toRoot()
+                                    if (it == SettingsPage.BILLING) billing.back()
                                     settingsModel.openPage(it)
                                 })
                             },
@@ -685,74 +760,65 @@ private fun HomeContent(
                 }
             }
         } else {
-            val drawer = rememberDrawerState(DrawerValue.Closed)
-            ModalNavigationDrawer(
-                drawerState = drawer,
-                scrimColor = Nadi2Theme.colors.overlay,
-                gesturesEnabled = destination == Destination.CHATS && open == null,
-                drawerContent = {
-                    PhoneMenu(
-                        space,
-                        account,
-                        onOpenBot = {
-                            openBot(it)
-                            scope.launch { drawer.close() }
-                        },
-                        onNewBot = {
-                            openNewBot()
-                            scope.launch { drawer.close() }
-                        },
-                    ) {
-                        // Settings opens on its sections list.
-                        if (it == Destination.SETTINGS) settingsModel.closePage()
-                        destination = it
-                        scope.launch { drawer.close() }
-                    }
-                },
-            ) {
-                Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background).safeDrawingPadding()) {
-                    when (destination) {
-                        Destination.CHATS -> if (profileBot != null) {
-                            profile(profileBot!!, false, Modifier)
-                        } else if (open != null) {
-                            chat(open, false)
-                        } else if (showArchived) {
-                            ArchivedPane(archived, wide = false, onBack = closeArchived, onRestored = onRestored, spaceId = space?.spaceId)
-                        } else {
-                            ChatListPane(
-                                store,
-                                openMenu = { scope.launch { drawer.open() } },
-                                wide = false,
-                                onNewBot = openNewBot,
-                                spaceId = space?.spaceId,
-                                onSelectSpace = showSpace,
-                                onIntegrations = { destination = Destination.CONNECT },
-                                onOpenChat = openRow,
-                                onEditProfile = {
-                                    profileBot = it.id
-                                    editBot = it.id
-                                },
-                                archivedCount = archivedState.bots.inSpace(space?.spaceId).size,
-                                onOpenArchived = openArchived,
-                                onArchived = { onArchived(it.id) },
-                                onCleared = onCleared,
-                                onDelete = { deleting = it },
-                            )
-                        }
-                        Destination.SETTINGS -> settingsPage()
-                        // Only the list's Integrations button leads here on a phone.
-                        Destination.ARTIFACTS, Destination.USAGE, Destination.CONNECT -> Column(Modifier.fillMaxSize()) {
-                            TopBar(leading = {
-                                Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), { destination = Destination.CHATS }, iconSize = 26.dp)
-                            })
-                            ComingSoonPane(stringResource(destination.title), destination.railIcon)
-                        }
-                    }
+            // Each page keeps clear of the status bar and the keyboard by itself, so its background reaches the edges.
+            fun page(id: Any, content: @Composable () -> Unit) = PhonePage(id) { Box(Modifier.fillMaxSize().safeDrawingPadding()) { content() } }
+            val phonePages = buildList {
+                add(
+                    page("chats") {
+                        ChatListPane(
+                            store,
+                            wide = false,
+                            onNewBot = openNewBot,
+                            spaceId = space?.spaceId,
+                            onSelectSpace = showSpace,
+                            account = account,
+                            onOpenSettings = {
+                                settingsModel.closePage()
+                                billing.back()
+                                usage.back()
+                                destination = Destination.SETTINGS
+                            },
+                            onAppConnect = { destination = Destination.CONNECT },
+                            onOpenChat = openRow,
+                            onEditProfile = {
+                                profileBot = it.id
+                                editBot = it.id
+                            },
+                            archivedCount = archivedState.bots.inSpace(space?.spaceId).size,
+                            onOpenArchived = openArchived,
+                            onArchived = { onArchived(it.id) },
+                            onCleared = onCleared,
+                            onDelete = { deleting = it },
+                            banner = banner,
+                        )
+                    },
+                )
+                if (showArchived) add(page("archived") { ArchivedPane(archived, wide = false, onBack = closeArchived, onRestored = onRestored, spaceId = space?.spaceId) })
+                if (open != null) add(page(open.key) { chat(open, false) })
+                profileBot?.let { id -> add(page("profile $id") { profile(id, false, Modifier) }) }
+                if (destination.comingSoon) {
+                    val place = destination
+                    add(page(place) { PhoneComingSoonPage(stringResource(place.title), if (place == Destination.CONNECT) Nadi2Icons.Blocks else place.railIcon, onBack = { destination = Destination.CHATS }) })
                 }
             }
+            PhonePages(
+                phonePages,
+                onBack = {
+                    when {
+                        destination.comingSoon -> destination = Destination.CHATS
+                        profileBot != null -> profileBot = null
+                        openChat != null -> openChat = null
+                        else -> closeArchived()
+                    }
+                },
+            )
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) })
+            if (destination == Destination.SETTINGS) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = { destination = Destination.CHATS })
         }
     }
 
+    SignOutQuestion(settingsModel, settingsState)
+    ZoneDialog(notices, noticesModel::switchZone, noticesModel::keepZone)
     deleting?.let { row ->
         DeleteBotDialog(
             row.name,
@@ -835,12 +901,14 @@ private fun OpenChat(
             ThreadStore(
                 session.appApi { row.spaceId }, row.target, scope,
                 onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft?.files, readOnly = readOnlyBanner != null,
+                onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
             )
         }
         DisposableEffect(store) {
             store.start()
             onDispose { store.stop() }
         }
+        val browser = LocalUriHandler.current
         val pages = LocalPageHost.current
         DisposableEffect(pages) { onDispose { pages?.close() } }
         val openPage: ((String, String) -> Unit)? = if (pages != null && canReadPages) ({ id, title -> pages.open(PageRequest(id, title, row.spaceId)) }) else null
@@ -859,6 +927,8 @@ private fun OpenChat(
                                 store, row.header(), wide, onBack, unreadElsewhere, chatDraft,
                                 onOpenProfile = onOpenProfile, showHeader = !wide, narrow = beside && fits, readOnlyBanner = readOnlyBanner,
                                 modelButton = modelButton, modelMenu = modelMenu, modelNotice = modelNotice,
+                                // The app has no page of its own for connecting apps yet.
+                                onConnectApp = { row.target.botId?.let { bot -> runCatching { browser.openUri(signedIn.config.webChatUrl(bot)) } } },
                             )
                         }
                     }
@@ -910,64 +980,6 @@ private fun WithBotModels(
     )
 }
 
-/** The phone's side menu: the account, the bots of the space that shows, New bot, and Settings at the bottom. */
-@Composable
-private fun PhoneMenu(space: ChatSpace?, account: Account, onOpenBot: (String) -> Unit, onNewBot: () -> Unit, onSelect: (Destination) -> Unit) {
-    val colors = Nadi2Theme.colors
-    val type = Nadi2Theme.type
-    Row(Modifier.width(MenuWidth).fillMaxHeight().background(colors.dialog)) {
-        Column(Modifier.weight(1f).fillMaxHeight().safeDrawingPadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = Nadi2Spacing.lg, bottom = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
-            ) {
-                PersonAvatar(account.displayName, 40.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(account.displayName, color = colors.foreground, style = type.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(account.email ?: account.server, color = colors.mutedForeground, style = type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            val bots = remember(space) { space?.rows.orEmpty().filter { it.kind == ChatRow.Kind.BOT }.sortedBy { it.name.lowercase() } }
-            LazyColumn(Modifier.weight(1f)) {
-                items(bots, key = { "bot-${it.id}" }) { bot ->
-                    MenuRow(bot.name, onClick = { onOpenBot(bot.id) }) { BotAvatar(bot.color, bot.id, 36.dp, logo = bot.logoAvatar) }
-                }
-                item {
-                    MenuRow(stringResource(Res.string.home_new_bot), Modifier.padding(top = Nadi2Spacing.xxs), onClick = onNewBot) { NewBotTile(36.dp) }
-                }
-            }
-            HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = Nadi2Layout.hairline, color = colors.border)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { onSelect(Destination.SETTINGS) }
-                    .padding(start = 22.dp, end = 22.dp, top = Nadi2Spacing.lg, bottom = Nadi2Spacing.lg),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Nadi2Icon(Nadi2Icons.Settings, 22.dp, colors.mutedForeground)
-                Text(stringResource(Res.string.settings_title), color = colors.foreground, style = type.body)
-            }
-        }
-        VerticalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
-    }
-}
-
-/** "New bot": a plus in a dashed circle. */
-@Composable
-private fun NewBotTile(size: Dp) {
-    val colors = Nadi2Theme.colors
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size)) {
-            val stroke = 1.dp.toPx()
-            val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
-            drawCircle(colors.input, radius = this.size.minDimension / 2 - stroke / 2, style = Stroke(stroke, pathEffect = dash))
-        }
-        Nadi2Icon(Nadi2Icons.Plus, 18.dp, colors.foreground)
-    }
-}
-
 /** The wide layout's chat panel while no chat is open: offline notice, or what to do next. */
 @Composable
 private fun ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onNewBot: () -> Unit, modifier: Modifier = Modifier) {
@@ -989,7 +1001,7 @@ private fun ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onNe
     }
 }
 
-/** A place not built yet: its name as the page's large title, and that it is coming soon. */
+/** A computer's place not built yet: its name as the page's large title, and that it is coming soon. */
 @Composable
 fun ComingSoonPane(title: String, icon: ImageVector, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
@@ -1001,7 +1013,7 @@ fun ComingSoonPane(title: String, icon: ImageVector, modifier: Modifier = Modifi
             style = Nadi2Theme.type.title,
         )
         Box(Modifier.align(Alignment.Center)) {
-            EmptyState(stringResource(Res.string.coming_soon_title), stringResource(Res.string.coming_soon_body, title), icon = icon)
+            EmptyState(stringResource(Res.string.coming_soon_title), stringResource(Res.string.coming_soon_body), icon = icon)
         }
     }
 }

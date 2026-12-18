@@ -1,0 +1,173 @@
+package com.nadi2.client.data.onboarding
+
+import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.map
+import kotlin.time.Instant
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+
+enum class SurveyUse(val wire: String) { PERSONAL("personal"), WORK("work"), BOTH("both") }
+
+enum class TeamSize(val wire: String) { ONE("1"), UP_TO_10("2-10"), UP_TO_50("11-50"), UP_TO_200("51-200"), MORE("201+") }
+
+/** A new account's answers. Each may be left out. */
+data class SurveyAnswers(val use: SurveyUse? = null, val teamSize: TeamSize? = null, val source: String = "", val reason: String = "")
+
+enum class PlanInterval(val wire: String) { MONTH("month"), YEAR("year") }
+
+/** The subscription's prices in US cents. */
+@Serializable
+data class PlanPrices(val month: Int, val year: Int) {
+    fun of(interval: PlanInterval): Int = if (interval == PlanInterval.YEAR) year else month
+}
+
+/** Credit that comes with the plan and is gone at [expiresAt]. */
+@Serializable
+data class MonthlyCredit(val usd: Double, val expiresAt: Instant)
+
+/** The workspace's plan. What an older server does not say keeps its default. */
+@Serializable
+data class PlanStatus(
+    val access: Boolean,
+    val state: String = "none",
+    /** Only an owner chooses the plan. */
+    val canManage: Boolean = false,
+    val freePlanOffered: Boolean = false,
+    val subscriptionPrices: PlanPrices? = null,
+    /** The owner has not said yet how the workspace's AI runs. */
+    val modelChoicePending: Boolean = false,
+    /** The server takes purchases made in the App Store. */
+    val storePurchasesEnabled: Boolean = false,
+    /** On Free, which a paid plan replaces. */
+    val freePlan: Boolean = false,
+    /** The workspace was given its plan, so there is none to buy. */
+    val complimentary: Boolean = false,
+    /** People the subscription pays for. [subscriptionPrices] are for one. */
+    val seats: Int = 1,
+    /** `month` or `year`, of a subscription. */
+    val interval: String? = null,
+    /** Who sold the subscription: `web`, `app_store` or `google_play`. */
+    val subscriptionStore: String? = null,
+    /** The payment provider knows the workspace, so its card and invoices have a page. */
+    val hasCustomer: Boolean = false,
+    val trialEndsAt: Instant? = null,
+    val currentPeriodEndsAt: Instant? = null,
+    val cancelAtPeriodEnd: Boolean = false,
+    val endedAt: Instant? = null,
+    val monthlyCredit: MonthlyCredit? = null,
+    val purchasedCreditUsd: Double? = null,
+    val creditPurchasesEnabled: Boolean = true,
+    /** Added to a credit payment, in hundredths of a percent. */
+    val processingFeeBps: Int = 0,
+) {
+    val billedEvery: PlanInterval? get() = PlanInterval.entries.firstOrNull { it.wire == interval }
+
+    /** A first plan is still to be chosen. */
+    val choosing: Boolean get() = !access && canManage && (state == "none" || state == "incomplete")
+}
+
+/** What a new account goes through once it is signed in. */
+interface OnboardingApi {
+    suspend fun saveSurvey(answers: SurveyAnswers): Nadi2Result<Unit>
+    suspend fun plan(): Nadi2Result<PlanStatus>
+
+    /** [plan], after the server asked the payment provider for news. */
+    suspend fun refreshPlan(): Nadi2Result<PlanStatus>
+    suspend fun startFree(): Nadi2Result<PlanStatus>
+
+    /** The page where a computer pays for a plan. */
+    suspend fun checkout(interval: PlanInterval): Nadi2Result<String>
+
+    /** The id a store purchase carries, which ties it to this workspace. */
+    suspend fun storeAccountToken(): Nadi2Result<String>
+    suspend fun storePurchase(signedTransaction: String): Nadi2Result<PlanStatus>
+
+    /** Runs the workspace's AI on credit, with the model a new workspace starts on. */
+    suspend fun useCredit(): Nadi2Result<Unit>
+
+    /** Puts off how the AI runs, so it is not asked again. */
+    suspend fun decideLater(): Nadi2Result<Unit>
+
+    /** Makes and greets the first bot, in a space that never had a chat; null in any other. */
+    suspend fun firstBot(): Nadi2Result<String?>
+
+    /** Answers the first bot's question with one of its options. Only the first answer counts, from any device. */
+    suspend fun chooseFocus(botId: String, optionId: String): Nadi2Result<Unit>
+
+    /** Closes the first bot's question without an answer. */
+    suspend fun dismissFocus(botId: String): Nadi2Result<Unit>
+}
+
+/** [OnboardingApi] on the App API. These routes are in [com.nadi2.client.data.ServerRoute]; ask only a server that has them. */
+class AppApiOnboarding(private val transport: AppApiTransport) : OnboardingApi {
+    override suspend fun saveSurvey(answers: SurveyAnswers) = post(
+        "/onboarding/survey",
+        SurveyBody(
+            use = answers.use?.wire,
+            teamSize = answers.teamSize?.wire.takeIf { answers.use == SurveyUse.WORK || answers.use == SurveyUse.BOTH },
+            source = answers.source.trim().take(SOURCE_MAX).ifEmpty { null },
+            reason = answers.reason.trim().take(REASON_MAX).ifEmpty { null },
+        ),
+        SurveyBody.serializer(), JsonObject.serializer(),
+    ).map { }
+
+    override suspend fun plan() = transport.get("/billing/plan", emptyList(), PlanStatus.serializer())
+
+    override suspend fun refreshPlan() = post("/billing/refresh", PlanStatus.serializer())
+
+    override suspend fun startFree() = post("/billing/start-free", PlanStatus.serializer())
+
+    override suspend fun checkout(interval: PlanInterval) =
+        post("/billing/checkout", CheckoutBody("desktop", interval.wire), CheckoutBody.serializer(), CheckoutAnswer.serializer()).map { it.url }
+
+    override suspend fun storeAccountToken() = post("/billing/store-account", StoreAccountAnswer.serializer()).map { it.appAccountToken }
+
+    override suspend fun storePurchase(signedTransaction: String) =
+        post("/billing/store-purchase", StorePurchaseBody(signedTransaction, "app_store"), StorePurchaseBody.serializer(), PlanStatus.serializer())
+
+    override suspend fun useCredit() = post("/onboarding/use-credit", JsonObject.serializer()).map { }
+
+    override suspend fun decideLater() = post("/onboarding/skip-ai", JsonObject.serializer()).map { }
+
+    override suspend fun firstBot() = post("/onboarding/first-bot", FirstBotAnswer.serializer()).map { it.botId }
+
+    override suspend fun chooseFocus(botId: String, optionId: String) =
+        post("/onboarding/choose", FocusBody(botId, optionId), FocusBody.serializer(), JsonObject.serializer()).map { }
+
+    override suspend fun dismissFocus(botId: String) =
+        post("/onboarding/dismiss-focus", FocusBody(botId), FocusBody.serializer(), JsonObject.serializer()).map { }
+
+    private suspend fun <T> post(path: String, answer: DeserializationStrategy<T>) = post(path, JsonObject(emptyMap()), JsonObject.serializer(), answer)
+
+    private suspend fun <B, T> post(path: String, body: B, serializer: KSerializer<B>, answer: DeserializationStrategy<T>) =
+        transport.send("POST", path, emptyList(), body, serializer, answer)
+
+    @Serializable
+    private class SurveyBody(val use: String? = null, val teamSize: String? = null, val source: String? = null, val reason: String? = null)
+
+    @Serializable
+    private class CheckoutBody(val client: String, val interval: String)
+
+    @Serializable
+    private class CheckoutAnswer(val url: String)
+
+    @Serializable
+    private class StoreAccountAnswer(val appAccountToken: String)
+
+    @Serializable
+    private class StorePurchaseBody(val signedTransaction: String, val store: String)
+
+    @Serializable
+    private class FocusBody(val botId: String, val optionId: String? = null)
+
+    @Serializable
+    private class FirstBotAnswer(val botId: String? = null)
+
+    private companion object {
+        const val SOURCE_MAX = 500
+        const val REASON_MAX = 2_000
+    }
+}

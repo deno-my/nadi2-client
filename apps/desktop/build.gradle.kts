@@ -71,6 +71,15 @@ tasks.register<JavaExec>("runDemo") {
     jvmArgs(desktopJvmArgs)
 }
 
+// The same made-up data on a port of this computer, for the app in the iPhone simulator.
+// Run: ./gradlew :apps:desktop:runDemoServer
+tasks.register<JavaExec>("runDemoServer") {
+    group = "application"
+    description = "Serves the demo's made-up data on 127.0.0.1 (dev only)."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.nadi2.client.desktop.demo.DemoServerKt")
+}
+
 compose.desktop {
     application {
         mainClass = "com.nadi2.client.desktop.MainKt"
@@ -81,9 +90,9 @@ compose.desktop {
             modules("jdk.localedata")
             // macOS is the primary desktop target. Windows and Linux packages build from the same code.
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "Nadi2"
-            packageVersion = "1.0.0"
-            description = "Nadi2 desktop client"
+            packageName = "Nadi Bot"
+            packageVersion = "2.0.0"
+            description = "Nadi Bot desktop client"
             vendor = "Denomy"
             copyright = "Copyright 2026 Denomy"
             licenseFile.set(rootProject.file("LICENSE"))
@@ -92,7 +101,20 @@ compose.desktop {
                 // The Compose desktop plugin has one bundle id per build, not one per build type.
                 // Local and CI builds default to the dev id so they sit beside the installed app.
                 // A release build passes -Pnadi2.macBundleId=com.nadi2.desktop. See docs/releasing.md.
+                iconFile.set(layout.projectDirectory.file("icons/icon.icns"))
                 bundleID = providers.gradleProperty("nadi2.macBundleId").getOrElse("com.nadi2.desktop.dev")
+                // Sign in with Apple needs its entitlement, and macOS refuses to open an app that has
+                // the entitlement without the profile that allows it. So only a build given one gets both.
+                providers.gradleProperty("nadi2.macProvisioningProfile").orNull?.let { profile ->
+                    provisioningProfile.set(rootProject.file(profile))
+                    entitlementsFile.set(layout.projectDirectory.file("entitlements.plist"))
+                }
+            }
+            windows { iconFile.set(layout.projectDirectory.file("icons/icon.ico")) }
+            linux {
+                // A Debian package name has no spaces or capitals.
+                packageName = "nadi-bot"
+                iconFile.set(layout.projectDirectory.file("icons/icon.png"))
             }
             // Signing and notarization are not configured here. See docs/releasing.md.
         }

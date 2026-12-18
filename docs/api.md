@@ -1,35 +1,51 @@
-# Talking to the Nadi2 API
+# Talking to the Nadi Bot API
 
-The apps in this repository are clients of the Nadi2 service. The server and its source code are private. This page describes the public interface the apps rely on.
+The apps in this repository are clients of the Nadi Bot service. The server and its source code are private. This page describes the public interface the apps rely on.
 
 ## Endpoints
 
 | What | URL |
 | --- | --- |
-| Service | <https://nadi2.com> |
-| App API (spaces, bots, chats for the graphical apps) | <https://nadi2.com/api/app> |
-| OpenAPI description of the App API | <https://nadi2.com/api/app/openapi.json> |
-| Sign-in routes | <https://nadi2.com/api/auth> |
-| REST API, version 1 | <https://nadi2.com/api/v1> |
-| OpenAPI description of the REST API | <https://nadi2.com/api/v1/openapi.json> |
-| MCP endpoint (for AI assistants and agents) | <https://nadi2.com/api/mcp> |
+| Service | <https://nadi.bot> |
+| App API (spaces, bots, chats for the graphical apps) | <https://nadi.bot/api/app> |
+| OpenAPI description of the App API | <https://nadi.bot/api/app/openapi.json> |
+| Sign-in routes | <https://nadi.bot/api/auth> |
+| REST API, version 1 | <https://nadi.bot/api/v1> |
+| OpenAPI description of the REST API | <https://nadi.bot/api/v1/openapi.json> |
+| MCP endpoint (for AI assistants and agents) | <https://nadi.bot/api/mcp> |
 
 The graphical apps use the App API, which acts as the signed-in person. The REST API is for API keys
 and the CLI. The MCP endpoint is listed for completeness; the apps do not use it.
 
-The base URL is configurable through `Nadi2Config`, so the apps can point at another server, for example a staging server. The default is always `https://nadi2.com`. The sign-in screen has a **Change** link for the server, the desktop app reads `NADI2_SERVER` or `-Dnadi2.server=...`, the iOS app reads `NADI2_SERVER` from the Xcode scheme, and the CLI takes `--server`. A Nadi2 server running on your machine is usually `http://127.0.0.1:3100` (`http://10.0.2.2:3100` from the Android emulator). Plain `http://` is accepted only for those local addresses.
+The base URL is configurable through `Nadi2Config`, so the apps can point at another server, for example a staging server. The default is always `https://nadi.bot`. The sign-in screen has a **Change** link for the server, the desktop app reads `NADI2_SERVER` or `-Dnadi2.server=...`, the iOS app reads `NADI2_SERVER` from the Xcode scheme, and the CLI takes `--server`. A Nadi Bot server running on your machine is usually `http://127.0.0.1:3100` (`http://10.0.2.2:3100` from the Android emulator). Plain `http://` is accepted only for those local addresses.
 
 ## Authentication
 
 The API accepts two kinds of credentials.
 
-**App token (graphical apps).** The apps sign in through the system browser and keep an *app token*,
-which works only on the App API (`/api/app`). They send it as `Authorization: Bearer <token>`. The
-flow is OAuth's authorization code flow with PKCE (`S256`), served by the App API's `/auth` routes:
+**App token (graphical apps).** The apps keep an *app token*, which works only on the App API
+(`/api/app`). They send it as `Authorization: Bearer <token>`. There are two ways to get one.
+
+*In the app*, the way people sign in. `AccountApi` calls these App API routes, and each answers
+`{ token, expiresAt }`, or `{ verificationRequired: true }` when the email has to be verified first:
+
+| Route | For |
+| --- | --- |
+| `GET /auth/options` | What the server offers: password, sign-up, reset, Apple, and the Google client to use |
+| `POST /auth/sign-in/email`, `/auth/sign-up/email` | An email and a password |
+| `POST /auth/sign-in/apple` | Apple's identity token from the system's own sheet (iPhone, Mac) |
+| `POST /auth/sign-in/google` | The code from Google's page, with its PKCE verifier |
+
+A server may not have these routes yet. The app reads `GET /openapi.json` and leaves out what the
+server cannot do, see `ServerRoute`. The first steps of a new account (the survey, the plan, the AI
+and the first bot) and the App Store purchase use `/onboarding` and `/billing` routes in the same way.
+
+*Through the system browser*, offered only in development builds. The flow is OAuth's authorization
+code flow with PKCE (`S256`), served by the App API's `/auth` routes:
 
 1. The app makes a fresh code verifier (32 secure random bytes, base64url) and a `state`, and
    opens `GET /api/app/auth/authorize?code_challenge=…&code_challenge_method=S256&redirect_uri=…&state=…`
-   in the system browser. The person signs in on the Nadi2 website if needed and confirms the app.
+   in the system browser. The person signs in on the Nadi Bot website if needed and confirms the app.
 2. The browser returns to the app's return link with `code` and `state`, or with
    `error=access_denied` when the person cancels. The app checks that the link is its own and the
    `state` is the one it sent.
@@ -45,7 +61,7 @@ The return links:
 | macOS, Windows, Linux | `http://127.0.0.1:<port>/callback` | `LoopbackBrowserAuthLauncher` listens on a free loopback port for one sign-in (RFC 8252) |
 | Web (Wasm) | none yet | Sign-in is not offered |
 
-`nadi2app://` is a scheme of its own, so it never opens the older Nadi2 apps' `nadi2://` links.
+`nadi2app://` is a scheme of its own, so it never opens the older Nadi Bot apps' `nadi2://` links.
 
 The token lapses 30 days after it was last used. Signing out calls `POST /api/app/auth/sign-out`,
 which ends the token on the server, and then forgets it on the device, even when the server cannot
@@ -55,7 +71,7 @@ token was signed out elsewhere or lapsed: the app forgets it and shows sign-in.
 
 These routes are in the App API description, so `Nadi2AuthApi` calls the generated client.
 
-**API keys (CLI and scripts).** A signed-in user can create API keys on nadi2.com under **Settings > General > API keys**. A key is sent the same way, as `Authorization: Bearer <key>`, to the REST API. In code, `Nadi2Api.setApiKey(key)` sets the key, and the HTTP client adds the header to every request.
+**API keys (CLI and scripts).** A signed-in user can create API keys on nadi.bot under **Settings > General > API keys**. A key is sent the same way, as `Authorization: Bearer <key>`, to the REST API. In code, `Nadi2Api.setApiKey(key)` sets the key, and the HTTP client adds the header to every request.
 
 Rules for handling credentials:
 

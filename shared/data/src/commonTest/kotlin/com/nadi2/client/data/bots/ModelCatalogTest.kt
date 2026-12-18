@@ -70,9 +70,9 @@ class ModelCatalogTest {
             defaultProvider = "openrouter",
             defaultModel = "a",
         )
-        assertEquals(listOf("Nadi2 Credit", "Azure", "DeepSeek", "OpenRouter"), catalog.accounts.map { it.name })
+        assertEquals(listOf("Nadi Bot Credit", "Azure", "DeepSeek", "OpenRouter"), catalog.accounts.map { it.name })
         assertEquals(listOf("Zed", "Ace"), catalog.accounts.first().models.map { it.name })
-        assertEquals("Nadi2 Credit", catalog.accountOf("openrouter", "a")?.name)
+        assertEquals("Nadi Bot Credit", catalog.accountOf("openrouter", "a")?.name)
         assertEquals("OpenRouter", catalog.accountOf("openrouter", "own")?.name)
         assertEquals("DeepSeek", catalog.accountOf("deepseek", "retired-model")?.name)
         assertEquals("GPT-6", catalog.find("azure-openai-responses", "gpt-6")?.label)

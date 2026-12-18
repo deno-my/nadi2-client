@@ -37,4 +37,45 @@
     <plurals name="models_default_body">
         <item quantity="other">%1$d sandaran %2$s akan dibuang.</item>
     </plurals>
+    <string name="space_models_default">Model lalai</string>
+    <string name="space_models_main">Model utama</string>
+    <string name="space_models_main_detail">Model yang digunakan oleh bot anda secara lalai.</string>
+    <string name="space_models_main_unset">Belum ditetapkan</string>
+    <string name="space_models_approval">Model kelulusan</string>
+    <string name="space_models_approval_detail">Digunakan apabila bot bertanya kepada anda.</string>
+    <string name="space_models_computer">Model penggunaan komputer</string>
+    <string name="space_models_computer_detail">Digunakan apabila bot bekerja pada komputer.</string>
+    <string name="space_models_media">Model media</string>
+    <string name="space_models_image">Model imej</string>
+    <string name="space_models_video">Model video</string>
+    <string name="role_same_as_main">Sama dengan model utama</string>
+    <string name="role_needs_screen">Pilih model yang boleh melihat skrin</string>
+    <string name="role_main_note">Model utama untuk semua bot anda</string>
+    <string name="role_fallbacks">Sandaran</string>
+    <string name="role_add_fallback">Tambah sandaran</string>
+    <string name="role_manage_model">Urus model</string>
+    <string name="role_manage_provider">Urus penyedia</string>
+    <string name="role_remove">Buang</string>
+    <string name="role_change">Tukar %1$s</string>
+    <string name="role_options">Pilihan %1$s</string>
+    <string name="role_source_thinking">%1$s, Pemikiran: %2$s</string>
+    <plurals name="role_fallbacks_count">
+        <item quantity="other">%1$d sandaran</item>
+    </plurals>
+    <string name="own_models_title">Bot dengan model sendiri</string>
+    <string name="own_models_section">Model bot</string>
+    <string name="own_models_use_main">Guna model utama</string>
+    <string name="own_models_use_default">Guna lalai ruang</string>
+    <string name="own_models_confirm">Tukar</string>
+    <string name="own_models_confirm_body">Model sendiri dan model sandaran bot dikosongkan. Anda boleh memilihnya semula dalam setiap bot.</string>
+    <string name="own_models_failed">Tidak dapat menukar %1$s. Cuba lagi.</string>
+    <plurals name="own_models_count">
+        <item quantity="other">%1$d bot mempunyai model sendiri: %2$s</item>
+    </plurals>
+    <plurals name="own_models_confirm_title">
+        <item quantity="other">Tukar %1$d bot kepada lalai ruang?</item>
+    </plurals>
+    <plurals name="own_models_done">
+        <item quantity="other">%1$d bot kini menggunakan lalai ruang.</item>
+    </plurals>
 </resources>

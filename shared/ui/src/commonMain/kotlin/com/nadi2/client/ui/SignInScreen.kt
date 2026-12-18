@@ -4,10 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,15 +18,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,219 +35,383 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.core.AppInfo
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.data.auth.SignInProblem
+import com.nadi2.client.data.auth.signInProblem
+import com.nadi2.client.data.auth.SocialProvider
+import com.nadi2.client.data.auth.SocialSignIn
+import com.nadi2.client.ui.components.BrandLockup
 import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
-import com.nadi2.client.ui.components.LocalWindowChrome
+import com.nadi2.client.ui.components.ErrorLine
+import com.nadi2.client.ui.components.FieldGap
+import com.nadi2.client.ui.components.FormButton
+import com.nadi2.client.ui.components.FormField
+import com.nadi2.client.ui.components.FormFieldKind
+import com.nadi2.client.ui.components.FormLink
+import com.nadi2.client.ui.components.FormTitle
 import com.nadi2.client.ui.components.Nadi2Button
+import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2TextField
-import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.components.SkyCard
 import com.nadi2.client.ui.icons.Nadi2Icons
-import com.nadi2.client.ui.theme.Nadi2Layout
-import com.nadi2.client.ui.theme.Nadi2Radius
-import com.nadi2.client.ui.theme.Nadi2Spacing
-import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.icons.SignInMarks
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.error_unexpected
-import com.nadi2.client.ui.resources.error_server
-import com.nadi2.client.ui.resources.error_rate
-import com.nadi2.client.ui.resources.error_not_found
-import com.nadi2.client.ui.resources.error_forbidden
-import com.nadi2.client.ui.resources.error_session
 import com.nadi2.client.ui.resources.common_cancel
+import com.nadi2.client.ui.resources.email_check_title
+import com.nadi2.client.ui.resources.error_forbidden
+import com.nadi2.client.ui.resources.error_not_found
+import com.nadi2.client.ui.resources.error_rate
+import com.nadi2.client.ui.resources.error_server
+import com.nadi2.client.ui.resources.error_session
+import com.nadi2.client.ui.resources.error_unexpected
+import com.nadi2.client.ui.resources.forgot_back
+import com.nadi2.client.ui.resources.forgot_sent
+import com.nadi2.client.ui.resources.forgot_submit
+import com.nadi2.client.ui.resources.forgot_title
 import com.nadi2.client.ui.resources.signin_continue_in_browser
+import com.nadi2.client.ui.resources.signin_email
+import com.nadi2.client.ui.resources.signin_email_hint
 import com.nadi2.client.ui.resources.signin_error_network
+import com.nadi2.client.ui.resources.signin_forgot
+import com.nadi2.client.ui.resources.signin_name
+import com.nadi2.client.ui.resources.signin_name_hint
+import com.nadi2.client.ui.resources.signin_no_account
+import com.nadi2.client.ui.resources.signin_or
+import com.nadi2.client.ui.resources.signin_password
+import com.nadi2.client.ui.resources.signin_problem_apple
+import com.nadi2.client.ui.resources.signin_problem_closed
+import com.nadi2.client.ui.resources.signin_problem_email
+import com.nadi2.client.ui.resources.signin_problem_name
+import com.nadi2.client.ui.resources.signin_problem_not_allowed
+import com.nadi2.client.ui.resources.signin_problem_not_ready
+import com.nadi2.client.ui.resources.signin_problem_password
+import com.nadi2.client.ui.resources.signin_problem_short_password
+import com.nadi2.client.ui.resources.signin_problem_taken
+import com.nadi2.client.ui.resources.signin_problem_wrong
 import com.nadi2.client.ui.resources.signin_server_address
 import com.nadi2.client.ui.resources.signin_server_change
 import com.nadi2.client.ui.resources.signin_server_default
 import com.nadi2.client.ui.resources.signin_server_note
 import com.nadi2.client.ui.resources.signin_server_save
 import com.nadi2.client.ui.resources.signin_server_this_computer
-import com.nadi2.client.ui.resources.signin_subtitle_desktop
-import com.nadi2.client.ui.resources.signin_subtitle_mobile
+import com.nadi2.client.ui.resources.signin_sign_up
+import com.nadi2.client.ui.resources.signin_submit
 import com.nadi2.client.ui.resources.signin_tagline
 import com.nadi2.client.ui.resources.signin_title
-import com.nadi2.client.ui.resources.signin_unavailable
 import com.nadi2.client.ui.resources.signin_waiting
-import kotlinx.coroutines.Job
+import com.nadi2.client.ui.resources.signin_with_apple
+import com.nadi2.client.ui.resources.signin_with_google
+import com.nadi2.client.ui.resources.signup_accept
+import com.nadi2.client.ui.resources.signup_have_account
+import com.nadi2.client.ui.resources.signup_privacy
+import com.nadi2.client.ui.resources.signup_submit
+import com.nadi2.client.ui.resources.signup_terms
+import com.nadi2.client.ui.resources.signup_title_computer
+import com.nadi2.client.ui.resources.signup_title_phone
+import com.nadi2.client.ui.resources.verify_sent
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Sign-in: the sky, the brand, and "Continue in browser", which signs in on the Nadi2 website and
- * returns to the app with an app token. The server can be changed from the note at the bottom, for
- * example to a development server.
+ * The pages before someone is signed in: signing in, making an account, and asking for a new
+ * password. Apple, Google and an email with a password all sign in inside the app. On a phone the
+ * brand sits in the sky and the form at the bottom; on a computer both are on one card.
  *
- * On a phone the brand sits in the sky and the sign-in at the bottom; on a computer both sit on
- * one card in the middle of the window.
+ * [browserSignInAvailable] adds "Continue in browser", which only development builds have, and
+ * [canChangeServer] the note that changes the server.
  */
 @Composable
-fun SignInScreen(session: SessionManager, config: Nadi2Config, browserSignInAvailable: Boolean) {
-    val colors = Nadi2Theme.colors
+fun SignInScreen(session: SessionManager, config: Nadi2Config, social: SocialSignIn, browserSignInAvailable: Boolean, canChangeServer: Boolean) {
+    val model = viewModel(key = "sign-in ${config.baseUrl}") { SignInViewModel(session, social) }
+    val state by model.state.collectAsStateWithLifecycle()
     val desktop = Nadi2Theme.isDesktop
-    val state = rememberSignInState(config)
+    val sent = state.page == SignInPage.RESET_SENT || state.page == SignInPage.VERIFY_SENT
+    val title = when (state.page) {
+        SignInPage.SIGN_IN -> stringResource(Res.string.signin_title, AppInfo.NAME)
+        SignInPage.SIGN_UP -> if (desktop) stringResource(Res.string.signup_title_computer, AppInfo.NAME) else stringResource(Res.string.signup_title_phone)
+        SignInPage.FORGOT -> stringResource(Res.string.forgot_title)
+        else -> stringResource(Res.string.email_check_title)
+    }
+    val form: @Composable ColumnScope.() -> Unit = {
+        when (state.page) {
+            SignInPage.SIGN_IN -> SignInForm(model, state)
+            SignInPage.SIGN_UP -> SignUpForm(model, state)
+            SignInPage.FORGOT -> ForgotForm(model, state)
+            SignInPage.RESET_SENT -> EmailSent(stringResource(Res.string.forgot_sent, state.sentTo), state.sentTo, model::back)
+            SignInPage.VERIFY_SENT -> EmailSent(stringResource(Res.string.verify_sent, state.sentTo), state.sentTo, model::back)
+        }
+        if (!sent) DeveloperActions(model, state, session, config, browserSignInAvailable, canChangeServer)
+    }
+    SystemBack(enabled = state.page != SignInPage.SIGN_IN, onBack = model::back)
+    if (desktop) {
+        SkyCard(400.dp) {
+            BrandMark(52.dp, Modifier.align(Alignment.CenterHorizontally))
+            FormTitle(title, Modifier.padding(top = 14.dp, bottom = 18.dp))
+            form()
+        }
+    } else {
+        PhoneSignIn(signUp = state.page == SignInPage.SIGN_UP, bottomSpace = if (sent) 60.dp else if (state.page == SignInPage.FORGOT) 130.dp else 0.dp) {
+            if (sent) MailBadge()
+            FormTitle(title, Modifier.padding(bottom = if (sent) 10.dp else if (state.page == SignInPage.SIGN_UP) 18.dp else 20.dp))
+            form()
+        }
+    }
+}
 
-    Box(Modifier.fillMaxSize().background(colors.background)) {
-        if (desktop) {
-            SignInSky(Modifier.fillMaxSize(), orbEnd = 120.dp, orbTop = 60.dp)
-            // The top of the window drags it, as a title bar would.
-            LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight)) {}
-            val shape = RoundedCornerShape(Nadi2Radius.sheet)
+/** The sky with the brand in it and the form at the bottom. On a small screen, or over the keyboard, it scrolls. */
+@Composable
+private fun PhoneSignIn(signUp: Boolean, bottomSpace: Dp, form: @Composable ColumnScope.() -> Unit) {
+    // Over the keyboard the page moves up to where the clouds and the sun are.
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
+        SignInSky(Modifier.fillMaxSize(), orbEnd = 21.dp, orbTop = if (typing) (-100).dp else if (signUp) 56.dp else 70.dp, clouds = if (typing) emptyList() else if (signUp) PhoneClouds.take(2) else PhoneClouds)
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val tall = maxHeight > 700.dp
             Column(
-                Modifier
-                    .align(Alignment.Center)
-                    .width(400.dp)
-                    .verticalScroll(rememberScrollState())
-                    .clip(shape)
-                    .background(colors.dialog)
-                    .hairline(colors.border, shape)
-                    .padding(start = Nadi2Spacing.xxl, end = Nadi2Spacing.xxl, top = 36.dp, bottom = 26.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = Nadi2Spacing.xl),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                BrandMark(52.dp)
-                Spacer(Modifier.height(Nadi2Spacing.lg))
-                Text(
-                    stringResource(Res.string.signin_title, AppInfo.NAME),
-                    color = colors.foreground,
-                    style = Nadi2Theme.type.title.copy(fontSize = 24.sp, lineHeight = 30.sp),
-                )
-                Spacer(Modifier.height(Nadi2Spacing.lg))
-                Text(
-                    stringResource(Res.string.signin_subtitle_desktop, AppInfo.NAME),
-                    color = colors.mutedForeground,
-                    style = Nadi2Theme.type.body,
-                    textAlign = TextAlign.Center,
-                )
+                Spacer(Modifier.height(if (!tall) 24.dp else if (signUp) 91.dp else 113.dp))
+                BrandLockup(46.dp)
+                Spacer(Modifier.height(Nadi2Spacing.sm))
+                Text(stringResource(Res.string.signin_tagline), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
                 Spacer(Modifier.height(Nadi2Spacing.xl))
-                SignInActions(state, session, config, browserSignInAvailable)
+                Spacer(Modifier.weight(1f))
+                form()
+                Spacer(Modifier.height(if (tall) bottomSpace else 0.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.SignInForm(model: SignInViewModel, state: SignInUiState) {
+    val desktop = Nadi2Theme.isDesktop
+    SocialButtons(model, state, gap = 10.dp, around = if (desktop) 16.dp else 14.dp)
+    if (state.options.password) {
+        FormField(model.email, stringResource(Res.string.signin_email), stringResource(Res.string.signin_email_hint), FormFieldKind.EMAIL)
+        FieldGap()
+        FormField(model.password, stringResource(Res.string.signin_password), stringResource(Res.string.signin_password), FormFieldKind.PASSWORD, onDone = submitting(model))
+        if (desktop && state.options.passwordReset) {
+            FormLink(stringResource(Res.string.signin_forgot), { model.open(SignInPage.FORGOT) }, Modifier.align(Alignment.End).padding(top = Nadi2Spacing.sm))
+        }
+        Spacer(Modifier.height(14.dp))
+        SubmitButton(stringResource(Res.string.signin_submit), model, state)
+    }
+    FormError(state.error)
+    Spacer(Modifier.height(if (desktop) 18.dp else 4.dp))
+    if (!desktop && state.options.password && state.options.passwordReset) FormLink(stringResource(Res.string.signin_forgot), { model.open(SignInPage.FORGOT) })
+    if (state.options.signUp) FormLink(stringResource(Res.string.signin_sign_up), { model.open(SignInPage.SIGN_UP) }, before = stringResource(Res.string.signin_no_account))
+}
+
+@Composable
+private fun ColumnScope.SignUpForm(model: SignInViewModel, state: SignInUiState) {
+    val desktop = Nadi2Theme.isDesktop
+    SocialButtons(model, state, gap = if (desktop) 8.dp else 10.dp, around = 12.dp)
+    if (state.options.password) {
+        FormField(model.name, stringResource(Res.string.signin_name), stringResource(Res.string.signin_name_hint), FormFieldKind.NAME)
+        FieldGap()
+        FormField(model.email, stringResource(Res.string.signin_email), stringResource(Res.string.signin_email_hint), FormFieldKind.EMAIL)
+        FieldGap()
+        FormField(model.password, stringResource(Res.string.signin_password), stringResource(Res.string.signin_password), FormFieldKind.NEW_PASSWORD, onDone = submitting(model))
+        Spacer(Modifier.height(if (desktop) 16.dp else 14.dp))
+        SubmitButton(stringResource(Res.string.signup_submit), model, state)
+    }
+    FormError(state.error)
+    Spacer(Modifier.height(12.dp))
+    AcceptTerms()
+    Spacer(Modifier.height(if (desktop) 12.dp else 2.dp))
+    FormLink(stringResource(Res.string.signin_submit), model::back, before = stringResource(Res.string.signup_have_account))
+}
+
+@Composable
+private fun ColumnScope.ForgotForm(model: SignInViewModel, state: SignInUiState) {
+    val desktop = Nadi2Theme.isDesktop
+    FormField(model.email, stringResource(Res.string.signin_email), stringResource(Res.string.signin_email_hint), FormFieldKind.EMAIL, onDone = submitting(model))
+    Spacer(Modifier.height(if (desktop) 16.dp else 14.dp))
+    SubmitButton(stringResource(Res.string.forgot_submit), model, state)
+    FormError(state.error)
+    Spacer(Modifier.height(if (desktop) 18.dp else 4.dp))
+    FormLink(stringResource(Res.string.forgot_back), model::back, Modifier.fillMaxWidth())
+}
+
+/** An email is on its way to [address], which [text] names. */
+@Composable
+private fun ColumnScope.EmailSent(text: String, address: String, onBack: () -> Unit) {
+    val desktop = Nadi2Theme.isDesktop
+    val colors = Nadi2Theme.colors
+    val at = text.indexOf(address)
+    Text(
+        buildAnnotatedString {
+            append(text)
+            if (address.isNotEmpty() && at >= 0) addStyle(SpanStyle(color = colors.foreground, fontWeight = FontWeight.SemiBold), at, at + address.length)
+        },
+        Modifier.fillMaxWidth(),
+        color = colors.mutedForeground,
+        style = if (desktop) sized(14, 21) else sized(17, 24),
+        textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(if (desktop) 18.dp else 20.dp))
+    FormLink(stringResource(Res.string.forgot_back), onBack, Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun MailBadge() {
+    val green = Nadi2Theme.colors.success
+    Box(Modifier.padding(bottom = Nadi2Spacing.lg).size(56.dp).clip(CircleShape).background(green.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+        Nadi2Icon(Nadi2Icons.Mail, 26.dp, green)
+    }
+}
+
+/** Apple and Google, where they can be used, and the "or" before the form. */
+@Composable
+private fun SocialButtons(model: SignInViewModel, state: SignInUiState, gap: Dp, around: Dp) {
+    if (state.providers.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        state.providers.forEach { provider ->
+            val apple = provider == SocialProvider.APPLE
+            FormButton(
+                stringResource(if (apple) Res.string.signin_with_apple else Res.string.signin_with_google),
+                { model.signInWith(provider) },
+                primary = false,
+                busy = state.busy == if (apple) SignInWork.APPLE else SignInWork.GOOGLE,
+                enabled = state.busy == null || state.busy == if (apple) SignInWork.APPLE else SignInWork.GOOGLE,
+                mark = if (apple) SignInMarks.Apple else SignInMarks.Google,
+                tintMark = apple,
+            )
+        }
+    }
+    if (!state.options.password) return
+    Row(Modifier.fillMaxWidth().padding(top = around, bottom = if (Nadi2Theme.isDesktop) 0.dp else around), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val line = Modifier.weight(1f).height(1.dp).background(Nadi2Theme.colors.input)
+        Box(line)
+        Text(stringResource(Res.string.signin_or), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption)
+        Box(line)
+    }
+}
+
+/** Sends the form. A phone puts its keyboard away first, as it would cover what went wrong. */
+@Composable
+private fun submitting(model: SignInViewModel): () -> Unit {
+    val focus = LocalFocusManager.current
+    val desktop = Nadi2Theme.isDesktop
+    return {
+        if (!desktop) focus.clearFocus()
+        model.submit()
+    }
+}
+
+@Composable
+private fun SubmitButton(label: String, model: SignInViewModel, state: SignInUiState) =
+    FormButton(label, submitting(model), busy = state.busy == SignInWork.EMAIL, enabled = state.busy == null || state.busy == SignInWork.EMAIL)
+
+@Composable
+private fun AcceptTerms() {
+    val terms = stringResource(Res.string.signup_terms)
+    val privacy = stringResource(Res.string.signup_privacy)
+    val text = stringResource(Res.string.signup_accept, terms, privacy)
+    val links = TextLinkStyles(SpanStyle(color = Nadi2Theme.colors.foreground, textDecoration = TextDecoration.Underline))
+    Text(
+        buildAnnotatedString {
+            append(text)
+            for ((word, url) in listOf(terms to TERMS_URL, privacy to PRIVACY_URL)) {
+                val at = text.indexOf(word)
+                if (at >= 0) addLink(LinkAnnotation.Url(url, links), at, at + word.length)
+            }
+        },
+        Modifier.fillMaxWidth(),
+        color = Nadi2Theme.colors.mutedForeground,
+        style = if (Nadi2Theme.isDesktop) sized(12, 17) else sized(13, 18),
+        textAlign = TextAlign.Center,
+    )
+}
+
+internal const val TERMS_URL = "https://nadi.bot/terms/"
+internal const val PRIVACY_URL = "https://nadi.bot/privacy/"
+
+/** Why signing in did not work, under the button that was pressed. Read out as it appears. */
+@Composable
+private fun FormError(error: SignInError?) {
+    val text = when (error) {
+        null -> return
+        is SignInError.Field -> stringResource(
+            when (error.problem) {
+                FieldProblem.NAME -> Res.string.signin_problem_name
+                FieldProblem.EMAIL -> Res.string.signin_problem_email
+                FieldProblem.PASSWORD -> Res.string.signin_problem_password
+                FieldProblem.SHORT_PASSWORD -> Res.string.signin_problem_short_password
+            },
+        )
+        SignInError.AppleFailed -> stringResource(Res.string.signin_problem_apple)
+        is SignInError.Refused -> when (signInProblem(error.error)) {
+            SignInProblem.WRONG_PASSWORD -> stringResource(Res.string.signin_problem_wrong)
+            SignInProblem.EMAIL_TAKEN -> stringResource(Res.string.signin_problem_taken)
+            SignInProblem.CLOSED -> stringResource(Res.string.signin_problem_closed)
+            SignInProblem.NOT_ALLOWED -> stringResource(Res.string.signin_problem_not_allowed)
+            SignInProblem.NOT_READY -> stringResource(Res.string.signin_problem_not_ready)
+            null -> error.error.userText()
+        }
+    }
+    ErrorLine(text)
+}
+
+/** What only a development build has: the browser, and another server. A server other than the usual one is always named. */
+@Composable
+private fun ColumnScope.DeveloperActions(model: SignInViewModel, state: SignInUiState, session: SessionManager, config: Nadi2Config, browser: Boolean, canChangeServer: Boolean) {
+    var editing by remember(config) { mutableStateOf(false) }
+    if (browser && state.page == SignInPage.SIGN_IN) {
+        val waiting = state.busy == SignInWork.BROWSER
+        if (waiting) {
+            Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                Text(stringResource(Res.string.signin_waiting), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption)
+                Nadi2Button(stringResource(Res.string.common_cancel), model::cancel, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
             }
         } else {
-            SignInSky(Modifier.fillMaxSize())
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .safeDrawingPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Nadi2Spacing.xl),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Spacer(Modifier.height(120.dp))
-                BrandMark(72.dp)
-                Spacer(Modifier.height(Nadi2Spacing.md))
-                Text(AppInfo.NAME, color = colors.foreground, style = Nadi2Theme.type.largeTitle)
-                Spacer(Modifier.height(Nadi2Spacing.md))
-                Text(stringResource(Res.string.signin_tagline), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-                Spacer(Modifier.weight(1f).heightIn(min = Nadi2Spacing.xxl))
-                Text(
-                    stringResource(Res.string.signin_title, AppInfo.NAME),
-                    color = colors.foreground,
-                    style = Nadi2Theme.type.title.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium),
-                )
-                Spacer(Modifier.height(Nadi2Spacing.sm))
-                Text(
-                    stringResource(Res.string.signin_subtitle_mobile, AppInfo.NAME),
-                    color = colors.mutedForeground,
-                    style = Nadi2Theme.type.secondary,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(Nadi2Spacing.xl))
-                SignInActions(state, session, config, browserSignInAvailable)
-                Spacer(Modifier.height(18.dp))
-            }
+            FormLink(stringResource(Res.string.signin_continue_in_browser), model::signInWithBrowser, Modifier.fillMaxWidth())
+        }
+    }
+    if (editing) {
+        ServerEditor(config, session, onSaved = { editing = false })
+    } else if (canChangeServer || config.baseUrl != Nadi2Config.DEFAULT_BASE_URL) {
+        Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) {
+            ServerNote(config, enabled = state.busy == null, onChange = if (canChangeServer) ({ editing = true }) else null)
         }
     }
 }
 
-/** What the sign-in screen remembers while it is shown. */
-private class SignInState(val config: Nadi2Config) {
-    var busy by mutableStateOf<Job?>(null)
-    var error by mutableStateOf<Nadi2Error?>(null)
-    var editingServer by mutableStateOf(false)
-    val server = TextFieldState(config.baseUrl)
-}
-
+/** "Server: app.nadi2.example Change", in the faint footnote style; without Change when [onChange] is null. */
 @Composable
-private fun rememberSignInState(config: Nadi2Config): SignInState = remember(config) { SignInState(config) }
-
-/** The browser button, progress and errors, and the server note. */
-@Composable
-private fun ColumnScope.SignInActions(state: SignInState, session: SessionManager, config: Nadi2Config, browserSignInAvailable: Boolean) {
-    val colors = Nadi2Theme.colors
-    val type = Nadi2Theme.type
-    val desktop = Nadi2Theme.isDesktop
-    val scope = rememberCoroutineScope()
-    val buttonHeight = if (desktop) 44.dp else null
-    val waiting = state.busy != null
-
-    if (browserSignInAvailable) {
-        Nadi2Button(
-            stringResource(Res.string.signin_continue_in_browser),
-            {
-                state.error = null
-                state.busy = scope.launch {
-                    val result = session.signInWithBrowser()
-                    if (result is Nadi2Result.Failure) state.error = result.error
-                    state.busy = null
-                }
-            },
-            Modifier.fillMaxWidth(),
-            icon = Nadi2Icons.Globe,
-            enabled = !waiting,
-            height = buttonHeight,
-        )
-    } else {
-        Text(
-            stringResource(Res.string.signin_unavailable, AppInfo.NAME),
-            color = colors.mutedForeground,
-            style = type.caption,
-            textAlign = TextAlign.Center,
-        )
-    }
-
-    if (waiting) {
-        Spacer(Modifier.height(Nadi2Spacing.md))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-            CircularProgressIndicator(Modifier.size(16.dp), color = colors.mutedForeground, strokeWidth = 2.dp)
-            Text(stringResource(Res.string.signin_waiting), color = colors.mutedForeground, style = type.caption)
-            Nadi2Button(stringResource(Res.string.common_cancel), { state.busy?.cancel(); state.busy = null }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
-        }
-    }
-    state.error?.let {
-        Spacer(Modifier.height(Nadi2Spacing.md))
-        Text(it.userText(), color = colors.destructive, style = type.caption, textAlign = TextAlign.Center)
-    }
-
-    Spacer(Modifier.height(18.dp))
-    if (!state.editingServer) {
-        ServerNote(config, enabled = !waiting) { state.editingServer = true }
-    } else {
-        ServerEditor(state, session)
-    }
-}
-
-/** "Server: app.nadi2.example Change", in the faint footnote style. */
-@Composable
-private fun ServerNote(config: Nadi2Config, enabled: Boolean, onChange: () -> Unit) {
+private fun ServerNote(config: Nadi2Config, enabled: Boolean, onChange: (() -> Unit)?) {
     val colors = Nadi2Theme.colors
     val style = Nadi2Theme.type.footnote
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(Res.string.signin_server_note, config.host) + " ", color = colors.faintForeground, style = style)
-        Text(
+        Text(stringResource(Res.string.signin_server_note, config.host), color = colors.faintForeground, style = style)
+        if (onChange != null) Text(
             stringResource(Res.string.signin_server_change),
-            Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onChange),
+            Modifier.padding(start = Nadi2Spacing.xs).clickable(enabled = enabled, role = Role.Button, onClick = onChange),
             color = colors.mutedForeground,
             style = style.copy(textDecoration = TextDecoration.Underline),
         )
@@ -255,21 +419,25 @@ private fun ServerNote(config: Nadi2Config, enabled: Boolean, onChange: () -> Un
 }
 
 @Composable
-private fun ServerEditor(state: SignInState, session: SessionManager) {
+private fun ServerEditor(config: Nadi2Config, session: SessionManager, onSaved: () -> Unit) {
     val scope = rememberCoroutineScope()
-    Nadi2TextField(state.server, stringResource(Res.string.signin_server_address), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+    val address = remember { TextFieldState(config.baseUrl) }
+    var error by remember { mutableStateOf<Nadi2Error?>(null) }
+    Spacer(Modifier.height(Nadi2Spacing.sm))
+    Nadi2TextField(address, stringResource(Res.string.signin_server_address), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+    error?.let { ErrorLine(it.userText()) }
     Spacer(Modifier.height(Nadi2Spacing.sm))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
-        Nadi2Button(stringResource(Res.string.signin_server_default), { state.server.setTextAndPlaceCursorAtEnd(Nadi2Config.DEFAULT_BASE_URL) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
-        Nadi2Button(stringResource(Res.string.signin_server_this_computer), { state.server.setTextAndPlaceCursorAtEnd(Nadi2Config.DEV_BASE_URL) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+        Nadi2Button(stringResource(Res.string.signin_server_default), { address.setTextAndPlaceCursorAtEnd(Nadi2Config.DEFAULT_BASE_URL) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+        Nadi2Button(stringResource(Res.string.signin_server_this_computer), { address.setTextAndPlaceCursorAtEnd(Nadi2Config.DEV_BASE_URL) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
         Spacer(Modifier.weight(1f))
         Nadi2Button(
             stringResource(Res.string.signin_server_save),
             {
                 scope.launch {
-                    when (val r = session.setServer(state.server.text.toString())) {
-                        is Nadi2Result.Success -> state.editingServer = false
-                        is Nadi2Result.Failure -> state.error = r.error
+                    when (val r = session.setServer(address.text.toString())) {
+                        is Nadi2Result.Success -> onSaved()
+                        is Nadi2Result.Failure -> error = r.error
                     }
                 }
             },

@@ -135,7 +135,7 @@ internal fun ModelSettingRow(catalog: ModelCatalog, main: BotModel?, known: Bool
     }
 }
 
-private fun ModelCatalog.nameOf(model: BotModel): String = find(model.provider, model.modelId)?.name ?: model.modelId
+internal fun ModelCatalog.nameOf(model: BotModel): String = find(model.provider, model.modelId)?.name ?: model.modelId
 
 private fun ModelCatalog.accountIdOf(model: BotModel): String = find(model.provider, model.modelId)?.accountId ?: model.provider
 
@@ -271,7 +271,7 @@ private fun BackupRow(index: Int, model: BotModel, catalog: ModelCatalog, last: 
 
 /** Narrower than the app's icon buttons, so that three fit beside a model's name. */
 @Composable
-private fun RowButton(icon: ImageVector, name: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun RowButton(icon: ImageVector, name: String, enabled: Boolean = true, onClick: () -> Unit) {
     val desktop = Nadi2Theme.isDesktop
     Box(
         Modifier

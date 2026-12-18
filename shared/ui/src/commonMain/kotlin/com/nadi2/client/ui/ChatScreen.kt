@@ -325,6 +325,8 @@ fun ChatScreen(
     modelMenu: @Composable () -> Unit = {},
     /** Why a change of model made here was put back. */
     modelNotice: String? = null,
+    /** Opens where the apps this chat suggests are connected. */
+    onConnectApp: () -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page takes the messages' place, with the composer still under it.
@@ -348,7 +350,7 @@ fun ChatScreen(
     val toggleFold: (String) -> Unit = { id -> expandedMarkers = if (id in expandedMarkers) expandedMarkers - id else expandedMarkers + id }
     val members = remember(state.members, header.members) { (header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
-    val retry: () -> Unit = { scope.launch { store.load() } }
+    val retry: () -> Unit = { scope.launch { store.load(userInitiated = true) } }
     val send: () -> Unit = {
         if (store.send(draft.text.text.toString(), draft.quote)) {
             draft.text.clearText()
@@ -416,6 +418,9 @@ fun ChatScreen(
         sent = state.answers::get,
         onAnswer = { id, answer -> scope.launch { store.answer(id, answer) } },
         onDismiss = { id -> scope.launch { store.dismiss(id) } },
+        onChoose = { id, option -> scope.launch { store.choose(id, option) } },
+        onDismissChoice = { id -> scope.launch { store.dismissChoice(id) } },
+        onConnectApp = onConnectApp,
         onToolAnswer = { id, values -> scope.launch { store.answerToolQuestion(id, values) } },
         onSecret = { id, value -> scope.launch { store.answerSecret(id, value) } },
         onOpenLogin = { loginFor = it },
@@ -863,7 +868,7 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
         // The server puts the whole reply's time on its last group of steps.
         ToolSteps(steps.flatMap { it.steps }, steps.lastOrNull()?.durationMillis, running = false, messageId = message.id, runId = message.runId, modifier = indent.padding(bottom = Nadi2Spacing.sm))
         // A message of cards alone has no bubble, and leaves no empty room for one.
-        if (message.parts.any { it !is MessagePart.Ask && it !is MessagePart.Secret && it !is MessagePart.ToolQuestion && it !is MessagePart.Steps }) {
+        if (message.parts.any { !it.isCard && it !is MessagePart.Steps }) {
             BotParts(message.parts, indent, message.createdAt)
         }
         MessageCards(message, indent)

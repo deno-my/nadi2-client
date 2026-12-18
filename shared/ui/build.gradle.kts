@@ -27,6 +27,7 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
+            implementation(libs.compose.ui.backhandler)
             implementation(libs.compose.components.resources)
             implementation(libs.kotlinx.datetime)
             api(libs.androidx.lifecycle.viewmodel.compose)
@@ -60,4 +61,14 @@ compose.resources {
 // start. The same common tests run on the JVM, Android host and iOS simulator targets.
 tasks.named("wasmJsNodeTest") {
     enabled = false
+}
+
+// BrandNameTest reads every module's sources and app shells, so a change in any of them runs it again.
+tasks.named<Test>("jvmTest") {
+    inputs.files(
+        fileTree(rootDir) {
+            include("shared/*/src/**", "apps/**/src/**", "apps/ios/Nadi2/**", "apps/ios/Nadi2.xcodeproj/project.pbxproj", "apps/*/build.gradle.kts")
+            exclude("**/build/**")
+        },
+    ).withPropertyName("brandSources").withPathSensitivity(PathSensitivity.RELATIVE)
 }

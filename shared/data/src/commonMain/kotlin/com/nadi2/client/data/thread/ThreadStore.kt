@@ -13,12 +13,15 @@ import com.nadi2.client.api.app.ThreadsSubscribeEvent
 import com.nadi2.client.api.threadUpdates
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.bots.isLogoAvatarSet
+import com.nadi2.client.data.onboarding.OnboardingApi
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.secureRandomBytes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -130,6 +133,8 @@ data class ThreadState(
      * with its reply stopped; a tool's form is answered while the reply is going on.
      */
     fun cardAccess(message: ChatMessage, card: MessagePart): CardAccess {
+        // No reply waits on it, so it can be answered at any time.
+        if (card is MessagePart.Choice) return CardAccess.OPEN
         val run = runs.firstOrNull { it.runId == message.runId } ?: return CardAccess.CLOSED
         return when {
             run.userId != null && userId != null && run.userId != userId -> CardAccess.SOMEONE_ELSE
@@ -147,6 +152,7 @@ data class ThreadState(
  * @param onSessionRefused Called when the server refuses the session, so the app can sign out.
  * @param readOnly An archived chat: it is loaded, but not followed or marked read, which the server refuses.
  * @param files The composer's files, sent with the next message; null where attaching is off.
+ * @param onboarding Answers the first bot's question; null where no card takes an answer.
  */
 class ThreadStore(
     private val api: Nadi2AppApi,
@@ -156,6 +162,7 @@ class ThreadStore(
     private val retryMillis: Long = 3_000,
     val files: ComposerFiles? = null,
     private val readOnly: Boolean = false,
+    private val onboarding: OnboardingApi? = null,
 ) {
     private val mutableState = MutableStateFlow(ThreadState())
     private val loadLock = Mutex()
@@ -167,6 +174,8 @@ class ThreadStore(
     private val endedRuns = HashSet<String>()
     /** The files of messages being sent, by message id, until the server has the message. */
     private val outgoingFiles = HashMap<String, List<OutgoingFile>>()
+    /** Ends the live connection's wait between tries. */
+    private val wake = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     val state: StateFlow<ThreadState> = mutableState.asStateFlow()
 
@@ -191,8 +200,13 @@ class ThreadStore(
         job = null
     }
 
-    /** Loads the newest page again, keeping messages still being sent. */
-    suspend fun load() = loadLock.withLock {
+    /**
+     * Loads the newest page again, keeping messages still being sent. [userInitiated] marks a load
+     * the person asked for (Try now): a live connection that dropped then tries again at once
+     * instead of after its wait.
+     */
+    suspend fun load(userInitiated: Boolean = false) = loadLock.withLock {
+        if (userInitiated) wake.tryEmit(Unit)
         when (val result = api.threadsGet(botId = target.botId, groupId = target.groupId)) {
             is Nadi2Result.Success -> {
                 val thread = result.value
@@ -267,7 +281,7 @@ class ThreadStore(
 
     private suspend fun follow(from: Long) {
         var connectedBefore = false
-        api.threadUpdates(from, target.botId, target.groupId).collect { update ->
+        api.threadUpdates(from, target.botId, target.groupId, wake = wake).collect { update ->
             when (update) {
                 LiveUpdate.Connected -> {
                     mutableState.update { it.copy(live = true, reconnecting = false) }
@@ -564,13 +578,32 @@ class ThreadStore(
         }
     }
 
-    /** Sends a card's answer once, then loads the chat, which shows it as the server recorded it. */
+    /**
+     * Answers the [MessagePart.Choice] of message [messageId] with one of its options. The server
+     * marks the question and writes the bot's reply, with the apps to connect, into the chat.
+     */
+    suspend fun choose(messageId: String, optionId: String): Boolean = answerChoice(messageId, optionId) { api, botId -> api.chooseFocus(botId, optionId) }
+
+    /** Closes the [MessagePart.Choice] of message [messageId] without an answer. */
+    suspend fun dismissChoice(messageId: String): Boolean = answerChoice(messageId, DISMISSED_CHOICE) { api, botId -> api.dismissFocus(botId) }
+
+    private suspend fun answerChoice(messageId: String, answer: String, send: suspend (OnboardingApi, botId: String) -> Nadi2Result<Unit>): Boolean {
+        val api = onboarding ?: return false
+        val botId = target.botId ?: return false
+        return sendCard(messageId, answer) { send(api, botId) }
+    }
+
+    /** Sends the answer of a card a reply waits on. */
     private suspend fun sendAnswer(messageId: String, answer: String, secret: Boolean = false, send: suspend (runId: String) -> Nadi2Result<*>): Boolean {
-        val s = state.value
-        if (s.answers[messageId]?.busy == true) return false
-        val runId = s.messages.firstOrNull { it.id == messageId }?.runId ?: return false
+        val runId = state.value.messages.firstOrNull { it.id == messageId }?.runId ?: return false
+        return sendCard(messageId, answer, secret) { send(runId) }
+    }
+
+    /** Sends a card's answer once, then loads the chat, which shows it as the server recorded it. */
+    private suspend fun sendCard(messageId: String, answer: String, secret: Boolean = false, send: suspend () -> Nadi2Result<*>): Boolean {
+        if (state.value.answers[messageId]?.busy == true) return false
         mutableState.update { it.copy(answers = it.answers + (messageId to CardSend(answer)), notice = null) }
-        return when (val result = send(runId)) {
+        return when (val result = send()) {
             is Nadi2Result.Success<*> -> {
                 load()
                 true
@@ -618,9 +651,6 @@ class ThreadStore(
         }
         if (error is Nadi2Error.Unauthorized) onSessionRefused()
     }
-
-    private fun ThreadsGetResponse.MessagesItem.toChatMessage() =
-        ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuotes?.map { it.quote } ?: listOf(replyQuote), hasReplyQuotes = !replyQuotes.isNullOrEmpty())
 
     internal companion object {
         const val READ_DEBOUNCE_MILLIS = 800L
@@ -721,3 +751,6 @@ class ThreadStore(
         private fun JsonObject.bool(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull == true
     }
 }
+
+internal fun ThreadsGetResponse.MessagesItem.toChatMessage() =
+    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuotes?.map { it.quote } ?: listOf(replyQuote), hasReplyQuotes = !replyQuotes.isNullOrEmpty())

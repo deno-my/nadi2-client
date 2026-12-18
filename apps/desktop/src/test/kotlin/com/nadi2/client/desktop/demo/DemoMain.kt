@@ -9,7 +9,16 @@ import com.nadi2.client.core.AppInfo
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.JavaLocalPreferences
 import com.nadi2.client.desktop.NativeWindowChrome
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.auth.SignInOptions
+import com.nadi2.client.data.auth.SocialCredential
+import com.nadi2.client.data.auth.SocialProvider
+import com.nadi2.client.data.auth.SocialSignIn
+import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeNadi2Server
+import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
+import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.ui.PlanSale
 import com.nadi2.client.desktop.onWindowKey
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.notify.SystemNotifier
@@ -29,6 +38,9 @@ import java.util.prefs.Preferences
  * names a Java preferences node to keep them in, to try a restart. Use a node of its own, not the
  * real app's `com/nadi2/client`.
  *
+ * NADI2_DEMO_START=new starts signed out with a new account to make, `signin` with the usual one;
+ * NADI2_DEMO_UNVERIFIED=true and NADI2_DEMO_ZONE=Asia/Tokyo bring up the notices about the account.
+ *
  * NADI2_DEMO_STEPS names a file whose lines work the window, for screenshots (see [followSteps]).
  *
  * Dev only: this file is in the test source set, so it is not in the app's classpath or in any
@@ -37,18 +49,28 @@ import java.util.prefs.Preferences
 fun main() {
     System.setProperty("apple.awt.enableTemplateImages", "true")
     val server = FakeNadi2Server(showcase = true)
-    val session = server.session(signedIn = true)
-    println("Nadi2 demo: made-up data from an in-memory server, nothing goes over the network.")
+    // `new` starts signed out, and whoever signs in has a new account; `signin` signs in to the usual one.
+    val start = System.getenv("NADI2_DEMO_START")
+    if (start == "new") {
+        server.account = FakeAccount.new()
+        server.thread = FIRST_QUESTION.json()
+    }
+    if (System.getenv("NADI2_DEMO_UNVERIFIED") == "true") server.account.verified = false
+    System.getenv("NADI2_DEMO_ZONE")?.let { server.account.timeZone = it }
+    val session = server.session(signedIn = start == null)
+    println("Nadi Bot demo: made-up data from an in-memory server, nothing goes over the network.")
     val preferences = System.getenv("NADI2_DEMO_PREFS_NODE")?.takeIf { it.isNotBlank() }
         ?.let { JavaLocalPreferences(Preferences.userRoot().node(it)) }
         ?: InMemoryLocalPreferences()
+    // `light` or `dark`, whatever the computer is set to.
+    System.getenv("NADI2_DEMO_THEME")?.let { preferences.setString(AppSettingsStore.KEY_APPEARANCE, it) }
 
     val commands = AppCommands()
     val tray = TrayNotifier { commands.send(AppCommand.OpenChat(it.botId, it.groupId)) }
     // macOS draws the badge only on a packaged app that may notify, so it is also said here.
     val notifier = object : SystemNotifier by tray {
         override fun badge(unread: Int) {
-            println("Nadi2 demo: $unread on the app icon.")
+            println("Nadi Bot demo: $unread on the app icon.")
             tray.badge(unread)
         }
     }
@@ -62,7 +84,13 @@ fun main() {
         ) {
             LaunchedEffect(Unit) { System.getenv("NADI2_DEMO_STEPS")?.takeIf { it.isNotBlank() }?.let { followSteps(window, File(it), notifier) } }
             // Signing out shows the sign-in screen with the fake server's sign-in options.
-            NativeWindowChrome { Nadi2App(session, browserSignInAvailable = false, preferences = preferences, notifications = AppNotifications(MutableStateFlow(true), notifier), commands = commands) }
+            NativeWindowChrome { Nadi2App(session, browserSignInAvailable = false, social = DemoSocial, sale = PlanSale.Browser, preferences = preferences, notifications = AppNotifications(MutableStateFlow(true), notifier), commands = commands) }
         }
     }
+}
+
+/** Signs in at once, with no Apple and no Google. */
+private object DemoSocial : SocialSignIn {
+    override val providers = SocialProvider.entries.toSet()
+    override suspend fun credential(provider: SocialProvider, options: SignInOptions) = Nadi2Result.Success<SocialCredential?>(SocialCredential.Apple("made-up", "made-up", null))
 }

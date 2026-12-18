@@ -145,7 +145,7 @@ data class ProviderConnection(
     fun hasOwnLimits(modelId: String): Boolean = modelLimits[modelId]?.isEmpty == false
 }
 
-/** The Nadi2 Credit row: built in, and only its balance is shown. */
+/** The Nadi Bot Credit row: built in, and only its balance is shown. */
 data class CreditStatus(val balanceUsd: Double?)
 
 /** Everything the Models page shows. */

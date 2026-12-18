@@ -11,10 +11,17 @@ data class BotModel(
     val credentialId: String? = null,
     /** How hard it thinks; null leaves it to the model. */
     val thinking: String? = null,
+    /** The Nadi Bot Credit that pays for it; it then has no [credentialId]. Only a space's default models name one. */
+    val creditOfferingId: String? = null,
 ) {
     /** True when both name one model, whatever connection or thinking level each has. */
     fun sameModel(other: BotModel): Boolean =
         modelId == other.modelId && canonicalProvider(provider) == canonicalProvider(other.provider)
+
+    /** It names the connection or the credit that pays, rather than leaving that to the server. */
+    val namesPayer: Boolean get() = credentialId != null || creditOfferingId != null
+
+    fun paidAs(other: BotModel): BotModel = copy(credentialId = other.credentialId, creditOfferingId = other.creditOfferingId)
 }
 
 /** The server knows Azure's OpenAI service by two ids. */
@@ -50,12 +57,13 @@ data class BotModels(
      */
     fun withMain(model: BotModel): BotModels {
         if (main != null && main.sameModel(model)) {
-            // The same model on another of the provider's connections keeps everything else.
-            return if (model.credentialId == null || model.credentialId == main.credentialId) this else copy(main = main.copy(credentialId = model.credentialId))
+            // The same model paid for another way keeps everything else.
+            return if (!model.namesPayer) this else copy(main = main.paidAs(model))
         }
         val at = backups.indexOfFirst { it.sameModel(model) }
+        val payer = if (model.namesPayer) model else backups.getOrNull(at) ?: model
         return BotModels(
-            main = model.copy(credentialId = model.credentialId ?: backups.getOrNull(at)?.credentialId, thinking = null),
+            main = model.paidAs(payer).copy(thinking = null),
             backups = backups.filterIndexed { index, _ -> index != at },
         )
     }
@@ -85,7 +93,7 @@ data class BotModels(
         if (index !in backups.indices) this else copy(backups = backups.filterIndexed { i, _ -> i != index })
 }
 
-/** Where models come from in the picker: Nadi2 Credit, or a provider used with the person's own key. */
+/** Where models come from in the picker: Nadi Bot Credit, or a provider used with the person's own key. */
 data class ModelAccount(
     /** [CREDIT] or the provider's id. */
     val id: String,

@@ -1,11 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="signin_title">Sign in to %1$s</string>
-    <string name="signin_subtitle_desktop">You will finish signing in on the %1$s website, then come back to the app.</string>
-    <string name="signin_subtitle_mobile">You will finish signing in on the %1$s website, then come back here.</string>
-    <string name="signin_tagline">Your AI assistant</string>
+    <string name="signin_tagline">AI Assistant</string>
     <string name="signin_continue_in_browser">Continue in browser</string>
-    <string name="signin_unavailable">Signing in is not available in this build yet. Use the %1$s app for your phone or computer.</string>
     <string name="signin_waiting">Finish signing in in your browser…</string>
     <string name="signin_server_note">Server: %1$s</string>
     <string name="signin_server_change">Change</string>
@@ -14,4 +11,41 @@
     <string name="signin_server_this_computer">This computer</string>
     <string name="signin_server_save">Save</string>
     <string name="signin_error_network">Could not reach the server. Check your connection.</string>
+    <string name="signin_with_apple">Continue with Apple</string>
+    <string name="signin_with_google">Continue with Google</string>
+    <string name="signin_or">or</string>
+    <string name="signin_name">Name</string>
+    <string name="signin_name_hint">Your name</string>
+    <string name="signin_email">Email</string>
+    <string name="signin_email_hint">Your email address</string>
+    <string name="signin_password">Password</string>
+    <string name="signin_password_show">Show password</string>
+    <string name="signin_password_hide">Hide password</string>
+    <string name="signin_submit">Sign in</string>
+    <string name="signin_forgot">Forgot password?</string>
+    <string name="signin_no_account">Don’t have an account?</string>
+    <string name="signin_sign_up">Sign up</string>
+    <string name="signup_title_phone">Create your account</string>
+    <string name="signup_title_computer">Create your %1$s account</string>
+    <string name="signup_submit">Create account</string>
+    <string name="signup_have_account">Already have an account?</string>
+    <string name="signup_accept">By continuing, you accept the %1$s and %2$s.</string>
+    <string name="signup_terms">Terms of Service</string>
+    <string name="signup_privacy">Privacy Policy</string>
+    <string name="forgot_title">Reset your password</string>
+    <string name="forgot_submit">Send reset link</string>
+    <string name="forgot_back">Back to sign in</string>
+    <string name="email_check_title">Check your email</string>
+    <string name="forgot_sent">If %1$s has an account, a link to reset your password is on its way.</string>
+    <string name="verify_sent">We sent a link to %1$s. Open it to verify your email, then sign in.</string>
+    <string name="signin_problem_name">Enter your name.</string>
+    <string name="signin_problem_email">Enter your email address.</string>
+    <string name="signin_problem_password">Enter your password.</string>
+    <string name="signin_problem_short_password">Use at least 8 characters for your password.</string>
+    <string name="signin_problem_wrong">That email and password don’t match an account.</string>
+    <string name="signin_problem_taken">That email already has an account. Sign in instead.</string>
+    <string name="signin_problem_closed">New accounts are closed on this server.</string>
+    <string name="signin_problem_not_allowed">This server does not accept that email address.</string>
+    <string name="signin_problem_not_ready">This server can’t sign you in from the app yet.</string>
+    <string name="signin_problem_apple">Apple sign-in didn’t finish. Try again or use another way to sign in.</string>
 </resources>

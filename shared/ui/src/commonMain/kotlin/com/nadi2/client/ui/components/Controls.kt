@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.theme.Nadi2Elevation
@@ -116,6 +117,7 @@ fun <T> SegmentedControl(
     labelStyle: TextStyle = if (Nadi2Theme.isDesktop) Nadi2Theme.type.control else Nadi2Theme.type.secondary,
     /** The fill behind the segments; on a menu or sheet the secondary fill shows better. */
     track: Color = Nadi2Theme.colors.muted,
+    height: Dp = Nadi2Theme.dimens.segmentHeight,
 ) {
     val colors = Nadi2Theme.colors
     val dimens = Nadi2Theme.dimens
@@ -137,7 +139,7 @@ fun <T> SegmentedControl(
             Row(
                 Modifier
                     .weight(1f)
-                    .height(dimens.segmentHeight)
+                    .height(height)
                     .then(if (on && !colors.isDark) Modifier.dropShadow(shape, Nadi2Elevation.segment) else Modifier)
                     .clip(shape)
                     .background(fill)
