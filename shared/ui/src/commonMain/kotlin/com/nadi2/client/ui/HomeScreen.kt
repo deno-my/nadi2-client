@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -627,6 +628,8 @@ private fun HomeContent(
     // The bot templates, on a server that has them.
     var templatesOpen by remember { mutableStateOf(false) }
     val openTemplates: (() -> Unit)? = if (ServerRoute.BOT_TEMPLATES in routes) ({ templatesOpen = true }) else null
+    // The menu command outlives the first composition, when the server's routes are not read yet.
+    val currentOpenTemplates by rememberUpdatedState(openTemplates)
     val onCleared: (ChatRow) -> Unit = { if (openChat?.key == it.key) cleared++ }
     val searchFocus = remember { FocusRequester() }
     var focusSearch by remember { mutableStateOf(0) }
@@ -646,7 +649,7 @@ private fun HomeContent(
         commands.commands.collect { command ->
             when (command) {
                 AppCommand.NewChat -> openNewBot()
-                AppCommand.NewFromTemplate -> openTemplates?.invoke()
+                AppCommand.NewFromTemplate -> currentOpenTemplates?.invoke()
                 AppCommand.Search -> searchChats()
                 // The open chat opens its find bar; with none open, Command-F searches the list.
                 AppCommand.FindInChat -> if (destination != Destination.CHATS || openChat == null) searchChats()
