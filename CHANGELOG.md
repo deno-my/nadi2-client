@@ -88,6 +88,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - What woke a bot (a routine, a webhook, an email, a chat app's message) no longer shows as your message: as in the Nadi2 web app, only what the bot did with it shows. Background work shows only the cards that need you, and another bot's replies fold under its "replied" line until opened.
 - A reaction (a reply of one emoji to a message) shows as a small chip under that message, counted per emoji, on either side of the chat, instead of a bubble of its own.
 - An answered permission ("Run on your computer?", a file written or copied, a site, a tool) is one quiet line as in the Nadi2 web app: a chevron, a tick or a cross, what it was for and what became of it ("Allowed once", "Denied" and the rest), in place of a full card. Pressed, it opens to the command or the lines it covered. Several in a row sit close together. One still waiting keeps its full card.
+- A chat that only holds a bot's question, such as the first bot's "What do you want me on first?", shows the question in the chat list instead of nothing.
 
 - Kotlin Multiplatform project skeleton with shared modules `core`, `api`, `data` and `ui`.
 - App shells for iOS, macOS, Windows and Linux desktop, the CLI, Android and the web (experimental).

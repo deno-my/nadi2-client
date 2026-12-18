@@ -145,6 +145,6 @@ data class ChatList(val spaces: List<ChatSpace>) {
 
         private fun parseInstant(value: String): Instant? = runCatching { Instant.parse(value) }.getOrNull()
 
-        private fun String.oneLine(): String = lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+        internal fun String.oneLine(): String = lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
     }
 }

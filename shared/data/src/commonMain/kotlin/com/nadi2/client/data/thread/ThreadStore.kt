@@ -643,9 +643,6 @@ class ThreadStore(
         if (error is Nadi2Error.Unauthorized) onSessionRefused()
     }
 
-    private fun ThreadsGetResponse.MessagesItem.toChatMessage() =
-        ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuotes?.map { it.quote } ?: listOf(replyQuote), hasReplyQuotes = !replyQuotes.isNullOrEmpty())
-
     internal companion object {
         const val READ_DEBOUNCE_MILLIS = 800L
         const val FAILED_REPLY = "The bot could not finish this reply."
@@ -745,3 +742,6 @@ class ThreadStore(
         private fun JsonObject.bool(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull == true
     }
 }
+
+internal fun ThreadsGetResponse.MessagesItem.toChatMessage() =
+    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuotes?.map { it.quote } ?: listOf(replyQuote), hasReplyQuotes = !replyQuotes.isNullOrEmpty())

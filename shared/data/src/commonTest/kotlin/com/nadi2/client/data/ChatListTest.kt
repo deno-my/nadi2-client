@@ -106,10 +106,10 @@ class ChatListTest {
             addHandler { request ->
                 if (request.url.encodedPath == "/api/app/spaces") {
                     respond(answer(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
-                } else if (request.url.encodedPath == "/api/app/openapi.json") {
-                    respond("", HttpStatusCode.NotFound)
-                } else {
+                } else if (request.url.encodedPath == "/api/app/notifications/events") {
                     respond(events, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                } else {
+                    respond("", HttpStatusCode.NotFound)
                 }
             }
         }
@@ -261,6 +261,56 @@ class ChatListTest {
         store.refresh()
         assertTrue(store.state.value.empty)
         assertTrue(store.state.value.loaded)
+    }
+
+    @Test
+    fun aChatThatOnlyAsksShowsItsQuestion() = runTest {
+        // The server's preview reads only text, so the first bot's question comes back blank.
+        val choice = """{"kind":"choice","question":"What do you want me on first?","options":[{"id":"day","letter":"A","label":"Day-to-day work"}]"""
+        var question = "$choice}"
+        val threads = mutableListOf<String?>()
+        val json = """
+            {"current":{"id":"work","name":"Work","bots":[],"groups":[],"externalConversations":[],"botSections":[]},
+             "spaces":[${space("work", "Work", listOf(bot("b1", "Nadi", "2026-12-09T07:42:00Z"), bot("b2", "Chief", "2026-12-09T07:00:00Z", preview = "Hello")), emptyList())}]}
+        """.trimIndent()
+        val engine = MockEngine.create {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { request ->
+                when (request.url.encodedPath) {
+                    "/api/app/spaces" -> respond(json, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                    "/api/app/thread" -> {
+                        threads += request.url.parameters["botId"]
+                        respond(
+                            """{"threadId":"t1","cursor":3,"olderCursor":null,"messages":[{"id":"m1","threadId":"t1","seq":1,"role":"bot","blocks":[$question],"botId":"b1","createdAt":"2026-12-09T07:42:00.000Z"}]}""",
+                            HttpStatusCode.OK,
+                            headersOf(HttpHeaders.ContentType, "application/json"),
+                        )
+                    }
+                    else -> respond("", HttpStatusCode.NotFound)
+                }
+            }
+        }
+        val transport = AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)
+        val store = ChatListStore({ transport }, backgroundScope)
+        fun previews() = store.state.value.list.spaces.single().rows.associate { it.id to it.preview }
+
+        store.refresh()
+        runCurrent()
+        assertEquals(mapOf("b1" to "What do you want me on first?", "b2" to "Hello"), previews())
+        assertEquals(listOf<String?>("b1"), threads)
+
+        // Nothing new in the chat: it is not read again.
+        store.refresh()
+        runCurrent()
+        assertEquals(listOf<String?>("b1"), threads)
+        assertEquals("What do you want me on first?", previews()["b1"])
+
+        // Once dismissed, no app shows the question, nor its preview.
+        question = "$choice,\"answerId\":\"_dismissed\"}"
+        val changed = ChatListStore({ transport }, backgroundScope)
+        changed.refresh()
+        runCurrent()
+        assertEquals("", changed.state.value.list.spaces.single().rows.first { it.id == "b1" }.preview)
     }
 
     @Test
