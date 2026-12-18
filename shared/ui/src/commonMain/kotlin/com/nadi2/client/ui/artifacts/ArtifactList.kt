@@ -200,17 +200,17 @@ internal fun ArtifactRow(artifact: Artifact, bot: ChatRow?, selected: Boolean, o
         KindTile(artifact.kind.icon(), if (desktop) 32.dp else 38.dp)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    artifact.name, Modifier.weight(1f, fill = false),
-                    color = colors.foreground,
-                    style = if (desktop) type.control.copy(fontWeight = FontWeight.Medium) else type.body,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (artifact.versionCount > 1) SmallBadge("v${artifact.version}")
-                if (desktop) {
-                    Spacer(Modifier.weight(1f).height(1.dp))
-                    SmallBadge(badge)
+                // The name takes all the room the badges leave, with the version right after it.
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        artifact.name, Modifier.weight(1f, fill = false),
+                        color = colors.foreground,
+                        style = if (desktop) type.control.copy(fontWeight = FontWeight.Medium) else type.body,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (artifact.versionCount > 1) SmallBadge("v${artifact.version}")
                 }
+                if (desktop) SmallBadge(badge)
             }
             artifact.description?.takeIf { it.isNotBlank() }?.let {
                 Text(it, color = colors.mutedForeground, style = if (desktop) type.caption else type.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
