@@ -386,6 +386,53 @@ object Nadi2Icons {
         )
     }
 
+    val File: ImageVector by lazy {
+        lucide(
+            "File",
+            "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z",
+            "M14 2v5a1 1 0 0 0 1 1h5",
+        )
+    }
+
+    val FileCode: ImageVector by lazy {
+        lucide(
+            "FileCode",
+            "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z",
+            "M14 2v5a1 1 0 0 0 1 1h5",
+            "M10 12.5 8 15l2 2.5",
+            "m14 12.5 2 2.5-2 2.5",
+        )
+    }
+
+    val FilePlay: ImageVector by lazy {
+        lucide(
+            "FilePlay",
+            "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z",
+            "M14 2v5a1 1 0 0 0 1 1h5",
+            "M15.033 13.44a.647.647 0 0 1 0 1.12l-4.065 2.352a.645.645 0 0 1-.968-.56v-4.704a.645.645 0 0 1 .967-.56z",
+        )
+    }
+
+    val ArrowUpRight: ImageVector by lazy {
+        lucide(
+            "ArrowUpRight",
+            "M7 7h10v10",
+            "M7 17 17 7",
+        )
+    }
+
+    val ListView: ImageVector by lazy {
+        lucide(
+            "List",
+            "M3 5h.01",
+            "M3 12h.01",
+            "M3 19h.01",
+            "M8 5h13",
+            "M8 12h13",
+            "M8 19h13",
+        )
+    }
+
     val FileUp: ImageVector by lazy {
         lucide(
             "FileUp",

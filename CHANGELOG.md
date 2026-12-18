@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Artifacts: the files your bots make, in one place. On a Mac it is a page of its own with search, filters by bot, date and maker, a card or list view, and a preview with versions, Copy, Share, Download and Delete. On an iPhone it opens from Settings, and a file opens full screen with Share, Save to Files and its versions. Markdown and text show as in chat, pictures and videos in their viewers, PDFs in QuickLook or the system viewer, and HTML in an isolated web view with no access to your account. A bot's profile counts the files it made and lists them.
 - Sign-in through the system browser (the flow the Nadi2 mobile app uses) and with a code sent by email, and sign-out. The session token is kept in the Keychain on iOS, an Android Keystore key on Android and the OS keyring on the desktop.
 - An App API client generated at build time from a pinned copy of the OpenAPI description (`shared/api/openapi/app-api.json`). Every request sends `x-nadi2-client-build`.
 - Live updates over the thread and notification event streams, with reconnect and backoff.

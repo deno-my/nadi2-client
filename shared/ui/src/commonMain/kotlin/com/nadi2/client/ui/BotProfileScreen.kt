@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import com.nadi2.client.ui.resources.routines_title
+import com.nadi2.client.ui.artifacts.BotArtifactsSection
 import com.nadi2.client.ui.routines.ProfileStep
 import com.nadi2.client.ui.routines.RoutineListContent
 import com.nadi2.client.ui.routines.RoutinePages
@@ -110,6 +111,8 @@ fun BotProfilePane(
     onOpenGroup: ((String) -> Unit)? = null,
     /** Opens the bot's chat (or [groupId]'s) at [messageId], for a run's reply. */
     onOpenRun: (groupId: String?, messageId: String) -> Unit = { _, _ -> },
+    /** Opens the list of the files this bot made; null hides the Artifacts section. */
+    onOpenArtifacts: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
@@ -117,6 +120,7 @@ fun BotProfilePane(
     val models = viewModel(key = "bot-models-$botId") { BotModelsViewModel(repository, botId) }
     val modelsState by models.state.collectAsStateWithLifecycle()
     val routinesApi = remember(repository) { repository.routines() }
+    val artifactsApi = remember(repository) { repository.artifacts() }
     val routines = routinesApi?.let { api -> viewModel(key = "routines-$botId") { RoutinesViewModel(api, botId) } }
     // The pages opened from the profile, the newest on top; Back leaves the top one.
     var pages by remember(botId) { mutableStateOf(listOf<ProfileStep>()) }
@@ -163,6 +167,9 @@ fun BotProfilePane(
                     label = { text, action -> ProfileSectionLabel(text, action) },
                 )
             }
+        },
+        artifacts = artifactsApi?.takeIf { onOpenArtifacts != null }?.let { api ->
+            { BotArtifactsSection(api, botId, botName) { onOpenArtifacts?.invoke() } }
         },
         onNotifications = viewModel::setNotifications,
         onRetry = viewModel::load,
@@ -223,6 +230,8 @@ fun BotProfileContent(
     models: @Composable () -> Unit,
     /** The Routines section, which puts its own label; null where the server has no routines for the app. */
     routines: (@Composable () -> Unit)? = null,
+    /** The Artifacts section, which puts its own label and hides while the bot has made no files. */
+    artifacts: (@Composable () -> Unit)? = null,
     onNotifications: (Boolean) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -260,6 +269,7 @@ fun BotProfileContent(
                         models()
                     }
                     if (routines != null) Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) { routines() }
+                    artifacts?.invoke()
                     ProfileSection(stringResource(Res.string.bot_instructions)) {
                         SettingsSection(null) {
                             custom { InstructionsRow(profile.instructions, onEdit) }

@@ -12,11 +12,11 @@ actual val pageWebAvailable: Boolean = true
 /** A frame with an origin of its own, so the page cannot reach the app around it. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-actual fun PageWeb(html: String, modifier: Modifier) {
+actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean) {
     WebElementView(
         factory = {
             (document.createElement("iframe") as HTMLIFrameElement).apply {
-                setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox")
+                setAttribute("sandbox", if (locked) "allow-scripts" else "allow-scripts allow-popups allow-popups-to-escape-sandbox")
                 style.border = "0"
             }
         },

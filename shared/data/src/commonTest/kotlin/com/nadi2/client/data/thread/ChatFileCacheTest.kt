@@ -17,7 +17,7 @@ class ChatFileCacheTest {
     @Test
     fun aFileIsReadOnceThenServedFromDisk() = runTest {
         var fetches = 0
-        val seen = mutableListOf<Pair<String, ChatTarget>>()
+        val seen = mutableListOf<Pair<String, ChatTarget?>>()
         val cache = ChatFileCache(MemoryFileCacheDisk(), { id, target, onChunk ->
             fetches++
             seen += id to target
@@ -31,9 +31,22 @@ class ChatFileCacheTest {
 
         assertEquals(first, second)
         assertEquals(1, fetches)
-        assertEquals(listOf("art_1" to bot), seen)
+        assertEquals(listOf<Pair<String, ChatTarget?>>("art_1" to bot), seen)
         assertContentEquals(byteArrayOf(1, 2, 3, 4, 5), cache.read(first))
         assertEquals(first, cache.stored("art_1"))
+    }
+
+    @Test
+    fun aFileWithoutAChatIsReadWithNoTarget() = runTest {
+        val seen = mutableListOf<ChatTarget?>()
+        val cache = ChatFileCache(MemoryFileCacheDisk(), { _, target, onChunk ->
+            seen += target
+            onChunk(byteArrayOf(1), 1)
+            Nadi2Result.Success(null)
+        })
+
+        assertIs<Nadi2Result.Success<String>>(cache.file("art_2", null))
+        assertEquals(listOf<ChatTarget?>(null), seen)
     }
 
     @Test

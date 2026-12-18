@@ -94,7 +94,7 @@ import org.jetbrains.compose.resources.stringResource
 /** A row of the phone's Settings list. It opens [page], or the Coming soon page where there is none yet. */
 enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, val page: SettingsPage? = null) {
     USAGE(Res.string.rail_usage, Nadi2Icons.Gauge, SettingsPage.USAGE),
-    ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers),
+    ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers, SettingsPage.ARTIFACTS),
     GENERAL(Res.string.settings_general, Nadi2Icons.Settings, SettingsPage.GENERAL),
     MODEL(Res.string.settings_models, Nadi2Icons.Cpu, SettingsPage.MODELS),
     APPROVALS(Res.string.settings_approvals, Nadi2Icons.ShieldCheck),
@@ -234,6 +234,11 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
             )
             if (usageState.page == UsagePage.CREDIT) add(creditPage)
         }
+        state.openPage == SettingsPage.ARTIFACTS && models.artifacts != null -> add(
+            PhonePage(SettingsPage.ARTIFACTS) {
+                SheetFrame(stringResource(SettingsPage.ARTIFACTS.title), onBack = back, onClose = close) { models.artifacts.invoke() }
+            },
+        )
         state.openPage == SettingsPage.USAGE -> {
             add(PhonePage(SettingsPage.USAGE) { SheetPage(stringResource(SettingsPage.USAGE.title), onBack = back, onClose = close) { PhoneUsageContent(usage, usageState) } })
             if (usageState.page == UsagePage.CREDIT) add(creditPage)

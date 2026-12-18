@@ -111,6 +111,8 @@ class SettingsModels(
     val usage: UsageViewModel,
     /** Billing leads to every change of the credit. */
     val showCredit: () -> Unit,
+    /** A phone's Artifacts page, in the sheet. */
+    val artifacts: (@Composable () -> Unit)? = null,
 )
 
 /**
@@ -137,7 +139,7 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, modifier: Modifier 
                 billing.load()
             }
             SettingsPage.BILLING -> billing.open()
-            SettingsPage.USAGE -> Unit
+            SettingsPage.USAGE, SettingsPage.ARTIFACTS -> Unit
             SettingsPage.GENERAL, SettingsPage.ACCOUNT -> {
                 viewModel.readAccount()
                 models.account.load()
@@ -207,7 +209,7 @@ fun SettingsContent(
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
         // A place of its own here, outside Settings.
-        SettingsPage.USAGE -> Unit
+        SettingsPage.USAGE, SettingsPage.ARTIFACTS -> Unit
     }
 }
 
