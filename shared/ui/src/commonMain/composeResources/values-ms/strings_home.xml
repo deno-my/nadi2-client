@@ -73,4 +73,7 @@
     <string name="home_clear_body">Semua mesej dipadam selama-lamanya. %1$s dan ingatannya kekal.</string>
     <string name="home_clear_confirm">Kosongkan</string>
     <string name="home_export_failed">Sembang tidak dapat dieksport. Cuba lagi.</string>
+    <string name="home_unread_jump">%1$d belum dibaca</string>
+    <string name="home_unread_jump_above">%1$d belum dibaca, di atas</string>
+    <string name="home_unread_jump_below">%1$d belum dibaca, di bawah</string>
 </resources>

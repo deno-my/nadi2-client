@@ -104,7 +104,8 @@ private fun FrameWindowScope.AppMenuBar(labels: AppMenuLabels, commands: AppComm
     MenuBar {
         Menu(labels.chats) {
             Item(labels.newChat, shortcut = KeyShortcut(Key.N, meta = true), onClick = { commands.send(AppCommand.NewChat) })
-            Item(labels.find, shortcut = KeyShortcut(Key.F, meta = true), onClick = { commands.send(AppCommand.Search) })
+            Item(labels.findInChat, shortcut = KeyShortcut(Key.F, meta = true), onClick = { commands.send(AppCommand.FindInChat) })
+            Item(labels.searchChats, shortcut = KeyShortcut(Key.F, meta = true, alt = true), onClick = { commands.send(AppCommand.Search) })
             Separator()
             Item(labels.modelPicker, shortcut = KeyShortcut(Key.M, meta = true, shift = true), onClick = { commands.send(AppCommand.ModelPicker) })
             Item(labels.nextThinking, shortcut = KeyShortcut(Key.E, meta = true, shift = true), onClick = { commands.send(AppCommand.NextThinking) })

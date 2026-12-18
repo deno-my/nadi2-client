@@ -48,7 +48,6 @@
     <string name="common_close">Tutup</string>
     <string name="menu_chats">Sembang</string>
     <string name="menu_new_chat">Bot Baharu</string>
-    <string name="menu_find">Cari</string>
     <string name="menu_view">Paparan</string>
     <string name="menu_toggle_sidebar">Tunjuk atau Sembunyi Bar Sisi</string>
     <string name="menu_settings">Tetapan</string>
@@ -64,4 +63,6 @@
     <string name="error_server">Nadi Bot menghadapi masalah sekarang. Cuba lagi sebentar lagi.</string>
     <string name="error_unexpected">Sesuatu tidak kena. Cuba lagi.</string>
     <string name="app_loading">Membuka Nadi Bot</string>
+    <string name="menu_find_in_chat">Cari dalam Sembang</string>
+    <string name="menu_search_chats">Cari Sembang</string>
 </resources>

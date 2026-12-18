@@ -58,4 +58,6 @@
     <string name="zone_keep">Kekalkan</string>
     <string name="zone_switch">Tukar</string>
     <string name="zone_failed">Tidak dapat mengemas kini zon waktu anda</string>
+    <string name="banner_low_credit">Kredit anda hampir habis. Komputer bot dan model yang dihoskan memerlukan kredit untuk berjalan.</string>
+    <string name="banner_low_credit_member">Kredit anda hampir habis. Komputer bot dan model yang dihoskan memerlukan kredit untuk berjalan. Minta pemilik akaun menambah kredit.</string>
 </resources>

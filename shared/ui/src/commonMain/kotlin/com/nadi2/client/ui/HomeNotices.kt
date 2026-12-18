@@ -1,5 +1,10 @@
 package com.nadi2.client.ui
 
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.resources.billing_add_credit
+import com.nadi2.client.ui.resources.banner_low_credit_member
+import com.nadi2.client.ui.resources.banner_low_credit
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -76,6 +81,44 @@ internal fun EmailBanner(state: HomeNotices, onResend: () -> Unit, onDismiss: ()
         )
     }
 }
+
+/**
+ * Credit is running low. Someone who manages billing gets Add credit beside the words; anyone else
+ * is told to ask the account owner. The same card as the email notice, and on every platform.
+ */
+@Composable
+internal fun LowCreditBanner(state: HomeNotices, onAddCredit: () -> Unit) {
+    val low = state.lowCredit ?: return
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val text = if (desktop) sized(13, 18) else sized(14, 19)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = if (desktop) 8.dp else 16.dp, end = if (desktop) 8.dp else 16.dp, top = if (desktop) 8.dp else 10.dp)
+            .clip(RoundedCornerShape(if (desktop) 10.dp else 14.dp))
+            .background(colors.card)
+            .padding(horizontal = if (desktop) 12.dp else 14.dp, vertical = if (desktop) 8.dp else 12.dp)
+            .testTag(LOW_CREDIT_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
+    ) {
+        Text(
+            stringResource(if (low.canManage) Res.string.banner_low_credit else Res.string.banner_low_credit_member),
+            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            color = colors.foreground,
+            style = text,
+        )
+        if (low.canManage) {
+            Nadi2Button(
+                stringResource(Res.string.billing_add_credit), onAddCredit,
+                variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, height = if (desktop) null else 44.dp,
+            )
+        }
+    }
+}
+
+internal const val LOW_CREDIT_TAG = "low-credit"
 
 /** This device is in another time zone than the account: switch to its time, or keep the account's. */
 @Composable

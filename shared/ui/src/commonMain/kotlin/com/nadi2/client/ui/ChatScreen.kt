@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,6 +93,10 @@ import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.LocalCardHost
 import com.nadi2.client.ui.cards.LoginFormHost
 import com.nadi2.client.ui.cards.MessageCards
+import com.nadi2.client.ui.cards.RichCard
+import com.nadi2.client.ui.cards.RichCardHost
+import com.nadi2.client.ui.cards.LocalRichCardHost
+import com.nadi2.client.ui.cards.isRich
 import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.BotBubble
@@ -103,6 +108,11 @@ import com.nadi2.client.ui.components.DateSeparator
 import com.nadi2.client.ui.components.ErrorCard
 import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.LocalOnQuote
+import com.nadi2.client.ui.components.LocalMessageActions
+import com.nadi2.client.ui.components.LocalBubbleRing
+import com.nadi2.client.data.thread.PinsStore
+import com.nadi2.client.ui.resources.pins_gone
+import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.MessageSlot
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
@@ -115,6 +125,8 @@ import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.UserBubble
 import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.components.JumpToNewest
+import com.nadi2.client.ui.components.rememberAwayFromNewest
 import com.nadi2.client.ui.files.ChatFileHost
 import com.nadi2.client.ui.files.FileCard
 import com.nadi2.client.ui.files.ImageViewerHost
@@ -180,6 +192,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.StringResource
@@ -327,6 +342,18 @@ fun ChatScreen(
     modelNotice: String? = null,
     /** Opens where the apps this chat suggests are connected. */
     onConnectApp: () -> Unit = {},
+    /** The menu's commands; on a computer Command-F opens the find bar. */
+    commands: AppCommands? = null,
+    /** The server takes reactions: the message menu offers emoji and the chips under a message are buttons. */
+    canReact: Boolean = false,
+    /** The chat's pinned messages, where the server has them: Pin in the message menu, and the list's jumps. */
+    pins: PinsStore? = null,
+    /** The server can stop one helper: a running helper's card offers Stop. */
+    canStopHelpers: Boolean = false,
+    /** Opens another bot's chat, from the card of a bot this one made. */
+    onOpenBot: ((String) -> Unit)? = null,
+    /** Opens where credit is added, for someone who manages billing; null for anyone else. */
+    onAddCredit: (() -> Unit)? = null,
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page takes the messages' place, with the composer still under it.
@@ -343,13 +370,48 @@ fun ChatScreen(
     val timeLabels = chatTimeLabels()
     // Which of other bots' lines are open, showing the replies folded under them.
     var expandedMarkers by remember(store) { mutableStateOf(emptySet<String>()) }
-    val transcript = remember(state.messages, state.runTriggers, expandedMarkers) { transcriptView(state.messages, state.runTriggers, expandedMarkers) }
+    val transcript = remember(state.messages, state.runTriggers, expandedMarkers, state.userId, state.pendingReactions) {
+        transcriptView(state.messages, state.runTriggers, expandedMarkers, state.userId, state.pendingReactions)
+    }
+    val onReact: ((String, String) -> Unit)? = if (canReact) ({ id, emoji -> scope.launch { store.react(id, emoji) } }) else null
+    val pinsState = pins?.state?.collectAsState()?.value
+    val pinnedIds = remember(pinsState?.pins) { pinsState?.pins?.mapTo(HashSet()) { it.messageId }.orEmpty() }
+    val onPin: ((ChatMessage) -> Unit)? = if (pins != null && readOnlyBanner == null) ({ message ->
+        scope.launch { pins.setPinned(message.id, message.id !in pinnedIds, message.plainText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(140)) }
+    }) else null
+    val pinDetail = chatPinDetail(state.messages, header, now, zone, timeLabels)
+    // A pin picked from the list: the message, loaded if need be, ringed for a moment.
+    var ringed by remember(store) { mutableStateOf<String?>(null) }
+    var jumpTo by remember(store) { mutableStateOf<String?>(null) }
+    var pinNotice by remember(store) { mutableStateOf<String?>(null) }
+    val goneNotice = stringResource(Res.string.pins_gone)
+    LaunchedEffect(pins) {
+        if (pins == null) return@LaunchedEffect
+        pins.load()
+        pins.jumps.collect { id ->
+            pinNotice = null
+            if (store.reveal(id)) jumpTo = id else pinNotice = goneNotice
+        }
+    }
+    LaunchedEffect(ringed) {
+        if (ringed != null) {
+            delay(JUMP_RING_MS)
+            ringed = null
+        }
+    }
     val items = remember(transcript, now, header.group, timeLabels) {
         chatItems(transcript.messages, now, zone, header.group, timeLabels, transcript.reactions, transcript.foldedCounts, expandedMarkers)
     }
     val toggleFold: (String) -> Unit = { id -> expandedMarkers = if (id in expandedMarkers) expandedMarkers - id else expandedMarkers + id }
     val members = remember(state.members, header.members) { (header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
+    val find = remember(store) { FindInChatState() }
+    LaunchedEffect(commands, wide) {
+        if (wide) commands?.commands?.collect { if (it == AppCommand.FindInChat) find.show() }
+    }
+    val findQuery = find.query.text.toString()
+    val matches = remember(items, findQuery, find.open) { if (find.open) findMatches(items, findQuery) else emptyList() }
+    val currentMatch = matches.getOrNull(find.index.coerceIn(0, (matches.size - 1).coerceAtLeast(0)))
     val retry: () -> Unit = { scope.launch { store.load(userInitiated = true) } }
     val send: () -> Unit = {
         if (store.send(draft.text.text.toString(), draft.quote)) {
@@ -441,6 +503,25 @@ fun ChatScreen(
     val liveKeys = state.failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
 
     LoadOlderWhenAtTop(listState, store, state)
+    val jumpIndex by rememberUpdatedState(jumpTo?.let { id ->
+        items.indexOfFirst { it is ChatItem.Message && it.message.id == id }.takeIf { it >= 0 }?.let { at -> writing.size + state.failures.size + (items.size - 1 - at) }
+    })
+    LaunchedEffect(jumpTo) {
+        val id = jumpTo ?: return@LaunchedEffect
+        // The message may be a page or two back, still being drawn.
+        val index = withTimeoutOrNull(3_000) { snapshotFlow { jumpIndex }.filterNotNull().first() } ?: return@LaunchedEffect
+        listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height / 3)
+        ringed = id
+        jumpTo = null
+    }
+    // The current match scrolls to the middle of the transcript.
+    LaunchedEffect(currentMatch) {
+        val match = currentMatch ?: return@LaunchedEffect
+        val at = items.indexOfFirst { it.key == match.itemKey }
+        if (at < 0) return@LaunchedEffect
+        val index = writing.size + state.failures.size + (items.size - 1 - at)
+        listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height / 3)
+    }
     // A new message at the bottom scrolls into view when the reader was already at the bottom.
     LaunchedEffect(items.lastOrNull()?.key) {
         if (listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
@@ -449,7 +530,17 @@ fun ChatScreen(
         if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
 
-    CompositionLocalProvider(LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied) {
+    val richCards = remember(store, canStopHelpers, onOpenBot, onAddCredit, readOnlyBanner == null) {
+        RichCardHost(
+            onStopHelper = if (canStopHelpers && readOnlyBanner == null) ({ id -> scope.launch { store.stopHelper(id) } }) else null,
+            onAddCredit = onAddCredit,
+            onOpenBot = onOpenBot,
+        )
+    }
+    CompositionLocalProvider(
+        LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied,
+        LocalRichCardHost provides richCards,
+    ) {
     Box(
         Modifier
             .fillMaxSize()
@@ -473,6 +564,7 @@ fun ChatScreen(
                 PaneHeader(
                     startInset = if (onShowList != null) -Nadi2Spacing.sm else 0.dp,
                     actions = {
+                        if (pins != null) PinnedMessagesButton(pins, pinDetail)
                         if (onOpenProfile != null) {
                             Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), onOpenProfile, tint = colors.mutedForeground, square = true)
                         }
@@ -487,6 +579,7 @@ fun ChatScreen(
                 TopBar(
                     hairline = true,
                     leading = { BackButton(unreadElsewhere, onBack) },
+                    trailing = { if (pins != null) PinnedMessagesButton(pins, pinDetail) },
                     center = {
                         ChatTitle(
                             header, 28.dp, onOpenProfile,
@@ -551,12 +644,34 @@ fun ChatScreen(
                             Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) {
                                 when (item) {
                                     is ChatItem.Separator -> DateSeparator(item.text)
-                                    is ChatItem.Message -> MessageRow(item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold)
+                                    is ChatItem.Message -> {
+                                        val marks = if (find.open && matches.isNotEmpty()) {
+                                            FindMarks(findQuery, if (currentMatch?.itemKey == item.key) currentMatch.occurrence else -1)
+                                        } else {
+                                            null
+                                        }
+                                        CompositionLocalProvider(LocalFindMarks provides marks) {
+                                            MessageRow(
+                                                item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold, onReact = onReact,
+                                                onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                         if (state.loadingOlder) item(key = "older") { Spinner() }
                     }
+                }
+                if (find.open && page == null) {
+                    FindBar(find, matches.size, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp))
+                }
+                if (page == null) {
+                    JumpToNewest(
+                        rememberAwayFromNewest(listState),
+                        onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                    )
                 }
             }
             val side = if (wide && !narrow) 32.dp else 12.dp
@@ -564,7 +679,7 @@ fun ChatScreen(
                 Modifier.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide && !narrow) 18.dp else if (wide) 12.dp else 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                (state.notice ?: attachNotice ?: modelNotice)?.let {
+                (state.notice ?: pinsState?.notice ?: pinNotice ?: attachNotice ?: modelNotice)?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
                 if (readOnlyBanner == null) Composer(
@@ -752,12 +867,24 @@ private fun MessageRow(
     onResend: (String) -> Unit,
     onDiscard: (String) -> Unit,
     onToggleFold: (String) -> Unit = {},
+    /** Puts or takes back the person's emoji on a message; null where the chat takes no reactions. */
+    onReact: ((messageId: String, emoji: String) -> Unit)? = null,
+    /** Pins or unpins a message; null where the chat takes no pins. */
+    onPin: ((ChatMessage) -> Unit)? = null,
+    pinned: Boolean = false,
+    /** Jumped to from the pinned list just now. */
+    ringed: Boolean = false,
 ) {
     val message = item.message
-    // A message the server does not have yet cannot be answered.
+    // A message the server does not have yet cannot be answered, or reacted to.
     val quote: ((String?) -> Unit)? = if (onQuote == null || message.delivery != Delivery.SENT) null else { selected -> message.quote(selected)?.let(onQuote) }
+    val react: ((String) -> Unit)? = if (onReact == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { emoji -> onReact(message.id, emoji) }
+    val pin: (() -> Unit)? = if (onPin == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { { onPin(message) } }
+    val actions = remember(react != null, item.reactions, pin != null, pinned, message) {
+        MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }, pin, pinned)
+    }
     val pull = if (item.tight) Nadi2Theme.dimens.messageGap - 2.dp else 0.dp
-    CompositionLocalProvider(LocalOnQuote provides quote) {
+    CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions, LocalBubbleRing provides ringed) {
         Column(Modifier.fillMaxWidth().pulledUp(pull)) {
             MessageBody(item, header, members, onResend, onDiscard)
             // Under another bot's reply line: its replies, folded until opened.
@@ -765,7 +892,7 @@ private fun MessageRow(
             // The person's reactions sit under the message, on its side; never under a bot's line.
             if (!message.isPeerReceipt) {
                 val indent = if (header.group && message.role == MessageRole.BOT) 32.dp else 0.dp
-                ReactionChips(item.reactions, end = message.role == MessageRole.USER, modifier = Modifier.fillMaxWidth().padding(start = indent))
+                ReactionChips(item.reactions, end = message.role == MessageRole.USER, modifier = Modifier.fillMaxWidth().padding(start = indent), onReact = react)
             }
         }
     }
@@ -812,7 +939,7 @@ private fun MessageBody(
         }
         MessageRole.BOT -> BotMessage(message, header, members[message.botId], item.showAuthor)
         MessageRole.SYSTEM -> Text(
-            message.plainText,
+            AnnotatedString(message.plainText).findMarked(0),
             Modifier.fillMaxWidth().padding(vertical = Nadi2Spacing.xs),
             color = Nadi2Theme.colors.faintForeground,
             style = Nadi2Theme.type.caption,
@@ -869,7 +996,7 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
         ToolSteps(steps.flatMap { it.steps }, steps.lastOrNull()?.durationMillis, running = false, messageId = message.id, runId = message.runId, modifier = indent.padding(bottom = Nadi2Spacing.sm))
         // A message of cards alone has no bubble, and leaves no empty room for one.
         if (message.parts.any { !it.isCard && it !is MessagePart.Steps }) {
-            BotParts(message.parts, indent, message.createdAt)
+            BotParts(message.parts, indent, message.createdAt, messageId = message.id)
         }
         MessageCards(message, indent)
     }
@@ -877,15 +1004,29 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
 
 /** A bot's message parts: text, notices and tables in the bubble; pages and attachments under it. */
 @Composable
-internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, at: Instant? = null, trailing: @Composable ColumnScope.() -> Unit = {}) {
+internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, at: Instant? = null, messageId: String = "", trailing: @Composable ColumnScope.() -> Unit = {}) {
     val inBubble = parts.filter { it is MessagePart.Text || it is MessagePart.Notice || it is MessagePart.Card }
+    // Where each part's find matches start among the message's.
+    val query = LocalFindMarks.current?.query
+    val findFrom = remember(inBubble, query) {
+        var seen = 0
+        inBubble.map { part ->
+            seen.also {
+                if (query != null) seen += when (part) {
+                    is MessagePart.Text -> findCount(markdownFindSegments(part.text), query)
+                    is MessagePart.Notice -> findRanges(part.text, query).size
+                    else -> 0
+                }
+            }
+        }
+    }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (inBubble.isNotEmpty()) {
             BotBubble(copyText = parts.copyText()) {
-                for (part in inBubble) {
+                inBubble.forEachIndexed { i, part ->
                     when (part) {
-                        is MessagePart.Text -> MarkdownContent(part.text)
-                        is MessagePart.Notice -> Text(part.text, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
+                        is MessagePart.Text -> MarkdownContent(part.text, findFrom[i])
+                        is MessagePart.Notice -> Text(AnnotatedString(part.text).findMarked(findFrom[i]), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
                         is MessagePart.Card -> CardTable(part)
                         else -> Unit
                     }
@@ -893,6 +1034,8 @@ internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, a
                 trailing()
             }
         }
+        // Charts, products, helpers and the other rich parts, each on its own.
+        for (part in parts) if (part.isRich) RichCard(part, messageId)
         for (part in parts) if (part is MessagePart.Page) SavedPageCard(part, at)
         Attachments(parts, Alignment.CenterStart)
     }
@@ -1041,3 +1184,6 @@ fun formatSize(bytes: Long): String = when {
         if (tenths % 10 == 0L) "${tenths / 10} MB" else "${tenths / 10}.${tenths % 10} MB"
     }
 }
+
+/** How long a message jumped to from the pinned list wears its ring. */
+private const val JUMP_RING_MS = 1_600L

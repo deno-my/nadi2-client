@@ -92,4 +92,20 @@
         <item>Sab</item>
         <item>Ahd</item>
     </string-array>
+    <string name="chat_jump_newest">Lompat ke mesej terbaharu</string>
+    <string name="find_in_chat">Cari dalam sembang</string>
+    <string name="find_no_matches">Tiada padanan</string>
+    <string name="find_previous">Padanan sebelumnya</string>
+    <string name="find_next">Padanan seterusnya</string>
+    <string name="chat_reaction_add">Beri reaksi %1$s</string>
+    <string name="chat_reaction_remove">Tarik balik %1$s anda</string>
+    <string name="chat_reaction_yours">Anda memberi reaksi</string>
+    <string name="pins_title">Mesej disematkan</string>
+    <string name="pins_hint">Ketik satu untuk melihatnya dalam sembang. Untuk menyahsemat, tekan lama mesej itu.</string>
+    <string name="pins_picture">Gambar</string>
+    <string name="chat_pin">Semat mesej</string>
+    <string name="chat_unpin">Nyahsemat mesej</string>
+    <string name="pins_gone">Mesej itu tiada lagi dalam sembang.</string>
+    <string name="pins_you">Anda</string>
+    <string name="pins_detail">%1$s, %2$s</string>
 </resources>

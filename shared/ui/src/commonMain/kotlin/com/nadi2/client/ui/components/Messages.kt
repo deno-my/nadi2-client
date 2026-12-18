@@ -1,6 +1,11 @@
 package com.nadi2.client.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import com.nadi2.client.ui.findMarked
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
@@ -79,10 +85,11 @@ fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier
     BubbleSlot(dimens.userBubbleMaxFraction, atEnd = true, copyText, moreUnderneath = true, modifier) {
         Box(
             Modifier
+                .jumpRing()
                 .clip(RoundedCornerShape(Nadi2Radius.bubble))
                 .background(colors.background)
                 .padding(horizontal = 14.dp, vertical = 9.dp),
-        ) { Text(text, color = colors.foreground, style = Nadi2Theme.type.body) }
+        ) { Text(AnnotatedString(text).findMarked(0), color = colors.foreground, style = Nadi2Theme.type.body) }
     }
 }
 
@@ -98,6 +105,7 @@ fun BotBubble(modifier: Modifier = Modifier, copyText: String? = null, written: 
     BubbleSlot(dimens.botBubbleMaxFraction, atEnd = false, copyText, moreUnderneath = written, modifier) {
         Column(
             Modifier
+                .jumpRing()
                 .clip(RoundedCornerShape(Nadi2Radius.bubble))
                 .background(Nadi2Theme.colors.muted)
                 .padding(dimens.bubblePadding),
@@ -106,6 +114,27 @@ fun BotBubble(modifier: Modifier = Modifier, copyText: String? = null, written: 
         )
     }
 }
+
+/** The ring a message jumped to wears for a moment, just outside its bubble. */
+@Composable
+private fun Modifier.jumpRing(): Modifier =
+    if (!LocalBubbleRing.current) {
+        this
+    } else {
+        val ring = Nadi2Theme.colors.ring
+        drawBehind {
+            val gap = 3.dp.toPx()
+            val width = 2.dp.toPx()
+            val radius = Nadi2Radius.bubble.toPx() + gap
+            drawRoundRect(
+                ring,
+                topLeft = Offset(-gap, -gap),
+                size = Size(size.width + 2 * gap, size.height + 2 * gap),
+                cornerRadius = CornerRadius(radius),
+                style = Stroke(width),
+            )
+        }
+    }
 
 /** Places a message on its side of the transcript, no wider than [fraction] of it. */
 @Composable

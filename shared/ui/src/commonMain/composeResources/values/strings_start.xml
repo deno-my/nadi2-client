@@ -58,4 +58,6 @@
     <string name="zone_keep">Keep</string>
     <string name="zone_switch">Switch</string>
     <string name="zone_failed">Could not update your time zone</string>
+    <string name="banner_low_credit">You're low on credit. Bot computers and hosted models need credit to run.</string>
+    <string name="banner_low_credit_member">You're low on credit. Bot computers and hosted models need credit to run. Ask the account owner to add credit.</string>
 </resources>

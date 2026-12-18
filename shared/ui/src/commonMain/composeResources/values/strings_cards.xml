@@ -99,4 +99,35 @@
     <string name="secret_error_other_bots">This bot can't use this item. Change it in the Vault, or dismiss the request.</string>
     <string name="secret_error_full">Your Vault is full. Remove items you no longer need, then try again.</string>
     <string name="app_line_notion">Docs, wikis and databases</string>
+    <string name="card_chart_as_table">Shown as a table</string>
+    <string name="card_chart_described">Chart, %1$s: %2$s</string>
+    <string name="card_feedback_sent">Feedback sent</string>
+    <string name="card_bug_report_sent">Bug report sent</string>
+    <string name="card_receipt">Receipt %1$s</string>
+    <string name="card_helper_running">Running</string>
+    <string name="card_helper_completed">Completed</string>
+    <string name="card_helper_failed">Failed</string>
+    <string name="card_helper_stopped">Stopped</string>
+    <string name="card_helper_stop">Stop</string>
+    <string name="card_status_done">Done</string>
+    <string name="card_status_cancelled">Cancelled</string>
+    <string name="card_status_expired">Expired</string>
+    <string name="card_pull_request">Pull request</string>
+    <string name="card_routine_created">Created routine "%1$s"</string>
+    <string name="card_routine_updated">Updated routine "%1$s"</string>
+    <string name="card_routine_enabled">Enabled routine "%1$s"</string>
+    <string name="card_routine_disabled">Disabled routine "%1$s"</string>
+    <string name="card_routine_deleted">Deleted routine "%1$s"</string>
+    <string name="card_routine_ended">Routine "%1$s" ended</string>
+    <string name="card_child_created">Made %1$s</string>
+    <string name="card_child_archived">Archived %1$s</string>
+    <string name="card_child_deleted">Deleted %1$s</string>
+    <string name="card_import_setup">Finish setting up</string>
+    <string name="card_use_web">Open Nadi Bot on the web to use this.</string>
+    <string name="card_products_previous">Previous products</string>
+    <string name="card_products_next">More products</string>
+    <plurals name="card_chart_more_rows">
+        <item quantity="one">%1$d more row</item>
+        <item quantity="other">%1$d more rows</item>
+    </plurals>
 </resources>

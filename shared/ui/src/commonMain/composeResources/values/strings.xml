@@ -48,7 +48,6 @@
     <string name="common_close">Close</string>
     <string name="menu_chats">Chats</string>
     <string name="menu_new_chat">New Bot</string>
-    <string name="menu_find">Find</string>
     <string name="menu_view">View</string>
     <string name="menu_toggle_sidebar">Show or Hide Sidebar</string>
     <string name="menu_settings">Settings</string>
@@ -64,4 +63,6 @@
     <string name="error_server">Nadi Bot is having trouble right now. Try again in a moment.</string>
     <string name="error_unexpected">Something went wrong. Try again.</string>
     <string name="app_loading">Opening Nadi Bot</string>
+    <string name="menu_find_in_chat">Find in Chat</string>
+    <string name="menu_search_chats">Search Chats</string>
 </resources>

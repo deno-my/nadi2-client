@@ -63,6 +63,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.sp
+import com.nadi2.client.data.thread.MESSAGE_REACTIONS
+import com.nadi2.client.ui.resources.chat_reaction_add
+import com.nadi2.client.ui.resources.chat_pin
+import com.nadi2.client.ui.resources.chat_unpin
+import com.nadi2.client.ui.resources.chat_reaction_remove
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.overlapping
 import com.nadi2.client.ui.resources.Res
@@ -81,7 +101,24 @@ val LocalOnCopied = staticCompositionLocalOf<() -> Unit> { {} }
 /** Quotes the text selected in the message, or with null the message, in a reply; null where that is not possible. */
 internal val LocalOnQuote = compositionLocalOf<((selected: String?) -> Unit)?> { null }
 
+/** What the message menu can do to its message besides Copy and Quote. */
+internal class MessageActions(
+    /** Puts the person's emoji on the message or takes it back; null where the chat takes no reactions. */
+    val onReact: ((emoji: String) -> Unit)? = null,
+    /** The emoji the person has on the message. */
+    val reacted: Set<String> = emptySet(),
+    /** Pins the message or unpins it; null where the chat takes no pins. */
+    val onPin: (() -> Unit)? = null,
+    val pinned: Boolean = false,
+)
+
+/** The message was just jumped to: its bubble wears a ring for a moment. */
+internal val LocalBubbleRing = compositionLocalOf { false }
+
+internal val LocalMessageActions = compositionLocalOf { MessageActions() }
+
 internal const val BUBBLE_TAG = "bubble"
+internal const val REACTION_ROW_TAG = "message-menu-reactions"
 internal const val MENU_TAG = "message-menu"
 
 /** The menu on a computer, sized as a macOS context menu. */
@@ -89,6 +126,16 @@ private val MENU_WIDTH = 120.dp
 
 /** The menu on touch, sized by the iOS system menu's rows. */
 private val TOUCH_MENU_WIDTH = 180.dp
+
+/** Wide enough for the row of emoji to react with. */
+private val REACT_MENU_WIDTH = 204.dp
+private val TOUCH_REACT_MENU_WIDTH = 236.dp
+
+@Composable
+private fun menuWidth(): androidx.compose.ui.unit.Dp {
+    val react = LocalMessageActions.current.onReact != null
+    return if (Nadi2Theme.isDesktop) (if (react) REACT_MENU_WIDTH else MENU_WIDTH) else (if (react) TOUCH_REACT_MENU_WIDTH else TOUCH_MENU_WIDTH)
+}
 
 /** Between the menu and the button or bubble it opens from. */
 private val MENU_GAP = 8.dp
@@ -138,7 +185,8 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val window = LocalWindowInfo.current
-    val menuRoom = with(LocalDensity.current) { (MENU_WIDTH + MENU_GAP).toPx() }
+    val menuWide = menuWidth()
+    val menuRoom = with(LocalDensity.current) { (menuWide + MENU_GAP).toPx() }
     var roomBeside by remember { mutableStateOf(true) }
     // Level with the first line of the message.
     val lineHeight = with(LocalDensity.current) { Nadi2Theme.type.body.lineHeight.toDp() }
@@ -156,7 +204,7 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
                 },
         ) {
             MoreButton(Modifier, onClick = { open = true })
-            val beside = if (atEnd) -(MENU_WIDTH + MENU_GAP) else Nadi2Layout.controlHeightSm + MENU_GAP
+            val beside = if (atEnd) -(menuWide + MENU_GAP) else Nadi2Layout.controlHeightSm + MENU_GAP
             MessageMenu(open && roomBeside, copyText, selected, DpOffset(beside, -Nadi2Layout.controlHeightSm), onDismiss = close)
         }
     }
@@ -270,6 +318,8 @@ private fun MessageMenu(expanded: Boolean, copyText: String, selected: String, o
     val clipboard = LocalClipboardManager.current
     val onCopied = LocalOnCopied.current
     val onQuote = LocalOnQuote.current
+    val actions = LocalMessageActions.current
+    val width = menuWidth()
     val density = LocalDensity.current
     // On touch the menu also stays clear of the status bar and the home indicator.
     val position = with(density) {
@@ -282,7 +332,7 @@ private fun MessageMenu(expanded: Boolean, copyText: String, selected: String, o
         LaunchedEffect(Unit) { keys.requestFocus() }
         Column(
             Modifier
-                .width(if (desktop) MENU_WIDTH else TOUCH_MENU_WIDTH)
+                .width(width)
                 .testTag(MENU_TAG)
                 .menuSurface()
                 .onKeyEvent { event ->
@@ -298,6 +348,7 @@ private fun MessageMenu(expanded: Boolean, copyText: String, selected: String, o
                 .focusRequester(keys)
                 .focusable(),
         ) {
+            actions.onReact?.let { react -> ReactionRow(actions.reacted, onReact = { onDismiss(); react(it) }) }
             MenuChoice(Nadi2Icons.Copy, stringResource(Res.string.chat_copy)) {
                 onDismiss()
                 clipboard.setText(AnnotatedString(selected.ifEmpty { copyText }))
@@ -307,6 +358,12 @@ private fun MessageMenu(expanded: Boolean, copyText: String, selected: String, o
                 MenuChoice(Nadi2Icons.Reply, stringResource(Res.string.chat_quote)) {
                     onDismiss()
                     onQuote(selected.ifEmpty { null })
+                }
+            }
+            actions.onPin?.let { pin ->
+                MenuChoice(Nadi2Icons.Pin, stringResource(if (actions.pinned) Res.string.chat_unpin else Res.string.chat_pin)) {
+                    onDismiss()
+                    pin()
                 }
             }
             if (onSelectText != null) {
@@ -348,5 +405,44 @@ private fun Modifier.beforePress(action: () -> Unit): Modifier {
                 if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) latest()
             }
         }
+    }
+}
+
+/** The emoji to react with, at the top of the message menu; those the person has on it are lit. */
+@Composable
+private fun ReactionRow(reacted: Set<String>, onReact: (String) -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    Column {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = if (desktop) 0.dp else 8.dp, vertical = if (desktop) 2.dp else 6.dp).testTag(REACTION_ROW_TAG),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            for (emoji in MESSAGE_REACTIONS) {
+                val on = emoji in reacted
+                val label = stringResource(if (on) Res.string.chat_reaction_remove else Res.string.chat_reaction_add, emoji)
+                val interaction = remember { MutableInteractionSource() }
+                val hovered by interaction.collectIsHoveredAsState()
+                Box(
+                    Modifier
+                        .size(if (desktop) 30.dp else 34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (on) colors.accent else if (hovered) colors.muted else Color.Transparent)
+                        .then(if (on) Modifier.hairline(colors.border, RoundedCornerShape(8.dp)) else Modifier)
+                        .hoverable(interaction)
+                        .clickable(interaction, indication = null, role = Role.Button) { onReact(emoji) }
+                        .clearAndSetSemantics {
+                            contentDescription = label
+                            selected = on
+                            role = Role.Button
+                            onClick(label) { onReact(emoji); true }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(emoji, fontSize = if (desktop) 17.sp else 20.sp)
+                }
+            }
+        }
+        Box(Modifier.padding(vertical = 4.dp, horizontal = if (desktop) 4.dp else 0.dp).fillMaxWidth().height(Nadi2Layout.hairline).background(colors.border))
     }
 }

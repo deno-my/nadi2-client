@@ -65,6 +65,7 @@ import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.billing.AppApiBilling
+import com.nadi2.client.data.billing.creditBalance
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.bots.AppApiBotRepository
@@ -87,6 +88,8 @@ import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ThreadStore
+import com.nadi2.client.data.thread.PinsStore
+import androidx.compose.foundation.layout.Arrangement
 import com.nadi2.client.data.thread.appApiFileUploader
 import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.LocalMenuHost
@@ -334,12 +337,21 @@ private fun HomeContent(
             saveZone = { zone -> session.appApi().preferencesUpdate(PreferencesUpdateRequest(timezone = zone)).map { } },
             deviceZone = { TimeZone.currentSystemDefault().id },
             preferences = preferences,
+            loadCredit = { session.appTransport().creditBalance().map { CreditStatus(it.balanceUsd, it.access, it.canManage == true, it.creditPurchasesEnabled) } },
         )
     }
     val notices by noticesModel.state.collectAsStateWithLifecycle()
     val window = LocalWindowInfo.current
     LaunchedEffect(noticesModel) { snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it) noticesModel.returned() } }
-    val banner: @Composable () -> Unit = { EmailBanner(notices, noticesModel::resend, noticesModel::dismissEmail) }
+    // Add credit, from the low credit notice or a chat's credit card: the billing page, asking how much at once.
+    var addCreditAsked by remember { mutableStateOf(0) }
+    val addCredit: () -> Unit = { addCreditAsked++ }
+    val banner: @Composable () -> Unit = {
+        Column {
+            LowCreditBanner(notices, addCredit)
+            EmailBanner(notices, noticesModel::resend, noticesModel::dismissEmail)
+        }
+    }
     val providers = viewModel(key = "providers") { ProvidersViewModel(connect.repository) }
     val browser = LocalUriHandler.current
     val state by store.state.collectAsStateWithLifecycle()
@@ -393,20 +405,37 @@ private fun HomeContent(
         BillingViewModel(
             AppApiOnboarding(session.appTransport()),
             AppApiBilling(session.appTransport()),
-            loadBalance = { session.appApi().billingStatus().map { it.balanceUsd } },
+            loadBalance = { session.appTransport().creditBalance().map { it.balanceUsd } },
             loadRoutes = { serverRoutes(session.appTransport()) },
             sale = sale,
             openUrl = { runCatching { browser.openUri(it) } },
             loadCatalog = { botsIn(spaceNow()?.spaceId).models().getOrNull() },
         )
     }
-    LaunchedEffect(purchases) { if (purchases > 0) billing.load() }
+    LaunchedEffect(purchases) {
+        if (purchases > 0) {
+            billing.load()
+            noticesModel.checkCredit()
+        }
+    }
+    // Back at the chats, as from Billing after adding credit: the low credit notice may be out of date.
+    var wasAway by remember { mutableStateOf(false) }
+    LaunchedEffect(destination) {
+        if (destination != Destination.CHATS) wasAway = true
+        else if (wasAway) noticesModel.checkCredit()
+    }
+    LaunchedEffect(addCreditAsked) {
+        if (addCreditAsked == 0) return@LaunchedEffect
+        billing.askForCreditOnOpening()
+        settingsModel.openPage(SettingsPage.BILLING)
+        destination = Destination.SETTINGS
+    }
     val usage = viewModel(key = "usage") {
         UsageViewModel(
             AppApiBilling(session.appTransport()),
             loadBalance = {
                 val readable = ServerRoute.CREDIT_USAGE in serverRoutes(session.appTransport()).orEmpty() && AppApiOnboarding(session.appTransport()).plan().getOrNull()?.canManage == true
-                if (readable) session.appApi().billingStatus().getOrNull()?.balanceUsd else null
+                if (readable) session.appTransport().creditBalance().getOrNull()?.balanceUsd else null
             },
             loadCatalog = { botsIn(spaceNow()?.spaceId).models().getOrNull() },
         )
@@ -479,12 +508,19 @@ private fun HomeContent(
     // A computer has room for one thing beside the chat: the page or the profile.
     LaunchedEffect(pages?.request) { if (pages?.request != null) profileBot = null }
     LaunchedEffect(profileBot) { if (profileBot != null) pages?.close() }
-    val canReadPages = ServerRoute.READ_PAGE in store.routes.collectAsState().value
+    val routes = store.routes.collectAsState().value
+    // The open chat's pinned messages: on a computer their button is in the window's top strip.
+    var chatPins by remember { mutableStateOf<PinsStore?>(null) }
+    val canReadPages = ServerRoute.READ_PAGE in routes
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
         key(cleared) { OpenChat(
             session, signedIn, row, wide,
             unreadElsewhere = unreadElsewhere,
             canReadPages = canReadPages,
+            routes = routes,
+            onPins = { chatPins = it },
+            onOpenBot = { id -> state.list.botRow(id)?.let(openRow) },
+            onAddCredit = if (notices.canAddCredit) addCredit else null,
             draft = drafts.of(row),
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
@@ -538,15 +574,18 @@ private fun HomeContent(
         val minutes = flow { while (true) { emit(Unit); delay(1.minutes) } }
         notifications.showUnread(combine(store.state, minutes) { s, _ -> s.list.unread(Clock.System.now()) })
     }
+    val searchChats: () -> Unit = {
+        destination = Destination.CHATS
+        if (!sidebarState.expanded) sidebar.toggle()
+        focusSearch++
+    }
     LaunchedEffect(commands) {
         commands.commands.collect { command ->
             when (command) {
                 AppCommand.NewChat -> openNewBot()
-                AppCommand.Search -> {
-                    destination = Destination.CHATS
-                    if (!sidebarState.expanded) sidebar.toggle()
-                    focusSearch++
-                }
+                AppCommand.Search -> searchChats()
+                // The open chat opens its find bar; with none open, Command-F searches the list.
+                AppCommand.FindInChat -> if (destination != Destination.CHATS || openChat == null) searchChats()
                 // Only the chat list collapses. From any other place this leads to it, open.
                 AppCommand.ToggleSidebar -> if (destination == Destination.CHATS) {
                     sidebar.toggle()
@@ -627,8 +666,10 @@ private fun HomeContent(
                         when {
                             destination == Destination.SETTINGS ->
                                 Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.settings_close), { destination = Destination.CHATS }, tint = colors.mutedForeground, iconSize = 17.dp, square = true)
-                            destination == Destination.CHATS && toggleProfile != null ->
-                                Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), toggleProfile, tint = colors.mutedForeground, square = true)
+                            destination == Destination.CHATS -> Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
+                                if (open != null) chatPins?.let { PinnedMessagesButton(it) }
+                                if (toggleProfile != null) Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), toggleProfile, tint = colors.mutedForeground, square = true)
+                            }
                         }
                     },
                 ) {
@@ -891,6 +932,14 @@ private fun OpenChat(
     readOnlyBanner: (@Composable () -> Unit)? = null,
     unreadElsewhere: Int = 0,
     canReadPages: Boolean = false,
+    /** The routes the server has, for what the chat offers. */
+    routes: Set<ServerRoute> = emptySet(),
+    /** Told of the open chat's pinned messages, for the window's top strip; null as it closes. */
+    onPins: (PinsStore?) -> Unit = {},
+    /** Opens another bot's chat. */
+    onOpenBot: ((String) -> Unit)? = null,
+    /** Opens the billing page to add credit; null for someone who does not manage billing. */
+    onAddCredit: (() -> Unit)? = null,
     /** Reads and changes the bot's models; null when the chat is only read. */
     bots: BotRepository? = null,
     commands: AppCommands? = null,
@@ -902,11 +951,17 @@ private fun OpenChat(
                 session.appApi { row.spaceId }, row.target, scope,
                 onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft?.files, readOnly = readOnlyBanner != null,
                 onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
+                reactions = ServerRoute.REACT in routes && readOnlyBanner == null,
             )
         }
         DisposableEffect(store) {
             store.start()
             onDispose { store.stop() }
+        }
+        val pins = remember { if (ServerRoute.PINS in routes) PinsStore(session.appApi { row.spaceId }, row.target) else null }
+        DisposableEffect(pins) {
+            onPins(pins)
+            onDispose { onPins(null) }
         }
         val browser = LocalUriHandler.current
         val pages = LocalPageHost.current
@@ -926,7 +981,12 @@ private fun OpenChat(
                             ChatScreen(
                                 store, row.header(), wide, onBack, unreadElsewhere, chatDraft,
                                 onOpenProfile = onOpenProfile, showHeader = !wide, narrow = beside && fits, readOnlyBanner = readOnlyBanner,
-                                modelButton = modelButton, modelMenu = modelMenu, modelNotice = modelNotice,
+                                modelButton = modelButton, modelMenu = modelMenu, modelNotice = modelNotice, commands = commands,
+                                canReact = ServerRoute.REACT in routes && readOnlyBanner == null,
+                                pins = pins,
+                                canStopHelpers = ServerRoute.STOP_HELPER in routes,
+                                onOpenBot = onOpenBot,
+                                onAddCredit = onAddCredit,
                                 // The app has no page of its own for connecting apps yet.
                                 onConnectApp = { row.target.botId?.let { bot -> runCatching { browser.openUri(signedIn.config.webChatUrl(bot)) } } },
                             )

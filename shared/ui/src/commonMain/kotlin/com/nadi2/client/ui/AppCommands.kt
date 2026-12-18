@@ -4,7 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.menu_chats
-import com.nadi2.client.ui.resources.menu_find
+import com.nadi2.client.ui.resources.menu_find_in_chat
+import com.nadi2.client.ui.resources.menu_search_chats
 import com.nadi2.client.ui.resources.menu_new_chat
 import com.nadi2.client.ui.resources.menu_model_picker
 import com.nadi2.client.ui.resources.menu_next_thinking
@@ -24,6 +25,9 @@ sealed interface AppCommand {
 
     /** Put the cursor in the chat list's search field, opening the sidebar first if it is collapsed. */
     data object Search : AppCommand
+
+    /** Open the find bar of the open chat; with no chat open, the same as [Search]. */
+    data object FindInChat : AppCommand
 
     /** Collapse the Mac sidebar to icons, or expand it. */
     data object ToggleSidebar : AppCommand
@@ -69,7 +73,8 @@ class AppCommands {
 data class AppMenuLabels(
     val chats: String,
     val newChat: String,
-    val find: String,
+    val findInChat: String,
+    val searchChats: String,
     val view: String,
     val toggleSidebar: String,
     val settings: String,
@@ -81,7 +86,8 @@ data class AppMenuLabels(
 fun appMenuLabels(): AppMenuLabels = AppMenuLabels(
     chats = stringResource(Res.string.menu_chats),
     newChat = stringResource(Res.string.menu_new_chat),
-    find = stringResource(Res.string.menu_find),
+    findInChat = stringResource(Res.string.menu_find_in_chat),
+    searchChats = stringResource(Res.string.menu_search_chats),
     view = stringResource(Res.string.menu_view),
     toggleSidebar = stringResource(Res.string.menu_toggle_sidebar),
     settings = stringResource(Res.string.menu_settings),
