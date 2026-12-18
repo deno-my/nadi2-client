@@ -81,6 +81,8 @@ class SiriRoutinesTest {
         server.json("/api/app/routines/r1/run", """{"defined":false,"code":"UNAUTHORIZED","status":401,"message":"Unauthorized"}""", HttpStatusCode.Unauthorized)
         assertEquals(SiriOutcome.SignedOut, siri(server).run("s1/r1"))
         assertEquals(SiriOutcome.SignedOut, siri(server, signedIn = false).run("s1/r1"))
+        server.json("/api/app/routines/r1/run", """{"defined":false,"code":"NOT_FOUND","status":404,"message":"Resource not found"}""", HttpStatusCode.NotFound)
+        assertEquals(SiriOutcome.Gone, siri(server).run("s1/r1"))
         assertEquals(emptyList(), siri(server, signedIn = false).routines())
     }
 }

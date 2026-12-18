@@ -144,4 +144,5 @@
     <string name="siri_started">Dimulakan.</string>
     <string name="siri_signed_out">Buka Nadi Bot dan log masuk dahulu.</string>
     <string name="siri_offline">Nadi Bot tidak dapat menghubungi pelayannya. Cuba semula sebentar lagi.</string>
+    <string name="siri_gone">Rutin itu sudah tiada. Pilih rutin lain dalam Pintasan.</string>
 </resources>

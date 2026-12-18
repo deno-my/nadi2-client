@@ -144,4 +144,5 @@
     <string name="siri_started">Started.</string>
     <string name="siri_signed_out">Open Nadi Bot and sign in first.</string>
     <string name="siri_offline">Nadi Bot could not reach its server. Try again in a moment.</string>
+    <string name="siri_gone">That routine is gone. Pick another one in Shortcuts.</string>
 </resources>

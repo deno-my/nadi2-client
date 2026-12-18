@@ -27,6 +27,9 @@ sealed interface SiriOutcome {
     /** The server could not be reached. */
     data object Offline : SiriOutcome
 
+    /** The routine is gone, or not in a Space this account can see any more. */
+    data object Gone : SiriOutcome
+
     /** The server refused, with its own sentence (a paused Space, no credit, a routine gone). */
     data class Refused(val message: String) : SiriOutcome
 }
@@ -80,6 +83,7 @@ class SiriRoutines(
                 is Nadi2Error.Network -> SiriOutcome.Offline
                 // Only a 401: the session ended.
                 is Nadi2Error.Unauthorized -> SiriOutcome.SignedOut
+                is Nadi2Error.Http -> if (error.status == 404) SiriOutcome.Gone else SiriOutcome.Refused(error.message)
                 else -> SiriOutcome.Refused(error.message)
             }
         }

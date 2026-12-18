@@ -7,6 +7,7 @@ import com.nadi2.client.data.routines.SiriOutcome
 import com.nadi2.client.data.routines.SiriRoutine
 import com.nadi2.client.data.routines.SiriRoutines
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.siri_gone
 import com.nadi2.client.ui.resources.siri_offline
 import com.nadi2.client.ui.resources.siri_signed_out
 import com.nadi2.client.ui.resources.siri_started
@@ -41,6 +42,7 @@ object SiriBridge {
                 SiriOutcome.Started -> getString(Res.string.siri_started)
                 SiriOutcome.SignedOut -> getString(Res.string.siri_signed_out)
                 SiriOutcome.Offline -> getString(Res.string.siri_offline)
+                SiriOutcome.Gone -> getString(Res.string.siri_gone)
                 is SiriOutcome.Refused -> outcome.message
             }
             done(reply)
