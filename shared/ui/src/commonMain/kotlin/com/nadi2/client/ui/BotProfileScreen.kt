@@ -68,9 +68,6 @@ import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.bot_apps
-import com.nadi2.client.ui.resources.bot_apps_connect
-import com.nadi2.client.ui.resources.bot_apps_connect_detail
 import com.nadi2.client.ui.resources.bot_create
 import com.nadi2.client.ui.resources.bot_edit
 import com.nadi2.client.ui.resources.bot_edit_instructions
@@ -239,7 +236,8 @@ fun BotProfilePane(
 
 /**
  * The bot profile as it looks: avatar, name and what the bot does, Message and Edit, then the
- * model, the instructions, apps and notifications. Stateless, for previews and screenshots.
+ * model, routines, open work, files, the instructions and notifications. Stateless, for previews
+ * and screenshots.
  */
 @Composable
 fun BotProfileContent(
@@ -285,8 +283,6 @@ fun BotProfileContent(
                     )
                 }
                 // The section rows are built outside composition, so their words are read here.
-                val appsTitle = stringResource(Res.string.bot_apps_connect)
-                val appsDetail = stringResource(Res.string.bot_apps_connect_detail)
                 val notificationsTitle = stringResource(Res.string.bot_notifications)
                 Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
                     ProfileSection(stringResource(Res.string.bot_model)) {
@@ -300,15 +296,7 @@ fun BotProfileContent(
                             custom { InstructionsRow(profile.instructions, onEdit) }
                         }
                     }
-                    ProfileSection(stringResource(Res.string.bot_apps)) {
-                        SettingsSection(null) {
-                            row(
-                                title = appsTitle,
-                                icon = Nadi2Icons.Plug,
-                                subtitle = appsDetail,
-                            )
-                        }
-                    }
+                    // No Apps section until the app can connect apps itself: it would only say "Coming soon".
                     SettingsSection(null) {
                         row(
                             title = notificationsTitle,
