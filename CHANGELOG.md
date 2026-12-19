@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Artifacts: the files your bots make, in one place. On a Mac it is a page of its own with search, filters by bot, date and maker, a card or list view, and a preview with versions, Copy, Share, Download and Delete. On an iPhone it opens from Settings, and a file opens full screen with Share, Save to Files and its versions. Markdown and text show as in chat, pictures and videos in their viewers, PDFs in QuickLook or the system viewer, and HTML in an isolated web view with no access to your account. A bot's profile counts the files it made and lists them. Delete shows only to those who may change the file's bot, and a refused delete says why. On an iPhone, VoiceOver reads each version in the Versions sheet as one button.
 - Sign-in through the system browser (the flow the Nadi2 mobile app uses) and with a code sent by email, and sign-out. The session token is kept in the Keychain on iOS, an Android Keystore key on Android and the OS keyring on the desktop.
 - An App API client generated at build time from a pinned copy of the OpenAPI description (`shared/api/openapi/app-api.json`). Every request sends `x-nadi2-client-build`.
 - Live updates over the thread and notification event streams, with reconnect and backoff.
@@ -46,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The app icon shows the number of unread chats on macOS and iOS, and a tapped notification opens its chat on iOS.
 - The desktop demo (`./gradlew :apps:desktop:runDemo`) opens chats on made-up data and streams a canned reply, to see streaming without a model.
 - The server can be changed on the sign-in screen (on iOS and Android only in debug builds), or with `NADI2_SERVER` on the desktop and iOS, for example to a development server at `http://127.0.0.1:3100`.
+- On iPhone, Siri and Shortcuts can run a routine: "Run a routine in Nadi Bot" lists the routines of the Space the app showed last and runs the one picked. Siri answers "Started." or the server's reason, in English or Malay.
 
 - Signing in inside the app: Apple, Google, or an email and password, with Create account and Forgot password, over a sky that is day in the light theme and night in the dark one. A server that does not offer a way in yet leaves its button out.
 - The first steps of a new account: a short survey, the plan (Free, Monthly or Yearly), setting up your AI, and a first chat with Nadi. On iPhone a plan is paid for through the App Store, at the store's price; on a computer in the browser.
@@ -70,6 +72,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A routine keeps its place in the list when it is switched off or changed, so a second press lands on the same row. The list is in soonest-first order each time it opens.
 
 - On iPhone, VoiceOver offers a routine's Pause or Resume and Delete as actions on its row, as the swipe does.
+- Bot templates: start a bot that already knows its job (Morning briefing, Inbox triage, PR reviewer, Topic watch) from "From a template" in the + menu, "Add from a template" in an empty chat list, or New Bot from Template in the Mac menu bar. Each shows a sample of what it sends, what it adds (its instructions, skill and paused routine, each opening to show its text) and the apps it works with. Create bot makes it and opens its chat; a template whose bot you already have offers Open instead. An account with no time zone saved gets this device's first, so the routine runs at the right hour.
+
+- A bot's profile has an Open work section under Routines: what the bot took on that needs more than one step, three at a time with "Show more" for the rest, parked items last with Reopen. A + adds an item (a sheet on a phone, a row at the top on a computer). Tapping an item opens it to change what needs doing, its notes and its status. Ticking an item marks it done, and removing one (a swipe on a phone, the X on a computer, or Remove in the item) needs no confirm: both show a toast with Undo. Someone who cannot edit the bot can add items but sees the boxes dimmed. An empty list keeps the section with a line saying what shows there. The list reads again when the profile opens, when the app comes back and when a run ends.
 
 ### Changed
 

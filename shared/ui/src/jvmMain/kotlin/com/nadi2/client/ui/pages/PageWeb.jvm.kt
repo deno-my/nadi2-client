@@ -16,8 +16,8 @@ actual val pageWebAvailable: Boolean get() = MacWebView.available
 
 /** WebKit's view laid over the window where this box is. */
 @Composable
-actual fun PageWeb(html: String, modifier: Modifier) {
-    val web = remember { MacWebView() }
+actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean) {
+    val web = remember { MacWebView(locked = locked) }
     val density = LocalDensity.current.density
     val covered = LayersOverNativeViews.count > 0
     SideEffect { web.setHidden(covered) }

@@ -16,8 +16,11 @@ sealed interface Nadi2Error {
     /** The server answered 401 or 403. Usually a missing or revoked API key. */
     data class Unauthorized(override val message: String = "Not signed in or the API key is not valid.") : Nadi2Error
 
-    /** The server answered with another non-success status code, and the error [code] it named, if any. */
-    data class Http(val status: Int, override val message: String, val code: String? = null) : Nadi2Error
+    /**
+     * The server answered with another non-success status code, and the error [code] it named, if any.
+     * [reason] is the `data.reason` some refusals carry, such as `template_changed`.
+     */
+    data class Http(val status: Int, override val message: String, val code: String? = null, val reason: String? = null) : Nadi2Error
 
     /** Anything else. */
     data class Unexpected(override val message: String) : Nadi2Error

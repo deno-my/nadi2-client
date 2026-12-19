@@ -8,13 +8,14 @@ import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.nadi2.client.ui.artifacts.htmlPreviewAllows
 
 actual val pageWebAvailable: Boolean = true
 
 /** A page's own scripts run, as its charts and buttons need them; it reaches nothing of the app. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-actual fun PageWeb(html: String, modifier: Modifier) {
+actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean) {
     AndroidView(
         factory = { context ->
             WebView(context).apply {
@@ -23,6 +24,7 @@ actual fun PageWeb(html: String, modifier: Modifier) {
                 settings.allowContentAccess = false
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        if (locked) return !htmlPreviewAllows(request.url.toString(), request.isForMainFrame)
                         if (!request.isForMainFrame) return false
                         if (request.hasGesture() && request.url.scheme in setOf("http", "https", "mailto", "tel")) {
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, request.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

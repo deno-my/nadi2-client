@@ -140,4 +140,9 @@
     <string name="routine_one_time">Berjalan sekali</string>
     <string name="routine_ends_on">Tamat %1$s</string>
     <string name="routine_name_too_long">Gunakan paling banyak 80 aksara.</string>
+    <!-- What Siri says after "Run a routine in Nadi Bot". -->
+    <string name="siri_started">Dimulakan.</string>
+    <string name="siri_signed_out">Buka Nadi Bot dan log masuk dahulu.</string>
+    <string name="siri_offline">Nadi Bot tidak dapat menghubungi pelayannya. Cuba semula sebentar lagi.</string>
+    <string name="siri_gone">Rutin itu sudah tiada. Pilih rutin lain dalam Pintasan.</string>
 </resources>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kerja terbuka bot (pad contengnya). No em dashes or middle dots in copy. -->
+<resources>
+    <string name="openwork_title">Kerja terbuka</string>
+    <string name="openwork_new">Tambah item</string>
+    <string name="openwork_add_title">Tambah kerja terbuka</string>
+    <string name="openwork_add">Tambah</string>
+    <string name="openwork_what">Apa yang perlu dibuat</string>
+    <string name="openwork_notes">Nota</string>
+    <string name="openwork_notes_optional">Pilihan</string>
+    <string name="openwork_counter">%1$d / %2$d</string>
+    <string name="openwork_status">Status</string>
+    <string name="openwork_status_open">Terbuka</string>
+    <string name="openwork_status_parked">Ditangguh</string>
+    <string name="openwork_status_done">Selesai</string>
+    <string name="openwork_reopen">Buka semula</string>
+    <string name="openwork_show_more">Tunjuk lagi (%1$d)</string>
+    <string name="openwork_empty">Tiada yang terbuka. Apabila %1$s mengambil sesuatu yang perlu lebih daripada satu langkah, ia ditunjukkan di sini.</string>
+    <string name="openwork_read_only">Hanya orang yang boleh mengedit %1$s boleh menanda atau membuang item.</string>
+    <string name="openwork_hint">%1$s menyimpan senarai ini semasa ia bekerja. Tandakan item apabila selesai, atau leret untuk membuangnya.</string>
+    <string name="openwork_hint_desktop">%1$s menyimpan senarai ini semasa ia bekerja. Tandakan item apabila selesai.</string>
+    <string name="openwork_mark_done">Tanda selesai</string>
+    <string name="openwork_marked_done">Ditanda selesai</string>
+    <string name="openwork_removed">Dibuang</string>
+    <string name="openwork_undo">Buat asal</string>
+    <string name="openwork_edit">Edit</string>
+    <string name="openwork_remove">Buang</string>
+    <string name="openwork_save">Simpan</string>
+    <string name="openwork_load_failed">Kerja terbuka tidak dapat dimuatkan.</string>
+    <string name="openwork_added">Ditambah %1$s</string>
+    <string name="openwork_added_changed">Ditambah %1$s, diubah %2$s</string>
+    <string name="openwork_day_at">%1$s pada %2$s</string>
+    <string name="openwork_today">hari ini</string>
+    <string name="openwork_yesterday">semalam</string>
+    <string name="openwork_on_date">pada %1$s</string>
+</resources>

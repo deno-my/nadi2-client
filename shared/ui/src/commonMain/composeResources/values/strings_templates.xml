@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bot templates: the list, one template, and where they start. Malay is in values-ms. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="templates_title">Bot templates</string>
+    <string name="templates_intro">Start with a bot that already knows its job. It comes with its instructions, a skill and a routine.</string>
+    <string name="templates_from">From a template</string>
+    <string name="templates_add_from">Add from a template</string>
+    <string name="templates_load_failed">Could not load the templates.</string>
+    <string name="menu_new_from_template">New Bot from Template…</string>
+    <string name="template_create">Create bot</string>
+    <string name="template_creating">Creating…</string>
+    <string name="template_open">Open</string>
+    <string name="template_made">You already have this bot. Open it to pick up where you left off.</string>
+    <string name="template_changed">This template was just updated. Check it again.</string>
+    <string name="template_create_failed">Could not create the bot</string>
+    <string name="template_open_failed">Could not open the bot</string>
+    <string name="template_adds">Adds</string>
+    <string name="template_works_with">Works with</string>
+    <string name="template_instructions">Instructions</string>
+    <string name="template_skill">Skill</string>
+    <string name="template_routine_paused">%1$s, paused until you turn it on</string>
+    <string name="template_connected">Connected</string>
+    <string name="template_not_connected">Not connected</string>
+    <string name="template_after_create">After you create it, the chat asks you to connect what is missing and turn on the routine.</string>
+</resources>

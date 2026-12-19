@@ -6,6 +6,8 @@ import com.nadi2.client.ui.resources.home_try_now
 import com.nadi2.client.ui.resources.home_try_again
 import com.nadi2.client.ui.resources.home_details
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +51,9 @@ fun EmptyState(
     actionIcon: ImageVector? = Nadi2Icons.Plus,
     onAction: () -> Unit = {},
     compact: Boolean = false,
+    /** A second, quieter way in, as a link under the action. */
+    linkLabel: String? = null,
+    onLink: () -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -85,6 +90,15 @@ fun EmptyState(
         if (actionLabel != null) {
             Spacer(Modifier.height(if (desktop) 24.dp else 28.dp))
             Nadi2Button(actionLabel, onAction, icon = actionIcon, pill = !desktop)
+        }
+        if (linkLabel != null) {
+            Spacer(Modifier.height(if (desktop) Nadi2Spacing.md else Nadi2Spacing.lg))
+            Text(
+                linkLabel,
+                Modifier.clip(RoundedCornerShape(Nadi2Radius.mark)).clickable(role = Role.Button, onClick = onLink).padding(horizontal = Nadi2Spacing.sm, vertical = Nadi2Spacing.xs),
+                color = colors.link,
+                style = if (desktop) type.control else type.secondary,
+            )
         }
     }
 }

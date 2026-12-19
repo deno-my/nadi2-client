@@ -124,9 +124,9 @@ import kotlin.math.roundToInt
 @Immutable
 data class ViewerImage(val artifactId: String, val name: String, val caption: String? = null)
 
-/** The pictures of one chat, opened at [start]. */
+/** The pictures of one chat, opened at [start]; a null [target] for a file of the Space's Artifacts. */
 @Immutable
-data class ViewerRequest(val images: List<ViewerImage>, val start: Int, val target: ChatTarget)
+data class ViewerRequest(val images: List<ViewerImage>, val start: Int, val target: ChatTarget?)
 
 /** Where a chat asks for the viewer: it is drawn over the whole window, above the panes. */
 @Stable
@@ -391,7 +391,7 @@ private const val SCROLL_ZOOM = 0.12f
 @Composable
 private fun ViewerPage(
     image: ViewerImage,
-    target: ChatTarget,
+    target: ChatTarget?,
     transform: () -> ViewerTransform,
     onTransform: (ViewerTransform) -> Unit,
     onFrame: (ViewerFrame) -> Unit,
@@ -518,7 +518,7 @@ private fun ViewerPage(
 
 /** The chat's pictures in a row; the one showing has a white ring. */
 @Composable
-private fun ThumbnailStrip(images: List<ViewerImage>, target: ChatTarget, current: Int, onPick: (Int) -> Unit, tile: Dp) {
+private fun ThumbnailStrip(images: List<ViewerImage>, target: ChatTarget?, current: Int, onPick: (Int) -> Unit, tile: Dp) {
     val files = LocalChatFiles.current
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (current - 3).coerceAtLeast(0))
     LaunchedEffect(current) {

@@ -7,6 +7,7 @@ import com.nadi2.client.ui.resources.menu_chats
 import com.nadi2.client.ui.resources.menu_find_in_chat
 import com.nadi2.client.ui.resources.menu_search_chats
 import com.nadi2.client.ui.resources.menu_new_chat
+import com.nadi2.client.ui.resources.menu_new_from_template
 import com.nadi2.client.ui.resources.menu_model_picker
 import com.nadi2.client.ui.resources.menu_next_thinking
 import com.nadi2.client.ui.resources.menu_settings
@@ -22,6 +23,9 @@ import org.jetbrains.compose.resources.stringResource
 sealed interface AppCommand {
     /** Start a new chat: in this version, with a new bot (the New bot form). */
     data object NewChat : AppCommand
+
+    /** Open the bot templates. */
+    data object NewFromTemplate : AppCommand
 
     /** Put the cursor in the chat list's search field, opening the sidebar first if it is collapsed. */
     data object Search : AppCommand
@@ -73,6 +77,7 @@ class AppCommands {
 data class AppMenuLabels(
     val chats: String,
     val newChat: String,
+    val newFromTemplate: String,
     val findInChat: String,
     val searchChats: String,
     val view: String,
@@ -86,6 +91,7 @@ data class AppMenuLabels(
 fun appMenuLabels(): AppMenuLabels = AppMenuLabels(
     chats = stringResource(Res.string.menu_chats),
     newChat = stringResource(Res.string.menu_new_chat),
+    newFromTemplate = stringResource(Res.string.menu_new_from_template),
     findInChat = stringResource(Res.string.menu_find_in_chat),
     searchChats = stringResource(Res.string.menu_search_chats),
     view = stringResource(Res.string.menu_view),

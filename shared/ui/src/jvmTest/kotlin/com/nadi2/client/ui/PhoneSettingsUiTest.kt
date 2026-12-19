@@ -202,7 +202,7 @@ class PhoneSettingsUiTest {
     @Test
     fun everyRowWithNoPageYetSaysComingSoon() = phone(dark = true) {
         openSettings()
-        for (name in listOf("Artifacts", "Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Activity log")) {
+        for (name in listOf("Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Activity log")) {
             onNodeWithText(name).performScrollTo().performClick()
             waitForIdle()
             onNodeWithText(name).assertIsDisplayed()

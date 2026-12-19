@@ -16,12 +16,11 @@ import kotlin.experimental.ExperimentalNativeApi
  */
 @OptIn(ExperimentalNativeApi::class)
 private fun environment(shop: StoreKitBridge): Nadi2Environment {
-    val server = NSProcessInfo.processInfo.environment["NADI2_SERVER"] as? String
     val commands = AppCommands()
     return Nadi2Environment(
         secureStore = KeychainSecureStore(),
         browser = WebAuthSessionLauncher(),
-        defaultConfig = server?.let { runCatching { Nadi2Config.fromUserInput(it) }.getOrNull() } ?: Nadi2Config(),
+        defaultConfig = defaultConfig(),
         preferences = UserDefaultsLocalPreferences(),
         notifications = iosAppNotifications(commands),
         commands = commands,
@@ -31,6 +30,12 @@ private fun environment(shop: StoreKitBridge): Nadi2Environment {
         browserSignInAvailable = Platform.isDebugBinary,
         canChangeServer = Platform.isDebugBinary,
     )
+}
+
+/** The server to start with: nadi.bot, or `NADI2_SERVER` from the Xcode scheme. */
+internal fun defaultConfig(): Nadi2Config {
+    val server = NSProcessInfo.processInfo.environment["NADI2_SERVER"] as? String
+    return server?.let { runCatching { Nadi2Config.fromUserInput(it) }.getOrNull() } ?: Nadi2Config()
 }
 
 private var started: Nadi2Environment? = null

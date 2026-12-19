@@ -6,6 +6,13 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import com.nadi2.client.ui.resources.routines_title
+import com.nadi2.client.ui.openwork.OpenWorkPages
+import com.nadi2.client.ui.openwork.OpenWorkSection
+import com.nadi2.client.ui.openwork.OpenWorkSheets
+import com.nadi2.client.ui.openwork.OpenWorkUndoToast
+import com.nadi2.client.ui.openwork.OpenWorkViewModel
+import com.nadi2.client.ui.openwork.rememberOpenWorkNav
+import com.nadi2.client.ui.artifacts.BotArtifactsSection
 import com.nadi2.client.ui.routines.ProfileStep
 import com.nadi2.client.ui.routines.RoutineListContent
 import com.nadi2.client.ui.routines.RoutinePages
@@ -61,9 +68,6 @@ import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.bot_apps
-import com.nadi2.client.ui.resources.bot_apps_connect
-import com.nadi2.client.ui.resources.bot_apps_connect_detail
 import com.nadi2.client.ui.resources.bot_create
 import com.nadi2.client.ui.resources.bot_edit
 import com.nadi2.client.ui.resources.bot_edit_instructions
@@ -110,6 +114,8 @@ fun BotProfilePane(
     onOpenGroup: ((String) -> Unit)? = null,
     /** Opens the bot's chat (or [groupId]'s) at [messageId], for a run's reply. */
     onOpenRun: (groupId: String?, messageId: String) -> Unit = { _, _ -> },
+    /** Opens the list of the files this bot made; null hides the Artifacts section. */
+    onOpenArtifacts: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
@@ -117,7 +123,11 @@ fun BotProfilePane(
     val models = viewModel(key = "bot-models-$botId") { BotModelsViewModel(repository, botId) }
     val modelsState by models.state.collectAsStateWithLifecycle()
     val routinesApi = remember(repository) { repository.routines() }
+    val artifactsApi = remember(repository) { repository.artifacts() }
     val routines = routinesApi?.let { api -> viewModel(key = "routines-$botId") { RoutinesViewModel(api, botId) } }
+    val openWorkApi = remember(repository) { repository.openWork() }
+    val openWork = openWorkApi?.let { api -> viewModel(key = "open-work-$botId") { OpenWorkViewModel(api, botId) } }
+    val work = rememberOpenWorkNav(botId, wide)
     // The pages opened from the profile, the newest on top; Back leaves the top one.
     var pages by remember(botId) { mutableStateOf(listOf<ProfileStep>()) }
     val open: (ProfileStep) -> Unit = { pages = pages + it }
@@ -133,8 +143,16 @@ fun BotProfilePane(
         }
         LaunchedEffect(routines, routineChanges) { routineChanges.collect { routines.refresh() } }
     }
+    if (openWork != null) {
+        LifecycleResumeEffect(openWork) {
+            openWork.refresh()
+            onPauseOrDispose { }
+        }
+        // The same signals tell when a run ends, after which the bot may have changed its list.
+        LaunchedEffect(openWork, routineChanges) { routineChanges.collect { openWork.refresh() } }
+    }
     Box(modifier) {
-    when (val page = pages.lastOrNull()) {
+    if (openWork != null && work.pages.isNotEmpty()) OpenWorkPages(openWork, work, botName, wide, onClose) else when (val page = pages.lastOrNull()) {
         ProfileStep.Backups -> ProfilePage(stringResource(Res.string.backups_title), wide, onClose, onBack = back) {
             BackupModelsContent(models, modelsState, botName)
         }
@@ -164,9 +182,17 @@ fun BotProfilePane(
                 )
             }
         },
+        openWork = openWork?.let { vm -> { OpenWorkSection(vm, work, botName) } },
+        artifacts = artifactsApi?.takeIf { onOpenArtifacts != null }?.let { api ->
+            { BotArtifactsSection(api, botId, botName) { onOpenArtifacts?.invoke() } }
+        },
         onNotifications = viewModel::setNotifications,
         onRetry = viewModel::load,
     )
+    }
+    if (openWork != null) {
+        OpenWorkUndoToast(openWork, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp))
+        OpenWorkSheets(openWork, work, botName)
     }
     if (routines != null) {
         val toast by routines.toast.collectAsStateWithLifecycle()
@@ -210,7 +236,8 @@ fun BotProfilePane(
 
 /**
  * The bot profile as it looks: avatar, name and what the bot does, Message and Edit, then the
- * model, the instructions, apps and notifications. Stateless, for previews and screenshots.
+ * model, routines, open work, files, the instructions and notifications. Stateless, for previews
+ * and screenshots.
  */
 @Composable
 fun BotProfileContent(
@@ -223,6 +250,10 @@ fun BotProfileContent(
     models: @Composable () -> Unit,
     /** The Routines section, which puts its own label; null where the server has no routines for the app. */
     routines: (@Composable () -> Unit)? = null,
+    /** The Open work section, which puts its own label; null where the server has no open work for the app. */
+    openWork: (@Composable () -> Unit)? = null,
+    /** The Artifacts section, which puts its own label and hides while the bot has made no files. */
+    artifacts: (@Composable () -> Unit)? = null,
     onNotifications: (Boolean) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -252,28 +283,20 @@ fun BotProfileContent(
                     )
                 }
                 // The section rows are built outside composition, so their words are read here.
-                val appsTitle = stringResource(Res.string.bot_apps_connect)
-                val appsDetail = stringResource(Res.string.bot_apps_connect_detail)
                 val notificationsTitle = stringResource(Res.string.bot_notifications)
                 Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
                     ProfileSection(stringResource(Res.string.bot_model)) {
                         models()
                     }
                     if (routines != null) Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) { routines() }
+                    openWork?.invoke()
+                    artifacts?.invoke()
                     ProfileSection(stringResource(Res.string.bot_instructions)) {
                         SettingsSection(null) {
                             custom { InstructionsRow(profile.instructions, onEdit) }
                         }
                     }
-                    ProfileSection(stringResource(Res.string.bot_apps)) {
-                        SettingsSection(null) {
-                            row(
-                                title = appsTitle,
-                                icon = Nadi2Icons.Plug,
-                                subtitle = appsDetail,
-                            )
-                        }
-                    }
+                    // No Apps section until the app can connect apps itself: it would only say "Coming soon".
                     SettingsSection(null) {
                         row(
                             title = notificationsTitle,

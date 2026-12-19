@@ -94,7 +94,7 @@ import org.jetbrains.compose.resources.stringResource
 /** A row of the phone's Settings list. It opens [page], or the Coming soon page where there is none yet. */
 enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, val page: SettingsPage? = null) {
     USAGE(Res.string.rail_usage, Nadi2Icons.Gauge, SettingsPage.USAGE),
-    ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers),
+    ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers, SettingsPage.ARTIFACTS),
     GENERAL(Res.string.settings_general, Nadi2Icons.Settings, SettingsPage.GENERAL),
     MODEL(Res.string.settings_models, Nadi2Icons.Cpu, SettingsPage.MODELS),
     APPROVALS(Res.string.settings_approvals, Nadi2Icons.ShieldCheck),
@@ -118,7 +118,7 @@ val PhoneSettingsGroups: List<List<PhoneSettingsRow>> = listOf(
 ).map { range -> PhoneSettingsRow.entries.filter { it in range } }
 
 /** The space between the status bar and the sheet. */
-private val SheetGap = 8.dp
+internal val SheetGap = 8.dp
 
 /**
  * A phone's Settings: a sheet over the chat list, [height] high but for the status bar. The cross
@@ -234,6 +234,11 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
             )
             if (usageState.page == UsagePage.CREDIT) add(creditPage)
         }
+        state.openPage == SettingsPage.ARTIFACTS && models.artifacts != null -> add(
+            PhonePage(SettingsPage.ARTIFACTS) {
+                SheetFrame(stringResource(SettingsPage.ARTIFACTS.title), onBack = back, onClose = close) { models.artifacts.invoke() }
+            },
+        )
         state.openPage == SettingsPage.USAGE -> {
             add(PhonePage(SettingsPage.USAGE) { SheetPage(stringResource(SettingsPage.USAGE.title), onBack = back, onClose = close) { PhoneUsageContent(usage, usageState) } })
             if (usageState.page == UsagePage.CREDIT) add(creditPage)
@@ -243,7 +248,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
 
 /** A page of the sheet: its header, and [content] that fills the rest. */
 @Composable
-private fun SheetFrame(title: String, onBack: (() -> Unit)?, onClose: () -> Unit, content: @Composable () -> Unit) {
+internal fun SheetFrame(title: String, onBack: (() -> Unit)?, onClose: () -> Unit, content: @Composable () -> Unit) {
     val colors = Nadi2Theme.colors
     Column(Modifier.fillMaxSize()) {
         // With the handle above it the header is 64 points high, the title a little under its middle.
@@ -265,7 +270,7 @@ private fun SheetFrame(title: String, onBack: (() -> Unit)?, onClose: () -> Unit
 
 /** A [SheetFrame] whose groups scroll. */
 @Composable
-private fun SheetPage(title: String, onBack: (() -> Unit)?, onClose: () -> Unit, content: @Composable () -> Unit) = SheetFrame(title, onBack, onClose) {
+internal fun SheetPage(title: String, onBack: (() -> Unit)?, onClose: () -> Unit, content: @Composable () -> Unit) = SheetFrame(title, onBack, onClose) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = 6.dp).navigationBarsPadding().padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),

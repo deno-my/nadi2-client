@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -64,6 +65,14 @@ import com.nadi2.client.data.auth.SocialCredential
 import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.artifacts.Artifact
+import com.nadi2.client.data.artifacts.ArtifactsApi
+import com.nadi2.client.ui.artifacts.ArtifactBots
+import com.nadi2.client.ui.artifacts.ArtifactsPage
+import com.nadi2.client.ui.artifacts.ArtifactsViewModel
+import com.nadi2.client.ui.artifacts.PhoneArtifactViewer
+import com.nadi2.client.ui.artifacts.PhoneArtifactsContent
+import com.nadi2.client.ui.artifacts.PhoneBotArtifactsPage
 import com.nadi2.client.data.billing.AppApiBilling
 import com.nadi2.client.data.billing.creditBalance
 import com.nadi2.client.data.auth.SessionManager
@@ -73,6 +82,9 @@ import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.bots.BotTemplatesApi
+import com.nadi2.client.data.bots.BotTemplatesStore
+import com.nadi2.client.data.bots.TemplateBot
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
@@ -136,6 +148,9 @@ import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_close
 import com.nadi2.client.ui.resources.settings_title
+import com.nadi2.client.ui.resources.templates_add_from
+import com.nadi2.client.ui.templates.BotTemplatesFlow
+import com.nadi2.client.ui.templates.BotTemplatesViewModel
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -171,7 +186,7 @@ enum class Destination(val title: StringResource) {
     ;
 
     /** Not built yet: shows the Coming soon page. */
-    val comingSoon: Boolean get() = this == ARTIFACTS || this == CONNECT
+    val comingSoon: Boolean get() = this == CONNECT
 
     /** On a computer, has a second sidebar beside the icon bar: the chat list, or the pages of Usage or Settings. */
     val hasSecondSidebar: Boolean get() = this == CHATS || this == USAGE || this == SETTINGS
@@ -226,11 +241,13 @@ fun HomeScreen(
         BotPhotos(transport::bytes)
     }
     // Chat files are read with this session's token and kept on disk by id; signing out empties the store.
+    // A file of the Artifacts page names no chat, so it is read in the space whose files show.
     val chatFiles = remember(signedIn) {
         val transport = session.appTransport()
+        val shownSpace = session.appTransport { preferences.string(SPACE_KEY) }
         platformFileCacheDisk()?.let { disk ->
             ChatFiles(
-                ChatFileCache(disk, { id, target, onChunk -> transport.downloadFile(id, target.botId, target.groupId, onChunk = onChunk) }),
+                ChatFileCache(disk, { id, target, onChunk -> (if (target == null) shownSpace else transport).downloadFile(id, target?.botId, target?.groupId, onChunk = onChunk) }),
             )
         }
     }
@@ -454,6 +471,21 @@ private fun HomeContent(
     // The bot whose profile opens with its edit form, from the chat list's menu.
     var editBot by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(profileBot) { if (profileBot != editBot) editBot = null }
+    // The Artifacts of the space that shows.
+    val artifactsSpace = space?.spaceId
+    val artifacts = viewModel(key = "artifacts-$artifactsSpace") { ArtifactsViewModel(ArtifactsApi(session.appTransport { artifactsSpace })) }
+    val artifactBots = remember(space) { ArtifactBots(space?.rows.orEmpty().filter { it.kind == ChatRow.Kind.BOT }) }
+    // On a phone: the file open full screen, from the list it was opened in, and the bot whose files its profile opened.
+    var phoneArtifact by remember { mutableStateOf<Pair<ArtifactsViewModel, Artifact>?>(null) }
+    var botArtifacts by remember { mutableStateOf<String?>(null) }
+    val openBotOfArtifact: (String) -> Unit = { botId ->
+        phoneArtifact = null
+        botArtifacts = null
+        profileBot = null
+        settingsModel.closePage()
+        state.list.botRow(botId)?.let(openRow)
+        destination = Destination.CHATS
+    }
     var newBot by remember { mutableStateOf(start.newBot) }
     // The archived bots: their count ends the chat list, and the list replaces it when open.
     val archived = viewModel(key = "archived") {
@@ -581,10 +613,23 @@ private fun HomeContent(
                     if (!wide) profileBot = null
                 }
             },
+            onOpenArtifacts = {
+                if (wide) {
+                    artifacts.showBot(botId)
+                    destination = Destination.ARTIFACTS
+                } else {
+                    botArtifacts = botId
+                }
+            },
             modifier = modifier,
         )
     }
     val openNewBot: () -> Unit = { newBot = true }
+    // The bot templates, on a server that has them.
+    var templatesOpen by remember { mutableStateOf(false) }
+    val openTemplates: (() -> Unit)? = if (ServerRoute.BOT_TEMPLATES in routes) ({ templatesOpen = true }) else null
+    // The menu command outlives the first composition, when the server's routes are not read yet.
+    val currentOpenTemplates by rememberUpdatedState(openTemplates)
     val onCleared: (ChatRow) -> Unit = { if (openChat?.key == it.key) cleared++ }
     val searchFocus = remember { FocusRequester() }
     var focusSearch by remember { mutableStateOf(0) }
@@ -604,6 +649,7 @@ private fun HomeContent(
         commands.commands.collect { command ->
             when (command) {
                 AppCommand.NewChat -> openNewBot()
+                AppCommand.NewFromTemplate -> currentOpenTemplates?.invoke()
                 AppCommand.Search -> searchChats()
                 // The open chat opens its find bar; with none open, Command-F searches the list.
                 AppCommand.FindInChat -> if (destination != Destination.CHATS || openChat == null) searchChats()
@@ -753,6 +799,7 @@ private fun HomeContent(
                                         store,
                                         wide = true,
                                         onNewBot = openNewBot,
+                                        onFromTemplate = openTemplates,
                                         spaceId = space?.spaceId,
                                         onSelectSpace = showSpace,
                                         selected = open?.key,
@@ -797,11 +844,13 @@ private fun HomeContent(
                                         offline = state.offline,
                                         onRetry = { scope.launch { store.refresh(userInitiated = true) } },
                                         onNewBot = openNewBot,
+                                        onFromTemplate = openTemplates,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
                             },
                         )
+                        destination == Destination.ARTIFACTS -> ArtifactsPage(artifacts, artifactBots, onOpenBot = openBotOfArtifact, modifier = page.panel())
                         destination.comingSoon -> ComingSoonPane(stringResource(destination.title), destination.railIcon, page.panel())
                         destination == Destination.USAGE -> split(SplitScreen.USAGE, page, null, { UsageSidebar(usageState, usage::open) }, { UsageScreen(usage, usageState) })
                         else -> split(
@@ -831,6 +880,7 @@ private fun HomeContent(
                             store,
                             wide = false,
                             onNewBot = openNewBot,
+                            onFromTemplate = openTemplates,
                             spaceId = space?.spaceId,
                             onSelectSpace = showSpace,
                             account = account,
@@ -858,6 +908,17 @@ private fun HomeContent(
                 if (showArchived) add(page("archived") { ArchivedPane(archived, wide = false, onBack = closeArchived, onRestored = onRestored, spaceId = space?.spaceId) })
                 if (open != null) add(page(open.key) { chat(open, false) })
                 profileBot?.let { id -> add(page("profile $id") { profile(id, false, Modifier) }) }
+                botArtifacts?.let { id ->
+                    add(
+                        page("artifacts $id") {
+                            val ofBot = viewModel(key = "artifacts-$artifactsSpace-$id") { ArtifactsViewModel(ArtifactsApi(session.appTransport { artifactsSpace }), botId = id) }
+                            PhoneBotArtifactsPage(ofBot, artifactBots, onBack = { botArtifacts = null }, onOpen = { phoneArtifact = ofBot to it })
+                        },
+                    )
+                }
+                phoneArtifact?.let { (model, file) ->
+                    add(page("artifact ${file.id}") { PhoneArtifactViewer(model, file, artifactBots, onBack = { phoneArtifact = null }, onOpenBot = openBotOfArtifact) })
+                }
                 if (destination.comingSoon) {
                     val place = destination
                     add(page(place) { PhoneComingSoonPage(stringResource(place.title), if (place == Destination.CONNECT) Nadi2Icons.Blocks else place.railIcon, onBack = { destination = Destination.CHATS }) })
@@ -867,15 +928,20 @@ private fun HomeContent(
                 phonePages,
                 onBack = {
                     when {
+                        phoneArtifact != null -> phoneArtifact = null
                         destination.comingSoon -> destination = Destination.CHATS
+                        botArtifacts != null -> botArtifacts = null
                         profileBot != null -> profileBot = null
                         openChat != null -> openChat = null
                         else -> closeArchived()
                     }
                 },
             )
-            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) })
-            if (destination == Destination.SETTINGS) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = { destination = Destination.CHATS })
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }) {
+                PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
+            }
+            // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.
+            if (destination == Destination.SETTINGS && phoneArtifact == null) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = { destination = Destination.CHATS })
         }
     }
 
@@ -888,6 +954,32 @@ private fun HomeContent(
             delete = { deleteMemories -> store.remove(row, deleteMemories) },
             onDeleted = { groupIds -> onDeleted(row.id, groupIds) },
             onDismiss = { deleting = null },
+        )
+    }
+    if (templatesOpen) {
+        val spaceId = space?.spaceId
+        val templates = viewModel(key = "templates-$spaceId") {
+            BotTemplatesViewModel(BotTemplatesStore(BotTemplatesApi(session.appApi { spaceId }, deviceZone = { TimeZone.currentSystemDefault().id })))
+        }
+        BotTemplatesFlow(
+            templates,
+            wide = Nadi2Theme.isDesktop,
+            onDismiss = { templatesOpen = false },
+            openBot = { bot ->
+                // The server's answer to a create describes the bot, which the list may not have yet. A
+                // bot known only by its id, from the template list, must be in the list read again.
+                val described = bot.color != null
+                val row = state.list.botRow(bot.id)
+                    ?: if (described) bot.toChatRow() else store.refresh().let { store.state.value.list.botRow(bot.id) }
+                if (row != null) {
+                    templatesOpen = false
+                    openRow(row)
+                    profileBot = null
+                    destination = Destination.CHATS
+                    if (described) scope.launch { store.refresh() }
+                }
+                row != null
+            },
         )
     }
     if (newBot) {
@@ -1068,7 +1160,7 @@ private fun WithBotModels(
 
 /** The wide layout's chat panel while no chat is open: offline notice, or what to do next. */
 @Composable
-private fun ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onNewBot: () -> Unit, modifier: Modifier = Modifier) {
+private fun ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onNewBot: () -> Unit, onFromTemplate: (() -> Unit)?, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     Column(modifier) {
         if (offline) OfflineBanner(stringResource(Res.string.home_offline_pane), onRetry = onRetry)
@@ -1079,6 +1171,8 @@ private fun ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onNe
                     stringResource(Res.string.home_no_chats_body),
                     actionLabel = stringResource(Res.string.home_new_bot),
                     onAction = onNewBot,
+                    linkLabel = onFromTemplate?.let { stringResource(Res.string.templates_add_from) },
+                    onLink = { onFromTemplate?.invoke() },
                 )
             } else {
                 Text(stringResource(Res.string.home_choose_chat), color = colors.faintForeground, style = Nadi2Theme.type.secondary, textAlign = TextAlign.Center)
@@ -1130,6 +1224,21 @@ internal fun ArchivedBot.toChatRow() = ChatRow(
     kind = ChatRow.Kind.BOT,
     name = name,
     preview = preview,
+    updatedAt = null,
+    color = color,
+    memberColors = emptyList(),
+    pinned = false,
+    unread = false,
+    spaceId = spaceId,
+    logoAvatar = logoAvatar,
+)
+
+/** A chat row for a bot a template just made, which the list may not have yet. */
+private fun TemplateBot.toChatRow() = ChatRow(
+    id = id,
+    kind = ChatRow.Kind.BOT,
+    name = name,
+    preview = "",
     updatedAt = null,
     color = color,
     memberColors = emptyList(),

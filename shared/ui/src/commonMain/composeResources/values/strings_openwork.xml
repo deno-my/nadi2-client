@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A bot's open work (its scratchpad): the profile section, the full list and the editor. Malay is in values-ms. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="openwork_title">Open work</string>
+    <string name="openwork_new">Add item</string>
+    <string name="openwork_add_title">Add open work</string>
+    <string name="openwork_add">Add</string>
+    <string name="openwork_what">What needs doing</string>
+    <string name="openwork_notes">Notes</string>
+    <string name="openwork_notes_optional">Optional</string>
+    <string name="openwork_counter">%1$d / %2$d</string>
+    <string name="openwork_status">Status</string>
+    <string name="openwork_status_open">Open</string>
+    <string name="openwork_status_parked">Parked</string>
+    <string name="openwork_status_done">Done</string>
+    <string name="openwork_reopen">Reopen</string>
+    <string name="openwork_show_more">Show more (%1$d)</string>
+    <string name="openwork_empty">Nothing open. When %1$s takes on something that needs more than one step, it shows here.</string>
+    <string name="openwork_read_only">Only people who can edit %1$s can tick or remove items.</string>
+    <string name="openwork_hint">%1$s keeps this list while it works. Tick an item when it is done, or swipe it to remove it.</string>
+    <string name="openwork_hint_desktop">%1$s keeps this list while it works. Tick an item when it is done.</string>
+    <string name="openwork_mark_done">Mark done</string>
+    <string name="openwork_marked_done">Marked done</string>
+    <string name="openwork_removed">Removed</string>
+    <string name="openwork_undo">Undo</string>
+    <string name="openwork_edit">Edit</string>
+    <string name="openwork_remove">Remove</string>
+    <string name="openwork_save">Save</string>
+    <string name="openwork_load_failed">Could not load the open work.</string>
+    <string name="openwork_added">Added %1$s</string>
+    <string name="openwork_added_changed">Added %1$s, changed %2$s</string>
+    <string name="openwork_day_at">%1$s at %2$s</string>
+    <string name="openwork_today">today</string>
+    <string name="openwork_yesterday">yesterday</string>
+    <string name="openwork_on_date">on %1$s</string>
+</resources>

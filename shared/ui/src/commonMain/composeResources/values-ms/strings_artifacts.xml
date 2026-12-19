@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Space's files: the Artifacts page, its viewer and the bot profile's row. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="artifacts_search">Cari artifak</string>
+    <string name="artifacts_all_bots">Semua bot</string>
+    <string name="artifacts_all_time">Sepanjang masa</string>
+    <string name="artifacts_today">Hari ini</string>
+    <string name="artifacts_this_week">Minggu ini</string>
+    <string name="artifacts_this_month">Bulan ini</string>
+    <string name="artifacts_all_files">Semua fail</string>
+    <string name="artifacts_made_by_bots">Dibuat oleh bot</string>
+    <string name="artifacts_show_cards">Tunjuk sebagai kad</string>
+    <string name="artifacts_show_list">Tunjuk sebagai senarai</string>
+    <string name="artifacts_empty_title">Belum ada artifak</string>
+    <string name="artifacts_empty_text">Fail yang dibuat oleh bot anda, seperti laporan, dokumen dan gambar, terkumpul di sini.</string>
+    <string name="artifacts_no_match_title">Tiada artifak yang sepadan</string>
+    <string name="artifacts_no_match_query">Tiada yang sepadan dengan “%1$s” dengan penapis ini.</string>
+    <string name="artifacts_no_match">Tiada yang sepadan dengan penapis ini.</string>
+    <string name="artifacts_clear_filters">Kosongkan penapis</string>
+    <string name="artifacts_load_failed">Tidak dapat memuatkan artifak.</string>
+    <string name="artifacts_bot_files">Fail yang dibuat oleh %1$s</string>
+    <string name="artifact_version_when">v%1$d (%2$s)</string>
+    <string name="artifact_version_ago">v%1$d, %2$s</string>
+    <string name="artifact_latest">Terkini</string>
+    <string name="artifact_version_row">Versi %1$d, %2$s</string>
+    <string name="artifact_versions">Versi</string>
+    <string name="artifact_versions_text">%1$s menyimpan versi baharu setiap kali ia mengubah fail ini.</string>
+    <string name="artifact_copy">Salin</string>
+    <string name="artifact_copy_text">Salin teks</string>
+    <string name="artifact_copied">Disalin</string>
+    <string name="artifact_share">Kongsi</string>
+    <string name="artifact_download">Muat turun</string>
+    <string name="artifact_save_to_files">Simpan ke Fail</string>
+    <string name="artifact_more">Lagi</string>
+    <string name="artifact_open_bot">Buka %1$s</string>
+    <string name="artifact_hide_list">Sembunyikan senarai</string>
+    <string name="artifact_show_list">Tunjukkan senarai</string>
+    <string name="artifact_delete">Padam</string>
+    <string name="artifact_delete_title">Padam "%1$s"?</string>
+    <plurals name="artifact_delete_text">
+        <item quantity="one">Ini memadam fail ini. Anda tidak boleh membuat asal.</item>
+        <item quantity="other">Ini memadam kesemua %1$d versi fail ini. Anda tidak boleh membuat asal.</item>
+    </plurals>
+    <string name="artifact_isolated">Pratonton terasing: tiada akses ke akaun anda</string>
+    <string name="artifact_no_preview">Tiada pratonton untuk jenis fail ini. Bukanya dalam app lain.</string>
+    <string name="artifact_open_in">Buka dalam…</string>
+    <string name="artifact_delete_refused">Hanya pencipta bot ini atau pemilik Ruang boleh memadam failnya.</string>
+    <string name="artifact_load_failed">Tidak dapat memuatkan fail ini.</string>
+    <string name="artifact_try_again">Cuba lagi</string>
+    <string name="artifact_just_now">Baru tadi</string>
+    <string name="artifact_minutes_ago">%1$d min lalu</string>
+    <plurals name="artifact_hours_ago">
+        <item quantity="one">%1$d jam lalu</item>
+        <item quantity="other">%1$d jam lalu</item>
+    </plurals>
+    <string name="artifact_day_time">%1$s, %2$s</string>
+</resources>
