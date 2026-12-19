@@ -16,6 +16,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.waitUntilDoesNotExist
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.waitUntilExactlyOneExists
 import androidx.compose.ui.unit.dp
@@ -207,6 +212,11 @@ class AppsUiTest {
         onAllNodesWithText("Connect").fetchSemanticsNodes().size.let { assertTrue(it >= 1) }
         onNodeWithText("Connect").performClick()
         waitUntilExactlyOneExists(hasText("GitHub did not accept this key. Check that you copied all of it."), timeoutMillis = 5_000)
+        // Esc leaves the key field, and the next Esc closes the app.
+        onNode(hasContentDescription("API key") and hasSetTextAction()).performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onRoot().performKeyInput { pressKey(Key.Escape) }
+        waitUntilDoesNotExist(hasText("Get a GitHub API key"))
     }
 
     @Test

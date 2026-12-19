@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -466,6 +467,8 @@ private fun AppSheet(model: AppsViewModel, subject: AppPageSubject, bots: List<C
     Box(
         Modifier.fillMaxSize().background(colors.overlay).pointerInput(onClose) { detectTapGestures { onClose() } }
             .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) { onClose(); true } else false }
+            // Esc in a field only leaves it; the sheet takes focus back so the next Esc closes it.
+            .onFocusChanged { if (!it.hasFocus) runCatching { focus.requestFocus() } }
             .focusRequester(focus).focusable(),
         contentAlignment = Alignment.Center,
     ) {
