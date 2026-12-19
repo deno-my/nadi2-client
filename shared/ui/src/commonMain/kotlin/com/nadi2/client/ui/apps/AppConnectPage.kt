@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -154,7 +155,7 @@ fun AppConnectPage(model: AppsViewModel, bots: List<ChatRow>, modifier: Modifier
                 when {
                     !state.ready && state.error != null -> LoadFailed(model, Modifier.align(Alignment.Center))
                     !state.ready -> Spinner()
-                    tab == AppsTab.CONNECTED && shownCategory == null -> ConnectedTable(model, state, bots, onBrowse = { model.showTab(AppsTab.ALL) })
+                    tab == AppsTab.CONNECTED && shownCategory == null -> ConnectedTable(model, state, bots, query, onBrowse = { model.showTab(AppsTab.ALL) })
                     query.isNotBlank() -> {
                         val apps = state.catalog!!.apps.filter { shownCategory == null || it.category == shownCategory.id }.matching(query)
                         if (apps.isEmpty()) NoMatch(query, Modifier.align(Alignment.Center)) else CardGrid(model, state, apps)
@@ -218,13 +219,11 @@ private fun Header(model: AppsViewModel, state: AppsState, tab: AppsTab, search:
                 )
             }
             Spacer(Modifier.weight(1f))
-            if (tab == AppsTab.ALL || category != null) {
-                SearchField(
-                    search, Modifier.widthIn(max = 330.dp),
-                    placeholder = if (category != null) stringResource(Res.string.apps_search_in, category) else stringResource(Res.string.apps_search),
-                    onClear = { search.clearText() },
-                )
-            }
+            SearchField(
+                search, Modifier.widthIn(max = 330.dp),
+                placeholder = if (category != null) stringResource(Res.string.apps_search_in, category) else stringResource(Res.string.apps_search),
+                onClear = { search.clearText() },
+            )
         }
         if (tab == AppsTab.ALL && category == null) {
             Spacer(Modifier.height(10.dp))
@@ -309,7 +308,7 @@ private fun AppCard(app: CatalogApp, mark: AppMark, onClick: () -> Unit, modifie
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(Nadi2Radius.card)
     Box(
-        modifier.clip(shape).background(colors.dialog).hairline(colors.cardOutline, shape).clickable(role = Role.Button, onClick = onClick).heightIn(min = 76.dp),
+        modifier.clip(shape).background(colors.dialog).hairline(colors.cardOutline, shape).clickable(role = Role.Button, onClick = onClick).markWords(mark).heightIn(min = 76.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             AppLogo(app.name, app.logo, 44.dp, appId = app.id)
@@ -322,15 +321,27 @@ private fun AppCard(app: CatalogApp, mark: AppMark, onClick: () -> Unit, modifie
     }
 }
 
-/** The green check of a connected app, or the amber warning of one that needs the person. */
+/** The green check of a connected app, or the amber warning of one that needs the person. Its words are
+ *  the row's [markWords], so a screen reader says the app's name first. */
 @Composable
 internal fun MarkIcon(mark: AppMark, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 15.dp) {
     val colors = Nadi2Theme.colors
     when (mark) {
-        AppMark.CONNECTED -> Nadi2Icon(Nadi2Icons.Check, size, colors.success, modifier, contentDescription = stringResource(Res.string.apps_mark_connected))
-        AppMark.NEEDS_YOU -> Nadi2Icon(Nadi2Icons.TriangleAlert, size, colors.warning, modifier, contentDescription = stringResource(Res.string.apps_mark_needs_you))
+        AppMark.CONNECTED -> Nadi2Icon(Nadi2Icons.Check, size, colors.success, modifier, contentDescription = null)
+        AppMark.NEEDS_YOU -> Nadi2Icon(Nadi2Icons.TriangleAlert, size, colors.warning, modifier, contentDescription = null)
         AppMark.NONE -> Unit
     }
+}
+
+/** What a row's mark says, as its state. */
+@Composable
+internal fun Modifier.markWords(mark: AppMark): Modifier {
+    val words = when (mark) {
+        AppMark.CONNECTED -> stringResource(Res.string.apps_mark_connected)
+        AppMark.NEEDS_YOU -> stringResource(Res.string.apps_mark_needs_you)
+        AppMark.NONE -> return this
+    }
+    return semantics { stateDescription = words }
 }
 
 /**
@@ -338,10 +349,19 @@ internal fun MarkIcon(mark: AppMark, modifier: Modifier = Modifier, size: androi
  * Tools), then the custom servers made on the web. A row opens the app's sheet.
  */
 @Composable
-private fun ConnectedTable(model: AppsViewModel, state: AppsState, bots: List<ChatRow>, onBrowse: () -> Unit) {
+private fun ConnectedTable(model: AppsViewModel, state: AppsState, bots: List<ChatRow>, query: String, onBrowse: () -> Unit) {
     val colors = Nadi2Theme.colors
-    val custom = state.custom
-    val accounts = state.accounts.filter { it !in custom }
+    val words = query.trim()
+    // Each app's accounts together, by the app's name and then the account's.
+    val shown = state.accounts
+        .filter { words.isEmpty() || it.name.contains(words, ignoreCase = true) || state.app(it.appId)?.name?.contains(words, ignoreCase = true) == true }
+        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, { a: AppAccount -> state.app(a.appId)?.name ?: a.name }).thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    val custom = state.custom.let { all -> shown.filter { it in all } }
+    val accounts = shown.filter { it !in custom }
+    if (state.accounts.isNotEmpty() && shown.isEmpty()) {
+        Box(Modifier.fillMaxSize()) { NoMatch(words, Modifier.align(Alignment.Center)) }
+        return
+    }
     if (state.accounts.isEmpty()) {
         Box(Modifier.fillMaxSize()) {
             EmptyState(
@@ -415,11 +435,12 @@ private fun Table(model: AppsViewModel, state: AppsState, accounts: List<AppAcco
                     if (account.allBots || mine.isEmpty()) {
                         Nadi2Icon(Nadi2Icons.Users, 15.dp, colors.mutedForeground)
                     } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) { mine.take(3).forEach { BotAvatar(it.color, it.id, 18.dp, logo = it.logoAvatar) } }
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { mine.take(3).forEach { BotAvatar(it.color, it.id, 18.dp, logo = it.logoAvatar) } }
                     }
                     Text(botsWords(account, bots), color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(account.toolCount?.let { pluralStringResource(Res.plurals.account_tools, it, it) }.orEmpty(), Modifier.weight(ColumnWeights[4]), color = colors.foreground, style = Nadi2Theme.type.body)
+                val tools = account.toolCount?.let { pluralStringResource(Res.plurals.account_tools, it, it) }
+                if (tools != null) Text(tools, Modifier.weight(ColumnWeights[4]), color = colors.foreground, style = Nadi2Theme.type.body) else Spacer(Modifier.weight(ColumnWeights[4]))
                 Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground, Modifier.width(24.dp))
             }
         }

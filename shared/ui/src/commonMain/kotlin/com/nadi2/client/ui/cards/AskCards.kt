@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -548,6 +549,7 @@ private fun ChatAppCard(message: ChatMessage, card: MessagePart.AppConnect, host
     val apps = LocalAppCards.current
     val botId = message.botId ?: LocalChatBot.current
     if (apps == null) return AppConnectCard(card, onConnect = host?.let { { it.onConnectApp(message, card) } })
+    LaunchedEffect(apps) { apps.model.readOnce() }
     val state by apps.model.state.collectAsState()
     val busy by apps.model.busy.collectAsState()
     val signingIn = state.signingIn?.appId == card.appId && card.appId != null
@@ -556,8 +558,9 @@ private fun ChatAppCard(message: ChatMessage, card: MessagePart.AppConnect, host
         onConnect = host?.let { { it.onConnectApp(message, card) } },
         state = apps.state(card.appId, botId),
         botName = botId?.let(apps.botName),
-        onUseInBot = { apps.useInBot(card.appId, botId, message.id) },
+        onUseInBot = { apps.useInBot(card.appId, botId) },
         busy = busy || signingIn,
         logo = state.app(card.appId)?.logo,
+        catalogLine = state.app(card.appId)?.line,
     )
 }

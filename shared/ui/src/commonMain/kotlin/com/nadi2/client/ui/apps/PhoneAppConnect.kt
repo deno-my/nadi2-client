@@ -270,7 +270,7 @@ private fun GroupedRow(index: Int, last: Int, content: @Composable () -> Unit) {
 private fun AppRow(name: String, line: String, logo: String?, appId: String?, mark: AppMark, custom: Boolean = false, lineColor: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(horizontal = Nadi2Spacing.lg, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).markWords(mark).heightIn(min = 64.dp).padding(horizontal = Nadi2Spacing.lg, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
     ) {

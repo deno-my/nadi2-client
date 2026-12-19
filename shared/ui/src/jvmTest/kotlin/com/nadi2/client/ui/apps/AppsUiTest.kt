@@ -9,6 +9,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -126,8 +127,8 @@ class AppsUiTest {
         show(Server(listOf(account("s1", "notion"), account("s2", "github", status = "not_working", kind = "key"))))
         waitUntilExactlyOneExists(hasText("Engineering"), timeoutMillis = 10_000)
         onNodeWithText("Connect the apps your bots use. You sign in on the app's own page, then choose which bots can use it.").assertExists()
-        onNodeWithContentDescription("Connected").assertExists()
-        onNodeWithContentDescription("Needs you").assertExists()
+        onNode(hasText("Notion") and hasStateDescription("Connected")).assertExists()
+        onNode(hasText("GitHub") and hasStateDescription("Needs you")).assertExists()
         // Four columns at this width: the fifth app waits for See all.
         onNodeWithText("ClickUp").assertDoesNotExist()
         onAllNodesWithText("See all")[0].performClick()

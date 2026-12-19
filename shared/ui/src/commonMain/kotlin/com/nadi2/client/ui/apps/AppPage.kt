@@ -438,7 +438,7 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
     }
     if (disconnecting) {
         ConfirmDialog(
-            title = stringResource(Res.string.account_disconnect_title, appName, account.name),
+            title = stringResource(Res.string.account_disconnect_title, accountTitle(appName, account.name)),
             message = stringResource(Res.string.account_disconnect_text),
             confirmLabel = stringResource(Res.string.account_disconnect),
             onConfirm = {
@@ -648,7 +648,7 @@ private fun KeyDialog(model: AppsViewModel, app: CatalogApp, account: AppAccount
     }
     Nadi2Dialog(onDismiss) {
         ConfirmContent(
-            title = stringResource(Res.string.app_update_key_title, "${app.name} (${account.name})"),
+            title = stringResource(Res.string.app_update_key_title, accountTitle(app.name, account.name)),
             message = stringResource(Res.string.app_key_note, app.name),
             confirmLabel = stringResource(Res.string.app_save),
             onConfirm = save,
@@ -674,3 +674,7 @@ internal val CatalogApp.offersKey: Boolean get() = connect == ConnectKind.SIGN_I
 internal fun UseKeyLink(app: CatalogApp, onKeyForm: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     if (app.offersKey) LinkText(stringResource(Res.string.app_key_use), { onKeyForm(true) }, modifier)
 }
+
+/** "Notion (Work)", or just the app's name when the account has no name of its own. */
+internal fun accountTitle(appName: String, accountName: String): String =
+    if (accountName.isBlank() || accountName.equals(appName, ignoreCase = true)) appName else "$appName ($accountName)"

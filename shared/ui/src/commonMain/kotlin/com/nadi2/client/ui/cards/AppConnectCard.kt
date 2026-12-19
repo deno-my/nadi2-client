@@ -36,7 +36,7 @@ import com.nadi2.client.ui.resources.card_use_in_bot
  * An app the bot suggests connecting: its logo or first letter, its name and what it does, and
  * how it stands for this bot ([state]): Connect, "Use in Nadi" when another bot has it, or
  * Connected. Without [state] the message's own status says; without [onConnect] the card only
- * shows the app.
+ * shows the app. A card without its own description shows the catalog's [catalogLine].
  */
 @Composable
 fun AppConnectCard(
@@ -48,11 +48,12 @@ fun AppConnectCard(
     onUseInBot: (() -> Unit)? = null,
     busy: Boolean = false,
     logo: String? = null,
+    catalogLine: String? = null,
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val shape = RoundedCornerShape(Nadi2Radius.card)
-    val line = app.description ?: if (app.appId == "notion") stringResource(Res.string.app_line_notion) else null
+    val line = app.description ?: catalogLine ?: if (app.appId == "notion") stringResource(Res.string.app_line_notion) else null
     val connected = state?.let { it == BotAppState.CONNECTED } ?: app.connected
     Row(
         modifier

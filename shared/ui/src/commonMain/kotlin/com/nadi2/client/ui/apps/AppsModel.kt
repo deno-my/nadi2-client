@@ -71,7 +71,15 @@ class AppsViewModel(
     private var connecting: Job? = null
 
     fun refresh() {
+        read = true
         work.launch { store.refresh() }
+    }
+
+    private var read = false
+
+    /** Reads the catalog and accounts once, for a chat card or a bot's profile shown before App Connect. */
+    fun readOnce() {
+        if (!read) refresh()
     }
 
     fun showTab(tab: AppsTab) {
@@ -161,9 +169,9 @@ class AppsViewModel(
         work.launch { store.setForBot(account.id, botId, on, everyBot) }
     }
 
-    fun useInBot(botId: String, botName: String, account: AppAccount, appName: String, messageId: String?) {
+    fun useInBot(botId: String, botName: String, account: AppAccount, appName: String) {
         work.launch {
-            if (store.useInBot(botId, account.id, messageId = messageId)) mutableToast.value = AppsToast.Connected(appName, botName)
+            if (store.useInBot(botId, account.id)) mutableToast.value = AppsToast.Connected(appName, botName)
         }
     }
 

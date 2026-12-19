@@ -80,7 +80,7 @@
     <string name="account_rename_label">Nama akaun</string>
     <string name="account_sign_in_again">Log masuk semula</string>
     <string name="account_disconnect">Putuskan sambungan</string>
-    <string name="account_disconnect_title">Putuskan sambungan %1$s (%2$s)?</string>
+    <string name="account_disconnect_title">Putuskan sambungan %1$s?</string>
     <string name="account_disconnect_text">Bot anda berhenti menggunakan akaun ini, dan log masuknya dipadam daripada Nadi Bot. Anda boleh menyambungkannya semula pada bila-bila masa.</string>
     <string name="account_managed">Diurus oleh organisasi anda.</string>
     <string name="account_checked">%1$s berfungsi.</string>
@@ -112,7 +112,6 @@
     <string name="bot_apps_section">Apl</string>
     <string name="bot_apps_row">Apl yang boleh digunakan oleh %1$s</string>
     <string name="bot_apps_text">Hidupkan apl untuk membenarkan %1$s menggunakannya dalam sembang dan rutin.</string>
-    <string name="bot_apps_connected">Apl yang disambungkan</string>
     <string name="bot_apps_all_note">Mematikan apl yang dihidupkan untuk semua bot mengekalkannya untuk bot anda yang lain.</string>
     <string name="bot_apps_on_for_all">Dihidupkan untuk semua bot</string>
     <string name="bot_apps_connect_another">Sambungkan apl lain</string>

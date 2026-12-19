@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.apps.AppAccount
 import com.nadi2.client.data.apps.AppsState
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
@@ -26,7 +28,6 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_apps_all_note
 import com.nadi2.client.ui.resources.bot_apps_connect_another
-import com.nadi2.client.ui.resources.bot_apps_connected
 import com.nadi2.client.ui.resources.bot_apps_none
 import com.nadi2.client.ui.resources.bot_apps_on_for_all
 import com.nadi2.client.ui.resources.bot_apps_row
@@ -79,7 +80,12 @@ fun BotAppsContent(model: AppsViewModel, botId: String, botName: String, bots: L
     val state by model.state.collectAsState()
     val everyBot = bots.map { it.id }.ifEmpty { listOf(botId) }
     val onForAll = stringResource(Res.string.bot_apps_on_for_all)
-    val accounts = state.accounts
+    // Each app's accounts together by name, then the custom servers.
+    val accounts = state.accounts.sortedWith(
+        compareBy<AppAccount> { state.app(it.appId) == null }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { state.app(it.appId)?.name ?: it.name }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
+    )
     val connectAnother = stringResource(Res.string.bot_apps_connect_another)
     Column {
         Text(stringResource(Res.string.bot_apps_text, botName), Modifier.padding(start = if (Nadi2Theme.isDesktop) 0.dp else 4.dp, bottom = Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
@@ -87,7 +93,7 @@ fun BotAppsContent(model: AppsViewModel, botId: String, botName: String, bots: L
             Text(stringResource(Res.string.bot_apps_none, botName), Modifier.padding(bottom = Nadi2Spacing.md), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
         }
         if (accounts.isNotEmpty()) {
-            SettingsSection(stringResource(Res.string.bot_apps_connected), footer = stringResource(Res.string.bot_apps_all_note)) {
+            SettingsSection(null, footer = stringResource(Res.string.bot_apps_all_note)) {
                 accounts.forEach { account ->
                     val app = state.app(account.appId)
                     val name = app?.name ?: account.name
@@ -102,7 +108,7 @@ fun BotAppsContent(model: AppsViewModel, botId: String, botName: String, bots: L
                                 Text(
                                     buildAnnotatedString {
                                         append(name)
-                                        if (app != null) withStyle(SpanStyle(color = colors.mutedForeground)) { append(" ${account.name}") }
+                                        if (app != null && !account.name.equals(name, ignoreCase = true)) withStyle(SpanStyle(color = colors.mutedForeground)) { append(" ${account.name}") }
                                     },
                                     color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1,
                                 )
@@ -118,8 +124,12 @@ fun BotAppsContent(model: AppsViewModel, botId: String, botName: String, bots: L
             }
             Spacer(Modifier.height(Nadi2Spacing.lg))
         }
-        SettingsSection(null) {
-            row(connectAnother, icon = Nadi2Icons.Plus, titleColor = colors.link, iconTint = colors.link, onClick = onConnectAnother)
+        if (Nadi2Theme.isDesktop) {
+            Nadi2Button(connectAnother, onClick = onConnectAnother, variant = ButtonVariant.OUTLINE, icon = Nadi2Icons.Plus)
+        } else {
+            SettingsSection(null) {
+                row(connectAnother, icon = Nadi2Icons.Plus, titleColor = colors.link, iconTint = colors.link, onClick = onConnectAnother)
+            }
         }
     }
 }

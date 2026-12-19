@@ -80,7 +80,7 @@
     <string name="account_rename_label">Account name</string>
     <string name="account_sign_in_again">Sign in again</string>
     <string name="account_disconnect">Disconnect</string>
-    <string name="account_disconnect_title">Disconnect %1$s (%2$s)?</string>
+    <string name="account_disconnect_title">Disconnect %1$s?</string>
     <string name="account_disconnect_text">Your bots stop using this account, and the sign-in is deleted from Nadi Bot. You can connect it again at any time.</string>
     <string name="account_managed">Managed by your organization.</string>
     <string name="account_checked">%1$s is working.</string>
@@ -112,7 +112,6 @@
     <string name="bot_apps_section">Apps</string>
     <string name="bot_apps_row">Apps %1$s can use</string>
     <string name="bot_apps_text">Switch an app on to let %1$s use it in chats and routines.</string>
-    <string name="bot_apps_connected">Connected apps</string>
     <string name="bot_apps_all_note">Turning off an app that is on for all bots keeps it on for your other bots.</string>
     <string name="bot_apps_on_for_all">On for all bots</string>
     <string name="bot_apps_connect_another">Connect another app</string>

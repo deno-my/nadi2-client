@@ -41,12 +41,13 @@ class AppCards(val model: AppsViewModel) {
         }
     }
 
-    /** Lets the chat's bot use the app's first working account, as "Use in Nadi" does. */
-    fun useInBot(appId: String?, botId: String?, messageId: String) {
+    /** Lets the chat's bot use the app's first working account, as "Use in Nadi" does. The card names
+     *  no account, so the server is not told which message it was. */
+    fun useInBot(appId: String?, botId: String?) {
         val state = model.state.value
         val app = state.app(appId) ?: return
         val account = state.accountsOf(app.id).firstOrNull { it.status == AccountStatus.CONNECTED } ?: return
-        if (botId != null) model.useInBot(botId, botName(botId).orEmpty(), account, app.name, messageId)
+        if (botId != null) model.useInBot(botId, botName(botId).orEmpty(), account, app.name)
     }
 }
 
