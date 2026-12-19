@@ -1,0 +1,289 @@
+package com.nadi2.client.ui.apps
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.waitUntilExactlyOneExists
+import androidx.compose.ui.unit.dp
+import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.apps.AppSignInMode
+import com.nadi2.client.data.apps.AppsApi
+import com.nadi2.client.data.apps.AppsStore
+import com.nadi2.client.data.apps.BotAppState
+import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.ui.cards.AppConnectCard
+import com.nadi2.client.ui.components.LocalMenuHost
+import com.nadi2.client.ui.components.MenuHost
+import com.nadi2.client.ui.components.MenuLayer
+import com.nadi2.client.ui.theme.Nadi2FormFactor
+import com.nadi2.client.ui.theme.Nadi2Theme
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.http.content.OutgoingContent
+import java.util.Collections
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class AppsUiTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @AfterTest
+    fun stop() = scope.cancel()
+
+    private val json = headersOf(HttpHeaders.ContentType, "application/json")
+
+    private fun app(id: String, name: String, category: String, connect: String = "sign_in", line: String = "$name things") =
+        """{"id":"$id","name":"$name","category":"$category","line":"$line","about":"$name is where your team works.","abilities":["Read $name pages"],"keywords":[],"connect":"$connect","logo":null${if (connect == "key") ""","keyHelpUrl":"https://example.test/keys"""" else ""}}"""
+
+    private val catalog = """{"categories":[{"id":"productivity","name":"Productivity"},{"id":"engineering","name":"Engineering"}],"apps":[""" +
+        listOf(
+            app("notion", "Notion", "productivity", line = "Docs, wikis and databases"),
+            app("linear", "Linear", "productivity"),
+            app("trello", "Trello", "productivity"),
+            app("asana", "Asana", "productivity"),
+            app("clickup", "ClickUp", "productivity"),
+            app("github", "GitHub", "engineering", connect = "key"),
+        ).joinToString(",") + "]}"
+
+    private fun account(id: String, appId: String?, name: String = "Work", status: String = "connected", allBots: Boolean = true, bots: List<String> = emptyList(), kind: String = "sign_in", canManage: Boolean = true) =
+        """{"id":"$id","appId":${appId?.let { "\"$it\"" } ?: "null"},"name":"$name","status":"$status","toolCount":14,"allBots":$allBots,"botIds":[${bots.joinToString(",") { "\"$it\"" }}],"keyHint":null,"kind":"$kind","canManage":$canManage,"organization":${!canManage}}"""
+
+    /** A made-up App API with [accounts], and the requests it saw with their bodies. */
+    private inner class Server(var accounts: List<String> = emptyList(), val refuseKey: Boolean = false) {
+        val requests: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val api = AppsApi(
+            AppApiTransport(
+                Nadi2Config("https://example.test"), { "t" },
+                engine = MockEngine { request ->
+                    val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
+                    val path = request.url.encodedPath.removePrefix("/api/app")
+                    requests += "${request.method.value} $path $body".trim()
+                    when {
+                        path == "/apps/catalog" -> respond(catalog, HttpStatusCode.OK, json)
+                        path == "/apps/accounts" -> respond("""{"accounts":[${accounts.joinToString(",")}]}""", HttpStatusCode.OK, json)
+                        path == "/apps/connect" && refuseKey -> respond(
+                            """{"code":"KEY_REFUSED","status":400,"message":"GitHub did not accept this key."}""", HttpStatusCode.BadRequest, json,
+                        )
+                        path.endsWith("/bots") -> respond(account("s1", "notion", allBots = false, bots = listOf("b2")), HttpStatusCode.OK, json)
+                        path.endsWith("/remove") -> {
+                            accounts = emptyList()
+                            respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                        }
+                        else -> respond("""{"status":"already_connected"}""", HttpStatusCode.OK, json)
+                    }
+                },
+            ),
+        )
+    }
+
+    private val bots = listOf(bot("b1", "Nadi"), bot("b2", "Writer"))
+
+    private fun bot(id: String, name: String) = ChatRow(id, ChatRow.Kind.BOT, name, "", null, "#F97316", emptyList(), pinned = false, unread = false)
+
+    private fun ComposeUiTest.show(server: Server, form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, content: @androidx.compose.runtime.Composable (AppsViewModel) -> Unit = { AppConnectPage(it, bots) }): AppsViewModel {
+        val model = AppsViewModel(AppsStore(server.api, AppSignInMode.Browser({ true })), scope)
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = form) {
+                val menus = remember { MenuHost() }
+                CompositionLocalProvider(LocalMenuHost provides menus) {
+                    Box(Modifier.size(if (form == Nadi2FormFactor.DESKTOP) 1280.dp else 400.dp, 860.dp)) {
+                        content(model)
+                        MenuLayer(menus)
+                    }
+                }
+            }
+        }
+        return model
+    }
+
+    @Test
+    fun theCatalogShowsEachCategorysFirstRowAndSeeAllShowsTheRest() = runComposeUiTest {
+        show(Server(listOf(account("s1", "notion"), account("s2", "github", status = "not_working", kind = "key"))))
+        waitUntilExactlyOneExists(hasText("Engineering"), timeoutMillis = 10_000)
+        onNodeWithText("Connect the apps your bots use. You sign in on the app's own page, then choose which bots can use it.").assertExists()
+        onNodeWithContentDescription("Connected").assertExists()
+        onNodeWithContentDescription("Needs you").assertExists()
+        // Four columns at this width: the fifth app waits for See all.
+        onNodeWithText("ClickUp").assertDoesNotExist()
+        onAllNodesWithText("See all")[0].performClick()
+        waitUntilExactlyOneExists(hasText("ClickUp"))
+        onNodeWithText("5 apps").assertExists()
+    }
+
+    @Test
+    fun aSearchWithNoMatchSaysToAskTheBot() = runComposeUiTest {
+        show(Server())
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        onNode(hasSetTextAction()).performTextInput("gmial")
+        waitUntilExactlyOneExists(hasText("No app matches “gmial”"))
+        onNodeWithText("Check the spelling, or ask your bot in a chat. It can find and connect apps that are not listed here.").assertExists()
+    }
+
+    @Test
+    fun anAppNotConnectedSaysHowItSignsIn() = runComposeUiTest {
+        show(Server())
+        waitUntilExactlyOneExists(hasText("Linear"), timeoutMillis = 10_000)
+        onNodeWithText("Linear").performClick()
+        waitUntilExactlyOneExists(hasText("You sign in on Linear's own page. Nadi Bot never sees your password."))
+        onNodeWithText("Connect").assertExists()
+        onNodeWithText("What bots can do").assertExists()
+        onNodeWithText("Read Linear pages").assertExists()
+    }
+
+    @Test
+    fun aConnectedAppShowsItsAccountAndDisconnectAsks() = runComposeUiTest {
+        val server = Server(listOf(account("s1", "notion")))
+        show(server)
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        onNodeWithText("Notion").performClick()
+        waitUntilExactlyOneExists(hasText("Connected, 14 tools"))
+        onNodeWithText("Add another account").assertExists()
+        onNodeWithText("All bots").assertExists()
+        onNodeWithContentDescription("More for Notion, Work").performClick()
+        onNodeWithText("Check connection").assertExists()
+        onNodeWithText("Disconnect").performClick()
+        waitUntilExactlyOneExists(hasText("Disconnect Notion (Work)?"))
+        onNodeWithText("Disconnect").performClick()
+        waitUntil(timeoutMillis = 5_000) { server.requests.any { it.startsWith("POST /apps/accounts/s1/remove") } }
+        waitUntilExactlyOneExists(hasText("Connect"))
+    }
+
+    @Test
+    fun anAccountThatNeedsSignInSaysWhy() = runComposeUiTest {
+        show(Server(listOf(account("s1", "notion", status = "needs_sign_in"))))
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        onNodeWithText("Notion").performClick()
+        waitUntilExactlyOneExists(hasText("Notion asked for a new sign-in, so bots cannot use the Work account until you sign in again."))
+        onNodeWithText("Sign in").assertExists()
+    }
+
+    @Test
+    fun anOrganizationsAccountCannotBeChanged() = runComposeUiTest {
+        show(Server(listOf(account("s1", "notion", canManage = false))))
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        onNodeWithText("Notion").performClick()
+        waitUntilExactlyOneExists(hasText("Managed by your organization."))
+        onNodeWithContentDescription("More for Notion, Work").performClick()
+        onNodeWithText("Check connection").assertExists()
+        onNodeWithText("Disconnect").assertDoesNotExist()
+    }
+
+    @Test
+    fun aRefusedKeyShowsTheAppsSentenceUnderTheField() = runComposeUiTest {
+        val server = Server(refuseKey = true)
+        show(server)
+        waitUntilExactlyOneExists(hasText("GitHub"), timeoutMillis = 10_000)
+        onNodeWithText("GitHub").performClick()
+        waitUntilExactlyOneExists(hasText("Connect"))
+        onNodeWithText("Connect").performClick()
+        waitUntilExactlyOneExists(hasText("Get a GitHub API key"))
+        onNode(hasContentDescription("API key") and hasSetTextAction()).performTextInput("ghp_wrong")
+        onAllNodesWithText("Connect").fetchSemanticsNodes().size.let { assertTrue(it >= 1) }
+        onNodeWithText("Connect").performClick()
+        waitUntilExactlyOneExists(hasText("GitHub did not accept this key. Check that you copied all of it."), timeoutMillis = 5_000)
+    }
+
+    @Test
+    fun nothingConnectedOffersToBrowse() = runComposeUiTest {
+        val model = show(Server())
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        model.showTab(AppsTab.CONNECTED)
+        waitUntilExactlyOneExists(hasText("Nothing connected yet"))
+        onNodeWithText("Browse apps").performClick()
+        waitUntilExactlyOneExists(hasText("Notion"))
+    }
+
+    @Test
+    fun theConnectedTableHasARowPerAccountAndTheCustomServers() = runComposeUiTest {
+        val model = show(Server(listOf(account("s1", "notion"), account("s2", "notion", name = "Personal", allBots = false, bots = listOf("b2")), account("s3", null, name = "Company wiki"))))
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        model.showTab(AppsTab.CONNECTED)
+        waitUntilExactlyOneExists(hasText("1 app, 2 accounts"))
+        onNodeWithText("Writer").assertExists()
+        onNodeWithText("Company wiki").assertExists()
+        onNodeWithText("Custom servers are added and edited in the web app. Here you can choose their bots or disconnect them.").assertExists()
+    }
+
+    @Test
+    fun aPhoneShowsTheCatalogAsGroupedRows() = runComposeUiTest {
+        show(Server(listOf(account("s1", "notion"))), Nadi2FormFactor.TOUCH) { PhoneAppConnectPage(it, bots, onBack = {}) }
+        waitUntilExactlyOneExists(hasText("Productivity"), timeoutMillis = 10_000)
+        onNodeWithText("Docs, wikis and databases").assertExists()
+        onAllNodesWithText("See all").fetchSemanticsNodes().size.let { assertEquals(2, it) }
+    }
+
+    @Test
+    fun aPhonesAppPageShowsWhoCanUseTheAccount() = runComposeUiTest {
+        val model = show(Server(listOf(account("s1", "notion"))), Nadi2FormFactor.TOUCH) { PhoneAppPage(it, "notion", bots, onBack = {}) }
+        model.refresh()
+        waitUntilExactlyOneExists(hasText("Bots that can use it"), timeoutMillis = 10_000)
+        onNodeWithText("All bots").assertExists()
+        onNodeWithText("Add another account").assertExists()
+    }
+
+    @Test
+    fun turningOffAnAllBotsAppForOneBotKeepsItForTheOthers() = runComposeUiTest {
+        val server = Server(listOf(account("s1", "notion")))
+        show(server, Nadi2FormFactor.TOUCH) { BotAppsContent(it, "b1", "Nadi", bots, onConnectAnother = {}) }
+        waitUntilExactlyOneExists(hasText("On for all bots"), timeoutMillis = 10_000)
+        onNodeWithText("Turning off an app that is on for all bots keeps it on for your other bots.").assertExists()
+        onNode(androidx.compose.ui.test.isToggleable()).performClick()
+        waitUntil(timeoutMillis = 5_000) { server.requests.any { it.startsWith("POST /apps/accounts/s1/bots") } }
+        assertTrue(server.requests.any { it == """POST /apps/accounts/s1/bots {"allBots":false,"botIds":["b2"]}""" }, server.requests.toString())
+    }
+
+    @Test
+    fun theBotProfilesAppsRowCountsAndOpensTheBotsApps() = runComposeUiTest {
+        var opened = 0
+        show(Server(listOf(account("s1", "notion"), account("s2", "linear", allBots = false, bots = listOf("b2"))))) {
+            BotAppsSection(it, "b1", "Nadi", label = { text -> androidx.compose.material3.Text(text) }) { opened++ }
+        }
+        waitUntilExactlyOneExists(hasText("1"), timeoutMillis = 10_000)
+        onNodeWithText("Apps Nadi can use").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun theChatCardShowsConnectUseInTheBotOrConnected() = runComposeUiTest {
+        val card = MessagePart.AppConnect("Linear", "Issues, projects and cycles", appId = "linear")
+        var used = 0
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.TOUCH) {
+                androidx.compose.foundation.layout.Column {
+                    AppConnectCard(card, onConnect = {}, state = BotAppState.CONNECT)
+                    AppConnectCard(card, onConnect = {}, state = BotAppState.USE_IN_BOT, botName = "Nadi", onUseInBot = { used++ })
+                    AppConnectCard(card, onConnect = {}, state = BotAppState.CONNECTED)
+                }
+            }
+        }
+        onNodeWithText("Connect").assertExists()
+        onNodeWithText("Connected").assertExists()
+        onNodeWithText("Use in Nadi").performClick()
+        assertEquals(1, used)
+    }
+}

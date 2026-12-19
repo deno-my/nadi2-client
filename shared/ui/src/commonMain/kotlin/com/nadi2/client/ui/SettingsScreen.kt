@@ -42,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -59,7 +58,6 @@ import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.Appearance
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmDialog
-import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.ErrorLine
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
@@ -70,8 +68,6 @@ import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.coming_soon_body
-import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.home_search
 import com.nadi2.client.ui.resources.settings_appearance
@@ -337,18 +333,6 @@ private fun PhonePageTitle(title: String) = Text(
     color = Nadi2Theme.colors.foreground,
     style = Nadi2Theme.type.largeTitle,
 )
-
-/** A phone's page not built yet, opened from the chat list: the back button, its large title, and that it is coming soon. */
-@Composable
-internal fun PhoneComingSoonPage(title: String, icon: ImageVector, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
-        PhoneBackBar(onBack)
-        PhonePageTitle(title)
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            EmptyState(stringResource(Res.string.coming_soon_title), stringResource(Res.string.coming_soon_body), icon = icon)
-        }
-    }
-}
 
 /** A computer's General: the account, the preferences, how the person signs in, Sign out, and the app's version. */
 @Composable

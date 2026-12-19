@@ -340,8 +340,8 @@ fun ChatScreen(
     modelMenu: @Composable () -> Unit = {},
     /** Why a change of model made here was put back. */
     modelNotice: String? = null,
-    /** Opens where the apps this chat suggests are connected. */
-    onConnectApp: () -> Unit = {},
+    /** Connects the app a card in this chat suggests. */
+    onConnectApp: (ChatMessage, MessagePart.AppConnect) -> Unit = { _, _ -> },
     /** The menu's commands; on a computer Command-F opens the find bar. */
     commands: AppCommands? = null,
     /** The server takes reactions: the message menu offers emoji and the chips under a message are buttons. */

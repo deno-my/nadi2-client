@@ -90,6 +90,11 @@ import com.nadi2.client.ui.components.TopBarTitle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.jetbrains.compose.resources.stringResource
+import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.ui.apps.AppsViewModel
+import com.nadi2.client.ui.apps.BotAppsContent
+import com.nadi2.client.ui.apps.BotAppsSection
+import com.nadi2.client.ui.resources.bot_apps_row
 
 /**
  * The bot profile, wired to its [BotProfileViewModel]: the inspector at the right of the wide
@@ -116,6 +121,12 @@ fun BotProfilePane(
     onOpenRun: (groupId: String?, messageId: String) -> Unit = { _, _ -> },
     /** Opens the list of the files this bot made; null hides the Artifacts section. */
     onOpenArtifacts: (() -> Unit)? = null,
+    /** App Connect, for the Apps section and the bot's apps; null hides them. */
+    apps: AppsViewModel? = null,
+    /** The bots of the bot's space, whom an account can be given to. */
+    appBots: List<ChatRow> = emptyList(),
+    /** Opens App Connect to connect an app for this bot, given the bot's name. */
+    onConnectAnotherApp: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
@@ -153,6 +164,9 @@ fun BotProfilePane(
     }
     Box(modifier) {
     if (openWork != null && work.pages.isNotEmpty()) OpenWorkPages(openWork, work, botName, wide, onClose) else when (val page = pages.lastOrNull()) {
+        ProfileStep.Apps -> if (apps != null) ProfilePage(stringResource(Res.string.bot_apps_row, botName), wide, onClose, onBack = back) {
+            BotAppsContent(apps, botId, botName, appBots, onConnectAnother = { onConnectAnotherApp(botName) })
+        }
         ProfileStep.Backups -> ProfilePage(stringResource(Res.string.backups_title), wide, onClose, onBack = back) {
             BackupModelsContent(models, modelsState, botName)
         }
@@ -185,6 +199,9 @@ fun BotProfilePane(
         openWork = openWork?.let { vm -> { OpenWorkSection(vm, work, botName) } },
         artifacts = artifactsApi?.takeIf { onOpenArtifacts != null }?.let { api ->
             { BotArtifactsSection(api, botId, botName) { onOpenArtifacts?.invoke() } }
+        },
+        apps = apps?.let { model ->
+            { BotAppsSection(model, botId, botName, label = { ProfileSectionLabel(it) }) { open(ProfileStep.Apps) } }
         },
         onNotifications = viewModel::setNotifications,
         onRetry = viewModel::load,
@@ -254,6 +271,8 @@ fun BotProfileContent(
     openWork: (@Composable () -> Unit)? = null,
     /** The Artifacts section, which puts its own label and hides while the bot has made no files. */
     artifacts: (@Composable () -> Unit)? = null,
+    /** The Apps section, which puts its own label. */
+    apps: (@Composable () -> Unit)? = null,
     onNotifications: (Boolean) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -291,12 +310,12 @@ fun BotProfileContent(
                     if (routines != null) Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) { routines() }
                     openWork?.invoke()
                     artifacts?.invoke()
+                    apps?.invoke()
                     ProfileSection(stringResource(Res.string.bot_instructions)) {
                         SettingsSection(null) {
                             custom { InstructionsRow(profile.instructions, onEdit) }
                         }
                     }
-                    // No Apps section until the app can connect apps itself: it would only say "Coming soon".
                     SettingsSection(null) {
                         row(
                             title = notificationsTitle,

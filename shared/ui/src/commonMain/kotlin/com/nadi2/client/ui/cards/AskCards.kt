@@ -66,6 +66,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.runtime.collectAsState
+import com.nadi2.client.ui.apps.LocalAppCards
+import com.nadi2.client.ui.apps.LocalChatBot
 
 /** What the cards of an open chat need from it: how each one stands, and where its answer goes. */
 class CardHost(
@@ -75,7 +78,8 @@ class CardHost(
     val onDismiss: (messageId: String) -> Unit,
     val onChoose: (messageId: String, optionId: String) -> Unit,
     val onDismissChoice: (messageId: String) -> Unit,
-    val onConnectApp: () -> Unit,
+    /** Connects the app a card names, for the bot of its message. */
+    val onConnectApp: (message: ChatMessage, card: MessagePart.AppConnect) -> Unit,
     val onToolAnswer: (messageId: String, values: JsonObject?) -> Unit,
     val onSecret: (messageId: String, value: String) -> Unit,
     val onOpenLogin: (messageId: String) -> Unit,
@@ -111,7 +115,7 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
                     onChoose = { host?.onChoose?.invoke(message.id, it) },
                     onDismiss = { host?.onDismissChoice?.invoke(message.id) },
                 )
-                is MessagePart.AppConnect -> AppConnectCard(card, onConnect = host?.onConnectApp)
+                is MessagePart.AppConnect -> ChatAppCard(message, card, host)
                 is MessagePart.ToolQuestion -> ToolQuestionCard(
                     card, access, sent,
                     formOf = { zone -> host?.forms?.getOrPut(message.id) { ToolFormState(card.fields, zone) } ?: ToolFormState(card.fields, zone) },
@@ -537,3 +541,23 @@ private fun MonoBlock(text: String) {
 }
 
 private const val FOLDED_LINES = 12
+
+/** An app card in a chat, as App Connect says the app stands for the message's bot. */
+@Composable
+private fun ChatAppCard(message: ChatMessage, card: MessagePart.AppConnect, host: CardHost?) {
+    val apps = LocalAppCards.current
+    val botId = message.botId ?: LocalChatBot.current
+    if (apps == null) return AppConnectCard(card, onConnect = host?.let { { it.onConnectApp(message, card) } })
+    val state by apps.model.state.collectAsState()
+    val busy by apps.model.busy.collectAsState()
+    val signingIn = state.signingIn?.appId == card.appId && card.appId != null
+    AppConnectCard(
+        card,
+        onConnect = host?.let { { it.onConnectApp(message, card) } },
+        state = apps.state(card.appId, botId),
+        botName = botId?.let(apps.botName),
+        onUseInBot = { apps.useInBot(card.appId, botId, message.id) },
+        busy = busy || signingIn,
+        logo = state.app(card.appId)?.logo,
+    )
+}

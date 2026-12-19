@@ -17,6 +17,9 @@ sealed interface ProfileStep {
 
     data object Routines : ProfileStep
 
+    /** The apps the bot can use. */
+    data object Apps : ProfileStep
+
     /** A routine to change, or a new one when [routineId] is null; [copyOf] starts it as a copy of another. */
     data class Editor(val routineId: String?, val copyOf: String? = null) : ProfileStep
 
