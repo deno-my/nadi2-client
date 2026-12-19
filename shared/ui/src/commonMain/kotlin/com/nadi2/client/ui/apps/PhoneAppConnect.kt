@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.apps.AccountStatus
 import com.nadi2.client.data.apps.AppAccount
 import com.nadi2.client.data.apps.AppMark
 import com.nadi2.client.data.apps.AppsState
@@ -58,6 +59,7 @@ import com.nadi2.client.ui.components.SegmentedControl
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.account_status_needs_sign_in
 import com.nadi2.client.ui.resources.account_status_not_working
 import com.nadi2.client.ui.resources.apps_all
 import com.nadi2.client.ui.resources.apps_connected_tab
@@ -300,16 +302,17 @@ private fun PhoneConnected(model: AppsViewModel, state: AppsState, bots: List<Ch
     val custom = state.custom
     val byApp = state.accounts.filter { it !in custom }.groupBy { it.appId!! }
     val notWorking = stringResource(Res.string.account_status_not_working)
+    val needsSignIn = stringResource(Res.string.account_status_needs_sign_in)
     val oneAll = stringResource(Res.string.connected_one_all)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)) {
         if (byApp.isNotEmpty()) {
             item { SmallLabel(stringResource(Res.string.connected_apps)) }
-            val entries = byApp.entries.toList()
+            val entries = byApp.entries.sortedBy { state.app(it.key)?.name?.lowercase() }
             itemsIndexed(entries, key = { _, e -> "c ${e.key}" }) { index, (appId, accounts) ->
                 val app = state.app(appId)!!
                 val needs = accounts.any { it.needsYou }
                 val line = when {
-                    needs -> notWorking
+                    needs -> if (accounts.any { it.status == AccountStatus.NEEDS_SIGN_IN || it.status == AccountStatus.PENDING }) needsSignIn else notWorking
                     accounts.size == 1 && accounts.single().allBots -> oneAll
                     accounts.size == 1 -> "${accounts.single().name}, ${botsWords(accounts.single(), bots)}"
                     else -> pluralStringResource(Res.plurals.connected_accounts, accounts.size, accounts.size)
