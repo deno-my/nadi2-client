@@ -12,7 +12,8 @@ import kotlinx.serialization.json.JsonObject
 /**
  * One file in the Space, as `GET /artifacts` lists it: its name, size and [version] are the newest
  * version's. [id] names the whole file (its first version) for the versions and for removing it;
- * [latestId] is the newest version, the one to download.
+ * [latestId] is the newest version, the one to download. [canRemove] false means the server refuses
+ * this person's delete: only those who may change the file's bot delete its files.
  */
 @Serializable
 data class Artifact(
@@ -27,6 +28,8 @@ data class Artifact(
     val createdAt: String = "",
     val versionCount: Int = 1,
     val latestId: String? = null,
+    /** An older server without the field lets every member delete. */
+    val canRemove: Boolean = true,
 ) {
     /** The version to open: the newest. An older server without [latestId] gives the first. */
     val openId: String get() = latestId ?: id

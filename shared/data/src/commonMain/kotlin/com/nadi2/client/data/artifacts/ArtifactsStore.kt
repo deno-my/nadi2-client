@@ -1,5 +1,6 @@
 package com.nadi2.client.data.artifacts
 
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +51,8 @@ data class ArtifactsState(
     val error: String? = null,
     /** Why the last change did not work, until it is dismissed. */
     val notice: String? = null,
+    /** The server refused the last delete: this person may not change the file's bot. Until dismissed. */
+    val removeRefused: Boolean = false,
 )
 
 /**
@@ -104,7 +107,13 @@ class ArtifactsStore(
             true
         }
         is Nadi2Result.Failure -> {
-            mutableState.update { it.copy(notice = result.error.message) }
+            if ((result.error as? Nadi2Error.Http)?.status == 403) {
+                // Rights changed since the list was read: say so, and Delete leaves the file.
+                fun List<Artifact>.locked() = map { if (it.id == familyId) it.copy(canRemove = false) else it }
+                mutableState.update { s -> s.copy(loaded = s.loaded.locked(), shown = s.shown.locked(), removeRefused = true) }
+            } else {
+                mutableState.update { it.copy(notice = result.error.message) }
+            }
             false
         }
     }
@@ -113,7 +122,7 @@ class ArtifactsStore(
 
     fun artifact(id: String): Artifact? = state.value.loaded.firstOrNull { it.id == id }
 
-    fun dismissNotice() = mutableState.update { it.copy(notice = null) }
+    fun dismissNotice() = mutableState.update { it.copy(notice = null, removeRefused = false) }
 
     private suspend fun firstPage() {
         val filters = state.value.filters

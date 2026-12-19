@@ -155,7 +155,7 @@ fun ArtifactsPage(viewModel: ArtifactsViewModel, bots: ArtifactBots, onOpenBot: 
                 EmptyArtifacts(state, onClear = clear, Modifier.align(Alignment.Center))
             }
             ArtifactNotice(notice, { notice = null }, Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp))
-            ArtifactNotice(state.notice, viewModel::dismissNotice, Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp))
+            ArtifactNotice(state.noticeText(), viewModel::dismissNotice, Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp))
         }
     }
 }
@@ -259,7 +259,7 @@ private fun ArtifactPreview(
                         more = false
                         onToggleList()
                     }
-                    DropdownChoice(stringResource(Res.string.artifact_delete), Nadi2Icons.Trash2, destructive = true, startsGroup = true) {
+                    if (artifact.canRemove) DropdownChoice(stringResource(Res.string.artifact_delete), Nadi2Icons.Trash2, destructive = true, startsGroup = true) {
                         more = false
                         deleting = true
                     }

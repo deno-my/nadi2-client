@@ -158,6 +158,24 @@ class ArtifactsStoreTest {
         store.refresh()
         assertFalse(store.remove("fam1"))
         assertEquals(listOf("fam1"), store.state.value.shown.map { it.id })
-        assertEquals("You cannot change this bot's files.", store.state.value.notice)
+        // The app says why in the person's language, and Delete leaves the file.
+        assertTrue(store.state.value.removeRefused)
+        assertEquals(null, store.state.value.notice)
+        assertFalse(store.state.value.shown.single().canRemove)
+        store.dismissNotice()
+        assertFalse(store.state.value.removeRefused)
+    }
+
+    @Test
+    fun anotherFailedDeleteShowsTheServersWords() = runTest {
+        val server = FakeThreadServer(this)
+        server.pages(mapOf(null to page(listOf(row("fam1", "Plan")))))
+        server.json("/api/app/artifacts/fam1/remove", """{"code":"INTERNAL_SERVER_ERROR","status":500,"message":"Something went wrong."}""", HttpStatusCode.InternalServerError)
+        val store = store(server)
+        store.refresh()
+        assertFalse(store.remove("fam1"))
+        assertEquals("Something went wrong.", store.state.value.notice)
+        assertFalse(store.state.value.removeRefused)
+        assertTrue(store.state.value.shown.single().canRemove)
     }
 }

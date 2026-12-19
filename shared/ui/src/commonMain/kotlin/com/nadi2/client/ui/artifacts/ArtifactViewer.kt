@@ -50,9 +50,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactVersion
+import com.nadi2.client.data.artifacts.ArtifactsState
 import com.nadi2.client.data.artifacts.ArtifactsStore
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.ui.MarkdownContent
@@ -89,6 +94,8 @@ import com.nadi2.client.ui.pages.pageWebAvailable
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.artifact_copied
 import com.nadi2.client.ui.resources.artifact_delete
+import com.nadi2.client.ui.resources.artifact_delete_refused
+import com.nadi2.client.ui.resources.artifact_version_row
 import com.nadi2.client.ui.resources.artifact_delete_text
 import com.nadi2.client.ui.resources.artifact_delete_title
 import com.nadi2.client.ui.resources.artifact_download
@@ -352,6 +359,11 @@ internal fun KindTile(icon: ImageVector, size: Dp) {
     }
 }
 
+/** What the last change that did not work says: the server's words, or why a delete was refused. */
+@Composable
+internal fun ArtifactsState.noticeText(): String? =
+    notice ?: if (removeRefused) stringResource(Res.string.artifact_delete_refused) else null
+
 /** `Delete "Penang day plan"?`: every version goes, for good. */
 @Composable
 fun DeleteArtifactDialog(artifact: Artifact, onConfirm: () -> Unit, onDismiss: () -> Unit) {
@@ -391,17 +403,34 @@ fun VersionsSheet(view: ArtifactView, botName: String?, onDismiss: () -> Unit) {
     }
 }
 
+/**
+ * One version: a single button for VoiceOver and TalkBack, read as "Version 2, 3 Dec, 10:00,
+ * Latest", selected while it is the one shown. Its parts say nothing on their own.
+ */
 @Composable
 private fun VersionRow(version: ArtifactVersion, latest: Boolean, picked: Boolean, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
+    val time = versionTimeText(version.createdAt)
+    val label = stringResource(Res.string.artifact_version_row, version.version, time) +
+        if (latest) ", " + stringResource(Res.string.artifact_latest) else ""
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 50.dp).padding(horizontal = 20.dp),
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = label
+                role = Role.Button
+                selected = picked
+                onClick { onClick(); true }
+            }
+            .heightIn(min = 50.dp)
+            .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("v${version.version}", Modifier.width(30.dp), color = colors.foreground, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.SemiBold))
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(versionTimeText(version.createdAt), color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(time, color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (latest) SmallBadge(stringResource(Res.string.artifact_latest))
         }
         if (picked) Nadi2Icon(Nadi2Icons.Check, 18.dp, colors.foreground)
@@ -437,9 +466,11 @@ fun ArtifactNotice(text: String?, onDismiss: () -> Unit, modifier: Modifier = Mo
     AnimatedVisibility(text != null, modifier, enter = fadeIn(tween(160 * fade)), exit = fadeOut(tween(220 * fade))) {
         Text(
             shown.orEmpty(),
-            Modifier.clip(CircleShape).background(colors.primary).padding(horizontal = 16.dp, vertical = 7.dp).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = shown.orEmpty() },
+            // Clear of the screen's edges when a longer sentence takes two lines.
+            Modifier.padding(horizontal = 24.dp).clip(CircleShape).background(colors.primary).padding(horizontal = 16.dp, vertical = 7.dp).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = shown.orEmpty() },
             color = colors.primaryForeground,
             style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.Medium),
+            textAlign = TextAlign.Center,
         )
     }
 }

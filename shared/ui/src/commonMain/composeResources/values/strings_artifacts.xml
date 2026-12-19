@@ -22,6 +22,7 @@
     <string name="artifact_version_when">v%1$d (%2$s)</string>
     <string name="artifact_version_ago">v%1$d, %2$s</string>
     <string name="artifact_latest">Latest</string>
+    <string name="artifact_version_row">Version %1$d, %2$s</string>
     <string name="artifact_versions">Versions</string>
     <string name="artifact_versions_text">%1$s saves a new version each time it changes this file.</string>
     <string name="artifact_copy">Copy</string>
@@ -43,6 +44,7 @@
     <string name="artifact_isolated">Isolated preview: no access to your account</string>
     <string name="artifact_no_preview">There is no preview for this kind of file. Open it in another app.</string>
     <string name="artifact_open_in">Open in…</string>
+    <string name="artifact_delete_refused">Only this bot's creator or a Space owner can delete its files.</string>
     <string name="artifact_load_failed">Could not load this file.</string>
     <string name="artifact_try_again">Try again</string>
     <string name="artifact_just_now">Just now</string>

@@ -155,6 +155,8 @@ fun PhoneArtifactViewer(viewModel: ArtifactsViewModel, artifact: Artifact, bots:
     val more = stringResource(Res.string.artifact_more)
     val time = rowTime(view.picked.createdAt)
     val subtitle = if (artifact.versionCount > 1) stringResource(Res.string.artifact_version_ago, view.picked.version, time) else time
+    // The list's copy: a refused delete there takes Delete away.
+    val canRemove = state.loaded.firstOrNull { it.id == artifact.id }?.canRemove ?: artifact.canRemove
     // Gone from the list, as after Delete: back to it.
     LaunchedEffect(state.loaded) { if (state.ready && state.loaded.none { it.id == artifact.id }) onBack() }
     Box(Modifier.fillMaxSize().background(colors.background)) {
@@ -182,7 +184,7 @@ fun PhoneArtifactViewer(viewModel: ArtifactsViewModel, artifact: Artifact, bots:
                                         MenuItem(copy, Nadi2Icons.Copy, onClick = commands::copy).takeIf { commands.canCopy },
                                         MenuItem(versionsWord, Nadi2Icons.History) { versions = true }.takeIf { view.versions.size > 1 || artifact.versionCount > 1 },
                                         openBot?.let { words -> MenuItem(words, Nadi2Icons.Bot) { onOpenBot(artifact.botId!!) } },
-                                        MenuItem(delete, Nadi2Icons.Trash2, destructive = true, startsGroup = true) { deleting = true },
+                                        MenuItem(delete, Nadi2Icons.Trash2, destructive = true, startsGroup = true) { deleting = true }.takeIf { canRemove },
                                     ),
                                     anchor = anchor,
                                 ),
@@ -195,7 +197,7 @@ fun PhoneArtifactViewer(viewModel: ArtifactsViewModel, artifact: Artifact, bots:
             ArtifactBody(view, commands, Modifier.weight(1f).fillMaxWidth())
         }
         ArtifactNotice(notice, { notice = null }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp))
-        ArtifactNotice(state.notice, viewModel::dismissNotice, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp))
+        ArtifactNotice(state.noticeText(), viewModel::dismissNotice, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp))
     }
     if (versions) VersionsSheet(view, bot?.name) { versions = false }
     if (deleting) {

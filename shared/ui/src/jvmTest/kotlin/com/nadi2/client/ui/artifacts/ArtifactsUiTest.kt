@@ -7,7 +7,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteractionCollection
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -19,7 +31,9 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactFilters
+import com.nadi2.client.data.artifacts.ArtifactVersion
 import com.nadi2.client.data.artifacts.ArtifactsApi
 import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.MemoryFileCacheDisk
@@ -53,7 +67,7 @@ class ArtifactsUiTest {
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 
     /** A made-up App API whose Artifacts list is [items], and the requests it saw. */
-    private inner class Server(var items: String) {
+    private inner class Server(var items: String, val refuseRemove: Boolean = false) {
         val requests: MutableList<String> = Collections.synchronizedList(mutableListOf())
         val api = ArtifactsApi(
             AppApiTransport(
@@ -62,7 +76,9 @@ class ArtifactsUiTest {
                     requests += "${request.method.value} ${request.url.encodedPath}"
                     when (request.url.encodedPath) {
                         "/api/app/artifacts" -> respond("""{"items":[$items]}""", HttpStatusCode.OK, json)
-                        else -> {
+                        else -> if (refuseRemove && request.url.encodedPath.endsWith("/remove")) {
+                            respond("""{"code":"FORBIDDEN","status":403,"message":"Only this bot's creator or a Space owner can delete the files it made."}""", HttpStatusCode.Forbidden, json)
+                        } else {
                             if (request.url.encodedPath.endsWith("/remove")) items = ""
                             respond("""{"ok":true}""", HttpStatusCode.OK, json)
                         }
@@ -72,8 +88,8 @@ class ArtifactsUiTest {
         )
     }
 
-    private fun file(id: String, name: String, mime: String, versions: Int = 1) =
-        """{"id":"$id","botId":"b1","name":"$name","description":"For the trip","mimeType":"$mime","size":2048,"version":$versions,"createdAt":"2026-12-19T02:00:00.000Z","versionCount":$versions,"latestId":"${id}_v$versions"}"""
+    private fun file(id: String, name: String, mime: String, versions: Int = 1, canRemove: Boolean = true) =
+        """{"id":"$id","botId":"b1","name":"$name","description":"For the trip","mimeType":"$mime","size":2048,"version":$versions,"createdAt":"2026-12-19T02:00:00.000Z","versionCount":$versions,"latestId":"${id}_v$versions","canRemove":$canRemove}"""
 
     private val files = ChatFiles(
         ChatFileCache(MemoryFileCacheDisk(), { _, _, onChunk ->
@@ -135,6 +151,57 @@ class ArtifactsUiTest {
         waitUntilExactlyOneExists(hasText("No artifacts yet"), timeoutMillis = 10_000)
         assertTrue("POST /api/app/artifacts/a1/remove" in server.requests)
         assertEquals(0, server.requests.count { it.contains("a1_v3/remove") })
+    }
+
+    @Test
+    fun aFileOfABotThePersonCannotChangeHasNoDelete() = runComposeUiTest {
+        show(Server(file("a1", "Penang photos.zip", "application/zip", canRemove = false)))
+        waitUntilExactlyOneExists(hasText("There is no preview for this kind of file. Open it in another app."), timeoutMillis = 10_000)
+        onNodeWithContentDescription("More").performClick()
+        waitUntilExactlyOneExists(hasText("Hide the list") or hasText("Show the list"))
+        onAllNodes(hasText("Delete")).assertCountEquals(0)
+    }
+
+    @Test
+    fun aRefusedDeleteSaysWhyInPlainWordsAndDeleteGoes() = runComposeUiTest {
+        val server = Server(file("a1", "Penang photos.zip", "application/zip"), refuseRemove = true)
+        show(server)
+        waitUntilExactlyOneExists(hasText("There is no preview for this kind of file. Open it in another app."), timeoutMillis = 10_000)
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Delete").performClick()
+        waitUntilExactlyOneExists(hasText("Delete \"Penang photos.zip\"?"))
+        onAllDelete().performClick()
+        waitUntilExactlyOneExists(hasText("Only this bot's creator or a Space owner can delete its files."), timeoutMillis = 10_000)
+        assertTrue(onAllNodes(hasText("Penang photos.zip")).fetchSemanticsNodes().isNotEmpty())
+        onNodeWithContentDescription("More").performClick()
+        waitUntilExactlyOneExists(hasText("Hide the list") or hasText("Show the list"))
+        onAllNodes(hasText("Delete")).assertCountEquals(0)
+    }
+
+    @Test
+    fun eachVersionIsOneButtonThatPicksIt() = runComposeUiTest {
+        val file = Artifact(id = "a1", botId = "b1", name = "Penang day plan.md", mimeType = "text/markdown", version = 3, versionCount = 3, createdAt = "2026-12-19T02:00:00.000Z", latestId = "a1_v3")
+        val view = ArtifactView(file)
+        view.versions = (3 downTo 1).map { ArtifactVersion(id = "a1_v$it", name = file.name, mimeType = file.mimeType, version = it, createdAt = "2026-12-1${it}T02:00:00.000Z") }
+        view.picked = view.versions.first()
+        var open by mutableStateOf(true)
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.TOUCH) {
+                Box(Modifier.size(390.dp, 760.dp)) { if (open) VersionsSheet(view, "Nadi") { open = false } }
+            }
+        }
+        val buttons = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and hasClickAction()
+        waitUntilExactlyOneExists(buttons and hasContentDescription("Version 3, ", substring = true))
+        val latest = onNode(buttons and hasContentDescription("Version 3, ", substring = true))
+        assertTrue(latest.fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single().endsWith(", Latest"))
+        latest.assertIsSelected()
+        // The time and badges are read as part of the row, not as stops of their own.
+        onAllNodes(hasText("v3")).assertCountEquals(0)
+        onAllNodes(hasText("Latest")).assertCountEquals(0)
+        onNode(buttons and hasContentDescription("Version 1, ", substring = true)).assertIsNotSelected().performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        assertEquals("a1_v1", view.picked.id)
+        assertEquals(false, open)
     }
 
     @Test
