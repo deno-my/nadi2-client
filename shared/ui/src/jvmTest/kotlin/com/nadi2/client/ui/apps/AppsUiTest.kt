@@ -80,7 +80,7 @@ class AppsUiTest {
         """{"id":"$id","appId":${appId?.let { "\"$it\"" } ?: "null"},"name":"$name","status":"$status","toolCount":14,"allBots":$allBots,"botIds":[${bots.joinToString(",") { "\"$it\"" }}],"keyHint":null,"kind":"$kind","canManage":$canManage,"organization":${!canManage}}"""
 
     /** A made-up App API with [accounts], and the requests it saw with their bodies. */
-    private inner class Server(var accounts: List<String> = emptyList(), val refuseKey: Boolean = false) {
+    private inner class Server(var accounts: List<String> = emptyList(), val refuseKey: Boolean = false, val catalog: String = this@AppsUiTest.catalog) {
         val requests: MutableList<String> = Collections.synchronizedList(mutableListOf())
         val api = AppsApi(
             AppApiTransport(
@@ -227,6 +227,34 @@ class AppsUiTest {
         waitUntilExactlyOneExists(hasText("Nothing connected yet"))
         onNodeWithText("Browse apps").performClick()
         waitUntilExactlyOneExists(hasText("Notion"))
+    }
+
+    private val withOutlook = catalog.removeSuffix("]}") + "," + app("outlook", "Outlook", "productivity", connect = "microsoft") + "]}"
+
+    @Test
+    fun outlookSaysItSignsInWithMicrosoft() = runComposeUiTest {
+        show(Server(catalog = withOutlook))
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        onNode(hasSetTextAction()).performTextInput("outlook")
+        waitUntilExactlyOneExists(hasText("Outlook"))
+        onNodeWithText("Outlook").performClick()
+        waitUntilExactlyOneExists(hasText("You sign in with your Microsoft account on Microsoft's own page. Nadi Bot never sees your password."))
+        onNodeWithText("Connect").assertExists()
+    }
+
+    @Test
+    fun aMicrosoftAccountIsARowOfItsAppThatOnlySignsInAgainHere() = runComposeUiTest {
+        val outlook = account("c1", "outlook", name = "aina@example.test", kind = "microsoft", canManage = false)
+        val model = show(Server(listOf(outlook), catalog = withOutlook))
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        model.showTab(AppsTab.CONNECTED)
+        waitUntilExactlyOneExists(hasText("1 app, 1 account"))
+        onNodeWithText("aina@example.test").assertExists()
+        onNodeWithText("Custom servers are added and edited in the web app. Here you can choose their bots or disconnect them.").assertDoesNotExist()
+        onNodeWithText("Outlook").performClick()
+        waitUntilExactlyOneExists(hasText("Add another account"))
+        onNodeWithText("Managed by your organization.").assertDoesNotExist()
+        onNodeWithContentDescription("More for Outlook, aina@example.test").assertDoesNotExist()
     }
 
     @Test

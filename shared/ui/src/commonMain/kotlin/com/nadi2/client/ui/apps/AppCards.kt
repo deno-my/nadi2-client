@@ -36,7 +36,7 @@ class AppCards(val model: AppsViewModel) {
         }
         val name = botName(botId) ?: ""
         when (app.connect) {
-            ConnectKind.SIGN_IN, ConnectKind.SIGN_IN_OR_KEY, ConnectKind.OPEN -> model.connect(app, bot = botId to name, botOnly = false)
+            ConnectKind.SIGN_IN, ConnectKind.SIGN_IN_OR_KEY, ConnectKind.OPEN, ConnectKind.MICROSOFT -> model.connect(app, bot = botId to name, botOnly = false)
             else -> openApp(app.id)
         }
     }

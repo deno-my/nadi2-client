@@ -167,6 +167,55 @@ class AppsStoreTest {
         assertNull(store.state.value.signingIn)
     }
 
+    private val outlook = CatalogApp("outlook", "Outlook", "productivity", connect = ConnectKind.MICROSOFT, signInPath = "/apps/microsoft/connect")
+
+    private fun microsoftServer(server: FakeThreadServer) {
+        server.json(
+            "/api/app/apps/microsoft/connect",
+            """{"status":"authorization_required","accountId":"c1","authorizationUrl":"https://login.example/authorize","returnUrl":"nadi2://outlook","state":"ms1.s"}""",
+        )
+        server.json(
+            "/api/app/apps/microsoft/complete",
+            """{"id":"c1","appId":"outlook","name":"aina@example.test","status":"connected","toolCount":null,"allBots":true,"botIds":[],"keyHint":null,"kind":"microsoft","canManage":false,"organization":false}""",
+        )
+        server.json("/api/app/apps/accounts", accounts())
+    }
+
+    @Test
+    fun aMicrosoftSignInFromThePhoneIsFinishedWithItsState() = runTest {
+        val server = FakeThreadServer(this)
+        microsoftServer(server)
+        var opened: String? = null
+        val store = store(server, AppSignInMode.Sheet { opened = it; "nadi2://outlook?state=ms1.s&code=c9" })
+        assertEquals(ConnectOutcome.Connected("c1"), store.connect(outlook))
+        assertEquals("https://login.example/authorize", opened)
+        assertEquals("""{"appId":"outlook","client":"mobile"}""", server.bodies.first())
+        assertEquals("""{"accountId":"c1","state":"ms1.s","code":"c9"}""", server.bodies.last { it.contains("code") })
+        assertTrue(server.paths("/api/app/apps/connect").isEmpty())
+    }
+
+    @Test
+    fun aMicrosoftLinkFromAnotherSignInOrAnotherAppIsIgnored() = runTest {
+        for (link in listOf("nadi2://outlook?state=ms1.other&code=c9", "nadi2://microsoft?state=ms1.s&code=c9", "nadi2://outlook?state=ms1.s&error=access_denied")) {
+            val server = FakeThreadServer(this)
+            microsoftServer(server)
+            assertEquals(ConnectOutcome.Cancelled, store(server, AppSignInMode.Sheet { link }).connect(outlook), link)
+            assertTrue(server.paths("/api/app/apps/microsoft/complete").isEmpty(), link)
+        }
+    }
+
+    @Test
+    fun aMicrosoftSignInOnTheComputerOpensTheBrowserAndEndsWhenConnected() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/apps/microsoft/connect", """{"status":"authorization_required","accountId":"c1","authorizationUrl":"https://web.example/start?ticket=t"}""")
+        server.json("/api/app/apps/accounts", accounts(account("c1", appId = "outlook", allBots = true)))
+        var opened: String? = null
+        val store = store(server, AppSignInMode.Browser({ opened = it; true }, checkEvery = 3.seconds))
+        assertEquals(ConnectOutcome.Connected("c1"), store.connect(outlook))
+        assertEquals("https://web.example/start?ticket=t", opened)
+        assertEquals("""{"appId":"outlook","client":"desktop"}""", server.bodies.first())
+    }
+
     @Test
     fun logosAreReadOnceAndKeptByVersion() = runTest {
         val server = FakeThreadServer(this)

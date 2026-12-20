@@ -3,6 +3,7 @@ package com.nadi2.client.data.apps
 import com.nadi2.client.api.Tagged
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import io.ktor.http.Parameters
 import io.ktor.http.Url
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -175,7 +176,20 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
         botOnly: Boolean = false,
     ): ConnectOutcome {
         val client = mode?.client ?: SignInClient.MOBILE
+        if (app.connect == ConnectKind.MICROSOFT) return connectMicrosoft(app)
         val start = when (val result = api.connect(app.id, client, key?.trim(), label?.trim()?.takeIf { it.isNotEmpty() }, newAccount, botId, botOnly && botId != null)) {
+            is Nadi2Result.Success -> result.value
+            is Nadi2Result.Failure -> return refused(result.error)
+        }
+        return finish(app.id, start)
+    }
+
+    /**
+     * Signs in with a Microsoft account: a new one adds an account, and one already there is
+     * signed in again. On the computer the server finishes it in the browser.
+     */
+    private suspend fun connectMicrosoft(app: CatalogApp): ConnectOutcome {
+        val start = when (val result = api.connectMicrosoft(app, mode?.client ?: SignInClient.MOBILE)) {
             is Nadi2Result.Success -> result.value
             is Nadi2Result.Failure -> return refused(result.error)
         }
@@ -184,6 +198,10 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
 
     /** Signs [account] in again, which also lets the person pick another account on the app's page. */
     suspend fun signInAgain(account: AppAccount): ConnectOutcome {
+        if (account.kind == AccountKind.MICROSOFT) {
+            val app = state.value.app(account.appId) ?: return ConnectOutcome.Failed("This app is not in the catalog.")
+            return connectMicrosoft(app)
+        }
         val start = when (val result = api.signInAgain(account.id, mode?.client ?: SignInClient.MOBILE)) {
             is Nadi2Result.Success -> result.value
             is Nadi2Result.Failure -> return refused(result.error)
@@ -226,11 +244,29 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
     private suspend fun inSheet(mode: AppSignInMode.Sheet, start: AppSignInStart): ConnectOutcome {
         val link = mode.open(start.authorizationUrl!!) ?: return ConnectOutcome.Cancelled
         val query = runCatching { Url(link).parameters }.getOrNull() ?: return ConnectOutcome.Cancelled
+        if (start.returnUrl != null) return microsoftReturned(start, link, query)
         val code = query["code"]
         // A link from another sign-in, or one changed on the way, is not finished.
-        if (code == null || query["state"] != start.sessionId) return ConnectOutcome.Cancelled
+        if (code == null || start.sessionId == null || query["state"] != start.sessionId) return ConnectOutcome.Cancelled
         return when (val done = api.complete(start.sessionId!!, code, start.sessionId)) {
             is Nadi2Result.Success -> ConnectOutcome.Connected(start.accountId)
+            is Nadi2Result.Failure -> ConnectOutcome.Failed(done.error.message)
+        }
+    }
+
+    /** Finishes a Microsoft sign-in that came back on its own link with its own state. */
+    private suspend fun microsoftReturned(start: AppSignInStart, link: String, query: Parameters): ConnectOutcome {
+        val code = query["code"]
+        val state = start.state
+        val accountId = start.accountId
+        if (link.substringBefore('?') != start.returnUrl || state == null || accountId == null || query["state"] != state) {
+            return ConnectOutcome.Cancelled
+        }
+        if (code == null) {
+            return if (query["error"] == "access_denied") ConnectOutcome.Cancelled else ConnectOutcome.Failed("The Microsoft sign-in did not finish.")
+        }
+        return when (val done = api.completeMicrosoft(accountId, state, code)) {
+            is Nadi2Result.Success -> ConnectOutcome.Connected(done.value.id)
             is Nadi2Result.Failure -> ConnectOutcome.Failed(done.error.message)
         }
     }

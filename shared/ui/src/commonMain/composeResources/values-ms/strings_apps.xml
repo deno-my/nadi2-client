@@ -22,6 +22,7 @@
     <string name="app_connect">Sambungkan</string>
     <string name="app_add_account">Tambah akaun lain</string>
     <string name="app_sign_in_note">Anda log masuk di halaman %1$s sendiri. Nadi Bot tidak pernah melihat kata laluan anda.</string>
+    <string name="app_microsoft_note">Anda log masuk dengan akaun Microsoft anda di halaman Microsoft sendiri. Nadi Bot tidak pernah melihat kata laluan anda.</string>
     <string name="app_open_note">%1$s tidak memerlukan log masuk. Sambungkannya dan bot anda boleh menggunakannya.</string>
     <string name="app_web_note">%1$s disambungkan dalam apl web, kerana ia memerlukan lebih daripada log masuk.</string>
     <string name="app_about">Perihal</string>

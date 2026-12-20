@@ -33884,7 +33884,7 @@
     "/apps/catalog": {
       "get": {
         "operationId": "mcp.catalog",
-        "description": "The apps App Connect offers, by section, with their text in the account's language. `connect` says how each connects: `sign_in` on the app's own page, `key` with an API key, `sign_in_or_key`, `open` with neither, or `web` only in the web app. `logo` is a path under this API whose bytes never change, so keep it. Send `If-None-Match` with the last `ETag` to get 304 when nothing changed.",
+        "description": "The apps App Connect offers, by section, with their text in the account's language. `connect` says how each connects: `sign_in` on the app's own page, `key` with an API key, `sign_in_or_key`, `open` with neither, `web` only in the web app, or `microsoft` by signing in with a Microsoft account, started at `signInPath`. Outlook and Microsoft Teams are listed while the server offers its Microsoft connector. `logo` is a path under this API whose bytes never change, so keep it. Send `If-None-Match` with the last `ETag` to get 304 when nothing changed.",
         "tags": [
           "Apps"
         ],
@@ -33952,7 +33952,8 @@
                               "key",
                               "sign_in_or_key",
                               "open",
-                              "web"
+                              "web",
+                              "microsoft"
                             ],
                             "type": "string"
                           },
@@ -33960,6 +33961,9 @@
                             "type": "string"
                           },
                           "keyPlaceholder": {
+                            "type": "string"
+                          },
+                          "signInPath": {
                             "type": "string"
                           },
                           "logo": {
@@ -34015,7 +34019,7 @@
     "/apps/accounts": {
       "get": {
         "operationId": "mcp.servers.list",
-        "description": "The person's accounts of catalog apps, and their custom servers (`appId` null), with which of their bots can use each. A sign-in that was started and never finished is left out.",
+        "description": "The person's accounts of catalog apps, and their custom servers (`appId` null), with which of their bots can use each. A sign-in that was started and never finished is left out. A Microsoft account (`kind` `microsoft`) is listed under its app, Outlook or Microsoft Teams, named by its email; the web app manages it.",
         "tags": [
           "Apps"
         ],
@@ -34099,7 +34103,8 @@
                             "enum": [
                               "sign_in",
                               "key",
-                              "open"
+                              "open",
+                              "microsoft"
                             ],
                             "type": "string"
                           },
@@ -34276,7 +34281,8 @@
                       "enum": [
                         "sign_in",
                         "key",
-                        "open"
+                        "open",
+                        "microsoft"
                       ],
                       "type": "string"
                     },
@@ -34412,7 +34418,8 @@
                       "enum": [
                         "sign_in",
                         "key",
-                        "open"
+                        "open",
+                        "microsoft"
                       ],
                       "type": "string"
                     },
@@ -34568,7 +34575,8 @@
                       "enum": [
                         "sign_in",
                         "key",
-                        "open"
+                        "open",
+                        "microsoft"
                       ],
                       "type": "string"
                     },
@@ -34776,7 +34784,8 @@
                       "enum": [
                         "sign_in",
                         "key",
-                        "open"
+                        "open",
+                        "microsoft"
                       ],
                       "type": "string"
                     },
@@ -34900,6 +34909,258 @@
             "$ref": "#/components/responses/Error"
           }
         }
+      }
+    },
+    "/apps/microsoft/connect": {
+      "post": {
+        "operationId": "mcp.microsoft.connect",
+        "description": "Starts the Microsoft sign-in of an app whose `connect` is `microsoft`, as the web app's Connect does; another sign-in adds another account, and one of the same account signs it in again. Open `authorizationUrl`: with `client` `mobile` in the system's sign-in session with the callback scheme `nadi2`, which returns to `returnUrl` with `state` and `code`, or with `error`; check that `state` is the one answered here, then send them to `/apps/microsoft/complete`. With `desktop`, it is the web app's own start link, in the system browser where the person is signed in to Nadi Bot: the server finishes the sign-in, so read `/apps/accounts` again when the app is back in front. `accountId` names the account.",
+        "tags": [
+          "Apps"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "appId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "includeChannelRead": {
+                    "type": "boolean"
+                  },
+                  "client": {
+                    "enum": [
+                      "mobile",
+                      "desktop"
+                    ],
+                    "type": "string",
+                    "default": "mobile"
+                  }
+                },
+                "required": [
+                  "appId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "authorization_required",
+                        "already_connected"
+                      ],
+                      "type": "string"
+                    },
+                    "accountId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "authorizationUrl": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "returnUrl": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "accountId"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ]
+      }
+    },
+    "/apps/microsoft/complete": {
+      "post": {
+        "operationId": "mcp.microsoft.complete",
+        "description": "Finishes a Microsoft sign-in `/apps/microsoft/connect` started on the iPhone, with the `state` and `code` it came back with, and answers the account.",
+        "tags": [
+          "Apps"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accountId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "state": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                },
+                "required": [
+                  "accountId",
+                  "state",
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "appId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "connected",
+                        "needs_sign_in",
+                        "not_working",
+                        "needs_client",
+                        "disabled",
+                        "pending"
+                      ],
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "toolCount": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "allBots": {
+                      "type": "boolean"
+                    },
+                    "botIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "keyHint": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "kind": {
+                      "enum": [
+                        "sign_in",
+                        "key",
+                        "open",
+                        "microsoft"
+                      ],
+                      "type": "string"
+                    },
+                    "canManage": {
+                      "type": "boolean"
+                    },
+                    "organization": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "appId",
+                    "name",
+                    "status",
+                    "toolCount",
+                    "allBots",
+                    "botIds",
+                    "keyHint",
+                    "kind",
+                    "canManage",
+                    "organization"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ]
       }
     },
     "/bots/{botId}/apps/{serverId}/use": {
@@ -35030,7 +35291,8 @@
                       "enum": [
                         "sign_in",
                         "key",
-                        "open"
+                        "open",
+                        "microsoft"
                       ],
                       "type": "string"
                     },

@@ -22,6 +22,7 @@
     <string name="app_connect">Connect</string>
     <string name="app_add_account">Add another account</string>
     <string name="app_sign_in_note">You sign in on %1$s's own page. Nadi Bot never sees your password.</string>
+    <string name="app_microsoft_note">You sign in with your Microsoft account on Microsoft's own page. Nadi Bot never sees your password.</string>
     <string name="app_open_note">%1$s needs no sign-in. Connect it and your bots can use it.</string>
     <string name="app_web_note">%1$s is connected in the web app, as it needs more than a sign-in.</string>
     <string name="app_about">About</string>

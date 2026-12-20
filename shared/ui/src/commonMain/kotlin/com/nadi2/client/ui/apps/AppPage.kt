@@ -110,6 +110,7 @@ import com.nadi2.client.ui.resources.app_key_account_name
 import com.nadi2.client.ui.resources.app_key_get
 import com.nadi2.client.ui.resources.app_key_label
 import com.nadi2.client.ui.resources.app_key_note
+import com.nadi2.client.ui.resources.app_microsoft_note
 import com.nadi2.client.ui.resources.app_key_refused_hint
 import com.nadi2.client.ui.resources.app_key_sign_in_instead
 import com.nadi2.client.ui.resources.app_key_title
@@ -226,6 +227,7 @@ private fun connectNote(app: CatalogApp): String = when (app.connect) {
     ConnectKind.KEY -> stringResource(Res.string.app_key_note, app.name)
     ConnectKind.OPEN -> stringResource(Res.string.app_open_note, app.name)
     ConnectKind.WEB -> stringResource(Res.string.app_web_note, app.name)
+    ConnectKind.MICROSOFT -> stringResource(Res.string.app_microsoft_note)
 }
 
 @Composable
@@ -367,8 +369,12 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
         }
     }
     val appName = app?.name ?: account.name
+    // A Microsoft account is chosen, checked and removed in the web app; here it only signs in again.
+    val microsoft = account.kind == AccountKind.MICROSOFT
     val fix: (() -> Unit)? = when {
-        !account.canManage || account.connected -> null
+        account.connected -> null
+        microsoft -> ({ model.signInAgain(account) })
+        !account.canManage -> null
         account.kind == AccountKind.KEY -> ({ updatingKey = true })
         account.kind == AccountKind.SIGN_IN -> ({ model.signInAgain(account) })
         else -> null
@@ -387,24 +393,24 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
                 Text(account.name, color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 AccountStatusLine(account)
             }
-            if (desktop) BotsMenuButton(model, account, bots, botsOpen, onOpen = { botsOpen = it })
+            if (desktop && !microsoft) BotsMenuButton(model, account, bots, botsOpen, onOpen = { botsOpen = it })
             if (fix != null) {
                 Nadi2Button(
                     stringResource(if (account.kind == AccountKind.KEY) Res.string.app_update_key else Res.string.account_sign_in),
                     fix, size = ButtonSize.SMALL, pill = !desktop,
                 )
             }
-            AccountMore(model, account, appName, onRename = { renaming = true }, onUpdateKey = { updatingKey = true }, onDisconnect = { disconnecting = true })
+            if (!microsoft) AccountMore(model, account, appName, onRename = { renaming = true }, onUpdateKey = { updatingKey = true }, onDisconnect = { disconnecting = true })
         }
         val note = when {
-            !account.canManage -> stringResource(Res.string.account_managed)
+            !account.canManage && !microsoft -> stringResource(Res.string.account_managed)
             account.status == AccountStatus.NEEDS_SIGN_IN -> stringResource(Res.string.account_needs_sign_in_text, appName, account.name)
             account.status == AccountStatus.NOT_WORKING && account.kind == AccountKind.KEY -> stringResource(Res.string.account_key_refused_text, appName)
             account.status == AccountStatus.NOT_WORKING -> account.message
             account.status == AccountStatus.NEEDS_CLIENT -> stringResource(Res.string.account_needs_web_text)
             else -> null
         }
-        if (!desktop) {
+        if (!desktop && !microsoft) {
             HorizontalDivider(Modifier.padding(start = Nadi2Spacing.lg), thickness = 0.5.dp, color = colors.border)
             Row(
                 Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(Res.string.account_bots_label)) { botsOpen = true }
