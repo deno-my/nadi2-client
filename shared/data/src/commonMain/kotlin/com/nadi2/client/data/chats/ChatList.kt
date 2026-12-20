@@ -79,14 +79,14 @@ data class ChatList(val spaces: List<ChatSpace>) {
 
         /**
          * Builds the list from `GET /spaces`, the current space first. In
-         * each space, bots and groups are mixed, pinned chats first, then the most recent. Helper
-         * bots another bot started (those with a parent) are left out, as in the other apps.
+         * each space, bots and groups are mixed, pinned chats first, then the most recent. Bots
+         * another bot created (those with a `parentBotId`) are listed like any other bot, as on the web.
          */
         fun from(response: SpacesListResponse): ChatList {
             val currentId = response.current.id
             val spaces = response.spaces.sortedBy { if (it.id == currentId) 0 else 1 }
             return ChatList(spaces.map { space ->
-                val bots = space.bots.filter { it.parentBotId == null }.map { bot ->
+                val bots = space.bots.map { bot ->
                     ChatRow(
                         id = bot.id,
                         kind = ChatRow.Kind.BOT,
