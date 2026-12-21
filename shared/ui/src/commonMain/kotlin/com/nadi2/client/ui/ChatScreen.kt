@@ -40,6 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
@@ -477,6 +479,8 @@ fun ChatScreen(
     val room = filesState.limits.maxCount - filesState.files.size
     var attachMenuOpen by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
+    // The composer and its margins, in pixels: a drag reaches the keyboard at its top edge.
+    var composerHeight by remember { mutableIntStateOf(0) }
     // A reply that waits for an answer shows as its card, not as being written.
     val writing = state.writing
     val written = writing.filter { it.isWritten }
@@ -555,6 +559,7 @@ fun ChatScreen(
     Box(
         Modifier
             .fillMaxSize()
+            .then(if (wide) Modifier else Modifier.keyboardFollowsDrag { composerHeight })
             .then(if (canAttach) Modifier.attachmentDropTarget(onHover = { dragging = it }, onDrop = { files.add(it) }) else Modifier)
             .onPreviewKeyEvent { event ->
                 // Command O opens the file chooser on a computer.
@@ -695,7 +700,7 @@ fun ChatScreen(
             }
             val side = if (wide && !narrow) 32.dp else 12.dp
             Column(
-                Modifier.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide && !narrow) 18.dp else if (wide) 12.dp else 10.dp),
+                Modifier.onSizeChanged { composerHeight = it.height }.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide && !narrow) 18.dp else if (wide) 12.dp else 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 (state.notice ?: pinsState?.notice ?: pinNotice ?: attachNotice ?: modelNotice)?.let {

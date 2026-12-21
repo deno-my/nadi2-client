@@ -109,6 +109,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On an iPhone, dragging the messages down takes the keyboard down with the finger, as in Messages.
 - On an iPhone, Paste in the message box attaches a copied picture or file. Before, a picture had no Paste and a file's Paste did nothing.
 - A video whose name has no ending, as bots often write them, shows its picture and plays. Its kind now tells the player what it is.
 - A bot at work with a helper shows one "Working" row, with both avatars in one as on the web, instead of a row for each.
