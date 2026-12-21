@@ -983,6 +983,8 @@ private fun HomeContent(
                         else -> closeArchived()
                     }
                 },
+                // A saved page open in the chat goes back to the chat first.
+                swipes = pages?.request == null || phonePages.last().id != open?.key,
             )
             val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }) {
                 PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })

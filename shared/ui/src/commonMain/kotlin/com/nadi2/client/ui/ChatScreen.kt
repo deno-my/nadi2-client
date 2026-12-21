@@ -358,7 +358,7 @@ fun ChatScreen(
     onJumpHandled: () -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
-    // On a phone an open page takes the messages' place, with the composer still under it.
+    // On a phone an open page lies over the messages.
     val page = LocalPageHost.current?.takeIf { !wide && it.request != null }
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -574,129 +574,141 @@ fun ChatScreen(
             },
     ) {
         Column(Modifier.fillMaxSize().background(colors.background).alpha(if (dragging) 0.35f else 1f)) {
-            if (!showHeader) {
-                // The window's top strip carries the chat's name and its buttons.
-            } else if (wide) {
-                PaneHeader(
-                    startInset = if (onShowList != null) -Nadi2Spacing.sm else 0.dp,
-                    actions = {
-                        if (pins != null) PinnedMessagesButton(pins, pinDetail)
-                        if (onOpenProfile != null) {
-                            Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), onOpenProfile, tint = colors.mutedForeground, square = true)
-                        }
-                    },
-                ) {
-                    if (onShowList != null) SidebarToggleButton(listOpen = false, onClick = onShowList)
-                    ChatTitle(header, 26.dp, onOpenProfile)
-                }
-            } else if (page != null) {
-                PhonePageBar(page) { fileNotice = it }
-            } else {
-                TopBar(
-                    hairline = true,
-                    leading = { BackButton(unreadElsewhere, onBack) },
-                    trailing = { if (pins != null) PinnedMessagesButton(pins, pinDetail) },
-                    center = {
-                        ChatTitle(
-                            header, 28.dp, onOpenProfile,
-                            sub = if (state.waitingForApproval && readOnlyBanner == null) stringResource(Res.string.card_waiting_for_you) else null,
-                        )
-                    },
-                )
-            }
-            if (readOnlyBanner != null) {
-                val inset = if (wide) Nadi2Spacing.lg else Nadi2Spacing.md
-                Box(Modifier.fillMaxWidth().padding(start = inset, end = inset, top = Nadi2Spacing.md)) { readOnlyBanner() }
-            }
-            if (state.offline && page == null) {
-                OfflineBanner(
-                    stringResource(if (state.messages.isEmpty() && state.unreachable) Res.string.chat_offline_empty else Res.string.chat_offline),
-                    onRetry = retry,
-                )
-            }
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                val side = if (narrow) 16.dp else if (wide) 32.dp else 20.dp
-                when {
-                    page != null -> PageContent(page, Modifier.fillMaxSize())
-                    state.loading && state.messages.isEmpty() -> Spinner()
-                    state.error != null && state.messages.isEmpty() -> RetryLine(state.error!!.userText(), retry)
-                    transcript.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> if (readOnlyBanner == null) Text(
-                        stringResource(Res.string.chat_say_hello, header.title),
-                        Modifier.fillMaxWidth().padding(top = 120.dp),
-                        color = colors.faintForeground,
-                        style = Nadi2Theme.type.secondary,
-                        textAlign = TextAlign.Center,
-                    )
-                    else -> LazyColumn(
-                        Modifier.fillMaxSize(),
-                        state = listState,
-                        reverseLayout = true,
-                        contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(Nadi2Theme.dimens.messageGap),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        val width = Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()
-                        if (writing.isNotEmpty()) {
-                            item(key = "working") {
-                                // Close under a reply being written, a message's distance from anything else.
-                                val pull = if (written.isEmpty()) 0.dp else Nadi2Theme.dimens.messageGap - 6.dp
-                                val names = if (header.group) writing.mapNotNull { run -> run.botId?.let { members[it] }?.name }.distinct().joinToString().ifEmpty { null } else null
-                                Box(width.pulledUp(pull)) { WorkingRow(workingBots(writing, header, members), names = names) }
+            val reading: @Composable ColumnScope.() -> Unit = {
+                if (!showHeader) {
+                    // The window's top strip carries the chat's name and its buttons.
+                } else if (wide) {
+                    PaneHeader(
+                        startInset = if (onShowList != null) -Nadi2Spacing.sm else 0.dp,
+                        actions = {
+                            if (pins != null) PinnedMessagesButton(pins, pinDetail)
+                            if (onOpenProfile != null) {
+                                Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), onOpenProfile, tint = colors.mutedForeground, square = true)
                             }
-                        }
-                        items(written.asReversed(), key = { "run-${it.runId}" }) { run ->
-                            Box(width) { LiveReply(run, header, members) }
-                        }
-                        items(state.failures.asReversed(), key = { "fail-${it.runId}" }) { failure ->
-                            val copy = failureCopy(failure.message)
-                            val title = stringResource(copy.title)
-                            val text = copy.text?.let { stringResource(it) } ?: failure.message
-                            var details by remember { mutableStateOf(false) }
-                            Column(width, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                ErrorCard(
-                                    title,
-                                    text,
-                                    onRetry = if (failure.retryable) ({ scope.launch { store.retry(failure.runId) } }) else null,
-                                    onDetails = if (text != failure.message) ({ details = !details }) else null,
-                                )
-                                if (details) {
-                                    Text(failure.message, Modifier.padding(horizontal = Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+                        },
+                    ) {
+                        if (onShowList != null) SidebarToggleButton(listOpen = false, onClick = onShowList)
+                        ChatTitle(header, 26.dp, onOpenProfile)
+                    }
+                } else {
+                    TopBar(
+                        hairline = true,
+                        leading = { BackButton(unreadElsewhere, onBack) },
+                        trailing = { if (pins != null) PinnedMessagesButton(pins, pinDetail) },
+                        center = {
+                            ChatTitle(
+                                header, 28.dp, onOpenProfile,
+                                sub = if (state.waitingForApproval && readOnlyBanner == null) stringResource(Res.string.card_waiting_for_you) else null,
+                            )
+                        },
+                    )
+                }
+                if (readOnlyBanner != null) {
+                    val inset = if (wide) Nadi2Spacing.lg else Nadi2Spacing.md
+                    Box(Modifier.fillMaxWidth().padding(start = inset, end = inset, top = Nadi2Spacing.md)) { readOnlyBanner() }
+                }
+                if (state.offline) {
+                    OfflineBanner(
+                        stringResource(if (state.messages.isEmpty() && state.unreachable) Res.string.chat_offline_empty else Res.string.chat_offline),
+                        onRetry = retry,
+                    )
+                }
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    val side = if (narrow) 16.dp else if (wide) 32.dp else 20.dp
+                    when {
+                        state.loading && state.messages.isEmpty() -> Spinner()
+                        state.error != null && state.messages.isEmpty() -> RetryLine(state.error!!.userText(), retry)
+                        transcript.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> if (readOnlyBanner == null) Text(
+                            stringResource(Res.string.chat_say_hello, header.title),
+                            Modifier.fillMaxWidth().padding(top = 120.dp),
+                            color = colors.faintForeground,
+                            style = Nadi2Theme.type.secondary,
+                            textAlign = TextAlign.Center,
+                        )
+                        else -> LazyColumn(
+                            Modifier.fillMaxSize(),
+                            state = listState,
+                            reverseLayout = true,
+                            contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(Nadi2Theme.dimens.messageGap),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            val width = Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()
+                            if (writing.isNotEmpty()) {
+                                item(key = "working") {
+                                    // Close under a reply being written, a message's distance from anything else.
+                                    val pull = if (written.isEmpty()) 0.dp else Nadi2Theme.dimens.messageGap - 6.dp
+                                    val names = if (header.group) writing.mapNotNull { run -> run.botId?.let { members[it] }?.name }.distinct().joinToString().ifEmpty { null } else null
+                                    Box(width.pulledUp(pull)) { WorkingRow(workingBots(writing, header, members), names = names) }
                                 }
                             }
-                        }
-                        items(items.asReversed(), key = { it.key }) { item ->
-                            Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) {
-                                when (item) {
-                                    is ChatItem.Separator -> DateSeparator(item.text)
-                                    is ChatItem.Message -> {
-                                        val marks = if (find.open && matches.isNotEmpty()) {
-                                            FindMarks(findQuery, if (currentMatch?.itemKey == item.key) currentMatch.occurrence else -1)
-                                        } else {
-                                            null
-                                        }
-                                        CompositionLocalProvider(LocalFindMarks provides marks) {
-                                            MessageRow(
-                                                item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold, onReact = onReact,
-                                                onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
-                                            )
+                            items(written.asReversed(), key = { "run-${it.runId}" }) { run ->
+                                Box(width) { LiveReply(run, header, members) }
+                            }
+                            items(state.failures.asReversed(), key = { "fail-${it.runId}" }) { failure ->
+                                val copy = failureCopy(failure.message)
+                                val title = stringResource(copy.title)
+                                val text = copy.text?.let { stringResource(it) } ?: failure.message
+                                var details by remember { mutableStateOf(false) }
+                                Column(width, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    ErrorCard(
+                                        title,
+                                        text,
+                                        onRetry = if (failure.retryable) ({ scope.launch { store.retry(failure.runId) } }) else null,
+                                        onDetails = if (text != failure.message) ({ details = !details }) else null,
+                                    )
+                                    if (details) {
+                                        Text(failure.message, Modifier.padding(horizontal = Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+                                    }
+                                }
+                            }
+                            items(items.asReversed(), key = { it.key }) { item ->
+                                Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) {
+                                    when (item) {
+                                        is ChatItem.Separator -> DateSeparator(item.text)
+                                        is ChatItem.Message -> {
+                                            val marks = if (find.open && matches.isNotEmpty()) {
+                                                FindMarks(findQuery, if (currentMatch?.itemKey == item.key) currentMatch.occurrence else -1)
+                                            } else {
+                                                null
+                                            }
+                                            CompositionLocalProvider(LocalFindMarks provides marks) {
+                                                MessageRow(
+                                                    item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold, onReact = onReact,
+                                                    onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
+                            if (state.loadingOlder) item(key = "older") { Spinner() }
                         }
-                        if (state.loadingOlder) item(key = "older") { Spinner() }
                     }
-                }
-                if (find.open && page == null) {
-                    FindBar(find, matches.size, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp))
-                }
-                if (page == null) {
+                    if (find.open) {
+                        FindBar(find, matches.size, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp))
+                    }
                     JumpToNewest(
                         rememberAwayFromNewest(listState),
                         onClick = { scope.launch { listState.animateScrollToItem(0) } },
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
                     )
                 }
+            }
+            if (wide) {
+                reading()
+            } else {
+                // An open page lies over the messages, with the composer still under it, and leads back to them.
+                val messages = PhonePage("messages") { Column(Modifier.fillMaxSize()) { reading() } }
+                val opened = page?.let { host ->
+                    PhonePage("page") {
+                        Column(Modifier.fillMaxSize()) {
+                            PhonePageBar(host) { fileNotice = it }
+                            PageContent(host, Modifier.weight(1f).fillMaxWidth())
+                        }
+                    }
+                }
+                PhonePages(listOfNotNull(messages, opened), onBack = { page?.close() }, Modifier.weight(1f))
             }
             val side = if (wide && !narrow) 32.dp else 12.dp
             Column(

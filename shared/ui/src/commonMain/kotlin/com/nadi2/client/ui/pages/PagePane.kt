@@ -119,7 +119,10 @@ internal fun PagePanel(host: PageHost, onNotice: (String) -> Unit, modifier: Mod
 /** The open page's bar on a phone, in place of the chat's. Its content goes where the messages were. */
 @Composable
 internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
-    val request = host.request ?: return
+    // A closed page keeps its look while it slides away.
+    var kept by remember { mutableStateOf(host.request) }
+    host.request?.let { kept = it }
+    val request = kept ?: return
     val file = rememberPageFile(host, onNotice)
     val menus = LocalMenuHost.current
     val scope = rememberCoroutineScope()
@@ -158,8 +161,11 @@ internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
 internal fun PageContent(host: PageHost, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(host.request) { host.load() }
+    // A closed page keeps its look while it slides away.
+    var shown by remember { mutableStateOf(host.page) }
+    if (host.request != null) shown = host.page
     Box(modifier, contentAlignment = Alignment.TopCenter) {
-        when (val page = host.page) {
+        when (val page = shown) {
             null -> Spinner()
             is Nadi2Result.Failure -> RetryLine(stringResource(Res.string.page_failed)) { scope.launch { host.load(again = true) } }
             is Nadi2Result.Success -> if (pageWebAvailable) {
