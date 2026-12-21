@@ -102,20 +102,25 @@ actual fun Modifier.receivesPastedFiles(onFiles: (List<AttachmentFile>) -> Unit)
     }
 }
 
-/** What an app put on the clipboard for one thing copied: a file to attach, by its type, or null when it is text or a link. */
-internal fun copiedFileType(types: List<String>, name: String?): String? {
-    val conforming = types.mapNotNull { id -> UTType.typeWithIdentifier(id)?.let { id to it } }
-    val links = listOf(UTTypeURL, UTTypeFileURL)
-    val (id, type) = conforming.firstOrNull { (_, type) -> links.none(type::conformsToType) } ?: return null
+/** One of the types an app put on the clipboard for the thing copied, and what iOS says it is. */
+internal data class CopiedType(val id: String, val data: Boolean = true, val words: Boolean = false, val link: Boolean = false, val fileLink: Boolean = false)
+
+private fun copiedType(id: String): CopiedType? = UTType.typeWithIdentifier(id)?.let { type ->
+    val fileLink = type.conformsToType(UTTypeFileURL)
+    CopiedType(id, type.conformsToType(UTTypeData), type.conformsToType(UTTypeText), fileLink || type.conformsToType(UTTypeURL), fileLink)
+}
+
+/** The type to attach one copied thing as, or null when it is text or a link. */
+internal fun copiedFileType(types: List<CopiedType>, name: String?): String? {
+    val content = types.firstOrNull { !it.link } ?: return null
     // Copied words may come with a drawing of them, and are words still. A copied text file has its name, or its address.
-    val words = conforming.any { (_, type) -> type.conformsToType(UTTypeText) }
-    val file = !name.isNullOrBlank() || conforming.any { (_, type) -> type.conformsToType(UTTypeFileURL) }
-    return id.takeIf { type.conformsToType(UTTypeData) && (file || !words) }
+    val file = !name.isNullOrBlank() || types.any { it.fileLink }
+    return content.id.takeIf { content.data && (file || types.none { it.words }) }
 }
 
 /** The clipboard's files and pictures, each with the type to read it as. Only the types are looked at, which asks nobody. */
 private fun copiedFiles(): List<Pair<NSItemProvider, String>> = UIPasteboard.generalPasteboard.itemProviders.filterIsInstance<NSItemProvider>()
-    .mapNotNull { provider -> copiedFileType(provider.registeredTypeIdentifiers.filterIsInstance<String>(), provider.suggestedName)?.let { provider to it } }
+    .mapNotNull { provider -> copiedFileType(provider.registeredTypeIdentifiers.filterIsInstance<String>().mapNotNull(::copiedType), provider.suggestedName)?.let { provider to it } }
 
 /**
  * Reads the clipboard's files and pictures and hands them to [receive] on the main thread. False,
