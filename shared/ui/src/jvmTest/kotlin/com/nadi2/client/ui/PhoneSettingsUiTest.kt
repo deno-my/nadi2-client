@@ -1,5 +1,8 @@
 package com.nadi2.client.ui
 
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -173,6 +176,24 @@ class PhoneSettingsUiTest {
         onNodeWithText("aina@example.com").assertIsDisplayed()
         onNodeWithContentDescription("Close").performClick()
         assertSettingsClosed()
+    }
+
+    @Test
+    fun citeTestOpensTheQuoteChipsScreenWithTwoChipsAndBackReturnsToSettings() = phone {
+        openSettings()
+        onNodeWithText("Cite test").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("Quote chips spike (dev)").assertIsDisplayed()
+        onNodeWithText("Here is a simple day in George Town.").assertIsDisplayed()
+        onAllNodesWithText("Cite").assertCountEquals(3)
+        System.getenv("NADI2_PEER_SHOTS")?.takeIf { it.isNotBlank() }?.let { folder ->
+            java.io.File(folder).mkdirs()
+            javax.imageio.ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", java.io.File(folder, "jvm-iphone-cite-test.png"))
+        }
+        onNodeWithText("Back").performClick()
+        waitForIdle()
+        onNodeWithText("Settings").assertIsDisplayed()
+        onNodeWithText("Quote chips spike (dev)").assertDoesNotExist()
     }
 
     @Test
