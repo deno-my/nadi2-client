@@ -8,8 +8,6 @@
     <string name="bot_model">Model</string>
     <string name="bot_model_default">Lalai</string>
     <string name="bot_instructions">Arahan</string>
-    <string name="bot_instructions_empty">Belum ada arahan. Beritahu bot cara bekerja, contohnya nada penulisan.</string>
-    <string name="bot_edit_instructions">Sunting arahan</string>
     <string name="bot_notifications">Pemberitahuan</string>
     <string name="bot_edit_title">Sunting bot</string>
     <string name="bot_save">Simpan</string>

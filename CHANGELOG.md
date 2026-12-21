@@ -95,6 +95,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The message box has the text on a row of its own, over the buttons.
 - A bot's model is changed in its profile, no longer in Edit bot.
 - A bot's profile no longer has a Message button.
+- A bot's profile no longer shows its instructions. They are read and changed in Edit.
 - An archived chat on a computer has its banner with Restore at the top. The chat is loaded without following it live, which the server refuses for archived bots, so it no longer shows as offline.
 - Changes to a chat or a bot name the space they are in, so they also work outside the default space.
 - On a Mac, the light theme is a soft grey: grey window, light grey panels, and Settings groups with a visible outline. The Settings sections open 290 wide, and a Settings page is up to 990 wide, left-aligned with room before it, shrinking to 480 in a narrow window.

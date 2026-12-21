@@ -70,10 +70,7 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_create
 import com.nadi2.client.ui.resources.bot_edit
-import com.nadi2.client.ui.resources.bot_edit_instructions
 import com.nadi2.client.ui.resources.bot_edit_title
-import com.nadi2.client.ui.resources.bot_instructions
-import com.nadi2.client.ui.resources.bot_instructions_empty
 import com.nadi2.client.ui.resources.bot_load_failed
 import com.nadi2.client.ui.resources.bot_model
 import com.nadi2.client.ui.resources.bot_new_title
@@ -250,7 +247,7 @@ fun BotProfilePane(
 
 /**
  * The bot profile as it looks: avatar, name and what the bot does, and Edit, then the
- * model, routines, open work, files, the instructions and notifications. Stateless, for previews
+ * model, routines, open work, files, apps and notifications. The instructions are in Edit. Stateless, for previews
  * and screenshots.
  */
 @Composable
@@ -307,11 +304,6 @@ fun BotProfileContent(
                     openWork?.invoke()
                     artifacts?.invoke()
                     apps?.invoke()
-                    ProfileSection(stringResource(Res.string.bot_instructions)) {
-                        SettingsSection(null) {
-                            custom { InstructionsRow(profile.instructions, onEdit) }
-                        }
-                    }
                     SettingsSection(null) {
                         row(
                             title = notificationsTitle,
@@ -401,7 +393,7 @@ internal fun ProfileSectionLabel(label: String, action: @Composable () -> Unit =
     }
 }
 
-/** A small muted label over a card, as in the mockups' Model, Instructions and Apps. */
+/** A small muted label over a card, as in the mockups' Model and Apps. */
 @Composable
 private fun ProfileSection(label: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
@@ -412,23 +404,6 @@ private fun ProfileSection(label: String, content: @Composable ColumnScope.() ->
             style = Nadi2Theme.type.caption,
         )
         content()
-    }
-}
-
-@Composable
-private fun InstructionsRow(instructions: String, onEdit: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    Row(
-        Modifier.fillMaxWidth().padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.xs, top = Nadi2Spacing.xs, bottom = Nadi2Spacing.xs),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Text(
-            instructions.ifBlank { stringResource(Res.string.bot_instructions_empty) },
-            Modifier.weight(1f).padding(vertical = 10.dp),
-            color = if (instructions.isBlank()) colors.mutedForeground else colors.foreground,
-            style = Nadi2Theme.type.body,
-        )
-        Nadi2IconButton(Nadi2Icons.Pencil, stringResource(Res.string.bot_edit_instructions), onEdit, tint = colors.mutedForeground, iconSize = 17.dp)
     }
 }
 
