@@ -2,6 +2,10 @@
 
 package com.nadi2.client.ui.attach
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.text.contextmenu.builder.item
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -26,6 +30,7 @@ import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileSize
+import platform.Foundation.NSItemProvider
 import platform.Foundation.NSNumber
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
@@ -51,7 +56,14 @@ import platform.UIKit.UIImagePickerControllerSourceType
 import platform.UIKit.UINavigationControllerDelegateProtocol
 import platform.UIKit.UIPasteboard
 import platform.UIKit.UIViewController
+import platform.UniformTypeIdentifiers.UTType
+import platform.UniformTypeIdentifiers.UTTypeData
+import platform.UniformTypeIdentifiers.UTTypeFileURL
+import platform.UniformTypeIdentifiers.UTTypeImage
 import platform.UniformTypeIdentifiers.UTTypeItem
+import platform.UniformTypeIdentifiers.UTTypeText
+import platform.UniformTypeIdentifiers.UTTypeURL
+import platform.UniformTypeIdentifiers.conformsToType
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
@@ -72,14 +84,75 @@ actual fun rememberAttachmentPicker(onPicked: (List<AttachmentFile>) -> Unit, on
 /** iOS has no drag and drop onto the chat; files come from the picker. */
 actual fun Modifier.attachmentDropTarget(onHover: (Boolean) -> Unit, onDrop: (List<AttachmentFile>) -> Unit): Modifier = this
 
-/** On iOS Paste image is a menu item, not a key; the text field pastes text as usual. */
+/** On iOS Paste is a menu item, not a key: see [receivesPastedFiles]. */
 actual suspend fun clipboardAttachments(): List<AttachmentFile>? = null
 
 actual fun clipboardHoldsAttachments(): Boolean = false
 
 /**
+ * The field's menu offers Paste for text alone. This stands in for it while a file or a picture is
+ * copied, under the same key, so the menu shows the system's own Paste.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+actual fun Modifier.receivesPastedFiles(onFiles: (List<AttachmentFile>) -> Unit): Modifier = appendTextContextMenuComponents {
+    if (copiedFiles().isEmpty()) return@appendTextContextMenuComponents
+    item(TextContextMenuKeys.PasteKey, label = "") {
+        readClipboard { if (it.isNotEmpty()) onFiles(it) }
+        close()
+    }
+}
+
+/** What an app put on the clipboard for one thing copied: a file to attach, by its type, or null when it is text or a link. */
+internal fun copiedFileType(types: List<String>, name: String?): String? {
+    val conforming = types.mapNotNull { id -> UTType.typeWithIdentifier(id)?.let { id to it } }
+    val links = listOf(UTTypeURL, UTTypeFileURL)
+    val (id, type) = conforming.firstOrNull { (_, type) -> links.none(type::conformsToType) } ?: return null
+    // Copied words may come with a drawing of them, and are words still. A copied text file has its name, or its address.
+    val words = conforming.any { (_, type) -> type.conformsToType(UTTypeText) }
+    val file = !name.isNullOrBlank() || conforming.any { (_, type) -> type.conformsToType(UTTypeFileURL) }
+    return id.takeIf { type.conformsToType(UTTypeData) && (file || !words) }
+}
+
+/** The clipboard's files and pictures, each with the type to read it as. Only the types are looked at, which asks nobody. */
+private fun copiedFiles(): List<Pair<NSItemProvider, String>> = UIPasteboard.generalPasteboard.itemProviders.filterIsInstance<NSItemProvider>()
+    .mapNotNull { provider -> copiedFileType(provider.registeredTypeIdentifiers.filterIsInstance<String>(), provider.suggestedName)?.let { provider to it } }
+
+/**
+ * Reads the clipboard's files and pictures and hands them to [receive] on the main thread. False,
+ * with nothing read, when it holds only text or links.
+ */
+private fun readClipboard(receive: (List<AttachmentFile>) -> Unit): Boolean {
+    val copied = copiedFiles()
+    if (copied.isEmpty()) return false
+    val files = arrayOfNulls<AttachmentFile>(copied.size)
+    var left = copied.size
+    copied.forEachIndexed { index, (provider, type) ->
+        provider.loadFileRepresentationForTypeIdentifier(type) { url, _ ->
+            // The file is only there until this block returns, so it is copied now.
+            val file = url?.path?.let { path -> pastedFile(path, provider.suggestedName, url.pathExtension, type) }
+            dispatch_async(dispatch_get_main_queue()) {
+                files[index] = file
+                if (--left == 0) receive(files.filterNotNull())
+            }
+        }
+    }
+    return true
+}
+
+/** A copied file under its own name, or a copied picture that has none as "Pasted image". */
+private fun pastedFile(path: String, suggested: String?, extension: String?, type: String): AttachmentFile? {
+    val ending = extension?.takeIf { it.isNotBlank() } ?: UTType.typeWithIdentifier(type)?.preferredFilenameExtension
+    val picture = UTType.typeWithIdentifier(type)?.conformsToType(UTTypeImage) == true
+    val base = suggested?.takeIf { it.isNotBlank() } ?: if (picture) "Pasted image" else "File"
+    val name = nameWithExtension(base, ending?.lowercase())
+    // A picture of a kind that cannot be sent as it is, such as HEIC, goes as a JPEG.
+    if (picture && attachmentMimeType(name) == null) return UIImage.imageWithContentsOfFile(path)?.let { photoFile(it, nameWithExtension(base.substringBeforeLast('.'), "jpg")) }
+    return copyToFolder(path, name)?.let { pickedFile(it, name) }
+}
+
+/**
  * The photo library (PHPicker, which needs no permission), the camera when the device has one,
- * Files, and a picture on the clipboard. Photos are sent as JPEG at most 1600 on the longest
+ * Files, and what was copied. Photos are sent as JPEG at most 1600 on the longest
  * edge; videos and files are copied to the app's own folder and read from disk as they upload.
  */
 private class IosAttachmentPicker(private val deliver: (List<AttachmentFile>) -> Unit, private val empty: () -> Unit) : AttachmentPicker {
@@ -197,18 +270,7 @@ private class IosAttachmentPicker(private val deliver: (List<AttachmentFile>) ->
     }
 
     private fun paste() {
-        val board = UIPasteboard.generalPasteboard
-        val image = if (board.hasImages) board.image else null
-        val file = image?.let { picture ->
-            // A screenshot keeps its sharp edges as PNG; a photo-sized picture goes as JPEG.
-            val png = shrunk(picture, ATTACHMENT_IMAGE_MAX_EDGE.toDouble())?.let { UIImagePNGRepresentation(it) }
-            if (png != null && png.length.toLong() < ATTACHMENT_IMAGE_RECOMPRESS_BYTES) {
-                writeToFolder(png, pastedImageName("png"))?.let { diskFile(it, pastedImageName("png"), owned = true, thumbnail = thumbnail(picture)) }
-            } else {
-                photoFile(picture, pastedImageName("jpg"))
-            }
-        }
-        if (file == null) empty() else deliver(listOf(file))
+        if (!readClipboard { if (it.isEmpty()) empty() else deliver(it) }) empty()
     }
 
     private fun show(controller: UIViewController, listener: NSObject) {

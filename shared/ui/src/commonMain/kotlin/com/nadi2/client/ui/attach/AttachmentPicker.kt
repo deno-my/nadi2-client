@@ -42,5 +42,11 @@ expect suspend fun clipboardAttachments(): List<AttachmentFile>?
 /** Whether Paste on a computer would attach (files, or a picture with no text), checked at once so the key can be kept from the text field. */
 expect fun clipboardHoldsAttachments(): Boolean
 
+/**
+ * Lets the Paste of the text field's own menu attach a copied picture or files, on a phone, whose
+ * menu the system draws. Copied text pastes as usual. Computers paste with the key, see [clipboardAttachments].
+ */
+expect fun Modifier.receivesPastedFiles(onFiles: (List<AttachmentFile>) -> Unit): Modifier
+
 /** A short name for a picture with none, such as a pasted one: "Pasted image.png". */
 internal fun pastedImageName(extension: String): String = "Pasted image.$extension"

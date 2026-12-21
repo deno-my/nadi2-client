@@ -89,6 +89,7 @@ import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.attachmentDropTarget
 import com.nadi2.client.ui.attach.clipboardAttachments
 import com.nadi2.client.ui.attach.clipboardHoldsAttachments
+import com.nadi2.client.ui.attach.receivesPastedFiles
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
 import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.LocalCardHost
@@ -706,6 +707,7 @@ fun ChatScreen(
                     onSend = send,
                     modifier = Modifier
                         .widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)
+                        .then(if (canAttach) Modifier.receivesPastedFiles { files.add(it) } else Modifier)
                         .onPreviewKeyEvent { event ->
                             when {
                                 // On a computer Return sends and Shift+Return starts a new line.

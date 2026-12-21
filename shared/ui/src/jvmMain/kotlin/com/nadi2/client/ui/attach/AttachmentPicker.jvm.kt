@@ -311,3 +311,5 @@ private fun encode(image: BufferedImage, type: String): ByteArray? = runCatching
 
 /** A small PNG of [image] for the composer chip. */
 private fun thumbnailBytes(image: BufferedImage): ByteArray? = encode(scaled(image, ATTACHMENT_THUMBNAIL_EDGE), "image/png")
+
+actual fun Modifier.receivesPastedFiles(onFiles: (List<AttachmentFile>) -> Unit): Modifier = this

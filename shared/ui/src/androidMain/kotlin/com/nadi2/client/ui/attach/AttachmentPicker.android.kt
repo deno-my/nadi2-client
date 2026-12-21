@@ -20,3 +20,5 @@ actual fun Modifier.attachmentDropTarget(onHover: (Boolean) -> Unit, onDrop: (Li
 actual suspend fun clipboardAttachments(): List<AttachmentFile>? = null
 
 actual fun clipboardHoldsAttachments(): Boolean = false
+
+actual fun Modifier.receivesPastedFiles(onFiles: (List<AttachmentFile>) -> Unit): Modifier = this
