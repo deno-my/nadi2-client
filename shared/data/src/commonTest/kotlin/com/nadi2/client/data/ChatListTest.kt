@@ -82,6 +82,19 @@ class ChatListTest {
         // A bot another bot created (it has a parentBotId) is listed like any other bot, by pin and recency.
     }
 
+    @Test
+    fun aBotAnotherBotCreatedKeepsItsSection() {
+        val json = """
+            {"current":{"id":"work","name":"Work","bots":[],"groups":[],"externalConversations":[],"botSections":[]},
+             "spaces":[{"id":"work","name":"Personal","isDefault":true,"hasContent":true,"groups":[],"externalConversations":[],
+               "bots":[${bot("b1", "Chief", "2026-12-09T07:42:00Z")},${bot("otto", "Otto", "2026-12-09T10:00:00Z", parent = "b1").replace("\"sectionId\":null", "\"sectionId\":\"sec-work\"")}],
+               "botSections":[{"id":"sec-work","name":"Work","position":0,"createdAt":"2026-12-01T00:00:00Z","updatedAt":"2026-12-01T00:00:00Z"}]}]}
+        """.trimIndent()
+        val space = ChatList.from(Nadi2Json.decodeFromString(SpacesListResponse.serializer(), json)).spaces.single()
+        assertEquals(listOf("Work"), space.sections.map { it.name })
+        assertEquals("sec-work", space.rows.single { it.name == "Otto" }.sectionId)
+    }
+
     private fun spacesWith(status: String) = """
         {"current":{"id":"work","name":"Work","bots":[],"groups":[],"externalConversations":[],"botSections":[]},
          "spaces":[${space("work", "Work", listOf(bot("b1", "Nadi", "2026-12-09T07:42:00Z").replace("\"idle\"", "\"$status\"")), listOf(group("g1", "Launch team", "2026-12-09T08:00:00Z")))}]}
