@@ -6,7 +6,7 @@
     <string name="attach_photo_library">Photo library</string>
     <string name="attach_camera">Camera</string>
     <string name="attach_file">File</string>
-    <string name="attach_paste">Paste image</string>
+    <string name="attach_paste">Paste image or file</string>
     <!-- %1$d is how many files a message can carry, %2$s the size of each, such as 10 MB. -->
     <string name="attach_drop_hint">Or drop files on the chat. Up to %1$d, %2$s each.</string>
     <string name="attach_drop_title">Drop to attach</string>
