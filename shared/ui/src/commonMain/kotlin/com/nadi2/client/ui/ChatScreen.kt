@@ -99,6 +99,7 @@ import com.nadi2.client.ui.cards.RichCardHost
 import com.nadi2.client.ui.cards.LocalRichCardHost
 import com.nadi2.client.ui.cards.isRich
 import com.nadi2.client.ui.cards.ToolFormState
+import com.nadi2.client.ui.components.AvatarMember
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.ButtonSize
@@ -477,6 +478,9 @@ fun ChatScreen(
     var dragging by remember { mutableStateOf(false) }
     // A reply that waits for an answer shows as its card, not as being written.
     val writing = state.writing
+    val written = writing.filter { it.isWritten }
+    // Rows of the list under the newest message: the working row, replies being written, failed ones.
+    val liveRows = (if (writing.isEmpty()) 0 else 1) + written.size + state.failures.size
     val toolForms = remember(store) { HashMap<String, ToolFormState>() }
     val openSteps = remember(store) { OpenSteps() }
     // The login card whose form is open. The form is drawn here, not in the list, so a row leaving the screen does not close it.
@@ -510,7 +514,7 @@ fun ChatScreen(
 
     LoadOlderWhenAtTop(listState, store, state)
     val jumpIndex by rememberUpdatedState(jumpTo?.let { id ->
-        items.indexOfFirst { it is ChatItem.Message && it.message.id == id }.takeIf { it >= 0 }?.let { at -> writing.size + state.failures.size + (items.size - 1 - at) }
+        items.indexOfFirst { it is ChatItem.Message && it.message.id == id }.takeIf { it >= 0 }?.let { at -> liveRows + (items.size - 1 - at) }
     })
     LaunchedEffect(jumpTo) {
         val id = jumpTo ?: return@LaunchedEffect
@@ -525,7 +529,7 @@ fun ChatScreen(
         val match = currentMatch ?: return@LaunchedEffect
         val at = items.indexOfFirst { it.key == match.itemKey }
         if (at < 0) return@LaunchedEffect
-        val index = writing.size + state.failures.size + (items.size - 1 - at)
+        val index = liveRows + (items.size - 1 - at)
         listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height / 3)
     }
     // A new message at the bottom scrolls into view when the reader was already at the bottom.
@@ -626,7 +630,15 @@ fun ChatScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         val width = Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()
-                        items(writing.asReversed(), key = { "run-${it.runId}" }) { run ->
+                        if (writing.isNotEmpty()) {
+                            item(key = "working") {
+                                // Close under a reply being written, a message's distance from anything else.
+                                val pull = if (written.isEmpty()) 0.dp else Nadi2Theme.dimens.messageGap - 6.dp
+                                val names = if (header.group) writing.mapNotNull { run -> run.botId?.let { members[it] }?.name }.distinct().joinToString().ifEmpty { null } else null
+                                Box(width.pulledUp(pull)) { WorkingRow(workingBots(writing, header, members), names = names) }
+                            }
+                        }
+                        items(written.asReversed(), key = { "run-${it.runId}" }) { run ->
                             Box(width) { LiveReply(run, header, members) }
                         }
                         items(state.failures.asReversed(), key = { "fail-${it.runId}" }) { failure ->
@@ -831,21 +843,30 @@ private fun BackButton(unreadElsewhere: Int, onBack: () -> Unit) {
     }
 }
 
-/**
- * A reply being written: its steps, the reply so far, and under them the bot at work beside the
- * word "Working".
- */
+/** The bots of [runs], for the one working row they share: one each, also where a helper runs under the same bot. */
+internal fun workingBots(runs: List<LiveRun>, header: ChatHeader, members: Map<String, ChatMember>): List<AvatarMember> = runs.map { run ->
+    val member = run.botId?.let { members[it] }
+    // In a bot's own chat the header knows its look; a group's bots are its members.
+    AvatarMember(
+        run.botId ?: run.runId,
+        member?.color ?: header.botColor,
+        logo = member?.logoAvatar ?: (!header.group && header.logoAvatar),
+    )
+}
+
+/** Whether the reply has something to show over the working row yet. */
+internal val LiveRun.isWritten: Boolean get() = text.isNotBlank() || steps.isNotEmpty()
+
+/** A reply being written: its steps, and the reply so far. The bot at work is in the [WorkingRow] under it. */
 @Composable
 internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, ChatMember>, steps: List<ToolStep> = run.steps) {
     val member = run.botId?.let { members[it] }
-    val color = if (header.group) member?.color else header.botColor
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (header.group && member != null) {
             Text(member.name, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold))
         }
         ToolSteps(steps, durationMillis = null, running = true, messageId = null, runId = run.runId)
         if (run.text.isNotBlank()) BotBubble(copyText = run.text, written = false) { MarkdownContent(run.text) }
-        WorkingRow(color, run.botId ?: run.runId, logo = if (header.group) member?.logoAvatar == true else header.logoAvatar)
     }
 }
 
