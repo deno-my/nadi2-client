@@ -82,6 +82,7 @@ import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.data.thread.copyText
 import com.nadi2.client.data.thread.isSettled
+import com.nadi2.client.data.thread.PeerLine
 import com.nadi2.client.data.thread.isPeerReceipt
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.ui.attach.AttachSource
@@ -153,8 +154,6 @@ import com.nadi2.client.ui.resources.chat_attachment_image_typed
 import com.nadi2.client.ui.resources.chat_attachment_text
 import com.nadi2.client.ui.resources.chat_bot_fallback_name
 import com.nadi2.client.ui.resources.chat_bot_profile
-import com.nadi2.client.ui.resources.chat_replies_hide
-import com.nadi2.client.ui.resources.chat_replies_show
 import com.nadi2.client.ui.resources.chat_composer_placeholder
 import com.nadi2.client.ui.resources.chat_copied
 import com.nadi2.client.ui.resources.chat_delete
@@ -222,15 +221,14 @@ sealed interface ChatItem {
 
     /**
      * [showAuthor]: the first of a run of messages by one bot in a group chat, which names it.
-     * [reactions]: the chips under it. [folded]: how many of another bot's replies fold under it.
+     * [reactions]: the chips under it. [peer]: how it shows when it is a peer receipt.
      */
     data class Message(
         override val key: String,
         val message: ChatMessage,
         val showAuthor: Boolean,
         val reactions: List<ReactionCount> = emptyList(),
-        val folded: Int = 0,
-        val expanded: Boolean = false,
+        val peer: PeerLine? = null,
         /** It follows another answered permission of the same bot, so the two quiet lines sit close. */
         val tight: Boolean = false,
     ) : ChatItem
@@ -249,10 +247,8 @@ fun chatItems(
     labels: ChatTimeLabels = ChatTimeLabels(),
     /** The reaction chips under each message, by its id. */
     reactions: Map<String, List<ReactionCount>> = emptyMap(),
-    /** How many replies fold under each of another bot's lines, by its id. */
-    foldedCounts: Map<String, Int> = emptyMap(),
-    /** The lines whose folded replies are open. */
-    expanded: Set<String> = emptySet(),
+    /** How each peer receipt shows, by its id. */
+    peerLines: Map<String, PeerLine> = emptyMap(),
 ): List<ChatItem> {
     val items = ArrayList<ChatItem>(messages.size + 4)
     var previous: ChatMessage? = null
@@ -266,8 +262,7 @@ fun chatItems(
         items += ChatItem.Message(
             "msg-${message.clientNonce ?: message.id}", message, showAuthor,
             reactions = reactions[message.id].orEmpty(),
-            folded = foldedCounts[message.id] ?: 0,
-            expanded = message.id in expanded,
+            peer = peerLines[message.id],
             tight = !newDay && !showAuthor && previous != null && message.isSettledApprovalOnly && previous.isSettledApprovalOnly &&
                 previous.botId == message.botId && reactions[previous.id].isNullOrEmpty(),
         )
@@ -371,10 +366,10 @@ fun ChatScreen(
     }
     val zone = remember { TimeZone.currentSystemDefault() }
     val timeLabels = chatTimeLabels()
-    // Which of other bots' lines are open, showing the replies folded under them.
-    var expandedMarkers by remember(store) { mutableStateOf(emptySet<String>()) }
-    val transcript = remember(state.messages, state.runTriggers, expandedMarkers, state.userId, state.pendingReactions) {
-        transcriptView(state.messages, state.runTriggers, expandedMarkers, state.userId, state.pendingReactions)
+    // Which lines of messages with other bots are open, by their first receipt's id.
+    var openPeerLines by remember(store) { mutableStateOf(emptySet<String>()) }
+    val transcript = remember(state.messages, state.runTriggers, openPeerLines, state.userId, state.pendingReactions) {
+        transcriptView(state.messages, state.runTriggers, openPeerLines, state.userId, state.pendingReactions)
     }
     val onReact: ((String, String) -> Unit)? = if (canReact) ({ id, emoji -> scope.launch { store.react(id, emoji) } }) else null
     val pinsState = pins?.state?.collectAsState()?.value
@@ -411,9 +406,9 @@ fun ChatScreen(
         }
     }
     val items = remember(transcript, now, header.group, timeLabels) {
-        chatItems(transcript.messages, now, zone, header.group, timeLabels, transcript.reactions, transcript.foldedCounts, expandedMarkers)
+        chatItems(transcript.messages, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines)
     }
-    val toggleFold: (String) -> Unit = { id -> expandedMarkers = if (id in expandedMarkers) expandedMarkers - id else expandedMarkers + id }
+    val toggleFold: (String) -> Unit = { id -> openPeerLines = if (id in openPeerLines) openPeerLines - id else openPeerLines + id }
     val members = remember(state.members, header.members) { (header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
     val find = remember(store) { FindInChatState() }
@@ -897,36 +892,20 @@ private fun MessageRow(
     val pull = if (item.tight) Nadi2Theme.dimens.messageGap - 2.dp else 0.dp
     CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions, LocalBubbleRing provides ringed) {
         Column(Modifier.fillMaxWidth().pulledUp(pull)) {
-            MessageBody(item, header, members, onResend, onDiscard)
-            // Under another bot's reply line: its replies, folded until opened.
-            if (item.folded > 0) FoldToggle(item.folded, item.expanded, indent = header.group) { onToggleFold(message.id) }
+            val peer = item.peer
+            if (peer != null) {
+                PeerLineRow(peer, members[peer.exchange.peerBotId], onToggle = { onToggleFold(peer.lineId) })
+                // Anything else in a receipt's message shows under its line.
+                if (!message.isEmpty) MessageBody(item, header, members, onResend, onDiscard)
+            } else {
+                MessageBody(item, header, members, onResend, onDiscard)
+            }
             // The person's reactions sit under the message, on its side; never under a bot's line.
             if (!message.isPeerReceipt) {
                 val indent = if (header.group && message.role == MessageRole.BOT) 32.dp else 0.dp
                 ReactionChips(item.reactions, end = message.role == MessageRole.USER, modifier = Modifier.fillMaxWidth().padding(start = indent), onReact = react)
             }
         }
-    }
-}
-
-/** Opens or folds the replies another bot sent under its line, in the steps line's style. */
-@Composable
-private fun FoldToggle(count: Int, open: Boolean, indent: Boolean, onToggle: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val desktop = Nadi2Theme.isDesktop
-    val label = if (open) stringResource(Res.string.chat_replies_hide) else pluralStringResource(Res.plurals.chat_replies_show, count, count)
-    Row(
-        Modifier
-            .padding(start = if (indent) 32.dp else 0.dp, top = 4.dp)
-            .clip(RoundedCornerShape(Nadi2Radius.control))
-            .clickable(role = Role.Button, onClick = onToggle)
-            .height(if (desktop) 24.dp else Nadi2Layout.touchTarget)
-            .padding(end = Nadi2Spacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Nadi2Icon(if (open) Nadi2Icons.ChevronDown else Nadi2Icons.ChevronRight, if (desktop) 14.dp else 16.dp, colors.mutedForeground)
-        Text(label, color = colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 1)
     }
 }
 

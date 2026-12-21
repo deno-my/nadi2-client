@@ -359,11 +359,9 @@ data class ChatMessage(
                 "app_connect", "curated_app_connect" -> str("name")?.takeIf { it.isNotBlank() }?.let { name ->
                     MessagePart.AppConnect(name, str("description")?.takeIf { it.isNotBlank() }, str("appId"), connected = str("status") == "connected")
                 }
-                "handoff", "bot_message_sent", "channel_message" ->
-                    str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
-                "bot_message_received" -> str("text")?.takeIf { it.isNotBlank() }?.let { text ->
-                    MessagePart.Notice(str("fromBotName")?.let { "$it: $text" } ?: text)
-                }
+                "handoff", "channel_message" -> str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
+                // A peer receipt is a line of its own (see PeerLine): what one bot said to another is not a bubble.
+                "bot_message_sent", "bot_message_received" -> null
                 else -> null
             }
         }
@@ -404,6 +402,14 @@ data class BlockFacts(
     val peerInlineSteps: Boolean = false,
     /** The messages that answered this message's answered questions. */
     val answerMessageIds: List<String> = emptyList(),
+    /** The bot of the first `bot_message_sent` or `bot_message_received` block, and which way it went. */
+    val peerReceipt: PeerReceipt? = null,
+    /** How many `bot_message_sent` and `bot_message_received` blocks there are. */
+    val peerReceiptBlocks: Int = 0,
+    /** Each `bot_message_sent` block's bot and text, to tell a peer's reply from an echo of it. */
+    val sentToPeers: List<Pair<String, String>> = emptyList(),
+    /** Each block a peer's reply shows the person (see `isPeerReplyBlock`): its text, null where it is not a text block. */
+    val peerReplyTexts: List<String?> = emptyList(),
 ) {
     fun has(kind: String): Boolean = kind in kinds
 
@@ -421,6 +427,17 @@ data class BlockFacts(
                 sharedFiles = objects.any { it?.str("kind") == "bot_message_received" && it.isTrue("hasSharedFiles") },
                 peerInlineText = objects.any { it?.str("kind") == "text" && it.isTrue("peerInline") },
                 peerInlineSteps = objects.any { it?.str("kind") == "steps" && it.isTrue("peerInline") },
+                peerReceipt = objects.firstOrNull { it?.str("kind") in PEER_RECEIPT_KINDS }?.let { o ->
+                    val sent = o.str("kind") == "bot_message_sent"
+                    PeerReceipt(
+                        o.str(if (sent) "toBotId" else "fromBotId").orEmpty(),
+                        o.str(if (sent) "toBotName" else "fromBotName").orEmpty(),
+                        sent,
+                    )
+                },
+                peerReceiptBlocks = kinds.count { it in PEER_RECEIPT_KINDS },
+                sentToPeers = objects.mapNotNull { o -> o?.takeIf { it.str("kind") == "bot_message_sent" }?.let { it.str("toBotId").orEmpty() to it.str("text").orEmpty() } },
+                peerReplyTexts = objects.filter { it?.str("kind") in PEER_REPLY_BLOCK_KINDS }.map { o -> if (o?.str("kind") == "text") o.str("text").orEmpty() else null },
                 answerMessageIds = objects.mapNotNull { o ->
                     o?.takeIf { it.str("kind") == "ask" && it.str("status") == "answered" }?.str("answerMessageId")?.takeIf { it.isNotEmpty() }
                 },
@@ -430,3 +447,9 @@ data class BlockFacts(
 }
 
 internal val PEER_RECEIPT_KINDS = setOf("bot_message_sent", "bot_message_received")
+
+/** The blocks of another bot's reply that its conversation shows: words, files, pictures, charts, products, pages. */
+internal val PEER_REPLY_BLOCK_KINDS = setOf("text", "file", "image", "chart", "products", "page")
+
+/** The other bot of a "Messaged X" ([sent]) or "Message from X" line. */
+data class PeerReceipt(val botId: String, val botName: String, val sent: Boolean)

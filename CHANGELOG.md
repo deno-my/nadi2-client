@@ -76,6 +76,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A bot's profile has an Open work section under Routines: what the bot took on that needs more than one step, three at a time with "Show more" for the rest, parked items last with Reopen. A + adds an item (a sheet on a phone, a row at the top on a computer). Tapping an item opens it to change what needs doing, its notes and its status. Ticking an item marks it done, and removing one (a swipe on a phone, the X on a computer, or Remove in the item) needs no confirm: both show a toast with Undo. Someone who cannot edit the bot can add items but sees the boxes dimmed. An empty list keeps the section with a line saying what shows there. The list reads again when the profile opens, when the app comes back and when a run ends.
 
+- Messages between two bots show as on the web: a small grey line on the right, "Messaged" or "Message from" with the other bot's avatar and name, in place of what one bot said to the other. Lines in a row with one bot are one "3 messages with" line, and a tap opens it, with the replies folded under it.
+
 - On a phone, a Cite test row at the end of Settings opens the inline quote chips test screen with two chips in the draft, for trying them on a real iPhone.
 
 ### Changed
