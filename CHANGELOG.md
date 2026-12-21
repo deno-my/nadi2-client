@@ -115,7 +115,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On a phone, a swipe back from a saved page open in a chat leads to the chat, and the page follows the finger. Before, it left the chat too.
 - On an iPhone, dragging the messages down takes the keyboard down with the finger, as in Messages.
 - Paste in the message box attaches what was copied: pictures, videos and any other files, several at once. Words still paste as words. On a Mac both Cmd+V and the right-click Paste do it, also for files copied in Finder. The + menu has no Paste of its own.
-- A video whose name has no ending, as bots often write them, shows its picture and plays. Its kind now tells the player what it is.
+- A PDF, a video or another file whose name has no ending, as bots often write them, opens and plays. Its kind, or else its first bytes, tells the viewer what it is. A very long name keeps its ending.
 - A bot at work with a helper shows one "Working" row, with both avatars in one as on the web, instead of a row for each.
 - On an iPhone a dialog dims the whole screen, behind the status bar too, and a sheet pulled down closes instead of sometimes springing back.
 - On a Mac, a video the system cannot play, such as one cut short, sound alone or in a format it does not read, says it cannot be played instead of closing the app. A video filmed on a phone held upright still plays upright.

@@ -47,6 +47,7 @@ import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 import platform.posix.fclose
 import platform.posix.fopen
+import platform.posix.fread
 import platform.posix.fwrite
 import platform.posix.memcpy
 
@@ -112,6 +113,15 @@ private class IosFileCacheDisk(private val folder: String) : FileCacheDisk {
         val out = ByteArray(size)
         if (size > 0) out.usePinned { memcpy(it.addressOf(0), data.bytes, data.length) }
         return out
+    }
+
+    override fun read(path: String, count: Int): ByteArray? {
+        if (!path.startsWith("$folder/")) return null
+        val handle = fopen(path, "rb") ?: return null
+        val out = ByteArray(count)
+        val n = out.usePinned { fread(it.addressOf(0), 1.convert(), count.convert(), handle) }.toInt()
+        fclose(handle)
+        return out.copyOf(n)
     }
 
     override fun trim(maxBytes: Long) {

@@ -217,17 +217,17 @@ fun FileCard(
     var busy by remember(file.artifactId) { mutableStateOf(false) }
     val usable = files != null && target != null && file.artifactId.isNotEmpty()
     val shape = RoundedCornerShape(Nadi2Radius.card)
-    val name = safeFileName(file.name)
 
-    /** Reads the file to this device (once), then runs [then] with its path. */
-    fun withFile(then: (String) -> Unit) {
+    /** Reads the file to this device (once), then runs [then] with its path and the name to open it under. */
+    fun withFile(then: (path: String, name: String) -> Unit) {
         if (!usable || busy) return
         busy = true
         scope.launch {
             val result = files.path(file.artifactId, target)
+            val name = (result as? Nadi2Result.Success)?.let { files.openName(it.value, file.name, file.mimeType) }.orEmpty()
             busy = false
             when (result) {
-                is Nadi2Result.Success -> then(result.value)
+                is Nadi2Result.Success -> then(result.value, name)
                 is Nadi2Result.Failure -> host?.onNotice?.invoke(getString(Res.string.files_open_failed, file.name))
             }
         }
@@ -243,7 +243,7 @@ fun FileCard(
             .then(
                 if (usable) {
                     Modifier.clickable(onClickLabel = openLabel, role = Role.Button) {
-                        withFile { path ->
+                        withFile { path, name ->
                             actions.open(path, name) { scope.launch { host?.onNotice?.invoke(getString(Res.string.files_open_failed, file.name)) } }
                         }
                     }
@@ -273,7 +273,7 @@ fun FileCard(
                     Nadi2Icons.Download,
                     stringResource(Res.string.files_save_file, file.name),
                     onClick = {
-                        withFile { path ->
+                        withFile { path, name ->
                             actions.save(path, name, picture = false) { result ->
                                 scope.launch { saveNotice(result, file.name)?.let { host?.onNotice?.invoke(it) } }
                             }
