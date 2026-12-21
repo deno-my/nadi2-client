@@ -331,6 +331,8 @@ fun ChatScreen(
     showHeader: Boolean = true,
     /** Beside an open page, where the chat has little width. */
     narrow: Boolean = false,
+    /** The space's bots, for the look and name of one that works in this chat without being its member. */
+    knownBots: List<ChatMember> = emptyList(),
     /** Shown above the messages, as an archived chat's banner is; the chat can then only be read. */
     readOnlyBanner: (@Composable () -> Unit)? = null,
     /** A bot's chat: the button in the message box that shows and changes its model. */
@@ -413,7 +415,7 @@ fun ChatScreen(
         chatItems(transcript.messages, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines)
     }
     val toggleFold: (String) -> Unit = { id -> openPeerLines = if (id in openPeerLines) openPeerLines - id else openPeerLines + id }
-    val members = remember(state.members, header.members) { (header.members + state.members).associateBy { it.botId } }
+    val members = remember(state.members, header.members, knownBots) { (knownBots + header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
     val find = remember(store) { FindInChatState() }
     LaunchedEffect(commands, wide) {

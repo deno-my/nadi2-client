@@ -94,6 +94,7 @@ import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.serverRoutes
 import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ThreadStore
@@ -591,6 +592,7 @@ private fun HomeContent(
             routes = routes,
             onPins = { chatPins = it },
             onOpenBot = { id -> state.list.botRow(id)?.let(openRow) },
+            knownBots = remember(state.list, row.spaceId) { state.list.botsOf(row.spaceId) },
             onAddCredit = if (notices.canAddCredit) addCredit else null,
             draft = drafts.of(row),
             onBack = { openChat = null },
@@ -1100,6 +1102,8 @@ private fun OpenChat(
     onPins: (PinsStore?) -> Unit = {},
     /** Opens another bot's chat. */
     onOpenBot: ((String) -> Unit)? = null,
+    /** The bots of the chat's space. */
+    knownBots: List<ChatMember> = emptyList(),
     /** Opens the billing page to add credit; null for someone who does not manage billing. */
     onAddCredit: (() -> Unit)? = null,
     /** Reads and changes the bot's models; null when the chat is only read. */
@@ -1151,6 +1155,7 @@ private fun OpenChat(
                                 pins = pins,
                                 canStopHelpers = ServerRoute.STOP_HELPER in routes,
                                 onOpenBot = onOpenBot,
+                                knownBots = knownBots,
                                 onAddCredit = onAddCredit,
                                 jumpRequest = jumpRequest,
                                 onJumpHandled = onJumpHandled,
@@ -1253,6 +1258,10 @@ internal const val SPACE_KEY = "spaces.shown"
 
 /** The list's row for a bot's chat, if the list has it yet. */
 private fun ChatList.botRow(botId: String): ChatRow? = row(ChatRow.Kind.BOT, botId)
+
+/** How the bots of a space look, for a chat that another of them works in. */
+private fun ChatList.botsOf(spaceId: String?): List<ChatMember> = spaces.firstOrNull { it.spaceId == spaceId }?.rows.orEmpty()
+    .filter { it.kind == ChatRow.Kind.BOT }.map { ChatMember(it.id, it.name, it.color.orEmpty(), it.logoAvatar) }
 
 /** An archived bot as a chat row, for its read-only chat. */
 internal fun ArchivedBot.toChatRow() = ChatRow(

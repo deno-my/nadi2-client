@@ -35,6 +35,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.ToolStep
@@ -202,6 +203,28 @@ class WorkingMarkerUiTest {
             }
             scope.cancel()
         }
+    }
+
+    @Test
+    fun anotherBotAtWorkHasItsOwnLook() = runComposeUiTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val chat = FakeChat(listOf(FakeChat.message("m1", 1, "user", "Ask Otto.")), threadExtra = ""","activeRuns":[${run("r1", "helper")}]""")
+        val store = chat.store(scope).also { it.start() }
+        setContent {
+            Nadi2Theme(darkTheme = false) {
+                ChatScreen(
+                    store, ChatHeader(title = "Nadi", botColor = "#FF0000", group = false, avatar = {}), wide = true, onBack = {},
+                    knownBots = listOf(ChatMember("helper", "Otto", "#0000FF")),
+                )
+            }
+        }
+        waitUntil(timeoutMillis = 5_000) { store.state.value.writing.size == 1 }
+        waitForIdle()
+        val pixels = onRoot().captureToImage().toPixelMap()
+        val row = (0 until pixels.height).flatMap { y -> (0 until pixels.width).map { x -> pixels[x, y] } }
+        // The person's own bubble is in the chat bot's red, on the right; the row's avatar is in Otto's blue.
+        assertTrue(row.any { it.blue > 0.6f && it.red < 0.35f && it.green < 0.45f }, "Otto's blue")
+        scope.cancel()
     }
 
     @Test
