@@ -77,7 +77,6 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.files.DarkSystemBars
 import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.rememberFileActions
-import com.nadi2.client.ui.files.safeFileName
 import com.nadi2.client.ui.files.saveNotice
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
@@ -113,7 +112,7 @@ private fun VideoViewer(request: VideoRequest, onClose: () -> Unit) {
     var path by remember(request) { mutableStateOf<String?>(null) }
     var player by remember(request) { mutableStateOf<VideoPlayer?>(null) }
     var failed by remember(request) { mutableStateOf(false) }
-    val name = safeFileName(request.file.name, "video.mp4")
+    val name = videoFileName(request.file.name, request.file.mimeType)
     LaunchedEffect(request) {
         when (val result = files?.path(request.file.artifactId, request.target)) {
             is Nadi2Result.Success -> {

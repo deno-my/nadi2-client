@@ -50,7 +50,7 @@ fun VideoCard(file: MessagePart.File, size: String?, target: ChatTarget, onPlay:
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     val poster by produceState(files?.cachedPoster(file.artifactId), file.artifactId) {
-        if (value == null && (file.size ?: 0) <= POSTER_MAX_BYTES) value = files?.poster(file.artifactId, file.name, target)
+        if (value == null && (file.size ?: 0) <= POSTER_MAX_BYTES) value = files?.poster(file.artifactId, file.name, file.mimeType, target)
     }
     val label = stringResource(Res.string.video_play, file.name)
     Column(modifier.widthIn(max = if (Nadi2Theme.isDesktop) 320.dp else 300.dp).fillMaxWidth()) {

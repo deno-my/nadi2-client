@@ -16,6 +16,7 @@ import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.FileCacheDisk
 import com.nadi2.client.ui.photo.decodePhoto
 import com.nadi2.client.ui.video.VideoPoster
+import com.nadi2.client.ui.video.videoFileName
 import com.nadi2.client.ui.video.videoPoster
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -63,10 +64,10 @@ class ChatFiles(val cache: ChatFileCache) {
     fun cachedPoster(artifactId: String): VideoPoster? = posters[artifactId]
 
     /** The first picture and length of the video [name]; null when it cannot be read or played here. */
-    suspend fun poster(artifactId: String, name: String, target: ChatTarget?): VideoPoster? {
+    suspend fun poster(artifactId: String, name: String, mimeType: String, target: ChatTarget?): VideoPoster? {
         posters[artifactId]?.let { return it }
         val path = (cache.file(artifactId, target) as? Nadi2Result.Success)?.value ?: return null
-        return videoPoster(path, safeFileName(name, "video.mp4"))?.also { posters[artifactId] = it }
+        return videoPoster(path, videoFileName(name, mimeType))?.also { posters[artifactId] = it }
     }
 
     /** Where the file is on this device, reading it first when needed. */

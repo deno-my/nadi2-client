@@ -311,7 +311,7 @@ private fun VideoBody(view: ArtifactView) {
     val files = LocalChatFiles.current
     val videos = LocalVideoHost.current
     val version = view.picked
-    val poster by produceState(files?.cachedPoster(version.id), version.id) { if (value == null) value = files?.poster(version.id, version.name, null) }
+    val poster by produceState(files?.cachedPoster(version.id), version.id) { if (value == null) value = files?.poster(version.id, version.name, version.mimeType, null) }
     val play = { videos?.open(MessagePart.File(version.id, version.name, version.mimeType, version.size), null) }
     Box(Modifier.fillMaxSize().padding(Nadi2Spacing.xl), contentAlignment = Alignment.Center) {
         Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black).clickable(role = Role.Button) { play() }, contentAlignment = Alignment.Center) {
