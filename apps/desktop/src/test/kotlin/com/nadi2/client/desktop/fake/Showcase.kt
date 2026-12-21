@@ -1,5 +1,6 @@
 package com.nadi2.client.desktop.fake
 
+import com.nadi2.client.data.thread.attachmentMimeType
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.GradientPaint
@@ -28,7 +29,7 @@ internal object Showcase {
     /** A bot that Planner made, kept in a section of the chat list. */
     private const val OTTO = "bot-otto-1"
 
-    val threads = setOf(PLANNER, FakeBots.TRAVEL, OPS)
+    val threads: Set<String> get() = setOf(PLANNER, FakeBots.TRAVEL, OPS) + (if (files.isEmpty()) emptySet() else setOf(GUIDE))
 
     private fun ago(time: Duration) = (Clock.System.now() - time).toString()
 
@@ -74,6 +75,8 @@ internal object Showcase {
                 message("user", 20.minutes, text("Put the plan on a page.")),
                 message("bot", 19.minutes, text("The page is ready. I can change the times if you like."), """{"kind":"page","pageId":"page-penang","version":1,"title":"Penang weekend"}"""),
             )
+        } + if (botId != GUIDE) emptyList() else files.map {
+            message("bot", 1.minutes, """{"kind":"file","artifactId":"${fileId(it)}","name":${JsonPrimitive(it.name)},"mimeType":"${fileType(it)}","size":${it.length()}}""")
         }
         fun run(id: String, bot: String) =
             """{"id":"$id","botId":"$bot","threadId":"t","taskId":"k","status":"running","trigger":"user","createdAt":"${ago(3.minutes)}","updatedAt":"${ago(3.minutes)}"}"""
@@ -164,6 +167,17 @@ internal object Showcase {
 
     /** The video's name in the chat, which says what kind of video it is. */
     val videoName: String get() = videoFile?.name ?: "Jetty walk.mp4"
+
+    /** NADI2_DEMO_FILES names a folder whose files Guide sent in its chat, to try opening them. */
+    private val files: List<File> = System.getenv("NADI2_DEMO_FILES")?.takeIf { it.isNotBlank() }?.let { File(it).listFiles() }.orEmpty().filter { it.isFile && !it.isHidden }.sorted()
+
+    private fun fileId(file: File) = "art_file_${file.absolutePath.hashCode().toUInt()}_${file.lastModified()}"
+
+    /** The type the server gives a bot's file: by its name alone, so one without an ending has none. */
+    private fun fileType(file: File) = attachmentMimeType(file.name) ?: "application/octet-stream"
+
+    /** The chosen file with [id] and its type; null when there is none. */
+    fun file(id: String): Pair<ByteArray, String>? = files.firstOrNull { fileId(it) == id }?.let { it.readBytes() to fileType(it) }
 
     /** A drawn jetty at sunset with a boat going by, 42 seconds long, or the file NADI2_DEMO_VIDEO names. */
     fun video(): ByteArray = videoFile?.readBytes() ?: resource("jetty-walk.mp4")
