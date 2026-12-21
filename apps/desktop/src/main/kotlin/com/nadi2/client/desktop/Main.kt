@@ -87,7 +87,16 @@ fun main() {
                 onDispose { window.removeWindowFocusListener(focus) }
             }
             NativeWindowChrome {
-                Nadi2App(environment, menu = { labels -> AppMenuBar(labels, commands) })
+                // SPIKE, dev only: NADI2_QUOTE_SPIKE=1 opens the inline quote chips test screen.
+                // demo starts with two chips; demo-open also opens the first chip's popover.
+                val spike = System.getenv("NADI2_QUOTE_SPIKE")
+                if (spike != null) {
+                    com.nadi2.client.ui.theme.Nadi2Theme {
+                        com.nadi2.client.ui.quotes.CiteSpikeScreen(demo = spike.startsWith("demo"), demoOpen = spike == "demo-open")
+                    }
+                } else {
+                    Nadi2App(environment, menu = { labels -> AppMenuBar(labels, commands) })
+                }
             }
         }
     }

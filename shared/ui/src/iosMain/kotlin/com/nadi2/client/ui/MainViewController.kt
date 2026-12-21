@@ -42,6 +42,16 @@ private var started: Nadi2Environment? = null
 
 /** Entry point for the SwiftUI shell in apps/ios, which brings the App Store as [shop]. */
 fun MainViewController(shop: StoreKitBridge): UIViewController {
+    // SPIKE, dev only: NADI2_QUOTE_SPIKE=1 opens the inline quote chips test screen.
+    // NADI2_QUOTE_SPIKE=demo starts with two chips; demo-open also opens the first chip's popover.
+    val spike = NSProcessInfo.processInfo.environment["NADI2_QUOTE_SPIKE"] as? String
+    if (spike != null) {
+        return ComposeUIViewController {
+            com.nadi2.client.ui.theme.Nadi2Theme {
+                com.nadi2.client.ui.quotes.CiteSpikeScreen(demo = spike.startsWith("demo"), demoOpen = spike == "demo-open")
+            }
+        }
+    }
     val environment = started ?: environment(shop).also { started = it }
     return ComposeUIViewController { Nadi2App(environment) }
 }

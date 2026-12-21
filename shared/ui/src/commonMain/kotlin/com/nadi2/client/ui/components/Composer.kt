@@ -57,6 +57,10 @@ fun Composer(
     /** What [model] opens, drawn over the row of buttons so that it starts at the box's edge. */
     modelMenu: @Composable () -> Unit = {},
     above: @Composable ColumnScope.() -> Unit = {},
+    /** SPIKE: another text field in place of the plain one (the inline quote chips), given its modifier. */
+    field: (@Composable (Modifier) -> Unit)? = null,
+    /** SPIKE: drawn just before the send button, such as the answer's character counter. */
+    beforeSend: @Composable () -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -74,15 +78,12 @@ fun Composer(
                 .padding(if (desktop) 6.dp else 5.dp),
             verticalArrangement = Arrangement.spacedBy(if (desktop) 2.dp else 0.dp),
         ) {
-            PlainTextField(
-                state, placeholder, Nadi2Theme.type.body,
-                Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focus)
-                    .padding(horizontal = if (desktop) 8.dp else 10.dp)
-                    .padding(top = if (desktop) 6.dp else 7.dp, bottom = if (desktop) 2.dp else 4.dp),
-                singleLine = false,
-            )
+            val fieldModifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focus)
+                .padding(horizontal = if (desktop) 8.dp else 10.dp)
+                .padding(top = if (desktop) 6.dp else 7.dp, bottom = if (desktop) 2.dp else 4.dp)
+            if (field != null) field(fieldModifier) else PlainTextField(state, placeholder, Nadi2Theme.type.body, fieldModifier, singleLine = false)
             Box {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (onAttach != null) {
@@ -101,6 +102,7 @@ fun Composer(
                             size = if (desktop) 32.dp else 34.dp, iconSize = if (desktop) 17.dp else 19.dp,
                         )
                     }
+                    beforeSend()
                     // Send stays beside Stop, so a message can go to a bot while it works.
                     if (streaming) SendButton(Nadi2Icons.Square, stringResource(Res.string.chat_stop), onStop, iconSize = 18.dp, filledIcon = true, quiet = true)
                     SendButton(

@@ -60,6 +60,17 @@ tasks.register<JavaExec>("renderScreenshots") {
     outputs.upToDateWhen { false }
 }
 
+// SPIKE: renders and drives the inline quote chips screen. Run: ./gradlew :apps:desktop:renderCiteSpike
+// -Pnadi2.citeOut=<folder> writes the PNGs there instead of build/cite-spike/.
+tasks.register<JavaExec>("renderCiteSpike") {
+    group = "verification"
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.nadi2.client.desktop.screenshots.RenderCiteSpikeKt")
+    args(providers.gradleProperty("nadi2.citeOut").getOrElse(layout.buildDirectory.dir("cite-spike").get().asFile.path))
+    systemProperty("java.awt.headless", "true")
+    outputs.upToDateWhen { false }
+}
+
 // Opens the real desktop app with the screenshot harness's made-up data and in-memory server: no
 // network, no real account. Dev only: the entry point is in src/test, which no package includes.
 // Run: ./gradlew :apps:desktop:runDemo
