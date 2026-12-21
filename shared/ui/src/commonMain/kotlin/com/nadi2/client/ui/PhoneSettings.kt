@@ -181,7 +181,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
     add(
         PhonePage("settings") {
             SheetPage(stringResource(Res.string.settings_title), onBack = null, onClose = close) {
-                SettingsHome(state, viewModel::openRow, viewModel::requestSignOut)
+                SettingsHome(state, viewModel::openRow, viewModel::requestSignOut, models.citeTest)
             }
         },
     )
@@ -290,7 +290,7 @@ private fun SheetButton(icon: ImageVector, label: String, iconSize: Dp, modifier
 
 /** The first page: who is signed in, the sections, Sign out, and the app with its version. */
 @Composable
-private fun SettingsHome(state: SettingsUiState, onOpen: (PhoneSettingsRow) -> Unit, onSignOut: () -> Unit) {
+private fun SettingsHome(state: SettingsUiState, onOpen: (PhoneSettingsRow) -> Unit, onSignOut: () -> Unit, onCiteTest: (() -> Unit)?) {
     val colors = Nadi2Theme.colors
     ProfileCard(state.account) { onOpen(PhoneSettingsRow.PROFILE) }
     PhoneSettingsGroups.forEach { group ->
@@ -298,6 +298,10 @@ private fun SettingsHome(state: SettingsUiState, onOpen: (PhoneSettingsRow) -> U
         SettingsSection(null) {
             group.forEachIndexed { i, entry -> row(titles[i], icon = entry.icon, trailing = SettingsTrailing.Chevron, onClick = { onOpen(entry) }) }
         }
+    }
+    // SPIKE: a test build's way into the quote chips screen, which TestFlight cannot open with NADI2_QUOTE_SPIKE.
+    if (onCiteTest != null) SettingsSection(null) {
+        row("Cite test", icon = Nadi2Icons.FileText, trailing = SettingsTrailing.Chevron, onClick = onCiteTest)
     }
     Nadi2Button(
         stringResource(if (state.signingOut) Res.string.settings_signing_out else Res.string.settings_sign_out),

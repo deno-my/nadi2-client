@@ -111,6 +111,8 @@ class SettingsModels(
     val usage: UsageViewModel,
     /** Billing leads to every change of the credit. */
     val showCredit: () -> Unit,
+    /** SPIKE: opens the quote chips test screen full screen, from a "Cite test" row on a phone. */
+    val citeTest: (() -> Unit)? = null,
     /** A phone's Artifacts page, in the sheet. */
     val artifacts: (@Composable () -> Unit)? = null,
 )

@@ -33,7 +33,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.stringResource
 import com.nadi2.client.ui.components.Composer
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.softBotColor
 
@@ -63,7 +66,8 @@ fun citeInto(state: TextFieldState, draft: CiteDraft, passage: Passage): Boolean
 
 /**
  * SPIKE, dev only: a bot reply whose passages can be cited, and the composer with inline chips.
- * Send shows what would go to the server instead of sending. Opened with NADI2_QUOTE_SPIKE=1.
+ * Send shows what would go to the server instead of sending. Opened with NADI2_QUOTE_SPIKE=1, or on a
+ * phone from Settings > Cite test.
  */
 @Composable
 fun CiteSpikeScreen(
@@ -73,6 +77,8 @@ fun CiteSpikeScreen(
     demo: Boolean = false,
     /** With [demo], starts with the first chip's popover open. */
     demoOpen: Boolean = false,
+    /** Shows a Back button beside the label, for the phone's Settings > Cite test. */
+    onBack: (() -> Unit)? = null,
 ) {
     remember(state, draft) { if (demo) seedDemo(state, draft) }
     val colors = Nadi2Theme.colors
@@ -90,7 +96,10 @@ fun CiteSpikeScreen(
             .padding(horizontal = if (desktop) 32.dp else 12.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        BasicText("Quote chips spike (dev)", style = type.caption.copy(color = colors.mutedForeground))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (onBack != null) SpikeButton(stringResource(Res.string.common_back), tint, onBack)
+            BasicText("Quote chips spike (dev)", style = type.caption.copy(color = colors.mutedForeground))
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(
                 Modifier.widthIn(max = 640.dp).clip(RoundedCornerShape(20.dp)).background(colors.muted).padding(14.dp),

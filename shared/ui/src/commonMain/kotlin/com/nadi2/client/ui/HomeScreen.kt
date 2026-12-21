@@ -478,6 +478,8 @@ private fun HomeContent(
     // On a phone: the file open full screen, from the list it was opened in, and the bot whose files its profile opened.
     var phoneArtifact by remember { mutableStateOf<Pair<ArtifactsViewModel, Artifact>?>(null) }
     var botArtifacts by remember { mutableStateOf<String?>(null) }
+    // SPIKE: the quote chips test screen, opened from Settings > Cite test on a phone.
+    var citeTest by remember { mutableStateOf(false) }
     val openBotOfArtifact: (String) -> Unit = { botId ->
         phoneArtifact = null
         botArtifacts = null
@@ -919,6 +921,7 @@ private fun HomeContent(
                 phoneArtifact?.let { (model, file) ->
                     add(page("artifact ${file.id}") { PhoneArtifactViewer(model, file, artifactBots, onBack = { phoneArtifact = null }, onOpenBot = openBotOfArtifact) })
                 }
+                if (citeTest) add(PhonePage("cite test") { com.nadi2.client.ui.quotes.CiteSpikeScreen(demo = true, onBack = { citeTest = false }) })
                 if (destination.comingSoon) {
                     val place = destination
                     add(page(place) { PhoneComingSoonPage(stringResource(place.title), if (place == Destination.CONNECT) Nadi2Icons.Blocks else place.railIcon, onBack = { destination = Destination.CHATS }) })
@@ -928,6 +931,7 @@ private fun HomeContent(
                 phonePages,
                 onBack = {
                     when {
+                        citeTest -> citeTest = false
                         phoneArtifact != null -> phoneArtifact = null
                         destination.comingSoon -> destination = Destination.CHATS
                         botArtifacts != null -> botArtifacts = null
@@ -937,11 +941,11 @@ private fun HomeContent(
                     }
                 },
             )
-            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }) {
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, citeTest = { citeTest = true }) {
                 PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
             }
             // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.
-            if (destination == Destination.SETTINGS && phoneArtifact == null) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = { destination = Destination.CHATS })
+            if (destination == Destination.SETTINGS && phoneArtifact == null && !citeTest) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = { destination = Destination.CHATS })
         }
     }
 
