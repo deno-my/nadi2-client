@@ -626,11 +626,6 @@ private fun HomeContent(
             botId,
             wide,
             onClose = { profileBot = null },
-            onMessage = { bot ->
-                openRow(state.list.botRow(bot.id) ?: bot.toChatRow())
-                destination = Destination.CHATS
-                if (!wide) profileBot = null
-            },
             onChanged = { scope.launch { store.refresh() } },
             onArchived = { onArchived(botId) },
             openEdit = editBot == botId,

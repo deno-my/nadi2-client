@@ -38,7 +38,6 @@ class BotProfileUiTest {
                             state = BotProfileUiState(loading = false, profile = profile),
                             wide = form == Nadi2FormFactor.DESKTOP,
                             onClose = {},
-                            onMessage = {},
                             onEdit = {},
                             models = {},
                             onNotifications = {},
@@ -47,6 +46,8 @@ class BotProfileUiTest {
                     }
                 }
             }
+            onNodeWithText("Edit").assertExists()
+            onAllNodesWithText("Message").assertCountEquals(0)
             onNodeWithText("Notifications").assertExists()
             onAllNodesWithText("Coming soon", substring = true).assertCountEquals(0)
             onAllNodesWithText("Connect apps").assertCountEquals(0)

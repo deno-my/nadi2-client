@@ -75,7 +75,6 @@ import com.nadi2.client.ui.resources.bot_edit_title
 import com.nadi2.client.ui.resources.bot_instructions
 import com.nadi2.client.ui.resources.bot_instructions_empty
 import com.nadi2.client.ui.resources.bot_load_failed
-import com.nadi2.client.ui.resources.bot_message
 import com.nadi2.client.ui.resources.bot_model
 import com.nadi2.client.ui.resources.bot_new_title
 import com.nadi2.client.ui.resources.bot_notifications
@@ -107,7 +106,6 @@ fun BotProfilePane(
     botId: String,
     wide: Boolean,
     onClose: () -> Unit,
-    onMessage: (BotProfile) -> Unit,
     onChanged: () -> Unit,
     onArchived: () -> Unit = {},
     /** Opens the edit form as soon as the bot has loaded, then [onEditOpened] runs. */
@@ -182,7 +180,6 @@ fun BotProfilePane(
         state = state,
         wide = wide,
         onClose = onClose,
-        onMessage = { state.profile?.let(onMessage) },
         onEdit = viewModel::startEdit,
         models = { BotModelSection(models, modelsState, botName, onOpenBackups = { open(ProfileStep.Backups) }) },
         routines = routines?.let { vm ->
@@ -252,7 +249,7 @@ fun BotProfilePane(
 }
 
 /**
- * The bot profile as it looks: avatar, name and what the bot does, Message and Edit, then the
+ * The bot profile as it looks: avatar, name and what the bot does, and Edit, then the
  * model, routines, open work, files, the instructions and notifications. Stateless, for previews
  * and screenshots.
  */
@@ -261,7 +258,6 @@ fun BotProfileContent(
     state: BotProfileUiState,
     wide: Boolean,
     onClose: () -> Unit,
-    onMessage: () -> Unit,
     onEdit: () -> Unit,
     /** The Model section's cards, which save on their own. */
     models: @Composable () -> Unit,
@@ -291,7 +287,7 @@ fun BotProfileContent(
                     .padding(horizontal = if (wide) 20.dp else Nadi2Spacing.lg)
                     .padding(bottom = Nadi2Spacing.xl),
             ) {
-                ProfileHead(profile, wide, onMessage, onEdit)
+                ProfileHead(profile, wide, onEdit)
                 AnimatedVisibility(state.notice != null, enter = fadeIn(tween(Nadi2Motion.COLOR_MS)), exit = fadeOut(tween(Nadi2Motion.COLOR_MS))) {
                     Text(
                         state.notice?.text().orEmpty(),
@@ -367,7 +363,7 @@ internal fun ProfilePage(
 }
 
 @Composable
-private fun ProfileHead(profile: BotProfile, wide: Boolean, onMessage: () -> Unit, onEdit: () -> Unit) {
+private fun ProfileHead(profile: BotProfile, wide: Boolean, onEdit: () -> Unit) {
     val colors = Nadi2Theme.colors
     Column(
         Modifier.fillMaxWidth().padding(top = if (wide) 28.dp else Nadi2Spacing.sm, bottom = 26.dp),
@@ -389,11 +385,7 @@ private fun ProfileHead(profile: BotProfile, wide: Boolean, onMessage: () -> Uni
             Text(profile.description, color = colors.mutedForeground, style = Nadi2Theme.type.secondary, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.height(Nadi2Spacing.lg))
-        Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-            val size = if (wide) ButtonSize.DEFAULT else ButtonSize.SMALL
-            Nadi2Button(stringResource(Res.string.bot_message), onMessage, variant = ButtonVariant.SECONDARY, size = size, icon = Nadi2Icons.MessageSquare)
-            Nadi2Button(stringResource(Res.string.bot_edit), onEdit, variant = ButtonVariant.SECONDARY, size = size, icon = Nadi2Icons.Pencil)
-        }
+        Nadi2Button(stringResource(Res.string.bot_edit), onEdit, variant = ButtonVariant.SECONDARY, size = if (wide) ButtonSize.DEFAULT else ButtonSize.SMALL, icon = Nadi2Icons.Pencil)
     }
 }
 
