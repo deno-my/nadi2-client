@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.MessagePart
-import com.nadi2.client.ui.files.safeFileName
+import com.nadi2.client.ui.files.isVideoFile
 
 /** Whether videos play in the app here. Elsewhere a video is a file like any other. */
 expect val videoPlaybackAvailable: Boolean
@@ -79,28 +79,7 @@ data class VideoRequest(val file: MessagePart.File, val target: ChatTarget?)
 /** The window's video player; null where there is none, and a video is then a file card. */
 val LocalVideoHost = staticCompositionLocalOf<VideoHost?> { null }
 
-val MessagePart.File.isVideo: Boolean get() = mimeType.startsWith("video/", ignoreCase = true)
-
-/** File name endings the systems' players know as videos. */
-private val VIDEO_ENDINGS = setOf("mp4", "m4v", "mov", "qt", "3gp", "3gpp", "3g2", "webm", "mkv", "avi", "mpg", "mpeg", "ts")
-
-/**
- * The name to keep a video under on this device. A bot may name one "Jetty walk" with no ending,
- * and the systems' players tell a video by its ending alone, so it gets the one [mimeType] says.
- */
-internal fun videoFileName(name: String, mimeType: String): String {
-    val safe = safeFileName(name, "video")
-    if (safe.substringAfterLast('.', "").lowercase() in VIDEO_ENDINGS) return safe
-    val ending = when (mimeType.lowercase().substringBefore(';').trim()) {
-        "video/quicktime" -> "mov"
-        "video/3gpp" -> "3gp"
-        "video/webm" -> "webm"
-        "video/x-matroska" -> "mkv"
-        "video/x-m4v" -> "m4v"
-        else -> "mp4"
-    }
-    return "$safe.$ending"
-}
+val MessagePart.File.isVideo: Boolean get() = isVideoFile(name, mimeType)
 
 /** [millis] as a player writes it: `0:42`, `12:05`, `1:02:03`. */
 fun clock(millis: Long): String {

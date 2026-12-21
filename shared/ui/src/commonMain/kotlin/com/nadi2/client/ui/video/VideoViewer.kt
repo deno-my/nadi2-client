@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.files.openFileName
 import com.nadi2.client.ui.files.DarkSystemBars
 import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.rememberFileActions
@@ -112,7 +113,7 @@ private fun VideoViewer(request: VideoRequest, onClose: () -> Unit) {
     var path by remember(request) { mutableStateOf<String?>(null) }
     var player by remember(request) { mutableStateOf<VideoPlayer?>(null) }
     var failed by remember(request) { mutableStateOf(false) }
-    val name = videoFileName(request.file.name, request.file.mimeType)
+    val name = openFileName(request.file.name, request.file.mimeType, fallback = "video")
     LaunchedEffect(request) {
         when (val result = files?.path(request.file.artifactId, request.target)) {
             is Nadi2Result.Success -> {
