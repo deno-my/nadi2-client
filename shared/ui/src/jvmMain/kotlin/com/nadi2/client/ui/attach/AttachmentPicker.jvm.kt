@@ -1,7 +1,12 @@
 package com.nadi2.client.ui.attach
 
+import androidx.compose.foundation.ContextMenuState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.text.LocalTextContextMenu
+import androidx.compose.foundation.text.TextContextMenu
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,19 +56,21 @@ import kotlin.math.roundToInt
 /** The picture and video files the Photos chooser shows. */
 private val PHOTO_EXTENSIONS = setOf("png", "jpg", "jpeg", "webp", "gif", "heic", "heif", "mov", "mp4")
 
+/** Pictures the server does not take that can be read here and sent as another kind. */
+private val CONVERTED_EXTENSIONS = setOf("tif", "tiff", "bmp")
+
 /** Pictures larger than this are sent as they are, never opened to be made smaller. */
 private const val MAX_DECODE_BYTES = 64L * 1024 * 1024
 
 @Composable
-actual fun rememberAttachmentPicker(onPicked: (List<AttachmentFile>) -> Unit, onNothing: () -> Unit): AttachmentPicker {
+actual fun rememberAttachmentPicker(onPicked: (List<AttachmentFile>) -> Unit): AttachmentPicker {
     val scope = rememberCoroutineScope()
     val picked by rememberUpdatedState(onPicked)
-    val nothing by rememberUpdatedState(onNothing)
     val filesTitle by rememberUpdatedState(stringResource(Res.string.attach_files_title))
     val photosTitle by rememberUpdatedState(stringResource(Res.string.attach_photos_title))
     return remember {
         object : AttachmentPicker {
-            override val sources = listOf(AttachSource.FILES, AttachSource.PHOTOS, AttachSource.PASTE)
+            override val sources = listOf(AttachSource.FILES, AttachSource.PHOTOS)
 
             /** True while a chooser is open, so a second ⌘O or menu click does not open another. */
             private var choosing = false
@@ -93,10 +100,6 @@ actual fun rememberAttachmentPicker(onPicked: (List<AttachmentFile>) -> Unit, on
                     AttachSource.FILES -> choose(filesTitle, null, null)
                     AttachSource.PHOTOS -> choose(photosTitle, picturesFolder(), PHOTO_EXTENSIONS)
                     AttachSource.CAMERA -> Unit
-                    AttachSource.PASTE -> scope.launch {
-                        val files = clipboardAttachments()
-                        if (files.isNullOrEmpty()) nothing() else picked(files)
-                    }
                 }
             }
         }
@@ -139,13 +142,47 @@ actual fun Modifier.attachmentDropTarget(onHover: (Boolean) -> Unit, onDrop: (Li
 
 actual suspend fun clipboardAttachments(): List<AttachmentFile>? = withContext(Dispatchers.IO) {
     runCatching { Toolkit.getDefaultToolkit().systemClipboard.getContents(null) }.getOrNull()
-        ?.let { transferAttachments(it, preferText = true) }
+        ?.let(::pastedAttachments)
 }
 
 actual fun clipboardHoldsAttachments(): Boolean = runCatching {
-    val flavors = Toolkit.getDefaultToolkit().systemClipboard.availableDataFlavors
-    DataFlavor.javaFileListFlavor in flavors || (DataFlavor.imageFlavor in flavors && DataFlavor.stringFlavor !in flavors)
+    pasteAttaches(Toolkit.getDefaultToolkit().systemClipboard.availableDataFlavors.asList())
 }.getOrDefault(false)
+
+/** Whether a copy of these kinds attaches: files do, and a picture that did not come with words. */
+internal fun pasteAttaches(flavors: List<DataFlavor>): Boolean =
+    DataFlavor.javaFileListFlavor in flavors || (DataFlavor.imageFlavor in flavors && DataFlavor.stringFlavor !in flavors)
+
+/** The files or the picture of a copy, or null when it is words. */
+internal fun pastedAttachments(copied: Transferable): List<AttachmentFile>? = readTransfer(copied, preferText = true)?.attachments()
+
+/** The field's own menu pastes text alone; here its Paste attaches when files or a picture are copied. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+actual fun PasteMenuAttaches(onFiles: (List<AttachmentFile>) -> Unit, content: @Composable () -> Unit) {
+    val attach by rememberUpdatedState(onFiles)
+    val scope = rememberCoroutineScope()
+    val usual = LocalTextContextMenu.current
+    val menu = remember(usual) {
+        object : TextContextMenu {
+            @Composable
+            override fun Area(textManager: TextContextMenu.TextManager, state: ContextMenuState, content: @Composable () -> Unit) {
+                val manager = remember(textManager) {
+                    object : TextContextMenu.TextManager by textManager {
+                        override val paste: TextContextMenu.Action?
+                            get() = if (clipboardHoldsAttachments()) {
+                                TextContextMenu.Action(enabled = true) { scope.launch { clipboardAttachments()?.takeIf { it.isNotEmpty() }?.let { attach(it) } } }
+                            } else {
+                                textManager.paste
+                            }
+                    }
+                }
+                usual.Area(manager, state, content)
+            }
+        }
+    }
+    CompositionLocalProvider(LocalTextContextMenu provides menu, content = content)
+}
 
 /**
  * The files of a drop or the clipboard, or a copied picture. With [preferText], a copy that also
@@ -175,9 +212,6 @@ private fun readTransfer(transferable: Transferable, preferText: Boolean): Trans
     }
     null
 }.getOrNull()
-
-private fun transferAttachments(transferable: Transferable, preferText: Boolean): List<AttachmentFile>? =
-    readTransfer(transferable, preferText)?.attachments()
 
 private fun chooseFiles(title: String, directory: File?, extensions: Set<String>?): List<File> {
     val dialog = FileDialog(null as Frame?, title, FileDialog.LOAD).apply {
@@ -212,10 +246,14 @@ private val attachmentFolder: File by lazy {
 
 /**
  * [file] ready to send: a large JPEG or still PNG is made smaller first (1600 on the longest edge,
- * 0.7 quality) into a copy that is deleted once it is sent; anything else is read as it is.
+ * 0.7 quality) into a copy that is deleted once it is sent. A TIFF or BMP, which the server does
+ * not take, goes as a PNG or JPEG. Anything else is read as it is.
  */
 internal fun attachmentFromFile(file: File): AttachmentFile {
     val type = attachmentMimeType(file.name)
+    if (type == null && file.extension.lowercase() in CONVERTED_EXTENSIONS && file.length() in 1..MAX_DECODE_BYTES) {
+        runCatching { ImageIO.read(file) }.getOrNull()?.let { attachmentFromImage(it, file.nameWithoutExtension) }?.let { return it }
+    }
     val image = if (file.length() in 1..MAX_DECODE_BYTES && type?.startsWith("image/") == true) runCatching { ImageIO.read(file) }.getOrNull() else null
     val thumbnail = image?.let(::thumbnailBytes)
     if (image != null && shrinksBeforeSending(type) && !(type == "image/png" && pngIsAnimated(file))) {
@@ -234,7 +272,7 @@ internal fun attachmentFromFile(file: File): AttachmentFile {
 }
 
 /** A copied picture as a PNG (or a JPEG when the PNG would be large), at most 1600 on its longest edge. */
-private fun attachmentFromImage(image: Image): AttachmentFile? {
+private fun attachmentFromImage(image: Image, name: String = "Pasted image"): AttachmentFile? {
     val buffered = toBuffered(image) ?: return null
     val small = scaled(buffered, ATTACHMENT_IMAGE_MAX_EDGE)
     val png = encode(small, "image/png") ?: return null
@@ -243,7 +281,7 @@ private fun attachmentFromImage(image: Image): AttachmentFile? {
     } else {
         Triple(png, "image/png", "png")
     }
-    return AttachmentFile(pastedImageName(extension), type, BytesUploadBody(bytes), thumbnailBytes(small))
+    return AttachmentFile("$name.$extension", type, BytesUploadBody(bytes), thumbnailBytes(small))
 }
 
 private fun pngIsAnimated(file: File): Boolean = runCatching {
@@ -311,5 +349,3 @@ private fun encode(image: BufferedImage, type: String): ByteArray? = runCatching
 
 /** A small PNG of [image] for the composer chip. */
 private fun thumbnailBytes(image: BufferedImage): ByteArray? = encode(scaled(image, ATTACHMENT_THUMBNAIL_EDGE), "image/png")
-
-actual fun Modifier.receivesPastedFiles(onFiles: (List<AttachmentFile>) -> Unit): Modifier = this

@@ -3,6 +3,8 @@ package com.nadi2.client.ui.attach
 import com.nadi2.client.data.thread.AttachmentFile
 import com.nadi2.client.data.thread.isAnimatedPng
 import java.awt.Color
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -15,6 +17,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AttachmentFilesJvmTest {
@@ -84,6 +87,54 @@ class AttachmentFilesJvmTest {
         assertEquals(pdf.length(), document.size)
         assertContentEquals(pdf.readBytes(), document.bytes())
         assertEquals(null, document.thumbnail)
+    }
+
+    /** A copy as the clipboard holds one: what each of its kinds gives. */
+    private fun copy(vararg kinds: Pair<DataFlavor, Any>) = object : Transferable {
+        override fun getTransferDataFlavors() = kinds.map { it.first }.toTypedArray()
+        override fun isDataFlavorSupported(flavor: DataFlavor) = kinds.any { it.first == flavor }
+        override fun getTransferData(flavor: DataFlavor) = kinds.first { it.first == flavor }.second
+    }
+
+    private fun attached(copied: Transferable): List<Pair<String, String?>>? {
+        val files = pastedAttachments(copied)
+        assertEquals(files != null, pasteAttaches(copied.transferDataFlavors.asList()), "the key and the read agree")
+        return files?.map { it.name to it.mimeType }
+    }
+
+    @Test
+    fun pasteAttachesEveryCopiedFile() {
+        val files = listOf(picture(40, 30, "png", "chart.png")) +
+            listOf("Jetty walk.mov", "clip.mp4", "plan.pdf", "photos.zip", "notes.txt").map { File(folder, it).apply { writeText("test") } }
+        val expected = listOf(
+            "chart.png" to "image/png", "Jetty walk.mov" to "video/quicktime", "clip.mp4" to "video/mp4",
+            "plan.pdf" to "application/pdf", "photos.zip" to "application/zip", "notes.txt" to "text/plain",
+        )
+        assertEquals(expected, attached(copy(DataFlavor.javaFileListFlavor to files)))
+        // Finder also gives the names as text and the icon as a picture.
+        val icon = BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB)
+        assertEquals(
+            expected.take(1),
+            attached(copy(DataFlavor.stringFlavor to "chart.png", DataFlavor.imageFlavor to icon, DataFlavor.javaFileListFlavor to files.take(1))),
+        )
+    }
+
+    @Test
+    fun pasteAttachesACopiedPictureButNotWords() {
+        val image = BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB)
+        assertEquals(listOf("Pasted image.png" to "image/png"), attached(copy(DataFlavor.imageFlavor to image)))
+        assertNull(attached(copy(DataFlavor.stringFlavor to "Book the ferry")))
+        // Words copied from a document come with a drawing of them.
+        assertNull(attached(copy(DataFlavor.stringFlavor to "Book the ferry", DataFlavor.imageFlavor to image)))
+    }
+
+    @Test
+    fun aTiffOrBmpGoesAsAPng() {
+        for (format in listOf("tiff", "bmp")) {
+            val file = attachmentFromFile(picture(40, 30, format, "scan.$format"))
+            assertEquals("scan.png" to "image/png", file.name to file.mimeType)
+            assertEquals(40, ImageIO.read(ByteArrayInputStream(file.bytes())).width)
+        }
     }
 
     @Test

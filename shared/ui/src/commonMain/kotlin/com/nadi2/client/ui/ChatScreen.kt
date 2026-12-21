@@ -88,10 +88,10 @@ import com.nadi2.client.data.thread.PeerLine
 import com.nadi2.client.data.thread.isPeerReceipt
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.ui.attach.AttachSource
+import com.nadi2.client.ui.attach.PasteMenuAttaches
 import com.nadi2.client.ui.attach.attachmentDropTarget
 import com.nadi2.client.ui.attach.clipboardAttachments
 import com.nadi2.client.ui.attach.clipboardHoldsAttachments
-import com.nadi2.client.ui.attach.receivesPastedFiles
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
 import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.LocalCardHost
@@ -150,7 +150,6 @@ import com.nadi2.client.ui.pages.PagePreviewCard
 import com.nadi2.client.ui.pages.PageContent
 import com.nadi2.client.ui.pages.PhonePageBar
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.attach_nothing_to_paste
 import com.nadi2.client.ui.resources.card_waiting_for_you
 import com.nadi2.client.ui.resources.chat_attachment_file
 import com.nadi2.client.ui.resources.chat_attachment_image
@@ -438,18 +437,7 @@ fun ChatScreen(
     }
     val files = store.files
     val filesState by (files?.state ?: remember { MutableStateFlow(ComposerFilesState()) }).collectAsState()
-    var attachNotice by remember { mutableStateOf<String?>(null) }
-    val nothingToPaste = stringResource(Res.string.attach_nothing_to_paste)
-    val picker = rememberAttachmentPicker(
-        onPicked = { picked -> files?.add(picked) },
-        onNothing = { attachNotice = nothingToPaste },
-    )
-    LaunchedEffect(attachNotice) {
-        if (attachNotice != null) {
-            delay(4_000)
-            attachNotice = null
-        }
-    }
+    val picker = rememberAttachmentPicker { picked -> files?.add(picked) }
     var fileNotice by remember { mutableStateOf<String?>(null) }
     val copied = stringResource(Res.string.chat_copied)
     val onCopied = remember(copied) { { fileNotice = copied } }
@@ -717,57 +705,63 @@ fun ChatScreen(
                 Modifier.onSizeChanged { composerHeight = it.height }.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide && !narrow) 18.dp else if (wide) 12.dp else 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                (state.notice ?: pinsState?.notice ?: pinNotice ?: attachNotice ?: modelNotice)?.let {
+                (state.notice ?: pinsState?.notice ?: pinNotice ?: modelNotice)?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
-                if (readOnlyBanner == null) Composer(
-                    draft.text,
-                    placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
-                    onSend = send,
-                    modifier = Modifier
-                        .widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)
-                        .then(if (canAttach) Modifier.receivesPastedFiles { files.add(it) } else Modifier)
-                        .onPreviewKeyEvent { event ->
-                            when {
-                                // On a computer Return sends and Shift+Return starts a new line.
-                                wide && event.type == KeyEventType.KeyDown && event.key == Key.Enter && !event.isShiftPressed -> {
-                                    send()
-                                    true
+                val composer = @Composable {
+                    Composer(
+                        draft.text,
+                        placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
+                        onSend = send,
+                        modifier = Modifier
+                            .widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)
+                            .onPreviewKeyEvent { event ->
+                                when {
+                                    // On a computer Return sends and Shift+Return starts a new line.
+                                    wide && event.type == KeyEventType.KeyDown && event.key == Key.Enter && !event.isShiftPressed -> {
+                                        send()
+                                        true
+                                    }
+                                    // Paste attaches copied files or a copied picture; copied text pastes as usual.
+                                    canAttach && event.type == KeyEventType.KeyDown && event.key == Key.V &&
+                                        (event.isMetaPressed || event.isCtrlPressed) && clipboardHoldsAttachments() -> {
+                                        scope.launch { clipboardAttachments()?.takeIf { it.isNotEmpty() }?.let { files.add(it) } }
+                                        true
+                                    }
+                                    else -> false
                                 }
-                                // Paste attaches copied files or a copied picture; copied text pastes as usual.
-                                canAttach && wide && event.type == KeyEventType.KeyDown && event.key == Key.V &&
-                                    (event.isMetaPressed || event.isCtrlPressed) && clipboardHoldsAttachments() -> {
-                                    scope.launch { clipboardAttachments()?.takeIf { it.isNotEmpty() }?.let { files.add(it) } }
-                                    true
-                                }
-                                else -> false
+                            },
+                        onAttach = if (canAttach) ({ attachMenuOpen = true }) else null,
+                        onDictate = null,
+                        streaming = state.working,
+                        onStop = { if (!state.stopping) scope.launch { store.stopReplies() } },
+                        hasFiles = filesState.files.isNotEmpty(),
+                        attachMenu = {
+                            AttachMenu(
+                                attachMenuOpen,
+                                picker.sources,
+                                filesState.limits,
+                                onPick = { source -> picker.pick(source, room) },
+                                onDismiss = { attachMenuOpen = false },
+                            )
+                        },
+                        focus = composerFocus,
+                        model = modelButton,
+                        modelMenu = modelMenu,
+                        above = {
+                            draft.quote?.let { ComposerQuote(it.text, onRemove = { draft.quote = null }) }
+                            if (files != null) {
+                                ComposerFileChips(filesState.files, onRemove = files::remove, onRetry = files::retry)
+                                SkippedFilesNote(filesState.skipped, filesState.limits, onDismiss = files::dismissSkipped)
                             }
                         },
-                    onAttach = if (canAttach) ({ attachMenuOpen = true }) else null,
-                    onDictate = null,
-                    streaming = state.working,
-                    onStop = { if (!state.stopping) scope.launch { store.stopReplies() } },
-                    hasFiles = filesState.files.isNotEmpty(),
-                    attachMenu = {
-                        AttachMenu(
-                            attachMenuOpen,
-                            picker.sources,
-                            filesState.limits,
-                            onPick = { source -> picker.pick(source, room) },
-                            onDismiss = { attachMenuOpen = false },
-                        )
-                    },
-                    focus = composerFocus,
-                    model = modelButton,
-                    modelMenu = modelMenu,
-                    above = {
-                        draft.quote?.let { ComposerQuote(it.text, onRemove = { draft.quote = null }) }
-                        if (files != null) {
-                            ComposerFileChips(filesState.files, onRemove = files::remove, onRetry = files::retry)
-                            SkippedFilesNote(filesState.skipped, filesState.limits, onDismiss = files::dismissSkipped)
-                        }
-                    },
-                )
+                    )
+                }
+                when {
+                    readOnlyBanner != null -> Unit
+                    canAttach -> PasteMenuAttaches(onFiles = { files.add(it) }, composer)
+                    else -> composer()
+                }
             }
         }
         if (dragging) DropTargetOverlay(filesState.limits)

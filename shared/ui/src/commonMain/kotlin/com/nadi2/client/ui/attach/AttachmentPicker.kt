@@ -6,7 +6,7 @@ import androidx.compose.ui.Modifier
 import com.nadi2.client.data.thread.AttachmentFile
 
 /** Where files for a message can come from. Each platform offers the ones it has. */
-enum class AttachSource { FILES, PHOTOS, CAMERA, PASTE }
+enum class AttachSource { FILES, PHOTOS, CAMERA }
 
 /** Opens the platform's ways to pick files for a message. */
 @Stable
@@ -20,12 +20,10 @@ interface AttachmentPicker {
 
 /**
  * The platform's picker. [onPicked] gets the files, ready to upload: pictures already made
- * smaller where they were large, each read from disk as it uploads. [onNothing] runs when a
- * source had nothing, such as a paste with no picture or file on the clipboard. Cancelling calls
- * neither.
+ * smaller where they were large, each read from disk as it uploads. Cancelling does not call it.
  */
 @Composable
-expect fun rememberAttachmentPicker(onPicked: (List<AttachmentFile>) -> Unit, onNothing: () -> Unit): AttachmentPicker
+expect fun rememberAttachmentPicker(onPicked: (List<AttachmentFile>) -> Unit): AttachmentPicker
 
 /**
  * Accepts files and pictures dropped onto this element, where the platform has drag and drop
@@ -34,19 +32,18 @@ expect fun rememberAttachmentPicker(onPicked: (List<AttachmentFile>) -> Unit, on
 expect fun Modifier.attachmentDropTarget(onHover: (Boolean) -> Unit, onDrop: (List<AttachmentFile>) -> Unit): Modifier
 
 /**
- * The files or picture on the clipboard, for Paste in the composer on a computer; null when it
- * holds neither, so the paste goes to the text as usual.
+ * The files or pictures on the clipboard, for Paste in the message box; null when it holds
+ * neither, so the paste goes to the text as usual.
  */
 expect suspend fun clipboardAttachments(): List<AttachmentFile>?
 
-/** Whether Paste on a computer would attach (files, or a picture with no text), checked at once so the key can be kept from the text field. */
+/** Whether Paste would attach (files, or a picture with no text), checked at once so the key can be kept from the text field. */
 expect fun clipboardHoldsAttachments(): Boolean
 
 /**
- * Lets the Paste of the text field's own menu attach a copied picture or files, on a phone, whose
- * menu the system draws. Copied text pastes as usual. Computers paste with the key, see [clipboardAttachments].
+ * Lets Paste in the own menu of a text field in [content] attach copied pictures and files: the
+ * menu of a long press on an iPhone, of a right click on a computer. Copied text pastes as usual.
+ * The Paste key is the caller's, see [clipboardHoldsAttachments].
  */
-expect fun Modifier.receivesPastedFiles(onFiles: (List<AttachmentFile>) -> Unit): Modifier
-
-/** A short name for a picture with none, such as a pasted one: "Pasted image.png". */
-internal fun pastedImageName(extension: String): String = "Pasted image.$extension"
+@Composable
+expect fun PasteMenuAttaches(onFiles: (List<AttachmentFile>) -> Unit, content: @Composable () -> Unit)

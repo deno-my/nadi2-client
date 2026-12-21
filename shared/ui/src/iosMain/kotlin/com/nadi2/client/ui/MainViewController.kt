@@ -45,7 +45,7 @@ private var started: Nadi2Environment? = null
 /** Entry point for the SwiftUI shell in apps/ios, which brings the App Store as [shop]. */
 @OptIn(ExperimentalFoundationApi::class)
 fun MainViewController(shop: StoreKitBridge): UIViewController {
-    // The text fields' newer menu takes items of our own: Paste for a copied picture or file (see receivesPastedFiles).
+    // The text fields' newer menu takes items of our own: Paste for a copied picture or file (see PasteMenuAttaches).
     ComposeFoundationFlags.isNewContextMenuEnabled = true
     val environment = started ?: environment(shop).also { started = it }
     return ComposeUIViewController { Nadi2App(environment) }
