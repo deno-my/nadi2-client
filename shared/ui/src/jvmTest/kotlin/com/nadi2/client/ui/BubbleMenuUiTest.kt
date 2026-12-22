@@ -31,6 +31,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -136,11 +137,19 @@ class BubbleMenuUiTest {
         copyFromTheMenu("[the whole site](https://example.com)")
     }
 
+    /** On a phone the message has no button: a long press is the way to its menu. */
     @Test
-    fun aPhoneReplyHasItsMoreButtonUnderTheBubble() = runComposeUiTest {
-        reply(Nadi2FormFactor.TOUCH)
-        onNodeWithContentDescription("Message options").performClick()
-        copyFromTheMenu(reply)
+    fun aPhoneMessageHasNoMoreButton() = runComposeUiTest {
+        show(Nadi2FormFactor.TOUCH) {
+            Column {
+                BotBubble(Modifier.testTag("slot"), copyText = reply) { MarkdownContent(reply) }
+                UserBubble("Plan my week", BubbleColors(Color.Black, Color.White), copyText = "Plan my week")
+            }
+        }
+        onNodeWithContentDescription("Message options").assertDoesNotExist()
+        assertEquals(onAllNodesWithTag(BUBBLE_TAG)[0].getUnclippedBoundsInRoot().height, onNodeWithTag("slot").getUnclippedBoundsInRoot().height)
+        onNodeWithText("Plan my week").performTouchInput { longClick() }
+        copyFromTheMenu("Plan my week")
     }
 
     @Test
@@ -236,30 +245,6 @@ class BubbleMenuUiTest {
     }
 
     @Test
-    fun aPhoneMessageOfYoursHasItsMoreButtonUnderTheBubble() = runComposeUiTest {
-        show(Nadi2FormFactor.TOUCH) { UserBubble("Plan my week", BubbleColors(Color.Black, Color.White), copyText = "Plan my week") }
-        val button = onNodeWithContentDescription("Message options").getUnclippedBoundsInRoot()
-        val bubble = onNodeWithTag(BUBBLE_TAG).getUnclippedBoundsInRoot()
-        assertTrue((button.top + button.bottom) / 2 > bubble.bottom, "button $button, bubble $bubble")
-        assertTrue((button.left + button.right) / 2 > (bubble.left + bubble.right) / 2, "button $button, bubble $bubble")
-        onNodeWithContentDescription("Message options").performClick()
-        copyFromTheMenu("Plan my week")
-    }
-
-    /** It adds 22 points under the bubble and no more, yet can be tapped over 44. */
-    @Test
-    fun aPhoneMoreButtonTakesOneLineAndAFingertipOfTaps() = runComposeUiTest {
-        show(Nadi2FormFactor.TOUCH) { Column { BotBubble(Modifier.testTag("slot"), copyText = reply) { MarkdownContent(reply) } } }
-        val button = onNodeWithContentDescription("Message options")
-        button.assertWidthIsEqualTo(44.dp).assertHeightIsEqualTo(44.dp)
-        val slot = onNodeWithTag("slot").getUnclippedBoundsInRoot()
-        val bubble = onNodeWithTag(BUBBLE_TAG).getUnclippedBoundsInRoot()
-        assertEquals(22.dp, slot.height - bubble.height)
-        button.performTouchInput { click(bottomCenter - Offset(0f, 2f)) }
-        onNodeWithText("Copy").assertExists()
-    }
-
-    @Test
     fun aComputerMoreButtonSitsBesideTheFirstLine() = runComposeUiTest {
         show(Nadi2FormFactor.DESKTOP) { BotBubble(copyText = message) { MarkdownContent(message) } }
         val button = onNodeWithContentDescription("Message options")
@@ -285,7 +270,7 @@ class BubbleMenuUiTest {
     @Test
     fun aPhoneMenuHasTouchRows() = runComposeUiTest {
         reply(Nadi2FormFactor.TOUCH)
-        onNodeWithContentDescription("Message options").performClick()
+        onNodeWithText("Here is a plan").performTouchInput { longClick() }
         onNodeWithTag(MENU_TAG).assertWidthIsEqualTo(180.dp).assertHeightIsEqualTo(88.dp)
         onNodeWithText("Copy").assertHeightIsEqualTo(44.dp)
         val row = onNodeWithText("Copy").getUnclippedBoundsInRoot()

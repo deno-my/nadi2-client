@@ -421,6 +421,7 @@ fun ChatScreen(
     val toggleFold: (String) -> Unit = { id -> expandedMarkers = if (id in expandedMarkers) expandedMarkers - id else expandedMarkers + id }
     val members = remember(state.members, header.members) { (header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
+    val swipe = if (Nadi2Theme.isDesktop) null else rememberChatSwipe()
     val find = remember(store) { FindInChatState() }
     LaunchedEffect(commands, wide) {
         if (wide) commands?.commands?.collect { if (it == AppCommand.FindInChat) find.show() }
@@ -628,7 +629,12 @@ fun ChatScreen(
                         textAlign = TextAlign.Center,
                     )
                     else -> LazyColumn(
-                        Modifier.fillMaxSize(),
+                        Modifier.fillMaxSize().then(
+                            if (swipe == null) Modifier else Modifier.chatSwipes(swipe, listState) { key ->
+                                val message = items.firstNotNullOfOrNull { (it as? ChatItem.Message)?.takeIf { row -> row.key == key }?.message }
+                                if (onQuote == null || message == null || !message.takesReply) null else message.quote(null)?.let { { onQuote(it) } }
+                            },
+                        ),
                         state = listState,
                         reverseLayout = true,
                         contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 14.dp),
@@ -639,7 +645,7 @@ fun ChatScreen(
                         items(rows.asReversed(), key = { it.key }) { row ->
                             Box(width) {
                                 when (row) {
-                                    is ChatRowItem.Live -> LiveReply(row.run, header, members)
+                                    is ChatRowItem.Live -> SwipedRow(swipe, row.key, time = { null }) { LiveReply(row.run, header, members) }
                                     is ChatRowItem.Failed -> FailedReply(row.failure, onRetry = { scope.launch { store.retry(row.failure.runId) } })
                                     is ChatRowItem.Item -> when (val item = row.item) {
                                         is ChatItem.Separator -> DateSeparator(item.text)
@@ -649,11 +655,14 @@ fun ChatScreen(
                                             } else {
                                                 null
                                             }
+                                            val time = { item.message.createdAt?.let { timeLabels.time(it.toLocalDateTime(zone).time) } }
                                             CompositionLocalProvider(LocalFindMarks provides marks) {
-                                                MessageRow(
-                                                    item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold, onReact = onReact,
-                                                    onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
-                                                )
+                                                SwipedRow(swipe.takeIf { item.message.role != MessageRole.SYSTEM }, item.key, time) {
+                                                    MessageRow(
+                                                        item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold, onReact = onReact,
+                                                        onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -838,7 +847,7 @@ internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, Ch
             Text(member.name, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold))
         }
         ToolSteps(steps, durationMillis = null, running = true, messageId = null, runId = run.runId)
-        if (run.text.isNotBlank()) BotBubble(copyText = run.text, written = false) { MarkdownContent(run.text) }
+        if (run.text.isNotBlank()) BotBubble(copyText = run.text) { MarkdownContent(run.text) }
         WorkingRow(color, run.botId ?: run.runId, logo = if (header.group) member?.logoAvatar == true else header.logoAvatar)
     }
 }
@@ -876,6 +885,9 @@ private fun FailedReply(failure: RunFailure, onRetry: () -> Unit) {
         }
     }
 }
+
+/** The server has it and it is somebody's words, so the next message can answer it. */
+private val ChatMessage.takesReply: Boolean get() = delivery == Delivery.SENT && role != MessageRole.SYSTEM && !isPeerReceipt
 
 /** One message on its side, with its attachments. */
 @Composable
@@ -995,7 +1007,7 @@ internal fun UserMessage(message: ChatMessage, header: ChatHeader) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         message.reply?.let { AnsweredQuote(it.text, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End)) }
         val text = message.plainText
-        Attachments(message.parts, Alignment.CenterEnd)
+        Attachments(message.parts, Alignment.CenterEnd, arrow = text.isBlank())
         if (text.isNotBlank()) UserBubble(text, bubble, copyText = text)
     }
 }
@@ -1062,7 +1074,7 @@ internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, a
         // Charts, products, helpers and the other rich parts, each on its own.
         for (part in parts) if (part.isRich) RichCard(part, messageId)
         for (part in parts) if (part is MessagePart.Page) SavedPageCard(part, at)
-        Attachments(parts, Alignment.CenterStart)
+        Attachments(parts, Alignment.CenterStart, arrow = inBubble.isEmpty())
     }
 }
 
@@ -1100,10 +1112,11 @@ private fun CardTable(card: MessagePart.Card) {
 /**
  * Images and files of a message, on its side: the pictures as one grid that opens the viewer, then
  * each file as a card that opens or saves it. Outside a chat (previews), or where the platform
- * cannot read files yet, they show as name tiles.
+ * cannot read files yet, they show as name tiles. [arrow]: no bubble shows the reply arrow, so the
+ * first of these does.
  */
 @Composable
-private fun Attachments(parts: List<MessagePart>, alignment: Alignment) {
+private fun Attachments(parts: List<MessagePart>, alignment: Alignment, arrow: Boolean = false) {
     if (parts.none { it is MessagePart.Image || it is MessagePart.File }) return
     val labels = attachmentLabels()
     val host = LocalChatFileHost.current
@@ -1119,11 +1132,11 @@ private fun Attachments(parts: List<MessagePart>, alignment: Alignment) {
     }
     val images = parts.filterIsInstance<MessagePart.Image>()
     if (images.isNotEmpty()) {
-        AttachmentSlot(alignment) { PictureGrid(images, host.target, host.onOpenImage) }
+        AttachmentSlot(alignment, arrow) { PictureGrid(images, host.target, host.onOpenImage) }
     }
     for (part in parts) {
         if (part is MessagePart.File) {
-            AttachmentSlot(alignment) {
+            AttachmentSlot(alignment, arrow && images.isEmpty() && part === parts.first { it is MessagePart.File }) {
                 val videos = LocalVideoHost.current
                 if (videos != null && part.isVideo && videoPlaybackAvailable && part.artifactId.isNotEmpty()) {
                     VideoCard(part, part.size?.let(::formatSize), host.target, onPlay = { videos.open(part, host.target) })
@@ -1137,9 +1150,14 @@ private fun Attachments(parts: List<MessagePart>, alignment: Alignment) {
 
 /** At most 80% of the row on the message's side; the content keeps its own size limit inside. */
 @Composable
-private fun AttachmentSlot(alignment: Alignment, content: @Composable () -> Unit) {
+private fun AttachmentSlot(alignment: Alignment, arrow: Boolean, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = alignment) {
-        Box(Modifier.fillMaxWidth(0.8f), contentAlignment = alignment) { content() }
+        Box(Modifier.fillMaxWidth(0.8f), contentAlignment = alignment) {
+            Box {
+                content()
+                if (arrow) ReplyArrow()
+            }
+        }
     }
 }
 

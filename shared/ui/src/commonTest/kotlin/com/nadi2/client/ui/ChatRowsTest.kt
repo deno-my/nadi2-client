@@ -31,4 +31,16 @@ class ChatRowsTest {
         val messages = listOf(mine("m1", 1), mine("m2", 2, "r1"), mine("m3", 3, "r1", "r2"))
         assertEquals(listOf("m1", "run-r1", "m2", "run-r2", "m3"), rows(messages, "r1", "r2"))
     }
+
+    @Test
+    fun onlyAClearlySidewaysDragIsASwipe() {
+        fun intent(dx: Float, dy: Float, x: Float = 200f) = swipeIntent(dx, dy, x, slop = 10f, edge = 32f)
+        assertEquals(SwipeIntent.UNDECIDED, intent(9f, 3f))
+        assertEquals(SwipeIntent.REPLY, intent(12f, 3f))
+        assertEquals(SwipeIntent.TIMES, intent(-12f, 3f))
+        assertEquals(SwipeIntent.NONE, intent(12f, 14f))
+        assertEquals(SwipeIntent.NONE, intent(-3f, -14f))
+        // The left edge goes back.
+        assertEquals(SwipeIntent.NONE, intent(12f, 0f, x = 30f))
+    }
 }
