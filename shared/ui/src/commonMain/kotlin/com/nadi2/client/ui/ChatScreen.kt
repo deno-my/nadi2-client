@@ -77,6 +77,7 @@ import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.ReactionCount
 import com.nadi2.client.data.thread.ReplyQuote
+import com.nadi2.client.data.thread.RunFailure
 import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ToolStep
@@ -168,6 +169,7 @@ import com.nadi2.client.ui.resources.chat_offline
 import com.nadi2.client.ui.resources.chat_offline_empty
 import com.nadi2.client.ui.resources.chat_open_bot_profile
 import com.nadi2.client.ui.resources.chat_say_hello
+import com.nadi2.client.ui.resources.chat_queued
 import com.nadi2.client.ui.resources.chat_sending
 import com.nadi2.client.ui.resources.chat_try_again
 import com.nadi2.client.ui.resources.common_back
@@ -410,8 +412,11 @@ fun ChatScreen(
             ringed = null
         }
     }
-    val items = remember(transcript, now, header.group, timeLabels) {
-        chatItems(transcript.messages, now, zone, header.group, timeLabels, transcript.reactions, transcript.foldedCounts, expandedMarkers)
+    // A reply that waits for an answer shows as its card, not as being written.
+    val writing = state.writing
+    val writingIds = writing.map { it.runId }
+    val items = remember(transcript, writingIds, now, header.group, timeLabels) {
+        chatItems(underReplies(transcript.messages, writingIds), now, zone, header.group, timeLabels, transcript.reactions, transcript.foldedCounts, expandedMarkers)
     }
     val toggleFold: (String) -> Unit = { id -> expandedMarkers = if (id in expandedMarkers) expandedMarkers - id else expandedMarkers + id }
     val members = remember(state.members, header.members) { (header.members + state.members).associateBy { it.botId } }
@@ -480,8 +485,6 @@ fun ChatScreen(
     val room = filesState.limits.maxCount - filesState.files.size
     var attachMenuOpen by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
-    // A reply that waits for an answer shows as its card, not as being written.
-    val writing = state.writing
     val toolForms = remember(store) { HashMap<String, ToolFormState>() }
     val openSteps = remember(store) { OpenSteps() }
     // The login card whose form is open. The form is drawn here, not in the list, so a row leaving the screen does not close it.
@@ -510,12 +513,13 @@ fun ChatScreen(
             onClose = { loginFor = null },
         )
     }
-    // Live rows after the messages, newest at the bottom: failed replies, then replies being written.
+    val rows = remember(items, state.failures, writing) { chatRows(items, state.failures, writing) }
+    // Failed replies, then replies being written.
     val liveKeys = state.failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
 
     LoadOlderWhenAtTop(listState, store, state)
     val jumpIndex by rememberUpdatedState(jumpTo?.let { id ->
-        items.indexOfFirst { it is ChatItem.Message && it.message.id == id }.takeIf { it >= 0 }?.let { at -> writing.size + state.failures.size + (items.size - 1 - at) }
+        rows.asReversed().indexOfFirst { row -> ((row as? ChatRowItem.Item)?.item as? ChatItem.Message)?.message?.id == id }.takeIf { it >= 0 }
     })
     LaunchedEffect(jumpTo) {
         val id = jumpTo ?: return@LaunchedEffect
@@ -528,14 +532,15 @@ fun ChatScreen(
     // The current match scrolls to the middle of the transcript.
     LaunchedEffect(currentMatch) {
         val match = currentMatch ?: return@LaunchedEffect
-        val at = items.indexOfFirst { it.key == match.itemKey }
-        if (at < 0) return@LaunchedEffect
-        val index = writing.size + state.failures.size + (items.size - 1 - at)
+        val index = rows.asReversed().indexOfFirst { it.key == match.itemKey }
+        if (index < 0) return@LaunchedEffect
         listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height / 3)
     }
-    // A new message at the bottom scrolls into view when the reader was already at the bottom.
+    // A new message at the bottom scrolls into view when the reader was already at the bottom, and
+    // the reader's own from anywhere.
     LaunchedEffect(items.lastOrNull()?.key) {
-        if (listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
+        val sending = (items.lastOrNull() as? ChatItem.Message)?.message?.delivery == Delivery.SENDING
+        if (sending || listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
     LaunchedEffect(liveKeys.lastOrNull()) {
         if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
@@ -631,41 +636,25 @@ fun ChatScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         val width = Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()
-                        items(writing.asReversed(), key = { "run-${it.runId}" }) { run ->
-                            Box(width) { LiveReply(run, header, members) }
-                        }
-                        items(state.failures.asReversed(), key = { "fail-${it.runId}" }) { failure ->
-                            val copy = failureCopy(failure.message)
-                            val title = stringResource(copy.title)
-                            val text = copy.text?.let { stringResource(it) } ?: failure.message
-                            var details by remember { mutableStateOf(false) }
-                            Column(width, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                ErrorCard(
-                                    title,
-                                    text,
-                                    onRetry = if (failure.retryable) ({ scope.launch { store.retry(failure.runId) } }) else null,
-                                    onDetails = if (text != failure.message) ({ details = !details }) else null,
-                                )
-                                if (details) {
-                                    Text(failure.message, Modifier.padding(horizontal = Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
-                                }
-                            }
-                        }
-                        items(items.asReversed(), key = { it.key }) { item ->
-                            Box(Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()) {
-                                when (item) {
-                                    is ChatItem.Separator -> DateSeparator(item.text)
-                                    is ChatItem.Message -> {
-                                        val marks = if (find.open && matches.isNotEmpty()) {
-                                            FindMarks(findQuery, if (currentMatch?.itemKey == item.key) currentMatch.occurrence else -1)
-                                        } else {
-                                            null
-                                        }
-                                        CompositionLocalProvider(LocalFindMarks provides marks) {
-                                            MessageRow(
-                                                item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold, onReact = onReact,
-                                                onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
-                                            )
+                        items(rows.asReversed(), key = { it.key }) { row ->
+                            Box(width) {
+                                when (row) {
+                                    is ChatRowItem.Live -> LiveReply(row.run, header, members)
+                                    is ChatRowItem.Failed -> FailedReply(row.failure, onRetry = { scope.launch { store.retry(row.failure.runId) } })
+                                    is ChatRowItem.Item -> when (val item = row.item) {
+                                        is ChatItem.Separator -> DateSeparator(item.text)
+                                        is ChatItem.Message -> {
+                                            val marks = if (find.open && matches.isNotEmpty()) {
+                                                FindMarks(findQuery, if (currentMatch?.itemKey == item.key) currentMatch.occurrence else -1)
+                                            } else {
+                                                null
+                                            }
+                                            CompositionLocalProvider(LocalFindMarks provides marks) {
+                                                MessageRow(
+                                                    item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold, onReact = onReact,
+                                                    onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -868,6 +857,26 @@ private fun LoadOlderWhenAtTop(listState: LazyListState, store: ThreadStore, sta
     }
 }
 
+/** An error card for a reply that failed, with the server's own words behind Details. */
+@Composable
+private fun FailedReply(failure: RunFailure, onRetry: () -> Unit) {
+    val copy = failureCopy(failure.message)
+    val title = stringResource(copy.title)
+    val text = copy.text?.let { stringResource(it) } ?: failure.message
+    var details by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ErrorCard(
+            title,
+            text,
+            onRetry = if (failure.retryable) onRetry else null,
+            onDetails = if (text != failure.message) ({ details = !details }) else null,
+        )
+        if (details) {
+            Text(failure.message, Modifier.padding(horizontal = Nadi2Spacing.lg), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption)
+        }
+    }
+}
+
 /** One message on its side, with its attachments. */
 @Composable
 private fun MessageRow(
@@ -942,10 +951,10 @@ private fun MessageBody(
     when (message.role) {
         MessageRole.USER -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             UserMessage(message, header)
-            when (message.delivery) {
-                Delivery.SENDING -> Text(stringResource(Res.string.chat_sending), Modifier.padding(top = 4.dp, end = 4.dp), color = Nadi2Theme.colors.faintForeground, style = Nadi2Theme.type.caption)
-                Delivery.FAILED -> NotSent(message, onResend, onDiscard)
-                Delivery.SENT -> Unit
+            when {
+                message.delivery == Delivery.FAILED -> NotSent(message, onResend, onDiscard)
+                message.queued -> MessageStatus(stringResource(Res.string.chat_queued))
+                message.delivery == Delivery.SENDING -> MessageStatus(stringResource(Res.string.chat_sending))
             }
         }
         MessageRole.BOT -> BotMessage(message, header, members[message.botId], item.showAuthor)
@@ -958,6 +967,11 @@ private fun MessageBody(
         )
     }
 }
+
+/** A word under a message of yours that is on its way. */
+@Composable
+private fun MessageStatus(text: String) =
+    Text(text, Modifier.padding(top = 4.dp, end = 4.dp), color = Nadi2Theme.colors.faintForeground, style = Nadi2Theme.type.caption)
 
 /** Under a message that did not reach the server: why, Try again and Delete. */
 @Composable
@@ -980,8 +994,8 @@ internal fun UserMessage(message: ChatMessage, header: ChatHeader) {
     val bubble = userBubbleColors(Nadi2Theme.colors, header.botColor, header.group)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         message.reply?.let { AnsweredQuote(it.text, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End)) }
-        Attachments(message.parts, Alignment.CenterEnd)
         val text = message.plainText
+        Attachments(message.parts, Alignment.CenterEnd)
         if (text.isNotBlank()) UserBubble(text, bubble, copyText = text)
     }
 }

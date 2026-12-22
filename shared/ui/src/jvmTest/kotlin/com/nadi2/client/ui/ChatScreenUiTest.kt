@@ -159,6 +159,22 @@ class ChatScreenUiTest {
         onNodeWithText("Done").assertDoesNotExist()
     }
 
+    /** A reply long enough to fill the screen, still being written. */
+    private val longReply = (1..60).joinToString("\\n\\n") { "Line $it of the plan" }
+
+    @Test
+    fun aMessageSentWhileTheBotWritesShowsAtOnceUnderTheReply() = runComposeUiTest {
+        val live = """{"id":"progress:r1","threadId":"t","seq":3,"role":"bot","runId":"r1","blocks":[{"kind":"text","text":"$longReply"}],"createdAt":"2026-12-09T10:03:00.000Z"}"""
+        val chat = FakeChat(trip + live, threadExtra = ""","activeRuns":[{"id":"r1","taskId":"k1","botId":"${FakeChat.BOT}","threadId":"t","status":"running","trigger":"user","createdAt":"2026-12-09T10:02:30.000Z"}]""")
+        show(chat, wide = false)
+        waitFor("Line 60 of the plan")
+        composer().performTextInput("Make it two days")
+        onNodeWithContentDescription("Send").performClick()
+        waitUntil(timeoutMillis = 5_000) { chat.sent.size == 1 }
+        waitForIdle()
+        onNodeWithText("Make it two days").assertIsDisplayed()
+    }
+
     @Test
     fun jumpToTheNewestShowsOnlyAwayFromTheBottomAndBringsItBack() = runComposeUiTest {
         val long = (1..30).map { FakeChat.message("j$it", it, if (it % 2 == 0) "bot" else "user", "Line number $it") }

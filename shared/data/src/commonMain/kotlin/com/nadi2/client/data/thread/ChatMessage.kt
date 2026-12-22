@@ -252,6 +252,10 @@ data class ChatMessage(
     val hasReplyQuotes: Boolean = false,
     /** What the transcript's rules read from the raw blocks, which [parts] leave out. */
     val blocks: BlockFacts = BlockFacts(),
+    /** For a message of yours: the replies being written when it was sent, by run id. It shows under them. */
+    val sentDuring: Set<String> = emptySet(),
+    /** A bot at work has it, and reads it when its turn ends. */
+    val queued: Boolean = false,
 ) {
     /** The message's text parts joined, for matching and previews. */
     val plainText: String get() = parts.filterIsInstance<MessagePart.Text>().joinToString("\n") { it.text }
