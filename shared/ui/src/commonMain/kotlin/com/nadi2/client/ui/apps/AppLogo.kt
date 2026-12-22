@@ -29,10 +29,15 @@ import com.nadi2.client.ui.icons.AppMarks
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.photo.decodePhoto
 import com.nadi2.client.ui.theme.Nadi2Theme
-import org.jetbrains.compose.resources.decodeToSvgPainter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+/**
+ * An SVG picture's bytes as a painter, or null where the platform cannot draw SVG (Android), so the
+ * app's built-in mark or first letter shows instead. Throws when the bytes are not a readable SVG.
+ */
+internal expect fun decodeSvg(bytes: ByteArray, density: Density): Painter?
 
 /** The catalog's logos, drawn once and kept while the session lasts. */
 class AppLogoPainters(private val logos: AppLogos) {
@@ -52,7 +57,7 @@ class AppLogoPainters(private val logos: AppLogos) {
         val head = bytes.copyOf(minOf(bytes.size, 256)).decodeToString().trimStart()
         return if (head.startsWith("<")) {
             try {
-                bytes.decodeToSvgPainter(density)
+                decodeSvg(bytes, density)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
