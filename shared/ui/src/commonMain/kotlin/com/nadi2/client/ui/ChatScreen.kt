@@ -128,6 +128,7 @@ import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.components.JumpToNewest
 import com.nadi2.client.ui.components.rememberAwayFromNewest
+import com.nadi2.client.ui.components.QueuedLine
 import com.nadi2.client.ui.files.ChatFileHost
 import com.nadi2.client.ui.files.FileCard
 import com.nadi2.client.ui.files.ImageViewerHost
@@ -169,9 +170,7 @@ import com.nadi2.client.ui.resources.chat_offline
 import com.nadi2.client.ui.resources.chat_offline_empty
 import com.nadi2.client.ui.resources.chat_open_bot_profile
 import com.nadi2.client.ui.resources.chat_say_hello
-import com.nadi2.client.ui.resources.chat_queued
 import com.nadi2.client.ui.resources.chat_sending
-import com.nadi2.client.ui.resources.chat_try_again
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.home_back_unread
 import com.nadi2.client.ui.resources.home_working
@@ -260,7 +259,8 @@ fun chatItems(
     var previous: ChatMessage? = null
     var lastTime: Instant? = null
     for (message in messages) {
-        val time = message.createdAt
+        // One shown under the reply it waited for is older than that reply, and starts no new day.
+        val time = message.createdAt?.let { at -> lastTime?.takeIf { message.belowId != null && it > at } ?: at }
         val newDay = time != null && (lastTime == null || time - lastTime >= SEPARATOR_GAP || !sameDay(time, lastTime, zone))
         if (newDay) items += ChatItem.Separator("sep-${message.id}", formatDateSeparator(time!!, now, zone, labels))
         val showAuthor = group && message.role == MessageRole.BOT &&
@@ -414,9 +414,8 @@ fun ChatScreen(
     }
     // A reply that waits for an answer shows as its card, not as being written.
     val writing = state.writing
-    val writingIds = writing.map { it.runId }
-    val items = remember(transcript, writingIds, now, header.group, timeLabels) {
-        chatItems(underReplies(transcript.messages, writingIds), now, zone, header.group, timeLabels, transcript.reactions, transcript.foldedCounts, expandedMarkers)
+    val items = remember(transcript, now, header.group, timeLabels) {
+        chatItems(transcript.messages, now, zone, header.group, timeLabels, transcript.reactions, transcript.foldedCounts, expandedMarkers)
     }
     val toggleFold: (String) -> Unit = { id -> expandedMarkers = if (id in expandedMarkers) expandedMarkers - id else expandedMarkers + id }
     val members = remember(state.members, header.members) { (header.members + state.members).associateBy { it.botId } }
@@ -540,8 +539,15 @@ fun ChatScreen(
     // A new message at the bottom scrolls into view when the reader was already at the bottom, and
     // the reader's own from anywhere.
     LaunchedEffect(items.lastOrNull()?.key) {
-        val sending = (items.lastOrNull() as? ChatItem.Message)?.message?.delivery == Delivery.SENDING
-        if (sending || listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
+        val sending = (items.lastOrNull() as? ChatItem.Message)?.takeIf { it.message.delivery == Delivery.SENDING }
+        if (sending != null) {
+            // Under it comes the reply being written, which can fill the screen: the message shows
+            // above as much of that as leaves it in view. With less under it this is the bottom.
+            val index = rows.asReversed().indexOfFirst { it.key == sending.key }.coerceAtLeast(0)
+            listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height * 3 / 5)
+        } else if (listState.firstVisibleItemIndex <= 1) {
+            listState.animateScrollToItem(0)
+        }
     }
     LaunchedEffect(liveKeys.lastOrNull()) {
         if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
@@ -912,8 +918,9 @@ private fun MessageRow(
     val quote: ((String?) -> Unit)? = if (onQuote == null || message.delivery != Delivery.SENT) null else { selected -> message.quote(selected)?.let(onQuote) }
     val react: ((String) -> Unit)? = if (onReact == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { emoji -> onReact(message.id, emoji) }
     val pin: (() -> Unit)? = if (onPin == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { { onPin(message) } }
+    val delete: (() -> Unit)? = if (message.delivery != Delivery.FAILED) null else { { onDiscard(message.id) } }
     val actions = remember(react != null, item.reactions, pin != null, pinned, message) {
-        MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }, pin, pinned)
+        MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }, pin, pinned, delete)
     }
     val pull = if (item.tight) Nadi2Theme.dimens.messageGap - 2.dp else 0.dp
     CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions, LocalBubbleRing provides ringed) {
@@ -965,9 +972,9 @@ private fun MessageBody(
             UserMessage(message, header)
             when {
                 message.delivery == Delivery.FAILED -> NotSent(message, onResend, onDiscard)
-                message.queued -> MessageStatus(stringResource(Res.string.chat_queued))
-                message.delivery == Delivery.SENDING -> MessageStatus(stringResource(Res.string.chat_sending))
+                message.delivery == Delivery.SENDING && !message.queued -> MessageStatus(stringResource(Res.string.chat_sending))
             }
+            QueuedLine(message.queued)
         }
         MessageRole.BOT -> BotMessage(message, header, members[message.botId], item.showAuthor)
         MessageRole.SYSTEM -> Text(
@@ -985,19 +992,27 @@ private fun MessageBody(
 private fun MessageStatus(text: String) =
     Text(text, Modifier.padding(top = 4.dp, end = 4.dp), color = Nadi2Theme.colors.faintForeground, style = Nadi2Theme.type.caption)
 
-/** Under a message that did not reach the server: why, Try again and Delete. */
+/**
+ * Under a message that did not reach the server: a tap sends it again. When the server refused it
+ * the reason is under that. Delete is in the message's menu, or here when it has no text and so no menu.
+ */
 @Composable
 private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard: (String) -> Unit) {
     val colors = Nadi2Theme.colors
-    Row(
-        Modifier.padding(top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
-    ) {
-        Nadi2Icon(Nadi2Icons.CircleAlert, 13.dp, colors.destructive)
-        Text(message.sendError ?: stringResource(Res.string.chat_not_sent), color = colors.destructive, style = Nadi2Theme.type.caption)
-        Nadi2Button(stringResource(Res.string.chat_try_again), { onResend(message.id) }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
-        Nadi2Button(stringResource(Res.string.chat_delete), { onDiscard(message.id) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+    Column(horizontalAlignment = Alignment.End) {
+        Text(
+            stringResource(Res.string.chat_not_sent),
+            Modifier
+                .clip(RoundedCornerShape(Nadi2Radius.control))
+                .clickable(role = Role.Button) { onResend(message.id) }
+                .padding(start = Nadi2Spacing.sm, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            color = colors.destructive,
+            style = Nadi2Theme.type.caption,
+        )
+        message.sendError?.let { Text(it, Modifier.padding(end = 4.dp), color = colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = TextAlign.End) }
+        if (message.plainText.isBlank()) {
+            Nadi2Button(stringResource(Res.string.chat_delete), { onDiscard(message.id) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+        }
     }
 }
 

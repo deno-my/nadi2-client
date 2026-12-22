@@ -1,6 +1,7 @@
 package com.nadi2.client.data.thread
 
 import com.nadi2.client.api.LiveUpdate
+import com.nadi2.client.api.SseItem
 import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.api.app.ThreadsAnswerRequest
 import com.nadi2.client.api.app.ThreadsAnswerToolQuestionRequest
@@ -19,6 +20,7 @@ import com.nadi2.client.data.onboarding.OnboardingApi
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.secureRandomBytes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -27,10 +29,13 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -187,6 +192,8 @@ class ThreadStore(
     private val endedRuns = HashSet<String>()
     /** The message that started each run, by run id, as the send answers told. */
     private val runStarters = HashMap<String, String>()
+    /** Up to which place in the chat each run has taken the messages sent to it, by run id. */
+    private val takenBefore = HashMap<String, Long>()
     /** The files of messages being sent, by message id, until the server has the message. */
     private val outgoingFiles = HashMap<String, List<OutgoingFile>>()
     /** Ends the live connection's wait between tries. */
@@ -233,11 +240,18 @@ class ThreadStore(
                 val (live, saved) = thread.messages.partition { LiveRow.isLive(it.id) }
                 val loaded = saved.map { it.toChatMessage() }
                 val liveRows = live.associate { it.id to LiveRow(it.blocks) }
-                val active = thread.activeRuns.orEmpty().filter { it.status in ACTIVE }
+                val waits = waitsOf(loaded, thread)
+                // One that ended while the events were read stays ended.
+                val active = thread.activeRuns.orEmpty().filter { it.status in ACTIVE && it.id !in endedRuns }
                 mutableState.update { s ->
+                    val known = s.messages.mapTo(HashSet()) { it.id }
                     s.copy(
-                        messages = merge(underRuns(loaded, active), s.messages, keepOlderThan = loaded.firstOrNull()?.seq)
-                            .map { m -> if (m.queued && m.delivery == Delivery.SENT && active.none { it.id in m.sentDuring }) m.copy(queued = false) else m },
+                        messages = sortForShow(
+                            merge(loaded, s.messages, keepOlderThan = loaded.firstOrNull()?.seq).map { m ->
+                                val placed = waits[m.id]?.let { m.waited(it, known = m.id in known) } ?: m
+                                if (placed.queued && placed.delivery == Delivery.SENT && active.none { it.id in placed.sentDuring }) placed.copy(queued = false) else placed
+                            },
+                        ),
                         loading = false,
                         hasOlder = thread.olderCursor != null || s.messages.any { m -> loaded.firstOrNull()?.let { m.seq < it.seq } == true },
                         error = null,
@@ -259,6 +273,44 @@ class ThreadStore(
             }
             is Nadi2Result.Failure -> failed(result.error)
         }
+    }
+
+    /**
+     * How the messages of yours in [loaded] that went to a bot already at work fared, by message
+     * id. The messages do not say whether the bot has taken one, but the chat's events do, so the
+     * newest of those are read again, and only when there is such a message to place.
+     */
+    private suspend fun waitsOf(loaded: List<ChatMessage>, thread: ThreadsGetResponse): Map<String, MessageWait> {
+        if (readOnly) return emptyMap()
+        val shown = state.value.messages.associateBy { it.id }
+        val asked = sentToWorkingRuns(loaded, thread.activeRuns.orEmpty()).filter { m -> shown[m.id]?.queued != false }
+        if (asked.isEmpty()) return emptyMap()
+        val events = ArrayList<ThreadsSubscribeEvent>()
+        withTimeoutOrNull(EVENTS_WAIT_MILLIS) {
+            api.threadsSubscribe(maxOf(-1, thread.cursor - EVENTS_READ), target.botId, target.groupId)
+                .catch { if (it is CancellationException) throw it }
+                .firstOrNull { item ->
+                    val event = (item as? SseItem.Event)?.value ?: return@firstOrNull false
+                    events += event
+                    event.seq >= thread.cursor
+                }
+        }
+        // A turn that took up such a message was not started by a message of its own, so what was
+        // sent during that one looks like its first: the events tell.
+        val later = loaded.filter { m ->
+            m.role == MessageRole.USER && m.seq > asked.first().seq && m !in asked && shown[m.id]?.queued != false && MessageWait.sentAtWork(m, events)
+        }
+        return (asked + later).mapNotNull { m -> MessageWait.of(m, events)?.let { m.id to it } }.toMap()
+    }
+
+    /** With what the events say of its [wait]. One already shown can have been taken since they were read, so it is never put back in the queue. */
+    private fun ChatMessage.waited(wait: MessageWait, known: Boolean): ChatMessage {
+        val taken = wait.taken || seq < (takenBefore[wait.runId] ?: 0)
+        return copy(
+            queued = !taken && !wait.ended && (queued || !known),
+            sentDuring = if (taken) sentDuring - wait.runId else sentDuring + wait.runId,
+            belowId = wait.belowId ?: belowId,
+        )
     }
 
     /** In a shared space a card may wait for someone else; `GET /me` says who is asking. */
@@ -342,7 +394,7 @@ class ThreadStore(
                 val id = payload.string("messageId") ?: event.id
                 val message = ChatMessage.from(
                     id = id,
-                    seq = payload.long("seq") ?: nextSeq(),
+                    seq = payload.long("seq") ?: state.value.messages.firstOrNull { it.id == id }?.seq ?: nextSeq(),
                     role = payload.string("role") ?: "system",
                     blocks = ChatMessage.blocksOf(payload),
                     createdAt = event.createdAt,
@@ -359,8 +411,8 @@ class ThreadStore(
                     val busy = if (message.role == MessageRole.USER) s.runs.filter { it.runId == event.runId && !it.waiting }.mapTo(HashSet()) { it.runId } else emptySet()
                     s.copy(
                         messages = upsert(s.messages, message, ifNew = { it.copy(sentDuring = busy, queued = busy.isNotEmpty()) }).let { all ->
-                            // What the bot writes after it took your message belongs under it.
-                            if (message.role != MessageRole.BOT) all else all.map { m -> if (!m.queued && event.runId in m.sentDuring) m.copy(sentDuring = m.sentDuring - event.runId!!) else m }
+                            // The bot wrote this without having read what waits for it.
+                            if (message.role != MessageRole.BOT) all else sortForShow(all.map { m -> if (event.runId in m.sentDuring) m.copy(belowId = id) else m })
                         },
                         // The bot's message replaces what streamed in so far for its run.
                         runs = s.runs.map { if (it.runId == event.runId && message.role == MessageRole.BOT) it.copy(text = "", activity = null, calls = if (message.hasSteps) LiveCalls() else it.calls) else it },
@@ -432,7 +484,11 @@ class ThreadStore(
             "run.steering.claimed" -> {
                 // The bot took what was sent while it worked, up to this place in the chat.
                 val before = payload.long("nextMessageSeq") ?: return
-                mutableState.update { s -> s.copy(messages = s.messages.map { if (it.queued && it.seq < before) it.copy(queued = false) else it }) }
+                val runId = event.runId ?: return
+                takenBefore[runId] = maxOf(before, takenBefore[runId] ?: 0)
+                mutableState.update { s ->
+                    s.copy(messages = s.messages.map { if (runId in it.sentDuring && it.seq < before) it.copy(queued = false, sentDuring = it.sentDuring - runId) else it })
+                }
             }
             "run.completed", "run.cancelled", "run.failed" -> {
                 val runId = event.runId ?: return
@@ -476,9 +532,9 @@ class ThreadStore(
 
     /**
      * Sends [text] as your message, with the composer's [files]. It shows at once as being sent;
-     * the server's copy replaces it when it arrives. While a bot works it is queued: it shows under
-     * the reply being written, and the bot reads it after its turn. Files still uploading are waited
-     * for, and a failed one is tried once more. Returns false when there is neither text nor a file.
+     * the server's copy replaces it when it arrives. While a bot works it is queued until the bot
+     * takes it, between two steps of its turn or after it. Files still uploading are waited for, and
+     * a failed one is tried once more. Returns false when there is neither text nor a file.
      */
     fun send(text: String, reply: ReplyQuote? = null): Boolean {
         val body = text.trim()
@@ -512,7 +568,7 @@ class ThreadStore(
     fun resend(messageId: String) {
         val message = state.value.messages.firstOrNull { it.id == messageId && it.delivery == Delivery.FAILED } ?: return
         val busy = busyRuns()
-        val sending = message.copy(delivery = Delivery.SENDING, sendError = null, sentDuring = busy, queued = busy.isNotEmpty())
+        val sending = message.copy(delivery = Delivery.SENDING, sendError = null, sentDuring = busy, queued = busy.isNotEmpty(), belowId = null)
         mutableState.update { s -> s.copy(messages = s.messages.map { if (it.id == messageId) sending else it }, notice = null) }
         scope.launch { deliver(sending) }
     }
@@ -558,7 +614,8 @@ class ThreadStore(
                 outgoingFiles.remove(message.id)?.forEach { it.discard() }
                 val runIds = result.value.runIds?.takeIf { it.isNotEmpty() } ?: listOf(result.value.runId)
                 // Runs an earlier message had started already, even when both were sent before the first answer.
-                val joined = runIds.filter { runStarters.getOrPut(it) { message.id } != message.id }
+                // Not those that have taken this message since.
+                val joined = runIds.filter { runStarters.getOrPut(it) { message.id } != message.id && result.value.seq >= (takenBefore[it] ?: 0) }
                 mutableState.update { s ->
                     s.copy(
                         messages = s.messages.map { m ->
@@ -574,10 +631,8 @@ class ThreadStore(
                 }
             }
             is Nadi2Result.Failure -> {
-                val why = when (val error = result.error) {
-                    is Nadi2Error.Network -> "Not sent. Check your connection."
-                    else -> error.message.ifBlank { "Not sent." }
-                }
+                // Without a connection there is nothing to say but that it was not sent.
+                val why = result.error.takeIf { it !is Nadi2Error.Network }?.message?.ifBlank { null }
                 mutableState.update { s ->
                     s.copy(messages = s.messages.map { if (it.id == message.id) it.copy(delivery = Delivery.FAILED, sendError = why, queued = false) else it })
                 }
@@ -784,6 +839,10 @@ class ThreadStore(
         /** How long a reaction the server took waits for its live update before the chat loads again. */
         const val REACTION_SETTLE_MS = 5_000L
 
+        /** How many of the chat's newest events a load reads to tell which messages still wait, and for how long. */
+        const val EVENTS_READ = 1_000L
+        const val EVENTS_WAIT_MILLIS = 1_000L
+
         const val WAITING = "waiting_input"
 
         private val ChatMessage.hasOpenCard: Boolean
@@ -865,22 +924,24 @@ class ThreadStore(
             return sortForShow(loaded.map { m -> copies[m.id]?.let { m.placedAs(it) } ?: m } + kept)
         }
 
-        /** The server's copy of [shown], keeping what only the app knows: when it was sent and that it waits. */
+        /** The server's copy of [shown], keeping what only the app knows: its nonce (so its row stays the same), that it waits and its place. */
         private fun ChatMessage.placedAs(shown: ChatMessage): ChatMessage =
-            copy(sentDuring = shown.sentDuring, queued = shown.queued)
+            copy(clientNonce = shown.clientNonce, sentDuring = shown.sentDuring, queued = shown.queued, belowId = shown.belowId)
 
         /**
-         * Marks the [loaded] messages of yours sent to an [active] run after it had begun. Not an
-         * answer the run waited for, nor one the bot has written on after.
+         * The [loaded] messages of yours that went to a run already at work: not the first one of a
+         * run, which started it, nor an answer the run waited for.
          */
-        private fun underRuns(loaded: List<ChatMessage>, active: List<ThreadsGetResponse.ActiveRunsItem>): List<ChatMessage> {
-            if (active.isEmpty()) return loaded
+        private fun sentToWorkingRuns(loaded: List<ChatMessage>, active: List<ThreadsGetResponse.ActiveRunsItem>): List<ChatMessage> {
             val answers = loaded.flatMapTo(HashSet()) { it.blocks.answerMessageIds }
-            return loaded.map { m ->
-                val run = active.firstOrNull { it.id == m.runId }?.takeIf { m.role == MessageRole.USER && m.id !in answers } ?: return@map m
-                val began = Instant.parseOrNull(run.createdAt)
-                val after = began != null && m.createdAt != null && m.createdAt > began
-                if (after && loaded.none { it.role == MessageRole.BOT && it.runId == run.id && it.seq > m.seq }) m.copy(sentDuring = setOf(run.id)) else m
+            val began = active.associate { it.id to Instant.parseOrNull(it.createdAt) }
+            val started = HashSet<String>()
+            return loaded.filter { m ->
+                val run = m.runId
+                if (m.role != MessageRole.USER || run == null || m.id in answers) return@filter false
+                val at = m.createdAt
+                val start = began[run]
+                !started.add(run) || (at != null && start != null && at > start)
             }
         }
 
@@ -890,10 +951,16 @@ class ThreadStore(
 
         private val ChatMessage.fileCount: Int get() = parts.count { it is MessagePart.Image || it is MessagePart.File }
 
-        /** Sent messages by seq; messages being sent or not sent stay at the end in the order written. */
+        /**
+         * Sent messages by seq, but one that waited under the reply it waited for ([ChatMessage.belowId]);
+         * messages being sent or not sent stay at the end in the order written.
+         */
         private fun sortForShow(messages: List<ChatMessage>): List<ChatMessage> {
             val (sent, local) = messages.partition { it.delivery == Delivery.SENT }
-            return sent.sortedBy { it.seq } + local
+            if (sent.none { it.belowId != null }) return sent.sortedBy { it.seq } + local
+            val places = sent.associate { it.id to it.seq }
+            val under = sent.associate { m -> m.id to (places[m.belowId]?.takeIf { it > m.seq }) }
+            return sent.sortedWith(compareBy({ under[it.id] ?: it.seq }, { under[it.id] != null }, { it.seq })) + local
         }
 
         private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull

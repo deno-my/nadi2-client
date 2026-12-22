@@ -9,8 +9,7 @@
     <string name="chat_composer_placeholder">Mesej %1$s</string>
     <string name="chat_sending">Menghantar</string>
     <string name="chat_queued">Dalam giliran</string>
-    <string name="chat_not_sent">Tidak dihantar.</string>
-    <string name="chat_try_again">Cuba lagi</string>
+    <string name="chat_not_sent">Tidak dihantar. Ketik untuk cuba lagi</string>
     <string name="chat_delete">Padam</string>
     <string name="chat_bot_fallback_name">Bot</string>
     <string name="chat_failure_unreachable_title">Tidak dapat menghubungi model</string>

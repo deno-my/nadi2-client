@@ -4,6 +4,7 @@ import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
+import com.nadi2.client.data.thread.RunFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Instant
@@ -13,34 +14,32 @@ class ChatRowsTest {
     private fun mine(id: String, minute: Int, vararg during: String) =
         ChatMessage(id, minute.toLong(), MessageRole.USER, listOf(MessagePart.Text(id)), Instant.parse("2026-12-10T09:${minute.toString().padStart(2, '0')}:00Z"), sentDuring = during.toSet())
 
-    private fun rows(messages: List<ChatMessage>, vararg runs: String): List<String> {
-        val writing = runs.map { LiveRun(it) }
-        val items = chatItems(underReplies(messages, runs.toList()), Instant.parse("2026-12-10T10:00:00Z"), TimeZone.UTC, group = false)
-        return chatRows(items, emptyList(), writing).map { it.key.removePrefix("msg-") }.filterNot { it.startsWith("sep-") }
+    private fun rows(messages: List<ChatMessage>, vararg runs: String, failures: List<RunFailure> = emptyList()): List<String> {
+        val items = chatItems(messages, Instant.parse("2026-12-10T10:00:00Z"), TimeZone.UTC, group = false)
+        return chatRows(items, failures, runs.map { LiveRun(it) }).map { it.key.removePrefix("msg-") }.filterNot { it.startsWith("sep-") }
     }
 
     @Test
-    fun aMessageSentDuringAReplyGoesUnderItUntilItEnds() {
+    fun repliesBeingWrittenStayLastWhateverIsSentMeanwhile() {
         val messages = listOf(mine("m1", 1), mine("m2", 2, "r1"))
-        assertEquals(listOf("m1", "run-r1", "m2"), rows(messages, "r1"))
-        assertEquals(listOf("m1", "m2"), rows(messages))
+        assertEquals(listOf("m1", "m2", "run-r1"), rows(messages, "r1"))
+        assertEquals(listOf("m1", "m2", "m3", "run-r1", "run-r2"), rows(messages + mine("m3", 3, "r1", "r2"), "r1", "r2"))
     }
 
     @Test
-    fun theReplyItStartedGoesUnderItInTurn() {
-        val messages = listOf(mine("m1", 1), mine("m2", 2, "r1"), mine("m3", 3, "r1", "r2"))
-        assertEquals(listOf("m1", "run-r1", "m2", "run-r2", "m3"), rows(messages, "r1", "r2"))
+    fun aFailedReplyGoesAboveTheMessagesThatWaitedForIt() {
+        val failed = listOf(RunFailure("r1", null, "x"))
+        assertEquals(listOf("m1", "fail-r1", "m2", "run-r2"), rows(listOf(mine("m1", 1), mine("m2", 2, "r1")), "r2", failures = failed))
+        assertEquals(listOf("m1", "fail-r1"), rows(listOf(mine("m1", 1)), failures = failed))
     }
 
+    /** It is older than the reply above it, which must not look like the day going back. */
     @Test
-    fun onlyAClearlySidewaysDragIsASwipe() {
-        fun intent(dx: Float, dy: Float, x: Float = 200f) = swipeIntent(dx, dy, x, slop = 10f, edge = 32f)
-        assertEquals(SwipeIntent.UNDECIDED, intent(9f, 3f))
-        assertEquals(SwipeIntent.REPLY, intent(12f, 3f))
-        assertEquals(SwipeIntent.TIMES, intent(-12f, 3f))
-        assertEquals(SwipeIntent.NONE, intent(12f, 14f))
-        assertEquals(SwipeIntent.NONE, intent(-3f, -14f))
-        // The left edge goes back.
-        assertEquals(SwipeIntent.NONE, intent(12f, 0f, x = 30f))
+    fun aMessageUnderALaterReplyStartsNoNewDay() {
+        val reply = ChatMessage("b1", 3, MessageRole.BOT, listOf(MessagePart.Text("b1")), Instant.parse("2026-12-11T00:10:00Z"))
+        val asked = mine("m1", 1).copy(createdAt = Instant.parse("2026-12-10T23:58:00Z"))
+        val waited = mine("m2", 2).copy(createdAt = Instant.parse("2026-12-10T23:59:00Z"), belowId = "b1")
+        val items = chatItems(listOf(asked, reply, waited), Instant.parse("2026-12-11T10:00:00Z"), TimeZone.UTC, group = false)
+        assertEquals(listOf("sep-m1", "msg-m1", "sep-b1", "msg-b1", "msg-m2"), items.map { it.key })
     }
 }

@@ -86,6 +86,7 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.ReplyArrow
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy
+import com.nadi2.client.ui.resources.chat_delete
 import com.nadi2.client.ui.resources.chat_done
 import com.nadi2.client.ui.resources.chat_quote
 import com.nadi2.client.ui.resources.chat_select_text
@@ -109,6 +110,8 @@ internal class MessageActions(
     /** Pins the message or unpins it; null where the chat takes no pins. */
     val onPin: (() -> Unit)? = null,
     val pinned: Boolean = false,
+    /** Deletes a message that could not be sent; null for any other. */
+    val onDelete: (() -> Unit)? = null,
 )
 
 /** The message was just jumped to: its bubble wears a ring for a moment. */
@@ -360,6 +363,12 @@ private fun MessageMenu(expanded: Boolean, copyText: String, selected: String, o
                 MenuChoice(Nadi2Icons.TextSelect, stringResource(Res.string.chat_select_text)) {
                     onDismiss()
                     onSelectText()
+                }
+            }
+            actions.onDelete?.let { delete ->
+                MenuChoice(Nadi2Icons.Trash2, stringResource(Res.string.chat_delete), destructive = true) {
+                    onDismiss()
+                    delete()
                 }
             }
         }
