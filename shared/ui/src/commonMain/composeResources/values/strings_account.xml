@@ -33,4 +33,11 @@
     <string name="account_problem_code">That code is wrong or has expired.</string>
     <string name="account_problem_google_email">Use the Google account with the same email as this account, and verify that email first.</string>
     <string name="account_problem_google_taken">That Google account already signs in to another account.</string>
+    <string name="access_sites">Trusted sites</string>
+    <string name="access_site_remove">Remove %1$s</string>
+    <string name="access_mcp">MCP clients</string>
+    <string name="access_mcp_unnamed">MCP client</string>
+    <string name="access_mcp_disconnect">Disconnect %1$s</string>
+    <string name="access_mcp_title">Disconnect %1$s?</string>
+    <string name="access_mcp_body">It can no longer use your bots. You can connect it again from the app.</string>
 </resources>

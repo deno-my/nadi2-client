@@ -32,4 +32,11 @@
     <string name="account_problem_code">Kod itu salah atau telah tamat tempoh.</string>
     <string name="account_problem_google_email">Gunakan akaun Google dengan e-mel yang sama seperti akaun ini, dan sahkan e-mel itu dahulu.</string>
     <string name="account_problem_google_taken">Akaun Google itu sudah digunakan untuk log masuk ke akaun lain.</string>
+    <string name="access_sites">Laman dipercayai</string>
+    <string name="access_site_remove">Alih keluar %1$s</string>
+    <string name="access_mcp">Klien MCP</string>
+    <string name="access_mcp_unnamed">Klien MCP</string>
+    <string name="access_mcp_disconnect">Putuskan %1$s</string>
+    <string name="access_mcp_title">Putuskan %1$s?</string>
+    <string name="access_mcp_body">Ia tidak lagi boleh menggunakan bot anda. Anda boleh menyambungkannya semula dari aplikasi itu.</string>
 </resources>

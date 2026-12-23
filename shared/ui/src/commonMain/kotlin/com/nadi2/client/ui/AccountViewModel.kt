@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
+import com.nadi2.client.data.auth.AccountAccessApi
 import com.nadi2.client.data.auth.AccountSecurity
 import com.nadi2.client.data.auth.AccountSettingsApi
 import com.nadi2.client.data.auth.DeletionProof
@@ -71,6 +72,7 @@ class AccountViewModel(
     private val onPasswordChanged: suspend (token: String) -> Unit,
     private val onDeleted: suspend () -> Unit,
     passwordChanged: Boolean = false,
+    access: AccountAccessApi? = null,
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
@@ -78,10 +80,14 @@ class AccountViewModel(
 
     val state: StateFlow<AccountUiState> = mutableState.asStateFlow()
 
+    /** What else has access to the account; null where there is nothing to read it from. */
+    val access: AccessViewModel? = access?.let { AccessViewModel(it, scope) }
+
     private var link: Job? = null
 
     /** Reads how the account signs in, again each time its page opens. */
     fun load() {
+        access?.load()
         scope.launch {
             when (val security = api.security()) {
                 // A server without these routes has nothing to show here.
@@ -120,7 +126,10 @@ class AccountViewModel(
     }
 
     /** The page closes: a question left open does not wait for the next time. */
-    fun leave() = mutableState.update { if (it.busy) it else it.copy(step = null, issue = null, linkIssue = null, passwordChanged = false) }
+    fun leave() {
+        access?.close()
+        mutableState.update { if (it.busy) it else it.copy(step = null, issue = null, linkIssue = null, passwordChanged = false) }
+    }
 
     fun rename(name: String) = work {
         api.rename(name.trim()).then {

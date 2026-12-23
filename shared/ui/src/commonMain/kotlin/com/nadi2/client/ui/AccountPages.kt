@@ -167,6 +167,7 @@ internal fun AccountSettings(viewModel: AccountViewModel, state: AccountUiState,
         state.linkIssue?.let { ErrorLine(it.text()) }
     }
     if (security.passkeys) PhonePasskeys(viewModel, state.passkeys)
+    viewModel.access?.let { AccessSections(it) }
     val delete = stringResource(Res.string.settings_delete_account)
     val red = Nadi2Theme.colors.destructive
     SettingsSection(null) { row(delete, titleColor = red, onClick = { viewModel.open(AccountStep.Delete) }) }

@@ -254,6 +254,11 @@ fun main(args: Array<String>) {
                 if (phone) scene.press("General")
                 scene.reveal("Notifications")
             }) { Home(Destination.SETTINGS) }
+            shot("3d-access-and-data", ready = inSettings, setup = { server.account = FakeAccount() }, interact = { scene ->
+                if (phone) scene.press("Aina Rahman")
+                scene.settle(millis = 500)
+                scene.reveal("Delete account")
+            }) { Home(Destination.SETTINGS) }
             shot("3a-unified-inbox", ready = loaded, setup = { server.account = FakeAccount(unifiedInbox = true) }) { Home() }
             if (!phone) shot("3a-compact", ready = loaded, setup = botsAtWork) { Home(density = ListDensity.COMPACT) }
             val used = { interact: (ImageComposeScene) -> Unit -> { scene: ImageComposeScene ->

@@ -57,6 +57,7 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.currentClientKind
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.map
+import com.nadi2.client.data.auth.AppApiAccountAccess
 import com.nadi2.client.data.auth.AppApiAccountSettings
 import com.nadi2.client.data.auth.SocialCredential
 import com.nadi2.client.data.auth.SocialProvider
@@ -377,6 +378,7 @@ private fun HomeContent(
             onPasswordChanged = session::onPasswordChanged,
             onDeleted = { session.onSessionRefused(signedIn.token) },
             passwordChanged = signedIn.passwordChanged,
+            access = AppApiAccountAccess(session.appTransport()),
         )
     }
     val noticesModel = viewModel {
