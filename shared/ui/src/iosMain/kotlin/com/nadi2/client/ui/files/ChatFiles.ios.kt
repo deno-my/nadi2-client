@@ -218,7 +218,14 @@ private object IosFileActions : FileActions {
     }
 
     override fun share(path: String, name: String, anchor: Rect?) {
-        val url = namedCopy(path, name) ?: return
+        shareItem(namedCopy(path, name) ?: return)
+    }
+
+    override fun shareLink(url: String) {
+        shareItem(NSURL.URLWithString(url) ?: return)
+    }
+
+    private fun shareItem(url: NSURL) {
         val top = topController() ?: return
         val sheet = UIActivityViewController(activityItems = listOf(url), applicationActivities = null)
         sheet.popoverPresentationController?.sourceView = top.view

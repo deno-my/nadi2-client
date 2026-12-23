@@ -70,11 +70,17 @@ class SpacesViewModel(
 
     val state: StateFlow<SpacesState> = mutableState.asStateFlow()
 
+    /** The people of the space whose page is open. */
+    val members = SpaceMembersModel(store.spaces, scope)
+
     fun load() {
         scope.launch { store.refresh() }
     }
 
-    fun open(spaceId: String) = mutableState.update { SpacesState(open = spaceId) }
+    fun open(spaceId: String) {
+        mutableState.update { SpacesState(open = spaceId) }
+        members.open(spaceId)
+    }
 
     fun back(): Boolean {
         val open = state.value.open ?: return false
@@ -127,6 +133,7 @@ class SpacesArea(private val viewModel: SpacesViewModel) : SettingsArea {
 
     @Composable
     override fun Questions() {
+        InviteByEmailQuestion(viewModel.members)
         val state by viewModel.state.collectAsStateWithLifecycle()
         val chats by viewModel.store.state.collectAsStateWithLifecycle()
         val space = chats.list.spaces.firstOrNull { it.spaceId == state.open }
@@ -176,6 +183,7 @@ private fun SpacePage(viewModel: SpacesViewModel, space: ChatSpace) {
             onClick = askName.takeIf { space.canRename && !desktop },
         )
     }
+    SpaceMembersSection(viewModel.members)
     if (space.canDelete) SettingsSection(null) {
         row(delete, icon = Nadi2Icons.Trash2, titleColor = destructive, iconTint = destructive, onClick = { viewModel.ask(SpaceQuestion.DELETE) })
     }

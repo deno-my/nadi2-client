@@ -45,4 +45,28 @@ class SpacesApiTest {
         api.allow("s2", items.take(1))
         assertEquals("""s2: POST /space-items {"spaceId":"s2","items":[{"kind":"skill","id":"k1"}]}""", sent.last())
     }
+
+    @Test
+    fun invitationsNameTheSpaceAndTheAddress() = runTest {
+        answer = """{"url":"https://example.test/invite/abc","expiresAt":"2030-01-01T00:00:00.000Z"}"""
+        assertEquals(SpaceInvite("https://example.test/invite/abc"), api.invite("s2").getOrNull())
+        api.invite("s2", " mei@example.org ")
+        api.addMember("s2", "u3")
+        api.cancelInvites("s2")
+        assertEquals(
+            listOf("s2: POST /spaces/s2/invites {}", """s2: POST /spaces/s2/invites {"email":"mei@example.org"}""", """s2: POST /spaces/s2/members {"userId":"u3"}""", "s2: POST /spaces/s2/invites/cancel {}"),
+            sent,
+        )
+    }
+
+    @Test
+    fun anAddressIsSomeoneHereSomeoneToAddOrSomeoneFromOutside() {
+        val people = SpaceMembers(members = listOf(SpaceMember("u1", email = "Aina@example.com")), addable = listOf(SpaceMember("u3", email = "hakim@example.com")))
+        assertEquals(SpaceInvitee.Member, people.invitee(" aina@example.com "))
+        assertEquals(SpaceInvitee.Addable("u3"), people.invitee("HAKIM@example.com"))
+        assertEquals(SpaceInvitee.Outside, people.invitee("mei@example.org"))
+        for (unfinished in listOf("", "mei", "mei@", "@example.org", "mei@example", "mei@example.", "mei@.org", "mei@a@example.org", "me i@example.org", "m".repeat(250) + "@a.org")) {
+            assertEquals(null, people.invitee(unfinished), unfinished)
+        }
+    }
 }

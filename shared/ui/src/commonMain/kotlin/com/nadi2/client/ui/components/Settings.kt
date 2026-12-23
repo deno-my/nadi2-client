@@ -3,6 +3,7 @@ package com.nadi2.client.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -74,8 +75,15 @@ class SettingsSectionScope internal constructor() {
         leading: (@Composable () -> Unit)? = null,
         /** Cuts a subtitle that is a taste of something longer. */
         subtitleLines: Int = Int.MAX_VALUE,
+        /** A [Nadi2Dropdown] that hangs from the row. */
+        menu: (@Composable () -> Unit)? = null,
     ) {
-        entries += Entry(icon != null) { SettingsRow(title, icon, subtitle, titleColor, iconTint, trailing, onClick, leading, subtitleLines = subtitleLines) }
+        entries += Entry(icon != null) {
+            Box {
+                SettingsRow(title, icon, subtitle, titleColor, iconTint, trailing, onClick, leading, subtitleLines = subtitleLines)
+                menu?.invoke()
+            }
+        }
     }
 
     /** One choice of a list where exactly one is chosen, such as the app's language: a check marks it. A dot says that another is [unread]. */

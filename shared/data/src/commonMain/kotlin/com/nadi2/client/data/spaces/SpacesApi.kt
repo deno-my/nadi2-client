@@ -46,6 +46,17 @@ interface SpacesApi {
 
     /** Makes exactly [items] usable in a space. */
     suspend fun allow(spaceId: String, items: List<SpaceItem>): Nadi2Result<Unit>
+
+    suspend fun members(spaceId: String): Nadi2Result<SpaceMembers>
+
+    /** Adds someone of the space's organization, one of [SpaceMembers.addable]. */
+    suspend fun addMember(spaceId: String, userId: String): Nadi2Result<Unit>
+
+    /** Makes a link for one person to join the space with, mailed to [email] when the server can send mail. */
+    suspend fun invite(spaceId: String, email: String? = null): Nadi2Result<SpaceInvite>
+
+    /** Ends every link nobody has used yet. */
+    suspend fun cancelInvites(spaceId: String): Nadi2Result<Unit>
 }
 
 /** [SpacesApi] over the App API, on a server with [com.nadi2.client.data.ServerRoute.RENAME_SPACE]. [transportIn] acts in one space. */
@@ -70,6 +81,16 @@ class AppApiSpaces(private val transportIn: (spaceId: String?) -> AppApiTranspor
         }
         return transportIn(spaceId).send("POST", "/space-items", emptyList(), body, JsonObject.serializer(), JsonElement.serializer()).map { }
     }
+
+    override suspend fun members(spaceId: String) =
+        transportIn(spaceId).get("/spaces/${spaceId.encodeURLPathPart()}/members", emptyList(), SpaceMembers.serializer())
+
+    override suspend fun addMember(spaceId: String, userId: String) = post(spaceId, "/members", buildJsonObject { put("userId", userId) })
+
+    override suspend fun invite(spaceId: String, email: String?) =
+        post(spaceId, "/invites", buildJsonObject { if (email != null) put("email", email.trim()) }, SpaceInvite.serializer())
+
+    override suspend fun cancelInvites(spaceId: String) = post(spaceId, "/invites/cancel", JsonObject(emptyMap()))
 
     private suspend fun post(spaceId: String, path: String, body: JsonObject): Nadi2Result<Unit> = post(spaceId, path, body, JsonElement.serializer()).map { }
 

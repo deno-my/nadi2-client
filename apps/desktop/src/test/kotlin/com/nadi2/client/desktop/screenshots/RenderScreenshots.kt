@@ -845,6 +845,10 @@ fun main(args: Array<String>) {
                             scene.pressLink("The hotel takes", "its own page")
                             scene.settle(millis = 800)
                         }
+                        "7d-join-space", "7d-join-organization", "7d-join-gone" -> {
+                            scene.pressLink("Mei sent", when (screen) { "7d-join-space" -> "the market"; "7d-join-gone" -> "an old one"; else -> "the bakery" })
+                            scene.settle(millis = 800)
+                        }
                         "message-read" -> {
                             scene.openMessageMenu("Thank you for all", touch = phone)
                             scene.press("Read aloud")
@@ -942,6 +946,22 @@ fun main(args: Array<String>) {
             sectionShot("7a-space-delete", "Spaces") { scene ->
                 scene.press("Work")
                 scene.press("Delete Space")
+            }
+            sectionShot("7c-invite", "Spaces") { scene ->
+                scene.press("Work")
+                scene.press("Invite")
+            }
+            sectionShot("7c-invite-email", "Spaces") { scene ->
+                scene.press("Work")
+                scene.press("Invite")
+                scene.press("Invite by email")
+                scene.typeInto("Email", "sara@example.org")
+            }
+            sectionShot("7c-invite-sent", "Spaces") { scene ->
+                scene.press("Work")
+                scene.press("Invite")
+                scene.press(if (phone) "Hakim Osman" else "Copy invite link")
+                scene.settle(millis = 600)
             }
             sectionShot("7a-space-uses", "Spaces") { scene ->
                 scene.press("New Space")

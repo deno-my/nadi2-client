@@ -92,6 +92,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         sideChats = "[]"
         today = false
         spaces = FakeSpace.TWO
+        managing = FakeSpaces(this)
         sections.clear()
         sections.putAll(FakeSpace.SECTIONS)
         threadsServed.set(0)
@@ -151,7 +152,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val vault = FakeVault()
     val apps = FakeApps()
     val voice = FakeVoice()
-    private val managing = FakeSpaces(this)
+    private var managing = FakeSpaces(this)
     /** The groups deleted with a bot, by name. */
     private val removedGroups = ConcurrentHashMap.newKeySet<String>()
     private val seededBotIds = FakeBotProfile.initial().map { it.id }.toSet()

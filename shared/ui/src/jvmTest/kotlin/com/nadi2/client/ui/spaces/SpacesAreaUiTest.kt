@@ -120,4 +120,67 @@ class SpacesAreaUiTest {
         waitUntil { shown.isNotEmpty() }
         assertEquals("""POST /space-items {"spaceId":"made","items":[{"kind":"install","id":"p1"}]}""", server.sent.last())
     }
+
+    private fun people(canManage: Boolean = true, open: Int = 0, outside: Boolean = true) {
+        server.answers["GET /spaces/work/members"] = HttpStatusCode.OK to """{"spaceName":"Work","canManage":$canManage,"openInvites":$open,"organizationName":"Bakery","takesSpaceInvites":$outside,
+            "members":[{"userId":"u1","name":"Aina","email":"aina@example.com","role":"owner"},{"userId":"u2","name":"","email":"mei@example.org","role":"member","guest":true}],
+            "addable":[{"userId":"u3","name":"Hakim","email":"hakim@example.com","role":"member"}]}"""
+    }
+
+    @Test
+    fun anInvitationByEmailSaysWhatSomeoneFromOutsideSees() = section {
+        people()
+        server.answers["POST /spaces/work/invites"] = HttpStatusCode.OK to """{"url":"https://example.test/invite/abc","expiresAt":"2030-01-01T00:00:00.000Z","emailed":true}"""
+        onNodeWithText("Work").performClick()
+        waitUntilExactlyOneExists(hasText("Owner"))
+        onNodeWithText("External").assertExists()
+        onNodeWithText("Invite").performClick()
+        onNodeWithText("Hakim").assertExists()
+        onNodeWithText("Invite by email").performClick()
+        onNode(hasSetTextAction()).performTextInput("new@example")
+        onNodeWithText("Not in Bakery. They'll only see this Space.").assertDoesNotExist()
+        onNode(hasSetTextAction()).performTextInput(".org")
+        onNodeWithText("Not in Bakery. They'll only see this Space.").assertExists()
+        onAllNodes(hasText("Invite"))[1].performClick()
+        waitUntilExactlyOneExists(hasText("Invitation sent"))
+        assertEquals("""POST /spaces/work/invites {"email":"new@example.org"}""", server.sent.single())
+    }
+
+    @Test
+    fun aLinkIsCopiedAndSomeoneOfTheOrganizationIsAddedAtOnce() = section {
+        people(open = 1)
+        server.answers["POST /spaces/work/invites"] = HttpStatusCode.OK to """{"url":"https://example.test/invite/abc","expiresAt":"2030-01-01T00:00:00.000Z"}"""
+        onNodeWithText("Work").performClick()
+        waitUntilExactlyOneExists(hasText("Invite"))
+        onNodeWithText("Invite").performClick()
+        onNodeWithText("Copy invite link").performClick()
+        waitUntilExactlyOneExists(hasText("Link copied"))
+        onNodeWithText("Invite").performClick()
+        onNodeWithText("Hakim").performClick()
+        waitUntil { server.sent.size == 2 }
+        waitUntil { onAllNodes(hasText("Link copied")).fetchSemanticsNodes().isEmpty() }
+        onNodeWithText("Cancel open invites").performClick()
+        waitUntil { server.sent.size == 3 }
+        assertEquals(listOf("POST /spaces/work/invites {}", """POST /spaces/work/members {"userId":"u3"}""", "POST /spaces/work/invites/cancel {}"), server.sent.toList())
+    }
+
+    @Test
+    fun aMemberSeesThePeopleAndInvitesNobody() = section {
+        people(canManage = false, open = 1)
+        onNodeWithText("Work").performClick()
+        waitUntilExactlyOneExists(hasText("Owner"))
+        onNodeWithText("Invite").assertDoesNotExist()
+        onNodeWithText("Cancel open invites").assertDoesNotExist()
+    }
+
+    @Test
+    fun anOrganizationThatKeepsToItselfOnlyAddsItsOwn() = section {
+        people(outside = false)
+        onNodeWithText("Work").performClick()
+        waitUntilExactlyOneExists(hasText("Invite"))
+        onNodeWithText("Invite").performClick()
+        onNodeWithText("Hakim").assertExists()
+        onNodeWithText("Invite by email").assertDoesNotExist()
+        onNodeWithText("Copy invite link").assertDoesNotExist()
+    }
 }

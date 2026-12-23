@@ -18,4 +18,23 @@
     <string name="spaces_continue">Continue</string>
     <string name="spaces_organization">Organization</string>
     <string name="spaces_switch_failed">Could not switch Spaces</string>
+    <string name="spaces_members">Members</string>
+    <string name="spaces_owner">Owner</string>
+    <string name="spaces_external">External</string>
+    <string name="spaces_invite">Invite</string>
+    <string name="spaces_invite_email">Invite by email</string>
+    <string name="spaces_invite_copy">Copy invite link</string>
+    <string name="spaces_invite_share">Share invite link</string>
+    <string name="spaces_invite_copied">Link copied</string>
+    <string name="spaces_invite_sent">Invitation sent</string>
+    <string name="spaces_invite_cancel">Cancel open invites</string>
+    <string name="spaces_invite_outside">Not in %1$s. They'll only see this Space.</string>
+    <string name="spaces_email">Email</string>
+    <string name="spaces_join">Join %1$s</string>
+    <string name="spaces_join_invited">%1$s invited you</string>
+    <string name="spaces_join_sees">Everyone here sees its chats, bots and memory</string>
+    <string name="spaces_join_private">Your other Spaces stay private</string>
+    <string name="spaces_join_accounts">Bots use the accounts of whoever messages them</string>
+    <string name="spaces_link_gone">This invite link is no longer valid.</string>
+    <string name="spaces_join_gone">This invitation is no longer valid.</string>
 </resources>

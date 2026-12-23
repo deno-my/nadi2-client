@@ -9,6 +9,9 @@ class FakeSpaces(private val server: FakeNadi2Server) {
     /** The answer for [path] below `/api/app`, or null for one that is not about managing spaces. */
     fun answer(path: String, post: Boolean, body: String): String? {
         if (path == "space-items") return if (post) OK else ITEMS
+        if (path == "space-invites/preview" && "old" in body) return null
+        if (path == "space-invites/preview") return """{"spaceId":"shop","spaceName":"Weekend market","inviterName":"Mei Tan","alreadyMember":false}"""
+        if (path == "space-invites/accept") return """{"spaceId":"work"}"""
         if (!path.startsWith("spaces/")) return null
         val id = path.split('/')[1]
         return when (path.removePrefix("spaces/$id")) {
@@ -21,8 +24,21 @@ class FakeSpaces(private val server: FakeNadi2Server) {
                 server.spaces = server.spaces.filter { it.id != id }
                 """{"ok":true,"activeSpaceId":"personal"}"""
             }
+            "/members" -> if (post) OK.also { added = true } else members()
+            "/invites" -> """{"url":"https://nadi.bot/invite/q7Yw2dLk","expiresAt":"2030-01-01T00:00:00.000Z","emailed":${"email" in body}}""".also { open++ }
+            "/invites/cancel" -> OK.also { open = 0 }
             else -> null
         }
+    }
+
+    private var added = false
+    private var open = 1
+
+    private fun members(): String {
+        val hakim = """{"userId":"u3","name":"Hakim Osman","email":"hakim@example.com","role":"member"}"""
+        return """{"spaceName":"Work","canManage":true,"openInvites":$open,"organizationName":"Aina's bakery","takesSpaceInvites":true,
+            "members":[{"userId":"u1","name":"Aina Rahman","email":"aina@example.com","role":"owner"},${if (added) "$hakim," else ""}
+                {"userId":"u2","name":"Mei Tan","email":"mei@example.org","role":"member","guest":true}],"addable":[${if (added) "" else hakim}]}"""
     }
 
     private companion object {
