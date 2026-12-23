@@ -14,9 +14,11 @@
     <string name="home_no_chats">Belum ada sembang</string>
     <string name="home_no_chats_body">Mulakan sembang dengan bot dan ia akan dipaparkan di sini.</string>
     <string name="home_choose_chat">Pilih sembang</string>
-    <string name="home_offline_list">Anda di luar talian. Mesej baharu akan dipaparkan apabila anda kembali dalam talian.</string>
-    <string name="home_offline_pane">Anda di luar talian. Mesej yang anda hantar akan dihantar apabila anda kembali dalam talian.</string>
-    <string name="home_unreachable">Tidak dapat menghubungi pelayan. Semak sambungan anda.</string>
+    <string name="home_offline">%1$s. Mesej baharu akan dipaparkan apabila anda disambungkan semula.</string>
+    <string name="offline_title">Tidak dapat menghubungi Nadi Bot</string>
+    <string name="offline_title_host">Tidak dapat menghubungi %1$s</string>
+    <string name="offline_check">Semak sambungan anda. Sembang anda akan dipaparkan apabila pelayan menjawab.</string>
+    <string name="offline_trying">Menyambung semula…</string>
     <string name="home_collapse_sidebar">Kuncupkan bar sisi</string>
     <string name="home_expand_sidebar">Kembangkan bar sisi</string>
     <string name="home_unread">Belum dibaca</string>

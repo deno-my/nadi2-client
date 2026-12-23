@@ -1,5 +1,21 @@
 package com.nadi2.client.ui.components
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.nadi2.client.ui.resources.offline_check
+import com.nadi2.client.ui.resources.offline_title
+import com.nadi2.client.ui.resources.offline_title_host
+import com.nadi2.client.ui.resources.offline_trying
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.home_try_now
@@ -55,6 +71,8 @@ fun EmptyState(
     /** A second, quieter way in, as a link under the action. */
     linkLabel: String? = null,
     onLink: () -> Unit = {},
+    /** Something else in the action's place. */
+    action: (@Composable () -> Unit)? = null,
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -88,6 +106,10 @@ fun EmptyState(
             style = messageStyle,
             textAlign = TextAlign.Center,
         )
+        if (action != null) {
+            Spacer(Modifier.height(if (desktop) 24.dp else 28.dp))
+            action()
+        }
         if (actionLabel != null) {
             Spacer(Modifier.height(if (desktop) 24.dp else 28.dp))
             Nadi2Button(actionLabel, onAction, icon = actionIcon, pill = !desktop)
@@ -104,13 +126,53 @@ fun EmptyState(
     }
 }
 
+/** The server this session is on, when it is not Nadi Bot's own, as the messages about it name it. */
+val LocalServerHost = staticCompositionLocalOf<String?> { null }
+
+/** "Can’t reach Nadi Bot", or the address of a server of one's own. */
+@Composable
+internal fun cannotReach(): String = LocalServerHost.current?.let { stringResource(Res.string.offline_title_host, it) } ?: stringResource(Res.string.offline_title)
+
+/** [trying] for long enough to be seen, as a refused connection ends at once. */
+@Composable
+private fun shownTrying(trying: Boolean): Boolean {
+    var shown by remember { mutableStateOf(trying) }
+    LaunchedEffect(trying) {
+        if (!trying && shown) delay(TRYING_SHOWN_MS)
+        shown = trying
+    }
+    return shown || trying
+}
+
+private const val TRYING_SHOWN_MS = 700L
+
 /**
- * The offline notice. On touch it is a card at the top of the list; on desktop a strip across the
- * top of the pane with a hairline under it and a "Try now" button.
+ * In place of what could not be loaded at all, because the server cannot be reached. The app keeps
+ * trying by itself; [trying] says it does so right now.
  */
 @Composable
-fun OfflineBanner(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null) {
+fun ServerUnreachable(trying: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
+    val busy = shownTrying(trying)
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        EmptyState(cannotReach(), stringResource(Res.string.offline_check), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, icon = Nadi2Icons.WifiOff) {
+            // The words take the button's place, so nothing moves.
+            Box(Modifier.heightIn(min = Nadi2Theme.dimens.buttonHeight), contentAlignment = Alignment.Center) {
+                if (busy) Text(stringResource(Res.string.offline_trying), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+                else Nadi2Button(stringResource(Res.string.home_try_again), onRetry, variant = ButtonVariant.SECONDARY, pill = !Nadi2Theme.isDesktop)
+            }
+        }
+    }
+}
+
+/**
+ * The offline notice. On touch it is a card at the top of the list; on desktop a strip across the
+ * top of the pane with a hairline under it and a "Try now" button. While [trying] it says so instead.
+ */
+@Composable
+fun OfflineBanner(message: String, modifier: Modifier = Modifier, trying: Boolean = false, onRetry: (() -> Unit)? = null) {
+    val colors = Nadi2Theme.colors
+    val busy = shownTrying(trying)
     val type = Nadi2Theme.type
     if (Nadi2Theme.isDesktop) {
         Column(modifier.fillMaxWidth()) {
@@ -121,7 +183,7 @@ fun OfflineBanner(message: String, modifier: Modifier = Modifier, onRetry: (() -
             ) {
                 Nadi2Icon(Nadi2Icons.WifiOff, 16.dp, colors.mutedForeground)
                 Text(message, Modifier.weight(1f), color = colors.foreground, style = type.secondary)
-                if (onRetry != null) Nadi2Button(stringResource(Res.string.home_try_now), onRetry, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
+                BannerAction(busy, onRetry)
             }
             HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
         }
@@ -138,9 +200,16 @@ fun OfflineBanner(message: String, modifier: Modifier = Modifier, onRetry: (() -
         ) {
             Nadi2Icon(Nadi2Icons.WifiOff, 17.dp, colors.mutedForeground)
             Text(message, Modifier.weight(1f), color = colors.foreground, style = type.caption)
-            if (onRetry != null) Nadi2Button(stringResource(Res.string.home_try_now), onRetry, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
+            BannerAction(busy, onRetry)
         }
     }
+}
+
+@Composable
+private fun BannerAction(trying: Boolean, onRetry: (() -> Unit)?) {
+    if (onRetry == null) return
+    if (trying) Text(stringResource(Res.string.offline_trying), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption)
+    else Nadi2Button(stringResource(Res.string.home_try_now), onRetry, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
 }
 
 /**

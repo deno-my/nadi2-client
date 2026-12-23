@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- When the server cannot be reached the app says so by name, shows when it tries again, and tries at once when you come back to it. A start without a connection has its own screen on iPhone and Mac.
 - On iPhone, small taps are felt when a button is pressed, a choice changes, a message is sent or a reply is done, with a Haptics switch in Settings > General.
 - On iPhone, Siri and Shortcuts can send a bot a message, ask it something and use its reply, and open its chat. A shortcut finds its bot or routine again after the app shows another Space.
 - The Mac app has the full menu bar (File, Edit, View, Go, Window, Help), and an icon in the menu bar with the unread count and the bots that wrote last. Closing the window leaves the app running, the window opens where it was, the app can be drawn larger or smaller (Command-plus and Command-minus), and a three-finger swipe or a mouse's side buttons go back and forward.

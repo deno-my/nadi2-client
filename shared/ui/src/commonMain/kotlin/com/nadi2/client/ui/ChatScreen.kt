@@ -152,6 +152,7 @@ import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
+import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.components.PageCard
 import com.nadi2.client.ui.components.PaneHeader
 import com.nadi2.client.ui.components.QueuedLine
@@ -173,9 +174,9 @@ import com.nadi2.client.ui.files.LocalImageViewerHost
 import com.nadi2.client.ui.files.PictureGrid
 import com.nadi2.client.ui.files.ViewerImage
 import com.nadi2.client.ui.files.ViewerRequest
-import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.haptics.HapticMoment
 import com.nadi2.client.ui.haptics.LocalHaptics
+import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.pages.LayersOverNativeViews
 import com.nadi2.client.ui.pages.LocalPageHost
@@ -203,8 +204,8 @@ import com.nadi2.client.ui.resources.chat_composer_placeholder
 import com.nadi2.client.ui.resources.chat_copied
 import com.nadi2.client.ui.resources.chat_delete
 import com.nadi2.client.ui.resources.chat_not_sent
-import com.nadi2.client.ui.resources.chat_offline
 import com.nadi2.client.ui.resources.chat_offline_empty
+import com.nadi2.client.ui.resources.home_offline
 import com.nadi2.client.ui.resources.chat_open_bot_profile
 import com.nadi2.client.ui.resources.chat_say_hello
 import com.nadi2.client.ui.resources.chat_sending
@@ -553,9 +554,9 @@ fun ChatScreen(
     val latestStartSide by rememberUpdatedState(startSideChat)
     val sideLines = sideChats?.store?.chats?.collectAsState()?.value?.groupBy { it.messageId }.orEmpty()
     LaunchedEffect(sideChats) { sideChats?.store?.load() }
-    val sendNow: () -> Unit = send@{
     val haptics = LocalHaptics.current
     LaunchedEffect(store, haptics) { store.done.collect { haptics.perform(HapticMoment.SUCCESS) } }
+    val sendNow: () -> Unit = send@{
         sideNotice = null
         quoteNotice = null
         val asked = if (sideChats == null) null else sideChatQuestion(draft.text.text.toString())
@@ -567,8 +568,8 @@ fun ChatScreen(
         val cited = draft.cites.serialise(draft.text.text)
         val outgoing = outgoingText(cited.text, draft.skills, draft.apps, cited.quotes.mapNotNull { it.comment })
         if (store.send(outgoing.text, draft.quote, outgoing.connectionIds, cited.quotes)) {
-            draft.sent()
             haptics.perform(HapticMoment.IMPACT)
+            draft.sent()
         }
     }
     // What is being said still belongs to the message.
@@ -830,7 +831,8 @@ fun ChatScreen(
                 }
                 if (state.offline) {
                     OfflineBanner(
-                        stringResource(if (state.messages.isEmpty() && state.unreachable) Res.string.chat_offline_empty else Res.string.chat_offline),
+                        stringResource(if (state.messages.isEmpty() && state.unreachable) Res.string.chat_offline_empty else Res.string.home_offline, cannotReach()),
+                        trying = state.trying,
                         onRetry = retry,
                     )
                 }

@@ -50,6 +50,7 @@ import kotlinx.serialization.json.putJsonObject
  *
  * [empty] serves an account with no chats yet. [offline] refuses the event stream, so the app
  * shows itself offline.
+ * With [down] nothing is answered at all.
  *
  * [showcase] adds, for the demo run, bots with the web's other bodies (a shape, the logo), one of
  * them always at work, and a chat with messages from several days and photos.
@@ -59,6 +60,9 @@ import kotlinx.serialization.json.putJsonObject
  * arrives), which Stop cuts short.
  */
 class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, private val showcase: Boolean = false) {
+    @Volatile
+    var down: Boolean = false
+
     /** Serves only the routes a server has today, without those the app waits for. */
     @Volatile
     var today: Boolean = false
@@ -201,6 +205,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
 
     fun engine() = MockEngine.create {
         addHandler { request ->
+            if (down) {
+                eventsAsked.incrementAndGet()
+                throw java.io.IOException("The server is down.")
+            }
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             val query = request.url.parameters
             account.answer(

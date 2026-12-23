@@ -92,7 +92,9 @@ import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.components.PlainTextField
 import com.nadi2.client.ui.components.SearchField
 import com.nadi2.client.ui.components.SectionHeader
+import com.nadi2.client.ui.components.ServerUnreachable
 import com.nadi2.client.ui.components.SwipeRow
+import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.components.glass
 import com.nadi2.client.ui.components.opensMenu
 import com.nadi2.client.ui.files.LocalChatFiles
@@ -109,18 +111,17 @@ import com.nadi2.client.ui.resources.home_mark_failed
 import com.nadi2.client.ui.resources.home_new
 import com.nadi2.client.ui.resources.home_new_bot
 import com.nadi2.client.ui.resources.home_new_space
+import com.nadi2.client.ui.resources.home_offline
 import com.nadi2.client.ui.resources.models_search_clear
 import com.nadi2.client.ui.resources.templates_add_from
 import com.nadi2.client.ui.resources.templates_from
 import com.nadi2.client.ui.resources.home_no_chats
 import com.nadi2.client.ui.resources.home_no_chats_body
-import com.nadi2.client.ui.resources.home_offline_list
 import com.nadi2.client.ui.resources.home_search
 import com.nadi2.client.ui.resources.home_settings_of
 import com.nadi2.client.ui.resources.home_snoozed
 import com.nadi2.client.ui.resources.home_try_again
 import com.nadi2.client.ui.resources.home_unassigned
-import com.nadi2.client.ui.resources.home_unreachable
 import com.nadi2.client.ui.resources.home_unsnooze
 import com.nadi2.client.ui.resources.list_folded
 import com.nadi2.client.ui.resources.list_open
@@ -302,6 +303,8 @@ fun ChatListPane(
     val sectionsOf: (ChatRow) -> List<ChatSection> = { row -> (if (all) spaces.firstOrNull { it.spaceId == row.spaceId } else space)?.sections.orEmpty() }
     val routes by store.routes.collectAsState()
     val offline = state.offline
+    // The whole screen says so then: this one on a phone, the pane beside the list on a computer.
+    val nothingLoaded = state.unreachable && spaces.isEmpty()
     val empty = !state.loading && state.error == null && !state.unreachable && if (all) state.list.isEmpty else space?.rows.orEmpty().isEmpty() && space?.sections.orEmpty().isEmpty()
     val retry: () -> Unit = { scope.launch { store.refresh(userInitiated = true) } }
     var changeFailed by remember { mutableStateOf(false) }
@@ -469,7 +472,7 @@ fun ChatListPane(
                 }
             }
             tabs()
-            if (offline) OfflineBanner(stringResource(Res.string.home_offline_list), Modifier.padding(vertical = Nadi2Spacing.xs), onRetry = retry)
+            if (offline && !nothingLoaded) OfflineBanner(stringResource(Res.string.home_offline, cannotReach()), Modifier.padding(vertical = Nadi2Spacing.xs), state.trying, retry)
         } else {
             LocalWindowChrome.current.let { chrome ->
                 chrome.dragArea(Modifier.fillMaxWidth()) {
@@ -484,7 +487,7 @@ fun ChatListPane(
             }
             banner()
             tabs()
-            if (offline) OfflineBanner(stringResource(Res.string.home_offline_list), onRetry = retry)
+            if (offline && !nothingLoaded) OfflineBanner(stringResource(Res.string.home_offline, cannotReach()), trying = state.trying, onRetry = retry)
         }
         if (changeFailed) OfflineBanner(stringResource(Res.string.home_mark_failed), onRetry = null)
         notice?.let { OfflineBanner(it, onRetry = null) }
@@ -538,15 +541,12 @@ fun ChatListPane(
         val archivedShown = archivedCount > 0
         val footer = (if (shelf) 1 else 0) + (if (shelfOpen) layout.snoozed.size else 0) + (if (archivedShown) 1 else 0) + 1
         val spinning = state.loading && spaces.isEmpty()
-        val unreachableLine = state.unreachable && spaces.isEmpty()
         LazyColumn(Modifier.fillMaxSize(), listState, verticalArrangement = if (wide) FooterAtBottom(footer) else Arrangement.Top) {
             state.error?.let { error ->
                 item { RetryLine(error.userText(), retry) }
             }
             if (spinning) item { Spinner() }
-            if (unreachableLine) {
-                item { RetryLine(stringResource(Res.string.home_unreachable), retry) }
-            }
+            if (nothingLoaded && !wide) item { ServerUnreachable(state.trying, retry, Modifier.fillParentMaxSize()) }
             if (layout.pinned.isNotEmpty()) {
                 item(key = "pinned", contentType = "pinned") {
                     PinnedChats(
@@ -599,7 +599,7 @@ fun ChatListPane(
         }
         if (!wide) {
             // The unread chats scrolled out of view above and below, each pill taking you to the nearest.
-            val lead = listOf(state.error != null, spinning, unreachableLine).count { it }
+            val lead = listOf(state.error != null, spinning, nothingLoaded && !wide).count { it }
             val unreadItems = remember(lead, layout, collapsed.toSet()) {
                 unreadListItems(lead, layout.pinned, layout.groups.map { ListGroupSpan(it.rows, it.title != null && it.key in collapsed) })
             }

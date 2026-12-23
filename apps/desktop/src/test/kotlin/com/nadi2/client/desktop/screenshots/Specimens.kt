@@ -387,7 +387,7 @@ fun ComponentSheet() {
             }
         }
         Specimen("Offline, error, working", cell) {
-            OfflineBanner("You are offline. New messages will show when you are back online.", onRetry = if (desktop) ({}) else null)
+            OfflineBanner("Can’t reach Nadi Bot. New messages will show when you are connected again.", onRetry = if (desktop) ({}) else null)
             Spacer(Modifier.height(8.dp))
             ErrorCard("Could not reach the model", "Check your connection, then try again.", onRetry = {}, onDetails = {})
             Spacer(Modifier.height(8.dp))

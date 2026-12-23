@@ -61,12 +61,17 @@ data class ChatListState(
     val unreachable: Boolean = false,
     /** False while the live connection is down; the list may be out of date. */
     val live: Boolean = false,
+    /** The live connection dropped and is being tried again right now, not waiting for the next try. */
+    val reconnecting: Boolean = false,
 ) {
     /** Loaded at least once, so the list (possibly empty) can be shown. */
     val loaded: Boolean get() = !loading || list.spaces.isNotEmpty()
 
     /** Offline: the server cannot be reached, or the live connection dropped after the list loaded. */
     val offline: Boolean get() = unreachable || (!live && !loading && error == null)
+
+    /** Offline, and a try to reach the server is under way. */
+    val trying: Boolean get() = refreshing || reconnecting
 
     /** The account has no chats at all (not just none matching a search). */
     val empty: Boolean get() = !loading && error == null && !unreachable && list.isEmpty
@@ -333,6 +338,13 @@ class ChatListStore(
         }
     }
 
+    /** Tries the server again at once when it is not reached, as when the person comes back to the app. */
+    suspend fun reconnect() {
+        if (!state.value.offline) return
+        wake.tryEmit(Unit)
+        refresh()
+    }
+
     /** Starts loading and listening. Calling it again does nothing while it runs. */
     fun start() {
         if (watchJob?.isActive == true) return
@@ -341,11 +353,13 @@ class ChatListStore(
             launch { loadRoutes() }
             var connectedBefore = false
             var pending: Job? = null
+            var trying: Job? = null
             api.notificationUpdates(wake = wake).collect { update ->
                 if (update is LiveUpdate.Event && update.value.type in ROUTINE_CHANGES) mutableRoutineChanges.tryEmit(Unit)
+                trying?.cancel()
                 when (update) {
                     LiveUpdate.Connected -> {
-                        mutableState.update { it.copy(live = true) }
+                        mutableState.update { it.copy(live = true, reconnecting = false) }
                         // Back online: catch up on what was missed, or load for the first time.
                         if (connectedBefore || state.value.unreachable) {
                             launch { refresh() }
@@ -366,9 +380,15 @@ class ChatListStore(
                             refresh()
                         }
                     }
-                    is LiveUpdate.Reconnecting -> mutableState.update { it.copy(live = false) }
+                    is LiveUpdate.Reconnecting -> {
+                        mutableState.update { it.copy(live = false, reconnecting = false) }
+                        trying = launch {
+                            delay(update.delayMillis)
+                            mutableState.update { it.copy(reconnecting = true) }
+                        }
+                    }
                     is LiveUpdate.Stopped -> {
-                        mutableState.update { it.copy(live = false, error = update.error) }
+                        mutableState.update { it.copy(live = false, reconnecting = false, error = update.error) }
                         onSessionRefused()
                     }
                 }

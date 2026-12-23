@@ -636,6 +636,7 @@ fun main(args: Array<String>) {
             if (!phone) shot("comingsoon", ready = loaded) { Home(Destination.ARTIFACTS) }
             shot("empty", ready = loaded, setup = { server.empty = true }) { Home() }
             shot("offline", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home() }
+            shot("offline-start", ready = { server.eventsAsked.get() > 0 }, setup = { server.offline = true; server.down = true }, interact = { it.settle(millis = 1_500) }) { Home() }
 
             shot("chat", ready = if (phone) ({ true }) else loaded) {
                 ChatScreen(phone, alignBottom = false) { ChatHistory() }
@@ -1380,6 +1381,7 @@ private fun render(out: File, shot: Shot): File? {
     server.empty = false
     server.working = emptySet()
     server.offline = false
+    server.down = false
     shot.setup()
     val width = shot.device.width
     val height = shot.heightOverride ?: shot.device.height

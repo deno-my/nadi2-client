@@ -171,6 +171,8 @@ import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
+import com.nadi2.client.ui.components.ServerUnreachable
+import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.drawings.LocalMessageDrawings
 import com.nadi2.client.ui.drawings.MessageDrawings
 import com.nadi2.client.ui.files.ChatFiles
@@ -211,7 +213,7 @@ import com.nadi2.client.ui.resources.home_choose_chat
 import com.nadi2.client.ui.resources.home_new_bot
 import com.nadi2.client.ui.resources.home_no_chats
 import com.nadi2.client.ui.resources.home_no_chats_body
-import com.nadi2.client.ui.resources.home_offline_pane
+import com.nadi2.client.ui.resources.home_offline
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.rail_usage
@@ -465,6 +467,8 @@ private fun HomeContent(
         store.start()
         onDispose { store.stop() }
     }
+    // Back in the app or its window, nobody waits out the pause between two tries.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { store.reconnect() } }
     // What opens the bot that draws the others, once the rest of the home is there to open it in.
     val openDesigner = remember(signedIn) { arrayOfNulls<suspend (String) -> Boolean>(1) }
     val shownSpaceId = { preferences.string(SPACE_KEY) }
@@ -1504,6 +1508,8 @@ private fun HomeContent(
                                     else -> ChatPane(
                                         empty = state.empty,
                                         offline = state.offline,
+                                        nothingLoaded = state.unreachable && state.list.spaces.isEmpty(),
+                                        trying = state.trying,
                                         onRetry = { scope.launch { store.refresh(userInitiated = true) } },
                                         onNewBot = openNewBot,
                                         onFromTemplate = openTemplates,
@@ -2055,10 +2061,11 @@ private fun WithBotModels(
 
 /** The wide layout's chat panel while no chat is open: offline notice, or what to do next. */
 @Composable
-private fun ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onNewBot: () -> Unit, onFromTemplate: (() -> Unit)?, modifier: Modifier = Modifier) {
+private fun ChatPane(empty: Boolean, offline: Boolean, nothingLoaded: Boolean, trying: Boolean, onRetry: () -> Unit, onNewBot: () -> Unit, onFromTemplate: (() -> Unit)?, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
+    if (nothingLoaded) return ServerUnreachable(trying, onRetry, modifier)
     Column(modifier) {
-        if (offline) OfflineBanner(stringResource(Res.string.home_offline_pane), onRetry = onRetry)
+        if (offline) OfflineBanner(stringResource(Res.string.home_offline, cannotReach()), trying = trying, onRetry = onRetry)
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (empty) {
                 EmptyState(

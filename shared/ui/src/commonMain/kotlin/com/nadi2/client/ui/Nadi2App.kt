@@ -42,6 +42,7 @@ import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.ConfirmContent
+import com.nadi2.client.ui.components.LocalServerHost
 import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.haptics.rememberHaptics
@@ -165,7 +166,11 @@ fun Nadi2App(
                         is SessionState.SignedIn -> key(s) {
                             AiConsentQuestion(session.consent)
                             SignedInApp(session, sale, preferences) { start, purchases ->
-                                CompositionLocalProvider(LocalAppShell provides shell, LocalAppUpdates provides updates?.updates) {
+                                CompositionLocalProvider(
+                                    LocalAppShell provides shell,
+                                    LocalAppUpdates provides updates?.updates,
+                                    LocalServerHost provides s.config.host.takeIf { s.config.baseUrl.trimEnd('/') != Nadi2Config.DEFAULT_BASE_URL },
+                                ) {
                                     HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social)
                                 }
                             }

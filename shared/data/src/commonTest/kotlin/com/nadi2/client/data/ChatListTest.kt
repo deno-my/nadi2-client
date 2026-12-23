@@ -221,6 +221,29 @@ class ChatListTest {
         { { throw IllegalStateException("connection refused") } }
 
     @Test
+    fun saysWhenItTriesAgainAndTriesAtOnceForSomeoneWhoComesBack() = runTest {
+        var up = true
+        var reads = 0
+        val lists = mutableListOf(ok, { reads++; if (up) ok() else down() })
+        val store = storeOn(lists, streamUp = { up })
+        store.reconnect()
+        assertEquals(2, lists.size, "nothing to do while the server is reached")
+        up = false
+        store.start()
+        runCurrent()
+        assertTrue(store.state.value.offline)
+        assertEquals(false, store.state.value.trying, "it waits for the next try")
+        assertEquals(0, reads)
+
+        up = true
+        store.reconnect()
+        runCurrent()
+        assertEquals(false, store.state.value.offline)
+        assertEquals(false, store.state.value.trying)
+        store.stop()
+    }
+
+    @Test
     fun unreachableServerKeepsTheLastListAndShowsOffline() = runTest {
         val store = storeOn(mutableListOf(ok, down))
         store.refresh()

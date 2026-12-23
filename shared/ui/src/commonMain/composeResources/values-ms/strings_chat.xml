@@ -3,8 +3,7 @@
 <resources>
     <string name="chat_bot_profile">Profil bot</string>
     <string name="chat_open_bot_profile">Buka profil bot</string>
-    <string name="chat_offline_empty">Anda di luar talian. Sembang ini akan dimuatkan apabila anda kembali dalam talian.</string>
-    <string name="chat_offline">Anda di luar talian. Mesej baharu akan dipaparkan apabila anda kembali dalam talian.</string>
+    <string name="chat_offline_empty">%1$s. Sembang ini akan dimuatkan apabila anda disambungkan semula.</string>
     <string name="chat_say_hello">Sapa %1$s.</string>
     <string name="chat_composer_placeholder">Mesej %1$s</string>
     <!-- The line where the unread messages start; the longer words are for screen readers. -->
