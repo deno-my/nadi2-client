@@ -4,13 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -43,32 +46,38 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nadi2.client.core.AppInfo
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.currentClientKind
+import com.nadi2.client.core.getOrNull
+import com.nadi2.client.core.map
+import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.billing.AppApiBilling
 import com.nadi2.client.data.billing.creditBalance
 import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.models.AppApiModelRoles
-import com.nadi2.client.core.getOrNull
-import com.nadi2.client.core.AppInfo
-import com.nadi2.client.core.Nadi2Error
-import com.nadi2.client.core.currentClientKind
-import com.nadi2.client.core.map
-import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.models.AppApiProviderRepository
+import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.onboarding.InvitationsApi
 import com.nadi2.client.data.onboarding.OrganizationInvitation
-import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.onboarding.SurveyUse
 import com.nadi2.client.data.onboarding.TeamSize
 import com.nadi2.client.data.serverRoutes
+import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.BusyIcon
 import com.nadi2.client.ui.components.ButtonSize
@@ -316,13 +325,15 @@ private fun StepPage(account: @Composable () -> Unit, progress: StepsDone?, foot
         }
         return
     }
-    Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background).safeDrawingPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Nadi2Theme.colors.background).safeDrawingPadding()) {
+        val footerHeight = maxHeight * 0.55f
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = if (progress == null) 14.dp else 54.dp, bottom = Nadi2Spacing.lg)) {
                 if (progress != null) StepProgress(progress, Modifier.padding(end = 64.dp))
                 content()
             }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { footer() }
+            // With large text on a small phone the footer scrolls too, and leaves the page some room.
+            Column(Modifier.fillMaxWidth().heightIn(max = footerHeight).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) { footer() }
         }
         Box(Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = 1.dp)) { account() }
     }
@@ -415,7 +426,7 @@ private fun ColumnScope.Plan(state: OnboardingUiState, actions: OnboardingAction
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     Invitations(state, actions)
-    BrandMark(if (desktop) 48.dp else 52.dp, Modifier.align(Alignment.CenterHorizontally))
+    if (desktop) BrandMark(48.dp, Modifier.align(Alignment.CenterHorizontally)) else BotRow(Modifier.align(Alignment.CenterHorizontally))
     FormTitle(stringResource(if (state.offers.any { it.choice == PlanChoice.FREE }) Res.string.plan_title else Res.string.plan_title_subscribe, AppInfo.NAME), Modifier.padding(top = 14.dp, bottom = 18.dp))
     // Someone else pays, so there is nothing to compare.
     if (state.plan?.canManage == false) return SmallNote(stringResource(Res.string.plan_owner_only))
@@ -437,6 +448,23 @@ private fun ColumnScope.Plan(state: OnboardingUiState, actions: OnboardingAction
     PlanExtras(state, actions)
     if (state.plan?.resumable == true) PaymentFailed()
 }
+
+private class RowBot(val color: String, val shape: Int, val size: Dp)
+
+private val RowBots = listOf(
+    RowBot("#3B82F6", 1, 40.dp), RowBot("#3EC5A8", 3, 52.dp), RowBot("#F5A03C", 0, 64.dp), RowBot("#9B5CF6", 2, 52.dp), RowBot("#D9508A", 4, 40.dp),
+)
+
+/** A few bots side by side over a phone's plans, the middle one in front. Only a picture, so a screen reader passes it by. */
+@Composable
+private fun BotRow(modifier: Modifier) = Row(modifier.height(68.dp).clearAndSetSemantics {
+    hideFromAccessibility()
+    testTag = BOT_ROW_TAG
+}, horizontalArrangement = Arrangement.spacedBy((-10).dp), verticalAlignment = Alignment.Bottom) {
+    RowBots.forEachIndexed { i, bot -> BotAvatar("${bot.color}::shape_${bot.shape}", "plans-$i", bot.size, Modifier.zIndex(if (i == RowBots.size / 2) 2f else (i % 2).toFloat())) }
+}
+
+internal const val BOT_ROW_TAG = "bot-row"
 
 /** The card was refused: said over the button to the page that changes it. */
 @Composable
@@ -619,7 +647,7 @@ internal fun PlanFooter(state: OnboardingUiState, actions: OnboardingActions, so
     }
     if (soldInStore) {
         val browser = LocalUriHandler.current
-        Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+        FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
             LegalLink(stringResource(Res.string.plan_restore), actions.restore)
             LegalLink(stringResource(Res.string.plan_terms)) { browser.openUri(TERMS_URL) }
             LegalLink(stringResource(Res.string.plan_privacy)) { browser.openUri(PRIVACY_URL) }
@@ -638,7 +666,7 @@ internal fun SmallPrint(text: String, live: Boolean = false) = Text(
 
 @Composable
 private fun LegalLink(label: String, onClick: () -> Unit) =
-    Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).height(Nadi2Layout.touchTarget).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = Nadi2Layout.touchTarget).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
         Text(label, color = Nadi2Theme.colors.mutedForeground, style = sized(13, 18))
     }
 
