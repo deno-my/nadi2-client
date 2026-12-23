@@ -1,5 +1,7 @@
 package com.nadi2.client.ui
 
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.runComposeUiTest
 import com.nadi2.client.ui.components.SHIPPED_SHAPES
 import com.nadi2.client.ui.components.shapePath
 import kotlin.test.Test
@@ -8,10 +10,12 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** Not a common test: Android's unit tests have no real `Path`. */
+@OptIn(ExperimentalTestApi::class)
 class BotOutlineTest {
 
     @Test
-    fun everyShapeHasAnOutlineInsideTheAvatar() {
+    // Compose sets up its graphics, which a `Path` needs, only for its own tests.
+    fun everyShapeHasAnOutlineInsideTheAvatar() = runComposeUiTest {
         assertEquals(8, SHIPPED_SHAPES.size)
         for (index in SHIPPED_SHAPES.indices) {
             val bounds = assertNotNull(shapePath(index)).getBounds()
