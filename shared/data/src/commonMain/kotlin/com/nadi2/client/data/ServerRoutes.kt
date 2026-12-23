@@ -60,6 +60,7 @@ enum class ServerRoute(val method: String, val path: String) {
     BOT_SWITCHES("POST", "/bots/{botId}/computer/mode"),
     MEMORY("GET", "/memory"),
     APPROVAL_RULES("GET", "/approvals/rules"),
+    VAULT("GET", "/vault"),
 }
 
 /** The routes this server has, or null when it could not be asked. A server with no description has none of them. */

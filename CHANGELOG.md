@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Settings has the Vault: logins, cards, contacts, API keys and variables your bots can use, which bots may use each one, and its latest uses. A saved value shows only after you confirm it's you, and hides again after 30 seconds. Logins can be brought in from another password manager's CSV file.
 - Settings has Approvals: when bots ask, rules in your own words with how each one is read before you save it, what the rules approved, and a spending limit with recent payments.
 - Settings has Memory: what the bots of each Space share, to read and change, and a memory provider to connect, with its default scope.
 - Edit bot has the history of its instructions: when and why each version changed, its words, and Restore. When they were changed elsewhere, Reload brings the new ones in.

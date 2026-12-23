@@ -18,6 +18,7 @@ import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
@@ -100,6 +101,10 @@ internal fun formatWhen(time: Instant, now: Instant, zone: TimeZone, labels: Cha
     val today = now.toLocalDateTime(zone).date
     return if (local.date == today) labels.time(local.time) else labels.date(local.date, withYear = local.date.year != today.year)
 }
+
+/** [formatWhen] of a server's time, as the device writes it. */
+@Composable
+internal fun whenText(iso: String): String = Instant.parseOrNull(iso)?.let { formatWhen(it, Clock.System.now(), TimeZone.currentSystemDefault(), chatTimeLabels()) } ?: iso
 
 /** The day over a group of entries: `Today`, `Yesterday` or the date. */
 internal fun formatDay(time: Instant, now: Instant, zone: TimeZone, labels: ChatTimeLabels = ChatTimeLabels()): String {

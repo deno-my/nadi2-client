@@ -64,7 +64,6 @@ import com.nadi2.client.ui.components.SegmentedControl
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.formatDay
-import com.nadi2.client.ui.formatWhen
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.approvals_add_rule
@@ -149,6 +148,7 @@ import com.nadi2.client.ui.text
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.whenText
 import kotlinx.coroutines.delay
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -300,15 +300,11 @@ private fun RuleFacts(rule: ApprovalRule, mode: ApprovalMode?, idle: Boolean) {
 private fun ApprovalRule.facts(): String = listOfNotNull(
     botName,
     if (kind == "exact") stringResource(Res.string.approvals_exact) else null,
-    stringResource(if (kind == "shell_grant") Res.string.approvals_from_approval else Res.string.approvals_added, momentText(createdAt)),
+    stringResource(if (kind == "shell_grant") Res.string.approvals_from_approval else Res.string.approvals_added, whenText(createdAt)),
     if (kind == "shell_grant") stringResource(Res.string.approvals_every_command) else null,
-    lastUsedAt?.let { if (useCount == 1) stringResource(Res.string.approvals_used_once, momentText(it)) else stringResource(Res.string.approvals_used, momentText(it), useCount) }
+    lastUsedAt?.let { if (useCount == 1) stringResource(Res.string.approvals_used_once, whenText(it)) else stringResource(Res.string.approvals_used, whenText(it), useCount) }
         ?: if (isSentence) stringResource(Res.string.approvals_unused) else null,
 ).joinToString("\n")
-
-@Composable
-private fun momentText(iso: String): String =
-    Instant.parseOrNull(iso)?.let { formatWhen(it, Clock.System.now(), TimeZone.currentSystemDefault(), chatTimeLabels()) } ?: iso
 
 @Composable
 private fun Chip(text: String, icon: ImageVector? = null, color: Color = Nadi2Theme.colors.mutedForeground) = Row(
@@ -411,7 +407,7 @@ private fun SpendingSection(status: SpendingStatus, payments: List<SpendingPayme
         SettingsSection(null) { row(title, icon = Nadi2Icons.CreditCard, subtitle = spent, trailing = SettingsTrailing.ValueChevron(value), onClick = onEdit) }
         if (payments.isNotEmpty()) {
             val shown = if (all) payments else payments.take(FIRST_PAYMENTS)
-            val rows = shown.map { payment -> Triple(payment.site, listOfNotNull(payment.botName, momentText(payment.createdAt)).joinToString(", "), minorMoney(payment.amount, payment.currency)) }
+            val rows = shown.map { payment -> Triple(payment.site, listOfNotNull(payment.botName, whenText(payment.createdAt)).joinToString(", "), minorMoney(payment.amount, payment.currency)) }
             SettingsSection(stringResource(Res.string.approvals_payments)) {
                 for ((site, detail, money) in rows) row(site, subtitle = detail, trailing = SettingsTrailing.Value(money))
                 if (shown.size < payments.size) row(showAll, onClick = { all = true })

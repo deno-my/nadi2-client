@@ -118,6 +118,7 @@ import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.appApiFileUploader
 import com.nadi2.client.data.thread.sideChatStart
+import com.nadi2.client.data.vault.AppApiVault
 import com.nadi2.client.ui.approvals.ApprovalsArea
 import com.nadi2.client.ui.approvals.ApprovalsViewModel
 import com.nadi2.client.ui.apps.AppCards
@@ -204,6 +205,8 @@ import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.vault.VaultArea
+import com.nadi2.client.ui.vault.VaultViewModel
 import com.nadi2.client.ui.video.LocalVideoHost
 import com.nadi2.client.ui.video.VideoHost
 import com.nadi2.client.ui.video.VideoLayer
@@ -914,9 +917,13 @@ private fun HomeContent(
         )
     }
     val approvals = viewModel(key = "approvals") { ApprovalsViewModel(AppApiApprovals(session.appTransport()), preferences) }
-    val settingsAreas = remember(routes, memorySettings, approvals) {
+    val vault = viewModel(key = "vault") {
+        VaultViewModel(AppApiVault(session.appTransport()), identity = { scope -> AccountDataViewModel(AppApiAccountData(session.appTransport()), session::signInAgain, openUrl = {}, scope) })
+    }
+    val settingsAreas = remember(routes, memorySettings, approvals, vault, accountModel) {
         buildMap<SettingsPage, SettingsArea> {
             if (ServerRoute.APPROVAL_RULES in routes) put(SettingsPage.APPROVALS, ApprovalsArea(approvals))
+            if (ServerRoute.VAULT in routes) put(SettingsPage.VAULT, VaultArea(vault, accountModel))
             if (ServerRoute.MEMORY in routes) put(SettingsPage.MEMORY, MemorySettingsArea(memorySettings))
         }
     }

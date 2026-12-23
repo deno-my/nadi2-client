@@ -142,6 +142,9 @@ class AccountDataViewModel(
         return next()
     }
 
+    /** Runs another page's [block], which the server may first ask about who is there. */
+    fun ask(block: suspend () -> Nadi2Error?) = change(block = block)
+
     /** A change the server may first ask about who is there. */
     private fun change(moving: DataWork? = null, block: suspend () -> Nadi2Error?) {
         if (state.value.busy) return

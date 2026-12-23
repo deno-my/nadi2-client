@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -119,6 +120,9 @@ internal fun ProviderField(
     number: Boolean = false,
     /** Takes the cursor when its page opens. */
     focuses: Boolean = false,
+    /** Plain words, such as a name, which the keyboard may capitalize and correct. */
+    words: Boolean = false,
+    inputTransformation: InputTransformation? = null,
     onSubmit: (() -> Unit)? = null,
 ) {
     val colors = Nadi2Theme.colors
@@ -157,7 +161,9 @@ internal fun ProviderField(
             } else {
                 BasicTextField(
                     state, input, enabled = enabled, textStyle = style,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = if (number) KeyboardType.Number else KeyboardType.Ascii, imeAction = ime),
+                    inputTransformation = inputTransformation,
+                    keyboardOptions = if (words) KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ime)
+                    else KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = if (number) KeyboardType.Number else KeyboardType.Ascii, imeAction = ime),
                     onKeyboardAction = action, lineLimits = TextFieldLineLimits.SingleLine, interactionSource = interaction, cursorBrush = SolidColor(colors.link),
                 )
             }

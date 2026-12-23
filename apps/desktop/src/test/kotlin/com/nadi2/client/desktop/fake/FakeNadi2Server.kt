@@ -147,6 +147,8 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val memory = FakeMemory()
 
     val approvals = FakeApprovals()
+
+    val vault = FakeVault()
     /** The groups deleted with a bot, by name. */
     private val removedGroups = ConcurrentHashMap.newKeySet<String>()
     private val seededBotIds = FakeBotProfile.initial().map { it.id }.toSet()
@@ -319,6 +321,13 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     val id = request.url.encodedPath.removePrefix("/api/app/bot-sections/").substringBefore('/')
                     if (request.url.encodedPath.endsWith("/remove")) sections.remove(id) else sections[id] = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("name").jsonPrimitive.content
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
+                } else if (request.url.encodedPath == "/api/app/vault-bots") {
+                    respond(FakeVault.BOTS, HttpStatusCode.OK, json)
+                } else if (request.url.encodedPath == "/api/app/bots/email-addresses") {
+                    respond(FakeVault.ADDRESSES, HttpStatusCode.OK, json)
+                } else if (request.url.encodedPath.startsWith("/api/app/vault")) {
+                    val (status, answer) = vault.answer(request.url.encodedPath.removePrefix("/api/app/vault").trim('/'), request.method.value == "POST", bodyText(request))
+                    respond(answer, HttpStatusCode.fromValue(status), json)
                 } else if (request.url.encodedPath.startsWith("/api/app/approvals/")) {
                     approvals.answer(request.url.encodedPath.removePrefix("/api/app/approvals/"), request.method.value == "POST", bodyText(request))
                         ?.let { respond(it, HttpStatusCode.OK, json) } ?: respond("", HttpStatusCode.NotFound)

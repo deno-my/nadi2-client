@@ -45,9 +45,12 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.nadi2.client.api.BytesUploadBody
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.auth.AppApiAccountData
+import com.nadi2.client.data.auth.AppApiAccountSettings
 import com.nadi2.client.data.auth.DevicePasskeys
 import com.nadi2.client.data.auth.PasskeyCreation
 import com.nadi2.client.data.auth.PasskeyRequest
@@ -67,6 +70,7 @@ import com.nadi2.client.data.onboarding.TeamSize
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.ListDensity
+import com.nadi2.client.data.vault.AppApiVault
 import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeChat
@@ -75,8 +79,11 @@ import com.nadi2.client.desktop.fake.FakeMemory
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.FakeProviders
 import com.nadi2.client.desktop.fake.FakeSpace
+import com.nadi2.client.desktop.fake.FakeVault
 import com.nadi2.client.desktop.fake.OffscreenWebs
 import com.nadi2.client.desktop.fake.Showcase
+import com.nadi2.client.ui.AccountDataViewModel
+import com.nadi2.client.ui.AccountViewModel
 import com.nadi2.client.ui.BotForm
 import com.nadi2.client.ui.BotFormActions
 import com.nadi2.client.ui.BotFormCard
@@ -107,6 +114,8 @@ import com.nadi2.client.ui.pages.LocalHiddenWebs
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.vault.VaultArea
+import com.nadi2.client.ui.vault.VaultViewModel
 import kotlinx.datetime.TimeZone
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.EncodedImageFormat
@@ -874,6 +883,7 @@ fun main(args: Array<String>) {
                 shot(screen, ready = inSettings, setup = {
                     server.memory.connected = null
                     server.approvals.reset()
+                    server.vault.reset()
                     setup()
                 }, interact = { scene ->
                     scene.press(section)
@@ -898,6 +908,34 @@ fun main(args: Array<String>) {
             }
             sectionShot("5f-approvals-limit", "Approvals") { it.press("Spending limit") }
             sectionShot("5f-approvals-log", "Approvals") { it.press("Auto-approvals") }
+            sectionShot("5g-vault", "Vault")
+            sectionShot("5g-vault-empty", "Vault", setup = { server.vault.items.clear() })
+            sectionShot("5g-vault-login", "Vault") { it.press("Flour & Co") }
+            sectionShot("5g-vault-shown", "Vault") { scene ->
+                scene.press("Flour & Co")
+                scene.press("Show")
+            }
+            sectionShot("5g-vault-confirm", "Vault", setup = { server.vault.known = false }) { scene ->
+                scene.press("Flour & Co")
+                scene.press("Show")
+            }
+            sectionShot("5g-vault-card", "Vault") { it.press("Visa 4242") }
+            sectionShot("5g-vault-edit", "Vault") { scene ->
+                scene.press("Flour & Co")
+                scene.press("Edit")
+            }
+            sectionShot("5g-vault-add", "Vault") { it.press("Add item") }
+            for ((shot, kind) in listOf("5g-vault-new-login" to "Login", "5g-vault-new-card" to "Card", "5g-vault-new-contact" to "Contact", "5g-vault-new-key" to "API key", "5g-vault-new-variable" to "Variable")) {
+                sectionShot(shot, "Vault") { scene ->
+                    scene.press("Add item")
+                    scene.press(kind)
+                }
+            }
+            sectionShot("5g-vault-uses", "Vault") { scene ->
+                scene.press("Flour & Co")
+                scene.press("Used 10 Dec by Writer")
+            }
+            shot("5g-vault-import", ready = { true }, setup = server.vault::reset) { ImportReviewShot(phone) }
             shot("botprofile", ready = { loaded() && server.botsServed.get() > 0 }) {
                 Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
             }
@@ -1017,6 +1055,25 @@ private fun Home(
     val signedIn = session.state.value as SessionState.SignedIn
     val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)).also { it.setString(AppSettingsStore.KEY_DENSITY, density.name) } }
     HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
+}
+
+/** The review of an export. The file dialog before it is the system's, so the page is drawn on its own, in a plain frame. */
+@Composable
+private fun ImportReviewShot(phone: Boolean) {
+    val session = remember { server.session(signedIn = true) }
+    val area = remember {
+        val transport = session.appTransport()
+        val vault = VaultViewModel(AppApiVault(transport), { scope -> AccountDataViewModel(AppApiAccountData(transport), { Nadi2Result.Success(null) }, {}, scope) })
+        vault.load()
+        vault.chooseNew()
+        vault.review(BytesUploadBody(FakeVault.EXPORT.encodeToByteArray())) { }
+        VaultArea(vault, AccountViewModel(AppApiAccountSettings(transport), { emptySet() }, { Nadi2Result.Success(null) }, {}, {}, {}))
+    }
+    val page = area.pages().last()
+    Column(Modifier.fillMaxSize().background(Nadi2Theme.colors.background).padding(horizontal = 16.dp, vertical = if (phone) 60.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Text(page.title, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.headline)
+        page.content()
+    }
 }
 
 /** A chat specimen: the whole phone screen, or the Mac home with the specimen in its chat pane. */
