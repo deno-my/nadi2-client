@@ -54,8 +54,8 @@ import com.nadi2.client.data.onboarding.TeamSize
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeBots
-import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeChat
+import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.FakeProviders
 import com.nadi2.client.desktop.fake.FakeSpace
@@ -78,6 +78,7 @@ import com.nadi2.client.ui.PlanOffer
 import com.nadi2.client.ui.PlanSale
 import com.nadi2.client.ui.SidebarViewModel
 import com.nadi2.client.ui.SignInScreen
+import com.nadi2.client.ui.TwoPlansContent
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.DialogScrim
 import com.nadi2.client.ui.components.LocalAvatarClock
@@ -219,6 +220,10 @@ fun main(args: Array<String>) {
                 scene.settle(millis = 500)
                 scene.press("Models, Claude Sonnet 5.5, 14 calls")
             }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            if (phone) shot("2c-two-plans", ready = inSettings, setup = withCredit(""","subscriptionStore":"app_store""""), interact = { it.press("Billing") }) {
+                Home(Destination.SETTINGS)
+                DialogScrim(onDismiss = {}) { TwoPlansContent({}, {}) }
+            }
             if (!phone) shot("settings-models", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { scene ->
                 scene.press("Models")
                 scene.settle(millis = 800)

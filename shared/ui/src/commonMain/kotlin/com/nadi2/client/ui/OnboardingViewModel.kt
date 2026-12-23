@@ -17,6 +17,7 @@ import com.nadi2.client.data.onboarding.StorePurchase
 import com.nadi2.client.data.onboarding.SurveyAnswers
 import com.nadi2.client.data.onboarding.SurveyUse
 import com.nadi2.client.data.onboarding.TeamSize
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,7 +27,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.seconds
 
 /** The steps of a new account, in order. */
 enum class OnboardingStep { SURVEY, PLAN, AI, FIRST_BOT }
@@ -43,7 +43,10 @@ sealed interface PlanSale {
     data object Browser : PlanSale
 
     /** An iPhone: the App Store. */
-    class Store(val store: PlanStore) : PlanSale
+    class Store(val store: PlanStore) : PlanSale {
+        /** A purchase went through on a workspace that had a plan already, and the person was not told yet that both bill. */
+        val twoPlans = MutableStateFlow(false)
+    }
 
     /** Nowhere, so only Free can be chosen. */
     data object None : PlanSale
@@ -164,7 +167,7 @@ class OnboardingViewModel(
         val interval = (state.value.choice ?: return@work).interval
         when {
             interval == null -> planAnswered(api.startFree())
-            sale is PlanSale.Store -> buy(sale.store, interval)
+            sale is PlanSale.Store -> buy(sale, interval)
             else -> when (val page = api.checkout(interval)) {
                 is Nadi2Result.Failure -> fail(page.error)
                 is Nadi2Result.Success -> {
@@ -175,13 +178,13 @@ class OnboardingViewModel(
         }
     }
 
-    private suspend fun buy(store: PlanStore, interval: PlanInterval) {
+    private suspend fun buy(sale: PlanSale.Store, interval: PlanInterval) {
         val account = when (val token = api.storeAccountToken()) {
             is Nadi2Result.Failure -> return fail(token.error)
             is Nadi2Result.Success -> token.value
         }
-        when (val outcome = store.buy(interval, account)) {
-            is PurchaseOutcome.Bought -> planAnswered(deliverPurchase(api, store, outcome.purchase))
+        when (val outcome = sale.store.buy(interval, account)) {
+            is PurchaseOutcome.Bought -> planAnswered(deliverPurchase(api, sale, outcome.purchase))
             PurchaseOutcome.Pending -> mutableState.update { it.copy(notice = PlanNotice.WAITING_FOR_APPROVAL) }
             PurchaseOutcome.Cancelled -> Unit
             PurchaseOutcome.Failed -> fail(Nadi2Error.Unexpected(""))
@@ -189,11 +192,11 @@ class OnboardingViewModel(
     }
 
     fun restorePurchases() = work {
-        val store = (sale as? PlanSale.Store)?.store ?: return@work
-        val owned = store.restore()
+        if (sale !is PlanSale.Store) return@work
+        val owned = sale.store.restore()
         if (owned.isEmpty()) mutableState.update { it.copy(notice = PlanNotice.NOTHING_TO_RESTORE) }
         for (purchase in owned) {
-            planAnswered(deliverPurchase(api, store, purchase))
+            planAnswered(deliverPurchase(api, sale, purchase))
             if (state.value.step != OnboardingStep.PLAN) return@work
         }
     }
@@ -298,13 +301,14 @@ private val CHECK_WAIT = 8.seconds
  * Hands a store [purchase] to the server, and takes it off the store's queue once the server has
  * it or will never take it. One the server could not check stays, and the store offers it again.
  */
-suspend fun deliverPurchase(api: OnboardingApi, store: PlanStore, purchase: StorePurchase): Nadi2Result<PlanStatus> {
+suspend fun deliverPurchase(api: OnboardingApi, sale: PlanSale.Store, purchase: StorePurchase): Nadi2Result<PlanStatus> {
     val answer = api.storePurchase(purchase.signedTransaction)
+    if (answer.getOrNull()?.doubleSubscription == true) sale.twoPlans.value = true
     val settled = when (answer) {
         is Nadi2Result.Success -> true
         is Nadi2Result.Failure -> (answer.error as? Nadi2Error.Http)?.code in FINAL_REFUSALS
     }
-    if (settled) store.finish(purchase.id)
+    if (settled) sale.store.finish(purchase.id)
     return answer
 }
 

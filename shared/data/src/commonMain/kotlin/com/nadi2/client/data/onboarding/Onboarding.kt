@@ -62,6 +62,8 @@ data class PlanStatus(
     val creditPurchasesEnabled: Boolean = true,
     /** Added to a credit payment, in hundredths of a percent. */
     val processingFeeBps: Int = 0,
+    /** Said of a store purchase: the workspace had a plan already, so both bill. */
+    val doubleSubscription: Boolean = false,
 ) {
     val billedEvery: PlanInterval? get() = PlanInterval.entries.firstOrNull { it.wire == interval }
 

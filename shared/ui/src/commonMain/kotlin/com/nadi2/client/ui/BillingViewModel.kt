@@ -219,7 +219,7 @@ class BillingViewModel(
     /** Opens the payment page in the browser, or the store's own purchase sheet. */
     fun subscribe() = work {
         val interval = state.value.plans.choice?.interval ?: return@work
-        if (sale is PlanSale.Store) return@work buy(sale.store, interval)
+        if (sale is PlanSale.Store) return@work buy(sale, interval)
         when (val page = api.checkout(interval)) {
             is Nadi2Result.Failure -> fail(page.error)
             is Nadi2Result.Success -> {
@@ -229,13 +229,13 @@ class BillingViewModel(
         }
     }
 
-    private suspend fun buy(store: PlanStore, interval: PlanInterval) {
+    private suspend fun buy(sale: PlanSale.Store, interval: PlanInterval) {
         val account = when (val token = api.storeAccountToken()) {
             is Nadi2Result.Failure -> return fail(token.error)
             is Nadi2Result.Success -> token.value
         }
-        when (val outcome = store.buy(interval, account)) {
-            is PurchaseOutcome.Bought -> answered(deliverPurchase(api, store, outcome.purchase))
+        when (val outcome = sale.store.buy(interval, account)) {
+            is PurchaseOutcome.Bought -> answered(deliverPurchase(api, sale, outcome.purchase))
             PurchaseOutcome.Pending -> editPlans { it.copy(notice = PlanNotice.WAITING_FOR_APPROVAL) }
             PurchaseOutcome.Cancelled -> Unit
             PurchaseOutcome.Failed -> fail(Nadi2Error.Unexpected(""))
@@ -243,11 +243,11 @@ class BillingViewModel(
     }
 
     fun restorePurchases() = work {
-        val store = (sale as? PlanSale.Store)?.store ?: return@work
-        val owned = store.restore()
+        if (sale !is PlanSale.Store) return@work
+        val owned = sale.store.restore()
         if (owned.isEmpty()) editPlans { it.copy(notice = PlanNotice.NOTHING_TO_RESTORE) }
         for (purchase in owned) {
-            answered(deliverPurchase(api, store, purchase))
+            answered(deliverPurchase(api, sale, purchase))
             if (!state.value.choosing) return@work
         }
     }
@@ -279,13 +279,13 @@ class BillingViewModel(
 
     /** Pays for [dollars] of credit, in the browser or in the store. */
     fun addCredit(dollars: Int) = change {
-        val store = (sale as? PlanSale.Store)?.store ?: return@change openPage(billing.addCredit(dollars))
+        if (sale !is PlanSale.Store) return@change openPage(billing.addCredit(dollars))
         val account = when (val token = api.storeAccountToken()) {
             is Nadi2Result.Failure -> return@change refuse(token.error)
             is Nadi2Result.Success -> token.value
         }
-        when (val outcome = store.buyCredit(dollars, account)) {
-            is PurchaseOutcome.Bought -> settle(deliverPurchase(api, store, outcome.purchase))
+        when (val outcome = sale.store.buyCredit(dollars, account)) {
+            is PurchaseOutcome.Bought -> settle(deliverPurchase(api, sale, outcome.purchase))
             PurchaseOutcome.Pending -> mutableState.update { it.copy(step = null, creditPending = true) }
             PurchaseOutcome.Cancelled -> Unit
             PurchaseOutcome.Failed -> refuse(Nadi2Error.Unexpected(""))

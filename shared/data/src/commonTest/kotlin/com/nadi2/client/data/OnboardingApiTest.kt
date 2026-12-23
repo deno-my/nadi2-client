@@ -76,9 +76,9 @@ class OnboardingApiTest {
 
     @Test
     fun aStorePurchaseIsSentAsTheStoreSignedIt() = runTest {
-        val api = api("/billing/store-purchase" to """{"access":true,"state":"active","canManage":true,"doubleSubscription":false}""", "/billing/store-account" to """{"appAccountToken":"0b8f"}""")
+        val api = api("/billing/store-purchase" to """{"access":true,"state":"active","canManage":true,"doubleSubscription":true}""", "/billing/store-account" to """{"appAccountToken":"0b8f"}""")
         assertEquals("0b8f", api.storeAccountToken().getOrNull())
-        assertEquals(true, api.storePurchase("jws").getOrNull()?.access)
+        assertEquals(true, api.storePurchase("jws").getOrNull()?.doubleSubscription)
         assertEquals("""{"signedTransaction":"jws","store":"app_store"}""", sent.last().second)
     }
 

@@ -100,4 +100,8 @@
     <string name="billing_transactions_all">Tunjukkan semua</string>
     <string name="billing_transactions_none">Belum ada kredit digunakan atau ditambah.</string>
     <string name="billing_unused">Pelayan ini tidak menggunakan pelan atau kredit.</string>
+    <string name="billing_two_plans_title">Anda kini ada dua pelan</string>
+    <string name="billing_two_plans_body">Ruang kerja ini sudah ada pelan semasa pembelian ini dibuat, jadi kedua-duanya dicaj. Batalkan yang anda tidak perlukan.</string>
+    <string name="billing_two_plans_manage">Urus</string>
+    <string name="billing_two_plans_later">Bukan sekarang</string>
 </resources>

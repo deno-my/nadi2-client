@@ -101,4 +101,8 @@
     <string name="billing_transactions_all">Show all</string>
     <string name="billing_transactions_none">No credit used or added yet.</string>
     <string name="billing_unused">This server does not use plans or credit.</string>
+    <string name="billing_two_plans_title">You now have two plans</string>
+    <string name="billing_two_plans_body">This workspace already had a plan when this purchase went through, so both bill. Cancel the one you don’t need.</string>
+    <string name="billing_two_plans_manage">Manage</string>
+    <string name="billing_two_plans_later">Not now</string>
 </resources>

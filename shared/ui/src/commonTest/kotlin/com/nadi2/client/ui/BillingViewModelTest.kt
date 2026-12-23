@@ -74,6 +74,18 @@ class BillingViewModelTest {
     }
 
     @Test
+    fun aPurchaseOnTopOfAnotherPlanIsToldWhereverItWasMade() = runTest {
+        api.delivered = Nadi2Result.Success(active.copy(subscriptionStore = "app_store"))
+        val sale = PlanSale.Store(FakeStore())
+        val bought = StorePurchase("7", "signed")
+        deliverPurchase(api, sale, bought)
+        assertFalse(sale.twoPlans.value)
+        api.delivered = Nadi2Result.Success(active.copy(subscriptionStore = "app_store", doubleSubscription = true))
+        deliverPurchase(api, sale, bought)
+        assertTrue(sale.twoPlans.value)
+    }
+
+    @Test
     fun addCreditInModelsOpensBillingOnTheQuestionOnce() = runTest {
         api.plan = Nadi2Result.Success(monthly)
         val model = model()
