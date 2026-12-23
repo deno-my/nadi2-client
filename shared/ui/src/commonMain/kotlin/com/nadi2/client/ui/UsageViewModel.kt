@@ -104,12 +104,17 @@ class UsageViewModel(
     /** The page to show when Usage opens next. */
     fun turnTo(page: UsagePage) = mutableState.update { it.copy(page = page) }
 
+    /** What is left of the credit and the linked subscriptions, for the account menu. */
+    fun readLimits() {
+        scope.launch { api.planLimits().getOrNull()?.let { limits -> mutableState.update { it.copy(limits = limits) } } }
+        scope.launch { loadBalance().let { balance -> mutableState.update { it.copy(balanceUsd = balance) } } }
+    }
+
     /** Shows [page] and reads everything again. */
     fun open(page: UsagePage = state.value.page) {
         mutableState.update { it.copy(page = page) }
         scope.launch { loadCatalog()?.let { catalog -> mutableState.update { it.copy(catalog = catalog) } } }
-        scope.launch { api.planLimits().getOrNull()?.let { limits -> mutableState.update { it.copy(limits = limits) } } }
-        scope.launch { loadBalance().let { balance -> mutableState.update { it.copy(balanceUsd = balance) } } }
+        readLimits()
         readUsage()
         if (page == UsagePage.CREDIT) readCredit()
     }

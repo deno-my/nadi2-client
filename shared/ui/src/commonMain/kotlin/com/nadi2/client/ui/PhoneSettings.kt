@@ -134,6 +134,7 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
     val state by viewModel.state.collectAsStateWithLifecycle()
     val providersState by models.providers.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.openPage, spaceId, providersState.catalog) { if (state.openPage == SettingsPage.MODELS) models.spaceModels.load(spaceId) }
+    LaunchedEffect(Unit) { models.usage.readLimits() }
     LaunchedEffect(state.openPage) {
         when (state.openPage) {
             SettingsPage.MODELS -> models.providers.load()
@@ -190,7 +191,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
     add(
         PhonePage("settings") {
             SheetPage(stringResource(Res.string.settings_title), onBack = null, onClose = close) {
-                SettingsHome(state, viewModel::openRow, viewModel::requestSignOut)
+                SettingsHome(state, usageState, viewModel::openRow, viewModel::requestSignOut)
             }
         },
     )
@@ -322,9 +323,10 @@ private fun SheetButton(icon: ImageVector, label: String, iconSize: Dp, modifier
 
 /** The first page: who is signed in, the sections, Sign out, and the app with its version. */
 @Composable
-private fun SettingsHome(state: SettingsUiState, onOpen: (PhoneSettingsRow) -> Unit, onSignOut: () -> Unit) {
+private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (PhoneSettingsRow) -> Unit, onSignOut: () -> Unit) {
     val colors = Nadi2Theme.colors
     ProfileCard(state.account) { onOpen(PhoneSettingsRow.PROFILE) }
+    if (usage.hasLimits) SettingsSection(null) { custom { LimitRows(usage, { onOpen(PhoneSettingsRow.BILLING) }, { onOpen(PhoneSettingsRow.USAGE) }) } }
     PhoneSettingsGroups.forEach { group ->
         val titles = group.map { stringResource(it.title) }
         SettingsSection(null) {

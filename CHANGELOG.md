@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The Mac's avatar opens an account menu with the credit left, how much of each linked subscription is used and when it resets, Settings and Sign out. An iPhone's Settings shows the same limits.
+- The usage chart says the day, tokens and cost of a bar on hover or tap, dates each bar when there are few, and draws a grey bar where the provider reported no tokens. An iPhone lists the tokens in, cached and out of each model.
+- Switching a plan that is ending or unpaid says what to settle first. A Mac buys an ended plan again in one step, monthly or yearly, and an iPhone says what becomes of the credit.
 - The first steps of a new account choose the main model from those credit runs, offer more credit, and say when all is ready. The bar over them counts the steps the account really has, and the model step goes back.
 - An account whose plan was not paid or has ended gets Manage billing and Check again in the first steps, and a member is told that only the owner can choose a plan.
 - Sign-up asks about a likely typo in the email, and sign-in says which way in was used last.

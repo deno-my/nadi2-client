@@ -811,6 +811,23 @@ private fun HomeContent(
                             if (it == Destination.SETTINGS && destination != Destination.SETTINGS) settingsModel.openPage(SettingsPage.GENERAL)
                             destination = it
                         },
+                        usage = usageState,
+                        menu = AccountMenuActions(
+                            onOpen = usage::readLimits,
+                            onCredit = {
+                                settingsModel.openPage(SettingsPage.BILLING)
+                                destination = Destination.SETTINGS
+                            },
+                            onUsage = {
+                                usage.turnTo(UsagePage.ACTIVITY)
+                                destination = Destination.USAGE
+                            },
+                            onSettings = {
+                                if (destination != Destination.SETTINGS) settingsModel.openPage(SettingsPage.GENERAL)
+                                destination = Destination.SETTINGS
+                            },
+                            onSignOut = settingsModel::requestSignOut,
+                        ),
                     )
                     val page = Modifier.weight(1f).fillMaxHeight()
                     // The chat list and the chat, or the Settings sections and the page: one panel, split by a line that can be dragged.

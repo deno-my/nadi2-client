@@ -26,7 +26,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,12 +47,12 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.account_menu
 import com.nadi2.client.ui.resources.home_chats
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.rail_label
 import com.nadi2.client.ui.resources.rail_usage
-import com.nadi2.client.ui.resources.settings_open
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
@@ -145,10 +147,10 @@ fun WindowStrip(
 /**
  * The computer's left icon bar, under the top strip. It always stays, and has icons only: each
  * place ([RailTopItems]) names itself in a tooltip. At the bottom are App Connect, Settings and the
- * profile avatar, which opens Settings too. The chosen place gets a rounded fill.
+ * profile avatar, which opens the account menu. The chosen place gets a rounded fill.
  */
 @Composable
-fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> Unit, modifier: Modifier = Modifier) {
+fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> Unit, modifier: Modifier = Modifier, usage: UsageUiState = UsageUiState(), menu: AccountMenuActions = AccountMenuActions()) {
     val railLabel = stringResource(Res.string.rail_label)
     Column(
         modifier.width(RailWidth).fillMaxHeight().selectableGroup().semantics { contentDescription = railLabel },
@@ -167,7 +169,7 @@ fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> 
             verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs),
         ) {
             RailBottomItems.forEach { item -> RailButton(item, item.destination == selected) { onSelect(item.destination) } }
-            ProfileButton(account) { onSelect(Destination.SETTINGS) }
+            ProfileButton(account, usage, menu)
         }
         Spacer(Modifier.height(Nadi2Spacing.xs))
     }
@@ -194,9 +196,10 @@ private fun RailButton(item: RailItem, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** The signed-in person's avatar at the foot of the icon bar, named in a tooltip; it opens Settings. */
+/** The signed-in person's avatar at the foot of the icon bar, named in a tooltip; it opens the account menu. */
 @Composable
-private fun ProfileButton(account: Account, onClick: () -> Unit) {
+private fun ProfileButton(account: Account, usage: UsageUiState, menu: AccountMenuActions) = Box {
+    var open by remember { mutableStateOf(false) }
     val colors = Nadi2Theme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -207,9 +210,13 @@ private fun ProfileButton(account: Account, onClick: () -> Unit) {
                 .clip(RoundedCornerShape(Nadi2Radius.inset))
                 .background(if (hovered) colors.accent else Color.Transparent)
                 .hoverable(interaction)
-                .clickable(interaction, indication = null, role = Role.Button, onClickLabel = stringResource(Res.string.settings_open), onClick = onClick)
+                .clickable(interaction, indication = null, role = Role.Button, onClickLabel = stringResource(Res.string.account_menu)) {
+                    menu.onOpen()
+                    open = true
+                }
                 .semantics { contentDescription = account.displayName },
             contentAlignment = Alignment.Center,
         ) { PersonAvatar(account.displayName, 26.dp, picture = account.pictureUrl) }
     }
+    AccountMenu(open, account, usage, menu) { open = false }
 }
