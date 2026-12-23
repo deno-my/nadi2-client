@@ -237,7 +237,22 @@ fun main(args: Array<String>) {
             }) { Home(Destination.SETTINGS) }
             val billing = { scene: ImageComposeScene -> scene.press("Billing") }
             shot("2a-trial", ready = inSettings, setup = withCredit(""","state":"trialing","trialEndsAt":"${Clock.System.now() + 5.days}""""), interact = billing) { Home(Destination.SETTINGS) }
-            shot("2d-credit-cards", ready = inSettings, setup = withCredit(""","bonusCredit":{"usd":0.99,"expiresAt":"2026-12-31T04:00:00Z"}"""), interact = billing) { Home(Destination.SETTINGS) }
+            val creditTo = { title: String ->
+                { scene: ImageComposeScene ->
+                    scene.press("Billing")
+                    scene.settle(millis = 800)
+                    scene.reveal(title)
+                }
+            }
+            val toCredit = creditTo("Credit")
+            shot("2d-credit-cards", ready = inSettings, setup = withCredit(FakeCredit.CARDS), interact = toCredit) { Home(Destination.SETTINGS) }
+            // The cards are taller than a phone.
+            if (phone) shot("2d-credit-cards-end", ready = inSettings, setup = withCredit(FakeCredit.CARDS), interact = creditTo("Add credit")) { Home(Destination.SETTINGS) }
+            // What the App API sends today: no total for monthly credit, so no bar on its card. The credit is low.
+            shot("2d-credit-cards-low", ready = inSettings, setup = {
+                server.account = FakeAccount(planWithCredit = FakeCredit.plan(FakeCredit.CARDS + ""","monthlyCredit":{"usd":0.0,"expiresAt":"2027-01-16T04:00:00Z"},"bonusCredit":null,"purchasedCreditUsd":0.12"""), balance = 0.12)
+            }, interact = toCredit) { Home(Destination.SETTINGS) }
+            shot("2d-credit-cards-free", ready = inSettings, setup = withCredit(""","state":"none","freePlan":true,"interval":null,"monthlyCredit":null,"allowances":{"voice":null,"computer":{"leftUsd":0.4,"limitUsd":1},"endsAt":"2027-01-16T04:00:00Z","oneTime":true}"""), interact = toCredit) { Home(Destination.SETTINGS) }
             // Over the chats: a real dialog covers the Settings sheet, which here would cover it.
             if (phone) shot("2c-two-plans", ready = loaded) {
                 Home()

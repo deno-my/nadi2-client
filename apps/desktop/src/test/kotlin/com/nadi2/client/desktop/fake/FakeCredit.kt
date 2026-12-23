@@ -29,9 +29,14 @@ object FakeCredit {
     val CALLS = """{"calls":[{"id":"1","at":"${at(18, "09:12")}","inputTokens":1204,"outputTokens":310,"amountMicros":-8300},
         {"id":"2","at":"${at(18, "09:12")}","inputTokens":86,"outputTokens":12,"amountMicros":-400},{"id":"3","at":"${at(18, "09:13")}","inputTokens":18440,"outputTokens":2102,"amountMicros":-86900}],"total":14}"""
 
-    const val BALANCE = """{"access":true,"balanceUsd":18.4,"canManage":true}"""
+    fun balance(usd: Double) = """{"access":true,"balanceUsd":$usd,"canManage":true}"""
 
     const val USAGE = """{"bots":[],"modelOptions":[],"totals":{"runs":0},"models":[],"overTimeUnit":"day","overTime":[]}"""
+
+    /** For [plan]: credit from every source, the bonus expiring before the monthly credit. */
+    const val CARDS = ""","monthlyCredit":{"usd":3.4,"totalUsd":5,"expiresAt":"2027-01-16T04:00:00Z"},"bonusCredit":{"usd":0.99,"expiresAt":"2026-12-31T04:00:00Z"},
+        "allowances":{"voice":{"leftUsd":0.8,"limitUsd":1},"computer":{"leftUsd":1.1,"limitUsd":2},"endsAt":"2027-01-16T04:00:00Z","oneTime":false},
+        "computerPricing":{"serverNow":"2026-12-23T00:00:00Z","promoEndsAt":null,"promoActive":false,"lastPromoDay":null,"sizes":{"s":{"listMicros":200000,"effectiveMicros":200000}}}"""
 
     /** A plan that runs, with [more] fields, each after a comma, over its own. */
     fun plan(more: String = ""): String {

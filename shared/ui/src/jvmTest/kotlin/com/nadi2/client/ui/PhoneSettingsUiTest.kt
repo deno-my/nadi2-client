@@ -328,8 +328,9 @@ class PhoneSettingsUiTest {
         openSettings()
         onNodeWithText("Billing").performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { shows("Free") && shows("Upgrade") && shows("Show all") }
-        onNodeWithText("$18.40 left").assertIsDisplayed()
-        onNodeWithText("Add credit").assertIsDisplayed()
+        onNodeWithText("Purchased credit").performScrollTo().assertIsDisplayed()
+        onNodeWithText("$18.40").assertExists()
+        onNodeWithText("Add credit").performScrollTo().assertIsDisplayed()
         onNodeWithText("Coming soon").assertDoesNotExist()
         onNodeWithText("Show all").performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { shows("Credit usage") && shows("Balance now") }

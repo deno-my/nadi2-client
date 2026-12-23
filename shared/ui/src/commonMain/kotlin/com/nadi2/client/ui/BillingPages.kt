@@ -22,10 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,25 +42,12 @@ import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.billing_active
-import com.nadi2.client.ui.resources.billing_add_credit
 import com.nadi2.client.ui.resources.billing_by
 import com.nadi2.client.ui.resources.billing_by_apple
 import com.nadi2.client.ui.resources.billing_by_google
 import com.nadi2.client.ui.resources.billing_by_web
 import com.nadi2.client.ui.resources.billing_cancel
 import com.nadi2.client.ui.resources.billing_cancels_on
-import com.nadi2.client.ui.resources.billing_credit
-import com.nadi2.client.ui.resources.billing_credit_bonus
-import com.nadi2.client.ui.resources.billing_credit_footer
-import com.nadi2.client.ui.resources.billing_credit_footer_free
-import com.nadi2.client.ui.resources.billing_credit_forever
-import com.nadi2.client.ui.resources.billing_credit_line
-import com.nadi2.client.ui.resources.billing_credit_monthly
-import com.nadi2.client.ui.resources.billing_credit_pending
-import com.nadi2.client.ui.resources.billing_credit_purchased
-import com.nadi2.client.ui.resources.billing_credit_resubscribe
-import com.nadi2.client.ui.resources.billing_credit_subscribe
-import com.nadi2.client.ui.resources.billing_credit_until
 import com.nadi2.client.ui.resources.billing_elsewhere_apple
 import com.nadi2.client.ui.resources.billing_elsewhere_google
 import com.nadi2.client.ui.resources.billing_elsewhere_phone
@@ -104,7 +89,6 @@ import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.plan_free_detail
 import com.nadi2.client.ui.resources.plan_monthly
 import com.nadi2.client.ui.resources.plan_yearly
-import com.nadi2.client.ui.resources.provider_credit_left
 import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -113,7 +97,6 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.drop
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -140,11 +123,11 @@ internal fun BillingPageContent(viewModel: BillingViewModel, state: BillingUiSta
             state.error?.let { RetryLine(it.userText(), viewModel::load) }
             if (Nadi2Theme.isDesktop) {
                 DesktopSubscription(viewModel, state, plan)
-                state.balanceUsd?.let { DesktopCredit(viewModel, state, plan, it) }
+                state.balanceUsd?.let { CreditCards(viewModel, state, plan, it) }
                 state.transactions?.let { DesktopTransactions(it, state.catalog, onShowCredit) }
             } else {
                 PhoneSubscription(viewModel, state, plan)
-                state.balanceUsd?.let { PhoneCredit(viewModel, state, plan, it) }
+                state.balanceUsd?.let { CreditCards(viewModel, state, plan, it) }
                 state.transactions?.let { PhoneTransactions(it, state.catalog, onShowCredit) }
             }
             BillingQuestions(viewModel, state, plan)
@@ -268,24 +251,6 @@ private fun DesktopActions(viewModel: BillingViewModel, state: BillingUiState, p
 }
 
 @Composable
-private fun DesktopCredit(viewModel: BillingViewModel, state: BillingUiState, plan: PlanStatus, balanceUsd: Double) {
-    val colors = Nadi2Theme.colors
-    SettingsSection(stringResource(Res.string.billing_credit)) {
-        custom {
-            Column(Modifier.fillMaxWidth().padding(Nadi2Spacing.lg), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(Res.string.provider_credit_left, dollars(balanceUsd)), Modifier.weight(1f), color = colors.foreground, style = sized(17, 24).copy(fontWeight = FontWeight.SemiBold))
-                    if (state.canAddCredit) Nadi2Button(stringResource(Res.string.billing_add_credit), viewModel::askToAddCredit, size = ButtonSize.SMALL, enabled = !state.busy)
-                    else creditBlocked(state)?.let { Text(it, color = colors.mutedForeground, style = Nadi2Theme.type.secondary) }
-                }
-                for ((name, left) in creditLines(plan)) Text(stringResource(Res.string.billing_credit_line, name, left), color = colors.foreground, style = Nadi2Theme.type.secondary)
-                Text(creditNote(plan), Modifier.padding(top = 6.dp).widthIn(max = 720.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-            }
-        }
-    }
-}
-
-@Composable
 private fun DesktopTransactions(rows: List<CreditRow>, catalog: ModelCatalog?, onShowAll: () -> Unit) {
     val colors = Nadi2Theme.colors
     Column {
@@ -362,26 +327,6 @@ private fun PhoneSubscription(viewModel: BillingViewModel, state: BillingUiState
 }
 
 @Composable
-private fun PhoneCredit(viewModel: BillingViewModel, state: BillingUiState, plan: PlanStatus, balanceUsd: Double) {
-    val colors = Nadi2Theme.colors
-    val left = stringResource(Res.string.provider_credit_left, dollars(balanceUsd))
-    val add = stringResource(Res.string.billing_add_credit)
-    val lines = creditLines(plan)
-    val blocked = creditBlocked(state)
-    SettingsSection(stringResource(Res.string.billing_credit), footer = creditNote(plan)) {
-        custom {
-            Row(Modifier.fillMaxWidth().padding(start = Nadi2Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
-                Text(left, Modifier.weight(1f).padding(vertical = 12.dp), color = colors.foreground, style = sized(18, 24).copy(fontWeight = FontWeight.SemiBold))
-                if (state.canAddCredit) Text(add, Modifier.clickable(role = Role.Button, onClick = viewModel::askToAddCredit).padding(horizontal = Nadi2Spacing.lg, vertical = 12.dp), color = colors.link, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.Medium))
-            }
-        }
-        if (blocked != null) row(blocked, titleColor = colors.mutedForeground)
-        for ((name, amount) in lines) row(name, trailing = SettingsTrailing.Value(amount))
-    }
-    if (state.creditPending) Text(stringResource(Res.string.billing_credit_pending), Modifier.padding(horizontal = Nadi2Spacing.lg).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.foreground, style = Nadi2Theme.type.secondary)
-}
-
-@Composable
 private fun PhoneTransactions(rows: List<CreditRow>, catalog: ModelCatalog?, onShowAll: () -> Unit) {
     val all = stringResource(Res.string.billing_transactions_all)
     val none = stringResource(Res.string.billing_transactions_none)
@@ -394,46 +339,8 @@ private fun PhoneTransactions(rows: List<CreditRow>, catalog: ModelCatalog?, onS
 
 // ---------- Both ----------
 
-/** Why credit cannot be bought right now, where it is sold at all. */
 @Composable
-private fun creditBlocked(state: BillingUiState): String? = when {
-    !state.sellsCredit || state.canAddCredit -> null
-    state.plan?.standing == PlanStanding.ENDED -> stringResource(Res.string.billing_credit_resubscribe)
-    else -> stringResource(Res.string.billing_credit_subscribe)
-}
-
-/** Where credit comes from, by the name it has on the page. */
-internal enum class CreditSource(val title: StringResource) {
-    MONTHLY(Res.string.billing_credit_monthly),
-    BONUS(Res.string.billing_credit_bonus),
-    PURCHASED(Res.string.billing_credit_purchased),
-}
-
-/** The credit in the order it is spent: what expires sooner first, and purchased credit, which never does, last. */
-internal fun PlanStatus.creditSources(): List<CreditSource> {
-    val dated = listOfNotNull(
-        // Free and given plans come without monthly credit.
-        monthlyCredit?.takeIf { !complimentary && !freePlan }?.let { CreditSource.MONTHLY to it.expiresAt },
-        bonusCredit?.takeIf { it.usd > 0 }?.let { CreditSource.BONUS to it.expiresAt },
-    )
-    return dated.sortedBy { it.second }.map { it.first } + listOfNotNull(CreditSource.PURCHASED.takeIf { purchasedCreditUsd != null })
-}
-
-/** Each source's name with what is left of it, such as "$3.40, expires 16 Jan". */
-@Composable
-private fun creditLines(plan: PlanStatus): List<Pair<String, String>> = plan.creditSources().map { source ->
-    val dated = if (source == CreditSource.MONTHLY) plan.monthlyCredit else plan.bonusCredit
-    stringResource(source.title) to when {
-        source == CreditSource.PURCHASED || dated == null -> stringResource(Res.string.billing_credit_forever, dollars(plan.purchasedCreditUsd ?: 0.0))
-        else -> stringResource(Res.string.billing_credit_until, dollars(dated.usd), dated.expiresAt.shortDay())
-    }
-}
-
-@Composable
-private fun creditNote(plan: PlanStatus): String = stringResource(if (plan.standing == PlanStanding.FREE) Res.string.billing_credit_footer_free else Res.string.billing_credit_footer)
-
-@Composable
-private fun StatusMark(text: String, ink: Color) = Text(
+internal fun StatusMark(text: String, ink: Color) = Text(
     text,
     Modifier.clip(RoundedCornerShape(6.dp)).background(if (ink == Nadi2Theme.colors.mutedForeground) Nadi2Theme.colors.secondary else ink.copy(alpha = 0.12f)).padding(horizontal = 7.dp, vertical = 1.dp),
     color = ink,

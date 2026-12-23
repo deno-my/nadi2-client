@@ -4,6 +4,10 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.billing.CancelReason
+import com.nadi2.client.data.onboarding.AllowanceUsage
+import com.nadi2.client.data.onboarding.Allowances
+import com.nadi2.client.data.onboarding.ComputerPricing
+import com.nadi2.client.data.onboarding.ComputerRate
 import com.nadi2.client.data.onboarding.DatedCredit
 import com.nadi2.client.data.onboarding.PlanInterval
 import com.nadi2.client.data.onboarding.PlanPrices
@@ -12,6 +16,10 @@ import com.nadi2.client.data.onboarding.PurchaseOutcome
 import com.nadi2.client.data.onboarding.StorePurchase
 import com.nadi2.client.ui.OnboardingViewModelTest.FakeApi
 import com.nadi2.client.ui.OnboardingViewModelTest.FakeStore
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.billing_order_first
+import com.nadi2.client.ui.resources.billing_order_last
+import com.nadi2.client.ui.resources.billing_order_next
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -58,6 +66,28 @@ class BillingViewModelTest {
         assertEquals(listOf(CreditSource.MONTHLY, CreditSource.PURCHASED), plan.copy(bonusCredit = soon.copy(usd = 0.0)).creditSources())
         // Free has no monthly credit, but can be given a bonus.
         assertEquals(listOf(CreditSource.BONUS, CreditSource.PURCHASED), plan.copy(freePlan = true).creditSources())
+        assertEquals(listOf(CreditSource.BONUS, CreditSource.PURCHASED), plan.copy(complimentary = true).creditSources())
+        assertEquals(listOf(CreditSource.PURCHASED), plan.copy(freePlan = true, bonusCredit = null).creditSources())
+        // The allowance goes before all of it.
+        val allowances = Allowances(computer = AllowanceUsage(1.1, 2.0), endsAt = later.expiresAt)
+        assertEquals(listOf(CreditSource.ALLOWANCE, CreditSource.BONUS, CreditSource.MONTHLY, CreditSource.PURCHASED), plan.copy(allowances = allowances).creditSources())
+        assertEquals(listOf(CreditSource.ALLOWANCE, CreditSource.PURCHASED), plan.copy(allowances = allowances, freePlan = true, bonusCredit = null).creditSources())
+    }
+
+    @Test
+    fun aCardSaysItsTurnUnlessItIsTheOnlyOne() {
+        assertEquals(null, spendOrder(0, 1))
+        assertEquals(listOf(Res.string.billing_order_first, Res.string.billing_order_last), List(2) { spendOrder(it, 2) })
+        assertEquals(listOf(Res.string.billing_order_first, Res.string.billing_order_next, Res.string.billing_order_next, Res.string.billing_order_last), List(4) { spendOrder(it, 4) })
+    }
+
+    @Test
+    fun creditIsLowBelowAnHourOfTheSmallestComputer() {
+        val plan = active.copy(computerPricing = ComputerPricing(sizes = mapOf("s" to ComputerRate(200_000, 200_000))))
+        assertEquals(0.2, plan.neededToStart(0.19))
+        assertEquals(null, plan.neededToStart(0.2))
+        // An older server does not say the price.
+        assertEquals(null, active.neededToStart(0.0))
     }
 
     @Test

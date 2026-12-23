@@ -28,6 +28,10 @@ import com.nadi2.client.data.billing.UsagePoint
 import com.nadi2.client.data.billing.UsageTotals
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChoice
+import com.nadi2.client.data.onboarding.AllowanceUsage
+import com.nadi2.client.data.onboarding.Allowances
+import com.nadi2.client.data.onboarding.ComputerPricing
+import com.nadi2.client.data.onboarding.ComputerRate
 import com.nadi2.client.data.onboarding.DatedCredit
 import com.nadi2.client.data.onboarding.PlanPrices
 import com.nadi2.client.data.onboarding.PlanStatus
@@ -38,6 +42,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -82,7 +87,7 @@ class DesktopBillingUiTest {
 
     @Test
     fun addsAnAmountOfCreditInTheBrowser() = page(plan) {
-        for (text in listOf("$5 / month", "Renews on", "$18.40 left", "Monthly credit: $3.40", "Purchased credit: $15.00, never expires", "Top-up, $20.00 credit")) onNodeWithText(text, substring = true).assertExists()
+        for (text in listOf("$5 / month", "Renews on", "1. Used first", "$3.40", "From your plan. Refills on 16 Jan. Unused credit does not carry over.", "2. Used last", "$15.00", "Never expires.", "Top-up, $20.00 credit")) onNodeWithText(text, substring = true).assertExists()
         onNodeWithText("Add credit").performClick()
         onNodeWithText("$10.55").assertExists()
         onNodeWithText("Other").performClick()
@@ -115,8 +120,18 @@ class DesktopBillingUiTest {
     }
 
     @Test
-    fun bonusCreditSaysWhenItExpires() = page(plan.copy(bonusCredit = DatedCredit(0.99, Instant.parse("2026-12-31T04:00:00Z")))) {
-        onNodeWithText("Bonus credit: $0.99, expires 31 Dec").assertExists()
+    fun creditHasACardForEachSourceInTheOrderItIsSpent() = page(
+        plan.copy(
+            monthlyCredit = DatedCredit(3.4, ends, totalUsd = 5.0), bonusCredit = DatedCredit(0.99, Instant.parse("2026-12-31T04:00:00Z")),
+            allowances = Allowances(AllowanceUsage(0.8, 1.0), AllowanceUsage(1.1, 2.0), ends),
+            computerPricing = ComputerPricing(sizes = mapOf("s" to ComputerRate(20_000_000, 20_000_000))),
+        ),
+    ) {
+        val marks = listOf("Allowance", "1. Used first", "Bonus credit", "2. Then this", "Monthly credit", "3. Then this", "Purchased credit", "4. Used last", "Add credit")
+        val tops = marks.map { onNodeWithText(it).fetchSemanticsNode().positionInRoot.y }
+        for (i in 1 until tops.size step 2) assertTrue(i < 2 || tops[i] > tops[i - 2], marks[i])
+        for (i in 2 until tops.size step 2) assertTrue(tops[i] > tops[i - 2], marks[i])
+        for (text in listOf("$0.80 of $1.00 left", "$1.10 of $2.00 left", "Expires 31 Dec.", "of $5.00 left. From your plan.", "Low credit. A computer needs $20.00 to start.")) onNodeWithText(text, substring = true).assertExists()
     }
 
     @Test

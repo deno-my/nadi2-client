@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.billing.CreditCalls
 import com.nadi2.client.data.billing.CreditPage
@@ -270,10 +271,17 @@ private fun WindowBar(window: PlanWindow, modifier: Modifier) {
             Text(label, Modifier.weight(1f), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
             Text(stringResource(Res.string.usage_percent, window.usedPercent.roundToInt()), color = colors.foreground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.SemiBold))
         }
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(colors.border)) {
-            Box(Modifier.fillMaxWidth(share).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(colors.link))
-        }
+        ShareBar(share, 4.dp, colors.border)
         window.resetsAt?.let { Text(stringResource(Res.string.usage_resets, timeLeft(it)), color = colors.mutedForeground, style = Nadi2Theme.type.caption) }
+    }
+}
+
+/** A bar filled by [share], from 0 to 1. The text beside it says the same. */
+@Composable
+internal fun ShareBar(share: Float, height: Dp, track: Color) {
+    val shape = RoundedCornerShape(height / 2)
+    Box(Modifier.fillMaxWidth().height(height).clip(shape).background(track)) {
+        Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).fillMaxHeight().clip(shape).background(Nadi2Theme.colors.link))
     }
 }
 
