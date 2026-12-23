@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -34,9 +34,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -53,11 +56,14 @@ import com.nadi2.client.core.AppInfo
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.auth.AiConsent
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SignInProblem
-import com.nadi2.client.data.auth.signInProblem
 import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
+import com.nadi2.client.data.auth.signInProblem
+import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.ui.components.BrandLockup
 import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.ButtonSize
@@ -74,11 +80,6 @@ import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2TextField
 import com.nadi2.client.ui.components.SkyCard
-import com.nadi2.client.data.prefs.InMemoryLocalPreferences
-import com.nadi2.client.data.prefs.LocalPreferences
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.icons.SignInMarks
 import com.nadi2.client.ui.resources.Res
@@ -95,6 +96,7 @@ import com.nadi2.client.ui.resources.forgot_back
 import com.nadi2.client.ui.resources.forgot_sent
 import com.nadi2.client.ui.resources.forgot_submit
 import com.nadi2.client.ui.resources.forgot_title
+import com.nadi2.client.ui.resources.sharing_needed
 import com.nadi2.client.ui.resources.signin_back
 import com.nadi2.client.ui.resources.signin_code_new
 import com.nadi2.client.ui.resources.signin_code_note
@@ -543,6 +545,7 @@ fun errorCopy(error: Nadi2Error): StringResource? = when (error) {
     is Nadi2Error.Network -> Res.string.signin_error_network
     is Nadi2Error.Unauthorized -> Res.string.error_session
     is Nadi2Error.Http -> when {
+        error.code == AiConsent.CODE -> Res.string.sharing_needed
         error.status == 401 -> Res.string.error_session
         error.status == 403 -> Res.string.error_forbidden
         error.status == 404 -> Res.string.error_not_found

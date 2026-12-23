@@ -34,6 +34,9 @@ sealed interface AccountStep {
     data class RenamePasskey(val passkey: Passkey) : AccountStep
     data class RemovePasskey(val passkey: Passkey) : AccountStep
     data object Delete : AccountStep
+
+    /** The page of who gets the person's content. */
+    data object Sharing : AccountStep
 }
 
 /** Why a step did not go through. */
@@ -102,6 +105,8 @@ class AccountViewModel(
     private val askToSignIn: suspend () -> Nadi2Result<SignedInAgain?> = { Nadi2Result.Success(null) },
     openUrl: (String) -> Unit = {},
     webUrl: String = "",
+    /** Who gets the person's content; null on a server that does not say. */
+    sharing: ((CoroutineScope) -> AiSharingViewModel)? = null,
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
@@ -114,6 +119,8 @@ class AccountViewModel(
 
     val data: AccountDataViewModel? = dataApi?.let { AccountDataViewModel(it, askToSignIn, openUrl, scope, webUrl) }
 
+    val sharing: AiSharingViewModel? = sharing?.invoke(scope)
+
     private var link: Job? = null
     private var again: Job? = null
 
@@ -121,6 +128,7 @@ class AccountViewModel(
     fun load() {
         access?.load()
         data?.load()
+        sharing?.load()
         scope.launch {
             when (val security = api.security()) {
                 // A server without these routes has nothing to show here.

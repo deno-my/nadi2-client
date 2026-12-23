@@ -16,14 +16,14 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeStringUtf8
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
-import java.io.IOException
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * One chat on a made-up server for UI tests: it keeps what was [sent], and a message sent starts a
@@ -86,7 +86,7 @@ internal class FakeChat(
         }
     }
 
-    private val transport = AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)
+    val transport = AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)
     private val api = Nadi2AppApi(transport)
 
     /** The calls the chat's cards make. */

@@ -1,14 +1,14 @@
 package com.nadi2.client.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -48,10 +48,10 @@ import com.nadi2.client.ui.components.ErrorLine
 import com.nadi2.client.ui.components.FieldGap
 import com.nadi2.client.ui.components.FormField
 import com.nadi2.client.ui.components.FormFieldKind
-import com.nadi2.client.ui.components.NameDialog
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.NameDialog
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsSectionScope
 import com.nadi2.client.ui.components.SettingsTrailing
@@ -97,6 +97,7 @@ import com.nadi2.client.ui.resources.keys_title
 import com.nadi2.client.ui.resources.keys_used
 import com.nadi2.client.ui.resources.settings_data
 import com.nadi2.client.ui.resources.settings_delete_account
+import com.nadi2.client.ui.resources.sharing_title
 import com.nadi2.client.ui.resources.signin_code
 import com.nadi2.client.ui.resources.signin_continue
 import com.nadi2.client.ui.resources.signin_password
@@ -150,11 +151,15 @@ private fun dataMoves(viewModel: AccountDataViewModel): DataMoves {
 
 /** A phone's Data, with deleting the account at its end. */
 @Composable
-internal fun PhoneData(viewModel: AccountDataViewModel?, onDelete: () -> Unit) {
+internal fun PhoneData(viewModel: AccountDataViewModel?, onSharing: (() -> Unit)?, onDelete: () -> Unit) {
+    val sharing = stringResource(Res.string.sharing_title)
     val delete = stringResource(Res.string.settings_delete_account)
     val red = Nadi2Theme.colors.destructive
     val state = viewModel?.state?.collectAsStateWithLifecycle()?.value
-    if (viewModel == null || state?.keys == null) return SettingsSection(null) { row(delete, titleColor = red, onClick = onDelete) }
+    if (viewModel == null || state?.keys == null) return SettingsSection(null) {
+        if (onSharing != null) row(sharing, trailing = SettingsTrailing.Chevron, onClick = onSharing)
+        row(delete, titleColor = red, onClick = onDelete)
+    }
     val moves = dataMoves(viewModel)
     val rows = listOf(
         Triple(stringResource(Res.string.data_export_yours), moves.export, state.moving == DataWork.EXPORT),
@@ -165,6 +170,7 @@ internal fun PhoneData(viewModel: AccountDataViewModel?, onDelete: () -> Unit) {
     val working = stringResource(Res.string.data_working)
     Column {
         SettingsSection(stringResource(Res.string.settings_data)) {
+            if (onSharing != null) row(sharing, trailing = SettingsTrailing.Chevron, onClick = onSharing)
             for ((title, move, busy) in rows) row(title, trailing = if (busy) SettingsTrailing.Value(working) else SettingsTrailing.Chevron, onClick = move)
             row(delete, titleColor = red, onClick = onDelete)
         }

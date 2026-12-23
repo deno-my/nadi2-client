@@ -62,6 +62,8 @@ enum class ServerRoute(val method: String, val path: String) {
     APPROVAL_RULES("GET", "/approvals/rules"),
     VAULT("GET", "/vault"),
     ACTIVITY_LOG("GET", "/audit-events"),
+    TRANSCRIBE("POST", "/voice/transcribe"),
+    VOICE_SETTINGS("GET", "/voice/settings"),
 }
 
 /** The routes this server has, or null when it could not be asked. A server with no description has none of them. */

@@ -86,6 +86,7 @@ import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.settings_vault
 import com.nadi2.client.ui.resources.settings_version
 import com.nadi2.client.ui.resources.settings_voice
+import com.nadi2.client.ui.resources.sharing_title
 import com.nadi2.client.ui.resources.usage_credit
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
@@ -254,6 +255,12 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
                         AccountSettings(account, accountState, state.account)
                         AccountQuestions(account, accountState, state.account)
                     }
+                },
+            )
+            val sharing = account.sharing
+            if (accountState.step == AccountStep.Sharing && sharing != null) add(
+                PhonePage(AccountStep.Sharing) {
+                    SheetPage(stringResource(Res.string.sharing_title), onBack = back, onClose = close) { AiSharingPage(sharing) }
                 },
             )
             if (accountState.step == AccountStep.Password) add(

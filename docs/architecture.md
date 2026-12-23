@@ -91,6 +91,10 @@ The web view won because a diagram that draws on the web must draw here too, and
 
 To update a script, copy the web's version over the file and change the version in `NOTICE`.
 
+### Consent before content goes to an AI service
+
+`AiConsent` (`shared/data`) runs before every request of `SessionManager.appTransport`, so nothing that sends the person's words, files or voice can skip it. For a path that reaches a model, a memory provider or a voice, it reads from the server who gets the content and whether the person allowed each one, and asks for those that are missing. `AiConsentQuestion` shows the question over any screen; with no screen to ask on, the request is refused. The permission is the account's and lives on the server. A request that is new here and sends content belongs in `needOf`. Reading a server that has no such list goes on without asking.
+
 ## Dependency direction
 
 Dependencies only point toward `core`:

@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.data.auth.AiConsent
 import com.nadi2.client.data.bots.isBotPhoto
 import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.thread.CardAccess
@@ -202,7 +203,6 @@ import com.nadi2.client.ui.resources.chat_sending
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.composer_side_chat
 import com.nadi2.client.ui.resources.home_back_unread
-import com.nadi2.client.ui.resources.home_working
 import com.nadi2.client.ui.resources.pins_gone
 import com.nadi2.client.ui.resources.quote_too_long
 import com.nadi2.client.ui.resources.quote_too_many
@@ -211,6 +211,7 @@ import com.nadi2.client.ui.resources.read_no_credit
 import com.nadi2.client.ui.resources.read_no_voice
 import com.nadi2.client.ui.resources.read_offline
 import com.nadi2.client.ui.resources.read_stop
+import com.nadi2.client.ui.resources.sharing_needed
 import com.nadi2.client.ui.resources.side_chat_close
 import com.nadi2.client.ui.resources.side_chat_needs_message
 import com.nadi2.client.ui.resources.side_chat_not_started
@@ -1254,7 +1255,7 @@ private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard:
             color = colors.destructive,
             style = Nadi2Theme.type.caption,
         )
-        message.sendError?.let { Text(it, Modifier.padding(end = 4.dp), color = colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = TextAlign.End) }
+        message.sendError?.let { Text(if (it == AiConsent.NEEDED) stringResource(Res.string.sharing_needed) else it, Modifier.padding(end = 4.dp), color = colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = TextAlign.End) }
         if (message.plainText.isBlank() && message.quotes.isEmpty()) {
             Nadi2Button(stringResource(Res.string.chat_delete), { onDiscard(message.id) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
         }

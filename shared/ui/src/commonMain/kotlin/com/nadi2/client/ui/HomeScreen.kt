@@ -67,6 +67,7 @@ import com.nadi2.client.data.apps.AppsStore
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactsApi
 import com.nadi2.client.data.audit.AppApiActivityLog
+import com.nadi2.client.data.auth.AiSharingApi
 import com.nadi2.client.data.auth.AppApiAccountAccess
 import com.nadi2.client.data.auth.AppApiAccountData
 import com.nadi2.client.data.auth.AppApiAccountSettings
@@ -215,6 +216,9 @@ import com.nadi2.client.ui.vault.VaultViewModel
 import com.nadi2.client.ui.video.LocalVideoHost
 import com.nadi2.client.ui.video.VideoHost
 import com.nadi2.client.ui.video.VideoLayer
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -227,9 +231,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * The places of the signed-in home: a computer's icon bar has them all. On a phone Settings is a
@@ -438,6 +439,7 @@ private fun HomeContent(
             dataApi = AppApiAccountData(session.appTransport()),
             askToSignIn = session::signInAgain,
             webUrl = signedIn.config.baseUrl.trimEnd('/'),
+            sharing = { AiSharingViewModel(AiSharingApi(session.appTransport()), session.consent, it) },
             openUrl = { runCatching { browser.openUri(it) } },
         )
     }

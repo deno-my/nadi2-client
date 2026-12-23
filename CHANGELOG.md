@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The app asks before what you write or say first goes to an AI service, and AI data sharing in the account lists every one, to allow or withdraw.
 - App Connect has Skills: yours, the ready-made ones and what you taught your bots, with what each does and which bots use it. Write one, or add one from GitHub after seeing what it holds.
 - App Connect adds your own MCP servers: with a bearer token, headers or a sign-in, tested before you save. Edit changes a server's address, what bots use it for and the rest of its settings.
 - App Connect sets up the apps that need more than a sign-in: the address of your own server, a cloud agent's key and its bots, and an OAuth client of your own. The skills that come with an app are added with it.
