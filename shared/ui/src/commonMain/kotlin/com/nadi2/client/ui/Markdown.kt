@@ -22,10 +22,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.components.BubbleList
-import com.nadi2.client.ui.components.BubbleTable
 import com.nadi2.client.ui.components.BubbleText
 import com.nadi2.client.ui.components.CodeBlock
 import com.nadi2.client.ui.components.inlineMarkdown
@@ -252,21 +250,7 @@ fun MarkdownContent(source: String, findFrom: Int = 0) {
                     Text(marked(listOf(block.text), at).single(), color = colors.mutedForeground, style = type.body)
                 }
             }
-            is MdBlock.Table -> {
-                val cells = marked(block.header + block.rows.flatten(), at)
-                val width = block.header.size
-                BubbleTable(
-                cells.take(width),
-                cells.drop(width).chunked(width.coerceAtLeast(1)),
-                block.alignments.map {
-                    when (it) {
-                        MdAlign.START -> TextAlign.Start
-                        MdAlign.CENTER -> TextAlign.Center
-                        MdAlign.END -> TextAlign.End
-                    }
-                },
-                )
-            }
+            is MdBlock.Table -> MessageTable(block, marked(block.header + block.rows.flatten(), at))
             MdBlock.Rule -> HorizontalDivider(Modifier.padding(vertical = Nadi2Spacing.xs), thickness = Nadi2Layout.hairline, color = colors.border)
         }
     }

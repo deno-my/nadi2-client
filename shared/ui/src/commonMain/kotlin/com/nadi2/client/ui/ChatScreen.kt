@@ -587,6 +587,8 @@ fun ChatScreen(
         if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
 
+    // Opened from here, so a table stays open when its message scrolls away.
+    var table by remember(store) { mutableStateOf<MdBlock.Table?>(null) }
     val richCards = remember(store, canStopHelpers, onOpenBot, onAddCredit, readOnlyBanner == null) {
         RichCardHost(
             onStopHelper = if (canStopHelpers && readOnlyBanner == null) ({ id -> scope.launch { store.stopHelper(id) } }) else null,
@@ -596,7 +598,7 @@ fun ChatScreen(
     }
     CompositionLocalProvider(
         LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied,
-        LocalRichCardHost provides richCards,
+        LocalRichCardHost provides richCards, LocalExpandTable provides { table = it },
     ) {
     Box(
         Modifier
@@ -829,6 +831,7 @@ fun ChatScreen(
                 }
             }
         }
+        table?.let { TableViewer(it, onClose = { table = null }) }
         if (dragging) DropTargetOverlay(filesState.limits)
         fileNotice?.let { FileNoticeToast(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp)) }
         if (windowViewer == null) ImageViewerLayer(paneViewer)

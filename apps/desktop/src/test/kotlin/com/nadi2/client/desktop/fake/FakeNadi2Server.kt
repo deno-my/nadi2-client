@@ -70,6 +70,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     /** A chat to serve in place of the usual opening exchange, as `GET /thread` JSON. */
     @Volatile
     var thread: String? = null
+
+    /** What a chat says was read before it was opened; null for nothing unread. */
+    @Volatile
+    var unreadAfterSeq: Int? = null
     val threadsServed = AtomicInteger()
     val spacesServed = AtomicInteger()
     val live = AtomicInteger()
@@ -78,6 +82,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
 
     fun reset() {
         thread = null
+        unreadAfterSeq = null
         today = false
         spaces = FakeSpace.TWO
         sections.clear()
@@ -203,7 +208,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     val unread = request.url.encodedPath.endsWith("/unread")
                     changeChat(Json.parseToJsonElement(bodyText(request)).jsonObject["botId"]?.jsonPrimitive?.contentOrNull) { it.copy(unread = unread) }
                     rosterChanged()
-                    respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                    respond("""{"ok":true,"unreadAfterSeq":$unreadAfterSeq}""", HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/snooze" -> {
                     val body = Json.parseToJsonElement(bodyText(request)).jsonObject

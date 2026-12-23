@@ -28,6 +28,12 @@
     <string name="chat_remove_quote">Buang petikan</string>
     <string name="chat_message_options">Pilihan mesej</string>
     <string name="chat_copy_code">Salin kod</string>
+    <!-- A table in a reply. -->
+    <string name="chat_table">Jadual</string>
+    <string name="chat_table_copy">Salin baris</string>
+    <string name="chat_table_expand">Kembangkan jadual</string>
+    <string name="chat_table_download">Muat turun CSV</string>
+    <string name="chat_table_close">Tutup jadual</string>
     <string name="chat_tool_done">Selesai</string>
     <string name="chat_tool_failed">Gagal</string>
     <plurals name="chat_steps_count">

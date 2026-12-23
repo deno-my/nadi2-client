@@ -45,3 +45,12 @@ internal val MESSAGE_SCREENS = linkedMapOf(
     "page-card" to CardScreen(FakeBots.TRAVEL, "Put the plan on a page.", listOf(said("The page is ready. I can change the times if you like."), PAGE), status = null),
     "video-card" to CardScreen(FakeBots.TRAVEL, "Make a short clip of the jetty walk.", listOf(said("Here it is. It runs 42 seconds."), VIDEO), status = null),
 )
+
+/** A long paste, more than the composer keeps without asking. */
+internal val PASTED = "George Town, day by day. ".repeat(200)
+
+/** Three replies, the last two not read yet. */
+internal val NEW_LINE = CardScreen(
+    FakeBots.TRAVEL, "Watch the ferry times for me.",
+    listOf(said("I will tell you when they change."), said("The 6:30 ferry now leaves at 6:45."), said("The last one back is at 23:10 on weekends.")), status = null,
+)

@@ -604,6 +604,13 @@ fun main(args: Array<String>) {
                     if (open != null) scene.press(open)
                 }) { Home(opsChat()) }
             }
+            // Chat, round 2: the New line, tables, diagrams, the composer's menus and the cards.
+            fun chatShot(screen: String, cards: CardScreen, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = cards.json(); setup() }, interact = interact) { Home(HomeStart(chatWithBot = cards.bot)) }
+            val wideTable = MESSAGE_SCREENS.getValue("table-wide")
+            chatShot("chat-table-expanded", wideTable) { it.press("Expand table") }
+            chatShot("chat-large-paste", wideTable) { it.typeInto("", PASTED) }
+            chatShot("chat-new-line", NEW_LINE, setup = { server.unreadAfterSeq = 2 })
             for ((screen, steps) in STEP_SCREENS) {
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = steps.json() }, interact = { scene ->
                     if (steps.open) scene.press(steps.line)
