@@ -104,7 +104,9 @@ import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatApi
 import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ChatMember
+import com.nadi2.client.data.thread.HelperStatus
 import com.nadi2.client.data.thread.MemoryFileCacheDisk
+import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.SideChatsStore
 import com.nadi2.client.data.thread.SlashAction
@@ -131,6 +133,9 @@ import com.nadi2.client.ui.artifacts.ArtifactsViewModel
 import com.nadi2.client.ui.artifacts.PhoneArtifactViewer
 import com.nadi2.client.ui.artifacts.PhoneArtifactsContent
 import com.nadi2.client.ui.artifacts.PhoneBotArtifactsPage
+import com.nadi2.client.ui.cards.HelperActions
+import com.nadi2.client.ui.cards.HelperPane
+import com.nadi2.client.ui.cards.OpenHelper
 import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.LocalMenuHost
 import com.nadi2.client.ui.components.MenuHost
@@ -1301,6 +1306,7 @@ private fun OpenChat(
                 onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft?.files, readOnly = readOnlyBanner != null,
                 onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
                 reactions = ServerRoute.REACT in routes && readOnlyBanner == null,
+                chat = ChatApi(session.appTransport { row.spaceId }),
             )
         }
         DisposableEffect(store) {
@@ -1329,13 +1335,53 @@ private fun OpenChat(
                 ?.let { SideChatHost(SideChatsStore(ChatApi(session.appTransport { row.spaceId }), it)) }
         }
         val sideOpen = sideChats?.open
+        var openHelper by remember { mutableStateOf<OpenHelper?>(null) }
         LaunchedEffect(sideOpen?.id, wide) {
             if (sideOpen != null && wide) {
                 pages?.close()
+                openHelper = null
                 onSideChat()
             }
         }
-        LaunchedEffect(pages?.request, profileOpen) { if (wide && (pages?.request != null || profileOpen)) sideChats?.close() }
+        LaunchedEffect(openHelper, wide) {
+            if (openHelper != null && wide) {
+                pages?.close()
+                sideChats?.close()
+                onSideChat()
+            }
+        }
+        LaunchedEffect(pages?.request, profileOpen) {
+            if (wide && (pages?.request != null || profileOpen)) {
+                sideChats?.close()
+                openHelper = null
+            }
+        }
+        // What the helper's work asks of the chat: to answer it, or to show the message with its files.
+        var replyTo by remember { mutableStateOf<String?>(null) }
+        var showMessage by remember { mutableStateOf<String?>(null) }
+        val thread by store.state.collectAsState()
+        val helper = openHelper?.let { open ->
+            thread.messages.firstOrNull { it.id == open.messageId }?.parts?.firstOrNull { it is MessagePart.Helper && it.agentId == open.agentId } as? MessagePart.Helper
+        }
+        val helperPane: @Composable (MessagePart.Helper, OpenHelper) -> Unit = { shown, open ->
+            key(open) {
+                HelperPane(
+                    shown, open.messageId,
+                    HelperActions(
+                        onReply = if (readOnlyBanner != null) null else ({
+                            replyTo = open.messageId
+                            if (!wide) openHelper = null
+                        }),
+                        onStop = if (readOnlyBanner != null || ServerRoute.STOP_HELPER !in routes || shown.status != HelperStatus.RUNNING) null else ({ scope.launch { store.stopHelper(open.messageId) } }),
+                        onShowFiles = { id ->
+                            openHelper = null
+                            showMessage = id
+                        },
+                    ),
+                    wide, onClose = { openHelper = null },
+                )
+            }
+        }
         val sideChat: @Composable (OpenSideChat, narrow: Boolean) -> Unit = { open, narrow ->
             key(open.id) {
                 SideChatPane(session, signedIn, row, open, sideChats!!, sideDraft(open.id), wide, narrow, offers, routes, knownBots, onAddCredit, onResubscribe, onOpenBot, chooseModel = onOpenProfile?.let { { _: String? -> it() } }, onConnectModel)
@@ -1348,7 +1394,8 @@ private fun OpenChat(
             BoxWithConstraints {
                 val pageBeside = wide && pages?.request != null
                 val sideBeside = wide && !pageBeside && sideOpen != null
-                val beside = pageBeside || sideBeside
+                val helperBeside = wide && !pageBeside && !sideBeside && helper != null
+                val beside = pageBeside || sideBeside || helperBeside
                 val fits = maxWidth >= ChatWidthBesidePage + PageMinWidth
                 val main: @Composable () -> Unit = {
                         val chatDraft = draft ?: remember { ChatDraft() }
@@ -1360,6 +1407,9 @@ private fun OpenChat(
                                 canReact = ServerRoute.REACT in routes && readOnlyBanner == null,
                                 pins = pins,
                                 canStopHelpers = ServerRoute.STOP_HELPER in routes,
+                                onOpenHelper = { openHelper = it },
+                                replyRequest = replyTo,
+                                onReplyHandled = { replyTo = null },
                                 onOpenBot = onOpenBot,
                                 knownBots = knownBots,
                                 onAddCredit = onAddCredit,
@@ -1367,8 +1417,11 @@ private fun OpenChat(
                                 // The picker, or the profile where the message box has none. In a group, the bot's own chat.
                                 onChooseModel = (pickModel ?: onOpenProfile)?.let { { _: String? -> it() } } ?: onOpenBot?.let { { id: String? -> if (id != null) it(id) } },
                                 onConnectModel = onConnectModel,
-                                jumpRequest = jumpRequest,
-                                onJumpHandled = onJumpHandled,
+                                jumpRequest = jumpRequest ?: showMessage,
+                                onJumpHandled = {
+                                    showMessage = null
+                                    onJumpHandled()
+                                },
                                 offers = offers,
                                 sideChats = sideChats,
                                 onConnectApp = { message, card -> appCards?.connect(card.appId, message.botId ?: row.target.botId, message.id) },
@@ -1382,17 +1435,19 @@ private fun OpenChat(
                         if (beside && fits) {
                             Box(Modifier.width(Nadi2Layout.hairline).fillMaxHeight().background(Nadi2Theme.colors.paneDivider))
                             if (sideBeside) Box(Modifier.width(ChatWidthBesidePage)) { sideChat(sideOpen!!, true) }
+                            else if (helperBeside) Box(Modifier.width(ChatWidthBesidePage)) { helperPane(helper!!, openHelper!!) }
                             else if (!pages!!.fullSize) NoticedPage(pages, Modifier.weight(1f))
                             else Spacer(Modifier.weight(1f))
                         }
                     }
                     // With no room beside the chat, the page or side chat covers it.
                     if (sideBeside && !fits) sideChat(sideOpen!!, false)
+                    if (helperBeside && !fits) helperPane(helper!!, openHelper!!)
                     if (pageBeside && !fits && !pages!!.fullSize) NoticedPage(pages, Modifier.fillMaxSize())
                 } else {
                     PhonePages(
-                        listOfNotNull(PhonePage("chat") { main() }, sideOpen?.let { open -> PhonePage("side-${open.id}") { sideChat(open, false) } }),
-                        onBack = { sideChats?.close() },
+                        listOfNotNull(PhonePage("chat") { main() }, sideOpen?.let { open -> PhonePage("side-${open.id}") { sideChat(open, false) } }, helper?.let { PhonePage("helper") { helperPane(it, openHelper ?: return@PhonePage) } }),
+                        onBack = { if (helper != null) openHelper = null else sideChats?.close() },
                     )
                 }
                 // "Linear is connected. Nadi can use it now.", after a card's sign-in.
@@ -1432,6 +1487,7 @@ private fun SideChatPane(
             onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft.files,
             onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
             reactions = ServerRoute.REACT in routes,
+            chat = ChatApi(session.appTransport(open.id) { row.spaceId }),
         )
     }
     DisposableEffect(store) {

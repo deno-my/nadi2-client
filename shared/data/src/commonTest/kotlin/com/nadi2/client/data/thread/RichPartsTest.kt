@@ -37,7 +37,7 @@ class RichPartsTest {
     fun helpersSayHowTheyStand() {
         val got = parts(
             """[
-              {"kind":"subagent","agentId":"a","name":"Hotel prices","task":"Compare three hotels","status":"running","progress":"Two of three"},
+              {"kind":"subagent","agentId":"a","name":"Hotel prices","task":"Compare three hotels","activity":[{"label":"Web search","count":2}],"filesMessageId":"m9","status":"running","progress":"Two of three"},
               {"kind":"subagent","agentId":"b","name":"B","task":"t","status":"completed","result":"Found it","progress":"old"},
               {"kind":"subagent","agentId":"c","name":"C","task":"t","status":"failed","result":"stopped"},
               {"kind":"subagent","agentId":"d","name":"D","task":"t","status":"failed","result":"No network"}
@@ -45,10 +45,10 @@ class RichPartsTest {
         )
         assertEquals(
             listOf(
-                MessagePart.Helper("Hotel prices", "Compare three hotels", HelperStatus.RUNNING, "Two of three"),
-                MessagePart.Helper("B", "t", HelperStatus.COMPLETED, "Found it"),
-                MessagePart.Helper("C", "t", HelperStatus.STOPPED, ""),
-                MessagePart.Helper("D", "t", HelperStatus.FAILED, "No network"),
+                MessagePart.Helper("Hotel prices", "Compare three hotels", HelperStatus.RUNNING, "Two of three", "a", listOf(ToolStep("Web search", 2)), "m9"),
+                MessagePart.Helper("B", "t", HelperStatus.COMPLETED, "Found it", "b"),
+                MessagePart.Helper("C", "t", HelperStatus.STOPPED, "", "c"),
+                MessagePart.Helper("D", "t", HelperStatus.FAILED, "No network", "d"),
             ),
             got,
         )

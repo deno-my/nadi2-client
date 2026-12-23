@@ -32,6 +32,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.ChatMessage
+import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.QuotedPassage
 import com.nadi2.client.data.thread.ReplyQuote
@@ -59,6 +60,7 @@ private val MARKS = Regex("""\*\*|__|[*`]""")
 internal fun ChatMessage.quote(selected: String?): ReplyQuote? {
     if (!selected.isNullOrBlank()) return ReplyQuote(id, selected.trim())
     val said = parts.copyText().ifBlank { quotes.firstOrNull()?.let { it.comment ?: it.text }.orEmpty() }
+        .ifBlank { parts.firstNotNullOfOrNull { it as? MessagePart.Helper }?.name.orEmpty() }
     val line = said.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return null
     val shown = if (role == MessageRole.BOT) line.trimStart('#', '>', ' ').replace(LINK, "$1").replace(MARKS, "") else line
     return ReplyQuote(id, shown, whole = true)

@@ -1,10 +1,16 @@
 package com.nadi2.client.data.thread
 
 import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.api.Nadi2Json
+import com.nadi2.client.api.app.ThreadsSendRequest
+import com.nadi2.client.api.app.ThreadsSendResponse
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 
 /** A skill the person's bots can use, as `GET /skills` lists it. */
 @Serializable
@@ -161,6 +167,13 @@ class ChatApi(private val transport: AppApiTransport) {
     suspend fun startSideChat(botId: String, messageId: String, clientNonce: String): Nadi2Result<String> = transport.send(
         "POST", "/thread/side-chats", emptyList(), StartSideChat(botId, messageId, clientNonce), StartSideChat.serializer(), StartedSideChat.serializer(),
     ).map { it.id }
+
+    /** Sends [message], the answer to a helper at work, to that helper. The server refuses it once the helper has ended. */
+    suspend fun sendToHelper(message: ThreadsSendRequest): Nadi2Result<ThreadsSendResponse> = transport.send(
+        "POST", "/thread/send", emptyList(),
+        JsonObject(Nadi2Json.encodeToJsonElement(ThreadsSendRequest.serializer(), message).jsonObject + ("helperReply" to JsonPrimitive(true))),
+        JsonObject.serializer(), ThreadsSendResponse.serializer(),
+    )
 }
 
 @Serializable

@@ -28,21 +28,24 @@ val List<ToolStep>.callCount: Int get() = sumOf { it.count }
 
 /** A `steps` block, or null when it names no step. */
 internal fun stepsPart(block: JsonObject): MessagePart.Steps? {
-    val steps = (block["steps"] as? JsonArray).orEmpty().mapNotNull { value ->
-        val step = value as? JsonObject ?: return@mapNotNull null
-        val label = step.text("label")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-        val outcomes = step["outcomes"] as? JsonObject
-        fun outcome(key: String) = (outcomes?.get(key) as? JsonPrimitive)?.intOrNull ?: 0
-        ToolStep(
-            label,
-            count = ((step["count"] as? JsonPrimitive)?.intOrNull ?: 1).coerceAtLeast(1),
-            succeeded = outcome("succeeded"),
-            failed = outcome("failed"),
-            stopped = outcome("stopped"),
-        )
-    }
+    val steps = toolSteps(block["steps"])
     if (steps.isEmpty()) return null
     return MessagePart.Steps(steps, (block["durationMs"] as? JsonPrimitive)?.longOrNull)
+}
+
+/** The steps in [list] that have a name. */
+internal fun toolSteps(list: JsonElement?): List<ToolStep> = (list as? JsonArray).orEmpty().mapNotNull { value ->
+    val step = value as? JsonObject ?: return@mapNotNull null
+    val label = step.text("label")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+    val outcomes = step["outcomes"] as? JsonObject
+    fun outcome(key: String) = (outcomes?.get(key) as? JsonPrimitive)?.intOrNull ?: 0
+    ToolStep(
+        label,
+        count = ((step["count"] as? JsonPrimitive)?.intOrNull ?: 1).coerceAtLeast(1),
+        succeeded = outcome("succeeded"),
+        failed = outcome("failed"),
+        stopped = outcome("stopped"),
+    )
 }
 
 /** A tool call of a reply being written. [failed] is null until its result is known. */

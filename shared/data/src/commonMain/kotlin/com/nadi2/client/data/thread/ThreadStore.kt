@@ -183,6 +183,8 @@ class ThreadStore(
     private val onboarding: OnboardingApi? = null,
     /** The server takes reactions (`POST /thread/react`), so the chat learns who is signed in to mark their own. */
     private val reactions: Boolean = false,
+    /** Takes the answers to a helper at work; without it they go to the bot. */
+    private val chat: ChatApi? = null,
 ) {
     private val mutableState = MutableStateFlow(ThreadState())
     private val loadLock = Mutex()
@@ -202,6 +204,8 @@ class ThreadStore(
     private val outgoingFiles = HashMap<String, List<OutgoingFile>>()
     /** The connections messages being sent name, by message id, until the server has the message. */
     private val outgoingConnections = HashMap<String, List<String>>()
+    /** The messages being sent that are for a helper at work, by id. They never go to the bot instead. */
+    private val toHelpers = HashSet<String>()
     /** Ends the live connection's wait between tries. */
     private val wake = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -551,7 +555,8 @@ class ThreadStore(
         val attached = if (files?.state?.value?.files.isNullOrEmpty()) emptyList() else files!!.take()
         if (body.isEmpty() && attached.isEmpty() && quotes.isEmpty()) return false
         val nonce = secureRandomBytes(16).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-        val busy = busyRuns()
+        val toHelper = chat != null && quotes.isEmpty() && reply != null && isRunningHelper(reply.messageId)
+        val busy = if (toHelper) emptySet() else busyRuns()
         val message = ChatMessage(
             id = "local-$nonce",
             seq = Long.MAX_VALUE,
@@ -569,18 +574,22 @@ class ThreadStore(
         )
         if (attached.isNotEmpty()) outgoingFiles[message.id] = attached
         if (connectionIds.isNotEmpty()) outgoingConnections[message.id] = connectionIds
+        if (toHelper) toHelpers += message.id
         caughtUp()
         mutableState.update { it.copy(messages = it.messages + message, notice = null) }
         scope.launch { deliver(message) }
         return true
     }
 
+    private fun isRunningHelper(messageId: String): Boolean =
+        state.value.messages.any { m -> m.id == messageId && m.parts.any { it is MessagePart.Helper && it.status == HelperStatus.RUNNING } }
+
     private fun busyRuns(): Set<String> = state.value.runs.filter { !it.waiting }.mapTo(LinkedHashSet()) { it.runId }
 
     /** Sends a message that could not be sent again, with the same nonce so the server keeps one copy. */
     fun resend(messageId: String) {
         val message = state.value.messages.firstOrNull { it.id == messageId && it.delivery == Delivery.FAILED } ?: return
-        val busy = busyRuns()
+        val busy = if (messageId in toHelpers) emptySet() else busyRuns()
         val sending = message.copy(delivery = Delivery.SENDING, sendError = null, sentDuring = busy, queued = busy.isNotEmpty(), belowId = null)
         mutableState.update { s -> s.copy(messages = s.messages.map { if (it.id == messageId) sending else it }, notice = null) }
         scope.launch { deliver(sending) }
@@ -591,6 +600,7 @@ class ThreadStore(
         if (state.value.messages.any { it.id == messageId && it.delivery == Delivery.FAILED }) {
             outgoingFiles.remove(messageId)?.forEach { it.discard() }
             outgoingConnections.remove(messageId)
+            toHelpers -= messageId
         }
         mutableState.update { s -> s.copy(messages = s.messages.filterNot { it.id == messageId && it.delivery == Delivery.FAILED }) }
     }
@@ -625,10 +635,17 @@ class ThreadStore(
             replyQuotes = message.quotes.mapNotNull { q -> q.sent?.let { ThreadsSendRequest.ReplyQuotesItem(q.messageId, it, q.comment?.ifBlank { null }) } }.ifEmpty { null },
             clientNonce = message.clientNonce,
         )
-        when (val result = api.threadsSend(request)) {
+        val toHelper = message.id in toHelpers
+        when (val result = if (toHelper) chat!!.sendToHelper(request) else api.threadsSend(request)) {
             is Nadi2Result.Success -> {
                 outgoingFiles.remove(message.id)?.forEach { it.discard() }
                 outgoingConnections.remove(message.id)
+                if (toHelper) {
+                    // The helper works on, and the bot has nothing to do for it. The server's copy comes with the events.
+                    toHelpers -= message.id
+                    mutableState.update { s -> s.copy(messages = s.messages.map { if (it.id == message.id) it.copy(delivery = Delivery.SENT) else it }) }
+                    return
+                }
                 val runIds = result.value.runIds?.takeIf { it.isNotEmpty() } ?: listOf(result.value.runId)
                 // Runs an earlier message had started already, even when both were sent before the first answer.
                 // Not those that have taken this message since.

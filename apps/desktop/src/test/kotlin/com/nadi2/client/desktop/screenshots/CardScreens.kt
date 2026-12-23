@@ -85,6 +85,17 @@ internal val DRAFT_SCREENS = mapOf(
     ),
 )
 
+/** A helper at work beside its bot's chat. */
+internal val HELPER = CardScreen(
+    FakeBots.TRAVEL, "Find us a hotel in George Town.",
+    listOf(
+        """{"kind":"subagent","agentId":"a","name":"Hotel prices","task":"Compare the price of three hotels in George Town for 2 adults, 19 to 21 December.","status":"running",""" +
+            """"activity":[{"label":"Web search","count":3},{"label":"Read page","count":2}],"filesMessageId":"m1",""" +
+            """"progress":"Two of three are done.\n\n- **Areca Hotel**: RM 310 a night\n- **Seven Terraces**: RM 890 a night\n\nI am reading the page of the third."}""",
+    ),
+    status = null,
+)
+
 /** The mockups' card screens, by mockup name. */
 internal val CARD_SCREENS = linkedMapOf(
     "ask-approval" to CardScreen(FakeBots.NADI, "Email the Penang plan to the team.", listOf("$EMAIL}")),

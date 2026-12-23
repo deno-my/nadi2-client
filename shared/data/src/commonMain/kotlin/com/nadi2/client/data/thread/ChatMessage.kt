@@ -133,7 +133,17 @@ sealed interface MessagePart {
     data class Products(val items: List<Product>) : MessagePart
 
     /** A helper the bot started for part of the work, and how it is going. */
-    data class Helper(val name: String, val task: String, val status: HelperStatus, val body: String) : MessagePart
+    data class Helper(
+        val name: String,
+        val task: String,
+        val status: HelperStatus,
+        val body: String,
+        val agentId: String = "",
+        /** The tools it used. */
+        val steps: List<ToolStep> = emptyList(),
+        /** The message with the files it made. */
+        val filesMessageId: String? = null,
+    ) : MessagePart
 
     /** A remote coding agent's work: its [title], [status] as the server says it, branch and pull request. */
     data class CloudAgent(val title: String, val status: String, val url: String?, val branch: String?, val prUrl: String?) : MessagePart
@@ -351,6 +361,9 @@ data class ChatMessage(
                             else -> HelperStatus.COMPLETED
                         },
                         if (stopped) "" else result?.takeIf { it.isNotBlank() } ?: str("progress").orEmpty(),
+                        agentId = str("agentId").orEmpty(),
+                        steps = toolSteps(o["activity"]),
+                        filesMessageId = str("filesMessageId")?.takeIf { it.isNotBlank() },
                     )
                 }
                 "cloud_agent" -> MessagePart.CloudAgent(

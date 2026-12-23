@@ -105,7 +105,12 @@
     <string name="card_helper_completed">Selesai</string>
     <string name="card_helper_failed">Gagal</string>
     <string name="card_helper_stopped">Dihentikan</string>
+    <string name="card_helper_reply">Balas</string>
     <string name="card_helper_stop">Hentikan</string>
+    <string name="card_helper_open">Buka kerjanya</string>
+    <string name="card_helper_hide">Sembunyikan kerjanya</string>
+    <string name="card_helper_files">Lihat fail dalam chat</string>
+    <string name="card_helper_close">Tutup panel</string>
     <string name="card_status_done">Siap</string>
     <string name="card_status_cancelled">Dibatalkan</string>
     <string name="card_status_expired">Tamat tempoh</string>

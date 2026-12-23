@@ -112,13 +112,14 @@ import com.nadi2.client.ui.attach.clipboardAttachments
 import com.nadi2.client.ui.attach.clipboardHoldsAttachments
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
 import com.nadi2.client.ui.cards.CardHost
+import com.nadi2.client.ui.cards.DraftFormState
 import com.nadi2.client.ui.cards.LocalCardHost
 import com.nadi2.client.ui.cards.LocalRichCardHost
 import com.nadi2.client.ui.cards.LoginFormHost
 import com.nadi2.client.ui.cards.MessageCards
+import com.nadi2.client.ui.cards.OpenHelper
 import com.nadi2.client.ui.cards.RichCard
 import com.nadi2.client.ui.cards.RichCardHost
-import com.nadi2.client.ui.cards.DraftFormState
 import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.cards.isRich
 import com.nadi2.client.ui.components.AvatarMember
@@ -390,6 +391,11 @@ fun ChatScreen(
     pins: PinsStore? = null,
     /** The server can stop one helper: a running helper's card offers Stop. */
     canStopHelpers: Boolean = false,
+    /** Opens a helper's work beside the chat; without it, it opens under its card. */
+    onOpenHelper: ((OpenHelper) -> Unit)? = null,
+    /** A message to answer in the composer, from outside the chat's list; [onReplyHandled] runs once it is there. */
+    replyRequest: String? = null,
+    onReplyHandled: () -> Unit = {},
     /** Opens another bot's chat, from the card of a bot this one made. */
     onOpenBot: ((String) -> Unit)? = null,
     /** Opens where credit is added, for someone who manages billing; null for anyone else. */
@@ -544,6 +550,13 @@ fun ChatScreen(
         }
         composerFocus.requestFocus()
     }
+    val reply: (String) -> Unit = { id -> store.state.value.messages.firstOrNull { it.id == id }?.quote(null)?.let { onQuote?.invoke(it) } }
+    LaunchedEffect(replyRequest) {
+        if (replyRequest != null) {
+            reply(replyRequest)
+            onReplyHandled()
+        }
+    }
     val showInChat: (String) -> Unit = { id ->
         scope.launch {
             pinNotice = null
@@ -664,9 +677,14 @@ fun ChatScreen(
 
     // Opened from here, so a table stays open when its message scrolls away.
     var table by remember(store) { mutableStateOf<MdBlock.Table?>(null) }
-    val richCards = remember(store, canStopHelpers, onOpenBot, onAddCredit, readOnlyBanner == null) {
+    val latestReply by rememberUpdatedState(reply)
+    val latestShow by rememberUpdatedState(showInChat)
+    val richCards = remember(store, canStopHelpers, onOpenBot, onAddCredit, readOnlyBanner == null, onOpenHelper) {
         RichCardHost(
             onStopHelper = if (canStopHelpers && readOnlyBanner == null) ({ id -> scope.launch { store.stopHelper(id) } }) else null,
+            onOpenHelper = onOpenHelper,
+            onReply = if (readOnlyBanner == null) ({ latestReply(it) }) else null,
+            onShowInChat = { latestShow(it) },
             onAddCredit = onAddCredit,
             onOpenBot = onOpenBot,
         )

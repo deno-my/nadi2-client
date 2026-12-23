@@ -640,6 +640,17 @@ fun main(args: Array<String>) {
             chatShot("chat-quotes-open", NEW_LINE) { quoteTwo(it); it.pressNamed("Quote: The 6:30 ferry") }
             chatShot("chat-quotes-sent", QUOTES_SENT) { it.pressNamed("Quote: The 6:30 ferry") }
             for ((screen, draft) in DRAFT_SCREENS) chatShot(screen, draft)
+            chatShot("helper-card", HELPER)
+            chatShot("helper-work", HELPER) {
+                it.press("Hotel prices")
+                it.settle(millis = 1_500)
+            }
+            chatShot("helper-reply", HELPER) {
+                it.press("Hotel prices")
+                it.settle(millis = 1_500)
+                it.press("Reply")
+                it.settle(millis = 1_500)
+            }
             for ((screen, failed) in LIMIT_SCREENS) chatShot(screen, failed, setup = { server.account = FakeAccount(planWithCredit = FakeCredit.plan()) })
             chatShot("chat-limit-picker", LIMIT_SCREENS.getValue("chat-limit-credit")) { it.press("Choose a model"); it.settle(millis = 800) }
             for ((screen, steps) in STEP_SCREENS) {

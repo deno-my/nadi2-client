@@ -105,7 +105,12 @@
     <string name="card_helper_completed">Completed</string>
     <string name="card_helper_failed">Failed</string>
     <string name="card_helper_stopped">Stopped</string>
+    <string name="card_helper_reply">Reply</string>
     <string name="card_helper_stop">Stop</string>
+    <string name="card_helper_open">Open its work</string>
+    <string name="card_helper_hide">Hide its work</string>
+    <string name="card_helper_files">View files in chat</string>
+    <string name="card_helper_close">Close panel</string>
     <string name="card_status_done">Done</string>
     <string name="card_status_cancelled">Cancelled</string>
     <string name="card_status_expired">Expired</string>

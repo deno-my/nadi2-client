@@ -55,7 +55,9 @@ class FakeThreadServer(private val scope: TestScope) {
         }
     }
 
-    val api = Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine))
+    private val transport = AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)
+    val api = Nadi2AppApi(transport)
+    val chat = ChatApi(transport)
 
     fun json(path: String, body: String, status: HttpStatusCode = HttpStatusCode.OK) {
         routes[path] = { respond(body, status, JSON) }
