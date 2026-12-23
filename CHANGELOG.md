@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Pasting a text of more than 4,000 characters offers to attach it as a file or keep it in the message.
 - A chat opened with unread messages has a "New" line where they start, until you write in it.
 - Billing on a Mac: redeem a credit code. An account whose email is not verified enters the code emailed to it first. iPhone and Android phones do not offer it, because of Apple's rules.
 - Account: add a passkey, link Apple or your organization's sign-in, make API keys, export and import your data, and sign in again to delete an account without a password. A new account is offered a passkey once.

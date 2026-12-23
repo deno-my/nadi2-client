@@ -51,6 +51,10 @@
     <string name="chat_step_stopped">Dihentikan</string>
     <string name="chat_step_some_failed">%1$d daripada %2$d gagal</string>
     <string name="chat_page">Halaman</string>
+    <!-- After a long paste: the first line is for screen readers. -->
+    <string name="chat_paste_large">Teks besar ditampal sebaris</string>
+    <string name="chat_paste_as_file">Lampirkan sebagai fail</string>
+    <string name="chat_paste_inline">Kekalkan sebaris</string>
     <string name="chat_uploading">Memuat naik</string>
     <string name="chat_attach">Lampirkan</string>
     <string name="chat_stop">Henti</string>

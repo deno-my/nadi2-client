@@ -469,6 +469,7 @@ fun ChatScreen(
         if (store.send(draft.text.text.toString(), draft.quote)) {
             draft.text.clearText()
             draft.quote = null
+            draft.largePaste = null
         }
     }
     val composerFocus = remember { FocusRequester() }
@@ -507,6 +508,7 @@ fun ChatScreen(
         )
     }
     val canAttach = files != null && readOnlyBanner == null && picker.sources.isNotEmpty()
+    val pasteWatch = remember(draft, canAttach) { if (canAttach) LargePasteWatch { draft.largePaste = it } else null }
     val room = filesState.limits.maxCount - filesState.files.size
     var attachMenuOpen by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
@@ -756,6 +758,7 @@ fun ChatScreen(
                         placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
                         onSend = send,
                         returnSends = enterSends && !wide,
+                        inputTransformation = pasteWatch,
                         modifier = Modifier
                             .widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)
                             .onPreviewKeyEvent { event ->
@@ -794,6 +797,24 @@ fun ChatScreen(
                         modelMenu = modelMenu,
                         above = {
                             draft.quote?.let { ComposerQuote(it.text, onRemove = { draft.quote = null }) }
+                            draft.largePaste?.let { paste ->
+                                LargePasteChoice(
+                                    onAttach = {
+                                        val before = filesState.files.size
+                                        files?.add(listOf(paste.file()))
+                                        // Refused, the text stays and the note under this says why.
+                                        if (files != null && files.state.value.files.size > before) {
+                                            paste.takeBack(draft.text)
+                                            draft.largePaste = null
+                                        }
+                                        composerFocus.requestFocus()
+                                    },
+                                    onKeep = {
+                                        draft.largePaste = null
+                                        composerFocus.requestFocus()
+                                    },
+                                )
+                            }
                             if (files != null) {
                                 ComposerFileChips(filesState.files, onRemove = files::remove, onRetry = files::retry)
                                 SkippedFilesNote(filesState.skipped, filesState.limits, onDismiss = files::dismissSkipped)

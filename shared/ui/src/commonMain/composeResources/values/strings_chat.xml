@@ -57,6 +57,10 @@
     <string name="chat_step_stopped">Stopped</string>
     <string name="chat_step_some_failed">%1$d of %2$d failed</string>
     <string name="chat_page">Page</string>
+    <!-- After a long paste: the first line is for screen readers. -->
+    <string name="chat_paste_large">Large text pasted inline</string>
+    <string name="chat_paste_as_file">Attach as file</string>
+    <string name="chat_paste_inline">Keep inline</string>
     <string name="chat_uploading">Uploading</string>
     <string name="chat_attach">Attach</string>
     <string name="chat_stop">Stop</string>

@@ -17,6 +17,9 @@ import kotlinx.coroutines.CoroutineScope
 class ChatDraft(val files: ComposerFiles? = null) {
     val text = TextFieldState()
     var quote: ReplyQuote? by mutableStateOf(null)
+
+    /** The long text pasted last, until the text changes again. */
+    internal var largePaste: LargePaste? by mutableStateOf(null)
 }
 
 /**
