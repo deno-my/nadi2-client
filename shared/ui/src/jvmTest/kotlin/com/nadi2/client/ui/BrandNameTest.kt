@@ -70,8 +70,8 @@ class BrandNameTest {
     private companion object {
         const val OLD_NAME = "Nadi2"
 
-        /** The cache folder keeps its name so files already there stay found; the others are names of code objects. */
-        val NEVER_SHOWN = setOf("\"Library/Caches/Nadi2\"", "\"Nadi2PageLinks\"", "\"Nadi2 pinch listener\"")
+        /** The cache folder keeps its name so files already there stay found; "Nadi2 credits" is only looked for, in errors saved long ago; the others are names of code objects. */
+        val NEVER_SHOWN = setOf("\"Library/Caches/Nadi2\"", "\"Nadi2PageLinks\"", "\"Nadi2 pinch listener\"", "\"Nadi2 credits\"")
         val TEST_SOURCES = Regex("/src/(\\w*Test|test)/")
         val XML_TEXT = Regex("<(?:string|item)\\b[^>]*>([^<]*)<")
         val COMMENT = Regex("(?m)/\\*[\\s\\S]*?\\*/|^\\s*//.*$")
