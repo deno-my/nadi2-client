@@ -206,6 +206,8 @@ import com.nadi2.client.ui.resources.settings_close
 import com.nadi2.client.ui.resources.settings_style_request
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.templates_add_from
+import com.nadi2.client.ui.spaces.Organizations
+import com.nadi2.client.ui.spaces.SwitchFailed
 import com.nadi2.client.ui.speech.Dictation
 import com.nadi2.client.ui.speech.LocalSpeechSpeed
 import com.nadi2.client.ui.speech.LocalVoiceRecorder
@@ -294,6 +296,47 @@ fun HomeScreen(
     /** Google's own sign-in on this device, to link it to the account. */
     social: SocialSignIn = SocialSignIn.None,
 ) {
+    val scope = rememberCoroutineScope()
+    val organizations = remember(signedIn) { Organizations(session, preferences, scope) }
+    val organization by organizations.state.collectAsStateWithLifecycle()
+    LaunchedEffect(organizations) { organizations.load() }
+    DisposableEffect(organizations) {
+        onDispose {
+            session.actIn(null)
+            if (session.state.value !is SessionState.SignedIn) organizations.forget()
+        }
+    }
+    // What waits in the composers outlives a look into another organization.
+    val drafts = remember(signedIn) { ChatDrafts(scope) { row -> appApiFileUploader(session.appTransport { row.spaceId }) } }
+    val switched = organization.turn > 0
+    key(organization.turn) {
+        OrganizationHome(
+            session, signedIn, organizations, drafts, settings, if (switched) Destination.CHATS else initialDestination, chatPane, chatPaneHeader, preferences,
+            if (switched) HomeStart() else start, notifications, commands, sale, purchases, social,
+        )
+    }
+    SwitchFailed(organizations, organization)
+}
+
+/** The home in one organization. Another starts it over, so that nothing read in one shows in the other. */
+@Composable
+private fun OrganizationHome(
+    session: SessionManager,
+    signedIn: SessionState.SignedIn,
+    organizations: Organizations,
+    drafts: ChatDrafts,
+    settings: AppSettingsStore,
+    initialDestination: Destination,
+    chatPane: (@Composable () -> Unit)?,
+    chatPaneHeader: ChatHeader?,
+    preferences: LocalPreferences,
+    start: HomeStart,
+    notifications: AppNotifications,
+    commands: AppCommands,
+    sale: PlanSale,
+    purchases: Int,
+    social: SocialSignIn,
+) {
     // View models live as long as this signed-in session: signing out clears them.
     val owner = remember(signedIn) {
         object : ViewModelStoreOwner {
@@ -364,7 +407,7 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
             Box(if (viewer.request != null || videos.request != null || menus.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
-                HomeContent(session, signedIn, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands, sale, purchases, social)
+                HomeContent(session, signedIn, organizations, drafts, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands, sale, purchases, social)
             }
             if (pages.fullSize) FullSizePage(pages)
             ImageViewerLayer(viewer)
@@ -379,6 +422,8 @@ fun HomeScreen(
 private fun HomeContent(
     session: SessionManager,
     signedIn: SessionState.SignedIn,
+    organizations: Organizations,
+    drafts: ChatDrafts,
     connect: ProviderConnect,
     settings: AppSettingsStore,
     initialDestination: Destination,
@@ -497,7 +542,7 @@ private fun HomeContent(
     var shownSpace by remember { mutableStateOf(preferences.string(SPACE_KEY)) }
     val leftOpen = remember { HashMap<String?, ChatRow?>() }
     // With the unified inbox on, its "All" tab is the one chosen until the person picks a space.
-    var allChats by remember { mutableStateOf(true) }
+    var allChats by remember { mutableStateOf(organizations.state.value.turn == 0) }
     // Asked for each time, as commands are heard by a composition long past.
     fun spaceNow() = state.list.spaces.let { all -> all.firstOrNull { it.spaceId == shownSpace } ?: all.firstOrNull { it.isCurrent } ?: all.firstOrNull() }
     val space = spaceNow()
@@ -508,6 +553,7 @@ private fun HomeContent(
             openChat = leftOpen[id]
             shownSpace = id
             preferences.setString(SPACE_KEY, id)
+            state.list.spaces.firstOrNull { it.spaceId == id }?.let(organizations::follow)
         }
     }
     // From the tabs: a space, or null for "All".
@@ -608,7 +654,6 @@ private fun HomeContent(
     val usageState by usage.state.collectAsStateWithLifecycle()
     LaunchedEffect(destination) { if (destination == Destination.USAGE) usage.open() }
     // How many files a message may carry and how large, as the server says; its defaults until it answers.
-    val drafts = remember(signedIn) { ChatDrafts(scope) { row -> appApiFileUploader(session.appTransport { row.spaceId }) } }
     LaunchedEffect(signedIn) {
         (session.appApi().me() as? Nadi2Result.Success)?.value?.let {
             drafts.limits = AttachmentLimits.of(it.maxUploadSizeBytes, it.maxAttachmentsPerMessage)
@@ -628,6 +673,14 @@ private fun HomeContent(
     val apps = appCards.model
     val appsOpen by apps.open.collectAsState()
     val appsCategory by apps.category.collectAsState()
+    // The unified inbox moves between organizations without starting over.
+    val organization by organizations.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        snapshotFlow { organization.home }.drop(1).collect {
+            noticesModel.checkCredit()
+            apps.refresh()
+        }
+    }
     LaunchedEffect(destination) { if (destination != Destination.CONNECT) apps.forBot(null) }
     SideEffect {
         appCards.openApp = { appId ->
@@ -1079,7 +1132,11 @@ private fun HomeContent(
                             onOpen = {
                                 usage.readLimits()
                                 readReferral()
+                                scope.launch { organizations.load() }
                             },
+                            organizations = organization.choices,
+                            organization = organization.active,
+                            onOrganization = organizations::switch,
                             onInvite = invite,
                             onCredit = {
                                 settingsModel.openPage(SettingsPage.BILLING)
@@ -1291,7 +1348,7 @@ private fun HomeContent(
                 // A saved page open in the chat goes back to the chat first.
                 swipes = pages?.request == null || phonePages.last().id != open?.key,
             )
-            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels) {
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels, organizations = organizations) {
                 PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
             }
             // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.

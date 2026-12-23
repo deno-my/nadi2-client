@@ -30,6 +30,8 @@ class FakeAccount(
     var image: String? = null,
     /** It is in two organizations, whose chats it reads together. */
     var unifiedInbox: Boolean = false,
+    /** Personal is in one organization and the other spaces in a second, shown one at a time. */
+    var twoOrganizations: Boolean = false,
     /** It is new, with its first things to do. */
     var firstSteps: Boolean = false,
     /** The server also takes an emailed code or a passkey. */
@@ -103,7 +105,7 @@ class FakeAccount(
             plan = "active"
             ok(planJson())
         }
-        "/api/app/organizations" -> ok("""{"activeOrganizationId":"o1","organizations":[${organization("o1", "Aina", "personal")}${if (unifiedInbox) "," + organization("o2", "Acme", "work") else ""}]}""")
+        "/api/app/organizations" -> ok("""{"activeOrganizationId":"o1","organizations":[${organization("o1", "Aina", "personal")}${if (unifiedInbox || twoOrganizations) "," + organization("o2", "Acme", "work", unread = true) else ""}]}""")
         "/api/app/me/preferences" -> {
             body.text("timezone")?.let { timeZone = it }
             ok(meJson())
@@ -112,7 +114,7 @@ class FakeAccount(
         else -> null
     }
 
-    private fun organization(id: String, name: String, space: String) = """{"id":"$id","name":"$name","defaultSpaceId":"$space","spaceIds":["$space"],"canManage":true,"role":"owner","memberCount":1}"""
+    private fun organization(id: String, name: String, space: String, unread: Boolean = false) = """{"id":"$id","name":"$name","defaultSpaceId":"$space","spaceIds":["$space"],"canManage":true,"role":"owner","memberCount":1,"hasUnread":$unread}"""
 
     private fun ok(body: String) = Answer(200, body)
 

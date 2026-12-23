@@ -15,4 +15,6 @@
     <string name="spaces_use_plugins">Plugin</string>
     <string name="spaces_use_servers">Pelayan MCP</string>
     <string name="spaces_continue">Teruskan</string>
+    <string name="spaces_organization">Organisasi</string>
+    <string name="spaces_switch_failed">Tidak dapat menukar Ruang</string>
 </resources>

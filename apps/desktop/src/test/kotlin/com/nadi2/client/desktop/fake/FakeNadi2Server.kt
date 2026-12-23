@@ -264,7 +264,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 } else {
                     spacesServed.incrementAndGet()
-                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups).let { if (account.unifiedInbox) inOrganizations(it) else it }, HttpStatusCode.OK, json)
+                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups).let { if (account.unifiedInbox) inOrganizations(it) else if (account.twoOrganizations) ofOrganization(it, second = request.headers["x-nadi2-space-id"].orEmpty() !in listOf("", "personal")) else it }, HttpStatusCode.OK, json)
                 }
                 "/api/app/models" -> respond(MODELS_JSON, HttpStatusCode.OK, json)
                 "/api/app/models/credentials" -> respond(CREDENTIALS_JSON, HttpStatusCode.OK, json)
@@ -673,6 +673,13 @@ private fun emptySpacesJson(): String {
     val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":false,"bots":[],"groups":[],
         "externalConversations":[],"botSections":[]}"""
     return """{"current":{"id":"personal","name":"Personal","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[$personal]}"""
+}
+
+/** Only the spaces of the organization the request acts in: the personal one, or the others. */
+private fun ofOrganization(json: String, second: Boolean): String {
+    val all = Json.parseToJsonElement(json).jsonObject
+    val spaces = all.getValue("spaces").jsonArray.filter { (it.jsonObject.getValue("id").jsonPrimitive.content != "personal") == second }
+    return JsonObject(all + mapOf("spaces" to JsonArray(spaces), "current" to JsonObject(all.getValue("current").jsonObject + spaces.first().jsonObject.filterKeys { it == "id" || it == "name" }))).toString()
 }
 
 /** The personal space in one organization and the others in a second, as the unified inbox lists them. */

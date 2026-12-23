@@ -175,6 +175,8 @@ internal fun MenuChoice(
     checked: Boolean = false,
     /** Deletes something: the words and icon in red. */
     destructive: Boolean = false,
+    /** Has something new: a dot at the end. */
+    unread: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = Nadi2Theme.colors
@@ -202,6 +204,7 @@ internal fun MenuChoice(
         Text(label, Modifier.weight(1f), color = ink, style = if (desktop) Nadi2Theme.type.control.copy(lineHeight = 16.sp) else Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (detail != null) Text(detail, color = if (onBlue) ink else colors.mutedForeground, style = if (desktop) Nadi2Theme.type.caption else Nadi2Theme.type.secondary, maxLines = 1)
         if (opensMore) Nadi2Icon(Nadi2Icons.ChevronRight, if (desktop) 12.dp else 15.dp, if (onBlue) ink else colors.faintForeground)
+        if (unread) NamedUnreadDot()
         if (checked) Nadi2Icon(Nadi2Icons.Check, if (desktop) 13.dp else 18.dp, if (desktop) ink else colors.link)
         if (!desktop && icon != null) Nadi2Icon(icon, 20.dp, ink, contentDescription = null)
     }

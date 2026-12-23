@@ -78,13 +78,17 @@ class SettingsSectionScope internal constructor() {
         entries += Entry(icon != null) { SettingsRow(title, icon, subtitle, titleColor, iconTint, trailing, onClick, leading, subtitleLines = subtitleLines) }
     }
 
-    /** One choice of a list where exactly one is chosen, such as the app's language: a check marks it. */
-    fun choice(title: String, selected: Boolean, onSelect: () -> Unit) {
+    /** One choice of a list where exactly one is chosen, such as the app's language: a check marks it. A dot says that another is [unread]. */
+    fun choice(title: String, selected: Boolean, unread: Boolean = false, onSelect: () -> Unit) {
         entries += Entry(false) {
             SettingsRow(
                 title, icon = null, subtitle = null, titleColor = null, iconTint = null,
                 // The row itself says it is selected; a described check would replace the row's name.
-                trailing = if (selected) SettingsTrailing.Custom { Nadi2Icon(Nadi2Icons.Check, 20.dp, Nadi2Theme.colors.foreground) } else null,
+                trailing = when {
+                    selected -> SettingsTrailing.Custom { Nadi2Icon(Nadi2Icons.Check, 20.dp, Nadi2Theme.colors.foreground) }
+                    unread -> SettingsTrailing.Custom { NamedUnreadDot() }
+                    else -> null
+                },
                 onClick = null, leading = null,
                 rowModifier = Modifier.selectable(selected, role = Role.RadioButton, onClick = onSelect),
             )

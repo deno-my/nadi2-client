@@ -43,6 +43,7 @@
     <string name="common_back">Kembali</string>
     <string name="common_cancel">Batal</string>
     <string name="common_close">Tutup</string>
+    <string name="common_unread">Belum dibaca</string>
     <string name="menu_chats">Sembang</string>
     <string name="menu_new_chat">Bot Baharu</string>
     <string name="menu_view">Paparan</string>

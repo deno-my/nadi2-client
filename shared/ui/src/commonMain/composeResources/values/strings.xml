@@ -43,6 +43,7 @@
     <string name="common_back">Back</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_close">Close</string>
+    <string name="common_unread">Unread</string>
     <string name="menu_chats">Chats</string>
     <string name="menu_new_chat">New Bot</string>
     <string name="menu_view">View</string>

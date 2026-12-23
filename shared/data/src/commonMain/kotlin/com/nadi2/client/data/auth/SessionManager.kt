@@ -201,7 +201,23 @@ class SessionManager(
      */
     suspend fun onSessionRefused(token: String) {
         val signedIn = state.value as? SessionState.SignedIn ?: return
-        if (signedIn.token == token) forget(signedIn.config)
+        if (signedIn.token != token) return
+        if (homeSpace.value != null) {
+            // The server refuses a space the person is no longer in the same way as a session that ended.
+            mutableHomeSpace.value = null
+            val still = appApi().me()
+            if ((still as? Nadi2Result.Failure)?.error !is Nadi2Error.Unauthorized) return
+        }
+        forget(signedIn.config)
+    }
+
+    private val mutableHomeSpace = MutableStateFlow<String?>(null)
+
+    /** The space a request acts in when it names none; null leaves the choice to the server. */
+    val homeSpace: StateFlow<String?> = mutableHomeSpace.asStateFlow()
+
+    fun actIn(homeSpace: String?) {
+        mutableHomeSpace.value = homeSpace
     }
 
     /**
@@ -244,13 +260,14 @@ class SessionManager(
      */
     fun appTransport(sideThreadId: String? = null, spaceId: () -> String? = { null }): AppApiTransport {
         val config = config
+        val actingIn = { spaceId() ?: homeSpace.value }
         return AppApiTransport(
             config = config,
             token = { (state.value as? SessionState.SignedIn)?.takeIf { it.config == config }?.token },
-            spaceId = spaceId,
+            spaceId = actingIn,
             engine = engine,
             always = listOfNotNull(sideThreadId?.let { "sideThreadId" to it }),
-            before = { method, path, body -> consent.check(this, spaceId(), method, path, body) },
+            before = { method, path, body -> consent.check(this, actingIn(), method, path, body) },
         )
     }
 

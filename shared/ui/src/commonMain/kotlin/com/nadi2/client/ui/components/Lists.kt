@@ -30,12 +30,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.common_unread
 import com.nadi2.client.ui.resources.home_working
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -182,6 +185,13 @@ fun ChatRowItem(
             )
         }
     }
+}
+
+/** The unread dot of a row that says nothing else about it, named for screen readers. */
+@Composable
+internal fun NamedUnreadDot() {
+    val said = stringResource(Res.string.common_unread)
+    UnreadDot(Modifier.semantics { contentDescription = said })
 }
 
 /** The unread dot: 8 points, the one blue in the inbox. */

@@ -125,6 +125,7 @@ import com.nadi2.client.ui.resources.settings_unified_inbox
 import com.nadi2.client.ui.resources.settings_version
 import com.nadi2.client.ui.resources.sharing_title
 import com.nadi2.client.ui.resources.zone_failed
+import com.nadi2.client.ui.spaces.Organizations
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -148,6 +149,8 @@ class SettingsModels(
     val areas: Map<SettingsPage, SettingsArea> = emptyMap(),
     /** Every bot and routine with a model of its own, under Models. */
     val ownModels: OwnModelsViewModel? = null,
+    /** On a phone, the organizations to choose from are on its first page. */
+    val organizations: Organizations? = null,
     /** A phone's Artifacts page, in the sheet. */
     val artifacts: (@Composable () -> Unit)? = null,
 )

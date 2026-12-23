@@ -925,6 +925,14 @@ fun main(args: Array<String>) {
                     scene.settle(millis = 600)
                     interact(scene)
                 }) { Home(Destination.SETTINGS) }
+            // Two organizations: the switcher, and the second one after a switch.
+            val twoOrganizations = { server.account = FakeAccount(twoOrganizations = true) }
+            shot("7b-organizations", ready = if (phone) inSettings else loaded, setup = twoOrganizations, interact = { if (!phone) it.press("Aina Rahman") }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
+            shot("7b-organization-other", ready = if (phone) inSettings else loaded, setup = twoOrganizations, interact = {
+                if (!phone) it.press("Aina Rahman")
+                it.press("Acme")
+                it.settle(millis = 1_500)
+            }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
             sectionShot("7a-spaces", "Spaces")
             sectionShot("7a-space", "Spaces") { it.press("Work") }
             sectionShot("7a-space-rename", "Spaces") { scene ->

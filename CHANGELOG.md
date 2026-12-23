@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Someone in more than one organization can switch between them: in the menu at the picture on a computer, and on the first page of Settings on a phone. Each opens in the Space last used there, and a dot marks one with unread chats.
 - Settings has Spaces: every Space by name, to rename or delete, and New Space. A new Space asks which of your skills, plugins and MCP servers it may use.
 - Dictate a message on a Mac or an iPhone: the microphone in the message box writes what you say. The app asks for the microphone the first time you use it.
 - Settings has Voice: the provider that speaks and transcribes, with a key or a model connection you have, its voice and speech model, a sample to hear, and the playback speed. A bot can have a voice of its own in its profile.

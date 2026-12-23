@@ -16,4 +16,6 @@
     <string name="spaces_use_plugins">Plugins</string>
     <string name="spaces_use_servers">MCP servers</string>
     <string name="spaces_continue">Continue</string>
+    <string name="spaces_organization">Organization</string>
+    <string name="spaces_switch_failed">Could not switch Spaces</string>
 </resources>
