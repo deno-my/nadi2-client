@@ -40,12 +40,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
-import kotlinx.datetime.TimeZone
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -53,6 +47,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.TimeZone
 
 /** The real home at an iPhone's size: the Settings sheet, and going back with a swipe from the left edge. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
@@ -183,6 +183,48 @@ class PhoneSettingsUiTest {
         onNodeWithText("Aina Rahman").assertIsDisplayed()
         onNodeWithText("aina@example.com").assertIsDisplayed()
         onNodeWithContentDescription("Close").performClick()
+        assertSettingsClosed()
+    }
+
+    private fun ComposeUiTest.appConnectIsOpen() = runCatching { onNodeWithContentDescription("Settings, Aina Rahman").assertDoesNotExist() }.isSuccess && shows("App Connect") && !shows("Artifacts")
+
+    @Test
+    fun appConnectOpenedInSettingsGoesBackToSettings() = phone {
+        openSettings()
+        onNodeWithText("Artifacts").performScrollTo()
+        onNodeWithText("App Connect").performClick()
+        waitForIdle()
+        assertTrue(appConnectIsOpen())
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+        // Still where the list was scrolled to.
+        onNodeWithText("App Connect").assertIsDisplayed()
+        onNodeWithText("Artifacts").assertIsDisplayed()
+        // A swipe from the edge goes the same way.
+        onNodeWithText("App Connect").performClick()
+        waitForIdle()
+        assertTrue(appConnectIsOpen())
+        onNodeWithTag(PHONE_PAGE_TAG).performTouchInput { drag(Offset(4f, 400f), Offset(320f, 0f)) }
+        waitForIdle()
+        onNodeWithText("Artifacts").assertIsDisplayed()
+        onNodeWithContentDescription("Close").performClick()
+        assertSettingsClosed()
+    }
+
+    @Test
+    fun appConnectOpenedBesideSearchGoesBackToTheChats() = phone {
+        // Once from Settings, which must not be remembered.
+        openSettings()
+        onNodeWithText("App Connect").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Close").performClick()
+        assertSettingsClosed()
+        onNodeWithContentDescription("App Connect").performClick()
+        waitForIdle()
+        assertTrue(appConnectIsOpen())
+        onNodeWithContentDescription("Back").performClick()
         assertSettingsClosed()
     }
 

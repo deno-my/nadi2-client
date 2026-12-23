@@ -1,5 +1,6 @@
 package com.nadi2.client.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -69,6 +70,7 @@ import com.nadi2.client.ui.resources.home_profile
 import com.nadi2.client.ui.resources.home_spaces
 import com.nadi2.client.ui.resources.invite_open
 import com.nadi2.client.ui.resources.rail_artifacts
+import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_activity_log
 import com.nadi2.client.ui.resources.settings_approvals
@@ -98,7 +100,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** A row of the phone's Settings list. It opens [page], or the Coming soon page where there is none yet. */
+/** A row of the phone's Settings list. It opens [page], or the Coming soon page where there is none yet. App Connect is a page of its own, outside Settings. */
 enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, val page: SettingsPage? = null) {
     GENERAL(Res.string.settings_general, Nadi2Icons.Settings, SettingsPage.GENERAL),
     MODEL(Res.string.settings_models, Nadi2Icons.Cpu, SettingsPage.MODELS),
@@ -111,6 +113,7 @@ enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, va
     USAGE(Res.string.rail_usage, Nadi2Icons.Gauge, SettingsPage.USAGE),
     BILLING(Res.string.settings_billing, Nadi2Icons.CreditCard, SettingsPage.BILLING),
     ACTIVITY_LOG(Res.string.settings_activity_log, Nadi2Icons.FileText, SettingsPage.ACTIVITY_LOG),
+    APP_CONNECT(Res.string.rail_connect, Nadi2Icons.Blocks),
     ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers, SettingsPage.ARTIFACTS),
 
     /** The person's own row, over the groups. */
@@ -121,7 +124,7 @@ enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, va
 val PhoneSettingsGroups: List<List<PhoneSettingsRow>> = listOf(
     PhoneSettingsRow.GENERAL..PhoneSettingsRow.COMPUTERS,
     PhoneSettingsRow.USAGE..PhoneSettingsRow.ACTIVITY_LOG,
-    PhoneSettingsRow.ARTIFACTS..PhoneSettingsRow.ARTIFACTS,
+    PhoneSettingsRow.APP_CONNECT..PhoneSettingsRow.ARTIFACTS,
 ).map { range -> PhoneSettingsRow.entries.filter { it in range } }
 
 /** The space between the status bar and the sheet. */
@@ -204,8 +207,8 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
     val creditPage = PhonePage(UsagePage.CREDIT) { SheetPage(stringResource(Res.string.usage_credit), onBack = back, onClose = close) { CreditContent(usage, usageState) } }
     add(
         PhonePage("settings") {
-            SheetPage(stringResource(Res.string.settings_title), onBack = null, onClose = close) {
-                SettingsHome(state, usageState, viewModel::openRow, viewModel::requestSignOut, models.onInvite, models.organizations)
+            SheetPage(stringResource(Res.string.settings_title), onBack = null, onClose = close, scroll = models.homeScroll ?: rememberScrollState()) {
+                SettingsHome(state, usageState, { if (it == PhoneSettingsRow.APP_CONNECT) models.onAppConnect() else viewModel.openRow(it) }, viewModel::requestSignOut, models.onInvite, models.organizations)
             }
         },
     )
@@ -324,9 +327,9 @@ internal fun SheetFrame(title: String, onBack: (() -> Unit)?, onClose: () -> Uni
 
 /** A [SheetFrame] whose groups scroll. */
 @Composable
-internal fun SheetPage(title: String, onBack: (() -> Unit)?, onClose: () -> Unit, content: @Composable () -> Unit) = SheetFrame(title, onBack, onClose) {
+internal fun SheetPage(title: String, onBack: (() -> Unit)?, onClose: () -> Unit, scroll: ScrollState = rememberScrollState(), content: @Composable () -> Unit) = SheetFrame(title, onBack, onClose) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = 6.dp).navigationBarsPadding().padding(bottom = 12.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).imePadding().padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = 6.dp).navigationBarsPadding().padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) { content() }
 }

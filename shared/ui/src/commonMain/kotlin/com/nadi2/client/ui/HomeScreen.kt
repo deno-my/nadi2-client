@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -726,7 +727,17 @@ private fun HomeContent(
             apps.refresh()
         }
     }
-    LaunchedEffect(destination) { if (destination != Destination.CONNECT) apps.forBot(null) }
+    // App Connect goes back to where a phone opened it: Settings, or the chats.
+    var connectFromSettings by remember { mutableStateOf(false) }
+    val leaveConnect = { destination = if (connectFromSettings) Destination.SETTINGS else Destination.CHATS }
+    val settingsScroll = rememberScrollState()
+    LaunchedEffect(destination) {
+        if (destination != Destination.CONNECT) {
+            apps.forBot(null)
+            connectFromSettings = false
+        }
+        if (destination != Destination.CONNECT && destination != Destination.SETTINGS) settingsScroll.scrollTo(0)
+    }
     SideEffect {
         appCards.openApp = { appId ->
             apps.showTab(AppsTab.ALL)
@@ -1616,7 +1627,7 @@ private fun HomeContent(
                 }
                 if (linkedPageAlone && pages != null) add(page("saved page") { PhoneSavedPage(pages) })
                 if (destination == Destination.CONNECT) {
-                    add(page("connect") { PhoneAppConnectPage(apps, artifactBots.rows, onBack = { destination = Destination.CHATS }) })
+                    add(page("connect") { PhoneAppConnectPage(apps, artifactBots.rows, onBack = leaveConnect) })
                     appsCategory?.let { id -> add(page("connect category $id") { PhoneAppCategoryPage(apps, id, onBack = { apps.showCategory(null) }) }) }
                     appsOpen?.let { key -> add(page("connect app $key") { PhoneAppPage(apps, key, artifactBots.rows, onBack = { apps.open(null) }) }) }
                 }
@@ -1628,7 +1639,7 @@ private fun HomeContent(
                         phoneArtifact != null -> phoneArtifact = null
                         destination == Destination.CONNECT && appsOpen != null -> apps.open(null)
                         destination == Destination.CONNECT && appsCategory != null -> apps.showCategory(null)
-                        destination == Destination.CONNECT -> destination = Destination.CHATS
+                        destination == Destination.CONNECT -> leaveConnect()
                         linkedPageAlone -> pages?.close()
                         botArtifacts != null -> botArtifacts = null
                         profileBot != null -> profileBot = null
@@ -1639,7 +1650,10 @@ private fun HomeContent(
                 // A saved page open in the chat goes back to the chat first.
                 swipes = pages?.request == null || phonePages.last().id != open?.key,
             )
-            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels, organizations = organizations) {
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels, organizations = organizations, onAppConnect = {
+                connectFromSettings = true
+                destination = Destination.CONNECT
+            }, homeScroll = settingsScroll) {
                 PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
             }
             // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.

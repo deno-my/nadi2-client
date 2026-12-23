@@ -1,5 +1,6 @@
 package com.nadi2.client.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
@@ -153,6 +154,10 @@ class SettingsModels(
     val ownModels: OwnModelsViewModel? = null,
     /** On a phone, the organizations to choose from are on its first page. */
     val organizations: Organizations? = null,
+    /** Opens App Connect from a phone's Settings. */
+    val onAppConnect: () -> Unit = {},
+    /** Where a phone's first page is scrolled to, for as long as Settings is open or a page it led to is. */
+    val homeScroll: ScrollState? = null,
     /** A phone's Artifacts page, in the sheet. */
     val artifacts: (@Composable () -> Unit)? = null,
 )
