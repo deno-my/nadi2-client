@@ -118,6 +118,14 @@ class Organizations(private val session: SessionManager, private val preferences
         }
     }
 
+    /** Whether the person is in the space [spaceId], in any of their organizations. */
+    suspend fun has(spaceId: String?): Boolean {
+        fun listed() = state.value.list.organizations.any { spaceId in it.spaceIds }
+        if (spaceId == null || listed()) return spaceId != null
+        load()
+        return listed()
+    }
+
     /** Opens a space the person has just joined, or [target] in it, in whichever organization it is. */
     fun enter(spaceId: String, target: SearchTarget? = null) {
         switching?.cancel()

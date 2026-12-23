@@ -26,4 +26,17 @@ class AppCommandsTest {
         runCurrent()
         assertEquals(emptyList(), again)
     }
+
+    @Test
+    fun aChatTappedWithNobodySignedInNeverOpensForTheNextPerson() = runTest {
+        val commands = AppCommands()
+        commands.send(AppCommand.OpenChat("before"))
+        commands.signedIn = false
+        commands.send(AppCommand.OpenChat("while signed out"))
+        commands.signedIn = true
+        val heard = mutableListOf<AppCommand>()
+        backgroundScope.launch { commands.commands.collect { heard += it } }
+        runCurrent()
+        assertEquals(emptyList(), heard)
+    }
 }

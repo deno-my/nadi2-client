@@ -55,6 +55,11 @@ The Compose desktop plugin has no separate debug bundle id, so `apps/desktop/bui
 
 - The paid plans on iPhone are the App Store subscriptions `com.nadi2.app.sub.monthly` and `com.nadi2.app.sub.yearly`. The app shows the price the store gives.
 
+### Notifications
+
+- iOS: the App ID needs the Push Notifications and Communication Notifications capabilities. The extension that adds the bot's picture has an App ID and a provisioning profile of its own, `com.nadi2.app.notifications`. A Debug build registers with Apple's sandbox and a Release build with production; the server has to send with the same one, for the same bundle ID.
+- Mac: nothing to set up. macOS lists the app in Notification settings once it has asked.
+
 ## Release process (planned)
 
 1. Update `CHANGELOG.md`: move entries from `Unreleased` into a new version section.

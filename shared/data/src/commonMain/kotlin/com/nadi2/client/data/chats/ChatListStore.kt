@@ -356,7 +356,7 @@ class ChatListStore(
                     is LiveUpdate.Event -> if (update.value.type in LIST_CHANGES) {
                         update.value.alert?.let { alert ->
                             ChatAlert.kindOf(alert.kind)?.let { kind ->
-                                mutableAlerts.tryEmit(ChatAlert(kind, alert.title, alert.body, alert.botId, alert.groupId))
+                                mutableAlerts.tryEmit(ChatAlert(kind, alert.title, alert.body, alert.botId, alert.groupId, alert.spaceId, alert.threadId, elsewhere = alert.externalConversationId != null))
                             }
                         }
                         // Bursts of signals become one load.

@@ -7,6 +7,11 @@
 	<!-- The app uses only the system's HTTPS, which is exempt from export compliance documents. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- Lets the notification extension show a message with its sender. -->
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>INSendMessageIntent</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<!-- The brand mark on the app's background, as the shared app's start-up screen draws it, so a cold start never shows an empty screen. -->

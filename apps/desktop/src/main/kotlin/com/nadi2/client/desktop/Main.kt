@@ -8,14 +8,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.MenuBar
 import com.nadi2.client.data.notify.AppNotifications
+import com.nadi2.client.data.notify.NewsInFront
+import com.nadi2.client.data.notify.PushNews
 import com.nadi2.client.ui.AppCommand
+import com.nadi2.client.ui.AppShell
 import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.ui.AppMenuLabels
+import com.nadi2.client.ui.notify.MacNotifications
+import com.nadi2.client.ui.notify.png
+import com.nadi2.client.ui.toCommand
 import java.awt.Frame
 import java.awt.event.WindowEvent
 import java.awt.event.WindowFocusListener
 import javax.swing.SwingUtilities
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.swing.Swing
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -32,6 +41,9 @@ import com.nadi2.client.ui.signin.DesktopSocialSignIn
 import java.awt.Desktop
 import java.net.URI
 
+/** The width in pixels of a bot's picture beside its news. */
+private const val NEWS_PICTURE = 128
+
 fun main() {
     // The tray icon is drawn as a shape; macOS then colours it to suit a light or dark menu bar.
     System.setProperty("apple.awt.enableTemplateImages", "true")
@@ -39,10 +51,13 @@ fun main() {
     // Focused while any window of the app is the active one; notifications wait for the background.
     val appActive = MutableStateFlow(true)
     var bringToFront: () -> Unit = {}
-    val notifier = TrayNotifier { alert ->
+    val shell = AppShell()
+    val open: (PushNews) -> Unit = { news ->
         bringToFront()
-        commands.send(AppCommand.OpenChat(alert.botId, alert.groupId))
+        commands.send(news.toCommand())
     }
+    val tray = TrayNotifier { open(PushNews(it)) }
+    val notifier = MacNotifications.ofThisApp(tray, picture = { alert -> shell.faceOf(alert.botId)?.let { face -> withContext(Dispatchers.Swing) { face.png(NEWS_PICTURE) } } }, onOpen = open) ?: tray
     // A packaged app names its own launcher; `./gradlew run` does not.
     val development = System.getProperty("jpackage.app-path") == null
     val browser = LoopbackBrowserAuthLauncher { url -> openInBrowser(url) }
@@ -59,8 +74,9 @@ fun main() {
         sale = PlanSale.Browser,
         defaultConfig = serverFromEnvironment(),
         preferences = JavaLocalPreferences(),
-        notifications = AppNotifications(appActive, notifier),
+        notifications = AppNotifications(appActive, notifier, NewsInFront.OTHER_CHATS),
         commands = commands,
+        shell = shell,
     )
 
     application {

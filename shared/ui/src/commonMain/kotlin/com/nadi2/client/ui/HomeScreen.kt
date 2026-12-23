@@ -105,6 +105,7 @@ import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.models.OwnModel
 import com.nadi2.client.data.models.OwnModelsReader
 import com.nadi2.client.data.notify.AppNotifications
+import com.nadi2.client.data.notify.ChatAlert
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.onboarding.FirstStep
 import com.nadi2.client.data.onboarding.checklist
@@ -308,6 +309,8 @@ fun HomeScreen(
     val organizations = remember(signedIn) { Organizations(session, preferences, scope) }
     val organization by organizations.state.collectAsStateWithLifecycle()
     LaunchedEffect(organizations) { organizations.load() }
+    // The server sends this session's news to the device from here on, also while the app is closed.
+    LaunchedEffect(signedIn, notifications) { notifications.push?.register(session.appApi()) }
     DisposableEffect(organizations) {
         onDispose {
             session.actIn(null)
@@ -745,8 +748,7 @@ private fun HomeContent(
     // A message to show when its chat opens: the chat's key and the message.
     var jumpToMessage by remember { mutableStateOf<Pair<Any, String>?>(null) }
     val finder = remember { ChatSearch({ session.appTransport { it } }, organizations::spacesElsewhere, scope) { organizations.state.value.list.organizations.flatMapTo(HashSet()) { it.pausedSpaceIds } } }
-    val openFound: (SearchTarget) -> Unit = { found ->
-        val row = state.list.botRow(found.botId)
+    val openFoundRow: (SearchTarget, ChatRow?) -> Unit = { found, row ->
         if (row != null) {
             found.messageId?.let { jumpToMessage = row.key to it }
             openRow(row)
@@ -760,9 +762,10 @@ private fun HomeContent(
             organizations.enter(found.spaceId, found)
         }
     }
+    val openFound: (SearchTarget) -> Unit = { openFoundRow(it, state.list.foundRow(it)) }
     var startFound by remember { mutableStateOf(start.found) }
     LaunchedEffect(state.list, startFound) {
-        val found = startFound?.takeIf { state.list.botRow(it.botId) != null } ?: return@LaunchedEffect
+        val found = startFound?.takeIf { state.list.foundRow(it) != null } ?: return@LaunchedEffect
         startFound = null
         openFound(found)
     }
@@ -937,17 +940,34 @@ private fun HomeContent(
     val onCleared: (ChatRow) -> Unit = { if (openChat?.key == it.key) cleared++ }
     val searchFocus = remember { FocusRequester() }
     var focusSearch by remember { mutableStateOf(0) }
-    // Chat news becomes a system notification while the app is in the background.
-    LaunchedEffect(store, notifications) { notifications.deliver(store.alerts) { settingsModel.state.value.account.chat?.sounds ?: true } }
+    val shell = LocalAppShell.current
+    val photos = LocalBotPhotos.current
+    DisposableEffect(shell, store) {
+        shell.faceOf = { id -> store.state.value.list.botRow(id)?.let { row -> BotFace(id, row.color, row.logoAvatar, row.color?.let { photos?.image(it) }) } }
+        onDispose { shell.clear() }
+    }
+    // Chat news becomes a system notification, but for the chat the person is looking at.
+    LaunchedEffect(store, notifications) {
+        notifications.deliver(store.alerts, isOpen = { destination == Destination.CHATS && openChat?.isOf(it) == true }) { settingsModel.state.value.account.chat?.sounds ?: true }
+    }
     // The app icon counts the unread chats of every space. A snoozed chat joins them as it comes back.
     LaunchedEffect(store, notifications) {
         val minutes = flow { while (true) { emit(Unit); delay(1.minutes) } }
-        notifications.showUnread(combine(store.state, minutes) { s, _ -> s.list.unread(Clock.System.now()) })
+        notifications.showUnread(combine(store.state, minutes) { s, _ -> s.list.unread(Clock.System.now()) }) { store.refresh() }
     }
     val searchChats: () -> Unit = {
         destination = Destination.CHATS
         if (!sidebarState.expanded) sidebar.toggle()
         focusSearch++
+    }
+    // A chat asked for from outside the app takes the place of what covers the chats.
+    val showCommanded: (SearchTarget, ChatRow) -> Unit = { found, row ->
+        phoneArtifact = null
+        botArtifacts = null
+        profileBot = null
+        settingsModel.closePage()
+        pages?.close()
+        openFoundRow(found, row)
     }
     LaunchedEffect(commands) {
         commands.commands.collect { command ->
@@ -972,13 +992,15 @@ private fun HomeContent(
                 }
                 // The open chat answers these.
                 AppCommand.ModelPicker, AppCommand.NextThinking -> Unit
-                // The list may still be on its way when a notification started the app.
                 is AppCommand.OpenChat -> launch {
-                    fun row(list: ChatList) = command.groupId?.let { list.row(ChatRow.Kind.GROUP, it) } ?: list.botRow(command.botId).takeIf { command.groupId == null }
-                    withTimeoutOrNull(OPEN_CHAT_WAIT) { store.state.mapNotNull { row(it.list) }.first() }?.let {
-                        openRow(it)
-                        profileBot = null
-                        destination = Destination.CHATS
+                    val found = SearchTarget(command.spaceId.orEmpty(), command.botId.orEmpty(), command.messageId, groupId = command.groupId)
+                    // The list may still be on its way when a notification started the app, and may not have a new chat yet.
+                    withTimeoutOrNull(OPEN_CHAT_WAIT) {
+                        store.state.first { it.loaded && !it.unreachable || it.list.foundRow(found) != null }
+                        if (store.state.value.list.foundRow(found) == null) store.refresh()
+                        val row = store.state.value.list.foundRow(found)
+                        if (row != null) showCommanded(found, row)
+                        else if (organizations.has(command.spaceId)) organizations.enter(command.spaceId.orEmpty(), found)
                     }
                 }
             }
@@ -1865,6 +1887,11 @@ internal const val SPACE_KEY = "spaces.shown"
 
 /** The list's row for a bot's chat, if the list has it yet. */
 private fun ChatList.botRow(botId: String): ChatRow? = row(ChatRow.Kind.BOT, botId)
+
+private fun ChatList.foundRow(found: SearchTarget): ChatRow? = found.groupId?.let { row(ChatRow.Kind.GROUP, it) } ?: botRow(found.botId).takeIf { found.groupId == null }
+
+/** Whether this is the chat [alert] is about. */
+private fun ChatRow.isOf(alert: ChatAlert): Boolean = !alert.elsewhere && if (alert.groupId != null) kind == ChatRow.Kind.GROUP && id == alert.groupId else kind == ChatRow.Kind.BOT && id == alert.botId
 
 /** How the bots of a space look, for a chat that another of them works in. */
 private fun ChatList.botsOf(spaceId: String?): List<ChatMember> = spaces.firstOrNull { it.spaceId == spaceId }?.rows.orEmpty()

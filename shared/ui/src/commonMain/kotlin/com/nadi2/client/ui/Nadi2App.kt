@@ -73,6 +73,8 @@ class Nadi2Environment(
     val commands: AppCommands = AppCommands(),
     /** Whether sign-in offers another server. Only development builds do. */
     val canChangeServer: Boolean = false,
+    /** What the home tells the platform shell. */
+    val shell: AppShell = AppShell(),
 ) {
     val session: SessionManager = SessionManager(SessionTokenStore(secureStore), browser, defaultConfig)
 
@@ -106,6 +108,7 @@ fun Nadi2App(
         environment.canChangeServer,
         environment.social,
         environment.sale,
+        environment.shell,
         menu,
     )
 }
@@ -122,11 +125,19 @@ fun Nadi2App(
     canChangeServer: Boolean = false,
     social: SocialSignIn = SocialSignIn.None,
     sale: PlanSale = PlanSale.None,
+    shell: AppShell = remember { AppShell() },
     menu: @Composable (AppMenuLabels) -> Unit = {},
 ) {
     LaunchedEffect(session) { session.restore() }
-    // The next person to sign in here may have a new account.
-    LaunchedEffect(session) { session.state.collect { if (it is SessionState.SignedOut) preferences.setBoolean(ONBOARDED, false) } }
+    LaunchedEffect(session) {
+        session.state.collect {
+            commands.signedIn = it !is SessionState.SignedOut
+            if (it !is SessionState.SignedOut) return@collect
+            // The next person to sign in here may have a new account.
+            preferences.setBoolean(ONBOARDED, false)
+            notifications.signedOut()
+        }
+    }
     val chosen by settings.settings.collectAsStateWithLifecycle()
     ProvideAppLanguage(chosen.language.tag) {
         menu(appMenuLabels())
@@ -138,7 +149,11 @@ fun Nadi2App(
                     is SessionState.SignedOut -> OwnViewModels { SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer, preferences) }
                     is SessionState.SignedIn -> key(s) {
                         AiConsentQuestion(session.consent)
-                        SignedInApp(session, sale, preferences) { start, purchases -> HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social) }
+                        SignedInApp(session, sale, preferences) { start, purchases ->
+                            CompositionLocalProvider(LocalAppShell provides shell) {
+                                HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social)
+                            }
+                        }
                     }
                 }
             }

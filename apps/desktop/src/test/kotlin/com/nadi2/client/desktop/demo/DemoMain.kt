@@ -27,6 +27,8 @@ import com.nadi2.client.ui.AppCommand
 import com.nadi2.client.ui.AppCommands
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.nadi2.client.ui.Nadi2App
+import com.nadi2.client.ui.notify.MacNotifications
+import com.nadi2.client.ui.toCommand
 import java.io.File
 import java.util.prefs.Preferences
 
@@ -66,12 +68,13 @@ fun main() {
     System.getenv("NADI2_DEMO_THEME")?.let { preferences.setString(AppSettingsStore.KEY_APPEARANCE, it) }
 
     val commands = AppCommands()
-    val tray = TrayNotifier { commands.send(AppCommand.OpenChat(it.botId, it.groupId)) }
+    val tray = TrayNotifier { commands.send(AppCommand.OpenChat(it.botId, it.groupId, it.spaceId)) }
+    val system = MacNotifications.ofThisApp(tray, onOpen = { commands.send(it.toCommand()) }) ?: tray
     // macOS draws the badge only on a packaged app that may notify, so it is also said here.
-    val notifier = object : SystemNotifier by tray {
+    val notifier = object : SystemNotifier by system {
         override fun badge(unread: Int) {
             println("Nadi Bot demo: $unread on the app icon.")
-            tray.badge(unread)
+            system.badge(unread)
         }
     }
 

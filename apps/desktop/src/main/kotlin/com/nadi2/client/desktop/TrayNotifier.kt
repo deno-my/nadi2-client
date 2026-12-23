@@ -14,8 +14,9 @@ import java.awt.image.BufferedImage
 import javax.swing.SwingUtilities
 
 /**
- * Shows chat alerts as system notifications through the desktop's tray: Notification Center on
- * macOS (which asks once whether to allow them), the notification area on Windows and Linux.
+ * Shows chat alerts as system notifications through the desktop's tray: the notification area on
+ * Windows and Linux, and Notification Center for a Mac app that runs outside a bundle (a packaged
+ * one has `MacNotifications`).
  * The tray icon is added with the first notification and stays while the app runs. Clicking the
  * notification calls [onOpen] for the alert it showed last, which brings the app forward.
  */
