@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.said
 import com.nadi2.client.data.apps.BotAccess
 import com.nadi2.client.data.apps.LibrarySkill
 import com.nadi2.client.data.apps.SkillDocument
@@ -274,7 +275,7 @@ internal fun ImportSkillDialog(model: SkillsModel, onDismiss: () -> Unit) {
             scope.launch {
                 when (val answer = model.api.preview(typed.trim())) {
                     is Nadi2Result.Success -> found = answer.value
-                    is Nadi2Result.Failure -> error = answer.error.message
+                    is Nadi2Result.Failure -> error = answer.error.said
                 }
                 busy = false
             }

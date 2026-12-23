@@ -8,6 +8,7 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.map
+import com.nadi2.client.core.said
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -119,7 +120,7 @@ class BotTemplatesStore(private val api: BotTemplatesApi) {
     suspend fun refresh() {
         when (val result = api.list()) {
             is Nadi2Result.Success -> mutableState.update { it.copy(templates = result.value, loaded = true, error = null) }
-            is Nadi2Result.Failure -> mutableState.update { it.copy(error = if (it.templates.isEmpty()) result.error.message else null) }
+            is Nadi2Result.Failure -> mutableState.update { it.copy(error = if (it.templates.isEmpty()) result.error.said else null) }
         }
     }
 

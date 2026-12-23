@@ -1,5 +1,6 @@
 package com.nadi2.client.api
 
+import com.nadi2.client.core.AppMessages
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import kotlinx.serialization.Serializable
@@ -43,7 +44,7 @@ suspend fun AppApiTransport.downloadFile(
     onChunk: suspend (ByteArray, Int) -> Unit,
 ): Nadi2Result<String?> {
     if (artifactId.isBlank() || artifactId.any { !it.isLetterOrDigit() && it != '-' && it != '_' }) {
-        return Nadi2Result.Failure(Nadi2Error.Unexpected("This file cannot be opened."))
+        return Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.FILE_CANNOT_OPEN))
     }
     return download("$FILES_PATH/$artifactId", listOf("botId" to botId, "groupId" to groupId), maxBytes, onChunk)
 }

@@ -92,7 +92,7 @@
         "ms": {
           "stringUnit": {
             "state": "translated",
-            "value": "Biarkan kosong untuk menggunakan sembang yang terakhir anda buka."
+            "value": "Biarkan kosong untuk menggunakan chat yang terakhir anda buka."
           }
         }
       }
@@ -172,7 +172,7 @@
         "ms": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buka sembang bot dalam Nadi Bot."
+            "value": "Buka chat bot dalam Nadi Bot."
           }
         }
       }

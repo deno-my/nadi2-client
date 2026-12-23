@@ -192,6 +192,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Reasons the app gives itself, such as why a message was not sent, a pin or a reaction failed or a file did not open, show in Malay too. The Malay says "chat" everywhere.
 - On a phone, a menu opens under the button it belongs to instead of at the other side of the page.
 - A bot that helps in another bot's chat has its own picture there, on the Working row and on the lines between bots.
 - On a phone, a swipe back from a saved page open in a chat leads to the chat, and the page follows the finger. Before, it left the chat too.

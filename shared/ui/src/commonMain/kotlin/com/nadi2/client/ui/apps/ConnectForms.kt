@@ -42,6 +42,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.said
 import com.nadi2.client.data.apps.AddressProblem
 import com.nadi2.client.data.apps.AppAccount
 import com.nadi2.client.data.apps.BotAccess
@@ -318,7 +319,7 @@ internal fun ClientDialog(model: AppsViewModel, account: AppAccount, appName: St
                 setup = answer.value
                 answer.value.clientId?.let(id::setTextAndPlaceCursorAtEnd)
             }
-            is Nadi2Result.Failure -> error = answer.error.message
+            is Nadi2Result.Failure -> error = answer.error.said
         }
     }
     FormDialog(stringResource(Res.string.client_title, accountTitle(appName, account.name)), onDismiss) {

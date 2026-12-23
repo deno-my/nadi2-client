@@ -43,12 +43,14 @@ import androidx.lifecycle.ViewModel
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewModelScope
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.said
 import com.nadi2.client.data.routines.Routine
 import com.nadi2.client.data.routines.RoutineContext
 import com.nadi2.client.data.routines.RoutineDraft
 import com.nadi2.client.data.routines.RoutinesApi
 import com.nadi2.client.data.routines.RoutinesStore
 import com.nadi2.client.data.routines.SaveResult
+import com.nadi2.client.ui.said
 import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
@@ -153,7 +155,7 @@ class RoutinesViewModel(
         work.launch {
             when (val result = store.runNow(id)) {
                 is Nadi2Result.Success -> mutableToast.value = StartedToast(id, result.value.groupId, ++serial)
-                is Nadi2Result.Failure -> store.showNotice(result.error.message)
+                is Nadi2Result.Failure -> store.showNotice(result.error.said)
             }
             mutableStarting.value -= id
         }
@@ -168,7 +170,7 @@ class RoutinesViewModel(
         work.launch {
             when (val result = api.ensureWebhook(botId)) {
                 is Nadi2Result.Success -> result.value.secret?.let(onNewKey)
-                is Nadi2Result.Failure -> store.showNotice(result.error.message)
+                is Nadi2Result.Failure -> store.showNotice(result.error.said)
             }
         }
     }
@@ -178,7 +180,7 @@ class RoutinesViewModel(
         work.launch {
             when (val result = api.rotateWebhook(botId)) {
                 is Nadi2Result.Success -> result.value.secret?.let(onNewKey)
-                is Nadi2Result.Failure -> onFailed(result.error.message)
+                is Nadi2Result.Failure -> onFailed(result.error.said)
             }
         }
     }
@@ -451,7 +453,7 @@ internal fun RoutineNotice(notice: String?, onDismiss: () -> Unit) {
     val fade = if (LocalReduceMotion.current) 0 else 1
     AnimatedVisibility(notice != null, enter = fadeIn(tween(160 * fade)), exit = fadeOut(tween(220 * fade))) {
         Text(
-            notice.orEmpty(),
+            said(notice.orEmpty()),
             Modifier.fillMaxWidth().padding(top = Nadi2Spacing.sm, start = if (Nadi2Theme.isDesktop) 0.dp else Nadi2Spacing.lg).semantics { liveRegion = LiveRegionMode.Polite },
             color = Nadi2Theme.colors.destructive,
             style = Nadi2Theme.type.caption,

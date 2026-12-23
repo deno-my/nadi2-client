@@ -65,7 +65,7 @@ class ThreadSendTest {
         runCurrent()
         assertEquals("true", body(server.bodies.last { "Only near" in it })["helperReply"].toString())
         val failed = store.state.value.messages.last()
-        assertEquals("This helper is no longer working. Check the chat for updates.", failed.sendError)
+        assertEquals("This helper is no longer working. Check the chat for updates.", failed.sendError?.message)
 
         // Sent again it is still for the helper, even once that has ended: it must not start a reply of the bot's.
         server.json("/api/app/thread", thread(listOf(helper("completed"))))
@@ -345,7 +345,7 @@ class ThreadSendTest {
 
         val failed = store.state.value.messages.single()
         assertEquals(Delivery.FAILED, failed.delivery)
-        assertTrue(failed.sendError!!.isNotBlank())
+        assertTrue(failed.sendError!!.message.isNotBlank())
     }
 
     @Test
@@ -430,7 +430,7 @@ class ThreadSendTest {
         store.stopReplies()
 
         assertFalse(store.state.value.stopping)
-        assertTrue(store.state.value.notice!!.startsWith("Could not stop"))
+        assertTrue(store.state.value.notice?.kind == FailedAction.Kind.STOP)
         assertTrue(store.state.value.working)
     }
 

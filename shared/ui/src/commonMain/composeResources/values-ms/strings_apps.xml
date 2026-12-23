@@ -12,7 +12,7 @@
         <item quantity="other">%1$d apl</item>
     </plurals>
     <string name="apps_no_match">Tiada apl yang sepadan dengan “%1$s”</string>
-    <string name="apps_no_match_text">Semak ejaan, atau tanya bot anda dalam sembang. Ia boleh mencari dan menyambungkan apl yang tiada dalam senarai ini.</string>
+    <string name="apps_no_match_text">Semak ejaan, atau tanya bot anda dalam chat. Ia boleh mencari dan menyambungkan apl yang tiada dalam senarai ini.</string>
     <string name="apps_load_failed">Apl tidak dapat dimuatkan</string>
     <string name="apps_load_failed_text">Semak sambungan anda dan cuba lagi.</string>
     <string name="apps_try_again">Cuba lagi</string>
@@ -213,7 +213,7 @@
 
     <string name="bot_apps_section">Apl</string>
     <string name="bot_apps_row">Apl yang boleh digunakan oleh %1$s</string>
-    <string name="bot_apps_text">Hidupkan apl untuk membenarkan %1$s menggunakannya dalam sembang dan rutin.</string>
+    <string name="bot_apps_text">Hidupkan apl untuk membenarkan %1$s menggunakannya dalam chat dan rutin.</string>
     <string name="bot_apps_all_note">Mematikan apl yang dihidupkan untuk semua bot mengekalkannya untuk bot anda yang lain.</string>
     <string name="bot_apps_on_for_all">Dihidupkan untuk semua bot</string>
     <string name="bot_apps_connect_another">Sambungkan apl lain</string>

@@ -42,7 +42,7 @@ class PinsTest {
         val pins = PinsStore(server.api, target)
         assertFalse(pins.setPinned("m9", pinned = true))
         assertEquals(emptyList(), pins.state.value.pins)
-        assertEquals("Unpin a message before adding another.", pins.state.value.notice)
+        assertEquals(FailedAction.Kind.PINS_FULL to "Unpin a message before adding another.", pins.state.value.notice?.let { it.kind to it.error.message })
         assertEquals(emptyList(), server.paths("/api/app/thread/pins"))
     }
 
@@ -55,7 +55,7 @@ class PinsTest {
         server.json("/api/app/thread/pin", """{"code":"INTERNAL","status":500,"message":"Try again"}""", HttpStatusCode.InternalServerError)
         assertFalse(pins.setPinned("m2", pinned = false))
         assertEquals(listOf(Pin("m2", "Flights")), pins.state.value.pins)
-        assertEquals("Could not unpin: Try again", pins.state.value.notice)
+        assertEquals(FailedAction.Kind.UNPIN to "Try again", pins.state.value.notice?.let { it.kind to it.error.message })
     }
 
     @Test

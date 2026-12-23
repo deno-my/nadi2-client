@@ -66,4 +66,18 @@
     <string name="settings_chat_tools">Show tool activity and thinking</string>
     <string name="settings_chat_web_images">Load web images automatically</string>
     <string name="settings_chat_failed">Could not save. Try again.</string>
+    <string name="error_unreadable">The server sent an answer this app cannot read.</string>
+    <string name="error_file_open">This file cannot be opened.</string>
+    <string name="error_file_large">The file is too large to open here.</string>
+    <string name="error_file_read">The file could not be read.</string>
+    <string name="error_file_save">The file could not be saved.</string>
+    <string name="error_app_not_listed">This app is not in the catalog.</string>
+    <string name="error_no_sign_in_page">This app cannot open a sign-in page here.</string>
+    <string name="error_microsoft">The Microsoft sign-in did not finish.</string>
+    <string name="error_browser">The browser could not open.</string>
+    <string name="error_sign_in_start">The server did not start the sign-in.</string>
+    <string name="error_sign_out_first">Sign out before you change the server.</string>
+    <string name="error_server_address">Enter an https:// address, or http:// for a server on this computer.</string>
+    <string name="error_sign_in_save">Could not save your sign-in on this device. Try again.</string>
+    <string name="error_sign_in_expired">That sign-in has expired. Try again.</string>
 </resources>

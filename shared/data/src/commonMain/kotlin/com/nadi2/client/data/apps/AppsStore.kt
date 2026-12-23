@@ -1,8 +1,10 @@
 package com.nadi2.client.data.apps
 
 import com.nadi2.client.api.Tagged
+import com.nadi2.client.core.AppMessages
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.said
 import io.ktor.http.Parameters
 import io.ktor.http.Url
 import kotlinx.coroutines.async
@@ -148,7 +150,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
                     }
                     Tagged.NotModified -> mutableState.update { it.copy(error = null) }
                 }
-                is Nadi2Result.Failure -> mutableState.update { it.copy(error = if (it.catalog == null) result.error.message else null) }
+                is Nadi2Result.Failure -> mutableState.update { it.copy(error = if (it.catalog == null) result.error.said else null) }
             }
             take(accounts.await())
         }
@@ -160,7 +162,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
     private fun take(result: Nadi2Result<AppAccounts>) {
         when (result) {
             is Nadi2Result.Success -> mutableState.update { it.copy(accounts = result.value.accounts, accountsRead = true, redirectUri = result.value.redirectUri) }
-            is Nadi2Result.Failure -> mutableState.update { if (it.accountsRead) it else it.copy(error = it.error ?: result.error.message) }
+            is Nadi2Result.Failure -> mutableState.update { if (it.accountsRead) it else it.copy(error = it.error ?: result.error.said) }
         }
     }
 
@@ -228,7 +230,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
     /** Signs [account] in again, which also lets the person pick another account on the app's page. */
     suspend fun signInAgain(account: AppAccount): ConnectOutcome {
         if (account.kind == AccountKind.MICROSOFT) {
-            val app = state.value.app(account.appId) ?: return ConnectOutcome.Failed("This app is not in the catalog.")
+            val app = state.value.app(account.appId) ?: return ConnectOutcome.Failed(AppMessages.APP_NOT_LISTED)
             return connectMicrosoft(app)
         }
         val start = when (val result = api.signInAgain(account.id, mode?.client ?: SignInClient.MOBILE)) {
@@ -261,7 +263,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
             // The refusal names no account; the one just made is the app's that now asks for a client.
             ConnectOutcome.NeedsClient(accountId ?: state.value.accounts.lastOrNull { it.appId == appId && it.status == AccountStatus.NEEDS_CLIENT }?.id)
         }
-        else -> ConnectOutcome.Failed(error.message)
+        else -> ConnectOutcome.Failed(error.said)
     }
 
     private suspend fun finish(appId: String?, start: AppSignInStart): ConnectOutcome {
@@ -269,7 +271,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
             readAccounts()
             return ConnectOutcome.Connected(start.accountId)
         }
-        val mode = mode ?: return ConnectOutcome.Failed("This app cannot open a sign-in page here.")
+        val mode = mode ?: return ConnectOutcome.Failed(AppMessages.NO_SIGN_IN_PAGE)
         mutableState.update { it.copy(signingIn = SigningIn(appId, start.accountId, inBrowser = mode is AppSignInMode.Browser)) }
         val outcome = try {
             when (mode) {
@@ -293,7 +295,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
         if (code == null || start.sessionId == null || query["state"] != start.sessionId) return ConnectOutcome.Cancelled
         return when (val done = api.complete(start.sessionId!!, code, start.sessionId)) {
             is Nadi2Result.Success -> ConnectOutcome.Connected(start.accountId)
-            is Nadi2Result.Failure -> ConnectOutcome.Failed(done.error.message)
+            is Nadi2Result.Failure -> ConnectOutcome.Failed(done.error.said)
         }
     }
 
@@ -306,16 +308,16 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
             return ConnectOutcome.Cancelled
         }
         if (code == null) {
-            return if (query["error"] == "access_denied") ConnectOutcome.Cancelled else ConnectOutcome.Failed("The Microsoft sign-in did not finish.")
+            return if (query["error"] == "access_denied") ConnectOutcome.Cancelled else ConnectOutcome.Failed(AppMessages.MICROSOFT_UNFINISHED)
         }
         return when (val done = api.completeMicrosoft(accountId, state, code)) {
             is Nadi2Result.Success -> ConnectOutcome.Connected(done.value.id)
-            is Nadi2Result.Failure -> ConnectOutcome.Failed(done.error.message)
+            is Nadi2Result.Failure -> ConnectOutcome.Failed(done.error.said)
         }
     }
 
     private suspend fun inBrowser(mode: AppSignInMode.Browser, start: AppSignInStart): ConnectOutcome {
-        if (!mode.open(start.authorizationUrl!!)) return ConnectOutcome.Failed("The browser could not open.")
+        if (!mode.open(start.authorizationUrl!!)) return ConnectOutcome.Failed(AppMessages.BROWSER_NOT_OPENED)
         val accountId = start.accountId ?: return ConnectOutcome.Cancelled
         // A focus from before the browser opened says nothing yet.
         wake.tryReceive()
@@ -340,7 +342,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
             }
             is Nadi2Result.Failure -> {
                 replace(before)
-                mutableState.update { it.copy(notice = AppsNotice.Refused(result.error.message)) }
+                mutableState.update { it.copy(notice = AppsNotice.Refused(result.error.said)) }
                 false
             }
         }
@@ -368,7 +370,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
                 true
             }
             is Nadi2Result.Failure -> {
-                mutableState.update { it.copy(notice = AppsNotice.Refused(result.error.message)) }
+                mutableState.update { it.copy(notice = AppsNotice.Refused(result.error.said)) }
                 false
             }
         }
@@ -377,7 +379,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
     suspend fun test(accountId: String): AppAccount? = when (val result = api.test(accountId)) {
         is Nadi2Result.Success -> result.value.also(::replace)
         is Nadi2Result.Failure -> {
-            mutableState.update { it.copy(notice = AppsNotice.Refused(result.error.message)) }
+            mutableState.update { it.copy(notice = AppsNotice.Refused(result.error.said)) }
             null
         }
     }
@@ -425,7 +427,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
             is Nadi2Result.Success -> true
             is Nadi2Result.Failure -> {
                 replace(before)
-                mutableState.update { it.copy(notice = AppsNotice.Refused(result.error.message)) }
+                mutableState.update { it.copy(notice = AppsNotice.Refused(result.error.said)) }
                 false
             }
         }
@@ -438,7 +440,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
             true
         }
         is Nadi2Result.Failure -> {
-            mutableState.update { it.copy(notice = AppsNotice.Refused(result.error.message)) }
+            mutableState.update { it.copy(notice = AppsNotice.Refused(result.error.said)) }
             false
         }
     }

@@ -4,6 +4,7 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.UploadBody
 import com.nadi2.client.api.UploadedFile
 import com.nadi2.client.api.uploadFile
+import com.nadi2.client.core.AppMessages
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.secureRandomBytes
@@ -204,7 +205,7 @@ class ComposerFiles(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Nadi2Result.Failure(Nadi2Error.Unexpected(e.message ?: "The file could not be read."))
+                Nadi2Result.Failure(Nadi2Error.Unexpected(e.message ?: AppMessages.FILE_UNREADABLE))
             }
             setStatus(
                 entry.id,

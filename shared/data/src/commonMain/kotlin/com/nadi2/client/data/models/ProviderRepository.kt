@@ -1,6 +1,7 @@
 package com.nadi2.client.data.models
 
 import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.core.AppMessages
 import com.nadi2.client.data.billing.creditBalance
 import com.nadi2.client.api.app.ModelsCancelOAuthRequest
 import com.nadi2.client.api.app.ModelsCredentialsItem
@@ -123,7 +124,7 @@ class AppApiProviderRepository(private val transport: AppApiTransport, private v
                 val id = result.value.text("loginId")
                 val url = result.value.text("verificationUri")
                 // Opened in the browser, so nothing but a web page will do.
-                if (id == null || url == null || !url.startsWith("https://") && !url.startsWith("http://")) Nadi2Result.Failure(Nadi2Error.Unexpected("The server did not start the sign-in."))
+                if (id == null || url == null || !url.startsWith("https://") && !url.startsWith("http://")) Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.SIGN_IN_NOT_STARTED))
                 else Nadi2Result.Success(ProviderSignIn(id, url, result.value.number("expiresInSeconds") ?: DEFAULT_SIGN_IN_SECONDS, result.value.text("userCode")))
             }
         }

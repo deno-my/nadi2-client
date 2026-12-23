@@ -184,7 +184,8 @@ class ComposerFilesTest {
         runCurrent()
         val failed = store.state.value.messages.single()
         assertEquals(Delivery.FAILED, failed.delivery)
-        assertEquals("b.pdf did not upload. Check your connection.", failed.sendError)
+        assertEquals("b.pdf", failed.failedFile)
+        assertTrue(failed.sendError is Nadi2Error.Network)
         assertEquals(3, uploader.calls.size)
 
         store.resend(failed.id)

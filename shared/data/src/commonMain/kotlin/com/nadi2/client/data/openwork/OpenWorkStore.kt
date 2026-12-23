@@ -2,6 +2,7 @@ package com.nadi2.client.data.openwork
 
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.said
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,7 +62,7 @@ class OpenWorkStore(val api: OpenWorkApi, val botId: String) {
                 mutableState.update { it.copy(items = ordered(fresh), canEdit = result.value.canEdit, loaded = true, error = null) }
             }
             // A server without open work for the app never loads, so the profile shows no section.
-            is Nadi2Result.Failure -> mutableState.update { it.copy(error = if (it.items.isEmpty()) result.error.message else null) }
+            is Nadi2Result.Failure -> mutableState.update { it.copy(error = if (it.items.isEmpty()) result.error.said else null) }
         }
     }
 
@@ -90,7 +91,7 @@ class OpenWorkStore(val api: OpenWorkApi, val botId: String) {
                     s.copy(
                         items = ordered(s.items.filterNot { it.id == id }.insertAt(place, before)),
                         undo = s.undo?.takeUnless { it.item.id == id },
-                        notice = result.error.message,
+                        notice = result.error.said,
                     )
                 }
                 false
@@ -113,7 +114,7 @@ class OpenWorkStore(val api: OpenWorkApi, val botId: String) {
                     s.copy(
                         items = ordered(s.items.insertAt(place, before)),
                         undo = s.undo?.takeUnless { it.item.id == id },
-                        notice = result.error.message,
+                        notice = result.error.said,
                     )
                 }
                 false
@@ -140,7 +141,7 @@ class OpenWorkStore(val api: OpenWorkApi, val botId: String) {
                         true
                     }
                     is Nadi2Result.Failure -> {
-                        mutableState.update { s -> s.copy(items = s.items.filterNot { it.id == item.id }, notice = result.error.message) }
+                        mutableState.update { s -> s.copy(items = s.items.filterNot { it.id == item.id }, notice = result.error.said) }
                         false
                     }
                 }
@@ -151,7 +152,7 @@ class OpenWorkStore(val api: OpenWorkApi, val botId: String) {
                     true
                 }
                 is Nadi2Result.Failure -> {
-                    mutableState.update { it.copy(notice = result.error.message) }
+                    mutableState.update { it.copy(notice = result.error.said) }
                     false
                 }
             }
@@ -171,7 +172,7 @@ class OpenWorkStore(val api: OpenWorkApi, val botId: String) {
             is Nadi2Result.Failure -> {
                 val error = result.error
                 if (error is Nadi2Error.Http && error.status == 409) refresh()
-                OpenWorkResult.Refused(error.message)
+                OpenWorkResult.Refused(error.said)
             }
         }
     }
@@ -194,7 +195,7 @@ class OpenWorkStore(val api: OpenWorkApi, val botId: String) {
                 }
                 OpenWorkResult.Saved(saved)
             }
-            is Nadi2Result.Failure -> OpenWorkResult.Refused(result.error.message)
+            is Nadi2Result.Failure -> OpenWorkResult.Refused(result.error.said)
         }
     }
 

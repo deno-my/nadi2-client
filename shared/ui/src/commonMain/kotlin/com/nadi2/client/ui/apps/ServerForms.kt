@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.said
 import com.nadi2.client.data.apps.AppAccount
 import com.nadi2.client.data.apps.ConnectOutcome
 import com.nadi2.client.data.apps.ServerAccess
@@ -222,7 +223,7 @@ internal fun AddServerDialog(model: AppsViewModel, redirectUri: String, onDismis
                 scope.launch {
                     when (val answer = model.store.api.servers.test(access())) {
                         is Nadi2Result.Success -> tested = answer.value
-                        is Nadi2Result.Failure -> error = answer.error.message
+                        is Nadi2Result.Failure -> error = answer.error.said
                     }
                     testing = false
                 }
@@ -320,7 +321,7 @@ internal fun EditServerDialog(model: AppsViewModel, account: AppAccount, onDismi
         failed = null
         when (val answer = model.store.api.servers.settings(account.id)) {
             is Nadi2Result.Success -> settings = answer.value
-            is Nadi2Result.Failure -> failed = answer.error.message
+            is Nadi2Result.Failure -> failed = answer.error.said
         }
     }
     FormDialog(stringResource(Res.string.server_edit_title, account.name), onDismiss) {
@@ -389,7 +390,7 @@ private fun EditServer(model: AppsViewModel, account: AppAccount, saved: ServerS
             val about = description.words.takeIf { it != account.description }
             when (val answer = model.store.saveServer(account.id, edit.takeIf { it != unchanged }, name.words, about)) {
                 is Nadi2Result.Success -> onDismiss()
-                is Nadi2Result.Failure -> error = answer.error.message
+                is Nadi2Result.Failure -> error = answer.error.said
             }
             saving = false
         }

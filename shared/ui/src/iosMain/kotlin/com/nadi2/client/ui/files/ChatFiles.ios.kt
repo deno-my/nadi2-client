@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import com.nadi2.client.core.AppMessages
 import com.nadi2.client.data.thread.CacheWrite
 import com.nadi2.client.data.thread.FileCacheDisk
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -78,7 +79,7 @@ private class IosFileCacheDisk(private val folder: String) : FileCacheDisk {
     override fun begin(key: String): CacheWrite {
         files.createDirectoryAtPath(folder, withIntermediateDirectories = true, attributes = null, error = null)
         val part = "$folder/$key-${NSUUID().UUIDString}$PART"
-        val handle = fopen(part, "wb") ?: error("The file could not be saved.")
+        val handle = fopen(part, "wb") ?: error(AppMessages.FILE_NOT_SAVED)
         var open = true
         fun close() {
             if (open) fclose(handle)
@@ -88,14 +89,14 @@ private class IosFileCacheDisk(private val folder: String) : FileCacheDisk {
             override fun write(bytes: ByteArray, count: Int) {
                 if (count <= 0) return
                 val n = bytes.usePinned { fwrite(it.addressOf(0), 1.convert(), count.convert(), handle) }.toInt()
-                if (n != count) error("The file could not be saved.")
+                if (n != count) error(AppMessages.FILE_NOT_SAVED)
             }
 
             override fun commit(): String {
                 close()
                 val target = "$folder/$key"
                 files.removeItemAtPath(target, null)
-                if (!files.moveItemAtPath(part, toPath = target, error = null)) error("The file could not be saved.")
+                if (!files.moveItemAtPath(part, toPath = target, error = null)) error(AppMessages.FILE_NOT_SAVED)
                 return target
             }
 

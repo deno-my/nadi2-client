@@ -59,8 +59,8 @@
     <string name="card_routine_none">Tiada</string>
     <string name="card_routine_active">Aktif</string>
     <string name="card_routine_paused">Dijeda</string>
-    <string name="card_routine_here">Dalam sembang ini</string>
-    <string name="card_routine_apart">Berasingan daripada sembang ini</string>
+    <string name="card_routine_here">Dalam chat ini</string>
+    <string name="card_routine_apart">Berasingan daripada chat ini</string>
     <string name="card_routine_was">Sebelum ini: %1$s</string>
     <string name="card_tool_title">%1$s memerlukan beberapa butiran</string>
     <string name="card_tool_expires_one">Tamat tempoh dalam 1 minit</string>
@@ -85,8 +85,8 @@
     <string name="secret_code">Kod</string>
     <string name="secret_vault">Simpan ke Vault</string>
     <string name="secret_vault_note">Bot anda boleh log masuk semula tanpa bertanya.</string>
-    <string name="secret_login_note">Apa yang anda taip tidak akan dimasukkan ke dalam sembang.</string>
-    <string name="secret_key_note">Kekal tersembunyi dan tidak akan dimasukkan ke dalam sembang.</string>
+    <string name="secret_login_note">Apa yang anda taip tidak akan dimasukkan ke dalam chat.</string>
+    <string name="secret_key_note">Kekal tersembunyi dan tidak akan dimasukkan ke dalam chat.</string>
     <string name="secret_code_note">Digunakan sekali dan tidak disimpan.</string>
     <string name="secret_code_only">Masukkan hanya kod yang dihantar oleh %1$s kepada anda.</string>
     <string name="secret_dismiss_request">Tutup permintaan</string>

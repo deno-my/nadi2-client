@@ -22,7 +22,7 @@
     <string name="memory_nothing">Belum ada apa-apa yang diingati</string>
     <string name="memory_provider">Penyedia memori</string>
     <string name="memory_provider_name">Penyedia</string>
-    <string name="memory_provider_body">Perkhidmatan memori luaran untuk menyimpan dan mengingat semula konteks merentas sembang.</string>
+    <string name="memory_provider_body">Perkhidmatan memori luaran untuk menyimpan dan mengingat semula konteks merentas chat.</string>
     <string name="memory_connect">Sambung</string>
     <string name="memory_connected">Disambungkan</string>
     <string name="memory_edit">Edit</string>

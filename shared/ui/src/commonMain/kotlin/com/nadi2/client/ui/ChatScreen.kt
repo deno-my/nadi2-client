@@ -84,6 +84,7 @@ import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.ComposerFilesState
 import com.nadi2.client.data.thread.Delivery
+import com.nadi2.client.data.thread.FailedAction
 import com.nadi2.client.data.thread.LiveCalls
 import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.MessagePart
@@ -203,8 +204,16 @@ import com.nadi2.client.ui.resources.chat_bots_paused
 import com.nadi2.client.ui.resources.chat_composer_placeholder
 import com.nadi2.client.ui.resources.chat_copied
 import com.nadi2.client.ui.resources.chat_delete
+import com.nadi2.client.ui.resources.chat_file_not_sent
 import com.nadi2.client.ui.resources.chat_not_sent
 import com.nadi2.client.ui.resources.chat_offline_empty
+import com.nadi2.client.ui.resources.chat_pin_failed
+import com.nadi2.client.ui.resources.chat_pins_full
+import com.nadi2.client.ui.resources.chat_react_failed
+import com.nadi2.client.ui.resources.chat_retry_failed
+import com.nadi2.client.ui.resources.chat_stop_failed
+import com.nadi2.client.ui.resources.chat_stop_helper_failed
+import com.nadi2.client.ui.resources.chat_unpin_failed
 import com.nadi2.client.ui.resources.home_offline
 import com.nadi2.client.ui.resources.chat_open_bot_profile
 import com.nadi2.client.ui.resources.chat_say_hello
@@ -931,7 +940,7 @@ fun ChatScreen(
                 Modifier.onSizeChanged { composerHeight = it.height }.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide && !narrow) 18.dp else if (wide) 12.dp else 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                (state.notice ?: sideNotice ?: quoteNotice ?: pinsState?.notice ?: pinNotice ?: modelNotice)?.let {
+                (state.notice?.text() ?: sideNotice?.let { said(it) } ?: quoteNotice ?: pinsState?.notice?.text() ?: pinNotice ?: modelNotice)?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
                 if (botsPaused) BotsPausedCard(onResubscribe, Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified))
@@ -1229,7 +1238,7 @@ private fun readAloudProblem(problem: ReadAloudProblem): String = when (problem)
     ReadAloudProblem.CannotPlay -> stringResource(Res.string.read_cannot_play)
     is ReadAloudProblem.Refused -> when (val error = problem.error) {
         is Nadi2Error.Network -> stringResource(Res.string.read_offline)
-        else -> if ((error as? Nadi2Error.Http)?.code == "VOICE_OUT_OF_CREDIT") stringResource(Res.string.read_no_credit) else error.message
+        else -> if ((error as? Nadi2Error.Http)?.code == "VOICE_OUT_OF_CREDIT") stringResource(Res.string.read_no_credit) else error.userText()
     }
 }
 
@@ -1332,6 +1341,20 @@ private fun MessageBody(
 
 /** A word under a message of yours that is on its way. */
 @Composable
+private fun FailedAction.text(): String = stringResource(
+    when (kind) {
+        FailedAction.Kind.REACT -> Res.string.chat_react_failed
+        FailedAction.Kind.STOP -> Res.string.chat_stop_failed
+        FailedAction.Kind.STOP_HELPER -> Res.string.chat_stop_helper_failed
+        FailedAction.Kind.RETRY -> Res.string.chat_retry_failed
+        FailedAction.Kind.PIN -> Res.string.chat_pin_failed
+        FailedAction.Kind.UNPIN -> Res.string.chat_unpin_failed
+        FailedAction.Kind.PINS_FULL -> Res.string.chat_pins_full
+    },
+    error.userText(),
+)
+
+@Composable
 private fun MessageStatus(text: String) =
     Text(text, Modifier.padding(top = 4.dp, end = 4.dp), color = Nadi2Theme.colors.faintForeground, style = Nadi2Theme.type.caption)
 
@@ -1352,7 +1375,7 @@ private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard:
             color = colors.destructive,
             style = Nadi2Theme.type.caption,
         )
-        message.sendError?.let { Text(if (it == AiConsent.NEEDED) stringResource(Res.string.sharing_needed) else it, Modifier.padding(end = 4.dp), color = colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = TextAlign.End) }
+        message.sendError?.let { Text(message.failedFile?.let { file -> stringResource(Res.string.chat_file_not_sent, file, it.userText()) } ?: it.userText(), Modifier.padding(end = 4.dp), color = colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = TextAlign.End) }
         if (message.plainText.isBlank() && message.quotes.isEmpty()) {
             Nadi2Button(stringResource(Res.string.chat_delete), { onDiscard(message.id) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
         }

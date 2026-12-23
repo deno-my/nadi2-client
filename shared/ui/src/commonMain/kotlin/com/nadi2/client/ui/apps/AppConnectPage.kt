@@ -128,6 +128,7 @@ import com.nadi2.client.ui.resources.custom_add_server
 import com.nadi2.client.ui.resources.custom_add_skill
 import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.skills_search
+import com.nadi2.client.ui.said
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -219,7 +220,7 @@ internal fun toastText(model: AppsViewModel): Pair<String?, () -> Unit> {
     if (mine != null) return mine to model::dismissToast
     val notice = when (val n = state.notice) {
         AppsNotice.SignInCancelled -> stringResource(Res.string.app_sign_in_cancelled)
-        is AppsNotice.Refused -> n.message
+        is AppsNotice.Refused -> said(n.message)
         null -> null
     }
     return notice to model::dismissNotice

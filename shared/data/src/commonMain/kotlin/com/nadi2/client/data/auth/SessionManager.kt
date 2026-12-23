@@ -3,6 +3,7 @@ package com.nadi2.client.data.auth
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.Nadi2AuthApi
 import com.nadi2.client.api.app.Nadi2AppApi
+import com.nadi2.client.core.AppMessages
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
@@ -86,12 +87,12 @@ class SessionManager(
     /** Points the app at another server. Only while signed out. */
     suspend fun setServer(input: String): Nadi2Result<Nadi2Config> {
         if (state.value is SessionState.SignedIn) {
-            return Nadi2Result.Failure(Nadi2Error.Unexpected("Sign out before you change the server."))
+            return Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.SIGN_OUT_FIRST))
         }
         val config = try {
             Nadi2Config.fromUserInput(input)
         } catch (e: IllegalArgumentException) {
-            return Nadi2Result.Failure(Nadi2Error.Unexpected("Enter an https:// address, or http:// for a server on this computer."))
+            return Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.SERVER_ADDRESS))
         }
         guard { tokens.saveLastServer(config) }
         val token = guard { tokens.token(config) }
@@ -284,7 +285,7 @@ class SessionManager(
         if (!saved) {
             // A token nobody can find again should not stay valid on the server.
             withTimeoutOrNull(SIGN_OUT_TIMEOUT_MILLIS) { withAuth(config) { it.signOut(token) } }
-            return Nadi2Result.Failure(Nadi2Error.Unexpected("Could not save your sign-in on this device. Try again."))
+            return Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.SIGN_IN_NOT_SAVED))
         }
         mutableState.value = SessionState.SignedIn(config, token)
         return Nadi2Result.Success(Unit)

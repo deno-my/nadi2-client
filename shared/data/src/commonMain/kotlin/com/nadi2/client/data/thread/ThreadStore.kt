@@ -112,7 +112,7 @@ data class ThreadState(
     /** Stop was pressed and the server has not ended the replies yet. */
     val stopping: Boolean = false,
     /** A short line about an action that did not work (stop, try again), until the next action. */
-    val notice: String? = null,
+    val notice: FailedAction? = null,
     /** Answers sent from cards, by message id. */
     val answers: Map<String, CardSend> = emptyMap(),
     /** The signed-in person, once a card needed to know. */
@@ -641,7 +641,7 @@ class ThreadStore(
     fun resend(messageId: String) {
         val message = state.value.messages.firstOrNull { it.id == messageId && it.delivery == Delivery.FAILED } ?: return
         val busy = if (messageId in toHelpers) emptySet() else busyRuns()
-        val sending = message.copy(delivery = Delivery.SENDING, sendError = null, sentDuring = busy, queued = busy.isNotEmpty(), belowId = null)
+        val sending = message.copy(delivery = Delivery.SENDING, sendError = null, failedFile = null, sentDuring = busy, queued = busy.isNotEmpty(), belowId = null)
         mutableState.update { s -> s.copy(messages = s.messages.map { if (it.id == messageId) sending else it }, notice = null) }
         scope.launch { deliver(sending) }
     }
@@ -663,12 +663,8 @@ class ThreadStore(
             when (val uploaded = file.fileId()) {
                 is Nadi2Result.Success -> fileIds += uploaded.value
                 is Nadi2Result.Failure -> {
-                    val why = when (val error = uploaded.error) {
-                        is Nadi2Error.Network -> "${file.name} did not upload. Check your connection."
-                        else -> "${file.name} did not upload: ${error.message.ifBlank { "refused" }}"
-                    }
                     mutableState.update { s ->
-                        s.copy(messages = s.messages.map { if (it.id == message.id) it.copy(delivery = Delivery.FAILED, sendError = why, queued = false) else it })
+                        s.copy(messages = s.messages.map { if (it.id == message.id) it.copy(delivery = Delivery.FAILED, sendError = uploaded.error, failedFile = file.name, queued = false) else it })
                     }
                     if (uploaded.error is Nadi2Error.Unauthorized) onSessionRefused()
                     return
@@ -718,7 +714,7 @@ class ThreadStore(
             }
             is Nadi2Result.Failure -> {
                 // Without a connection there is nothing to say but that it was not sent.
-                val why = result.error.takeIf { it !is Nadi2Error.Network }?.message?.ifBlank { null }
+                val why = result.error.takeIf { it !is Nadi2Error.Network && it.message.isNotBlank() }
                 mutableState.update { s ->
                     s.copy(messages = s.messages.map { if (it.id == message.id) it.copy(delivery = Delivery.FAILED, sendError = why, queued = false) else it })
                 }
@@ -753,7 +749,7 @@ class ThreadStore(
             is Nadi2Result.Failure -> {
                 mutableState.update { it.copy(pendingReactions = it.pendingReactions - key) }
                 failed(result.error, quiet = true)
-                mutableState.update { it.copy(notice = "Could not react: ${result.error.message}") }
+                mutableState.update { it.copy(notice = FailedAction(FailedAction.Kind.REACT, result.error)) }
             }
         }
     }
@@ -776,7 +772,7 @@ class ThreadStore(
             is Nadi2Result.Success -> true
             is Nadi2Result.Failure -> {
                 failed(result.error, quiet = true)
-                mutableState.update { it.copy(notice = "Could not stop the helper: ${result.error.message}") }
+                mutableState.update { it.copy(notice = FailedAction(FailedAction.Kind.STOP_HELPER, result.error)) }
                 false
             }
         }
@@ -787,7 +783,7 @@ class ThreadStore(
         when (val result = api.threadsStop(ThreadsStopRequest(botId = target.botId, groupId = target.groupId))) {
             is Nadi2Result.Success -> Unit
             is Nadi2Result.Failure -> {
-                mutableState.update { it.copy(stopping = false, notice = "Could not stop: ${result.error.message}") }
+                mutableState.update { it.copy(stopping = false, notice = FailedAction(FailedAction.Kind.STOP, result.error)) }
                 if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
             }
         }
@@ -803,7 +799,7 @@ class ThreadStore(
                 s.copy(runs = if (id in endedRuns || s.runs.any { it.runId == id }) s.runs else s.runs + LiveRun(id, failure.botId))
             }
             is Nadi2Result.Failure -> {
-                mutableState.update { s -> s.copy(failures = s.failures + failure, notice = "Could not try again: ${result.error.message}") }
+                mutableState.update { s -> s.copy(failures = s.failures + failure, notice = FailedAction(FailedAction.Kind.RETRY, result.error)) }
                 if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
             }
         }

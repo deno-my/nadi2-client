@@ -22,7 +22,7 @@ data class PinsState(
     /** True once the server has answered. */
     val loaded: Boolean = false,
     /** Why the last pin or unpin did not work, until the next one. */
-    val notice: String? = null,
+    val notice: FailedAction? = null,
 )
 
 /**
@@ -68,10 +68,9 @@ class PinsStore(private val api: Nadi2AppApi, val target: ChatTarget) {
             is Nadi2Result.Failure -> {
                 val error = result.error
                 val reason = when {
-                    // The server's own words for a full list: "Unpin a message before adding another."
-                    error is Nadi2Error.Http && error.status == 409 -> error.message
-                    pinned -> "Could not pin: ${error.message}"
-                    else -> "Could not unpin: ${error.message}"
+                    error is Nadi2Error.Http && error.status == 409 -> FailedAction(FailedAction.Kind.PINS_FULL, error)
+                    pinned -> FailedAction(FailedAction.Kind.PIN, error)
+                    else -> FailedAction(FailedAction.Kind.UNPIN, error)
                 }
                 mutableState.update { it.copy(pins = before, notice = reason) }
                 false
