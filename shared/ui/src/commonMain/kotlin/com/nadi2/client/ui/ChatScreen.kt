@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -208,6 +210,7 @@ import com.nadi2.client.ui.resources.chat_delete
 import com.nadi2.client.ui.resources.chat_file_not_sent
 import com.nadi2.client.ui.resources.chat_not_sent
 import com.nadi2.client.ui.resources.chat_offline_empty
+import com.nadi2.client.ui.resources.chat_older_offline
 import com.nadi2.client.ui.resources.chat_pin_failed
 import com.nadi2.client.ui.resources.chat_pins_full
 import com.nadi2.client.ui.resources.chat_react_failed
@@ -729,6 +732,8 @@ fun ChatScreen(
     val liveKeys = failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
 
     LoadOlderWhenAtTop(listState, store, state)
+    // Read here and not in its row, which is first drawn in the middle of a scroll.
+    val olderOffline = stringResource(Res.string.chat_older_offline)
     val jumpIndex by rememberUpdatedState(jumpTo?.let { id ->
         rows.asReversed().indexOfFirst { row -> ((row as? ChatRowItem.Item)?.item as? ChatItem.Message)?.message?.id == id }.takeIf { it >= 0 }
     })
@@ -913,7 +918,8 @@ fun ChatScreen(
                                     }
                                 }
                             }
-                            if (state.loadingOlder) item(key = "older") { Spinner() }
+                            // There as long as something older is, so that loading it changes neither the count of rows nor their place.
+                            if (state.hasOlder) item(key = "older") { OlderMessages(state.loadingOlder, olderOffline.takeIf { state.olderWaits }, width) }
                         }
                     }
                     if (find.open) {
@@ -1184,17 +1190,42 @@ internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, Ch
     }
 }
 
+/** The top of a chat with older messages: a spinner while they load, or [offline], why they do not. */
+@Composable
+private fun OlderMessages(loading: Boolean, offline: String?, modifier: Modifier) {
+    Box(modifier.heightIn(min = OLDER_HEIGHT), contentAlignment = Alignment.Center) {
+        if (offline != null) Text(
+            offline,
+            Modifier.padding(horizontal = Nadi2Spacing.lg).semantics { liveRegion = LiveRegionMode.Polite },
+            color = Nadi2Theme.colors.mutedForeground,
+            style = Nadi2Theme.type.caption,
+            textAlign = TextAlign.Center,
+        )
+        else if (loading) Spinner()
+    }
+}
+
+private val OLDER_HEIGHT = 48.dp
+
 @Composable
 private fun LoadOlderWhenAtTop(listState: LazyListState, store: ThreadStore, state: ThreadState) {
     val atTop by remember(listState) {
         derivedStateOf {
             val info = listState.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-            info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
+            // The last three messages, and the row over them.
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 4
         }
     }
     LaunchedEffect(listState, state.hasOlder) {
-        snapshotFlow { atTop }.distinctUntilChanged().filter { it && state.hasOlder }.collect { store.loadOlder() }
+        snapshotFlow { atTop }.distinctUntilChanged().filter { it && state.hasOlder }.collect {
+            do {
+                val oldest = store.state.value.messages.firstOrNull()?.id
+                store.loadOlder()
+                // Once drawn: a page of which nothing shows leaves the reader at the top.
+                repeat(2) { withFrameNanos { } }
+            } while (atTop && store.state.value.hasOlder && store.state.value.messages.firstOrNull()?.id != oldest)
+        }
     }
 }
 

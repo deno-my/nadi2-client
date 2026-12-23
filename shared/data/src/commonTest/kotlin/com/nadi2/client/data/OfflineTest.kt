@@ -19,6 +19,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -197,6 +198,86 @@ class OfflineTest {
         assertFalse(screen.said, screen.name)
         pass(200)
         assertTrue(screen.offline(), screen.name)
+    }
+
+    private fun FakeNetwork.pages() {
+        fun page(from: Int, to: Int) = (from..to).map { FakeThreadServer.message("m$it", it.toLong(), if (it % 2 == 0) "user" else "bot", "Message $it").replace("10:0$it", "10:$it") }
+        routes["/thread"] = { HttpStatusCode.OK to FakeThreadServer.thread(page(40, 49), cursor = 90, olderCursor = 40) }
+        var older = 0
+        routes["/thread/messages"] = {
+            older++
+            HttpStatusCode.OK to if (older == 1) """{"threadId":"t1","olderCursor":30,"messages":[${page(30, 39).joinToString(",")}]}"""
+            else """{"threadId":"t1","olderCursor":null,"messages":[${page(20, 29).joinToString(",")}]}"""
+        }
+    }
+
+    @Test
+    fun olderMessagesWaitForTheNetworkAndLoadByThemselves() = runTest {
+        val net = FakeNetwork(this)
+        net.pages()
+        val store = net.chat()
+        store.start()
+        pass(1_000)
+        store.loadOlder()
+        assertEquals(30L, store.state.value.messages.first().seq)
+
+        net.drop()
+        store.loadOlder()
+        assertFalse(store.state.value.loadingOlder)
+        assertTrue(store.state.value.olderWaits)
+        assertTrue(store.state.value.hasOlder)
+        assertEquals(2, net.count("/thread/messages"))
+        pass(20_000)
+        assertEquals(2, net.count("/thread/messages"), "not asked for again until the server is reached")
+
+        net.up = true
+        pass(30_000)
+        assertFalse(store.state.value.olderWaits)
+        assertFalse(store.state.value.offline)
+        // The page before the oldest one shown, although the chat itself loaded again first.
+        assertEquals((20L..49L).toList(), store.state.value.messages.map { it.seq })
+        assertFalse(store.state.value.hasOlder)
+        assertEquals(3, net.count("/thread/messages"))
+        store.stop()
+    }
+
+    @Test
+    fun olderMessagesStopLoadingOnANetworkThatNeverAnswers() = runTest {
+        val net = FakeNetwork(this)
+        net.pages()
+        val store = net.chat()
+        store.start()
+        pass(1_000)
+        net.silent = true
+        val asking = launch { store.loadOlder() }
+        pass(1_000)
+        assertTrue(store.state.value.loadingOlder)
+        pass(ANSWER_MILLIS)
+        assertFalse(store.state.value.loadingOlder)
+        assertTrue(store.state.value.olderWaits)
+        asking.join()
+        net.silent = false
+        pass(60_000)
+        assertFalse(store.state.value.olderWaits)
+        assertEquals(30L, store.state.value.messages.first().seq)
+        store.stop()
+    }
+
+    @Test
+    fun olderMessagesCanLoadAgainAfterTheScreenThatAskedIsGone() = runTest {
+        val net = FakeNetwork(this)
+        net.pages()
+        val store = net.chat()
+        store.load()
+        net.silent = true
+        val screen = launch { store.loadOlder() }
+        pass(100)
+        screen.cancel()
+        runCurrent()
+        assertFalse(store.state.value.loadingOlder)
+        net.silent = false
+        store.loadOlder()
+        assertEquals(30L, store.state.value.messages.first().seq)
     }
 
     @Test

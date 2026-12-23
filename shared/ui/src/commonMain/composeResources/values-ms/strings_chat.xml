@@ -4,6 +4,7 @@
     <string name="chat_bot_profile">Profil bot</string>
     <string name="chat_open_bot_profile">Buka profil bot</string>
     <string name="chat_offline_empty">%1$s. Chat ini akan dimuatkan apabila anda disambungkan semula.</string>
+    <string name="chat_older_offline">Anda di luar talian. Mesej lama akan dimuatkan apabila anda disambungkan semula.</string>
     <string name="chat_say_hello">Sapa %1$s.</string>
     <string name="chat_composer_placeholder">Mesej %1$s</string>
     <!-- The line where the unread messages start; the longer words are for screen readers. -->

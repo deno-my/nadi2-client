@@ -93,6 +93,8 @@ data class ThreadState(
     /** True until the first load answers. */
     val loading: Boolean = true,
     val loadingOlder: Boolean = false,
+    /** Older messages did not load for lack of a network. They are asked for again by themselves once the server is reached. */
+    val olderWaits: Boolean = false,
     /** More messages exist before the first one shown. */
     val hasOlder: Boolean = false,
     /** The last load failed for a reason other than the connection. */
@@ -300,7 +302,7 @@ class ThreadStore(
             is Nadi2Result.Success -> {
                 val thread = result.value
                 if (cursor == null || thread.cursor > cursor!!) cursor = thread.cursor
-                olderCursor = thread.olderCursor
+                if (!readsBackFrom(thread.messages.firstOrNull()?.seq)) olderCursor = thread.olderCursor
                 threadId = thread.threadId
                 val (live, saved) = thread.messages.partition { LiveRow.isLive(it.id) }
                 val loaded = saved.map { it.toChatMessage() }
@@ -318,7 +320,7 @@ class ThreadStore(
                             },
                         ),
                         loading = false,
-                        hasOlder = thread.olderCursor != null || s.messages.any { m -> loaded.firstOrNull()?.let { m.seq < it.seq } == true },
+                        hasOlder = olderCursor != null,
                         error = null,
                         members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color, isLogoAvatarSet(it.avatarSet)) },
                         runs = active.map { run ->
@@ -333,11 +335,22 @@ class ThreadStore(
                     )
                 }
                 notice.requestAnswered()
+                if (state.value.olderWaits) scope.launch { loadOlder() }
                 learnUser()
                 if (!readOnly) markRead()
             }
             is Nadi2Result.Failure -> failed(result.error)
         }
+    }
+
+    /**
+     * Whether the messages shown go further back than a newest page starting at [first], with none
+     * missing between the two: the next older page is then still the one before the oldest shown.
+     */
+    private fun readsBackFrom(first: Long?): Boolean {
+        val shown = state.value.messages.filter { it.delivery == Delivery.SENT }
+        if (first == null || shown.isEmpty()) return false
+        return shown.minOf { it.seq } < first && shown.maxOf { it.seq } >= first - 1
     }
 
     /**
@@ -402,33 +415,39 @@ class ThreadStore(
         return state.value.messages.any { it.id == messageId }
     }
 
-    /** Loads the page before the oldest message shown. */
+    /**
+     * Loads the page before the oldest message shown. Without a network the state says
+     * [ThreadState.olderWaits], and the page loads once the chat has loaded again.
+     */
     suspend fun loadOlder() {
         val before = olderCursor ?: return
         if (state.value.loadingOlder) return
-        mutableState.update { it.copy(loadingOlder = true) }
-        when (val result = api.threadsMessages(botId = target.botId, groupId = target.groupId, before = before)) {
-            is Nadi2Result.Success -> {
-                olderCursor = result.value.olderCursor
-                val older = result.value.messages.map {
-                    ChatMessage.from(
-                        it.id, it.seq, it.role, it.blocks, it.createdAt, it.botId, it.author?.name, it.runId,
-                        it.replyToMessageId, it.replyQuote, it.replyQuotes.orEmpty().map { q -> QuotedPassage(q.messageId, q.quote, q.comment) },
-                        authorId = it.author?.id,
-                    )
+        mutableState.update { it.copy(loadingOlder = true, olderWaits = it.olderWaits || it.offline) }
+        try {
+            when (val result = answered { api.threadsMessages(botId = target.botId, groupId = target.groupId, before = before) }) {
+                is Nadi2Result.Success -> {
+                    // Cleared meanwhile: these messages are gone.
+                    if (olderCursor == null) return
+                    olderCursor = result.value.olderCursor
+                    val older = result.value.messages.map {
+                        ChatMessage.from(
+                            it.id, it.seq, it.role, it.blocks, it.createdAt, it.botId, it.author?.name, it.runId,
+                            it.replyToMessageId, it.replyQuote, it.replyQuotes.orEmpty().map { q -> QuotedPassage(q.messageId, q.quote, q.comment) },
+                            authorId = it.author?.id,
+                        )
+                    }
+                    mutableState.update { s ->
+                        s.copy(messages = merge(older, s.messages, keepOlderThan = null), olderWaits = false, hasOlder = result.value.olderCursor != null)
+                    }
                 }
-                mutableState.update { s ->
-                    s.copy(
-                        messages = merge(older, s.messages, keepOlderThan = null),
-                        loadingOlder = false,
-                        hasOlder = result.value.olderCursor != null,
-                    )
+                is Nadi2Result.Failure -> {
+                    mutableState.update { it.copy(olderWaits = result.error is Nadi2Error.Network) }
+                    failed(result.error, quiet = true)
                 }
             }
-            is Nadi2Result.Failure -> {
-                mutableState.update { it.copy(loadingOlder = false) }
-                failed(result.error, quiet = true)
-            }
+        } finally {
+            // Also when the screen that asked is gone, or nothing older would load again.
+            mutableState.update { it.copy(loadingOlder = false) }
         }
     }
 
@@ -618,7 +637,7 @@ class ThreadStore(
                 settleReactions()
             }
             "thread.cleared" -> {
-                mutableState.update { it.copy(messages = it.messages.filter { m -> m.delivery != Delivery.SENT }, hasOlder = false) }
+                mutableState.update { it.copy(messages = it.messages.filter { m -> m.delivery != Delivery.SENT }, hasOlder = false, olderWaits = false) }
                 olderCursor = null
             }
         }
