@@ -85,4 +85,7 @@
         <item quantity="other">%1$d bots now use the space default.</item>
     </plurals>
     <string name="space_models_none">None</string>
+    <string name="own_models_keep_one">%1$s keeps its own model</string>
+    <string name="own_models_keep_two">%1$s and %2$s keep their own model</string>
+    <string name="own_models_keep_many">%1$s keep their own model</string>
 </resources>

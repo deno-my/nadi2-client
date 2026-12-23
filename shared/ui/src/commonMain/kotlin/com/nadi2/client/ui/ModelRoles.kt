@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -377,6 +378,10 @@ private fun AddFallback(onClick: () -> Unit) {
 @Composable
 private fun RolePicker(viewModel: SpaceModelsViewModel, state: SpaceModelsUiState, role: ModelRole, target: ModelTarget, onDismiss: () -> Unit) {
     LaunchedEffect(viewModel, role) { viewModel.readOptions(role) }
+    DisposableEffect(viewModel) {
+        viewModel.setPicking(true)
+        onDispose { viewModel.setPicking(false) }
+    }
     val setting = state.roles[role] ?: return
     val models = setting.models.chosen
     val isMain = target == ModelTarget.Main

@@ -164,6 +164,33 @@ class SpaceModelsViewModelTest {
     }
 
     @Test
+    fun aNewMainModelNamesTheBotsThatKeepTheirOwnAndMovesThemWhenAsked() = runTest {
+        val model = model()
+        model.setThinking(ModelRole.MAIN, "high")
+        model.removeFallback(ModelRole.MAIN, 0)
+        assertTrue(model.state.value.keepOwn.isEmpty())
+        model.setMain(ModelRole.MAIN, Opus)
+        assertEquals(listOf(writer, researcher), model.state.value.keepOwn)
+        assertTrue(cleared.isEmpty())
+        model.useMainModel()
+        assertEquals(listOf<Pair<String?, String>>("personal" to "w", "personal" to "r"), cleared)
+        assertTrue(model.state.value.keepOwn.isEmpty() && model.state.value.ownModels.isEmpty())
+        assertEquals(OwnModelsResult(2, emptyList()), model.state.value.result)
+    }
+
+    @Test
+    fun nobodyIsNamedWhenEveryBotFollowsOrTheChangeIsRefused() = runTest {
+        val model = model()
+        roles.failure = Nadi2Error.Unexpected("")
+        model.setMain(ModelRole.MAIN, Opus)
+        assertTrue(model.state.value.keepOwn.isEmpty())
+        roles.failure = null
+        bots["personal"] = emptyList()
+        model.setMain(ModelRole.MAIN, Opus)
+        assertTrue(model.state.value.keepOwn.isEmpty())
+    }
+
+    @Test
     fun aBotThatFailsStaysToTryAgain() = runTest {
         refused += "r"
         val model = model()

@@ -166,6 +166,10 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
                 if (!within) viewModel.closePage()
             }
             PhonePages(phoneSettingsPages(models, state, providersState, back, close), onBack = back, inSheet = true)
+            if (state.openPage == SettingsPage.MODELS && providersState.atRoot) {
+                val spaceModelsState by models.spaceModels.state.collectAsStateWithLifecycle()
+                KeepOwnNotice(models.spaceModels, spaceModelsState, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            }
         }
     }
 }

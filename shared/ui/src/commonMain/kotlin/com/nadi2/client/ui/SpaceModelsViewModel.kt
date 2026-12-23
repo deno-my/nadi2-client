@@ -50,6 +50,10 @@ data class SpaceModelsUiState(
     val catalog: ModelCatalog? = null,
     /** The shown space's bots that do not follow the main model. */
     val ownModels: List<OwnModelBot> = emptyList(),
+    /** Those of them to name after the main model changed, as it does not change theirs. */
+    val keepOwn: List<OwnModelBot> = emptyList(),
+    /** A role's picker is open. It would cover [keepOwn]'s notice. */
+    val picking: Boolean = false,
     /** Asking before their models are cleared. */
     val confirming: Boolean = false,
     val busy: Boolean = false,
@@ -92,7 +96,7 @@ class SpaceModelsViewModel(
             editors = editorsOf(spaceId)
         }
         this.spaceId = spaceId
-        mutableState.update { it.copy(result = null, error = null, mediaNotice = null, options = emptyMap()) }
+        mutableState.update { it.copy(result = null, keepOwn = emptyList(), error = null, mediaNotice = null, options = emptyMap()) }
         loading?.cancel()
         loading = scope.launch {
             val catalog = async { readCatalog() }
@@ -250,6 +254,8 @@ class SpaceModelsViewModel(
                         if (role == ModelRole.MAIN && result.value.chosen.main != before.chosen.main) {
                             onMainChanged()
                             scope.launch { readCatalog() }
+                            val main = result.value.chosen.main
+                            if (main != null && before.chosen.main?.sameModel(main) != true) scope.launch { nameThoseThatKeepTheirOwn() }
                         }
                         // A newer change goes out next.
                         if (wanted === next) {
@@ -267,6 +273,24 @@ class SpaceModelsViewModel(
         }
     }
 
+    /** The main model changed, and the bots with a model of their own did not follow. */
+    private suspend fun nameThoseThatKeepTheirOwn() {
+        val space = spaceId
+        val bots = loadOwnModels(space).getOrNull() ?: return
+        if (space != spaceId || state.value.busy) return
+        mutableState.update { it.copy(ownModels = bots, keepOwn = bots, result = null) }
+    }
+
+    fun setPicking(open: Boolean) = mutableState.update { it.copy(picking = open) }
+
+    fun dismissKeepOwn() = mutableState.update { it.copy(keepOwn = emptyList()) }
+
+    /** Puts the bots just named on the main model. The button says so, and nothing more is asked, as on the web. */
+    fun useMainModel() {
+        val bots = state.value.keepOwn
+        if (bots.isNotEmpty() && !state.value.busy) clearOwnModels(bots)
+    }
+
     fun askToSwitch() = mutableState.update { if (it.ownModels.isEmpty() || it.busy) it else it.copy(confirming = true, result = null) }
 
     fun cancelSwitch() = mutableState.update { if (it.busy) it else it.copy(confirming = false) }
@@ -274,13 +298,16 @@ class SpaceModelsViewModel(
     /** Puts every listed bot back on the default. One that fails stays listed, to try again. */
     fun switchToDefault() {
         val before = state.value
-        if (!before.confirming || before.busy) return
+        if (before.confirming && !before.busy) clearOwnModels(before.ownModels)
+    }
+
+    private fun clearOwnModels(bots: List<OwnModelBot>) {
         loading?.cancel()
-        mutableState.update { it.copy(busy = true) }
+        mutableState.update { it.copy(busy = true, keepOwn = emptyList(), result = null) }
         scope.launch {
-            val failed = before.ownModels.filter { clearModel(spaceId, it.id) is Nadi2Result.Failure }
+            val failed = bots.filter { clearModel(spaceId, it.id) is Nadi2Result.Failure }
             mutableState.update {
-                it.copy(ownModels = failed, confirming = false, busy = false, result = OwnModelsResult(before.ownModels.size - failed.size, failed.map(OwnModelBot::name)))
+                it.copy(ownModels = failed, confirming = false, busy = false, result = OwnModelsResult(bots.size - failed.size, failed.map(OwnModelBot::name)))
             }
         }
     }

@@ -256,6 +256,14 @@ fun main(args: Array<String>) {
                 scene.pressNamed("Claude Sonnet 5.5 options")
                 scene.press("Thinking")
             }) { Home(Destination.SETTINGS) }
+            shot("4c-own-model-notice", ready = inSettings, setup = withRoles, interact = { scene ->
+                scene.press("Models")
+                scene.settle(millis = 800)
+                scene.reveal("Default models")
+                scene.pressNamed("Claude Sonnet 5.5 options")
+                scene.press("Remove")
+                scene.settle(millis = 800)
+            }) { Home(Destination.SETTINGS) }
             if (!phone) shot("settings-models", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { scene ->
                 scene.press("Models")
                 scene.settle(millis = 800)

@@ -1,5 +1,6 @@
 package com.nadi2.client.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -18,11 +19,11 @@ import com.nadi2.client.data.models.ProviderConnection
 import com.nadi2.client.data.models.ProviderModel
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 
 @OptIn(ExperimentalTestApi::class)
 class SpaceModelsUiTest {
@@ -40,7 +41,10 @@ class SpaceModelsUiTest {
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = formFactor) {
                 val state by vm.state.collectAsState()
-                Column { SpaceModelsContent(vm, state, manage) }
+                Box {
+                    Column { SpaceModelsContent(vm, state, manage) }
+                    KeepOwnNotice(vm, state)
+                }
             }
         }
         waitForIdle()
@@ -141,6 +145,20 @@ class SpaceModelsUiTest {
         show(Nadi2FormFactor.TOUCH)
         onAllNodesWithText("Same as main model").assertCountEquals(2)
         onNodeWithText("None").assertDoesNotExist()
+    }
+
+    @Test
+    fun theBotsThatKeepTheirOwnModelAreNamedAndMovedAtOnce() = runComposeUiTest {
+        show(Nadi2FormFactor.TOUCH)
+        onNodeWithText("Writer and Researcher keep their own model").assertDoesNotExist()
+        // The first fallback steps up.
+        onNodeWithContentDescription("Claude Sonnet 5.5 options").performClick()
+        onNodeWithText("Remove").performClick()
+        onNodeWithText("Writer and Researcher keep their own model").assertExists()
+        onNodeWithText("Use main model").performClick()
+        waitForIdle()
+        assertEquals(listOf("w", "r"), cleared)
+        onNodeWithText("Writer and Researcher keep their own model").assertDoesNotExist()
     }
 
     private fun ComposeUiTest.confirm() {

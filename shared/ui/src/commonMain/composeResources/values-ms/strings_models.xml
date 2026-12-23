@@ -79,4 +79,7 @@
         <item quantity="other">%1$d bot kini menggunakan lalai ruang.</item>
     </plurals>
     <string name="space_models_none">Tiada</string>
+    <string name="own_models_keep_one">%1$s mengekalkan modelnya sendiri</string>
+    <string name="own_models_keep_two">%1$s dan %2$s mengekalkan model sendiri</string>
+    <string name="own_models_keep_many">%1$s mengekalkan model sendiri</string>
 </resources>

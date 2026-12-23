@@ -164,24 +164,26 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, modifier: Modifier 
         billing.askForCreditOnOpening()
         viewModel.openPage(SettingsPage.BILLING)
     }
-    SettingsContent(
-        state,
-        models.account,
-        onAppearanceChange = viewModel::setAppearance,
-        onLanguageChange = viewModel::setLanguage,
-        onTimeZoneChange = viewModel::setTimeZone,
-        onSignOut = viewModel::requestSignOut,
-        onChatChange = viewModel::setChat,
-        models = SettingsPages(
-            title = providerPageTitle(providersState),
-            page = providersState.page,
-            onBack = if (providersState.atRoot) null else ({ providers.back() }),
-        ) { ProviderPageContent(providers, providersState, addCredit.takeIf { billingState.canAddCredit }) { SpaceModelsContent(spaceModels, spaceModelsState, remember(providers) { ManageModels(providers) }) } },
-        billing = SettingsPages(billingPageTitle(billingState.choosing), billingState.choosing, if (billingState.choosing) ({ billing.back() }) else null) {
-            BillingPageContent(billing, billingState, models.showCredit)
-        },
-        modifier = modifier,
-    )
+    Box(modifier) {
+        SettingsContent(
+            state,
+            models.account,
+            onAppearanceChange = viewModel::setAppearance,
+            onLanguageChange = viewModel::setLanguage,
+            onTimeZoneChange = viewModel::setTimeZone,
+            onSignOut = viewModel::requestSignOut,
+            onChatChange = viewModel::setChat,
+            models = SettingsPages(
+                title = providerPageTitle(providersState),
+                page = providersState.page,
+                onBack = if (providersState.atRoot) null else ({ providers.back() }),
+            ) { ProviderPageContent(providers, providersState, addCredit.takeIf { billingState.canAddCredit }) { SpaceModelsContent(spaceModels, spaceModelsState, remember(providers) { ManageModels(providers) }) } },
+            billing = SettingsPages(billingPageTitle(billingState.choosing), billingState.choosing, if (billingState.choosing) ({ billing.back() }) else null) {
+                BillingPageContent(billing, billingState, models.showCredit)
+            },
+        )
+        if (shown == SettingsPage.MODELS && providersState.atRoot) KeepOwnNotice(spaceModels, spaceModelsState, Modifier.align(Alignment.BottomCenter))
+    }
 }
 
 /** "Sign out?", asked from Settings. */
