@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An iPhone purchase that leaves the workspace with two plans says so, and opens the subscriptions to cancel one.
 - When the subscription has ended, a chat says the bots are paused and offers Resubscribe to those who can manage the plan.
 - Billing says how many days of a trial are left.
-- Billing's credit has a card for each kind, numbered in the order they are used: the allowance, monthly and bonus credit (what expires first goes first), and purchased credit. Each says what is left and when it refills or expires, and low credit says what a computer needs to start.
+- Billing's credit has a card for each kind, numbered in the order they are used: the allowance, monthly and bonus credit (what expires first goes first), and purchased credit. Each says what is left and when it refills or expires. On a Mac monthly, bonus and purchased credit sit side by side. When the computer allowance is used up and credit is low, it says what a computer needs to start.
 - The time zone can be changed on an iPhone, both apps offer this device's zone, and the language is saved to the account.
 - The picture of your Google or Apple account shows in place of your initial.
 - Settings has five switches for chats: Send with Enter, Model picker in chat, Stream replies, Show tool activity and thinking, and Load web images automatically.
