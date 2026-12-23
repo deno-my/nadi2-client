@@ -79,13 +79,11 @@
     <string name="search_searching">Searching…</string>
     <string name="search_found_nothing">No results</string>
     <string name="search_kind_bot">Bot</string>
-    <string name="search_kind_group">Group</string>
     <string name="search_kind_message">Message</string>
     <string name="search_kind_file">File</string>
     <string name="search_kind_link">Link</string>
     <string name="search_kind_routine">Routine</string>
     <string name="search_show_bots">Bots</string>
-    <string name="search_show_groups">Groups</string>
     <string name="search_show_messages">Messages</string>
     <string name="search_show_files">Files</string>
     <string name="search_show_links">Links</string>

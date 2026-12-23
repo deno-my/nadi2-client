@@ -40,7 +40,9 @@ class ChatSearchTest {
                 asked += "$space ${request.url.parameters["q"]}"
                 val hits = """{"hits":[{"kind":"conversation","botId":"books","botName":"Invoices","title":"Invoices","snippet":""},
                     {"kind":"message","botId":"nadi","botName":"Nadi","title":"Nadi","snippet":"the **invoice** of $space","messageId":"m1","seq":4},
-                    {"kind":"message","botId":"nadi","botName":"Nadi","title":"Nadi","snippet":"again","messageId":"m1","seq":4}]}"""
+                    {"kind":"message","botId":"nadi","botName":"Nadi","title":"Nadi","snippet":"again","messageId":"m1","seq":4},
+                    {"kind":"message","botId":"nadi","botName":"Nadi","groupId":"g1","groupName":"Team","title":"Team","snippet":"an invoice","messageId":"m2","seq":2},
+                    {"kind":"conversation","groupId":"g1","groupName":"Team","title":"Team","snippet":""}]}"""
                 respond(if (space in broken) """{"message":"Boom"}""" else hits, if (space in broken) HttpStatusCode.InternalServerError else HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             }
         }
@@ -65,7 +67,7 @@ class ChatSearchTest {
         val state = search.state.value
         assertEquals(false, state.loading)
         assertEquals(setOf("home", "work"), state.hits.keys)
-        // The same message once.
+        // The same message once, and nothing of a group.
         assertEquals(2, state.hits.getValue("home").size)
         search.search("invoices", listOf(home))
         pause()
@@ -122,6 +124,13 @@ class ChatSearchTest {
         assertNull(alone.label)
         assertEquals(emptyList(), alone.hits)
         assertEquals(emptyList(), foundIn(listOf(home), state, " ", null))
+    }
+
+    @Test
+    fun aGroupIsLeftOut() {
+        val group = chat("team", "Invoice team", "home").copy(kind = ChatRow.Kind.GROUP)
+        val found = foundIn(listOf(home.copy(rows = home.rows + group)), SearchState("invoice"), "invoice", null)
+        assertEquals(listOf("writer"), found.single().chats.map { it.id })
     }
 
     @Test

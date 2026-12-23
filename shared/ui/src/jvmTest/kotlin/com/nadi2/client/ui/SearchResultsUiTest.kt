@@ -52,7 +52,8 @@ class SearchResultsUiTest {
     fun stop() = scope.cancel()
 
     private val hits = """{"kind":"message","botId":"coach","botName":"Coach","title":"Coach","snippet":"your **invoice** is ready","messageId":"m1","seq":3},
-        {"kind":"routine","botId":"coach","botName":"Coach","title":"Send invoices","snippet":"Each Friday","routineId":"r1"}"""
+        {"kind":"routine","botId":"coach","botName":"Coach","title":"Send invoices","snippet":"Each Friday","routineId":"r1"},
+        {"kind":"message","botId":"coach","botName":"Coach","groupId":"g1","groupName":"Accounts","title":"Accounts","snippet":"group **invoice**","messageId":"m2","seq":1}"""
 
     private val elsewhere = ChatSpace(
         "shop", "Shop", isCurrent = false, organization = SpaceOrganization("o2", "Bakery"),
@@ -101,7 +102,7 @@ class SearchResultsUiTest {
         // One space needs no name over what it has.
         onNodeWithText("Home").assertDoesNotExist()
         onNodeWithText("your invoice is ready").performClick()
-        assertEquals(listOf(SearchTarget("home", ChatRow.Kind.BOT, "coach", messageId = "m1")), found.toList())
+        assertEquals(listOf(SearchTarget("home", "coach", messageId = "m1")), found.toList())
         waitUntil { onAllNodes(hasText("your invoice is ready")).fetchSemanticsNodes().isEmpty() }
         onNodeWithText("Coach").assertExists()
     }
@@ -110,13 +111,15 @@ class SearchResultsUiTest {
     fun aRoutineSaysWhichToOpenAndAPhoneCanShowThoseAlone() = pane(Nadi2FormFactor.TOUCH) {
         type("invoice")
         waitUntilExactlyOneExists(hasText("Send invoices"))
+        onNodeWithText("Groups").assertDoesNotExist()
+        onNodeWithText("group invoice").assertDoesNotExist()
         onNodeWithText("Messages").performClick()
         onNodeWithText("Send invoices").assertDoesNotExist()
         onNodeWithText("Invoice writer").assertDoesNotExist()
         onNodeWithText("your invoice is ready", substring = true).assertExists()
         onNodeWithText("All").performClick()
         onNodeWithText("Send invoices").performClick()
-        assertEquals(listOf(SearchTarget("home", ChatRow.Kind.BOT, "coach", routineId = "r1")), found.toList())
+        assertEquals(listOf(SearchTarget("home", "coach", routineId = "r1")), found.toList())
     }
 
     @Test
@@ -129,7 +132,7 @@ class SearchResultsUiTest {
         type("keeper")
         waitUntilExactlyOneExists(hasText("Invoice keeper"))
         onNodeWithText("Invoice keeper").performClick()
-        assertEquals(listOf(SearchTarget("shop", ChatRow.Kind.BOT, "till")), found.toList())
+        assertEquals(listOf(SearchTarget("shop", "till")), found.toList())
     }
 
     @Test

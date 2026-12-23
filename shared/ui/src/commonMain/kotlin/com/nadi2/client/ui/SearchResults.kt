@@ -41,14 +41,12 @@ import com.nadi2.client.ui.resources.home_all_chats
 import com.nadi2.client.ui.resources.search_found_nothing
 import com.nadi2.client.ui.resources.search_kind_bot
 import com.nadi2.client.ui.resources.search_kind_file
-import com.nadi2.client.ui.resources.search_kind_group
 import com.nadi2.client.ui.resources.search_kind_link
 import com.nadi2.client.ui.resources.search_kind_message
 import com.nadi2.client.ui.resources.search_kind_routine
 import com.nadi2.client.ui.resources.search_searching
 import com.nadi2.client.ui.resources.search_show_bots
 import com.nadi2.client.ui.resources.search_show_files
-import com.nadi2.client.ui.resources.search_show_groups
 import com.nadi2.client.ui.resources.search_show_links
 import com.nadi2.client.ui.resources.search_show_messages
 import com.nadi2.client.ui.resources.search_show_routines
@@ -59,10 +57,9 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** What a phone's search can be narrowed to. */
-internal enum class SearchFilter(val label: StringResource, private val hit: String?, private val chat: ChatRow.Kind? = null) {
+internal enum class SearchFilter(val label: StringResource, private val hit: String?) {
     ALL(Res.string.home_all_chats, null),
-    BOTS(Res.string.search_show_bots, SearchHit.CHAT, ChatRow.Kind.BOT),
-    GROUPS(Res.string.search_show_groups, SearchHit.CHAT, ChatRow.Kind.GROUP),
+    BOTS(Res.string.search_show_bots, SearchHit.CHAT),
     MESSAGES(Res.string.search_show_messages, SearchHit.MESSAGE),
     FILES(Res.string.search_show_files, SearchHit.FILE),
     LINKS(Res.string.search_show_links, SearchHit.LINK),
@@ -70,7 +67,7 @@ internal enum class SearchFilter(val label: StringResource, private val hit: Str
     ;
 
     fun narrow(found: List<FoundIn>): List<FoundIn> = if (this == ALL) found else found
-        .map { each -> each.copy(chats = each.chats.filter { it.kind == chat }, hits = each.hits.filter { it.kind == hit && (chat == null || it.chatKind == chat) }) }
+        .map { each -> each.copy(chats = if (this == BOTS) each.chats else emptyList(), hits = each.hits.filter { it.kind == hit }) }
         .filter { it.chats.isNotEmpty() || it.hits.isNotEmpty() }
 }
 
@@ -108,18 +105,18 @@ internal fun SearchResults(
             val label = each.label
             if (label != null) item(key = "space $space", contentType = "header") { SectionHeader(label) }
             else item(key = "top", contentType = "space") { Spacer(Modifier.height(Nadi2Spacing.sm)) }
-            items(each.chats, key = { "$space ${it.kind} ${it.id}" }, contentType = { "chat" }) { row ->
+            items(each.chats, key = { "$space ${it.id}" }, contentType = { "chat" }) { row ->
                 if (isListed(row)) chatRow(row)
                 else ChatRowItem(
                     row.name, row.preview, time = "", unread = row.unread, highlight = query,
-                    onClick = { onOpen(SearchTarget(space, row.kind, row.id)) },
+                    onClick = { onOpen(SearchTarget(space, row.id)) },
                 ) { ChatAvatar(row, Nadi2Theme.dimens.chatAvatar) }
             }
             items(each.hits, key = { "$space ${it.key}" }, contentType = { "hit" }) { hit ->
                 ChatRowItem(
                     hit.title, hit.preview, time = stringResource(hit.label), unread = false, highlight = query,
-                    onClick = { onOpen(SearchTarget(space, hit.chatKind, hit.chatId, hit.messageId.takeIf { hit.kind != SearchHit.CHAT }, hit.routineId)) },
-                ) { HitAvatar(hit, each.space.rows.firstOrNull { it.kind == hit.chatKind && it.id == hit.chatId }) }
+                    onClick = { onOpen(SearchTarget(space, hit.botId.orEmpty(), hit.messageId.takeIf { hit.kind != SearchHit.CHAT }, hit.routineId)) },
+                ) { HitAvatar(hit, each.space.rows.firstOrNull { it.kind == ChatRow.Kind.BOT && it.id == hit.botId }) }
             }
         }
         val error = search.error
@@ -141,7 +138,7 @@ private val SearchHit.label: StringResource
         SearchHit.FILE -> Res.string.search_kind_file
         SearchHit.LINK -> Res.string.search_kind_link
         SearchHit.ROUTINE -> Res.string.search_kind_routine
-        else -> if (chatKind == ChatRow.Kind.GROUP) Res.string.search_kind_group else Res.string.search_kind_bot
+        else -> Res.string.search_kind_bot
     }
 
 /** The chat something was found in, or a picture of what it is for a chat the list does not have. */

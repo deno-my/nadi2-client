@@ -27,24 +27,20 @@ data class SearchHit(
     val snippet: String = "",
     val botId: String? = null,
     val botName: String? = null,
+    /** Set for what is in a group chat, which the search leaves out. */
     val groupId: String? = null,
-    val groupName: String? = null,
     val messageId: String? = null,
     val artifactId: String? = null,
     val routineId: String? = null,
     val url: String? = null,
 ) {
     /** One per hit. Files sent together share a message, and links in one message differ only by address. */
-    val key: String get() = listOf(kind, groupId ?: botId, messageId, artifactId, routineId, url).joinToString("\u0000") { it.orEmpty() }
-
-    val chatKind: ChatRow.Kind get() = if (groupId != null) ChatRow.Kind.GROUP else ChatRow.Kind.BOT
-
-    val chatId: String get() = groupId ?: botId.orEmpty()
+    val key: String get() = listOf(kind, botId, messageId, artifactId, routineId, url).joinToString("\u0000") { it.orEmpty() }
 
     /** One plain line: the chat it is from, unless the title is that chat's name, and the words around the match. */
     val preview: String
         get() {
-            val chat = (groupName ?: botName).orEmpty()
+            val chat = botName.orEmpty()
             val words = plainSnippet(snippet)
             return if (chat.isEmpty() || chat == title) words else if (words.isEmpty()) chat else "$chat: $words"
         }
@@ -58,8 +54,8 @@ data class SearchHit(
     }
 }
 
-/** What to open for something found: a chat, at a message or with a routine. */
-data class SearchTarget(val spaceId: String, val kind: ChatRow.Kind, val chatId: String, val messageId: String? = null, val routineId: String? = null)
+/** What to open for something found: a bot's chat, at a message or with a routine. */
+data class SearchTarget(val spaceId: String, val botId: String, val messageId: String? = null, val routineId: String? = null)
 
 data class SearchState(
     /** What is looked for; empty while nothing is. */
@@ -125,7 +121,7 @@ class ChatSearch(
     }
 
     private suspend fun searchIn(spaceId: String, query: String): Nadi2Result<List<SearchHit>> =
-        transportIn(spaceId).get("/search", listOf("q" to query.cut(MAX_QUERY)), Found.serializer()).map { found -> found.hits.filter { it.chatId.isNotEmpty() }.distinctBy { it.key } }
+        transportIn(spaceId).get("/search", listOf("q" to query.cut(MAX_QUERY)), Found.serializer()).map { found -> found.hits.filter { it.groupId == null && !it.botId.isNullOrEmpty() }.distinctBy { it.key } }
 
     @Serializable
     private class Found(val hits: List<SearchHit> = emptyList())
@@ -152,7 +148,7 @@ data class FoundIn(
 )
 
 /**
- * What [search] found in [here] and elsewhere, by space. The chats whose name or last message has
+ * What [search] found in [here] and elsewhere, by space. Group chats are left out. The chats whose name or last message has
  * the words come first, at once; the rest once the server has answered. [organization] is the one
  * of [here], to tell its spaces from those elsewhere.
  */
@@ -164,9 +160,9 @@ fun foundIn(here: List<ChatSpace>, search: SearchState, query: String, organizat
     val all = ChatList(here.map { if (others.isEmpty() || it.organization != null) it else it.copy(organization = organization) } + others)
     val current = search.query == needle
     return all.spaces.map { space ->
-        val chats = space.rows.filter { it.name.contains(needle, ignoreCase = true) || it.preview.contains(needle, ignoreCase = true) }
-        val listed = chats.map { it.kind to it.id }.toSet()
-        val hits = if (current) search.hits[space.spaceId].orEmpty().filter { it.kind != SearchHit.CHAT || (it.chatKind to it.chatId) !in listed } else emptyList()
+        val chats = space.rows.filter { it.kind == ChatRow.Kind.BOT && (it.name.contains(needle, ignoreCase = true) || it.preview.contains(needle, ignoreCase = true)) }
+        val listed = chats.map { it.id }.toSet()
+        val hits = if (current) search.hits[space.spaceId].orEmpty().filter { it.kind != SearchHit.CHAT || it.botId !in listed } else emptyList()
         FoundIn(space, if (all.spaces.size > 1) all.origins[space.spaceId] ?: space.title else null, chats, hits)
     }.filter { it.chats.isNotEmpty() || it.hits.isNotEmpty() }
 }

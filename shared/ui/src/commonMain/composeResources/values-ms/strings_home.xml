@@ -79,13 +79,11 @@
     <string name="search_searching">Mencari…</string>
     <string name="search_found_nothing">Tiada hasil</string>
     <string name="search_kind_bot">Bot</string>
-    <string name="search_kind_group">Kumpulan</string>
     <string name="search_kind_message">Mesej</string>
     <string name="search_kind_file">Fail</string>
     <string name="search_kind_link">Pautan</string>
     <string name="search_kind_routine">Rutin</string>
     <string name="search_show_bots">Bot</string>
-    <string name="search_show_groups">Kumpulan</string>
     <string name="search_show_messages">Mesej</string>
     <string name="search_show_files">Fail</string>
     <string name="search_show_links">Pautan</string>

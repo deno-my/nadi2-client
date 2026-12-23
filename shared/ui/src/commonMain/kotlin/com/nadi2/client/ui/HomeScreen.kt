@@ -746,7 +746,7 @@ private fun HomeContent(
     var jumpToMessage by remember { mutableStateOf<Pair<Any, String>?>(null) }
     val finder = remember { ChatSearch({ session.appTransport { it } }, organizations::spacesElsewhere, scope) { organizations.state.value.list.organizations.flatMapTo(HashSet()) { it.pausedSpaceIds } } }
     val openFound: (SearchTarget) -> Unit = { found ->
-        val row = state.list.row(found.kind, found.chatId)
+        val row = state.list.botRow(found.botId)
         if (row != null) {
             found.messageId?.let { jumpToMessage = row.key to it }
             openRow(row)
@@ -762,7 +762,7 @@ private fun HomeContent(
     }
     var startFound by remember { mutableStateOf(start.found) }
     LaunchedEffect(state.list, startFound) {
-        val found = startFound?.takeIf { state.list.row(it.kind, it.chatId) != null } ?: return@LaunchedEffect
+        val found = startFound?.takeIf { state.list.botRow(it.botId) != null } ?: return@LaunchedEffect
         startFound = null
         openFound(found)
     }
