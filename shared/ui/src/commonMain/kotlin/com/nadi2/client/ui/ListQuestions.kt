@@ -33,7 +33,8 @@ import org.jetbrains.compose.resources.stringResource
 internal sealed interface ListQuestion {
     data class Archive(val row: ChatRow) : ListQuestion
     data class Clear(val row: ChatRow) : ListQuestion
-    data class NewSection(val row: ChatRow) : ListQuestion
+    /** [row] goes in the new section; null for an empty one. */
+    data class NewSection(val row: ChatRow?) : ListQuestion
     data class RenameSection(val section: ChatSection) : ListQuestion
     data class DeleteSection(val section: ChatSection) : ListQuestion
     data object NewSpace : ListQuestion
@@ -74,7 +75,7 @@ internal fun ListQuestionDialog(
         )
         is ListQuestion.NewSection -> NameQuestion(
             stringResource(Res.string.home_new_section), stringResource(Res.string.home_section_name), stringResource(Res.string.home_create), onDone,
-            message = stringResource(Res.string.home_new_section_body, question.row.name),
+            message = question.row?.let { stringResource(Res.string.home_new_section_body, it.name) },
         ) { store.createSection(spaceId, it, question.row) }
         is ListQuestion.RenameSection -> NameQuestion(
             stringResource(Res.string.home_rename_section), stringResource(Res.string.home_section_name), stringResource(Res.string.home_rename), onDone,

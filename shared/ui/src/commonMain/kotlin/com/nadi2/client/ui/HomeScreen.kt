@@ -186,6 +186,7 @@ import com.nadi2.client.ui.memory.MemorySpace
 import com.nadi2.client.ui.pages.ChatPagePreviews
 import com.nadi2.client.ui.pages.ChatWidthBesidePage
 import com.nadi2.client.ui.pages.CoversNativeViews
+import com.nadi2.client.ui.pages.LayersOverNativeViews
 import com.nadi2.client.ui.pages.LocalAllPagePreviews
 import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.pages.LocalPageHost
@@ -1032,6 +1033,38 @@ private fun HomeContent(
         }
         if (place == AppPlace.HOME || place == AppPlace.ARCHIVED_BOTS) destination = Destination.CHATS
     }
+    // What the Mac's shortcuts do. An open dialog keeps the keyboard, but for the two it can be closed with.
+    var openNew by remember { mutableStateOf(0) }
+    var shortcutsOpen by remember { mutableStateOf(false) }
+    val commandMenu = remember { CommandMenuState() }
+    val covered = { LayersOverNativeViews.count > 0 }
+    // The bots in the order the list shows them, without the snoozed ones.
+    val latestShownBots by rememberUpdatedState(state.list.let { list ->
+        val now = Clock.System.now()
+        val layout = if (allChats && list.origins.isNotEmpty()) unifiedChatLayout(list.spaces, list.origins, now) else chatListLayout(space, "", now)
+        (layout.pinned + layout.groups.flatMap { it.rows }).filter { it.kind == ChatRow.Kind.BOT }
+    })
+    val shownBots = object : AbstractList<ChatRow>() {
+        override val size get() = latestShownBots.size
+        override fun get(index: Int) = latestShownBots[index]
+    }
+    val goToBot: (ChatRow) -> Unit = {
+        showArchived = false
+        openRow(it)
+        destination = Destination.CHATS
+    }
+    val cycleBot: (Int) -> Unit = { step -> nextBot(latestShownBots, openChat?.takeIf { destination == Destination.CHATS }?.id, step)?.let(goToBot) }
+    val history = remember { HomeHistory() }
+    val here = HomePlace(destination, openChat?.takeIf { destination == Destination.CHATS }?.let { it.kind to it.id }, settingsState.openPage.takeIf { destination == Destination.SETTINGS })
+    LaunchedEffect(here) { if (wide) history.show(here) }
+    val goBack: (Int) -> Unit = { step ->
+        fun row(place: HomePlace) = place.chat?.let { (kind, id) -> store.state.value.list.row(kind, id) }
+        history.go(step) { it.chat == null || row(it) != null }?.let { place ->
+            if (place.destination == Destination.CHATS) row(place)?.let(openRow) ?: run { openChat = null }
+            place.settings?.let(settingsModel::openPage)
+            destination = place.destination
+        }
+    }
     LaunchedEffect(commands) {
         var opening: Job? = null
         // The list may still be on its way when a notification or a link started the app, and may not have a new chat yet.
@@ -1053,7 +1086,12 @@ private fun HomeContent(
         }
         commands.commands.collect { command ->
             when (command) {
-                AppCommand.NewChat -> openNewBot()
+                AppCommand.New -> {
+                    destination = Destination.CHATS
+                    showArchived = false
+                    sidebar.setExpanded(true)
+                    openNew++
+                }
                 AppCommand.NewFromTemplate -> currentOpenTemplates?.invoke()
                 AppCommand.Search -> searchChats()
                 // The open chat opens its find bar; with none open, Command-F searches the list.
@@ -1066,13 +1104,25 @@ private fun HomeContent(
                     sidebar.setExpanded(true)
                 }
                 AppCommand.Settings -> destination = Destination.SETTINGS
-                is AppCommand.ShowSpace -> store.state.value.list.spaces.getOrNull(command.index)?.let {
-                    allChats = false
-                    showSpace(it.spaceId)
-                    destination = Destination.CHATS
+                AppCommand.CommandMenu -> {
+                    shortcutsOpen = false
+                    commandMenu.open = !commandMenu.open
+                }
+                AppCommand.Shortcuts -> {
+                    commandMenu.open = false
+                    shortcutsOpen = !shortcutsOpen
+                }
+                AppCommand.Back -> goBack(-1)
+                AppCommand.Forward -> goBack(1)
+                AppCommand.ConnectApps -> if (!covered()) destination = Destination.CONNECT
+                AppCommand.NextBot -> if (!covered()) cycleBot(1)
+                AppCommand.PreviousBot -> if (!covered()) cycleBot(-1)
+                is AppCommand.OpenBot -> if (commandMenu.open) commandMenu.pick(command.index) else if (!covered()) shownBots.getOrNull(command.index)?.let(goToBot)
+                AppCommand.ChatDetails -> if (!covered() && destination == Destination.CHATS && editBot == null) {
+                    openChat?.takeIf { it.kind == ChatRow.Kind.BOT }?.let { profileBot = if (profileBot == it.id) null else it.id }
                 }
                 // The open chat answers these.
-                AppCommand.ModelPicker, AppCommand.NextThinking -> Unit
+                AppCommand.ModelPicker, AppCommand.NextThinking, is AppCommand.FocusMessage, AppCommand.QuoteSelection, AppCommand.Dictate -> Unit
                 is AppCommand.OpenChat -> outside {
                     openChatOf(SearchTarget(command.spaceId.orEmpty(), command.botId.orEmpty(), command.messageId, groupId = command.groupId))
                 }
@@ -1409,6 +1459,7 @@ private fun HomeContent(
                                         onOpenChat = showChat,
                                         searchFocus = searchFocus,
                                         focusSearch = focusSearch,
+                                        openNew = openNew,
                                         finder = finder,
                                         organization = organization.active?.let { SpaceOrganization(it.id, it.name) },
                                         onOpenFound = openFound,
@@ -1566,6 +1617,29 @@ private fun HomeContent(
         }
     }
 
+    var newQuestion by remember { mutableStateOf<ListQuestion?>(null) }
+    if (commandMenu.open) CommandMenu(
+        commandMenu, shownBots.toList(),
+        menuActions(
+            settingsState, settingsModel::setAppearance,
+            onNewBot = openNewBot,
+            onNewSection = { newQuestion = ListQuestion.NewSection(null) }.takeIf { ServerRoute.CREATE_SECTION in routes },
+            onNewSpace = { newQuestion = ListQuestion.NewSpace }.takeIf { ServerRoute.CREATE_SPACE in routes },
+            onApps = { tab ->
+                apps.showTab(tab)
+                destination = Destination.CONNECT
+            },
+            onTemplates = openTemplates,
+            onShortcuts = { shortcutsOpen = true },
+            onSettings = {
+                settingsModel.openPage(it)
+                destination = Destination.SETTINGS
+            },
+        ),
+        goToBot,
+    )
+    if (shortcutsOpen) ShortcutsDialog(dictates = ServerRoute.TRANSCRIBE in routes, picksModel = settingsState.chat.modelPicker, onDismiss = { shortcutsOpen = false })
+    newQuestion?.let { ListQuestionDialog(it, store, space?.spaceId, { send -> scope.launch { send() } }, onDone = { newQuestion = null }, onArchived = {}, onCleared = {}, onSpaceMade = { made -> selectSpace(made) }) }
     SignOutQuestion(settingsModel, settingsState)
     joining?.let { link ->
         val invites = remember { InviteLinksApi(session.appTransport()) }

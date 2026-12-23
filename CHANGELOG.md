@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The Mac app has a command menu (Command-K) that finds a bot or something to do, a list of every shortcut (Command-/), and keys for going back and forward, the next and previous bot, the message field, quoting selected text, dictating, chat details and App Connect. A letter typed outside any field goes in the message.
 - Links that start with `nadi2://` open the app at the right place on a Mac and an iPhone: a chat, a message in it, a bot's page, profile or routines, Artifacts, App Connect, or a section of Settings. A link only opens a screen; it never sends, joins, connects or deletes anything.
 - The Mac app updates itself: it looks for a new version in the background, downloads it, and asks before restarting. Settings has Updates, with a check and two choices: update automatically, and restart by itself when the Mac is idle. An update is installed only when it is signed by whoever signed the app.
 - An iPhone gets notifications while the app is closed: a reply, a question, a failed routine or a takeover, with the bot's name and picture. A tap opens the chat, also in another Space or organization, and signing out stops them. On a Mac they are in Notification Center, where an older one still opens its own chat.
@@ -155,6 +156,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- On a Mac, Command-1 to Command-9 open a bot's chat instead of a Space, and the sidebar is Command-B and search Shift-Command-F, as in the Mac app before this one.
 - Settings on a phone lists its sections in a new order: General, Models, Approvals, Vault, Spaces, Memory, Voice and Computers, then Usage, Billing and Activity log. On a Mac, Approvals, Vault, Memory and Activity log are new sections.
 - The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.
 - "Continue in browser" and changing the server are only in development builds.

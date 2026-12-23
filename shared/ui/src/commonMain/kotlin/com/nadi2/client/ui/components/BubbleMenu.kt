@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -102,6 +103,9 @@ val LocalOnCopied = staticCompositionLocalOf<() -> Unit> { {} }
 
 /** Quotes the text selected in the message, or with null the message, in a reply; null where that is not possible. */
 internal val LocalOnQuote = compositionLocalOf<((selected: String?) -> Unit)?> { null }
+
+/** Of each message shown in a chat on a computer: quotes the text selected in it, and answers whether there was any. */
+internal val LocalSelections = staticCompositionLocalOf<MutableList<() -> Boolean>?> { null }
 
 /** What the message menu can do to its message besides Copy and Quote. */
 internal class MessageActions(
@@ -183,6 +187,16 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     // Read at the press: the button and the menu both take the focus, which drops the selection.
     var selected by remember { mutableStateOf("") }
     val readSelection = { selected = selection.text }
+    val quote by rememberUpdatedState(LocalOnQuote.current)
+    val selections = LocalSelections.current
+    DisposableEffect(selections, selection) {
+        val quoteSelection = {
+            val text = selection.text
+            (text.isNotBlank() && quote != null).also { if (it) quote?.invoke(text) }
+        }
+        selections?.add(quoteSelection)
+        onDispose { selections?.remove(quoteSelection) }
+    }
     val close = {
         open = false
         selected = ""

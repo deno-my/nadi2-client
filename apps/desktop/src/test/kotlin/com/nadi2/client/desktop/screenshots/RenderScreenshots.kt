@@ -78,6 +78,7 @@ import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeMemory
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.Showcase
+import com.nadi2.client.ui.AppCommand
 import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.desktop.fake.FakeProviders
 import com.nadi2.client.desktop.fake.FakeRecorder
@@ -473,6 +474,23 @@ fun main(args: Array<String>) {
                 scene.settle(millis = 800)
                 scene.pressNamed("Bots with their own model")
             }) { Home(Destination.SETTINGS) }
+            // The Mac's command menu and shortcut list, opened as their keys do.
+            fun commandShot(screen: String, vararg commands: AppCommand, then: (ImageComposeScene) -> Unit = {}) = shot(screen, ready = loaded, interact = { scene ->
+                scene.settle(millis = 800)
+                for (command in commands) {
+                    linkCommands.send(command)
+                    scene.settle(millis = 500)
+                }
+                then(scene)
+            }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL), linkCommands) }
+            if (!phone) {
+                commandShot("9-command-menu", AppCommand.CommandMenu)
+                commandShot("9-command-menu-search", AppCommand.CommandMenu) { it.typeOn("se"); it.settle(millis = 300) }
+                commandShot("9-shortcuts", AppCommand.Shortcuts)
+                commandShot("9-new-menu", AppCommand.New)
+                commandShot("9-next-bot-back", AppCommand.NextBot, AppCommand.Settings, AppCommand.Back)
+                commandShot("9-typed-outside", AppCommand.FocusMessage("H"))
+            }
             // What a link from outside the app opens, each sent as the system hands it over.
             fun linkShot(screen: String, link: String, start: HomeStart = HomeStart()) = shot(screen, ready = loaded, interact = { scene ->
                 scene.settle(millis = 800)

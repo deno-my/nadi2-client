@@ -144,6 +144,7 @@ import com.nadi2.client.ui.components.LocalBubbleRing
 import com.nadi2.client.ui.components.LocalMessageActions
 import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.LocalOnQuote
+import com.nadi2.client.ui.components.LocalSelections
 import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.MessageSlot
 import com.nadi2.client.ui.components.Nadi2Button
@@ -174,6 +175,7 @@ import com.nadi2.client.ui.files.ViewerImage
 import com.nadi2.client.ui.files.ViewerRequest
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.pages.LocalOpenPage
+import com.nadi2.client.ui.pages.LayersOverNativeViews
 import com.nadi2.client.ui.pages.LocalPageHost
 import com.nadi2.client.ui.pages.LocalPagePreviews
 import com.nadi2.client.ui.pages.PageContent
@@ -518,9 +520,6 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val swipe = if (Nadi2Theme.isDesktop) null else rememberChatSwipe()
     val find = remember(store) { FindInChatState() }
-    LaunchedEffect(commands, wide) {
-        if (wide) commands?.commands?.collect { if (it == AppCommand.FindInChat) find.show() }
-    }
     val findQuery = find.query.text.toString()
     val matches = remember(items, findQuery, find.open) { if (find.open) findMatches(items, findQuery) else emptyList() }
     val currentMatch = matches.getOrNull(find.index.coerceIn(0, (matches.size - 1).coerceAtLeast(0)))
@@ -590,6 +589,30 @@ fun ChatScreen(
             if (citeInto(draft.text, draft.cites, Passage(quote.text, quote.messageId, pinDetail(quote.messageId).orEmpty()))) draft.quote = null else quoteNotice = tooManyQuotes
         }
         composerFocus.requestFocus()
+    }
+    val dictate: (() -> Unit)? = dictation?.let {
+        {
+            readAloud?.stop()
+            it.start { words -> draft.text.edit { append(if (length == 0 || asCharSequence().last().isWhitespace()) words else " $words") } }
+        }
+    }
+    val latestDictate by rememberUpdatedState(dictate)
+    val selections = remember { mutableListOf<() -> Boolean>() }
+    LaunchedEffect(commands, wide) {
+        if (wide) commands?.commands?.collect { command ->
+            // An open dialog keeps the keyboard.
+            if (LayersOverNativeViews.count > 0) return@collect
+            when (command) {
+                AppCommand.FindInChat -> find.show()
+                is AppCommand.FocusMessage -> if (readOnlyBanner == null) {
+                    composerFocus.requestFocus()
+                    if (command.typed.isNotEmpty()) draft.text.edit { append(command.typed) }
+                }
+                AppCommand.QuoteSelection -> selections.any { it() }
+                AppCommand.Dictate -> if (dictation?.active == false) latestDictate?.invoke()
+                else -> Unit
+            }
+        }
     }
     val reply: (String) -> Unit = { id -> store.state.value.messages.firstOrNull { it.id == id }?.quote(null)?.let { onQuote?.invoke(it) } }
     LaunchedEffect(replyRequest) {
@@ -739,7 +762,7 @@ fun ChatScreen(
         )
     }
     CompositionLocalProvider(
-        LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied,
+        LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied, LocalSelections provides selections,
         LocalRichCardHost provides richCards, LocalChatCards provides cards, LocalReadAloud provides readAloud, LocalExpandTable provides { table = it },
     ) {
     Box(
@@ -942,12 +965,7 @@ fun ChatScreen(
                                 }
                             },
                         onAttach = if (canAttach) ({ attachMenuOpen = true }) else null,
-                        onDictate = dictation?.let {
-                            {
-                                readAloud?.stop()
-                                it.start { words -> draft.text.edit { append(if (length == 0 || asCharSequence().last().isWhitespace()) words else " $words") } }
-                            }
-                        },
+                        onDictate = dictate,
                         dictation = dictation?.takeIf { it.active }?.let { { DictationBar(it) } },
                         streaming = state.working,
                         onStop = { if (!state.stopping) scope.launch { store.stopReplies() } },

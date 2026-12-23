@@ -11,8 +11,6 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performMouseInput
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.chats.ChatRow
@@ -68,14 +66,5 @@ class SpaceTabsUiTest {
         // At the far end the hidden ones are at the start: Personal and Work at least.
         val last = said().single()
         assertTrue(last.filter { it.isDigit() }.toInt() in 5..12, last)
-    }
-
-    @Test
-    fun onlyTheTooltipOfATabNamesItsShortcut() = runComposeUiTest {
-        show(Nadi2FormFactor.DESKTOP, space("Personal", 0), space("Work", 0))
-        onNodeWithText("Work \u23182").assertDoesNotExist()
-        onNodeWithContentDescription("Work").performMouseInput { moveTo(center) }
-        mainClock.advanceTimeBy(1_000)
-        onNodeWithText("Work \u23182").assertExists()
     }
 }

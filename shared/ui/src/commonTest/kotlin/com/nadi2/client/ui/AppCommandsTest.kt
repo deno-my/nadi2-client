@@ -15,7 +15,7 @@ class AppCommandsTest {
         val commands = AppCommands()
         commands.send(AppCommand.OpenChat("a", null))
         commands.send(AppCommand.OpenChat("b", null))
-        commands.send(AppCommand.NewChat)
+        commands.send(AppCommand.New)
         val heard = mutableListOf<AppCommand>()
         val home = backgroundScope.launch { commands.commands.collect { heard += it } }
         runCurrent()

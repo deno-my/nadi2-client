@@ -245,6 +245,8 @@ fun ChatListPane(
     /** Puts the cursor in the search field (the Find shortcut) each time [focusSearch] goes up. */
     searchFocus: FocusRequester = remember { FocusRequester() },
     focusSearch: Int = 0,
+    /** Opens the plus button's menu (the New shortcut) each time it goes up. */
+    openNew: Int = 0,
     /** Finds more than the names of chats, in every space; null in previews. */
     finder: ChatSearch? = null,
     /** The organization the listed spaces are of, to tell them from those of others in a search. */
@@ -462,7 +464,7 @@ fun ChatListPane(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SearchField(search, Modifier.weight(1f).focusRequester(searchFocus), onClear = search::clearText)
-                NewMenu(onNewBot, onFromTemplate, newSpace) { label, open ->
+                NewMenu(onNewBot, onFromTemplate, newSpace, openNew) { label, open ->
                     Nadi2IconButton(Nadi2Icons.Plus, label, open, tint = colors.mutedForeground, iconSize = 18.dp, square = true)
                 }
             }
@@ -634,12 +636,14 @@ fun ChatListPane(
 
 /** The plus button, and its menu where there is more to make than a bot. [button] gets its name and what it does. */
 @Composable
-private fun NewMenu(onNewBot: () -> Unit, onFromTemplate: (() -> Unit)?, onNewSpace: (() -> Unit)?, button: @Composable (String, () -> Unit) -> Unit) {
+private fun NewMenu(onNewBot: () -> Unit, onFromTemplate: (() -> Unit)?, onNewSpace: (() -> Unit)?, asked: Int = 0, button: @Composable (String, () -> Unit) -> Unit) {
     if (onFromTemplate == null && onNewSpace == null) {
         button(stringResource(Res.string.home_new_bot), onNewBot)
         return
     }
     var open by remember { mutableStateOf(false) }
+    val before = remember { asked }
+    LaunchedEffect(asked) { if (asked != before) open = true }
     Box {
         button(stringResource(Res.string.home_new)) { open = true }
         Nadi2Dropdown(open, { open = false }, minWidth = if (Nadi2Theme.isDesktop) 172.dp else 224.dp) {

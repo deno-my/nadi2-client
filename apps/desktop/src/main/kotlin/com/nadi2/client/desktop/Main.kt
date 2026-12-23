@@ -91,13 +91,15 @@ fun main() {
 
     onLinks { link -> if (commands.openLink(link)) bringToFront() }
 
+    val keys = WindowKeys(commands)
     application {
         quit = ::exitApplication
         Window(
             onCloseRequest = ::exitApplication,
             title = AppInfo.NAME,
             state = rememberWindowState(width = 1280.dp, height = 800.dp),
-            onPreviewKeyEvent = commands::onWindowKey,
+            onPreviewKeyEvent = keys::preview,
+            onKeyEvent = keys::rest,
         ) {
             window.minimumSize = java.awt.Dimension(720, 480)
             DisposableEffect(window) {
@@ -132,10 +134,10 @@ fun main() {
 private fun FrameWindowScope.AppMenuBar(labels: AppMenuLabels, commands: AppCommands, updates: UpdateMenuCheck?) {
     MenuBar {
         Menu(labels.chats) {
-            Item(labels.newChat, shortcut = KeyShortcut(Key.N, meta = true), onClick = { commands.send(AppCommand.NewChat) })
+            Item(labels.newChat, shortcut = KeyShortcut(Key.N, meta = true), onClick = { commands.send(AppCommand.New) })
             Item(labels.newFromTemplate, onClick = { commands.send(AppCommand.NewFromTemplate) })
             Item(labels.findInChat, shortcut = KeyShortcut(Key.F, meta = true), onClick = { commands.send(AppCommand.FindInChat) })
-            Item(labels.searchChats, shortcut = KeyShortcut(Key.F, meta = true, alt = true), onClick = { commands.send(AppCommand.Search) })
+            Item(labels.searchChats, shortcut = KeyShortcut(Key.F, meta = true, shift = true), onClick = { commands.send(AppCommand.Search) })
             Separator()
             Item(labels.modelPicker, shortcut = KeyShortcut(Key.M, meta = true, shift = true), onClick = { commands.send(AppCommand.ModelPicker) })
             Item(labels.nextThinking, shortcut = KeyShortcut(Key.E, meta = true, shift = true), onClick = { commands.send(AppCommand.NextThinking) })
@@ -147,7 +149,7 @@ private fun FrameWindowScope.AppMenuBar(labels: AppMenuLabels, commands: AppComm
             Item(labels.settings, shortcut = KeyShortcut(Key.Comma, meta = true), onClick = { commands.send(AppCommand.Settings) })
         }
         Menu(labels.view) {
-            Item(labels.toggleSidebar, shortcut = KeyShortcut(Key.S, meta = true, ctrl = true), onClick = { commands.send(AppCommand.ToggleSidebar) })
+            Item(labels.toggleSidebar, shortcut = KeyShortcut(Key.B, meta = true), onClick = { commands.send(AppCommand.ToggleSidebar) })
         }
     }
 }

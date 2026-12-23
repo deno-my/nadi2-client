@@ -21,7 +21,7 @@ import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.update.MacUpdateSource
 import com.nadi2.client.ui.PlanSale
-import com.nadi2.client.desktop.onWindowKey
+import com.nadi2.client.desktop.WindowKeys
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.notify.SystemNotifier
 import com.nadi2.client.desktop.TrayNotifier
@@ -91,6 +91,7 @@ fun main() {
         macUpdates(preferences, AppShell(), quit = { quit() }, source = source)
     }
 
+    val keys = WindowKeys(commands)
     onLinks { link -> println("Link ${if (commands.openLink(link)) "opened" else "left alone"}: $link") }
     application {
         quit = ::exitApplication
@@ -98,7 +99,8 @@ fun main() {
             onCloseRequest = ::exitApplication,
             title = "${AppInfo.NAME} (demo data)",
             state = rememberWindowState(width = 1280.dp, height = 800.dp),
-            onPreviewKeyEvent = commands::onWindowKey,
+            onPreviewKeyEvent = keys::preview,
+            onKeyEvent = keys::rest,
         ) {
             LaunchedEffect(Unit) { System.getenv("NADI2_DEMO_STEPS")?.takeIf { it.isNotBlank() }?.let { followSteps(window, File(it), notifier) } }
             // Signing out shows the sign-in screen with the fake server's sign-in options.

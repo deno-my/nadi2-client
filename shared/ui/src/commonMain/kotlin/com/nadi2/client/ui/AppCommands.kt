@@ -23,8 +23,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Something the platform shell asks the app to do: a menu command, its keyboard shortcut, or a clicked notification. */
 sealed interface AppCommand {
-    /** Start a new chat: in this version, with a new bot (the New bot form). */
-    data object NewChat : AppCommand
+    /** Open what the chat list's plus button opens: its menu, or the New bot form where there is no more to make. */
+    data object New : AppCommand
 
     /** Open the bot templates. */
     data object NewFromTemplate : AppCommand
@@ -40,8 +40,37 @@ sealed interface AppCommand {
 
     data object Settings : AppCommand
 
-    /** Show the space at this place among the tabs, from 0 (Command-1 to Command-9). */
-    data class ShowSpace(val index: Int) : AppCommand
+    /** Open the App Connect page. */
+    data object ConnectApps : AppCommand
+
+    /** Go back, or forward again, through the places shown. */
+    data object Back : AppCommand
+    data object Forward : AppCommand
+
+    /** Open the chat of the next or the previous bot of the list, round from either end. */
+    data object NextBot : AppCommand
+    data object PreviousBot : AppCommand
+
+    /** Open the chat of the bot at this place in the list, from 0 (Command-1 to Command-9). In the command menu, the bot at this place there. */
+    data class OpenBot(val index: Int) : AppCommand
+
+    /** Open or close the command menu. */
+    data object CommandMenu : AppCommand
+
+    /** Open or close the list of keyboard shortcuts. */
+    data object Shortcuts : AppCommand
+
+    /** Open or close the open bot's profile. */
+    data object ChatDetails : AppCommand
+
+    /** Put the cursor in the open chat's message field. [typed] is what was typed outside any field, which goes in it. */
+    data class FocusMessage(val typed: String = "") : AppCommand
+
+    /** Quote the text selected in the open chat. */
+    data object QuoteSelection : AppCommand
+
+    /** Start typing by voice in the open chat. */
+    data object Dictate : AppCommand
 
     /** Open or close the model picker of the open chat. */
     data object ModelPicker : AppCommand
