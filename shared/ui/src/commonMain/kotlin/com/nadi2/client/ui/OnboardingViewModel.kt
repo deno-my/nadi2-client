@@ -72,7 +72,7 @@ sealed interface PlanSale {
         val twoPlans = MutableStateFlow(false)
     }
 
-    /** Nowhere, so only Free can be chosen. */
+    /** Nowhere, so there is no plan to choose. */
     data object None : PlanSale
 }
 
@@ -251,7 +251,8 @@ class OnboardingViewModel(
     private suspend fun readPlans() {
         val plan = plan ?: return
         if (!plan.canManage || plan.resumable || plan.soldByStore) return mutableState.update { it.copy(offers = emptyList(), plansMissing = false, choice = null) }
-        val free = listOfNotNull(PlanOffer(PlanChoice.FREE).takeIf { plan.freePlanOffered && ServerRoute.START_FREE in routes })
+        // A phone sells only the paid plans. A workspace already on Free has access and never gets here.
+        val free = listOfNotNull(PlanOffer(PlanChoice.FREE).takeIf { sale is PlanSale.Browser && plan.freePlanOffered && ServerRoute.START_FREE in routes })
         val (sold, missing) = paidOffers(plan, sale, routes)
         val offers = free + sold
         mutableState.update { it.copy(offers = offers, plansMissing = missing, choice = it.choice ?: offers.first(plan)?.choice, sellsCreditToo = sellsCreditToo(plan, sale, routes)) }

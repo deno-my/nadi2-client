@@ -251,9 +251,11 @@ fun main(args: Array<String>) {
             startShot("c5-survey", OnboardingUiState(OnboardingStep.SURVEY, use = SurveyUse.WORK, teamSize = TeamSize.UP_TO_10))
             startShot("c6-setup-ai", OnboardingUiState(OnboardingStep.AI, creditOffered = true))
             startShot("c6-first-bot-failed", OnboardingUiState(OnboardingStep.FIRST_BOT, error = Nadi2Error.Http(503, "Not now")))
-            startShot("c7-plan-free", OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.FREE))
-            startShot("c7-plan-monthly", OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.MONTHLY))
-            startShot("c7-plan-yearly", OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.YEARLY))
+            // A phone sells no Free.
+            val sold = if (phone) listOf(PlanOffer(PlanChoice.MONTHLY, "RM 24.90"), PlanOffer(PlanChoice.YEARLY, "RM 249.90", monthsFree = 2)) else offers
+            if (!phone) startShot("c7-plan-free", OnboardingUiState(OnboardingStep.PLAN, offers = sold, choice = PlanChoice.FREE))
+            startShot("c7-plan-monthly", OnboardingUiState(OnboardingStep.PLAN, offers = sold, choice = PlanChoice.MONTHLY))
+            startShot("c7-plan-yearly", OnboardingUiState(OnboardingStep.PLAN, offers = sold, choice = PlanChoice.YEARLY))
             if (!phone) startShot("c7-plan-paying", OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.MONTHLY, paying = true))
             shot("c6-first-bot", ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = FIRST_QUESTION.json() }) { Home(HomeStart(chatWithBot = FakeBots.NADI)) }
             shot("chatlist", ready = loaded) { Home() }

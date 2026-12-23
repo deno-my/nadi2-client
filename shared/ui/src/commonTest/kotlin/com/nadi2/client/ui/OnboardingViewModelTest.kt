@@ -188,7 +188,9 @@ class OnboardingViewModelTest {
         val store = FakeStore(PurchaseOutcome.Bought(StorePurchase("t1", "jws")))
         val model = model(PlanSale.Store(store))
         model.continueSurvey()
-        assertEquals(listOf(null, "RM 24.90", "RM 249.00"), model.state.value.offers.map { it.price })
+        // No Free on a phone, and a paid plan is chosen already.
+        assertEquals(listOf(PlanChoice.MONTHLY to "RM 24.90", PlanChoice.YEARLY to "RM 249.00"), model.state.value.offers.map { it.choice to it.price })
+        assertEquals(PlanChoice.MONTHLY, model.state.value.choice)
         model.choosePlan(PlanChoice.YEARLY)
         model.confirmPlan()
         assertEquals(listOf("year account"), store.bought)
@@ -242,21 +244,32 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun withNoPricesFromTheStoreFreeCanStillBeChosenAndThePlansAskedForAgain() = runTest {
+    fun withNoPricesFromTheStoreThePlansCanBeAskedForAgain() = runTest {
         val store = FakeStore(plans = emptyList())
         val model = model(PlanSale.Store(store))
         model.continueSurvey()
-        assertEquals(listOf(PlanChoice.FREE), model.state.value.offers.map { it.choice })
+        assertEquals(emptyList(), model.state.value.offers)
+        assertNull(model.state.value.choice)
         assertTrue(model.state.value.plansMissing)
         store.plans = both
         model.loadPlans()
-        assertEquals(3, model.state.value.offers.size)
+        assertEquals(2, model.state.value.offers.size)
+        assertEquals(PlanChoice.MONTHLY, model.state.value.choice)
         assertFalse(model.state.value.plansMissing)
     }
 
     @Test
+    fun aPhoneNeverStopsAWorkspaceThatIsOnFree() = runTest {
+        api.plan = Nadi2Result.Success(paid.copy(freePlan = true, interval = null))
+        for (sale in listOf(PlanSale.Store(FakeStore()), PlanSale.None)) {
+            val model = model(sale)
+            model.continueSurvey()
+            assertEquals(OnboardingStep.AI, model.step)
+        }
+    }
+
+    @Test
     fun withNothingToChooseThePlanIsLeftOut() = runTest {
-        api.plan = Nadi2Result.Success(noPlan.copy(freePlanOffered = false))
         val model = model(PlanSale.None)
         model.continueSurvey()
         assertEquals(OnboardingStep.AI, model.step)
