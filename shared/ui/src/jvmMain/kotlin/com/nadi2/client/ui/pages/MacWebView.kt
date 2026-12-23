@@ -17,8 +17,12 @@ import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import java.awt.Desktop
 import java.awt.Window
+import java.io.File
 import java.net.URI
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -76,6 +80,29 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
         send(configuration, "release")
     }
 
+    /** What it shows as a PDF in sheets of the Mac's own paper size; null when it could not be made. */
+    suspend fun pdf(): ByteArray? {
+        val file = withContext(Dispatchers.IO) { File.createTempFile("page", ".pdf") }
+        try {
+            val made = answer(PRINT_MS) { done ->
+                val web = view ?: return@answer done(false)
+                val info = printInfo()
+                send(info, "setJobDisposition:", appKit("NSPrintSaveJob"))
+                send(send(info, "dictionary"), "setObject:forKey:", send(cls("NSURL"), "fileURLWithPath:", nsString(file.path)), appKit("NSPrintJobSavingURL"))
+                printed(web, info, panels = false, name = null, done)
+            }
+            return if (made == true) withContext(Dispatchers.IO) { file.readBytes() }.takeIf { it.isNotEmpty() } else null
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { file.delete() }
+        }
+    }
+
+    /** Opens the Mac's print panel for what it shows. */
+    fun print(name: String) = onMain {
+        val web = view ?: return@onMain
+        printed(web, printInfo(), panels = true, name) {}
+    }
+
     fun close() = onMain {
         val web = view ?: return@onMain
         shown -= web
@@ -97,6 +124,9 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
         web ?: return null
         send(web, "setNavigationDelegate:", links)
         if (preview) o.objc_msgSend(web, sel("setAccessibilityHidden:"), 1)
+        // On paper the page keeps its colours.
+        val preferences = send(send(web, "configuration"), "preferences")
+        if (answers(preferences, "setShouldPrintBackgrounds:")) o.objc_msgSend(preferences, sel("setShouldPrintBackgrounds:"), 1)
         send(content, "addSubview:", web)
         view = web
         parent = content
@@ -137,7 +167,7 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
             Window.getWindows().filterIsInstance<ComposeWindow>().firstOrNull { it.isShowing }?.windowHandle?.takeIf { it != 0L }?.let(::Pointer)
 
         /** What [work] answers from the main thread; null when it fails or WebKit stays silent. */
-        private suspend fun <T> answer(work: (done: (T?) -> Unit) -> Unit): T? = withTimeoutOrNull(ANSWER_MS) {
+        private suspend fun <T> answer(wait: Long = ANSWER_MS, work: (done: (T?) -> Unit) -> Unit): T? = withTimeoutOrNull(wait) {
             val answer = CompletableDeferred<T?>()
             onMain { runCatching { work { answer.complete(it) } }.onFailure { answer.complete(null) } }
             answer.await()
@@ -146,6 +176,55 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
         private fun text(string: Pointer?): String? = string?.let { send(it, "UTF8String") }?.getString(0, "UTF-8")
 
         private const val ANSWER_MS = 5_000L
+
+        /** A long page takes a while to lay out on paper. */
+        private const val PRINT_MS = 60_000L
+
+        /** The margin on each side of a printed sheet, in points. */
+        private const val SHEET_MARGIN = 28.0
+
+        private fun answers(receiver: Pointer?, selector: String): Boolean =
+            (Pointer.nativeValue(send(receiver, "respondsToSelector:", sel(selector))) and 0xff) != 0L
+
+        /** A string AppKit names, such as `NSPrintSaveJob`. */
+        private fun appKit(name: String): Pointer? = NativeLibrary.getInstance("AppKit").getGlobalVariableAddress(name).getPointer(0)
+
+        /** A copy of the Mac's print settings, for one job. */
+        private fun printInfo(): Pointer? = send(send(send(cls("NSPrintInfo"), "sharedPrintInfo"), "copy"), "autorelease").also { info ->
+            for (side in listOf("Top", "Left", "Bottom", "Right")) o.objc_msgSend(info, sel("set${side}Margin:"), SHEET_MARGIN)
+        }
+
+        /** Prints [web], and says whether it did. WebKit lays the paper out in another process, so only the way over a window works. */
+        private fun printed(web: Pointer, info: Pointer?, panels: Boolean, name: String?, done: (Boolean?) -> Unit) {
+            val operation = send(web, "printOperationWithPrintInfo:", info) ?: return done(null)
+            for (panel in listOf("setShowsPrintPanel:", "setShowsProgressPanel:")) o.objc_msgSend(operation, sel(panel), if (panels) 1 else 0)
+            if (name != null) send(operation, "setJobTitle:", nsString(name))
+            // The view that prints starts without a size, and then prints nothing.
+            o.objc_msgSend(send(operation, "view"), sel("setFrame:"), o.bounds(web, sel("bounds")).let { NSRect.ByValue(0.0, 0.0, it.width, it.height) })
+            val job = ++lastJob
+            jobs[job] = done
+            o.objc_msgSend(operation, sel("runOperationModalForWindow:delegate:didRunSelector:contextInfo:"), window(), printer, sel(DID_PRINT), Pointer(job))
+        }
+
+        private const val DID_PRINT = "printOperationDidRun:success:contextInfo:"
+
+        // Main thread only.
+        private val jobs = HashMap<Long, (Boolean?) -> Unit>()
+        private var lastJob = 0L
+
+        private val didPrint = object : DidPrint {
+            override fun invoke(self: Pointer?, selector: Pointer?, operation: Pointer?, success: Byte, job: Pointer?) {
+                jobs.remove(Pointer.nativeValue(job))?.invoke(success != 0.toByte())
+            }
+        }
+
+        /** The one delegate of every print job, an object of a class made here. */
+        private val printer: Pointer? by lazy {
+            val type = o.objc_allocateClassPair(cls("NSObject"), "Nadi2PagePrinter", 0) ?: return@lazy null
+            o.class_addMethod(type, sel(DID_PRINT), didPrint, "v@:@B^v")
+            o.objc_registerClassPair(type)
+            send(send(type, "alloc"), "init")
+        }
 
         /** `NSWindowOcclusionStateVisible`. */
         private const val WINDOW_VISIBLE = 2L
@@ -252,6 +331,10 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
         fun invoke(block: Pointer?, image: Pointer?, error: Pointer?)
     }
 
+    internal interface DidPrint : Callback {
+        fun invoke(self: Pointer?, selector: Pointer?, operation: Pointer?, success: Byte, job: Pointer?)
+    }
+
     internal interface DecidePolicy : Callback {
         fun invoke(self: Pointer?, selector: Pointer?, web: Pointer?, action: Pointer?, handler: Pointer?)
     }
@@ -276,6 +359,8 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
         fun objc_msgSend(receiver: Pointer?, selector: Pointer, a: Pointer?, b: Pointer?): Pointer?
 
         fun objc_msgSend(receiver: Pointer?, selector: Pointer, a: Pointer?, b: Pointer?, c: Pointer?): Pointer?
+
+        fun objc_msgSend(receiver: Pointer?, selector: Pointer, a: Pointer?, b: Pointer?, c: Pointer?, d: Pointer?): Pointer?
 
         fun objc_msgSend(receiver: Pointer?, selector: Pointer, number: Double): Pointer?
 

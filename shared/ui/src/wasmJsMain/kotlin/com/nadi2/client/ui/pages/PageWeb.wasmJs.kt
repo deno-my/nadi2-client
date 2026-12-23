@@ -9,10 +9,10 @@ import org.w3c.dom.HTMLIFrameElement
 
 actual val pageWebAvailable: Boolean = true
 
-/** A frame with an origin of its own, so the page cannot reach the app around it. */
+/** A frame with an origin of its own, so the page cannot reach the app around it, nor the app print it. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean) {
+actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, onPaper: (PagePaper?) -> Unit) {
     WebElementView(
         factory = {
             (document.createElement("iframe") as HTMLIFrameElement).apply {

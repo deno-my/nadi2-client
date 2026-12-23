@@ -646,6 +646,16 @@ fun main(args: Array<String>) {
                 it.press("Side chat")
                 it.settle(millis = 1_500)
             }
+            // The page itself is the platform's own view, so only its bar shows here.
+            chatShot("7g-page", MESSAGE_SCREENS.getValue("page-card")) {
+                it.press("Penang weekend")
+                it.settle(millis = 1_000)
+            }
+            if (phone) chatShot("7g-page-menu", MESSAGE_SCREENS.getValue("page-card")) {
+                it.press("Penang weekend")
+                it.settle(millis = 1_000)
+                it.pressNamed("More")
+            }
             fun dictateShot(screen: String, allowed: Boolean = true, interact: (ImageComposeScene) -> Unit = {}) =
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = wideTable.json() }, interact = { scene ->
                     scene.typeInto("", "Tell Aina that")
