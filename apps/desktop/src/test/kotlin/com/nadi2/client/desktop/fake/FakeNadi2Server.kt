@@ -149,6 +149,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val approvals = FakeApprovals()
 
     val vault = FakeVault()
+    val apps = FakeApps()
     /** The groups deleted with a bot, by name. */
     private val removedGroups = ConcurrentHashMap.newKeySet<String>()
     private val seededBotIds = FakeBotProfile.initial().map { it.id }.toSet()
@@ -194,6 +195,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 val body = if (request.method.value == "GET") JsonObject(emptyMap()) else Json.parseToJsonElement(bodyText(request)).jsonObject
                 if (providers.checking && path == "/api/app/models/credentials" && request.method.value == "POST") kotlinx.coroutines.awaitCancellation()
                 providers.answer(request.method.value, path, body)?.let { return@addHandler respond(it.body, HttpStatusCode.fromValue(it.status), json) }
+            }
+            apps.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { (status, answer) ->
+                return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
             }
             when (request.url.encodedPath) {
                 "/api/app/thread" -> if (query["sideThreadId"] != null) respond(sideThread, HttpStatusCode.OK, json) else if (query["botId"].let { it != null && it in clearedChats }) respond(threadJson(query["botId"], null, fresh = true), HttpStatusCode.OK, json) else if (showcase && query["botId"] in Showcase.threads) respond(Showcase.thread(query["botId"]!!), HttpStatusCode.OK, json) else respond(thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)

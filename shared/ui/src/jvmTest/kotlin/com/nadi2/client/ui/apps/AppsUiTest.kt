@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.pressKey
@@ -80,7 +81,7 @@ class AppsUiTest {
         """{"id":"$id","appId":${appId?.let { "\"$it\"" } ?: "null"},"name":"$name","status":"$status","toolCount":14,"allBots":$allBots,"botIds":[${bots.joinToString(",") { "\"$it\"" }}],"keyHint":null,"kind":"$kind","canManage":$canManage,"organization":${!canManage}}"""
 
     /** A made-up App API with [accounts], and the requests it saw with their bodies. */
-    private inner class Server(var accounts: List<String> = emptyList(), val refuseKey: Boolean = false, val catalog: String = this@AppsUiTest.catalog) {
+    private inner class Server(var accounts: List<String> = emptyList(), val refuseKey: Boolean = false, val catalog: String = this@AppsUiTest.catalog, val takesServers: Boolean = false) {
         val requests: MutableList<String> = Collections.synchronizedList(mutableListOf())
         val api = AppsApi(
             AppApiTransport(
@@ -91,7 +92,9 @@ class AppsUiTest {
                     requests += "${request.method.value} $path $body".trim()
                     when {
                         path == "/apps/catalog" -> respond(catalog, HttpStatusCode.OK, json)
-                        path == "/apps/accounts" -> respond("""{"accounts":[${accounts.joinToString(",")}]}""", HttpStatusCode.OK, json)
+                        path == "/apps/accounts" -> respond("""{"accounts":[${accounts.joinToString(",")}]${if (takesServers) ""","redirectUri":"https://nadi.example/cb"""" else ""}}""", HttpStatusCode.OK, json)
+                        path.endsWith("/client") && request.method.value == "GET" ->
+                            respond("""{"providerName":"Notion","createUrl":"https://notion.example/apps","secretRequired":true,"redirectUri":"https://nadi.example/cb","clientId":null}""", HttpStatusCode.OK, json)
                         path == "/apps/connect" && refuseKey -> respond(
                             """{"code":"KEY_REFUSED","status":400,"message":"GitHub did not accept this key."}""", HttpStatusCode.BadRequest, json,
                         )
@@ -324,5 +327,56 @@ class AppsUiTest {
         onNodeWithText("Connected").assertExists()
         onNodeWithText("Use in Nadi").performClick()
         assertEquals(1, used)
+    }
+
+    private fun withApp(id: String, name: String, setup: String) = catalog.removeSuffix("]}") + "," + app(id, name, "engineering", connect = "web").removeSuffix("}") + ""","setup":$setup}]}"""
+
+    @Test
+    fun anAppOnAPersonsOwnServerAsksForItsAddress() = runComposeUiTest {
+        val server = Server(catalog = withApp("t3-code", "T3 Code", """{"kind":"address","signIn":true,"steps":["Open T3 Code."]}"""))
+        show(server)
+        waitUntilExactlyOneExists(hasText("T3 Code"), timeoutMillis = 10_000)
+        onNodeWithText("T3 Code").performClick()
+        waitUntilExactlyOneExists(hasText("Connect"))
+        onNodeWithText("Connect").performClick()
+        waitUntilExactlyOneExists(hasText("Open T3 Code."))
+        onNode(hasContentDescription("MCP URL") and hasSetTextAction()).performTextInput("http://pc.example/mcp")
+        waitUntilExactlyOneExists(hasText("Use an https:// URL."))
+        onNode(hasContentDescription("MCP URL") and hasSetTextAction()).performTextReplacement("https://pc.example/mcp")
+        waitUntilDoesNotExist(hasText("Use an https:// URL."))
+        onNodeWithText("Connect").performClick()
+        waitUntil(timeoutMillis = 5_000) { server.requests.any { it.startsWith("POST /apps/connect") && "https://pc.example/mcp" in it } }
+    }
+
+    @Test
+    fun anAppThatIsOnlyForTheWebSaysSo() = runComposeUiTest {
+        show(Server(catalog = withApp("other", "Other", """{"kind":"something_new"}""")))
+        waitUntilExactlyOneExists(hasText("Other"), timeoutMillis = 10_000)
+        onNodeWithText("Other").performClick()
+        waitUntilExactlyOneExists(hasText("Other is connected in the web app, as it needs more than a sign-in."))
+        onNodeWithText("Connect").assertDoesNotExist()
+    }
+
+    @Test
+    fun anAccountThatNeedsAClientTakesOneHere() = runComposeUiTest {
+        val server = Server(listOf(account("s1", "notion", status = "needs_client")), takesServers = true)
+        show(server)
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        onNodeWithText("Notion").performClick()
+        waitUntilExactlyOneExists(hasText("Notion asks you to register an OAuth client before you can sign in."))
+        onNodeWithText("Sign in").performClick()
+        waitUntilExactlyOneExists(hasText("https://nadi.example/cb"), timeoutMillis = 5_000)
+        onNode(hasContentDescription("Client ID") and hasSetTextAction()).performTextInput("id-1")
+        onNode(hasContentDescription("Client secret") and hasSetTextAction()).performTextInput("made-up")
+        onNodeWithText("Save and sign in").performClick()
+        waitUntil(timeoutMillis = 5_000) { server.requests.any { it.startsWith("""POST /apps/accounts/s1/client {"clientId":"id-1","clientSecret":"made-up"""") } }
+    }
+
+    @Test
+    fun anOlderServerTakesAClientOnTheWeb() = runComposeUiTest {
+        show(Server(listOf(account("s1", "notion", status = "needs_client"))))
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        onNodeWithText("Notion").performClick()
+        waitUntilExactlyOneExists(hasText("This account needs a change in the web app before bots can use it."))
     }
 }

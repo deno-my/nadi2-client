@@ -56,6 +56,9 @@ sealed interface ConnectOutcome {
     /** The app did not accept the key; nothing was saved. [message] is the server's sentence. */
     data class KeyRefused(val message: String) : ConnectOutcome
 
+    /** The service must be told of its clients first. The account is saved, and asks for one. */
+    data class NeedsClient(val accountId: String?) : ConnectOutcome
+
     data class Failed(val message: String) : ConnectOutcome
 }
 
@@ -75,6 +78,8 @@ data class AppsState(
     /** The person's accounts, and the custom servers made on the web. */
     val accounts: List<AppAccount> = emptyList(),
     val accountsRead: Boolean = false,
+    /** The address to allow in a client registered for a server; null while this server takes no custom servers from an app. */
+    val redirectUri: String? = null,
     /** Why the catalog could not be read, while there is none to show. */
     val error: String? = null,
     val notice: AppsNotice? = null,
@@ -149,9 +154,9 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
     /** Reads the accounts again. */
     suspend fun readAccounts() = take(api.accounts())
 
-    private fun take(result: Nadi2Result<List<AppAccount>>) {
+    private fun take(result: Nadi2Result<AppAccounts>) {
         when (result) {
-            is Nadi2Result.Success -> mutableState.update { it.copy(accounts = result.value, accountsRead = true) }
+            is Nadi2Result.Success -> mutableState.update { it.copy(accounts = result.value.accounts, accountsRead = true, redirectUri = result.value.redirectUri) }
             is Nadi2Result.Failure -> mutableState.update { if (it.accountsRead) it else it.copy(error = it.error ?: result.error.message) }
         }
     }
@@ -165,7 +170,8 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
 
     /**
      * Connects [app]: with [key] for a key app, or by its sign-in. [newAccount] adds another
-     * account; [botId] with [botOnly] gives the new one to that bot alone.
+     * account; [botId] with [botOnly] gives the new one to that bot alone. [address] is the
+     * person's own, for an app that asks for one.
      */
     suspend fun connect(
         app: CatalogApp,
@@ -174,15 +180,35 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
         newAccount: Boolean = false,
         botId: String? = null,
         botOnly: Boolean = false,
+        address: String? = null,
     ): ConnectOutcome {
         val client = mode?.client ?: SignInClient.MOBILE
         if (app.connect == ConnectKind.MICROSOFT) return connectMicrosoft(app)
-        val start = when (val result = api.connect(app.id, client, key?.trim(), label?.trim()?.takeIf { it.isNotEmpty() }, newAccount, botId, botOnly && botId != null)) {
+        val start = when (val result = api.connect(app.id, client, key?.trim(), label?.trim()?.takeIf { it.isNotEmpty() }, newAccount, botId, botOnly && botId != null, address?.trim())) {
             is Nadi2Result.Success -> result.value
-            is Nadi2Result.Failure -> return refused(result.error)
+            is Nadi2Result.Failure -> return refused(result.error, app.id)
         }
         return finish(app.id, start)
     }
+
+    /** Connects a service whose agents bots start. The service checks the key before anything is saved. */
+    suspend fun connectCloudAgent(app: CatalogApp, key: String, label: String?, access: BotAccess): ConnectOutcome =
+        when (val result = api.connectCloudAgent(app.id, key.trim(), label?.trim()?.takeIf { it.isNotEmpty() }, access)) {
+            is Nadi2Result.Success -> {
+                readAccounts()
+                ConnectOutcome.Connected(result.value.id)
+            }
+            is Nadi2Result.Failure -> refused(result.error)
+        }
+
+    suspend fun clientSetup(account: AppAccount): Nadi2Result<ClientSetup> = api.clientSetup(account.id)
+
+    /** Saves the client [account]'s service asks for, then signs in. */
+    suspend fun saveClient(account: AppAccount, clientId: String, secret: String?): ConnectOutcome =
+        when (val result = api.saveClient(account.id, clientId.trim(), secret?.trim()?.takeIf { it.isNotEmpty() }, mode?.client ?: SignInClient.MOBILE)) {
+            is Nadi2Result.Success -> finish(account.appId, result.value)
+            is Nadi2Result.Failure -> refused(result.error, account.appId, account.id)
+        }
 
     /**
      * Signs in with a Microsoft account: a new one adds an account, and one already there is
@@ -204,7 +230,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
         }
         val start = when (val result = api.signInAgain(account.id, mode?.client ?: SignInClient.MOBILE)) {
             is Nadi2Result.Success -> result.value
-            is Nadi2Result.Failure -> return refused(result.error)
+            is Nadi2Result.Failure -> return refused(result.error, account.appId, account.id)
         }
         return finish(account.appId, start)
     }
@@ -225,8 +251,15 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
         is Nadi2Result.Failure -> refused(result.error)
     }
 
-    private fun refused(error: Nadi2Error): ConnectOutcome =
-        if ((error as? Nadi2Error.Http)?.code == KEY_REFUSED) ConnectOutcome.KeyRefused(error.message) else ConnectOutcome.Failed(error.message)
+    private suspend fun refused(error: Nadi2Error, appId: String? = null, accountId: String? = null): ConnectOutcome = when ((error as? Nadi2Error.Http)?.code) {
+        KEY_REFUSED -> ConnectOutcome.KeyRefused(error.message)
+        CLIENT_REQUIRED -> {
+            readAccounts()
+            // The refusal names no account; the one just made is the app's that now asks for a client.
+            ConnectOutcome.NeedsClient(accountId ?: state.value.accounts.lastOrNull { it.appId == appId && it.status == AccountStatus.NEEDS_CLIENT }?.id)
+        }
+        else -> ConnectOutcome.Failed(error.message)
+    }
 
     private suspend fun finish(appId: String?, start: AppSignInStart): ConnectOutcome {
         if (!start.needsSignIn) {
@@ -286,7 +319,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
         val began = TimeSource.Monotonic.markNow()
         while (began.elapsedNow() < mode.giveUpAfter) {
             withTimeoutOrNull(mode.checkEvery) { wake.receive() }
-            val accounts = (api.accounts() as? Nadi2Result.Success)?.value ?: continue
+            val accounts = (api.accounts() as? Nadi2Result.Success)?.value?.accounts ?: continue
             mutableState.update { it.copy(accounts = accounts, accountsRead = true) }
             if (accounts.any { it.id == accountId && it.connected }) return ConnectOutcome.Connected(accountId)
         }
@@ -379,6 +412,9 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
     companion object {
         /** The server's code for a key the app did not accept. */
         const val KEY_REFUSED = "KEY_REFUSED"
+
+        /** The server's code for a service that must be told of its clients first. */
+        const val CLIENT_REQUIRED = "MCP_OAUTH_CLIENT_REQUIRED"
 
         /** The link a phone's app sign-in comes back on. */
         const val RETURN_LINK = "nadi2://mcp-oauth"

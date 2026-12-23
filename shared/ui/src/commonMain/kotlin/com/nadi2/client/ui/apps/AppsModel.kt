@@ -2,8 +2,10 @@ package com.nadi2.client.ui.apps
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.apps.AppAccount
 import com.nadi2.client.data.apps.AppsStore
+import com.nadi2.client.data.apps.BotAccess
 import com.nadi2.client.data.apps.CatalogApp
 import com.nadi2.client.data.apps.ConnectOutcome
 import kotlinx.coroutines.CoroutineScope
@@ -11,6 +13,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** The two views of App Connect. */
@@ -59,6 +62,16 @@ class AppsViewModel(
 
     /** The account whose bots are being chosen, opened after "Add another account". */
     val picker: StateFlow<String?> = mutablePicker.asStateFlow()
+
+    private val mutableClientFor = MutableStateFlow<String?>(null)
+
+    /** The account whose service now asks for a client, to open its form. */
+    val clientFor: StateFlow<String?> = mutableClientFor.asStateFlow()
+
+    private val mutableMissedSkills = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+
+    /** The skills that come with an app and could not be added, by the app's id. */
+    val missedSkills: StateFlow<Map<String, List<String>>> = mutableMissedSkills.asStateFlow()
 
     private val mutableToast = MutableStateFlow<AppsToast?>(null)
     val toast: StateFlow<AppsToast?> = mutableToast.asStateFlow()
@@ -128,15 +141,41 @@ class AppsViewModel(
         /** The bot (id and name) to connect it for; a chat card's bot keeps the first account for every bot. */
         bot: Pair<String, String>? = forBot.value,
         botOnly: Boolean = bot != null,
+        /** The person's own server, for an app that asks for it. */
+        address: String? = null,
         onDone: (ConnectOutcome) -> Unit = {},
     ) {
         run(onDone) {
-            store.connect(app, key, label, newAccount, botId = bot?.first, botOnly = botOnly).also { outcome ->
+            store.connect(app, key, label, newAccount, botId = bot?.first, botOnly = botOnly, address = address).also { outcome ->
                 if (outcome is ConnectOutcome.Connected) {
                     mutableToast.value = AppsToast.Connected(app.name, bot?.second)
+                    // An address the app does not know as its own makes a custom server.
+                    if (address != null) state.value.accounts.firstOrNull { it.id == outcome.accountId && it.appId != app.id }?.let(::openAccount)
                     if (newAccount || botOnly) mutablePicker.value = outcome.accountId
+                    addSkills(app.id, app.skills)
                 }
             }
+        }
+    }
+
+    /** Connects a service whose agents bots start, for the bots of [access]. */
+    fun connectCloudAgent(app: CatalogApp, key: String, label: String?, access: BotAccess, onDone: (ConnectOutcome) -> Unit) = run(onDone) {
+        store.connectCloudAgent(app, key, label, access).also { if (it is ConnectOutcome.Connected) mutableToast.value = AppsToast.Connected(app.name) }
+    }
+
+    /** Saves the client [account]'s service asks for, then signs in. */
+    fun saveClient(account: AppAccount, clientId: String, secret: String, onDone: (ConnectOutcome) -> Unit) = run(onDone) { store.saveClient(account, clientId, secret) }
+
+    fun askClient(accountId: String?) {
+        mutableClientFor.value = accountId
+    }
+
+    /** Adds the skills that come with the app, and keeps the [names] that could not be added to try again. */
+    fun addSkills(appId: String, names: List<String>) {
+        if (names.isEmpty()) return
+        work.launch {
+            val missed = names.filter { store.api.addSkill(it) is Nadi2Result.Failure }
+            mutableMissedSkills.update { it + (appId to missed) }
         }
     }
 
@@ -158,7 +197,12 @@ class AppsViewModel(
         connecting = work.launch {
             mutableBusy.value = true
             try {
-                onDone(block())
+                val outcome = block()
+                if (outcome is ConnectOutcome.NeedsClient) state.value.accounts.firstOrNull { it.id == outcome.accountId }?.let {
+                    openAccount(it)
+                    askClient(it.id)
+                }
+                onDone(outcome)
             } finally {
                 mutableBusy.value = false
             }

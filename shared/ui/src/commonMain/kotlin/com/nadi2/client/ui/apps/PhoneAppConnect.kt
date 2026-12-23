@@ -208,7 +208,7 @@ fun PhoneAppPage(model: AppsViewModel, key: String, bots: List<ChatRow>, onBack:
         ArtifactNotice(toast.first, toast.second, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp))
     }
     val app = subject?.app
-    if (keyForm && app != null) KeySheet(model, app, newAccount = subject.accounts.isNotEmpty(), onOpenUrl = { runCatching { uri.openUri(it) } }) { keyForm = false }
+    if (keyForm && app != null) KeySheet(model, app, newAccount = subject.accounts.isNotEmpty(), bots, onOpenUrl = { runCatching { uri.openUri(it) } }) { keyForm = false }
 }
 
 @Composable
@@ -312,7 +312,7 @@ private fun PhoneConnected(model: AppsViewModel, state: AppsState, bots: List<Ch
                 val app = state.app(appId)!!
                 val needs = accounts.any { it.needsYou }
                 val line = when {
-                    needs -> if (accounts.any { it.status == AccountStatus.NEEDS_SIGN_IN || it.status == AccountStatus.PENDING }) needsSignIn else notWorking
+                    needs -> if (accounts.any { it.status == AccountStatus.NEEDS_SIGN_IN || it.status == AccountStatus.PENDING || it.status == AccountStatus.NEEDS_CLIENT }) needsSignIn else notWorking
                     accounts.size == 1 && accounts.single().allBots -> oneAll
                     accounts.size == 1 -> "${accounts.single().name}, ${botsWords(accounts.single(), bots)}"
                     else -> pluralStringResource(Res.plurals.connected_accounts, accounts.size, accounts.size)

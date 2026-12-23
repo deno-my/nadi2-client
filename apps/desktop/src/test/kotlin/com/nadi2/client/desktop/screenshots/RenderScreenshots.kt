@@ -902,6 +902,23 @@ fun main(args: Array<String>) {
                     scene.settle(millis = 600)
                     interact(scene)
                 }) { Home(Destination.SETTINGS) }
+            // App Connect, with what each app asks for first.
+            fun appsShot(screen: String, app: String?, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, setup = { server.apps.shown = true }, interact = { scene ->
+                    scene.settle(millis = 900)
+                    if (app != null) scene.press(app)
+                    interact(scene)
+                    server.apps.reset()
+                }) { Home(Destination.CONNECT) }
+            appsShot("6a-apps", null)
+            appsShot("6b-app-address", "T3 Code") { scene ->
+                scene.press("Connect")
+                scene.typeInto("MCP URL", "http://192.168.1.20/mcp")
+            }
+            appsShot("6b-app-cloud-agent", "Cursor") { it.press("Connect") }
+            appsShot("6b-app-skills", "Canva")
+            appsShot("6b-app-needs-client", "Figma")
+            appsShot("6b-app-client", "Figma") { it.press("Sign in") }
             shot("5k-settings", ready = inSettings) { Home(Destination.SETTINGS) }
             sectionShot("5e-memory", "Memory")
             sectionShot("5e-memory-note", "Memory") { it.press("Personal") }

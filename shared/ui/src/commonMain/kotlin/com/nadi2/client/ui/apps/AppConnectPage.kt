@@ -462,7 +462,7 @@ private fun AppSheet(model: AppsViewModel, subject: AppPageSubject, bots: List<C
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val app = subject.app
-    val signingIn = state.signingIn?.takeIf { app != null && it.appId == app.id } != null
+    val signingIn = state.signingIn?.takeIf { subject.signsIn(it) } != null
     CoversNativeViews()
     Box(
         Modifier.fillMaxSize().background(colors.overlay).pointerInput(onClose) { detectTapGestures { onClose() } }

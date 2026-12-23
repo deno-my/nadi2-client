@@ -226,4 +226,68 @@ class AppsStoreTest {
         assertEquals(1, server.paths("/api/app/apps/logos/notion").size)
         assertEquals("applogo-notion-abc", AppLogos.logoKey("/apps/logos/notion?v=abc"))
     }
+
+    private val figma = CatalogApp("figma", "Figma", "design", connect = ConnectKind.SIGN_IN)
+
+    @Test
+    fun anAppsOwnAddressIsSentWithIt() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/apps/connect", """{"status":"already_connected","accountId":"s1"}""")
+        server.json("/api/app/apps/accounts", accounts())
+        val t3 = CatalogApp("t3-code", "T3 Code", "code", connect = ConnectKind.WEB, setup = AppSetup(AppSetup.ADDRESS, signIn = true))
+        assertTrue(t3.asksAddress && t3.asksFirst && !t3.webOnly)
+        assertEquals(ConnectOutcome.Connected("s1"), store(server).connect(t3, address = " https://pc.example/mcp "))
+        assertTrue(server.bodies.any { it.contains("\"endpoint\":\"https://pc.example/mcp\"") })
+    }
+
+    @Test
+    fun aSetupThisAppDoesNotKnowIsLeftToTheWeb() {
+        assertTrue(CatalogApp("x", "X", "code", connect = ConnectKind.WEB).webOnly)
+        assertTrue(CatalogApp("x", "X", "code", connect = ConnectKind.WEB, setup = AppSetup("something_new")).webOnly)
+    }
+
+    @Test
+    fun aCloudAgentConnectsForItsBots() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/apps/cloud-agents/connect", """{"id":"c1","appId":"cursor-cloud","name":"Personal","cloudAgent":true,"kind":"key"}""")
+        server.json("/api/app/apps/accounts", accounts())
+        val cursor = CatalogApp("cursor-cloud", "Cursor", "code", connect = ConnectKind.WEB, setup = AppSetup(AppSetup.CLOUD_AGENT))
+        assertEquals(ConnectOutcome.Connected("c1"), store(server).connectCloudAgent(cursor, " crsr_1 ", " ", BotAccess(false, listOf("b1"))))
+        assertTrue(server.bodies.any { it == """{"appId":"cursor-cloud","key":"crsr_1","allBots":false,"botIds":["b1"]}""" }, server.bodies.toString())
+    }
+
+    @Test
+    fun aServiceThatMustKnowItsClientsLeavesTheAccountAskingForOne() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/apps/connect", """{"message":"Add a client.","code":"MCP_OAUTH_CLIENT_REQUIRED","status":400}""", HttpStatusCode.BadRequest)
+        server.json("/api/app/apps/accounts", """{"accounts":[${account("f1", "figma", status = "needs_client")}],"redirectUri":"https://nadi.example/cb"}""")
+        val store = store(server)
+        assertEquals(ConnectOutcome.NeedsClient("f1"), store.connect(figma))
+        assertEquals("https://nadi.example/cb", store.state.value.redirectUri)
+
+        server.json("/api/app/apps/accounts/f1/client", """{"status":"already_connected","accountId":"f1"}""")
+        assertEquals(ConnectOutcome.Connected("f1"), store.saveClient(store.state.value.accounts.single(), " id-1 ", ""))
+        assertTrue(server.bodies.any { it.startsWith("""{"clientId":"id-1","client":""") }, server.bodies.toString())
+    }
+
+    @Test
+    fun anAddressIsCheckedAsTheWebDoes() {
+        assertNull(addressProblem("https://pc.example.ts.net/mcp/"))
+        assertNull(addressProblem("https://pc.example:8443/a/mcp?x=1"))
+        assertEquals(AddressProblem.INVALID, addressProblem("pc.example/mcp"))
+        assertEquals(AddressProblem.INVALID, addressProblem("https://"))
+        assertEquals(AddressProblem.NOT_HTTPS, addressProblem("http://pc.example/mcp"))
+        assertEquals(AddressProblem.CREDENTIALS, addressProblem("https://me:pw@pc.example/mcp"))
+        assertEquals(AddressProblem.FRAGMENT, addressProblem("https://pc.example/mcp#top"))
+        for (host in listOf("localhost", "127.0.0.1", "[::1]", "nas", "nas.local")) assertEquals(AddressProblem.LOCAL_HOST, addressProblem("https://$host/mcp"), host)
+        assertEquals(AddressProblem.PATH, addressProblem("https://pc.example/"))
+    }
+
+    @Test
+    fun turningABotOffWhileEveryBotHasItKeepsTheOthers() {
+        val bots = listOf("b1", "b2", "b3")
+        assertEquals(BotAccess(false, listOf("b1", "b3")), BotAccess().with("b2", false, bots))
+        assertEquals(BotAccess(false, listOf("b1", "b2")), BotAccess(false, listOf("b1")).with("b2", true, bots))
+        assertEquals(BotAccess(false, bots), BotAccess().every(false, bots))
+    }
 }

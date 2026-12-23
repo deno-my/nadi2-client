@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- App Connect sets up the apps that need more than a sign-in: the address of your own server, a cloud agent's key and its bots, and an OAuth client of your own. The skills that come with an app are added with it.
 - Settings, Models has one list of every bot and routine with its own model, in all your spaces. Each one opens where its model is set.
 - The chart in Usage shows runs, tokens or cost, as you choose.
 - Settings has the Activity log: what you and your bots did, by day, with filters for the person, the action and the dates, everything recorded about one event, and an export of the whole log.
