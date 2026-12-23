@@ -118,4 +118,9 @@
     <string name="start_routine">Create a routine</string>
     <string name="start_second_bot">Create a second bot</string>
     <string name="start_done">Done</string>
+    <string name="settings_style">Bot style</string>
+    <string name="settings_style_original">Original</string>
+    <string name="settings_style_custom">Custom</string>
+    <string name="settings_style_failed">Couldn’t start making the pictures. Try again.</string>
+    <string name="settings_style_request">Make a matching set of profile pictures for every other bot in this space. Ask me what style I’d like first. Then make one picture per bot, all at once, and show me the set. Once I’m happy, set each one as that bot’s picture. Keep them here so I can swap one later.</string>
 </resources>

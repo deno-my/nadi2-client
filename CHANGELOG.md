@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Settings has Bot style: Custom makes a bot that draws matching pictures for the others, and opens its chat with the request ready to send.
 - Default models: the approval model shows only while a model decides which actions need you.
 - The account page lists trusted sites, with Remove, and MCP clients, with Disconnect.
 - A new account has Get started at the end of its chat list: the first things to do, each leading to its place. It can be folded or put away.

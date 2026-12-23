@@ -114,4 +114,9 @@
     <string name="start_routine">Cipta rutin</string>
     <string name="start_second_bot">Cipta bot kedua</string>
     <string name="start_done">Selesai</string>
+    <string name="settings_style">Gaya bot</string>
+    <string name="settings_style_original">Asal</string>
+    <string name="settings_style_custom">Tersuai</string>
+    <string name="settings_style_failed">Gambar tidak dapat dimulakan. Cuba lagi.</string>
+    <string name="settings_style_request">Buat satu set gambar profil yang sepadan untuk setiap bot lain dalam ruang ini. Tanya saya dahulu gaya yang saya mahu. Kemudian buat satu gambar bagi setiap bot, serentak, dan tunjukkan set itu kepada saya. Setelah saya berpuas hati, tetapkan setiap satu sebagai gambar bot itu. Simpan di sini supaya saya boleh menukarnya kemudian.</string>
 </resources>

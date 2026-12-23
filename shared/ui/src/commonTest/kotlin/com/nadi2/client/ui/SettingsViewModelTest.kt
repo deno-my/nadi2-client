@@ -12,6 +12,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -340,5 +341,24 @@ class PhoneSettingsRowTest {
             mapOf(PhoneSettingsRow.USAGE to SettingsPage.USAGE, PhoneSettingsRow.ARTIFACTS to SettingsPage.ARTIFACTS, PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS, PhoneSettingsRow.BILLING to SettingsPage.BILLING, PhoneSettingsRow.PROFILE to SettingsPage.ACCOUNT),
             PhoneSettingsRow.entries.mapNotNull { row -> row.page?.let { row to it } }.toMap(),
         )
+    }
+
+    @Test
+    fun aBotStyleTriedAgainAsksForTheSameBot() = runTest {
+        val asked = mutableListOf<String>()
+        var works = false
+        val model = SettingsViewModel(
+            AppSettingsStore(InMemoryLocalPreferences(), null), "nadi2.test", loadAccount = { null }, signOut = {},
+            loadCustomStyle = { true }, designBots = { asked += it; works }, scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
+        )
+        assertEquals(true, model.state.value.customStyle)
+        model.makeCustomStyle()
+        assertEquals(true, model.state.value.styleFailed)
+        works = true
+        model.makeCustomStyle()
+        model.makeCustomStyle()
+        assertEquals(asked[0], asked[1])
+        assertEquals(2, asked.toSet().size)
+        assertEquals(false, model.state.value.styleFailed)
     }
 }

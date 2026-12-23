@@ -14,6 +14,8 @@ import com.nadi2.client.ui.resources.settings_account
 import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_general
 import com.nadi2.client.ui.resources.settings_models
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -121,6 +123,10 @@ data class SettingsUiState(
     /** The same for the unified inbox. */
     val inboxFailed: Boolean = false,
     val density: ListDensity = ListDensity.COMFORTABLE,
+    /** A bot can draw matching pictures for the others. */
+    val customStyle: Boolean = false,
+    val stylingBots: Boolean = false,
+    val styleFailed: Boolean = false,
 ) {
     /** This device's zone, to switch the account to; null while it has it, or when none was read yet. */
     val otherZone: String? get() = deviceZone?.takeIf { account.timeZone != null && it != account.timeZone }
@@ -150,6 +156,10 @@ class SettingsViewModel(
     private val deviceZone: () -> String = { TimeZone.currentSystemDefault().id },
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** Whether a bot can draw matching pictures for the others. */
+    private val loadCustomStyle: suspend () -> Boolean = { false },
+    /** Makes that bot and opens its chat, and answers whether it did. The same request makes one bot. */
+    private val designBots: suspend (requestId: String) -> Boolean = { false },
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(
         settings.settings.value.let { SettingsUiState(Account(null, null, server), it.appearance, it.language, chat = it.chat, density = it.density) },
@@ -178,6 +188,22 @@ class SettingsViewModel(
             .onEach { s -> mutableState.update { it.copy(appearance = s.appearance, language = s.language, chat = s.chat, density = s.density) } }
             .launchIn(scope)
         readAccount()
+    }
+
+    /** Kept until a bot was made, so that trying again does not make a second one. */
+    private var designRequest: String? = null
+
+    /** The pictures are the web's other bot style: a new bot draws them, and asks how they should look. */
+    @OptIn(ExperimentalUuidApi::class)
+    fun makeCustomStyle() {
+        if (state.value.stylingBots) return
+        val request = designRequest ?: Uuid.random().toString().also { designRequest = it }
+        mutableState.update { it.copy(stylingBots = true, styleFailed = false) }
+        scope.launch {
+            val made = designBots(request)
+            if (made) designRequest = null
+            mutableState.update { it.copy(stylingBots = false, styleFailed = !made) }
+        }
     }
 
     fun setDensity(density: ListDensity) = settings.setDensity(density)
@@ -215,6 +241,7 @@ class SettingsViewModel(
         val chatBefore = chatChanges.takeIf { chatSaves == 0 }
         scope.launch {
             mutableState.update { it.copy(deviceZone = deviceZone()) }
+            launch { loadCustomStyle().let { can -> mutableState.update { it.copy(customStyle = can) } } }
             val account = runCatching { loadAccount() }.getOrNull() ?: return@launch
             // A zone chosen meanwhile is newer than the one read.
             mutableState.update {

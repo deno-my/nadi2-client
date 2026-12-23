@@ -57,8 +57,12 @@ class FakeAccount(
         "/api/app/billing/plan" -> ok(planJson())
         "/api/app/billing/referral" -> ok(if (planWithCredit == null) """{"referral":null}""" else """{"referral":{"url":"https://nadi.example/?ref=AINA24","rewards":2,"freeMonthsBanked":2}}""")
         "/api/app/onboarding/checklist" -> ok("""{"eligible":$firstSteps,"steps":[{"id":"first_message","completed":true},{"id":"connect_app","completed":false},{"id":"create_routine","completed":false},{"id":"second_bot","completed":false}]}""")
+        "/api/app/account/security" -> ok("""{"hasPassword":true,"passwordChangeEnabled":true,"linkedProviderIds":["credential"],"emailDeletion":true,"passkeys":true}""")
+        "/api/app/account/passkeys" -> ok("""[{"id":"p1","name":"Aina's iPhone","createdAt":"2026-11-03T04:00:00Z"},{"id":"p2","name":"MacBook Air","createdAt":"2026-08-21T04:00:00Z"}]""")
         "/api/app/trusted-sites" -> ok("""["docs.example.com","maps.example.com"]""")
         "/api/app/mcp-clients" -> ok("""[{"id":"m1","label":"Claude Code"}]""")
+        "/api/app/bots/avatar-designer" -> ok("""{"available":true,"canCreateDesigner":true}""")
+        "/api/app/approvals/mode" -> ok("""{"mode":"auto"}""")
         "/api/app/billing/status" -> planWithCredit?.let { ok(FakeCredit.balance(balance)) }
         "/api/app/usage/credit" -> planWithCredit?.let { ok(FakeCredit.PAGE) }
         "/api/app/usage/credit/calls" -> ok(FakeCredit.CALLS)

@@ -108,6 +108,10 @@ import com.nadi2.client.ui.resources.settings_sign_out_confirm_title
 import com.nadi2.client.ui.resources.settings_signing_out
 import com.nadi2.client.ui.resources.settings_sounds
 import com.nadi2.client.ui.resources.settings_sounds_short
+import com.nadi2.client.ui.resources.settings_style
+import com.nadi2.client.ui.resources.settings_style_custom
+import com.nadi2.client.ui.resources.settings_style_failed
+import com.nadi2.client.ui.resources.settings_style_original
 import com.nadi2.client.ui.resources.settings_theme_dark
 import com.nadi2.client.ui.resources.settings_theme_light
 import com.nadi2.client.ui.resources.settings_theme_system
@@ -189,6 +193,7 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, modifier: Modifier 
             onSoundsChange = viewModel::setSounds,
             onDensityChange = viewModel::setDensity,
             onUnifiedInboxChange = viewModel::setUnifiedInbox,
+            onCustomStyle = viewModel::makeCustomStyle,
             models = SettingsPages(
                 title = providerPageTitle(providersState),
                 page = providersState.page,
@@ -238,10 +243,11 @@ fun SettingsContent(
     onSoundsChange: (Boolean) -> Unit = {},
     onDensityChange: (ListDensity) -> Unit = {},
     onUnifiedInboxChange: (Boolean) -> Unit = {},
+    onCustomStyle: () -> Unit = {},
 ) {
     val ownPages: @Composable (SettingsPages) -> Unit = { key(it.page) { DesktopSettingsPage(it.title, modifier, it.onBack) { it.content() } } }
     when (val shown = state.shownPage) {
-        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onDensityChange, onUnifiedInboxChange) }
+        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onDensityChange, onUnifiedInboxChange, onCustomStyle) }
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
         // A place of its own here, outside Settings.
@@ -387,6 +393,7 @@ private fun GeneralSettings(
     onSoundsChange: (Boolean) -> Unit,
     onDensityChange: (ListDensity) -> Unit,
     onUnifiedInboxChange: (Boolean) -> Unit,
+    onCustomStyle: () -> Unit,
 ) {
     val accountState by account.state.collectAsStateWithLifecycle()
     AccountSection(account, accountState, state.account)
@@ -399,6 +406,7 @@ private fun GeneralSettings(
     Column {
         SettingsSection(stringResource(Res.string.settings_preferences), footer = stringResource(Res.string.settings_saved_account)) {
             custom { AppearanceRow(state.appearance, onAppearanceChange) }
+            if (state.customStyle) custom { BotStyleRow(state.stylingBots, onCustomStyle) }
             custom { DensityRow(state.density, onDensityChange) }
             custom {
                 SelectRow(languageLabel, state.languages.map { SelectOption(it.tag, it.nativeName) }, state.language.tag) { tag -> AppLanguage.fromTag(tag)?.let(onLanguageChange) }
@@ -410,6 +418,7 @@ private fun GeneralSettings(
             }
         }
         if (state.zoneFailed) ErrorLine(stringResource(Res.string.zone_failed), Modifier.padding(top = Nadi2Spacing.sm))
+        if (state.styleFailed) ErrorLine(stringResource(Res.string.settings_style_failed), Modifier.padding(top = Nadi2Spacing.sm))
     }
     InboxSettings(state, onUnifiedInboxChange)
     ChatSwitches(state.chat, state.chatFailed, onChatChange)
@@ -465,7 +474,9 @@ internal fun PhoneGeneral(state: SettingsUiState, viewModel: SettingsViewModel) 
             row(language, trailing = valueAndChevron(state.language.nativeName), onClick = { viewModel.openGeneral(GeneralPage.LANGUAGE) })
             row(zoneLabel, trailing = valueAndChevron(zone), onClick = { viewModel.openGeneral(GeneralPage.TIME_ZONE) })
             if (useDevice != null) row(useDevice, titleColor = link, onClick = { state.otherZone?.let(viewModel::setTimeZone) })
+            if (state.customStyle) custom { BotStyleRow(state.stylingBots, viewModel::makeCustomStyle) }
         }
+        if (state.styleFailed) ErrorLine(stringResource(Res.string.settings_style_failed), Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.sm))
         if (state.zoneFailed) ErrorLine(stringResource(Res.string.zone_failed), Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.sm))
     }
     InboxSettings(state, viewModel::setUnifiedInbox)
@@ -601,6 +612,21 @@ private fun themeSegments() = listOf(
     Segment(Appearance.LIGHT, stringResource(Res.string.settings_theme_light), Nadi2Icons.Sun),
     Segment(Appearance.DARK, stringResource(Res.string.settings_theme_dark), Nadi2Icons.Moon),
 )
+
+private enum class BotStyle { ORIGINAL, CUSTOM }
+
+/** The bots as they are drawn, or a new bot that makes pictures for them, which each one then has as its own. */
+@Composable
+private fun BotStyleRow(busy: Boolean, onCustom: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = Nadi2Theme.dimens.settingsRowHeight).padding(horizontal = Nadi2Spacing.lg, vertical = Nadi2Spacing.sm),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(stringResource(Res.string.settings_style), Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control)
+    SegmentedControl(
+        listOf(Segment(BotStyle.ORIGINAL, stringResource(Res.string.settings_style_original)), Segment(BotStyle.CUSTOM, stringResource(Res.string.settings_style_custom))),
+        if (busy) BotStyle.CUSTOM else BotStyle.ORIGINAL, { if (it == BotStyle.CUSTOM) onCustom() }, Modifier.width(if (Nadi2Theme.isDesktop) 240.dp else 180.dp),
+    )
+}
 
 @Composable
 private fun DensityRow(density: ListDensity, onChange: (ListDensity) -> Unit) = Row(

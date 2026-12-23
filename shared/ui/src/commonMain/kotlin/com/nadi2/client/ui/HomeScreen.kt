@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -66,6 +67,7 @@ import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactsApi
 import com.nadi2.client.data.billing.Referral
+import com.nadi2.client.data.bots.AvatarDesigner
 import com.nadi2.client.data.onboarding.FirstStep
 import com.nadi2.client.data.onboarding.checklist
 import com.nadi2.client.data.settings.ListDensity
@@ -148,6 +150,7 @@ import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_close
+import com.nadi2.client.ui.resources.settings_style_request
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.templates_add_from
 import com.nadi2.client.ui.templates.BotTemplatesFlow
@@ -342,6 +345,9 @@ private fun HomeContent(
         store.start()
         onDispose { store.stop() }
     }
+    // What opens the bot that draws the others, once the rest of the home is there to open it in.
+    val openDesigner = remember(signedIn) { arrayOfNulls<suspend (String) -> Boolean>(1) }
+    val shownSpaceId = { preferences.string(SPACE_KEY) }
     val settingsModel = viewModel {
         SettingsViewModel(
             settings,
@@ -357,6 +363,11 @@ private fun HomeContent(
                 saved
             },
             saveChat = { session.appApi().preferencesUpdate(PreferencesUpdateRequest(chatPreferences = PreferencesUpdateRequest.ChatPreferences(it.modelPicker, it.streamReplies, it.sounds, it.unifiedInbox))) is Nadi2Result.Success },
+            loadCustomStyle = {
+                serverRoutes(session.appTransport())?.contains(ServerRoute.AVATAR_DESIGNER) == true &&
+                    (AvatarDesigner(session.appTransport(shownSpaceId)).available() as? Nadi2Result.Success)?.value == true
+            },
+            designBots = { request -> (AvatarDesigner(session.appTransport(shownSpaceId)).create(request) as? Nadi2Result.Success)?.let { openDesigner[0]?.invoke(it.value) } == true },
             saveLanguage = { session.appApi().preferencesUpdate(PreferencesUpdateRequest(locale = it.tag)) is Nadi2Result.Success },
         )
     }
@@ -785,6 +796,19 @@ private fun HomeContent(
     }
     LaunchedEffect(routes, destination == Destination.SETTINGS) { readReferral() }
     val invite: (() -> Unit)? = if (referral != null) ({ inviting = true }) else null
+    val designRequest = stringResource(Res.string.settings_style_request)
+    SideEffect {
+        openDesigner[0] = { botId ->
+            store.refresh()
+            // The web leaves the request to send, or to say more in first.
+            store.state.value.list.botRow(botId)?.let { row ->
+                drafts.of(row).text.setTextAndPlaceCursorAtEnd(designRequest)
+                openRow(row)
+                profileBot = null
+                destination = Destination.CHATS
+            } != null
+        }
+    }
     val settingsPage: @Composable () -> Unit = {
         val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = {
             usage.turnTo(UsagePage.CREDIT)
