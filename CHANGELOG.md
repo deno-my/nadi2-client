@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Dictate a message on a Mac or an iPhone: the microphone in the message box writes what you say. The app asks for the microphone the first time you use it.
 - Settings has Voice: the provider that speaks and transcribes, with a key or a model connection you have, its voice and speech model, a sample to hear, and the playback speed. A bot can have a voice of its own in its profile.
 - Reading aloud has a playback speed, from 1x to 2x, which also changes what is being read. A bot with Read replies aloud on now reads each new reply by itself while its chat is open.
 - An approval card says when you already have a rule for the action, and why it asks anyway.

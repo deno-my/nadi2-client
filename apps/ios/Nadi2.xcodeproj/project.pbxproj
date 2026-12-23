@@ -13,6 +13,7 @@
 		A10000000000000000000009 /* RoutineIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* RoutineIntents.swift */; };
 		A1000000000000000000000A /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* Localizable.xcstrings */; };
 		A1000000000000000000000B /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* AppShortcuts.xcstrings */; };
+		A1000000000000000000000C /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* InfoPlist.xcstrings */; };
 		A10000000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* Assets.xcassets */; };
 		A10000000000000000000006 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
@@ -24,6 +25,7 @@
 		A20000000000000000000009 /* RoutineIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutineIntents.swift; sourceTree = "<group>"; };
 		A2000000000000000000000A /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A2000000000000000000000B /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AppShortcuts.xcstrings; sourceTree = "<group>"; };
+		A2000000000000000000000C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		A20000000000000000000008 /* Nadi2.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Nadi2.entitlements; sourceTree = "<group>"; };
 		A20000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A20000000000000000000005 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -59,6 +61,7 @@
 				A20000000000000000000009 /* RoutineIntents.swift */,
 				A2000000000000000000000A /* Localizable.xcstrings */,
 				A2000000000000000000000B /* AppShortcuts.xcstrings */,
+				A2000000000000000000000C /* InfoPlist.xcstrings */,
 				A20000000000000000000008 /* Nadi2.entitlements */,
 				A20000000000000000000003 /* Info.plist */,
 				A20000000000000000000005 /* Assets.xcassets */,
@@ -134,6 +137,7 @@
 				A10000000000000000000006 /* PrivacyInfo.xcprivacy in Resources */,
 				A1000000000000000000000A /* Localizable.xcstrings in Resources */,
 				A1000000000000000000000B /* AppShortcuts.xcstrings in Resources */,
+				A1000000000000000000000C /* InfoPlist.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

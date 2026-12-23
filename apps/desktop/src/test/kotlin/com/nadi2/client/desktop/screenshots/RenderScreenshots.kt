@@ -78,6 +78,7 @@ import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeMemory
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.FakeProviders
+import com.nadi2.client.desktop.fake.FakeRecorder
 import com.nadi2.client.desktop.fake.FakeSpace
 import com.nadi2.client.desktop.fake.FakeVault
 import com.nadi2.client.desktop.fake.OffscreenWebs
@@ -112,6 +113,7 @@ import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.SheetSurface
 import com.nadi2.client.ui.components.WindowChrome
 import com.nadi2.client.ui.pages.LocalHiddenWebs
+import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -644,6 +646,16 @@ fun main(args: Array<String>) {
                 it.press("Side chat")
                 it.settle(millis = 1_500)
             }
+            fun dictateShot(screen: String, allowed: Boolean = true, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = wideTable.json() }, interact = { scene ->
+                    scene.typeInto("", "Tell Aina that")
+                    scene.pressNamed("Dictate")
+                    scene.settle(millis = 900)
+                    interact(scene)
+                }) { CompositionLocalProvider(LocalVoiceRecorder provides remember { FakeRecorder(allowed) }) { Home(HomeStart(chatWithBot = wideTable.bot)) } }
+            dictateShot("6g-dictate")
+            dictateShot("6g-dictate-writing") { it.pressNamed("Stop dictating") }
+            dictateShot("6g-dictate-refused", allowed = false)
             chatShot("6f-sharing-ask", wideTable, setup = { server.voice.asks = true }) { scene ->
                 scene.typeInto("", "Is there an earlier ferry?")
                 scene.pressNamed("Send")

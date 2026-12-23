@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,6 +48,8 @@ fun Composer(
     /** Null hides the attach button. */
     onAttach: (() -> Unit)? = {},
     onDictate: (() -> Unit)? = {},
+    /** The controls that stand in place of the others while a message is dictated. */
+    dictation: (@Composable RowScope.() -> Unit)? = null,
     focus: FocusRequester = remember { FocusRequester() },
     streaming: Boolean = false,
     onStop: () -> Unit = {},
@@ -86,7 +89,7 @@ fun Composer(
             if (field != null) field(fieldModifier) else PlainTextField(state, placeholder, Nadi2Theme.type.body, fieldModifier, singleLine = false)
             Box {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (onAttach != null) {
+                    if (dictation != null) dictation() else if (onAttach != null) {
                         Box {
                             Nadi2IconButton(
                                 Nadi2Icons.Plus, stringResource(Res.string.chat_attach), onAttach,
@@ -95,8 +98,8 @@ fun Composer(
                             attachMenu()
                         }
                     }
-                    Box(Modifier.weight(1f)) { model() }
-                    if (onDictate != null && !streaming) {
+                    if (dictation == null) Box(Modifier.weight(1f)) { model() }
+                    if (onDictate != null && dictation == null) {
                         Nadi2IconButton(
                             Nadi2Icons.Mic, stringResource(Res.string.chat_dictate), onDictate, tint = colors.mutedForeground,
                             size = if (desktop) 32.dp else 34.dp, iconSize = if (desktop) 17.dp else 19.dp,
@@ -107,7 +110,7 @@ fun Composer(
                     if (streaming) SendButton(Nadi2Icons.Square, stringResource(Res.string.chat_stop), onStop, iconSize = 18.dp, filledIcon = true, quiet = true)
                     SendButton(
                         Nadi2Icons.ArrowUp, stringResource(Res.string.chat_send), onSend,
-                        enabled = hasText || hasFiles,
+                        enabled = hasText || hasFiles || dictation != null,
                         iconSize = if (desktop) 17.dp else 18.dp,
                     )
                 }

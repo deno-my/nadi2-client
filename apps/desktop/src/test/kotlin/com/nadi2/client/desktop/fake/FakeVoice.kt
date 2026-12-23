@@ -1,6 +1,10 @@
 package com.nadi2.client.desktop.fake
 
-
+import com.nadi2.client.data.voice.VoiceRecording
+import com.nadi2.client.ui.speech.VoiceRecorder
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlinx.coroutines.Deferred
 
 /** Made-up voice settings and who gets the person's content, below `/voice` and `/ai-consent`. No provider is ever asked. */
 class FakeVoice {
@@ -42,4 +46,15 @@ class FakeVoice {
         {"key":"m1","name":"OpenRouter","use":"model","allowed":$allowed,"detail":"Used by Writer and 2 more bots","privacyUrl":"https://openrouter.ai/privacy"},
         {"key":"v1","name":"OpenAI","use":"voice","allowed":$allowed,"privacyUrl":"https://openai.com/policies/privacy-policy"},
         {"key":"e1","name":"Voyage AI","use":"memory","allowed":$allowed,"optional":true,"privacyUrl":"https://www.voyageai.com/privacy"}]}"""
+}
+
+/** A microphone for pictures: a made-up voice, and never the computer's own. */
+class FakeRecorder(private val allowed: Boolean = true) : VoiceRecorder {
+    override suspend fun allowed() = allowed
+
+    override suspend fun record(stop: Deferred<Unit>, onLevel: (Float) -> Unit): VoiceRecording {
+        repeat(90) { onLevel(abs(sin(it * 0.55f) * sin(it * 0.13f + 1f)) * 0.95f) }
+        stop.await()
+        return VoiceRecording(ByteArray(4), "audio/m4a")
+    }
 }

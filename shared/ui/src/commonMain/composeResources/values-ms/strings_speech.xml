@@ -9,6 +9,17 @@
     <string name="speech_speed">Kelajuan main balik</string>
     <string name="speech_speed_help">Kelajuan balasan dimainkan.</string>
     <string name="speech_speed_button">Kelajuan main balik: %1$s</string>
+    <string name="dictate_cancel">Batalkan taip suara</string>
+    <string name="dictate_stop">Henti taip suara</string>
+    <string name="dictate_writing">Mentranskripsi…</string>
+    <string name="dictate_failed">Tidak dapat taip dengan suara</string>
+    <string name="dictate_no_voice">Sambungkan penyedia suara yang boleh mentranskripsi dalam tetapan Suara.</string>
+    <string name="dictate_open_voice">Buka Suara</string>
+    <string name="dictate_not_allowed">Benarkan akses mikrofon untuk taip dengan suara.</string>
+    <string name="dictate_open_settings">Tetapan</string>
+    <string name="dictate_no_microphone">Tidak dapat menggunakan mikrofon. Pastikan mikrofon disambungkan dan cuba lagi.</string>
+    <string name="dictate_nothing">Tidak dapat tangkap itu.</string>
+    <string name="dictate_timed_out">Permintaan transkripsi tamat masa.</string>
     <string name="voice_provider">Penyedia suara</string>
     <string name="voice_not_set">Belum ditetapkan</string>
     <string name="voice_credit">Kredit Nadi Bot</string>

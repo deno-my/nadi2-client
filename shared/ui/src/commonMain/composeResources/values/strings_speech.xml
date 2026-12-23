@@ -9,6 +9,17 @@
     <string name="speech_speed">Playback speed</string>
     <string name="speech_speed_help">How fast spoken replies play.</string>
     <string name="speech_speed_button">Playback speed: %1$s</string>
+    <string name="dictate_cancel">Cancel dictation</string>
+    <string name="dictate_stop">Stop dictating</string>
+    <string name="dictate_writing">Transcribing…</string>
+    <string name="dictate_failed">Could not dictate</string>
+    <string name="dictate_no_voice">Connect a voice provider that transcribes in Voice settings.</string>
+    <string name="dictate_open_voice">Open Voice</string>
+    <string name="dictate_not_allowed">Allow microphone access to dictate.</string>
+    <string name="dictate_open_settings">Settings</string>
+    <string name="dictate_no_microphone">Could not use the microphone. Check that one is connected and try again.</string>
+    <string name="dictate_nothing">Didn't catch that.</string>
+    <string name="dictate_timed_out">Transcription request timed out.</string>
     <string name="voice_provider">Voice provider</string>
     <string name="voice_not_set">Not set</string>
     <string name="voice_credit">Nadi Bot Credit</string>

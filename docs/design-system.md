@@ -117,6 +117,10 @@ A quoted passage in the composer (`CiteTextField`) is a chip in the bot's colour
 
 The list for `/` and `@` (`ComposerPicker`) lies over the composer and is as wide. It never takes the focus. On a computer the row the keys or the pointer are on is white on blue; a phone lights none.
 
+## Dictating
+
+While a message is dictated, the row under the message box holds only a cross to throw it away, the loudness, a square to stop, and Send. The loudness is 3 point bars, 3 points apart and at most 20 tall, with the newest at the end; a place not reached yet is a dot, so an open microphone shows in silence too. After the square a spinner stands in its place until the words are there. Send stops, writes the words and sends them.
+
 ## Pages and videos
 
 A saved page is a card in the chat (`PagePreviewCard`), up to 560 wide, with the top of the page over a footer with its icon, title and time. The preview is 630/1200 of the width high; the page is laid out at the card's width divided by 0.75 on a computer and 0.6 on touch, and fades out at the bottom while there is more. On a computer the wheel scrolls it, down to 1200 points; on touch it does not scroll. While it loads, grey shapes hold the card's final size. Pages are light in both themes for now. The preview is a picture: `PagePreviews` draws the page once in a web view out of sight and keeps the last 24. The web, Windows, Linux and Intel Macs have no preview, and the card is one line (`PageCard`).

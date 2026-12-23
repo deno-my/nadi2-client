@@ -20,6 +20,9 @@
 	<!-- Asked the first time someone takes a photo with the camera, for a chat or for a bot. The photo library and Files need no permission. -->
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo to send in a chat or to use for a bot.</string>
+	<!-- Asked the first time someone dictates a message. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Hear what you say when you dictate a message.</string>
 	<!-- Asked the first time someone saves a picture from a chat. Only adding is asked for, never reading the library. -->
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save pictures from your chats to Photos.</string>
