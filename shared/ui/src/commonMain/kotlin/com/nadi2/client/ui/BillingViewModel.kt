@@ -136,9 +136,11 @@ data class BillingUiState(
     /** This person can buy a plan in this app, and the workspace has no subscription and was given none. */
     val canSubscribe: Boolean get() = plan?.let { it.canManage && !it.subscribed && !it.complimentary } == true && (plans.offers.isNotEmpty() || plans.plansMissing)
 
-    /** Credit can be bought here once a plan runs. */
+    /** This account buys its own credit, and this app sells it. */
     val sellsCredit: Boolean get() = plan != null && plan.canManage && plan.creditPurchasesEnabled && if (soldInStore) plan.storePurchasesEnabled else ServerRoute.ADD_CREDIT in routes
-    val canAddCredit: Boolean get() = sellsCredit && plan?.access == true
+
+    /** In the browser credit needs a plan that runs. The server takes the store's in every state, and it waits for one. */
+    val canAddCredit: Boolean get() = sellsCredit && (soldInStore || plan?.access == true)
 
     /** The subscription was sold by the store this app buys in, or by the web for an app that pays in the browser. */
     val soldHere: Boolean get() = plan?.subscriptionStore.let { if (soldInStore) it == "app_store" else it == null || it == "web" }

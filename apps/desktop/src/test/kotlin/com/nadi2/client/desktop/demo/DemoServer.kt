@@ -1,8 +1,10 @@
 package com.nadi2.client.desktop.demo
 
 import com.nadi2.client.desktop.fake.FakeAccount
+import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
+import com.nadi2.client.desktop.screenshots.LONG_CHAT
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.ktor.client.HttpClient
@@ -25,6 +27,9 @@ import java.util.concurrent.Executors
  *
  * `curl -X POST '127.0.0.1:3199/demo?account=new'` changes the account: `account` is `new` or
  * `usual`, `verified`, `paid`, `verifyFirst` and `firstBotFails` are `true` or `false`, and `zone` is a time zone.
+ *
+ * `plan` is `paid`, `trial`, `free`, `ended` or `member` (who does not manage billing), each with credit, and
+ * `thread=long` opens every chat with more than fits the screen, until `thread=usual`.
  *
  * `alert=help&bot=<id>&space=<id>&title=Writer&body=Which%20one%3F` sends an alert about a chat, and
  * `organizations=true` puts the spaces in two organizations.
@@ -66,6 +71,11 @@ private fun change(fake: FakeNadi2Server, exchange: HttpExchange) {
     flag("paid") { fake.account.paid = it }
     flag("verifyFirst") { fake.account.verifyFirst = it }
     flag("firstBotFails") { fake.account.firstBotFails = it }
+    asked["plan"]?.let { fake.account.planWithCredit = FakeCredit.planIn(it) }
+    asked["thread"]?.let {
+        fake.oneThread = it == "long"
+        fake.thread = LONG_CHAT.takeIf { fake.oneThread }
+    }
     asked["zone"]?.let { fake.account.timeZone = it }
     flag("organizations") { fake.account.twoOrganizations = it }
     asked["alert"]?.let { kind -> runBlocking { fake.alert(kind, asked["title"] ?: "Writer", asked["body"] ?: "Done.", asked["bot"].orEmpty(), asked["space"] ?: "personal") } }

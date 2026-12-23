@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Billing on an iPhone has Add credit under Purchased credit, whatever the plan, for whoever manages billing. It opens the App Store's amounts. While there is no plan, it says first that the credit can be used after subscribing.
 - App Connect is in a phone's Settings too, beside Artifacts. Back returns to Settings from there, and to the chats when it was opened beside search.
 - Compact in the / menu has the bot sum up the chat so far to free up space. It is offered while the bot is not at work.
 - When the server cannot be reached the app says so by name, shows when it tries again, and tries at once when you come back to it. A start without a connection has its own screen on iPhone and Mac. The Mac shows one notice, over the chat, also while the chat list is collapsed.

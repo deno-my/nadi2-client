@@ -26,6 +26,7 @@ import com.nadi2.client.data.onboarding.AllowanceUsage
 import com.nadi2.client.data.onboarding.Allowances
 import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.ui.components.ButtonSize
+import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.hairline
@@ -192,12 +193,15 @@ private fun ColumnScope.PurchasedCard(viewModel: BillingViewModel, state: Billin
     // An older server says only the whole balance.
     Amount(plan.purchasedCreditUsd ?: balanceUsd)
     Note(stringResource(Res.string.billing_credit_never))
-    // A phone does not offer more credit here.
+    // A store sells credit whatever the plan.
     if (Nadi2Theme.isDesktop) creditBlocked(state)?.let { Note(it) }
     plan.neededToStart(balanceUsd)?.let { Note(stringResource(Res.string.billing_credit_low, dollars(it)), Nadi2Theme.colors.warning) }
     if (Nadi2Theme.isDesktop && state.canAddCredit) {
         Spacer(Modifier.weight(1f))
         Nadi2Button(stringResource(Res.string.billing_add_credit), viewModel::askToAddCredit, Modifier.padding(top = 12.dp), size = ButtonSize.SMALL, enabled = !state.busy)
+    }
+    if (!Nadi2Theme.isDesktop && state.soldInStore && state.canAddCredit) {
+        Nadi2Button(stringResource(Res.string.billing_add_credit), viewModel::askToAddCredit, Modifier.fillMaxWidth().padding(top = 12.dp), variant = ButtonVariant.SECONDARY, enabled = !state.busy, height = 48.dp)
     }
 }
 

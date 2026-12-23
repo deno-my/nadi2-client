@@ -56,6 +56,16 @@ object FakeCredit {
         return JsonObject(own + Json.parseToJsonElement("{${more.removePrefix(",")}}").jsonObject).toString()
     }
 
+    /** [plan] in one of its states, by name. */
+    fun planIn(state: String): String? = when (state) {
+        "paid" -> plan()
+        "trial" -> plan(""","state":"trialing","trialEndsAt":"${Instant.now().plusSeconds(4 * 86_400)}"""" )
+        "free" -> plan(""","state":"none","freePlan":true,"interval":null,"subscriptionStore":null,"hasCustomer":false,"currentPeriodEndsAt":null,"monthlyCredit":null""")
+        "ended" -> plan(""","access":false,"state":"canceled","lapsed":true,"interval":null,"currentPeriodEndsAt":null,"monthlyCredit":null""")
+        "member" -> plan(""","canManage":false""")
+        else -> null
+    }
+
     private const val PLAN = """{"access":true,"state":"active","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":false,
         "storePurchasesEnabled":true,"seats":1,"interval":"month","subscriptionStore":"web","hasCustomer":true,"currentPeriodEndsAt":"2027-01-16T04:00:00Z","cancelAtPeriodEnd":false,
         "monthlyCredit":{"usd":3.4,"expiresAt":"2027-01-16T04:00:00Z"},"purchasedCreditUsd":15.0,"creditPurchasesEnabled":true,"processingFeeBps":550}"""

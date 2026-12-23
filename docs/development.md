@@ -102,7 +102,7 @@ For the iPhone app, serve the same made-up data on this computer and start the s
 SIMCTL_CHILD_NADI2_SERVER=http://127.0.0.1:3199 xcrun simctl launch booted com.nadi2.app.dev
 ```
 
-`curl -X POST '127.0.0.1:3199/demo?account=new'` changes what it serves: `account=new` or `usual`, and `verified`, `paid`, `verifyFirst`, `firstBotFails` (`true` or `false`) and `zone`. `alert=help&bot=<id>&space=<id>&title=Writer&body=Hi` sends the open apps a bot's news. `NADI2_DEMO_PORT` changes the port.
+`curl -X POST '127.0.0.1:3199/demo?account=new'` changes what it serves: `account=new` or `usual`, and `verified`, `paid`, `verifyFirst`, `firstBotFails` (`true` or `false`) and `zone`. `plan=paid`, `trial`, `free`, `ended` or `member` gives it credit and a plan in that state, and `thread=long` fills every chat past the screen. `alert=help&bot=<id>&space=<id>&title=Writer&body=Hi` sends the open apps a bot's news. `NADI2_DEMO_PORT` changes the port.
 
 The simulator has no push of its own from a server, but takes one from a file, as the server would send it:
 

@@ -61,6 +61,7 @@ import com.nadi2.client.ui.resources.billing_add_pack
 import com.nadi2.client.ui.resources.billing_add_packs_missing
 import com.nadi2.client.ui.resources.billing_add_store_note
 import com.nadi2.client.ui.resources.billing_add_total
+import com.nadi2.client.ui.resources.billing_add_waits
 import com.nadi2.client.ui.resources.billing_add_whole
 import com.nadi2.client.ui.resources.billing_cancel_body
 import com.nadi2.client.ui.resources.billing_cancel_confirm
@@ -124,7 +125,7 @@ internal fun BillingQuestions(viewModel: BillingViewModel, state: BillingUiState
     when (val step = state.step) {
         null -> Unit
         is BillingStep.AddCredit -> when {
-            state.soldInStore -> Nadi2BottomSheet(viewModel::closeStep) { CreditPacks(step.packs, state.busy, refused, viewModel::addCredit, viewModel::loadPacks) }
+            state.soldInStore -> Nadi2BottomSheet(viewModel::closeStep) { CreditPacks(step.packs, waits = !plan.access, state.busy, refused, viewModel::addCredit, viewModel::loadPacks) }
             else -> Nadi2Dialog(viewModel::closeStep) { CreditAmount(plan.processingFeeBps, state.busy, refused, viewModel::addCredit, viewModel::closeStep) }
         }
         BillingStep.StartNow -> Nadi2Dialog(viewModel::closeStep) {
@@ -231,11 +232,13 @@ internal fun AmountChoice(label: String, selected: Boolean, modifier: Modifier, 
 
 /** The amounts the device's store sells, each bought with a press. */
 @Composable
-internal fun CreditPacks(packs: List<StoreCredit>?, busy: Boolean, refused: String?, onBuy: (Int) -> Unit, onRetry: () -> Unit) {
+internal fun CreditPacks(packs: List<StoreCredit>?, waits: Boolean, busy: Boolean, refused: String?, onBuy: (Int) -> Unit, onRetry: () -> Unit) {
     val colors = Nadi2Theme.colors
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = Nadi2Spacing.lg, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.lg)) {
         Text(stringResource(Res.string.billing_add_credit), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.title)
         Text(stringResource(Res.string.billing_add_detail, AppInfo.NAME), color = colors.mutedForeground, style = Nadi2Theme.type.body)
+        // Said before anyone pays: without a plan the credit cannot be used yet.
+        if (waits) Text(stringResource(Res.string.billing_add_waits), color = colors.foreground, style = Nadi2Theme.type.body)
         when {
             packs == null -> Spinner()
             packs.isEmpty() -> RetryLine(stringResource(Res.string.billing_add_packs_missing), onRetry)

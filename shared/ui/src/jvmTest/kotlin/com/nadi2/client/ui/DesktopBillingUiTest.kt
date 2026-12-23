@@ -42,14 +42,6 @@ import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.ui.OnboardingViewModelTest.FakeApi
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -59,6 +51,14 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 
 /** Billing and Usage as a computer shows them, and what a phone's Billing leaves out. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
@@ -66,7 +66,7 @@ class DesktopBillingUiTest {
     private val ends = Instant.parse("2027-01-16T04:00:00Z")
     private val plan = PlanStatus(
         true, "active", canManage = true, subscriptionPrices = PlanPrices(500, 5000), interval = "month", subscriptionStore = "web", hasCustomer = true,
-        currentPeriodEndsAt = ends, monthlyCredit = DatedCredit(3.4, ends), purchasedCreditUsd = 15.0, processingFeeBps = 550,
+        currentPeriodEndsAt = ends, monthlyCredit = DatedCredit(3.4, ends), purchasedCreditUsd = 15.0, processingFeeBps = 550, storePurchasesEnabled = true,
     )
     private val billing = FakeBilling(plan)
     private val opened = mutableListOf<String>()
@@ -77,8 +77,8 @@ class DesktopBillingUiTest {
     @AfterTest
     fun resetMain() = Dispatchers.resetMain()
 
-    private fun page(plan: PlanStatus, formFactor: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
-        val model = BillingViewModel(FakeApi(Nadi2Result.Success(plan), plan), billing, { Nadi2Result.Success(18.4) }, { ServerRoute.entries.toSet() }, PlanSale.Browser, { opened += it }, { null }, CoroutineScope(Dispatchers.Unconfined))
+    private fun page(plan: PlanStatus, formFactor: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, sale: PlanSale = PlanSale.Browser, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+        val model = BillingViewModel(FakeApi(Nadi2Result.Success(plan), plan), billing, { Nadi2Result.Success(18.4) }, { ServerRoute.entries.toSet() }, sale, { opened += it }, { null }, CoroutineScope(Dispatchers.Unconfined))
         model.open()
         setContent {
             val state by model.state.collectAsState()
@@ -113,6 +113,36 @@ class DesktopBillingUiTest {
     fun aPhoneNeverOffersToRedeemACode() = page(plan, Nadi2FormFactor.TOUCH) {
         onNodeWithText("Never expires.", substring = true).assertExists()
         onNodeWithText("Redeem a code").assertDoesNotExist()
+    }
+
+    private val ended = plan.copy(access = false, state = "canceled", lapsed = true, monthlyCredit = null)
+    private val waits = "You can use this credit once you subscribe."
+
+    @Test
+    fun anIphoneAddsCreditWhateverThePlan() {
+        for (each in listOf(plan, plan.copy(state = "trialing"), plan.copy(state = "none", freePlan = true, interval = null, monthlyCredit = null), ended)) {
+            page(each, Nadi2FormFactor.TOUCH, PlanSale.Store(OnboardingViewModelTest.FakeStore())) {
+                onNodeWithText("Add credit").performScrollTo().performClick()
+                waitForIdle()
+                onNodeWithText("$20 Credit").assertExists()
+                // Without a plan it says first that the credit waits for one.
+                if (each.access) onNodeWithText(waits).assertDoesNotExist() else onNodeWithText(waits).assertExists()
+            }
+        }
+    }
+
+    @Test
+    fun onlyWhoManagesBillingAndOnlyAnIphoneIsOfferedCredit() {
+        page(plan.copy(canManage = false), Nadi2FormFactor.TOUCH, PlanSale.Store(OnboardingViewModelTest.FakeStore())) { onNodeWithText("Add credit").assertDoesNotExist() }
+        // Android sells nothing yet.
+        page(plan, Nadi2FormFactor.TOUCH, PlanSale.None) { onNodeWithText("Add credit").assertDoesNotExist() }
+    }
+
+    @Test
+    fun withoutPacksFromTheStoreTheyCanBeAskedForAgain() = page(plan, Nadi2FormFactor.TOUCH, PlanSale.Store(OnboardingViewModelTest.FakeStore(packs = emptyList()))) {
+        onNodeWithText("Add credit").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("Try again").assertExists()
     }
 
     @Test

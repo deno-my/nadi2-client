@@ -78,6 +78,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     @Volatile
     var thread: String? = null
 
+    /** [thread] also takes the place of the demo's own chats. */
+    @Volatile
+    var oneThread = false
+
     /** What a chat says was read before it was opened; null for nothing unread. */
     @Volatile
     var unreadAfterSeq: Int? = null
@@ -227,7 +231,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             }
             voice.answer(request.url.encodedPath.removePrefix("/api/app/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             when (request.url.encodedPath) {
-                "/api/app/thread" -> if (query["sideThreadId"] != null) respond(sideThread, HttpStatusCode.OK, json) else if (query["botId"].let { it != null && it in clearedChats }) respond(threadJson(query["botId"], null, fresh = true), HttpStatusCode.OK, json) else if (showcase && query["botId"] in Showcase.threads) respond(Showcase.thread(query["botId"]!!), HttpStatusCode.OK, json) else respond(thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)
+                "/api/app/thread" -> if (query["sideThreadId"] != null) respond(sideThread, HttpStatusCode.OK, json) else if (query["botId"].let { it != null && it in clearedChats }) respond(threadJson(query["botId"], null, fresh = true), HttpStatusCode.OK, json) else if (showcase && !oneThread && query["botId"] in Showcase.threads) respond(Showcase.thread(query["botId"]!!), HttpStatusCode.OK, json) else respond(thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)
                 "/api/app/thread/messages" -> respond("""{"threadId":"t","olderCursor":null,"messages":[]}""", HttpStatusCode.OK, json)
                 "/api/app/thread/events" -> {
                     val channel = ByteChannel()

@@ -74,8 +74,13 @@ import com.nadi2.client.data.auth.createdPasskey
 import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.chats.SnoozePreset
 import com.nadi2.client.data.onboarding.OrganizationInvitation
+import com.nadi2.client.data.onboarding.PlanInterval
 import com.nadi2.client.data.onboarding.PlanStatus
+import com.nadi2.client.data.onboarding.PlanStore
+import com.nadi2.client.data.onboarding.PurchaseOutcome
 import com.nadi2.client.data.onboarding.StoreCredit
+import com.nadi2.client.data.onboarding.StorePlan
+import com.nadi2.client.data.onboarding.StorePurchase
 import com.nadi2.client.data.onboarding.SurveyUse
 import com.nadi2.client.data.onboarding.TeamSize
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
@@ -146,6 +151,7 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
+import kotlinx.coroutines.flow.emptyFlow
 import java.util.Locale
 
 /**
@@ -299,6 +305,12 @@ fun main(args: Array<String>) {
                 scene.settle(millis = 800)
                 scene.press("Upgrade")
             }) { Home(Destination.SETTINGS) }
+            // An iPhone, whose store sells credit whatever the plan.
+            if (phone) for (state in listOf("paid", "free", "ended")) shot("billing-add-credit-$state", ready = inSettings, setup = { server.account = FakeAccount(planWithCredit = FakeCredit.planIn(state)) }, interact = { scene ->
+                scene.press("Billing")
+                scene.settle(millis = 500)
+                scene.reveal("Add credit")
+            }) { Home(Destination.SETTINGS, sale = PlanSale.Store(MadeUpStore)) }
             // Round 2, group 1: the shots are named as their mockups.
             val withCredit = { more: String -> { server.account = FakeAccount(planWithCredit = FakeCredit.plan(more)) } }
             shot("2e-credit-usage", ready = inSettings, setup = withCredit(""), interact = { scene ->
@@ -1310,6 +1322,17 @@ private val phoneInsets = object : PlatformWindowInsets {
     override val ime = PlatformInsets(getBottom = { if (keyboardOpen) (KEYBOARD * DENSITY).toInt() else 0 })
 }
 
+/** An app store with made-up prices, where nothing can be bought. */
+private object MadeUpStore : PlanStore {
+    override suspend fun plans() = listOf(StorePlan(PlanInterval.MONTH, "RM 24.90", 24.9), StorePlan(PlanInterval.YEAR, "RM 249.90", 249.9))
+    override suspend fun buy(interval: PlanInterval, accountToken: String) = PurchaseOutcome.Cancelled
+    override suspend fun credits() = listOf(StoreCredit(10, "RM 59.90"), StoreCredit(20, "RM 119.90"), StoreCredit(50, "RM 299.90"))
+    override suspend fun buyCredit(dollars: Int, accountToken: String) = PurchaseOutcome.Cancelled
+    override suspend fun restore() = emptyList<StorePurchase>()
+    override suspend fun finish(id: String) = Unit
+    override val updates = emptyFlow<StorePurchase>()
+}
+
 /** The fake server of the run. Each shot resets it before it renders. */
 private val server = FakeNadi2Server()
 
@@ -1340,13 +1363,14 @@ private fun Home(
     start: HomeStart = HomeStart(),
     chatPaneHeader: ChatHeader? = null,
     commands: AppCommands = remember { AppCommands() },
+    sale: PlanSale = PlanSale.Browser,
     chatPane: (@Composable () -> Unit)? = null,
 ) {
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
     val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)).also { it.setString(AppSettingsStore.KEY_DENSITY, density.name) } }
     Box {
-        HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser, commands = commands)
+        HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = sale, commands = commands)
         AiConsentQuestion(session.consent)
     }
 }

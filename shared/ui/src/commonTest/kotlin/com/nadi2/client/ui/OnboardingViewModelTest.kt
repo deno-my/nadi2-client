@@ -63,12 +63,12 @@ class OnboardingViewModelTest {
         override suspend fun dismissFocus(botId: String) = error("not part of setting up")
     }
 
-    internal class FakeStore(var outcome: PurchaseOutcome = PurchaseOutcome.Cancelled, var plans: List<StorePlan> = both, var owned: List<StorePurchase> = emptyList()) : PlanStore {
+    internal class FakeStore(var outcome: PurchaseOutcome = PurchaseOutcome.Cancelled, var plans: List<StorePlan> = both, var owned: List<StorePurchase> = emptyList(), var packs: List<StoreCredit> = listOf(StoreCredit(5, "RM 24.90"), StoreCredit(20, "RM 99.90"))) : PlanStore {
         val finished = mutableListOf<String>()
         val bought = mutableListOf<String>()
         override suspend fun plans() = plans
         override suspend fun buy(interval: PlanInterval, accountToken: String) = outcome.also { bought += "${interval.wire} $accountToken" }
-        override suspend fun credits() = listOf(StoreCredit(5, "RM 24.90"), StoreCredit(20, "RM 99.90"))
+        override suspend fun credits() = packs
         override suspend fun buyCredit(dollars: Int, accountToken: String) = outcome.also { bought += "credit $dollars $accountToken" }
         override suspend fun restore() = owned
         override suspend fun finish(id: String) { finished += id }

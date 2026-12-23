@@ -236,6 +236,23 @@ class BillingViewModelTest {
     }
 
     @Test
+    fun theAppStoreSellsCreditWhateverThePlanToWhoeverManagesIt() = runTest {
+        suspend fun offered(plan: PlanStatus, sale: PlanSale): Boolean {
+            api.plan = Nadi2Result.Success(plan)
+            return model(sale).state.value.let { it.soldInStore && it.canAddCredit }
+        }
+        val states = listOf(monthly, monthly.copy(state = "trialing"), monthly.copy(state = "past_due"), free, monthly.copy(access = false, state = "canceled", lapsed = true))
+        for (plan in states) {
+            assertTrue(offered(plan, PlanSale.Store(FakeStore())), plan.toString())
+            assertFalse(offered(plan.copy(canManage = false), PlanSale.Store(FakeStore())), plan.toString())
+            // The server would turn the purchase down.
+            assertFalse(offered(plan.copy(storePurchasesEnabled = false), PlanSale.Store(FakeStore())), plan.toString())
+            assertFalse(offered(plan.copy(creditPurchasesEnabled = false), PlanSale.Store(FakeStore())), plan.toString())
+            assertFalse(offered(plan, PlanSale.None), plan.toString())
+        }
+    }
+
+    @Test
     fun creditNeedsAPlanThatRunsAndAFailedPaymentIsSettledFirst() = runTest {
         api.plan = Nadi2Result.Success(monthly.copy(access = false, state = "canceled"))
         val ended = model().state.value
