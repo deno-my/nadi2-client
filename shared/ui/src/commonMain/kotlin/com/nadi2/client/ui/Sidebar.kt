@@ -210,6 +210,6 @@ private fun ProfileButton(account: Account, onClick: () -> Unit) {
                 .clickable(interaction, indication = null, role = Role.Button, onClickLabel = stringResource(Res.string.settings_open), onClick = onClick)
                 .semantics { contentDescription = account.displayName },
             contentAlignment = Alignment.Center,
-        ) { PersonAvatar(account.displayName, 26.dp) }
+        ) { PersonAvatar(account.displayName, 26.dp, picture = account.pictureUrl) }
     }
 }

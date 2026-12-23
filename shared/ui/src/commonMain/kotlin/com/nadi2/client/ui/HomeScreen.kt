@@ -340,7 +340,7 @@ private fun HomeContent(
             settings,
             server = signedIn.config.host,
             loadAccount = {
-                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, timeZone = it.timezone, language = it.locale) }
+                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale) }
             },
             signOut = { session.signOut() },
             saveZone = { zone ->

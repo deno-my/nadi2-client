@@ -23,6 +23,8 @@ class FakeAccount(
     var firstBotFails: Boolean = false,
     /** Its plan as `GET /billing/plan` answers it, which also gives it credit and a history of it; null for one without any. */
     var planWithCredit: String? = null,
+    /** The person's picture, as a `data:` address. */
+    var image: String? = null,
 ) {
     private var plan = "none"
 
@@ -82,7 +84,7 @@ class FakeAccount(
     private fun planJson() = planWithCredit ?:
         """{"access":${plan != "none"},"state":"$plan","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":$needsModel,"storePurchasesEnabled":true}"""
 
-    private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","spaceId":"personal",
+    private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","image":${image?.let { "\"$it\"" }},"spaceId":"personal",
         "needsModel":$needsModel,"needsSignupSurvey":$needsSurvey,"modelCreditsEnabled":$credits,"timezone":${timeZone?.let { "\"$it\"" }},
         "ticketBoardEnabled":false,"canChooseHostComputer":false,"sandboxProvider":"none",
         "avatarStyle":"organic","billingEnabled":$billing,"defaultProvider":"anthropic","defaultModel":"claude-sonnet-5-5"}"""

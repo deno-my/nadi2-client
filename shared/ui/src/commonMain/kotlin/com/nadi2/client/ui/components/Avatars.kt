@@ -1,5 +1,6 @@
 package com.nadi2.client.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -9,21 +10,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.Image
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.layout.ContentScale
 import com.nadi2.client.data.bots.isBotPhoto
+import com.nadi2.client.ui.cards.LocalRemoteImages
 import com.nadi2.client.ui.photo.LocalBotPhotos
 import com.nadi2.client.ui.theme.Nadi2Theme
 
@@ -139,7 +140,11 @@ fun GroupAvatar(members: List<AvatarMember>, size: Dp, modifier: Modifier = Modi
 fun PersonAvatar(name: String, size: Dp, modifier: Modifier = Modifier, fill: Color = Nadi2Theme.colors.secondary, picture: String? = null) {
     val colors = Nadi2Theme.colors
     val photos = LocalBotPhotos.current
-    val image by produceState(picture?.let { photos?.cached(it) }, picture, photos) { value = picture?.let { photos?.image(it) } }
+    val web = LocalRemoteImages.current
+    // A picture from Google or Apple is on the web, where the account's token must not go.
+    val image by produceState(picture?.let { photos?.cached(it) }, picture, photos, web) {
+        value = picture?.let { if (it.startsWith("https://")) web?.image(it) else photos?.image(it) }
+    }
     image?.let {
         Image(it, contentDescription = null, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
         return

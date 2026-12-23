@@ -221,6 +221,7 @@ fun main(args: Array<String>) {
                 scene.settle(millis = 500)
                 scene.press("Models, Claude Sonnet 5.5, 14 calls")
             }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            shot("account-photo", ready = inSettings, setup = { server.account = FakeAccount(image = madeUpPhoto) }) { Home(Destination.SETTINGS) }
             val inTokyo = { server.account = FakeAccount(timeZone = "Asia/Tokyo") }
             shot("3a-preferences", ready = inSettings, setup = inTokyo, interact = { scene ->
                 scene.press("Keep")
