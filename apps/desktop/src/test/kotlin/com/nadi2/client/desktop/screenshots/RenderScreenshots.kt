@@ -937,6 +937,17 @@ fun main(args: Array<String>) {
                 it.press("Acme")
                 it.settle(millis = 1_500)
             }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
+            // What a search finds in every space, also those of a second organization.
+            fun searchShot(name: String, text: String, organizations: Boolean = false, more: (ImageComposeScene) -> Unit = {}) =
+                shot(name, ready = loaded, setup = { server.account = FakeAccount(twoOrganizations = organizations) }, interact = { scene ->
+                    scene.typeInto("", text)
+                    scene.settle(millis = 1_200)
+                    more(scene)
+                }) { Home() }
+            searchShot("7f-search", "Penang")
+            searchShot("7f-search-organizations", "Penang", organizations = true)
+            searchShot("7f-search-nothing", "zebra")
+            if (phone) searchShot("7f-search-links", "Penang") { it.press("Links") }
             sectionShot("7a-spaces", "Spaces")
             sectionShot("7a-space", "Spaces") { it.press("Work") }
             sectionShot("7a-space-rename", "Spaces") { scene ->

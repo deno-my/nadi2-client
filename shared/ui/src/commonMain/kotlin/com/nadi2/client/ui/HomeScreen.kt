@@ -93,6 +93,9 @@ import com.nadi2.client.data.bots.TemplateBot
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.chats.ChatSearch
+import com.nadi2.client.data.chats.SearchTarget
+import com.nadi2.client.data.chats.SpaceOrganization
 import com.nadi2.client.data.links.LinkPreference
 import com.nadi2.client.data.links.TrustedLinks
 import com.nadi2.client.data.memory.AppApiMemory
@@ -315,7 +318,7 @@ fun HomeScreen(
     key(organization.turn) {
         OrganizationHome(
             session, signedIn, organizations, drafts, settings, if (switched) Destination.CHATS else initialDestination, chatPane, chatPaneHeader, preferences,
-            if (switched) HomeStart() else start, notifications, commands, sale, purchases, social,
+            if (switched) HomeStart(found = organization.target) else start, notifications, commands, sale, purchases, social,
         )
     }
     SwitchFailed(organizations, organization)
@@ -734,6 +737,33 @@ private fun HomeContent(
             closeArchived()
         }
     }
+    // The bot whose profile opens with its routines, and the one of them to open.
+    var routinesOf by remember { mutableStateOf<String?>(null) }
+    var routineToOpen by remember { mutableStateOf<String?>(null) }
+    // A message to show when its chat opens: the chat's key and the message.
+    var jumpToMessage by remember { mutableStateOf<Pair<Any, String>?>(null) }
+    val finder = remember { ChatSearch({ session.appTransport { it } }, organizations::spacesElsewhere, scope) }
+    val openFound: (SearchTarget) -> Unit = { found ->
+        val row = state.list.row(found.kind, found.chatId)
+        if (row != null) {
+            found.messageId?.let { jumpToMessage = row.key to it }
+            openRow(row)
+            destination = Destination.CHATS
+            if (found.routineId != null) {
+                routinesOf = row.id
+                routineToOpen = found.routineId
+                profileBot = row.id
+            }
+        } else if (state.list.spaces.none { it.spaceId == found.spaceId }) {
+            organizations.enter(found.spaceId, found)
+        }
+    }
+    var startFound by remember { mutableStateOf(start.found) }
+    LaunchedEffect(state.list, startFound) {
+        val found = startFound?.takeIf { state.list.row(it.kind, it.chatId) != null } ?: return@LaunchedEffect
+        startFound = null
+        openFound(found)
+    }
     // The start chat opens once, as soon as the list has it.
     var startChatPending by remember { mutableStateOf(start.chatWithBot != null) }
     LaunchedEffect(state.list, startChatPending) {
@@ -765,8 +795,6 @@ private fun HomeContent(
     val canReadPages = ServerRoute.READ_PAGE in routes
     // The routine a skill's card asked for, which its bot's profile opens.
     var newRoutine by remember { mutableStateOf<Pair<String, NewRoutine>?>(null) }
-    // A routine run's reply to show when its chat opens: the chat's key and the message.
-    var jumpToMessage by remember { mutableStateOf<Pair<Any, String>?>(null) }
     var joining by remember { mutableStateOf<InviteLink?>(null) }
     val trusted = remember(routes) { TrustedLinks(session.appTransport(), routes) }
     val links = ChatLinks(signedIn.config.baseUrl, trusted, openAll = account.chat?.openLinks == true, onInvite = { link: InviteLink -> joining = link }.takeIf { ServerRoute.PREVIEW_INVITE in routes })
@@ -842,8 +870,6 @@ private fun HomeContent(
         scope.launch { store.refresh() }
         archived.onDeleted(botId)
     }
-    // The bot whose profile opens with its routines, from the first things to do.
-    var routinesOf by remember { mutableStateOf<String?>(null) }
     val profile: @Composable (String, Boolean, Modifier) -> Unit = { botId, wide, modifier ->
         BotProfilePane(
             botsIn(state.list.botRow(botId)?.spaceId),
@@ -854,7 +880,11 @@ private fun HomeContent(
             onArchived = { onArchived(botId) },
             openEdit = editBot == botId,
             openRoutines = routinesOf == botId,
-            onRoutinesOpened = { routinesOf = null },
+            openRoutine = routineToOpen,
+            onRoutinesOpened = {
+                routinesOf = null
+                routineToOpen = null
+            },
             newRoutine = newRoutine?.takeIf { it.first == botId }?.second,
             onNewRoutineOpened = { newRoutine = null },
             onEditOpened = { editBot = null },
@@ -1211,6 +1241,9 @@ private fun HomeContent(
                                         onOpenChat = showChat,
                                         searchFocus = searchFocus,
                                         focusSearch = focusSearch,
+                                        finder = finder,
+                                        organization = organization.active?.let { SpaceOrganization(it.id, it.name) },
+                                        onOpenFound = openFound,
                                         archivedCount = archivedState.bots.inSpace(space?.spaceId).size,
                                         onOpenArchived = openArchived,
                                         onEditProfile = { row ->
@@ -1301,6 +1334,9 @@ private fun HomeContent(
                             },
                             onAppConnect = { destination = Destination.CONNECT },
                             onOpenChat = openRow,
+                            finder = finder,
+                            organization = organization.active?.let { SpaceOrganization(it.id, it.name) },
+                            onOpenFound = openFound,
                             onEditProfile = {
                                 profileBot = it.id
                                 editBot = it.id
@@ -1801,6 +1837,8 @@ data class HomeStart(
     val profileOfBot: String? = null,
     /** Open the New bot form. */
     val newBot: Boolean = false,
+    /** Open something a search found in another organization, once the list has its chat. */
+    val found: SearchTarget? = null,
 )
 
 /** How long a tapped notification waits for the list to have its chat. */

@@ -252,6 +252,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/side-chats" -> if (request.method.value == "POST") respond("""{"id":"side-2"}""", HttpStatusCode.OK, json) else respond(sideChats, HttpStatusCode.OK, json)
+                "/api/app/search" -> respond(FakeSearch.answer(request.url.parameters["q"].orEmpty(), request.headers["x-nadi2-space-id"].orEmpty()), HttpStatusCode.OK, json)
                 "/api/app/skills" -> respond(SKILLS, HttpStatusCode.OK, json)
                 "/api/app/voice/prepare" -> respond("""{"ready":true,"utterances":["Hello."]}""", HttpStatusCode.OK, json)
                 // The voice never comes, so pictures of a message being read make no sound.

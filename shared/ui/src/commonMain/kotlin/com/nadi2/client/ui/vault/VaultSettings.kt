@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -54,11 +53,11 @@ import com.nadi2.client.ui.Spinner
 import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
 import com.nadi2.client.ui.botWriteText
-import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.ErrorLine
+import com.nadi2.client.ui.components.FilterPill
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
@@ -316,8 +315,7 @@ private fun ItemsPage(viewModel: VaultViewModel, state: VaultState) {
 }
 
 @Composable
-private fun Filter(label: String, count: Int, chosen: Boolean, onClick: () -> Unit) =
-    Nadi2Button("$label $count", onClick, Modifier.semantics { this.selected = chosen }, variant = if (chosen) ButtonVariant.PRIMARY else ButtonVariant.SECONDARY, size = ButtonSize.SMALL, pill = true)
+private fun Filter(label: String, count: Int, chosen: Boolean, onClick: () -> Unit) = FilterPill("$label $count", chosen, onClick)
 
 /** The addresses the bots sign up and receive mail with, beside the logins they use. */
 @Composable

@@ -120,6 +120,8 @@ fun BotProfilePane(
     /** Opens the bot's routines at once, then [onRoutinesOpened] runs. */
     openRoutines: Boolean = false,
     onRoutinesOpened: () -> Unit = {},
+    /** With [openRoutines], opens this one of them too. */
+    openRoutine: String? = null,
     /** Opens a new routine with these words at once, then [onNewRoutineOpened] runs. */
     newRoutine: NewRoutine? = null,
     onNewRoutineOpened: () -> Unit = {},
@@ -164,7 +166,7 @@ fun BotProfilePane(
     val back: () -> Unit = { pages = pages.dropLast(1) }
     LaunchedEffect(openRoutines) {
         if (openRoutines) {
-            pages = listOf(ProfileStep.Routines)
+            pages = listOfNotNull(ProfileStep.Routines, openRoutine?.let { ProfileStep.Editor(it) })
             onRoutinesOpened()
         }
     }

@@ -13,7 +13,6 @@
     <string name="home_search">Cari</string>
     <string name="home_no_chats">Belum ada sembang</string>
     <string name="home_no_chats_body">Mulakan sembang dengan bot dan ia akan dipaparkan di sini.</string>
-    <string name="home_no_match">Tiada sembang yang sepadan dengan "%1$s".</string>
     <string name="home_choose_chat">Pilih sembang</string>
     <string name="home_offline_list">Anda di luar talian. Mesej baharu akan dipaparkan apabila anda kembali dalam talian.</string>
     <string name="home_offline_pane">Anda di luar talian. Mesej yang anda hantar akan dihantar apabila anda kembali dalam talian.</string>
@@ -77,4 +76,19 @@
     <string name="home_unread_jump_above">%1$d belum dibaca, di atas</string>
     <string name="home_unread_jump_below">%1$d belum dibaca, di bawah</string>
     <string name="home_all_chats">Semua</string>
+    <string name="search_searching">Mencari…</string>
+    <string name="search_found_nothing">Tiada hasil</string>
+    <string name="search_kind_bot">Bot</string>
+    <string name="search_kind_group">Kumpulan</string>
+    <string name="search_kind_message">Mesej</string>
+    <string name="search_kind_file">Fail</string>
+    <string name="search_kind_link">Pautan</string>
+    <string name="search_kind_routine">Rutin</string>
+    <string name="search_show_bots">Bot</string>
+    <string name="search_show_groups">Kumpulan</string>
+    <string name="search_show_messages">Mesej</string>
+    <string name="search_show_files">Fail</string>
+    <string name="search_show_links">Pautan</string>
+    <string name="search_show_routines">Rutin</string>
+    <string name="search_show_what">Tunjukkan hasil</string>
 </resources>

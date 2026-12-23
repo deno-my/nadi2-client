@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Search looks through every Space and organization, and finds messages, files, links and routines as well as chats, under the name of the Space each is in. A message opens its chat at that place, and a routine opens its page. A phone can show one kind alone.
 - An invitation link to a Space or an organization opens in the app from a chat, says who sent it and what joining means, and opens the Space once joined.
 - A Space's page in Settings lists the people in it. Its owner can invite others by email or with a link, add someone from the organization at once, and cancel invitations nobody has used. "Invite friends" on a phone opens the share sheet.
 - Someone in more than one organization can switch between them: in the menu at the picture on a computer, and on the first page of Settings on a phone. Each opens in the Space last used there, and a dot marks one with unread chats.

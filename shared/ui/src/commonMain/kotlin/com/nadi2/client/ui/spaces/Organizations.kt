@@ -7,7 +7,10 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatSpace
+import com.nadi2.client.data.chats.SearchTarget
+import com.nadi2.client.data.chats.SpaceOrganization
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.spaces.Organization
 import com.nadi2.client.data.spaces.OrganizationList
@@ -39,6 +42,8 @@ data class OrganizationsState(
     val turn: Int = 0,
     /** The switch that failed, and why. */
     val failed: Pair<Organization, Nadi2Error>? = null,
+    /** What to open after the last switch, for something found in the other organization. */
+    val target: SearchTarget? = null,
 ) {
     val active: Organization? get() = list.active(home)
 
@@ -107,14 +112,14 @@ class Organizations(private val session: SessionManager, private val preferences
                     state.value.active?.let(::leave)
                     preferences.setString(SPACE_KEY, to.landing(preferences.string(lastSpace(to))))
                     use(to)
-                    mutableState.update { it.copy(turn = it.turn + 1) }
+                    mutableState.update { it.copy(turn = it.turn + 1, target = null) }
                 }
             }
         }
     }
 
-    /** Opens a space the person has just joined, in whichever organization it is. */
-    fun enter(spaceId: String) {
+    /** Opens a space the person has just joined, or [target] in it, in whichever organization it is. */
+    fun enter(spaceId: String, target: SearchTarget? = null) {
         switching?.cancel()
         switching = scope.launch {
             load()
@@ -122,8 +127,22 @@ class Organizations(private val session: SessionManager, private val preferences
             now.active?.let(::leave)
             preferences.setString(SPACE_KEY, spaceId)
             now.choices.firstOrNull { spaceId in it.spaceIds }?.let(::use)
-            mutableState.update { it.copy(turn = it.turn + 1) }
+            mutableState.update { it.copy(turn = it.turn + 1, target = target) }
         }
+    }
+
+    /** The spaces, with their chats, of the organizations that [here] has none of. */
+    suspend fun spacesElsewhere(here: List<ChatSpace>): Nadi2Result<List<ChatSpace>> {
+        val known = here.map { it.spaceId }.toSet()
+        val found = mutableListOf<ChatSpace>()
+        for (organization in state.value.choices.filter { each -> each.spaceIds.none { it in known } }) {
+            when (val answer = Nadi2AppApi(session.appTransport { organization.home }).spacesList(inbox = true)) {
+                is Nadi2Result.Failure -> return answer
+                is Nadi2Result.Success -> found += ChatList.from(answer.value).spaces.filter { it.spaceId !in organization.pausedSpaceIds }
+                    .map { it.copy(isCurrent = false, organization = SpaceOrganization(organization.id, organization.name)) }
+            }
+        }
+        return Nadi2Result.Success(found)
     }
 
     /** Remembers the space to open when the person comes back to [from]. */

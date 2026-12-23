@@ -34,7 +34,6 @@ class UnifiedInboxTest {
         val layout = unifiedChatLayout(spaces, list.origins)
         assertEquals(listOf("pin"), layout.pinned.map { it.id })
         assertEquals(listOf(null to listOf("new", "old"), "Beta / Client" to listOf("guest")), layout.groups.map { g -> g.title to g.rows.map { it.id } })
-        assertEquals(listOf("old"), unifiedChatLayout(spaces, list.origins, "OLD").groups.flatMap { g -> g.rows.map { it.id } })
     }
 
     @Test

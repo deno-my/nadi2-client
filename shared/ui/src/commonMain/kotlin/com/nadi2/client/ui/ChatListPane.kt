@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,8 +61,13 @@ import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.chats.ChatSearch
 import com.nadi2.client.data.chats.ChatSection
 import com.nadi2.client.data.chats.ChatSpace
+import com.nadi2.client.data.chats.SearchState
+import com.nadi2.client.data.chats.SearchTarget
+import com.nadi2.client.data.chats.SpaceOrganization
+import com.nadi2.client.data.chats.foundIn
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.ui.components.AvatarMember
@@ -103,11 +109,11 @@ import com.nadi2.client.ui.resources.home_mark_failed
 import com.nadi2.client.ui.resources.home_new
 import com.nadi2.client.ui.resources.home_new_bot
 import com.nadi2.client.ui.resources.home_new_space
+import com.nadi2.client.ui.resources.models_search_clear
 import com.nadi2.client.ui.resources.templates_add_from
 import com.nadi2.client.ui.resources.templates_from
 import com.nadi2.client.ui.resources.home_no_chats
 import com.nadi2.client.ui.resources.home_no_chats_body
-import com.nadi2.client.ui.resources.home_no_match
 import com.nadi2.client.ui.resources.home_offline_list
 import com.nadi2.client.ui.resources.home_search
 import com.nadi2.client.ui.resources.home_settings_of
@@ -155,19 +161,15 @@ data class ChatListLayout(val pinned: List<ChatRow>, val groups: List<ChatGroup>
 }
 
 /**
- * Lays out the chats of [space]. Only chats whose name or last message contains [query] are kept;
- * while searching, sections left with no chats are dropped, and otherwise they stay, so a new one
- * can be seen. Chats still snoozed at [now] are apart from the others, pinned or not.
+ * Lays out the chats of [space]. A section stays without chats, so a new one can be seen. Chats
+ * still snoozed at [now] are apart from the others, pinned or not.
  */
-fun chatListLayout(space: ChatSpace?, unassigned: String, query: String = "", now: Instant = Instant.DISTANT_FUTURE): ChatListLayout {
+fun chatListLayout(space: ChatSpace?, unassigned: String, now: Instant = Instant.DISTANT_FUTURE): ChatListLayout {
     if (space == null) return ChatListLayout(emptyList(), emptyList())
-    val needle = query.trim()
-    fun matches(row: ChatRow) = needle.isEmpty() || row.name.contains(needle, ignoreCase = true) || row.preview.contains(needle, ignoreCase = true)
-    val (snoozed, listed) = space.rows.filter(::matches).partition { it.isSnoozed(now) }
+    val (snoozed, listed) = space.rows.partition { it.isSnoozed(now) }
     val (pinned, others) = listed.partition { it.pinned }
     val known = space.sections.mapTo(HashSet()) { it.id }
     val groups = space.sections.map { section -> ChatGroup(section.id, section.name, others.filter { it.sectionId == section.id }, section) }
-        .filter { needle.isEmpty() || it.rows.isNotEmpty() }
     val loose = others.filter { it.sectionId !in known }
     val rest = if (loose.isEmpty()) emptyList() else listOf(ChatGroup(ChatGroup.UNASSIGNED, unassigned.takeIf { known.isNotEmpty() }, loose))
     return ChatListLayout(pinned, groups + rest, snoozed.sortedBy { it.snoozedUntil })
@@ -178,10 +180,10 @@ fun chatListLayout(space: ChatSpace?, unassigned: String, query: String = "", no
  * then the others from the newest. A space with guests keeps a heading of its own, so nobody
  * takes it for a private one.
  */
-internal fun unifiedChatLayout(spaces: List<ChatSpace>, origins: Map<String, String>, query: String = "", now: Instant = Instant.DISTANT_FUTURE): ChatListLayout {
+internal fun unifiedChatLayout(spaces: List<ChatSpace>, origins: Map<String, String>, now: Instant = Instant.DISTANT_FUTURE): ChatListLayout {
     val (guests, own) = spaces.partition { it.hasGuests }
-    val together = chatListLayout(own.firstOrNull()?.copy(rows = own.flatMap { it.rows }, sections = emptyList()), "", query, now)
-    val apart = guests.map { it to chatListLayout(it.copy(sections = emptyList()), "", query, now) }
+    val together = chatListLayout(own.firstOrNull()?.copy(rows = own.flatMap { it.rows }, sections = emptyList()), "", now)
+    val apart = guests.map { it to chatListLayout(it.copy(sections = emptyList()), "", now) }
     fun newest(rows: List<ChatRow>) = rows.sortedByDescending { it.updatedAt ?: Instant.DISTANT_PAST }
     return ChatListLayout(
         newest(together.pinned),
@@ -243,6 +245,12 @@ fun ChatListPane(
     /** Puts the cursor in the search field (the Find shortcut) each time [focusSearch] goes up. */
     searchFocus: FocusRequester = remember { FocusRequester() },
     focusSearch: Int = 0,
+    /** Finds more than the names of chats, in every space; null in previews. */
+    finder: ChatSearch? = null,
+    /** The organization the listed spaces are of, to tell them from those of others in a search. */
+    organization: SpaceOrganization? = null,
+    /** Opens something the search found. */
+    onOpenFound: (SearchTarget) -> Unit = {},
     /** How many bots are archived; the list ends with an Archived row that opens them when above zero. */
     archivedCount: Int = 0,
     onOpenArchived: () -> Unit = {},
@@ -277,13 +285,17 @@ fun ChatListPane(
     val zone = remember { TimeZone.currentSystemDefault() }
     val timeLabels = chatTimeLabels()
     val query = search.text.toString()
+    val searching = query.isNotBlank()
+    val searched = finder?.state?.collectAsState()?.value ?: SearchState()
+    var filter by remember(searching) { mutableStateOf(SearchFilter.ALL) }
     val spaces = state.list.spaces
     val space = spaces.firstOrNull { it.spaceId == spaceId } ?: spaces.firstOrNull { it.isCurrent } ?: spaces.firstOrNull()
+    LaunchedEffect(finder, query) { finder?.search(query, spaces) }
     val unassigned = stringResource(Res.string.home_unassigned)
     val origins = state.list.origins
     val all = allChats && origins.isNotEmpty()
-    val layout = remember(spaces, all, space, query, now, unassigned) {
-        if (all) unifiedChatLayout(spaces, origins, query, now) else chatListLayout(space, unassigned, query, now)
+    val layout = remember(spaces, all, space, now, unassigned) {
+        if (all) unifiedChatLayout(spaces, origins, now) else chatListLayout(space, unassigned, now)
     }
     val sectionsOf: (ChatRow) -> List<ChatSection> = { row -> (if (all) spaces.firstOrNull { it.spaceId == row.spaceId } else space)?.sections.orEmpty() }
     val routes by store.routes.collectAsState()
@@ -365,9 +377,15 @@ fun ChatListPane(
             working = row.working,
             menuOpen = wide && menus.request?.key == row.key,
             compact = compact,
-            origin = if (all) origins[row.spaceId] else null,
+            origin = if (all && !searching) origins[row.spaceId] else null,
             hoverAction = if (snoozed) ({ UnsnoozeButton { actions.snooze(row, null) } }) else null,
-            onClick = { if (!preview) onOpenChat(row) },
+            highlight = query.trim(),
+            onClick = {
+                if (!preview) {
+                    search.clearText()
+                    onOpenChat(row)
+                }
+            },
         ) { ChatAvatar(row, if (compact) 26.dp else Nadi2Theme.dimens.chatAvatar, working = row.working) }
     }
     val openMenuFor: (ChatRow, String, Rect, Offset, Boolean) -> Unit = { row, title, anchor, at, toSnooze ->
@@ -427,7 +445,9 @@ fun ChatListPane(
 
     val newSpace: (() -> Unit)? = if (ServerRoute.CREATE_SPACE in routes) ({ asking = ListQuestion.NewSpace }) else null
     val tabs: @Composable () -> Unit = {
-        if (spaces.size > 1) SpaceTabs(spaces, space?.spaceId.takeUnless { all }, now, onSelect = { onSelectSpace(it) }, origins = origins)
+        if (searching) {
+            if (!wide) SearchFilters(filter) { filter = it }
+        } else if (spaces.size > 1) SpaceTabs(spaces, space?.spaceId.takeUnless { all }, now, onSelect = { onSelectSpace(it) }, origins = origins)
     }
     // On a phone App Connect and search float over the end of the list.
     var bottomHeight by remember { mutableStateOf(0) }
@@ -441,7 +461,7 @@ fun ChatListPane(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SearchField(search, Modifier.weight(1f).focusRequester(searchFocus))
+                SearchField(search, Modifier.weight(1f).focusRequester(searchFocus), onClear = search::clearText)
                 NewMenu(onNewBot, onFromTemplate, newSpace) { label, open ->
                     Nadi2IconButton(Nadi2Icons.Plus, label, open, tint = colors.mutedForeground, iconSize = 18.dp, square = true)
                 }
@@ -467,7 +487,25 @@ fun ChatListPane(
         if (changeFailed) OfflineBanner(stringResource(Res.string.home_mark_failed), onRetry = null)
         notice?.let { OfflineBanner(it, onRetry = null) }
 
-        if (empty && query.isBlank()) {
+        if (searching) {
+            val listed = remember(spaces) { spaces.flatMap { it.rows }.mapTo(HashSet()) { it.key } }
+            // What was typed last may not have reached the search yet.
+            val latest = if (finder == null || searched.query == query.trim()) searched else searched.copy(loading = true, error = null)
+            val found = remember(spaces, searched, query, organization) { foundIn(spaces, searched, query, organization) }
+            SearchResults(
+                filter.narrow(found), latest, query.trim(),
+                onRetry = { finder?.retry(spaces) },
+                onOpen = {
+                    search.clearText()
+                    onOpenFound(it)
+                },
+                isListed = { it.key in listed },
+                chatRow = { row -> chatRow(row, row.isSnoozed(now)) },
+                end = if (wide) Nadi2Spacing.xl else PhoneBarHeight + Nadi2Spacing.xl,
+            )
+            return@Column
+        }
+        if (empty) {
             if (wide) {
                 Text(stringResource(Res.string.home_no_chats), Modifier.padding(horizontal = 20.dp, vertical = Nadi2Spacing.xl), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
             } else {
@@ -494,13 +532,11 @@ fun ChatListPane(
             modifier = Modifier.fillMaxSize(),
         ) {
         val shelf = layout.snoozed.isNotEmpty()
-        // While searching, a snoozed chat that matches shows without unfolding.
-        val shelfOpen = shelf && (!snoozedFolded || query.isNotBlank())
-        val archivedShown = archivedCount > 0 && query.isBlank()
+        val shelfOpen = shelf && !snoozedFolded
+        val archivedShown = archivedCount > 0
         val footer = (if (shelf) 1 else 0) + (if (shelfOpen) layout.snoozed.size else 0) + (if (archivedShown) 1 else 0) + 1
         val spinning = state.loading && spaces.isEmpty()
         val unreachableLine = state.unreachable && spaces.isEmpty()
-        val noMatch = state.loaded && state.error == null && !state.unreachable && query.isNotBlank() && layout.isEmpty
         LazyColumn(Modifier.fillMaxSize(), listState, verticalArrangement = if (wide) FooterAtBottom(footer) else Arrangement.Top) {
             state.error?.let { error ->
                 item { RetryLine(error.userText(), retry) }
@@ -508,16 +544,6 @@ fun ChatListPane(
             if (spinning) item { Spinner() }
             if (unreachableLine) {
                 item { RetryLine(stringResource(Res.string.home_unreachable), retry) }
-            }
-            if (noMatch) {
-                item {
-                    Text(
-                        stringResource(Res.string.home_no_match, query.trim()),
-                        Modifier.fillMaxWidth().padding(Nadi2Spacing.xl),
-                        color = colors.mutedForeground,
-                        style = Nadi2Theme.type.secondary,
-                    )
-                }
             }
             if (layout.pinned.isNotEmpty()) {
                 item(key = "pinned", contentType = "pinned") {
@@ -532,8 +558,7 @@ fun ChatListPane(
                 }
             }
             layout.groups.forEach { group ->
-                // A search shows what it found, folded or not.
-                val folded = group.title != null && group.key in collapsed && query.isBlank()
+                val folded = group.title != null && group.key in collapsed
                 if (group.title != null) item(key = "group-${group.key}", contentType = "header") {
                     SectionHeader(
                         group.title,
@@ -570,9 +595,9 @@ fun ChatListPane(
             }
             item { Spacer(Modifier.height(if (wide) Nadi2Spacing.xl else PhoneBarHeight + Nadi2Spacing.xl + with(LocalDensity.current) { bottomHeight.toDp() })) }
         }
-        if (!wide && query.isBlank()) {
+        if (!wide) {
             // The unread chats scrolled out of view above and below, each pill taking you to the nearest.
-            val lead = listOf(state.error != null, spinning, unreachableLine, noMatch).count { it }
+            val lead = listOf(state.error != null, spinning, unreachableLine).count { it }
             val unreadItems = remember(lead, layout, collapsed.toSet()) {
                 unreadListItems(lead, layout.pinned, layout.groups.map { ListGroupSpan(it.rows, it.title != null && it.key in collapsed) })
             }
@@ -596,11 +621,11 @@ fun ChatListPane(
         }
     }
         if (!wide) {
-            if (query.isBlank()) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = PhoneBarHeight).onSizeChanged { bottomHeight = it.height }) { bottom() }
+            if (!searching) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = PhoneBarHeight).onSizeChanged { bottomHeight = it.height }) { bottom() }
             PhoneBar(search, searchFocus, onAppConnect, Modifier.align(Alignment.BottomCenter))
         }
     }
-        if (wide && query.isBlank()) bottom()
+        if (wide && !searching) bottom()
     }
     asking?.let { question ->
         ListQuestionDialog(question, store, space?.spaceId, change, onDone = { asking = null }, onArchived, onCleared, onSpaceMade = onSelectSpace)
@@ -663,6 +688,7 @@ private fun PhoneBar(search: TextFieldState, focus: FocusRequester, onAppConnect
         ) {
             Nadi2Icon(Nadi2Icons.Search, 17.dp, colors.mutedForeground)
             PlainTextField(search, stringResource(Res.string.home_search), Nadi2Theme.type.control, Modifier.weight(1f).focusRequester(focus), placeholderColor = colors.mutedForeground)
+            if (search.text.isNotEmpty()) Nadi2IconButton(Nadi2Icons.CircleX, stringResource(Res.string.models_search_clear), search::clearText, tint = colors.faintForeground, iconSize = 17.dp, size = 32.dp)
         }
     }
 }

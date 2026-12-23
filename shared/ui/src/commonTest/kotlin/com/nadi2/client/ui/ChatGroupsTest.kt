@@ -18,7 +18,7 @@ class ChatGroupsTest {
     private val rows = listOf(row("a", "Nadi", pinned = true), row("b", "Writer", preview = "thank you note"), row("c", "Planner", section = "trips"), row("d", "Lost", section = "gone"))
     private val space = ChatSpace("s1", "Personal", isCurrent = true, rows = rows, sections = sections)
 
-    private fun layout(space: ChatSpace?, query: String = "", now: Instant = Instant.DISTANT_FUTURE) = chatListLayout(space, "Unassigned", query, now)
+    private fun layout(space: ChatSpace?, now: Instant = Instant.DISTANT_FUTURE) = chatListLayout(space, "Unassigned", now)
 
     @Test
     fun sectionsComeInOrderWithTheChatsInNoneLast() {
@@ -37,13 +37,6 @@ class ChatGroupsTest {
     }
 
     @Test
-    fun searchDropsSectionsWithNothingFound() {
-        assertEquals(listOf("Unassigned"), layout(space, "THANK").groups.map { it.title })
-        assertEquals(listOf("a"), layout(space, " nad ").pinned.map { it.id })
-        assertTrue(layout(space, "nothing like this").isEmpty)
-    }
-
-    @Test
     fun snoozedChatsAreApartUntilTheyComeBack() {
         val nine = Instant.parse("2026-12-13T01:00:00Z")
         val snoozed = ChatSpace(
@@ -58,7 +51,6 @@ class ChatGroupsTest {
         assertEquals(emptyList(), before.pinned)
         assertEquals(listOf("c"), before.groups.single().rows.map { it.id })
         assertEquals(listOf("b", "a"), before.snoozed.map { it.id })
-        assertEquals(listOf("b"), layout(snoozed, "writ", nine - 1.minutes).snoozed.map { it.id })
         assertEquals(1, snoozed.unread(nine - 1.minutes))
 
         val after = layout(snoozed, now = nine)

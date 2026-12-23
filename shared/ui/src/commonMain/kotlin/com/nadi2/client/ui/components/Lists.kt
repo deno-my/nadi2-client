@@ -32,6 +32,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -115,6 +118,8 @@ fun ChatRowItem(
     compact: Boolean = false,
     /** Where the chat is, after its name, in a list that mixes organizations. */
     origin: String? = null,
+    /** The words searched for, brought out of [preview], which then takes two lines on a phone. */
+    highlight: String = "",
     onClick: () -> Unit = {},
     avatar: @Composable () -> Unit,
 ) {
@@ -173,17 +178,28 @@ fun ChatRowItem(
             if (compact && !working) return@Column
             if (!desktop) Spacer(Modifier.height(Nadi2Spacing.xxs))
             Text(
-                if (working) stringResource(Res.string.home_working) else preview,
+                if (working) AnnotatedString(stringResource(Res.string.home_working)) else highlighted(preview, highlight, SpanStyle(color = colors.foreground, fontWeight = FontWeight.SemiBold)),
                 color = when {
                     working -> colors.statusWorking
                     showUnread -> colors.foreground
                     else -> colors.mutedForeground
                 },
                 style = if (working) type.secondary.copy(fontWeight = FontWeight.SemiBold) else type.secondary,
-                maxLines = 1,
+                maxLines = if (highlight.isNotEmpty() && !desktop) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/** [text] with each place [words] is found, in any case, in [style]. */
+internal fun highlighted(text: String, words: String, style: SpanStyle): AnnotatedString = buildAnnotatedString {
+    append(text)
+    if (words.isEmpty()) return@buildAnnotatedString
+    var at = text.indexOf(words, ignoreCase = true)
+    while (at >= 0) {
+        addStyle(style, at, at + words.length)
+        at = text.indexOf(words, at + words.length, ignoreCase = true)
     }
 }
 

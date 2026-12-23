@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -256,3 +257,8 @@ fun GlassButton(onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 4
         contentAlignment = Alignment.Center,
     ) { content() }
 }
+
+/** One of a row of filters above a list; the [chosen] one is filled. */
+@Composable
+internal fun FilterPill(label: String, chosen: Boolean, onClick: () -> Unit) =
+    Nadi2Button(label, onClick, Modifier.semantics { selected = chosen }, variant = if (chosen) ButtonVariant.PRIMARY else ButtonVariant.SECONDARY, size = ButtonSize.SMALL, pill = true)
