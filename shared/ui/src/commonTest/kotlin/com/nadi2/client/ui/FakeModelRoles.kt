@@ -53,6 +53,10 @@ internal class FakeModelRoles(main: BotModels = BotModels(BotModel("anthropic", 
 
     private fun <T> answer(value: () -> T): Nadi2Result<T> = failure?.let { Nadi2Result.Failure(it) } ?: Nadi2Result.Success(value())
 
+    var approvesByModel = true
+
+    override suspend fun approvesByModel() = answer { approvesByModel }
+
     override suspend fun role(role: ModelRole) = answer { roles.getValue(role) }
 
     override suspend fun options(role: ModelRole) = answer { if (role == ModelRole.APPROVAL) RoleCatalog.models + Jev else RoleCatalog.models }

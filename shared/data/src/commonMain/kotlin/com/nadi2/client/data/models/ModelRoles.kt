@@ -96,6 +96,9 @@ data class MediaModels(val image: MediaChoice, val video: MediaChoice) {
 
 /** The account's default models, which its spaces use. */
 interface ModelRolesApi {
+    /** Whether a model decides which actions need the person, which is all the approval model is for. */
+    suspend fun approvesByModel(): Nadi2Result<Boolean>
+
     suspend fun role(role: ModelRole): Nadi2Result<RoleModels>
 
     /** The models that can do [role]. */
@@ -113,6 +116,8 @@ interface ModelRolesApi {
 class AppApiModelRoles(private val transport: AppApiTransport) : ModelRolesApi {
     /** Left out, the server answers and changes the space's own choice where it has one. */
     private val account = listOf("scope" to "account")
+
+    override suspend fun approvesByModel() = transport.get("/approvals/mode", account, ApprovalMode.serializer()).map { it.mode == "auto" }
 
     override suspend fun role(role: ModelRole) = transport.get("/models/roles/${role.wire}", account, RoleView.serializer()).map { it.toModels() }
 
@@ -148,6 +153,9 @@ class AppApiModelRoles(private val transport: AppApiTransport) : ModelRolesApi {
         credentialId?.let { put("credentialId", it) }
         creditOfferingId?.let { put("creditOfferingId", it) }
     }
+
+    @Serializable
+    private class ApprovalMode(val mode: String)
 
     @Serializable
     private class RoleView(val primary: Choice?, val backups: List<Choice>, val deploymentPrimary: Choice? = null, val seesImages: Boolean? = null) {

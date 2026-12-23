@@ -95,6 +95,7 @@ class OnboardingViewModelTest {
             ),
         )
 
+        override suspend fun approvesByModel() = error("not read here")
         override suspend fun role(role: ModelRole) = error("not read here")
         override suspend fun options(role: ModelRole) = options
         override suspend fun save(role: ModelRole, before: BotModels, after: BotModels) = Nadi2Result.Success(RoleModels(after)).also { saved += after.main }

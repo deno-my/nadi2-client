@@ -64,7 +64,13 @@ import org.jetbrains.compose.resources.stringResource
 internal fun SpaceModelsContent(viewModel: SpaceModelsViewModel, state: SpaceModelsUiState, manage: ManageModels = ManageModels()) {
     val desktop = Nadi2Theme.isDesktop
     var computerOpened by rememberSaveable { mutableStateOf(false) }
-    val roles = ModelRole.entries.filter { it != ModelRole.COMPUTER || state.fixed || computerOpened || state.computerMatters }
+    val roles = ModelRole.entries.filter {
+        when (it) {
+            ModelRole.MAIN -> true
+            ModelRole.APPROVAL -> state.fixed || state.approvesByModel
+            ModelRole.COMPUTER -> state.fixed || computerOpened || state.computerMatters
+        }
+    }
     val setting: @Composable (ModelRole) -> Unit = { role ->
         val ownModels: @Composable () -> Unit = { if (desktop && role == ModelRole.MAIN && state.ownModels.isNotEmpty()) OwnModelsMenu(state.ownModels, viewModel::askToSwitch) }
         if (state.fixed) FixedRole(state, role, ownModels) else RoleSetting(viewModel, state, role, manage, ownModels, onComputer = { computerOpened = true }.takeIf { role == ModelRole.MAIN && ModelRole.COMPUTER !in roles })

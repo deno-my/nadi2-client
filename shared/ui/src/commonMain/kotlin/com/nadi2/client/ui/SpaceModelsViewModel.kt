@@ -67,6 +67,8 @@ data class SpaceModelsUiState(
     /** An older server, which cannot change them. */
     val fixed: Boolean = false,
     val media: MediaModels? = null,
+    /** A model decides which actions need the person. Also true on a server that does not say. */
+    val approvesByModel: Boolean = false,
     val mediaNotice: BotMessage? = null,
 )
 
@@ -100,6 +102,7 @@ class SpaceModelsViewModel(
         loading?.cancel()
         loading = scope.launch {
             val catalog = async { readCatalog() }
+            launch { rolesIn(spaceId).approvesByModel().let { answer -> mutableState.update { it.copy(approvesByModel = answer.getOrNull() ?: true) } } }
             for ((role, editor) in editors) launch {
                 editor.load()
                 // Some models only approve, so no other list has their names.

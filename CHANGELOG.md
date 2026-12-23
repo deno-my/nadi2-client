@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Default models: the approval model shows only while a model decides which actions need you.
 - The account page lists trusted sites, with Remove, and MCP clients, with Disconnect.
 - A new account has Get started at the end of its chat list: the first things to do, each leading to its place. It can be folded or put away.
 - Invite friends, in the Mac's account menu and an iPhone's Settings, shows the link that gives a friend free days and the free months it earned.

@@ -110,6 +110,13 @@ class SpaceModelsUiTest {
     }
 
     @Test
+    fun theApprovalModelShowsOnlyWhileAModelApproves() = runComposeUiTest {
+        roles.approvesByModel = false
+        show(Nadi2FormFactor.DESKTOP)
+        onNodeWithText("Approval model").assertDoesNotExist()
+    }
+
+    @Test
     fun theOtherRolesSayWhatRunsUntilOneIsChosen() = runComposeUiTest {
         show(Nadi2FormFactor.DESKTOP)
         onNodeWithText("Default (Claude Opus 5.5)").assertExists()
