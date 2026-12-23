@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Credit usage on an iPhone has filters, what each bot used, and the balance after each change.
+- An iPhone purchase that leaves the workspace with two plans says so, and opens the subscriptions to cancel one.
+- When the subscription has ended, a chat says the bots are paused and offers Resubscribe to those who can manage the plan.
+- Billing says how many days of a trial are left, and lists bonus credit with when it expires.
+- The time zone can be changed on an iPhone, both apps offer this device's zone, and the language is saved to the account.
+- The picture of your Google or Apple account shows in place of your initial.
+- Settings has five switches for chats: Send with Enter, Model picker in chat, Stream replies, Show tool activity and thinking, and Load web images automatically.
+- Default models: the image and video model can be cleared, thinking can be left at Default, up to ten fallbacks, and after the main model changes a notice names the bots that keep their own model, with Use main model.
 - App Connect: connect the apps your bots use. On a Mac it is one page with the apps as cards by category, See all, search and a Connected table, and an app opens in a sheet over it. On an iPhone it opens from the chat list, with the same parts as grouped rows and pages. An app connects with its own sign-in page (the system sign-in sheet on an iPhone, the browser on a Mac), with an API key the app checks before it is saved, or with nothing to sign in to. Each account shows how it stands and which bots can use it, with Check connection, Rename, Sign in again or Update key, and Disconnect. A bot's profile lists the apps it can use with a switch for each, and a chat's app card connects the app, offers Use in the bot, or says Connected.
 - Artifacts: the files your bots make, in one place. On a Mac it is a page of its own with search, filters by bot, date and maker, a card or list view, and a preview with versions, Copy, Share, Download and Delete. On an iPhone it opens from Settings, and a file opens full screen with Share, Save to Files and its versions. Markdown and text show as in chat, pictures and videos in their viewers, PDFs in QuickLook or the system viewer, and HTML in an isolated web view with no access to your account. A bot's profile counts the files it made and lists them. Delete shows only to those who may change the file's bot, and a refused delete says why. On an iPhone, VoiceOver reads each version in the Versions sheet as one button.
 - Sign-in through the system browser (the flow the Nadi2 mobile app uses) and with a code sent by email, and sign-out. The session token is kept in the Keychain on iOS, an Android Keystore key on Android and the OS keyring on the desktop.
