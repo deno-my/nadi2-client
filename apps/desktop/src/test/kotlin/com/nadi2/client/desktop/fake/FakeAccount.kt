@@ -1,10 +1,10 @@
 package com.nadi2.client.desktop.fake
 
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.hours
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
 
 /**
  * The account of [FakeNadi2Server]: how it signs in, what a new one still has to do, and its plan.
@@ -84,7 +84,6 @@ class FakeAccount(
         "/api/app/trusted-sites" -> ok("""["docs.example.com","maps.example.com"]""")
         "/api/app/mcp-clients" -> ok("""[{"id":"m1","label":"Claude Code"}]""")
         "/api/app/bots/avatar-designer" -> ok("""{"available":true,"canCreateDesigner":true}""")
-        "/api/app/approvals/mode" -> ok("""{"mode":"auto"}""")
         "/api/app/billing/status" -> planWithCredit?.let { ok(FakeCredit.balance(balance)) }
         "/api/app/usage/credit" -> planWithCredit?.let { ok(FakeCredit.PAGE) }
         "/api/app/usage/credit/calls" -> ok(FakeCredit.CALLS)

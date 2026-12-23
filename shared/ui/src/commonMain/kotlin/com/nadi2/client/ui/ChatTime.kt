@@ -13,11 +13,11 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.daysUntil
 import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
-import kotlinx.datetime.daysUntil
-import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
 
 /**
@@ -92,6 +92,24 @@ internal fun formatLocaleTag(language: String, systemTag: String?): String {
     val own = parts.drop(1).takeWhile { it.length > 1 }.firstOrNull { it.length == 2 || (it.length == 3 && it.all(Char::isDigit)) }
     val region = override ?: own ?: return language
     return "$language-${region.uppercase()}"
+}
+
+/** When something was, inside a sentence: the date, or the time when it was today. */
+internal fun formatWhen(time: Instant, now: Instant, zone: TimeZone, labels: ChatTimeLabels = ChatTimeLabels()): String {
+    val local = time.toLocalDateTime(zone)
+    val today = now.toLocalDateTime(zone).date
+    return if (local.date == today) labels.time(local.time) else labels.date(local.date, withYear = local.date.year != today.year)
+}
+
+/** The day over a group of entries: `Today`, `Yesterday` or the date. */
+internal fun formatDay(time: Instant, now: Instant, zone: TimeZone, labels: ChatTimeLabels = ChatTimeLabels()): String {
+    val date = time.toLocalDateTime(zone).date
+    val today = now.toLocalDateTime(zone).date
+    return when (date.toEpochDays()) {
+        today.toEpochDays() -> labels.today
+        today.toEpochDays() - 1 -> labels.yesterday
+        else -> labels.date(date, withYear = date.year != today.year)
+    }
 }
 
 /**

@@ -873,6 +873,7 @@ fun main(args: Array<String>) {
             fun sectionShot(screen: String, section: String, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
                 shot(screen, ready = inSettings, setup = {
                     server.memory.connected = null
+                    server.approvals.reset()
                     setup()
                 }, interact = { scene ->
                     scene.press(section)
@@ -888,6 +889,15 @@ fun main(args: Array<String>) {
                 scene.press("Advanced")
             }
             sectionShot("5e-memory-connected", "Memory", setup = { server.memory.connected = FakeMemory.CONNECTED })
+            sectionShot("5f-approvals", "Approvals")
+            sectionShot("5f-approvals-ask", "Approvals", setup = { server.approvals.mode = "ask" })
+            sectionShot("5f-approvals-empty", "Approvals", setup = { server.approvals.rules.clear() })
+            sectionShot("5f-approvals-rule", "Approvals") { scene ->
+                scene.press("Always allow git pull in ~/codes/bakery-site")
+                scene.settle(millis = 900)
+            }
+            sectionShot("5f-approvals-limit", "Approvals") { it.press("Spending limit") }
+            sectionShot("5f-approvals-log", "Approvals") { it.press("Auto-approvals") }
             shot("botprofile", ready = { loaded() && server.botsServed.get() > 0 }) {
                 Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
             }

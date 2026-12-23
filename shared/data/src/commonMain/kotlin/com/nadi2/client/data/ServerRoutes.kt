@@ -59,6 +59,7 @@ enum class ServerRoute(val method: String, val path: String) {
     /** A server with it also takes a bot's other switches and its tools from an app. */
     BOT_SWITCHES("POST", "/bots/{botId}/computer/mode"),
     MEMORY("GET", "/memory"),
+    APPROVAL_RULES("GET", "/approvals/rules"),
 }
 
 /** The routes this server has, or null when it could not be asked. A server with no description has none of them. */

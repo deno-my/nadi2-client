@@ -60,6 +60,7 @@ import com.nadi2.client.core.currentClientKind
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.approvals.AppApiApprovals
 import com.nadi2.client.data.apps.AppLogos
 import com.nadi2.client.data.apps.AppsApi
 import com.nadi2.client.data.apps.AppsStore
@@ -117,6 +118,8 @@ import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.appApiFileUploader
 import com.nadi2.client.data.thread.sideChatStart
+import com.nadi2.client.ui.approvals.ApprovalsArea
+import com.nadi2.client.ui.approvals.ApprovalsViewModel
 import com.nadi2.client.ui.apps.AppCards
 import com.nadi2.client.ui.apps.AppConnectPage
 import com.nadi2.client.ui.apps.AppLogoPainters
@@ -910,8 +913,10 @@ private fun HomeContent(
             provider = AppApiMemoryProvider(session.appTransport()),
         )
     }
-    val settingsAreas = remember(routes, memorySettings) {
+    val approvals = viewModel(key = "approvals") { ApprovalsViewModel(AppApiApprovals(session.appTransport()), preferences) }
+    val settingsAreas = remember(routes, memorySettings, approvals) {
         buildMap<SettingsPage, SettingsArea> {
+            if (ServerRoute.APPROVAL_RULES in routes) put(SettingsPage.APPROVALS, ApprovalsArea(approvals))
             if (ServerRoute.MEMORY in routes) put(SettingsPage.MEMORY, MemorySettingsArea(memorySettings))
         }
     }

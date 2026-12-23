@@ -40,6 +40,12 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.TimeZone
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -47,12 +53,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
-import kotlinx.datetime.TimeZone
 
 /** The real home at an iPhone's size: the Settings sheet, and going back with a swipe from the left edge. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
@@ -204,7 +204,7 @@ class PhoneSettingsUiTest {
     @Test
     fun itsRowsAreInOrderAndTheVersionEndsIt() = phone {
         openSettings()
-        val rows = listOf("Usage", "Artifacts", "General", "Models", "Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Billing", "Activity log", "Sign out", "Nadi Bot ${AppInfo.VERSION}")
+        val rows = listOf("General", "Models", "Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Usage", "Billing", "Activity log", "Artifacts", "Sign out", "Nadi Bot ${AppInfo.VERSION}")
         val tops = rows.map { onNodeWithText(it).getUnclippedBoundsInRoot().top }
         assertEquals(tops.sorted(), tops)
         onNodeWithText("Nadi Bot ${AppInfo.VERSION}").performScrollTo().assertIsDisplayed()
