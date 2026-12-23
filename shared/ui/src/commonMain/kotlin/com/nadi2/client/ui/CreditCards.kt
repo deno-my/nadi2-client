@@ -89,8 +89,9 @@ internal fun spendOrder(index: Int, count: Int): StringResource? = when {
     else -> Res.string.billing_order_next
 }
 
-/** What a computer needs to start, when [balanceUsd] is less; null when there is enough, or the server does not say the price. */
-internal fun PlanStatus.neededToStart(balanceUsd: Double): Double? = computerPricing?.smallestHourUsd?.takeIf { balanceUsd < it }
+/** What a computer needs to start, when [balanceUsd] is less; null when there is enough, some computer allowance is left, or the server does not say the price. */
+internal fun PlanStatus.neededToStart(balanceUsd: Double): Double? =
+    computerPricing?.smallestHourUsd?.takeIf { balanceUsd < it && (allowances?.computer?.leftUsd ?: 0.0) <= 0 }
 
 /** Billing's credit: a card for each source, in the order they are spent. On a computer all but the allowance share one row. */
 @Composable

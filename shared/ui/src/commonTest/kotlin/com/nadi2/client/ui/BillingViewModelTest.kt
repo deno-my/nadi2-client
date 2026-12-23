@@ -86,6 +86,10 @@ class BillingViewModelTest {
         val plan = active.copy(computerPricing = ComputerPricing(sizes = mapOf("s" to ComputerRate(200_000, 200_000))))
         assertEquals(0.2, plan.neededToStart(0.19))
         assertEquals(null, plan.neededToStart(0.2))
+        // Computers use their allowance first; the voice one is not for them.
+        val allowances = Allowances(voice = AllowanceUsage(1.0, 1.0), computer = AllowanceUsage(0.01, 2.0), endsAt = Instant.parse("2027-01-16T00:00:00Z"))
+        assertEquals(null, plan.copy(allowances = allowances).neededToStart(0.0))
+        assertEquals(0.2, plan.copy(allowances = allowances.copy(computer = AllowanceUsage(0.0, 2.0))).neededToStart(0.0))
         // An older server does not say the price.
         assertEquals(null, active.neededToStart(0.0))
     }
