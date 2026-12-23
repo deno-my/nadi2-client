@@ -50,6 +50,7 @@ import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.chats.SnoozePreset
+import com.nadi2.client.data.onboarding.OrganizationInvitation
 import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.data.onboarding.StoreCredit
 import com.nadi2.client.data.onboarding.SurveyUse
@@ -176,6 +177,9 @@ fun main(args: Array<String>) {
             val steps = listOf(OnboardingStep.SURVEY, OnboardingStep.AI, OnboardingStep.MODEL, OnboardingStep.CREDIT, OnboardingStep.READY)
             val creditModels = listOf("anthropic" to "Claude Sonnet 5.5", "anthropic" to "Claude Opus 5.5", "openai" to "GPT-6 Luna", "google" to "Gemini 3 Pro", "deepseek" to "DeepSeek V4", "xai" to "Grok 5")
                 .map { (provider, name) -> ModelChoice(provider, name, name, recommended = false, credit = true, creditOfferingId = name) }
+            val begins = PlanStatus(false, "none", canManage = true, processingFeeBps = 500, freeDays = 7)
+            startShot("1c-plan-credit", OnboardingUiState(OnboardingStep.PLAN, plan = begins, offers = offers.drop(1), choice = PlanChoice.MONTHLY, sellsCreditToo = !phone, addsCredit = true))
+            startShot("1d-plan-invited", OnboardingUiState(OnboardingStep.PLAN, plan = begins.copy(freeDays = 0), offers = offers.drop(1), choice = PlanChoice.MONTHLY, invitations = listOf(OrganizationInvitation("i1", "Rahman Studio"))))
             startShot("1d-plan-ended", OnboardingUiState(OnboardingStep.PLAN, plan = PlanStatus(false, "unpaid", canManage = true, hasCustomer = true)))
             startShot("1d-plan-canceled", OnboardingUiState(OnboardingStep.PLAN, plan = PlanStatus(false, "canceled", canManage = true, hasCustomer = true), offers = offers.drop(1), choice = PlanChoice.MONTHLY))
             startShot("1e-owner-only", OnboardingUiState(OnboardingStep.PLAN, plan = PlanStatus(false, "none", canManage = false)))
@@ -270,7 +274,15 @@ fun main(args: Array<String>) {
                 scene.press("Timezone")
             }) { Home(Destination.SETTINGS) }
             val billing = { scene: ImageComposeScene -> scene.press("Billing") }
-            shot("2a-trial", ready = inSettings, setup = withCredit(""","state":"trialing","trialEndsAt":"${Clock.System.now() + 5.days}""""), interact = billing) { Home(Destination.SETTINGS) }
+            val inTrial = ""","state":"trialing","trialEndsAt":"${Clock.System.now() + 5.days}","canEndTrial":true,"trialHasBonusDays":true"""
+            shot("2a-free-months", ready = inSettings, setup = withCredit(""","interval":"year","freeMonthsBanked":2"""), interact = billing) { Home(Destination.SETTINGS) }
+            if (!phone) shot("2b-start-now", ready = inSettings, setup = withCredit(inTrial), interact = { scene ->
+                scene.press("Billing")
+                scene.settle(millis = 800)
+                scene.press("Start subscription now")
+            }) { Home(Destination.SETTINGS) }
+            shot("2c-unpaid-web-plan", ready = inSettings, setup = withCredit(""","subscriptionStore":"app_store","stuckWebSubscription":{"cancelAtPeriodEnd":false}"""), interact = billing) { Home(Destination.SETTINGS) }
+            shot("2a-trial", ready = inSettings, setup = withCredit(""","state":"trialing","trialEndsAt":"${Clock.System.now() + 5.days}","canEndTrial":true,"freeMonthsBanked":2"""), interact = billing) { Home(Destination.SETTINGS) }
             val creditTo = { title: String ->
                 { scene: ImageComposeScene ->
                     scene.press("Billing")

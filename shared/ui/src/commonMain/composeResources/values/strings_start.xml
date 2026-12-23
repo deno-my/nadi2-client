@@ -87,4 +87,28 @@
     <string name="settings_sounds">Sound for alerts that need attention</string>
     <string name="settings_sounds_short">Sound for important alerts</string>
     <string name="settings_notifications_open">Notification settings</string>
+    <plurals name="plan_free_days_month">
+        <item quantity="one">Free for %1$d day, then %2$s every month.</item>
+        <item quantity="other">Free for %1$d days, then %2$s every month.</item>
+    </plurals>
+    <plurals name="plan_free_days_year">
+        <item quantity="one">Free for %1$d day, then %2$s every year.</item>
+        <item quantity="other">Free for %1$d days, then %2$s every year.</item>
+    </plurals>
+    <plurals name="plan_later_month">
+        <item quantity="one">The plan’s %1$s is charged after %2$d day, then every month until you cancel.</item>
+        <item quantity="other">The plan’s %1$s is charged after %2$d days, then every month until you cancel.</item>
+    </plurals>
+    <plurals name="plan_later_year">
+        <item quantity="one">The plan’s %1$s is charged after %2$d day, then every year until you cancel.</item>
+        <item quantity="other">The plan’s %1$s is charged after %2$d days, then every year until you cancel.</item>
+    </plurals>
+    <string name="plan_includes">Includes %1$s of credit every month. Use beyond that comes from credit you add.</string>
+    <string name="plan_add_credit">Add credit now</string>
+    <string name="plan_add_credit_detail">Computers and hosted models are paid from credit.</string>
+    <string name="plan_charged_today">Charged today</string>
+    <string name="plan_also_month">The plan’s %1$s is also charged today, then every month until you cancel.</string>
+    <string name="plan_also_year">The plan’s %1$s is also charged today, then every year until you cancel.</string>
+    <string name="plan_invited">You’ve been invited to %1$s</string>
+    <string name="plan_join">Join</string>
 </resources>

@@ -36,6 +36,7 @@ class FakeBilling(var changed: PlanStatus = PlanStatus(true, "active"), var usag
     override suspend fun switchTo(interval: PlanInterval) = answer("switch ${interval.wire}", changed)
     override suspend fun cancel(reason: CancelReason?) = answer("cancel ${reason?.wire}", changed)
     override suspend fun resume() = answer("resume", changed)
+    override suspend fun endTrial() = answer("end trial", changed)
     override suspend fun usage(filter: UsageFilter) = answer("usage ${filter.range.wire} ${filter.botId}", usage)
     override suspend fun planLimits() = Nadi2Result.Success(emptyList<PlanLimits>())
     override suspend fun credit(filter: CreditFilter, cursor: String?, limit: Int?) = answer("credit ${filter.type?.wire} $cursor", pages.getValue(cursor))

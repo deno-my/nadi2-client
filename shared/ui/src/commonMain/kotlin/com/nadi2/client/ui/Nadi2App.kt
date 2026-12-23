@@ -166,7 +166,7 @@ private fun SignedInApp(session: SessionManager, sale: PlanSale, preferences: Lo
         home(begun, arrived)
     } else {
         OwnViewModels {
-            OnboardingScreen(session, sale, arrived) { end ->
+            OnboardingScreen(session, sale, arrived, onSpace = { preferences.setString(SPACE_KEY, it) }) { end ->
                 if (end.finished) preferences.setBoolean(ONBOARDED, true)
                 start = HomeStart(chatWithBot = end.botId)
             }

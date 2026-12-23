@@ -14,6 +14,7 @@ import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.models.ModelRole
 import com.nadi2.client.data.models.ModelRolesApi
 import com.nadi2.client.data.onboarding.OnboardingApi
+import com.nadi2.client.data.onboarding.OrganizationInvitation
 import com.nadi2.client.data.onboarding.PlanInterval
 import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.data.onboarding.PlanStore
@@ -109,6 +110,12 @@ data class OnboardingUiState(
     val cannotRunMain: Boolean = false,
     /** "Nadi Bot Credit" can run the AI. */
     val creditOffered: Boolean = false,
+    /** Credit can be paid for together with the plan, in the browser. */
+    val sellsCreditToo: Boolean = false,
+    /** The person wants credit with the plan: so many dollars, null while the amount typed is not one the server sells. */
+    val addsCredit: Boolean = false,
+    val creditDollars: Int? = USUAL_AMOUNT,
+    val invitations: List<OrganizationInvitation> = emptyList(),
     val busy: Boolean = false,
     val error: Nadi2Error? = null,
 )
@@ -129,6 +136,9 @@ class OnboardingViewModel(
     private val billing: BillingApi? = null,
     private val modelRoles: ModelRolesApi? = null,
     private val loadBalance: suspend () -> Double? = { null },
+    private val loadInvitations: suspend () -> List<OrganizationInvitation> = { emptyList() },
+    /** Joins an organization and opens its space. */
+    private val join: suspend (OrganizationInvitation) -> Nadi2Result<Unit> = { Nadi2Result.Success(Unit) },
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
@@ -207,10 +217,11 @@ class OnboardingViewModel(
         if (newcomer.billing && ServerRoute.PLAN in routes) api.plan().getOrNull()?.let { plan = it }
         val plan = plan
         if (plan != null && !plan.access) {
-            mutableState.update { it.copy(plan = plan) }
+            val invitations = if (ServerRoute.INVITATIONS in routes) loadInvitations() else emptyList()
+            mutableState.update { it.copy(plan = plan, invitations = invitations) }
             readPlans()
             // Nobody is kept on a page with nothing to do on it.
-            val waits = !plan.canManage || plan.soldByStore || canManageBilling(plan)
+            val waits = !plan.canManage || plan.soldByStore || canManageBilling(plan) || invitations.isNotEmpty()
             if (waits || state.value.offers.isNotEmpty() || state.value.plansMissing) return show(OnboardingStep.PLAN)
         }
         askAboutAi()
@@ -243,7 +254,20 @@ class OnboardingViewModel(
         val free = listOfNotNull(PlanOffer(PlanChoice.FREE).takeIf { plan.freePlanOffered && ServerRoute.START_FREE in routes })
         val (sold, missing) = paidOffers(plan, sale, routes)
         val offers = free + sold
-        mutableState.update { it.copy(offers = offers, plansMissing = missing, choice = it.choice ?: offers.firstOrNull()?.choice) }
+        mutableState.update { it.copy(offers = offers, plansMissing = missing, choice = it.choice ?: offers.first(plan)?.choice, sellsCreditToo = sellsCreditToo(plan, sale, routes)) }
+    }
+
+    fun setAddsCredit(adds: Boolean) = mutableState.update { it.copy(addsCredit = adds, creditDollars = USUAL_AMOUNT) }
+
+    fun setCreditDollars(dollars: Int?) = mutableState.update { it.copy(creditDollars = dollars) }
+
+    /** Goes to an organization that invited the person, whose owner may pay for the plan. */
+    fun acceptInvitation(invitation: OrganizationInvitation) = work {
+        when (val joined = join(invitation)) {
+            is Nadi2Result.Failure -> fail(joined.error)
+            // The person's own workspace still has no plan, so the next start looks again.
+            is Nadi2Result.Success -> onDone(OnboardingEnd(null, finished = false))
+        }
     }
 
     fun choosePlan(choice: PlanChoice) {
@@ -253,10 +277,12 @@ class OnboardingViewModel(
     /** Starts what is chosen: Free at once, a paid plan in the store or the browser. */
     fun confirmPlan() = work {
         val interval = (state.value.choice ?: return@work).interval
+        val credit = state.value.creditWithPlan
+        if (state.value.withCredit && credit == null) return@work
         when {
-            interval == null -> planAnswered(api.startFree())
+            interval == null -> planAnswered(startFree(credit))
             sale is PlanSale.Store -> buy(sale, interval)
-            else -> when (val page = api.checkout(interval)) {
+            else -> when (val page = api.checkout(interval, credit)) {
                 is Nadi2Result.Failure -> fail(page.error)
                 is Nadi2Result.Success -> {
                     mutableState.update { it.copy(paying = true) }
@@ -264,6 +290,13 @@ class OnboardingViewModel(
                 }
             }
         }
+    }
+
+    /** Free starts at once. The credit chosen with it is paid for on a page that may also be left, which changes nothing about Free. */
+    private suspend fun startFree(credit: Int?): Nadi2Result<PlanStatus> {
+        val answer = api.startFree()
+        if (answer is Nadi2Result.Success && credit != null) (billing?.addCredit(credit) as? Nadi2Result.Success)?.let { openUrl(it.value) }
+        return answer
     }
 
     private suspend fun buy(sale: PlanSale.Store, interval: PlanInterval) {
@@ -486,6 +519,18 @@ internal suspend fun paidOffers(plan: PlanStatus, sale: PlanSale, routes: Set<Se
     )
     return PaidOffers(sold, missing = storeSells && sold.isEmpty())
 }
+
+/** What to offer first: the plan the workspace had before, or the first one. */
+internal fun List<PlanOffer>.first(plan: PlanStatus): PlanOffer? =
+    if (firstOrNull()?.choice == PlanChoice.FREE) first() else firstOrNull { it.choice.interval?.wire == plan.lastInterval } ?: firstOrNull()
+
+/** The plan's payment page in the browser can also charge for credit. */
+internal fun sellsCreditToo(plan: PlanStatus, sale: PlanSale, routes: Set<ServerRoute>): Boolean = sale is PlanSale.Browser && plan.creditPurchasesEnabled && ServerRoute.END_TRIAL in routes
+
+internal val OnboardingUiState.withCredit: Boolean get() = sellsCreditToo && addsCredit
+
+/** The dollars of credit to pay for with the plan; null for none, and while the amount is not one the server sells. */
+internal val OnboardingUiState.creditWithPlan: Int? get() = creditDollars.takeIf { withCredit }
 
 /** "$5" for 500 cents, "$5.50" for 550. */
 internal fun priceText(cents: Int): String = if (cents % 100 == 0) "$${cents / 100}" else "$${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"

@@ -38,6 +38,9 @@ interface BillingApi {
     suspend fun cancel(reason: CancelReason?): Nadi2Result<PlanStatus>
     suspend fun resume(): Nadi2Result<PlanStatus>
 
+    /** Ends the trial and charges the first period today. */
+    suspend fun endTrial(): Nadi2Result<PlanStatus>
+
     suspend fun usage(filter: UsageFilter): Nadi2Result<Usage>
     suspend fun planLimits(): Nadi2Result<List<PlanLimits>>
 
@@ -59,6 +62,8 @@ class AppApiBilling(private val transport: AppApiTransport) : BillingApi {
     override suspend fun cancel(reason: CancelReason?) = post("/billing/cancel", Cancel(reason?.wire), Cancel.serializer(), PlanStatus.serializer())
 
     override suspend fun resume() = post("/billing/resume", JsonObject(emptyMap()), JsonObject.serializer(), PlanStatus.serializer())
+
+    override suspend fun endTrial() = post("/billing/end-trial", JsonObject(emptyMap()), JsonObject.serializer(), PlanStatus.serializer())
 
     override suspend fun usage(filter: UsageFilter) = transport.get(
         "/usage",

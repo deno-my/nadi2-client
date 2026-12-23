@@ -88,6 +88,10 @@ import com.nadi2.client.ui.resources.billing_reason_service
 import com.nadi2.client.ui.resources.billing_reason_switched
 import com.nadi2.client.ui.resources.billing_reason_unused
 import com.nadi2.client.ui.resources.billing_resume
+import com.nadi2.client.ui.resources.billing_start_now_body
+import com.nadi2.client.ui.resources.billing_start_now_bonus
+import com.nadi2.client.ui.resources.billing_start_now_confirm
+import com.nadi2.client.ui.resources.billing_start_now_title
 import com.nadi2.client.ui.resources.billing_switch_confirm
 import com.nadi2.client.ui.resources.billing_switch_kept
 import com.nadi2.client.ui.resources.billing_switch_kept_detail
@@ -102,7 +106,9 @@ import com.nadi2.client.ui.resources.billing_switch_year_body
 import com.nadi2.client.ui.resources.billing_switch_year_title
 import com.nadi2.client.ui.resources.billing_switch_year_trial
 import com.nadi2.client.ui.resources.billing_update_card
+import com.nadi2.client.ui.resources.billing_web_cancel_title
 import com.nadi2.client.ui.resources.common_close
+import com.nadi2.client.ui.resources.billing_two_plans_later
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -120,6 +126,18 @@ internal fun BillingQuestions(viewModel: BillingViewModel, state: BillingUiState
         is BillingStep.AddCredit -> when {
             state.soldInStore -> Nadi2BottomSheet(viewModel::closeStep) { CreditPacks(step.packs, state.busy, refused, viewModel::addCredit, viewModel::loadPacks) }
             else -> Nadi2Dialog(viewModel::closeStep) { CreditAmount(plan.processingFeeBps, state.busy, refused, viewModel::addCredit, viewModel::closeStep) }
+        }
+        BillingStep.StartNow -> Nadi2Dialog(viewModel::closeStep) {
+            ConfirmContent(
+                stringResource(Res.string.billing_start_now_title), stringResource(Res.string.billing_start_now_body, plan.billedEvery?.let(plan::priceOf).orEmpty()), stringResource(Res.string.billing_start_now_confirm),
+                onConfirm = viewModel::startNow, onDismiss = viewModel::closeStep, busy = state.busy, error = refused, dismissLabel = stringResource(Res.string.billing_two_plans_later),
+            ) { if (plan.trialHasBonusDays) Text(stringResource(Res.string.billing_start_now_bonus), Modifier.padding(top = Nadi2Spacing.lg), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary) }
+        }
+        BillingStep.CancelWeb -> Nadi2Dialog(viewModel::closeStep) {
+            ConfirmContent(
+                stringResource(Res.string.billing_web_cancel_title), plan.storeUnaffected(), stringResource(Res.string.billing_cancel_confirm),
+                onConfirm = { viewModel.cancelPlan(null) }, onDismiss = viewModel::closeStep, destructive = true, busy = state.busy, error = refused, dismissLabel = stringResource(Res.string.billing_cancel_keep),
+            )
         }
         is BillingStep.Switch -> Nadi2Dialog(viewModel::closeStep) { SwitchQuestion(step, plan, state.busy, refused, viewModel::switchPlan, viewModel::closeStep) }
         BillingStep.CannotSwitch -> Nadi2Dialog(viewModel::closeStep) {

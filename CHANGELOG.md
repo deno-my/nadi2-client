@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Choosing a plan says what it includes and its free days, and on a Mac credit can be paid for together with it. An invitation to another organization shows over the plans, with Join.
+- Billing shows free months waiting to be used, lets a Mac end the trial and start the subscription today, warns about an unpaid web subscription beside a store's plan, and says when credit was forfeited.
 - Settings has a sound for alerts that need attention, and on an iPhone the way to the system's notification settings. An ordinary reply makes no sound.
 - A Mac's chat list can be compact, with a name on each row and no last message.
 - With chats in more than one organization, the unified inbox puts them in one list under an "All" tab, each with where it is from.

@@ -55,6 +55,10 @@ data class ComputerPricing(val promoActive: Boolean = false, val sizes: Map<Stri
     val smallestHourUsd: Double? get() = sizes["s"]?.let { (if (promoActive) it.effectiveMicros else it.listMicros) / 1_000_000.0 }
 }
 
+/** A web subscription left unpaid beside an app store's plan. It still bills. */
+@Serializable
+data class StuckSubscription(val cancelAtPeriodEnd: Boolean = false)
+
 @Serializable
 data class StarterModel(val provider: String, val modelId: String)
 
@@ -106,6 +110,19 @@ data class PlanStatus(
     val starterModel: StarterModel? = null,
     /** The free credit a new workspace was given, in cents. */
     val welcomeCreditCents: Int? = null,
+    /** Free days that the next payment page adds before the first charge. */
+    val freeDays: Int = 0,
+    /** How a subscription that ended was billed, to offer the same first. */
+    val lastInterval: String? = null,
+    /** Free months earned and not used yet, which renewals use before charging. */
+    val freeMonthsBanked: Int = 0,
+    val stuckWebSubscription: StuckSubscription? = null,
+    /** When an earlier release took the credit left after the plan ended. */
+    val creditForfeitedAt: Instant? = null,
+    /** The owner may end the trial now and pay for the first period. */
+    val canEndTrial: Boolean = false,
+    /** Ending the trial gives up days an invitation added. */
+    val trialHasBonusDays: Boolean = false,
 ) {
     val billedEvery: PlanInterval? get() = PlanInterval.entries.firstOrNull { it.wire == interval }
 
@@ -127,8 +144,8 @@ interface OnboardingApi {
     suspend fun refreshPlan(): Nadi2Result<PlanStatus>
     suspend fun startFree(): Nadi2Result<PlanStatus>
 
-    /** The page where a computer pays for a plan. */
-    suspend fun checkout(interval: PlanInterval): Nadi2Result<String>
+    /** The page where a computer pays for a plan, and for [creditDollars] of credit with it. */
+    suspend fun checkout(interval: PlanInterval, creditDollars: Int? = null): Nadi2Result<String>
 
     /** The id a store purchase carries, which ties it to this workspace. */
     suspend fun storeAccountToken(): Nadi2Result<String>
@@ -169,8 +186,8 @@ class AppApiOnboarding(private val transport: AppApiTransport) : OnboardingApi {
 
     override suspend fun startFree() = post("/billing/start-free", PlanStatus.serializer())
 
-    override suspend fun checkout(interval: PlanInterval) =
-        post("/billing/checkout", CheckoutBody("desktop", interval.wire), CheckoutBody.serializer(), CheckoutAnswer.serializer()).map { it.url }
+    override suspend fun checkout(interval: PlanInterval, creditDollars: Int?) =
+        post("/billing/checkout", CheckoutBody("desktop", interval.wire, creditDollars?.times(100)), CheckoutBody.serializer(), CheckoutAnswer.serializer()).map { it.url }
 
     override suspend fun storeAccountToken() = post("/billing/store-account", StoreAccountAnswer.serializer()).map { it.appAccountToken }
 
@@ -198,7 +215,7 @@ class AppApiOnboarding(private val transport: AppApiTransport) : OnboardingApi {
     private class SurveyBody(val use: String? = null, val teamSize: String? = null, val source: String? = null, val reason: String? = null)
 
     @Serializable
-    private class CheckoutBody(val client: String, val interval: String)
+    private class CheckoutBody(val client: String, val interval: String, val creditCents: Int? = null)
 
     @Serializable
     private class CheckoutAnswer(val url: String)

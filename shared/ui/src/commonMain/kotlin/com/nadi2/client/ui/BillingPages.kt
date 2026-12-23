@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,7 @@ import com.nadi2.client.data.billing.CreditRow
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.onboarding.PlanInterval
 import com.nadi2.client.data.onboarding.PlanStatus
+import com.nadi2.client.data.onboarding.StuckSubscription
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ErrorLine
@@ -61,7 +63,12 @@ import com.nadi2.client.ui.resources.billing_failed
 import com.nadi2.client.ui.resources.billing_first_charge
 import com.nadi2.client.ui.resources.billing_first_charge_amount
 import com.nadi2.client.ui.resources.billing_first_charge_on
+import com.nadi2.client.ui.resources.billing_forfeited
 import com.nadi2.client.ui.resources.billing_free
+import com.nadi2.client.ui.resources.billing_free_months
+import com.nadi2.client.ui.resources.billing_free_months_detail
+import com.nadi2.client.ui.resources.billing_free_months_next
+import com.nadi2.client.ui.resources.billing_free_months_off
 import com.nadi2.client.ui.resources.billing_given
 import com.nadi2.client.ui.resources.billing_manage
 import com.nadi2.client.ui.resources.billing_manage_web
@@ -74,6 +81,8 @@ import com.nadi2.client.ui.resources.billing_resubscribe
 import com.nadi2.client.ui.resources.billing_resubscribe_month
 import com.nadi2.client.ui.resources.billing_resubscribe_year
 import com.nadi2.client.ui.resources.billing_resume
+import com.nadi2.client.ui.resources.billing_start_now
+import com.nadi2.client.ui.resources.billing_start_now_refused
 import com.nadi2.client.ui.resources.billing_subscription
 import com.nadi2.client.ui.resources.billing_subscription_name
 import com.nadi2.client.ui.resources.billing_switch_month
@@ -87,6 +96,9 @@ import com.nadi2.client.ui.resources.billing_unpaid
 import com.nadi2.client.ui.resources.billing_unused
 import com.nadi2.client.ui.resources.billing_update_card
 import com.nadi2.client.ui.resources.billing_upgrade
+import com.nadi2.client.ui.resources.billing_web_unaffected_apple
+import com.nadi2.client.ui.resources.billing_web_unaffected_google
+import com.nadi2.client.ui.resources.billing_web_unpaid
 import com.nadi2.client.ui.resources.billing_year_price
 import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.plan_free_detail
@@ -96,6 +108,7 @@ import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
@@ -124,6 +137,7 @@ internal fun BillingPageContent(viewModel: BillingViewModel, state: BillingUiSta
         choosing -> PlansPage(viewModel, state.plans, state.soldInStore)
         else -> {
             state.error?.let { RetryLine(it.userText(), viewModel::load) }
+            state.stuckWeb?.let { UnpaidWebPlan(viewModel, state, plan, it) }
             if (Nadi2Theme.isDesktop) {
                 DesktopSubscription(viewModel, state, plan)
                 state.balanceUsd?.let { CreditCards(viewModel, state, plan, it) }
@@ -143,11 +157,12 @@ private fun PlansPage(viewModel: BillingViewModel, plans: OnboardingUiState, sol
     val actions = remember(viewModel) {
         OnboardingActions(
             choosePlan = viewModel::choosePlan, confirmPlan = viewModel::subscribe, checkPayment = viewModel::checkPayment,
-            loadPlans = viewModel::loadPlans, restore = viewModel::restorePurchases,
+            loadPlans = viewModel::loadPlans, restore = viewModel::restorePurchases, setAddsCredit = viewModel::setAddsCredit, setCreditDollars = viewModel::setCreditDollars,
         )
     }
     Column(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
         PlanCards(plans, actions)
+        PlanExtras(plans, actions)
         Spacer(Modifier.height(20.dp))
         PlanFooter(plans, actions, soldInStore)
     }
@@ -203,12 +218,13 @@ private fun DesktopSubscription(viewModel: BillingViewModel, state: BillingUiSta
                         if (standing != PlanStanding.ACTIVE || plan.cancelAtPeriodEnd || plan.billedEvery == null) StatusMark(plan.trialText() ?: plan.statusText(), plan.statusInk())
                     }
                     desktopDetail(state, plan)?.let { Text(it, Modifier.padding(top = 4.dp), color = colors.mutedForeground, style = Nadi2Theme.type.control) }
+                    if (!plan.soldByStore) FreeMonths(plan)
                     LapsedCredit(state, plan, Modifier.padding(top = 12.dp))
                     DesktopActions(viewModel, state, plan)
                 }
             }
         }
-        if (state.step == null && state.refused != null) ErrorLine(state.refused.userText(), Modifier.padding(top = Nadi2Spacing.sm))
+        if (state.step == null && state.refused != null) ErrorLine(state.refusal(), Modifier.padding(top = Nadi2Spacing.sm))
     }
 }
 
@@ -237,7 +253,7 @@ private fun desktopDetail(state: BillingUiState, plan: PlanStatus): String? {
 private fun DesktopActions(viewModel: BillingViewModel, state: BillingUiState, plan: PlanStatus) {
     val failed = plan.standing == PlanStanding.PAYMENT_FAILED
     val switch = state.switchTo
-    if (!state.canSubscribe && !state.canManage && !state.canCancel && switch == null) return
+    if (!state.canSubscribe && !state.canManage && !state.canCancel && !state.canStartNow && switch == null) return
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
         val ended = plan.standing == PlanStanding.ENDED && !state.soldInStore
         if (state.canSubscribe && ended) {
@@ -251,6 +267,7 @@ private fun DesktopActions(viewModel: BillingViewModel, state: BillingUiState, p
         }
         // The page of plans also says when they could not be read.
         if (state.canSubscribe && (!ended || state.plans.offers.isEmpty())) Nadi2Button(stringResource(if (plan.standing == PlanStanding.ENDED) Res.string.billing_resubscribe else Res.string.billing_upgrade), viewModel::openPlans, size = ButtonSize.SMALL)
+        if (state.canStartNow) Nadi2Button(stringResource(Res.string.billing_start_now), viewModel::askToStartNow, size = ButtonSize.SMALL, enabled = !state.busy)
         if (switch != null) {
             Nadi2Button(stringResource(if (switch == PlanInterval.YEAR) Res.string.billing_switch_year else Res.string.billing_switch_month), viewModel::askToSwitch, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, enabled = !state.busy)
         }
@@ -320,7 +337,9 @@ private fun PhoneSubscription(viewModel: BillingViewModel, state: BillingUiState
     val manage = stringResource(Res.string.billing_manage)
     val cancel = stringResource(Res.string.billing_cancel)
     val resume = stringResource(Res.string.billing_resume)
+    val months = plan.takeIf { it.subscribed && !it.soldByStore && it.freeMonthsBanked > 0 }?.let { it.freeMonthsText() to it.freeMonthsUse()?.replaceFirstChar(Char::uppercase) }
     val footer = when {
+        months != null -> stringResource(Res.string.billing_free_months_detail, AppInfo.NAME)
         !plan.canManage -> stringResource(Res.string.billing_owner_only)
         plan.subscribed && !state.soldHere && state.soldInStore -> stringResource(Res.string.billing_elsewhere_phone)
         else -> null
@@ -330,6 +349,7 @@ private fun PhoneSubscription(viewModel: BillingViewModel, state: BillingUiState
             row(name, subtitle = detail, trailing = SettingsTrailing.Custom { Text(status, Modifier.widthIn(max = 150.dp), color = ink, style = Nadi2Theme.type.secondary) })
             if (plan.subscribed && !state.soldHere) row(billedBy, trailing = SettingsTrailing.Value(seller))
             if (next != null && plan.subscribed && standing != PlanStanding.PAYMENT_FAILED) row(nextLabel, trailing = SettingsTrailing.Value(next))
+            if (months != null) row(months.first, subtitle = months.second)
             if (state.canSubscribe) row(subscribe, titleColor = colors.link, trailing = SettingsTrailing.Chevron, onClick = viewModel::openPlans)
             if (state.canManage) row(manage, trailing = SettingsTrailing.Chevron, onClick = viewModel::manage)
             if (state.canCancel) {
@@ -337,7 +357,7 @@ private fun PhoneSubscription(viewModel: BillingViewModel, state: BillingUiState
             }
         }
         LapsedCredit(state, plan, Modifier.padding(top = Nadi2Spacing.sm))
-        if (state.step == null && state.refused != null) ErrorLine(state.refused.userText(), Modifier.padding(horizontal = Nadi2Spacing.lg, vertical = Nadi2Spacing.sm))
+        if (state.step == null && state.refused != null) ErrorLine(state.refusal(), Modifier.padding(horizontal = Nadi2Spacing.lg, vertical = Nadi2Spacing.sm))
     }
 }
 
@@ -366,8 +386,53 @@ internal fun StatusMark(text: String, ink: Color) = Text(
 @Composable
 private fun LapsedCredit(state: BillingUiState, plan: PlanStatus, modifier: Modifier) {
     if (plan.standing != PlanStanding.ENDED) return
-    val left = state.balanceUsd?.takeIf { it >= 0.01 } ?: return
+    val left = state.balanceUsd?.takeIf { it >= 0.01 }
+    if (left == null) {
+        plan.creditForfeitedAt?.let { Text(stringResource(Res.string.billing_forfeited, it.day()), modifier, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary) }
+        return
+    }
     BillingNote(if (plan.monthlyCredit != null) stringResource(Res.string.billing_ended_credit_monthly) else stringResource(Res.string.billing_ended_credit, dollars(left)), modifier)
+}
+
+@Composable
+private fun BillingUiState.refusal(): String = if (trialUncharged) stringResource(Res.string.billing_start_now_refused) else refused?.userText().orEmpty()
+
+/** "2 free months banked" */
+@Composable
+private fun PlanStatus.freeMonthsText(): String = pluralStringResource(Res.plurals.billing_free_months, freeMonthsBanked, freeMonthsBanked)
+
+/** What the renewal that uses the banked months does; null when none is coming, as in a trial. A monthly one uses a month for its whole price. */
+@Composable
+private fun PlanStatus.freeMonthsUse(): String? {
+    val renews = currentPeriodEndsAt?.takeIf { state == "active" && !cancelAtPeriodEnd }?.day() ?: return null
+    return if (billedEvery == PlanInterval.YEAR) stringResource(Res.string.billing_free_months_off, priceText(freeMonthsOffCents(freeMonthsBanked, subscriptionPrices?.year ?: return null)), renews)
+    else stringResource(Res.string.billing_free_months_next, renews)
+}
+
+/** What banked months take off a yearly renewal: a twelfth of it each, and never more than all of it. */
+internal fun freeMonthsOffCents(months: Int, yearCents: Int): Int = minOf(yearCents, (yearCents / 12.0 * months.coerceIn(0, 12)).roundToInt())
+
+/** A computer's note of the free months waiting to be used. */
+@Composable
+private fun FreeMonths(plan: PlanStatus) {
+    if (!plan.subscribed || plan.freeMonthsBanked <= 0) return
+    Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Nadi2Theme.colors.secondary).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text(listOfNotNull(plan.freeMonthsText(), plan.freeMonthsUse()).joinToString(", "), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold))
+        Text(stringResource(Res.string.billing_free_months_detail, AppInfo.NAME), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
+    }
+}
+
+@Composable
+internal fun PlanStatus.storeUnaffected(): String = stringResource(if (subscriptionStore == "google_play") Res.string.billing_web_unaffected_google else Res.string.billing_web_unaffected_apple)
+
+/** A web subscription left unpaid still bills beside the store's plan, until it is paid or ended. */
+@Composable
+private fun UnpaidWebPlan(viewModel: BillingViewModel, state: BillingUiState, plan: PlanStatus, stuck: StuckSubscription) = WarningBox(stringResource(Res.string.billing_web_unpaid), plan.storeUnaffected()) {
+    FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+        val size = if (Nadi2Theme.isDesktop) ButtonSize.SMALL else ButtonSize.DEFAULT
+        Nadi2Button(stringResource(Res.string.billing_manage_web), viewModel::manageWeb, variant = ButtonVariant.SECONDARY, size = size, enabled = !state.busy)
+        if (!stuck.cancelAtPeriodEnd) Nadi2Button(stringResource(Res.string.billing_cancel), viewModel::askToCancelWeb, variant = ButtonVariant.GHOST, size = size, enabled = !state.busy)
+    }
 }
 
 /** A quiet box with something to know before going on. */

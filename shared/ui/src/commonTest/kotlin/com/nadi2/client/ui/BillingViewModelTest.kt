@@ -14,6 +14,7 @@ import com.nadi2.client.data.onboarding.PlanPrices
 import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.data.onboarding.PurchaseOutcome
 import com.nadi2.client.data.onboarding.StorePurchase
+import com.nadi2.client.data.onboarding.StuckSubscription
 import com.nadi2.client.ui.OnboardingViewModelTest.FakeApi
 import com.nadi2.client.ui.OnboardingViewModelTest.FakeStore
 import com.nadi2.client.ui.resources.Res
@@ -350,5 +351,47 @@ class BillingViewModelTest {
         model.load()
         assertNull(model.state.value.error)
         assertEquals(active, model.state.value.plan)
+    }
+
+    @Test
+    fun aTrialEndsTodayOnlyWhereTheServerOffersIt() = runTest {
+        val trial = active.copy(state = "trialing", interval = "month", subscriptionStore = "web")
+        api.plan = Nadi2Result.Success(trial)
+        assertEquals(false, model().state.value.canStartNow)
+        api.plan = Nadi2Result.Success(trial.copy(canEndTrial = true))
+        val model = model()
+        model.askToStartNow()
+        assertEquals(BillingStep.StartNow, model.state.value.step)
+        model.startNow()
+        assertEquals(PlanStanding.ACTIVE, model.state.value.plan?.standing)
+        assertNull(model.state.value.step)
+        // The card was refused: the question closes, and the page says that the trial goes on.
+        api.plan = Nadi2Result.Success(trial.copy(canEndTrial = true))
+        billing.refusal = Nadi2Error.Http(402, "Declined")
+        model().let {
+            it.askToStartNow()
+            it.startNow()
+            assertNull(it.state.value.step)
+            assertEquals(true, it.state.value.trialUncharged)
+        }
+    }
+
+    @Test
+    fun anUnpaidWebPlanBesideTheStoresCanBePutRightOrEnded() = runTest {
+        api.plan = Nadi2Result.Success(active.copy(subscriptionStore = "app_store", stuckWebSubscription = StuckSubscription()))
+        val model = model(PlanSale.Store(FakeStore()))
+        model.manageWeb()
+        assertEquals(listOf("https://pay.example.test/portal"), opened)
+        model.askToCancelWeb()
+        assertEquals(BillingStep.CancelWeb, model.state.value.step)
+        // Only an owner sees it.
+        api.plan = Nadi2Result.Success(active.copy(canManage = false, subscriptionStore = "app_store", stuckWebSubscription = StuckSubscription()))
+        assertNull(model().state.value.stuckWeb)
+    }
+
+    @Test
+    fun bankedMonthsTakeAtMostTheWholeRenewal() {
+        assertEquals(833, freeMonthsOffCents(2, 5000))
+        assertEquals(5000, freeMonthsOffCents(30, 5000))
     }
 }

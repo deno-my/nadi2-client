@@ -129,4 +129,22 @@
     <string name="billing_resubscribe_month">Resubscribe, %1$s / month</string>
     <string name="billing_resubscribe_year">Yearly, %1$s / year</string>
     <string name="billing_ended_credit_monthly">Purchased credit never expires. Resubscribe to use it. Monthly credit, if any is left, expires on the date shown and cannot be used until you resubscribe.</string>
+    <plurals name="billing_free_months">
+        <item quantity="one">%1$d free month banked</item>
+        <item quantity="other">%1$d free months banked</item>
+    </plurals>
+    <string name="billing_start_now">Start subscription now</string>
+    <string name="billing_start_now_title">Start your subscription now?</string>
+    <string name="billing_start_now_body">Your trial ends and %1$s is charged to your card today. Your monthly credit starts now.</string>
+    <string name="billing_start_now_bonus">Any bonus trial days you have left will be lost.</string>
+    <string name="billing_start_now_confirm">Start subscription</string>
+    <string name="billing_start_now_refused">Your card was not charged. Your trial continues.</string>
+    <string name="billing_free_months_detail">Earned by inviting friends or given by %1$s. Unused months end if you cancel.</string>
+    <string name="billing_free_months_off">%1$s off your %2$s renewal</string>
+    <string name="billing_free_months_next">the next one applies on your %1$s renewal</string>
+    <string name="billing_forfeited">Credit forfeited on %1$s.</string>
+    <string name="billing_web_unpaid">Your web subscription is still open and unpaid.</string>
+    <string name="billing_web_unaffected_apple">Your App Store plan isn’t affected.</string>
+    <string name="billing_web_unaffected_google">Your Google Play plan isn’t affected.</string>
+    <string name="billing_web_cancel_title">Cancel your web subscription?</string>
 </resources>

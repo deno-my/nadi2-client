@@ -34,6 +34,10 @@ enum class ServerRoute(val method: String, val path: String) {
     SWITCH_PLAN("POST", "/billing/switch"),
     CANCEL_PLAN("POST", "/billing/cancel"),
     CREDIT_USAGE("GET", "/usage/credit"),
+
+    /** A server with it also takes credit at the plan's payment page. */
+    END_TRIAL("POST", "/billing/end-trial"),
+    INVITATIONS("GET", "/invitations"),
     REACT("POST", "/thread/react"),
     PINS("GET", "/thread/pins"),
     STOP_HELPER("POST", "/thread/stop-helper"),

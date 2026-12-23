@@ -87,4 +87,24 @@
     <string name="settings_sounds">Bunyi untuk makluman yang perlu perhatian</string>
     <string name="settings_sounds_short">Bunyi untuk makluman penting</string>
     <string name="settings_notifications_open">Tetapan pemberitahuan</string>
+    <plurals name="plan_free_days_month">
+        <item quantity="other">Percuma selama %1$d hari, kemudian %2$s setiap bulan.</item>
+    </plurals>
+    <plurals name="plan_free_days_year">
+        <item quantity="other">Percuma selama %1$d hari, kemudian %2$s setiap tahun.</item>
+    </plurals>
+    <plurals name="plan_later_month">
+        <item quantity="other">%1$s untuk pelan dicaj selepas %2$d hari, kemudian setiap bulan sehingga anda membatalkan.</item>
+    </plurals>
+    <plurals name="plan_later_year">
+        <item quantity="other">%1$s untuk pelan dicaj selepas %2$d hari, kemudian setiap tahun sehingga anda membatalkan.</item>
+    </plurals>
+    <string name="plan_includes">Termasuk kredit %1$s setiap bulan. Penggunaan selebihnya diambil daripada kredit yang anda tambah.</string>
+    <string name="plan_add_credit">Tambah kredit sekarang</string>
+    <string name="plan_add_credit_detail">Komputer dan model yang dihoskan dibayar daripada kredit.</string>
+    <string name="plan_charged_today">Dicaj hari ini</string>
+    <string name="plan_also_month">%1$s untuk pelan juga dicaj hari ini, kemudian setiap bulan sehingga anda membatalkan.</string>
+    <string name="plan_also_year">%1$s untuk pelan juga dicaj hari ini, kemudian setiap tahun sehingga anda membatalkan.</string>
+    <string name="plan_invited">Anda dijemput ke %1$s</string>
+    <string name="plan_join">Sertai</string>
 </resources>

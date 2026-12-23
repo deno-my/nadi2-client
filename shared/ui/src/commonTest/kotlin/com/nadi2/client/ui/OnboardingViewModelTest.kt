@@ -12,6 +12,7 @@ import com.nadi2.client.data.models.MediaModel
 import com.nadi2.client.data.models.ModelRole
 import com.nadi2.client.data.models.ModelRolesApi
 import com.nadi2.client.data.models.RoleModels
+import com.nadi2.client.data.onboarding.OrganizationInvitation
 import com.nadi2.client.data.onboarding.StarterModel
 import com.nadi2.client.data.onboarding.OnboardingApi
 import com.nadi2.client.data.onboarding.PlanInterval
@@ -52,7 +53,7 @@ class OnboardingViewModelTest {
         override suspend fun plan() = plan
         override suspend fun refreshPlan() = Nadi2Result.Success(refreshed).also { calls += "refresh" }
         override suspend fun startFree() = Nadi2Result.Success(afterPlan).also { calls += "free" }
-        override suspend fun checkout(interval: PlanInterval) = Nadi2Result.Success("https://pay.example.test/${interval.wire}").also { calls += "checkout" }
+        override suspend fun checkout(interval: PlanInterval, creditDollars: Int?) = Nadi2Result.Success("https://pay.example.test/${interval.wire}").also { calls += listOfNotNull("checkout", creditDollars).joinToString(" ") }
         override suspend fun storeAccountToken() = Nadi2Result.Success("account")
         override suspend fun storePurchase(signedTransaction: String) = delivered.also { calls += "purchase $signedTransaction" }
         override suspend fun useCredit() = Nadi2Result.Success(Unit).also { calls += "credit" }
@@ -420,5 +421,62 @@ class OnboardingViewModelTest {
 
     internal companion object {
         val both = listOf(StorePlan(PlanInterval.MONTH, "RM 24.90", 24.9), StorePlan(PlanInterval.YEAR, "RM 249.00", 249.0))
+    }
+
+    @Test
+    fun creditIsPaidForWithThePlan() = runTest {
+        api.plan = Nadi2Result.Success(noPlan.copy(freePlanOffered = false, lastInterval = "year"))
+        val model = model(withBilling = true)
+        model.continueSurvey()
+        // The plan it had before is offered first.
+        assertEquals(PlanChoice.YEARLY, model.state.value.choice)
+        model.setAddsCredit(true)
+        model.setCreditDollars(null)
+        model.confirmPlan()
+        assertFalse("checkout" in api.calls)
+        model.setCreditDollars(50)
+        model.confirmPlan()
+        assertTrue("checkout 50" in api.calls)
+        model.setAddsCredit(false)
+        model.confirmPlan()
+        assertTrue("checkout" in api.calls)
+    }
+
+    @Test
+    fun freeStartsBeforeItsCreditIsPaidFor() = runTest {
+        val model = model(withBilling = true)
+        model.continueSurvey()
+        model.setAddsCredit(true)
+        model.confirmPlan()
+        assertTrue("free" in api.calls)
+        assertEquals(listOf("add 20"), billing.done)
+        assertEquals(OnboardingStep.AI, model.step)
+    }
+
+    @Test
+    fun anOlderServerSellsNoCreditWithThePlan() = runTest {
+        routes = ServerRoute.entries.toSet() - ServerRoute.END_TRIAL
+        val model = model(withBilling = true)
+        model.continueSurvey()
+        model.setAddsCredit(true)
+        assertFalse(model.state.value.withCredit)
+        api.plan = Nadi2Result.Success(noPlan)
+        assertFalse(model.state.value.sellsCreditToo)
+    }
+
+    @Test
+    fun anInvitationLeadsToTheOrganizationThatSentIt() = runTest {
+        val invitation = OrganizationInvitation("i1", "Rahman Studio")
+        val joined = mutableListOf<String>()
+        val model = OnboardingViewModel(
+            api, { newcomer }, { routes }, PlanSale.Browser, openUrl = { opened += it }, onDone = { done = it },
+            loadInvitations = { listOf(invitation) }, join = { joined += it.id; Nadi2Result.Success(Unit) }, scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
+        )
+        model.continueSurvey()
+        assertEquals(listOf(invitation), model.state.value.invitations)
+        model.acceptInvitation(invitation)
+        assertEquals(listOf("i1"), joined)
+        // The person's own workspace still has to be set up, so it is asked again.
+        assertEquals(OnboardingEnd(null, finished = false), done)
     }
 }

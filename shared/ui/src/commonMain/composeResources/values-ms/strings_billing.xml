@@ -127,4 +127,21 @@
     <string name="billing_resubscribe_month">Langgan semula, %1$s / bulan</string>
     <string name="billing_resubscribe_year">Tahunan, %1$s / tahun</string>
     <string name="billing_ended_credit_monthly">Kredit yang dibeli tidak akan luput. Langgan semula untuk menggunakannya. Kredit bulanan, jika masih ada, luput pada tarikh yang ditunjukkan dan tidak boleh digunakan sehingga anda melanggan semula.</string>
+    <plurals name="billing_free_months">
+        <item quantity="other">%1$d bulan percuma disimpan</item>
+    </plurals>
+    <string name="billing_start_now">Mulakan langganan sekarang</string>
+    <string name="billing_start_now_title">Mulakan langganan anda sekarang?</string>
+    <string name="billing_start_now_body">Percubaan anda tamat dan %1$s dicaj ke kad anda hari ini. Kredit bulanan anda bermula sekarang.</string>
+    <string name="billing_start_now_bonus">Baki hari percubaan bonus anda akan hilang.</string>
+    <string name="billing_start_now_confirm">Mulakan langganan</string>
+    <string name="billing_start_now_refused">Kad anda tidak dicaj. Percubaan anda diteruskan.</string>
+    <string name="billing_free_months_detail">Diperoleh dengan menjemput rakan atau diberikan oleh %1$s. Bulan yang tidak digunakan tamat jika anda membatalkan.</string>
+    <string name="billing_free_months_off">%1$s ditolak daripada pembaharuan anda pada %2$s</string>
+    <string name="billing_free_months_next">yang seterusnya digunakan pada pembaharuan anda pada %1$s</string>
+    <string name="billing_forfeited">Kredit luput pada %1$s.</string>
+    <string name="billing_web_unpaid">Langganan web anda masih terbuka dan belum dibayar.</string>
+    <string name="billing_web_unaffected_apple">Pelan App Store anda tidak terjejas.</string>
+    <string name="billing_web_unaffected_google">Pelan Google Play anda tidak terjejas.</string>
+    <string name="billing_web_cancel_title">Batalkan langganan web anda?</string>
 </resources>
