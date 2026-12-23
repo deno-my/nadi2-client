@@ -144,4 +144,17 @@
     <string name="billing_web_unaffected_apple">Pelan App Store anda tidak terjejas.</string>
     <string name="billing_web_unaffected_google">Pelan Google Play anda tidak terjejas.</string>
     <string name="billing_web_cancel_title">Batalkan langganan web anda?</string>
+    <plurals name="invite_title">
+        <item quantity="other">Beri rakan %1$d hari percuma</item>
+    </plurals>
+    <plurals name="invite_they_get">
+        <item quantity="other">Mereka dapat %1$d hari percuma.</item>
+    </plurals>
+    <plurals name="invite_earned">
+        <item quantity="other">%1$d bulan percuma diperoleh</item>
+    </plurals>
+    <string name="invite_open">Jemput rakan</string>
+    <string name="invite_you_get">Anda dapat sebulan percuma apabila mereka menjadi pelanggan berbayar.</string>
+    <string name="invite_link">Pautan jemputan</string>
+    <string name="invite_copy">Salin pautan</string>
 </resources>

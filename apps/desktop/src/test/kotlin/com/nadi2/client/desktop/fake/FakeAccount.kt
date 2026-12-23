@@ -53,6 +53,7 @@ class FakeAccount(
         }
         "/api/app/onboarding/first-bot" -> if (firstBotFails) Answer(503, """{"code":"UNAVAILABLE","status":503,"message":"Not now"}""") else ok("""{"botId":"${FakeBots.NADI}"}""")
         "/api/app/billing/plan" -> ok(planJson())
+        "/api/app/billing/referral" -> ok(if (planWithCredit == null) """{"referral":null}""" else """{"referral":{"url":"https://nadi.example/?ref=AINA24","rewards":2,"freeMonthsBanked":2}}""")
         "/api/app/billing/status" -> planWithCredit?.let { ok(FakeCredit.balance(balance)) }
         "/api/app/usage/credit" -> planWithCredit?.let { ok(FakeCredit.PAGE) }
         "/api/app/usage/credit/calls" -> ok(FakeCredit.CALLS)

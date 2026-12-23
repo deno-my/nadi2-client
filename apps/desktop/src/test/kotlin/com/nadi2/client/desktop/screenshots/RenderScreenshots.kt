@@ -262,6 +262,10 @@ fun main(args: Array<String>) {
             } }
             shot("2f-usage-chart", ready = inSettings, setup = withCredit(""), interact = used { it.pressNamed("tokens") }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
             shot("2g-account-limits", ready = inSettings, setup = withCredit(""), interact = { if (!phone) it.press("Aina Rahman") }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
+            shot("2g-invite", ready = inSettings, setup = withCredit(""), interact = { scene ->
+                if (!phone) scene.press("Aina Rahman") else scene.reveal("Sign out")
+                scene.press("Invite friends")
+            }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
             if (!phone) shot("2h-cannot-switch", ready = inSettings, setup = withCredit(""","cancelAtPeriodEnd":true"""), interact = { scene ->
                 scene.press("Billing")
                 scene.settle(millis = 800)

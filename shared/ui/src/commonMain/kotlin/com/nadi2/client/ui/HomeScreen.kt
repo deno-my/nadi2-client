@@ -64,6 +64,7 @@ import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactsApi
+import com.nadi2.client.data.billing.Referral
 import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.ui.artifacts.ArtifactBots
 import com.nadi2.client.ui.artifacts.ArtifactsPage
@@ -747,6 +748,14 @@ private fun HomeContent(
             }
         }
     }
+    // The person's link for a friend, read again each time the place that offers it opens.
+    var referral by remember { mutableStateOf<Referral?>(null) }
+    var inviting by remember { mutableStateOf(false) }
+    val readReferral: () -> Unit = {
+        if (ServerRoute.REFERRAL in routes) scope.launch { (AppApiBilling(session.appTransport()).referral() as? Nadi2Result.Success)?.let { referral = it.value } }
+    }
+    LaunchedEffect(routes, destination == Destination.SETTINGS) { readReferral() }
+    val invite: (() -> Unit)? = if (referral != null) ({ inviting = true }) else null
     val settingsPage: @Composable () -> Unit = {
         val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = {
             usage.turnTo(UsagePage.CREDIT)
@@ -823,7 +832,11 @@ private fun HomeContent(
                         },
                         usage = usageState,
                         menu = AccountMenuActions(
-                            onOpen = usage::readLimits,
+                            onOpen = {
+                                usage.readLimits()
+                                readReferral()
+                            },
+                            onInvite = invite,
                             onCredit = {
                                 settingsModel.openPage(SettingsPage.BILLING)
                                 destination = Destination.SETTINGS
@@ -1030,7 +1043,7 @@ private fun HomeContent(
                 // A saved page open in the chat goes back to the chat first.
                 swipes = pages?.request == null || phonePages.last().id != open?.key,
             )
-            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }) {
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite) {
                 PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
             }
             // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.
@@ -1039,6 +1052,7 @@ private fun HomeContent(
     }
 
     SignOutQuestion(settingsModel, settingsState)
+    referral?.takeIf { inviting }?.let { InviteFriend(it, onDismiss = { inviting = false }) }
     ZoneDialog(notices, noticesModel::switchZone, noticesModel::keepZone)
     deleting?.let { row ->
         DeleteBotDialog(

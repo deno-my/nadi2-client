@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Invite friends, in the Mac's account menu and an iPhone's Settings, shows the link that gives a friend free days and the free months it earned.
 - Choosing a plan says what it includes and its free days, and on a Mac credit can be paid for together with it. An invitation to another organization shows over the plans, with Join.
 - Billing shows free months waiting to be used, lets a Mac end the trial and start the subscription today, warns about an unpaid web subscription beside a store's plan, and says when credit was forfeited.
 - Settings has a sound for alerts that need attention, and on an iPhone the way to the system's notification settings. An ordinary reply makes no sound.

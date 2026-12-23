@@ -66,6 +66,7 @@ import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.common_close
 import com.nadi2.client.ui.resources.home_profile
 import com.nadi2.client.ui.resources.home_spaces
+import com.nadi2.client.ui.resources.invite_open
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_activity_log
@@ -191,7 +192,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
     add(
         PhonePage("settings") {
             SheetPage(stringResource(Res.string.settings_title), onBack = null, onClose = close) {
-                SettingsHome(state, usageState, viewModel::openRow, viewModel::requestSignOut)
+                SettingsHome(state, usageState, viewModel::openRow, viewModel::requestSignOut, models.onInvite)
             }
         },
     )
@@ -323,7 +324,7 @@ private fun SheetButton(icon: ImageVector, label: String, iconSize: Dp, modifier
 
 /** The first page: who is signed in, the sections, Sign out, and the app with its version. */
 @Composable
-private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (PhoneSettingsRow) -> Unit, onSignOut: () -> Unit) {
+private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (PhoneSettingsRow) -> Unit, onSignOut: () -> Unit, onInvite: (() -> Unit)?) {
     val colors = Nadi2Theme.colors
     ProfileCard(state.account) { onOpen(PhoneSettingsRow.PROFILE) }
     if (usage.hasLimits) SettingsSection(null) { custom { LimitRows(usage, { onOpen(PhoneSettingsRow.BILLING) }, { onOpen(PhoneSettingsRow.USAGE) }) } }
@@ -332,6 +333,10 @@ private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (P
         SettingsSection(null) {
             group.forEachIndexed { i, entry -> row(titles[i], icon = entry.icon, trailing = SettingsTrailing.Chevron, onClick = { onOpen(entry) }) }
         }
+    }
+    if (onInvite != null) {
+        val invite = stringResource(Res.string.invite_open)
+        SettingsSection(null) { row(invite, icon = Nadi2Icons.Gift, onClick = onInvite) }
     }
     Nadi2Button(
         stringResource(if (state.signingOut) Res.string.settings_signing_out else Res.string.settings_sign_out),

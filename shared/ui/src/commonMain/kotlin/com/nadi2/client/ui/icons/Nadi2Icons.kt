@@ -135,6 +135,18 @@ object Nadi2Icons {
         )
     }
 
+    val CalendarPlus: ImageVector by lazy {
+        lucide(
+            "CalendarPlus",
+            "M16 18h6",
+            "M16 2v3",
+            "M19 15v6",
+            "M21 11.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.3",
+            "M3 9h18",
+            "M8 2v3",
+        )
+    }
+
     val CalendarDays: ImageVector by lazy {
         lucide(
             "CalendarDays",
@@ -491,6 +503,16 @@ object Nadi2Icons {
             "Gauge",
             "m12 14 4-4",
             "M3.34 19a10 10 0 1 1 17.32 0",
+        )
+    }
+
+    val Gift: ImageVector by lazy {
+        lucide(
+            "Gift",
+            "M12 7v14",
+            "M20 11v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8",
+            "M7.5 7a1 1 0 0 1 0-5A4.8 8 0 0 1 12 7a4.8 8 0 0 1 4.5-5 1 1 0 0 1 0 5",
+            "M4 7h16a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z",
         )
     }
 

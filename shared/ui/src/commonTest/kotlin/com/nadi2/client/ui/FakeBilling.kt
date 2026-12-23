@@ -12,6 +12,7 @@ import com.nadi2.client.data.billing.CreditPage
 import com.nadi2.client.data.billing.CreditRow
 import com.nadi2.client.data.billing.CreditTotals
 import com.nadi2.client.data.billing.PlanLimits
+import com.nadi2.client.data.billing.Referral
 import com.nadi2.client.data.billing.SwitchPreview
 import com.nadi2.client.data.billing.Usage
 import com.nadi2.client.data.billing.UsageFilter
@@ -37,6 +38,7 @@ class FakeBilling(var changed: PlanStatus = PlanStatus(true, "active"), var usag
     override suspend fun cancel(reason: CancelReason?) = answer("cancel ${reason?.wire}", changed)
     override suspend fun resume() = answer("resume", changed)
     override suspend fun endTrial() = answer("end trial", changed)
+    override suspend fun referral() = answer("referral", null as Referral?)
     override suspend fun usage(filter: UsageFilter) = answer("usage ${filter.range.wire} ${filter.botId}", usage)
     override suspend fun planLimits() = Nadi2Result.Success(emptyList<PlanLimits>())
     override suspend fun credit(filter: CreditFilter, cursor: String?, limit: Int?) = answer("credit ${filter.type?.wire} $cursor", pages.getValue(cursor))

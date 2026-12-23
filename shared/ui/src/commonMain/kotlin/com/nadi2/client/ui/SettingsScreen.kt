@@ -135,6 +135,8 @@ class SettingsModels(
     val usage: UsageViewModel,
     /** Billing leads to every change of the credit. */
     val showCredit: () -> Unit,
+    /** Opens the invitation for a friend; null while there is nobody to invite. */
+    val onInvite: (() -> Unit)? = null,
     /** A phone's Artifacts page, in the sheet. */
     val artifacts: (@Composable () -> Unit)? = null,
 )

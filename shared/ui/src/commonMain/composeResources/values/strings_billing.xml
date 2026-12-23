@@ -147,4 +147,20 @@
     <string name="billing_web_unaffected_apple">Your App Store plan isn’t affected.</string>
     <string name="billing_web_unaffected_google">Your Google Play plan isn’t affected.</string>
     <string name="billing_web_cancel_title">Cancel your web subscription?</string>
+    <plurals name="invite_title">
+        <item quantity="one">Give a friend %1$d day free</item>
+        <item quantity="other">Give a friend %1$d days free</item>
+    </plurals>
+    <plurals name="invite_they_get">
+        <item quantity="one">They get %1$d day free.</item>
+        <item quantity="other">They get %1$d days free.</item>
+    </plurals>
+    <plurals name="invite_earned">
+        <item quantity="one">%1$d free month earned</item>
+        <item quantity="other">%1$d free months earned</item>
+    </plurals>
+    <string name="invite_open">Invite friends</string>
+    <string name="invite_you_get">You get a free month when they become a paying subscriber.</string>
+    <string name="invite_link">Invite link</string>
+    <string name="invite_copy">Copy link</string>
 </resources>
