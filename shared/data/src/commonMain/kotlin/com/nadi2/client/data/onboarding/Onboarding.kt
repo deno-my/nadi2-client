@@ -24,9 +24,36 @@ data class PlanPrices(val month: Int, val year: Int) {
     fun of(interval: PlanInterval): Int = if (interval == PlanInterval.YEAR) year else month
 }
 
-/** Credit that is gone at [expiresAt]. */
+/** Credit that is gone at [expiresAt]. [totalUsd] is what the period started with, where the server says it. */
 @Serializable
-data class DatedCredit(val usd: Double, val expiresAt: Instant)
+data class DatedCredit(val usd: Double, val expiresAt: Instant, val totalUsd: Double? = null)
+
+/** What is left of one allowance, in dollars. */
+@Serializable
+data class AllowanceUsage(val leftUsd: Double, val limitUsd: Double)
+
+/** What the plan includes, used before any credit. */
+@Serializable
+data class Allowances(
+    /** Null where the server has no live voice. */
+    val voice: AllowanceUsage? = null,
+    val computer: AllowanceUsage,
+    /** When they refill, or when Free's only period ends or ended. */
+    val endsAt: Instant,
+    /** Free's only period, which never refills. */
+    val oneTime: Boolean = false,
+)
+
+/** An hour of a computer, in millionths of a dollar: the usual price, and the one during a promotion. */
+@Serializable
+data class ComputerRate(val listMicros: Long, val effectiveMicros: Long)
+
+/** What computers cost now. [sizes] are by the server's name of the size. */
+@Serializable
+data class ComputerPricing(val promoActive: Boolean = false, val sizes: Map<String, ComputerRate> = emptyMap()) {
+    /** An hour of the smallest computer, which is also the credit a computer needs to start. */
+    val smallestHourUsd: Double? get() = sizes["s"]?.let { (if (promoActive) it.effectiveMicros else it.listMicros) / 1_000_000.0 }
+}
 
 /** The workspace's plan. What an older server does not say keeps its default. */
 @Serializable
@@ -56,12 +83,17 @@ data class PlanStatus(
     val trialEndsAt: Instant? = null,
     val currentPeriodEndsAt: Instant? = null,
     val cancelAtPeriodEnd: Boolean = false,
+    /** The subscription ended, or its payment is no longer retried. */
+    val lapsed: Boolean = false,
     val endedAt: Instant? = null,
     /** Comes with the plan. */
     val monthlyCredit: DatedCredit? = null,
     /** Given by Nadi Bot, on any plan. */
     val bonusCredit: DatedCredit? = null,
     val purchasedCreditUsd: Double? = null,
+    /** Null without a plan, and from an older server. */
+    val allowances: Allowances? = null,
+    val computerPricing: ComputerPricing? = null,
     val creditPurchasesEnabled: Boolean = true,
     /** Added to a credit payment, in hundredths of a percent. */
     val processingFeeBps: Int = 0,
