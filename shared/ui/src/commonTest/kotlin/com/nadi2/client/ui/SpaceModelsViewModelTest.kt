@@ -47,11 +47,13 @@ class SpaceModelsViewModelTest {
         model.setMain(ModelRole.MAIN, Opus)
         model.setThinking(ModelRole.MAIN, "high")
         assertEquals(BotModel("anthropic", "opus", thinking = "high", creditOfferingId = "o2"), model.chosen().main)
-        // Medium is the model's own level, so it is not saved as a choice.
+        // A level is kept even when the model starts at it; only Default leaves it to the model.
         model.setThinking(ModelRole.MAIN, "medium")
+        assertEquals("medium", roles.saves.last().second.main?.thinking)
+        model.setThinking(ModelRole.MAIN, null)
         assertEquals(null, roles.saves.last().second.main?.thinking)
         assertEquals(listOf(OnHaiku, OnSol), model.chosen().backups)
-        assertEquals(3, mainChanges)
+        assertEquals(4, mainChanges)
     }
 
     @Test

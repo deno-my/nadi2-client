@@ -159,6 +159,8 @@ data class ModelPickerState(
     val defaultLabel: String? = null,
     /** False where the server leaves the thinking level to the model. */
     val offersThinking: Boolean = true,
+    /** "Default" is a choice of its own, picked as an empty level. */
+    val namesDefaultThinking: Boolean = false,
     /** Says what the choice is for, when that is not one bot. */
     val note: String? = null,
 ) {
@@ -674,17 +676,29 @@ private fun PickerFoot(state: ModelPickerState, onThinking: (String) -> Unit) {
             Text(problem, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.destructive, style = Nadi2Theme.type.caption)
         }
         if (levels.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                Text(stringResource(Res.string.bot_thinking), Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.secondary)
+            val title: @Composable (Modifier) -> Unit = { Text(stringResource(Res.string.bot_thinking), it, color = colors.foreground, style = Nadi2Theme.type.secondary) }
+            val segments: @Composable (Modifier) -> Unit = { width ->
                 SegmentedControl(
-                    levels.map { Segment(it, thinkingName(it)) },
-                    selected = level.orEmpty(),
+                    listOfNotNull(Segment("", levelName(null)).takeIf { state.namesDefaultThinking }) + levels.map { Segment(it, thinkingName(it)) },
+                    selected = if (state.namesDefaultThinking) state.thinking.orEmpty() else level.orEmpty(),
                     onSelect = onThinking,
-                    // Equal segments wide enough for the longest name in any language.
-                    modifier = Modifier.widthIn(min = if (desktop) 236.dp else 252.dp).width(IntrinsicSize.Max),
+                    modifier = width,
                     labelStyle = if (desktop) sized(12, 18) else sized(13, 18),
                     track = colors.secondary,
                 )
+            }
+            if (state.namesDefaultThinking && !desktop) {
+                // Five names need a phone's whole width.
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    title(Modifier)
+                    segments(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                    title(Modifier.weight(1f))
+                    // Equal segments wide enough for the longest name in any language.
+                    segments(Modifier.widthIn(min = if (desktop) 236.dp else 252.dp).width(IntrinsicSize.Max))
+                }
             }
         }
         if (note != null || shortcuts) {

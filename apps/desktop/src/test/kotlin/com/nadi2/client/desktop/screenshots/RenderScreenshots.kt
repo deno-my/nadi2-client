@@ -249,6 +249,13 @@ fun main(args: Array<String>) {
                 scene.reveal(if (phone) "Image model" else "Default models")
                 if (phone) scene.press("None") else scene.pressNamed("Image model")
             }) { Home(Destination.SETTINGS) }
+            shot("4b-thinking-default", ready = inSettings, setup = withRoles, interact = { scene ->
+                scene.press("Models")
+                scene.settle(millis = 800)
+                scene.reveal("Default models")
+                scene.pressNamed("Claude Sonnet 5.5 options")
+                scene.press("Thinking")
+            }) { Home(Destination.SETTINGS) }
             if (!phone) shot("settings-models", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { scene ->
                 scene.press("Models")
                 scene.settle(millis = 800)

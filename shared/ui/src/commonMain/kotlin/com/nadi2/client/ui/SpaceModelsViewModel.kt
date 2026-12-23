@@ -9,7 +9,6 @@ import com.nadi2.client.data.bots.BotModel
 import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChoice
-import com.nadi2.client.data.bots.savedThinking
 import com.nadi2.client.data.models.MediaKind
 import com.nadi2.client.data.models.MediaModel
 import com.nadi2.client.data.models.MediaModels
@@ -145,10 +144,8 @@ class SpaceModelsViewModel(
     /** Takes the model out, and the first fallback steps up. */
     fun removeMain(role: ModelRole) = change(role) { it.withoutMain() }
 
-    fun setThinking(role: ModelRole, level: String) = change(role) { models ->
-        val main = models.main ?: return@change models
-        models.withThinking(savedLevel(role, main, level))
-    }
+    /** A null [level] leaves it to the model. */
+    fun setThinking(role: ModelRole, level: String?) = change(role) { if (it.main == null) it else it.withThinking(level) }
 
     /** Puts a model at [index] of the fallbacks, at the end when that is one past the last. */
     fun setFallback(role: ModelRole, index: Int, model: ModelChoice, credentialId: String? = null) = change(role) { models ->
@@ -161,9 +158,9 @@ class SpaceModelsViewModel(
         }
     }
 
-    fun setFallbackThinking(role: ModelRole, index: Int, level: String) = change(role) { models ->
+    fun setFallbackThinking(role: ModelRole, index: Int, level: String?) = change(role) { models ->
         val fallback = models.backups.getOrNull(index) ?: return@change models
-        models.replaceBackup(index, fallback.copy(thinking = savedLevel(role, fallback, level)))
+        models.replaceBackup(index, fallback.copy(thinking = level))
     }
 
     fun moveFallback(role: ModelRole, from: Int, to: Int) = change(role) { it.moveBackup(from, to) }
@@ -173,11 +170,6 @@ class SpaceModelsViewModel(
     private fun change(role: ModelRole, edit: (BotModels) -> BotModels) = editors.getValue(role).change(edit)
 
     private fun ModelChoice.toSave(credentialId: String?) = BotModel(provider, id, credentialId, creditOfferingId = creditOfferingId.takeIf { credentialId == null })
-
-    private fun savedLevel(role: ModelRole, model: BotModel, level: String): String? {
-        val choice = (state.value.options[role] ?: state.value.catalog)?.find(model.provider, model.modelId)
-        return if (choice == null) level else choice.savedThinking(level)
-    }
 
     /** Shows the choice at once, and puts it back with the reason when the server refuses. A null [model] chooses none. */
     fun setMedia(kind: MediaKind, model: MediaModel?) {
