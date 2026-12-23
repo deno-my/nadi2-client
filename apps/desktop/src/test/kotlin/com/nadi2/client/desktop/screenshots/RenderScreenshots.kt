@@ -503,7 +503,10 @@ fun main(args: Array<String>) {
             }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
             if (!phone) shot("models-newbot", ready = loaded, interact = { it.press("Model") }) { Home(HomeStart(newBot = true)) }
             for ((screen, messages) in MESSAGE_SCREENS) {
-                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = messages.json() }, interact = { scene ->
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
+                    server.thread = messages.json()
+                    if (messages.error != null) server.account = FakeAccount(planWithCredit = FakeCredit.plan())
+                }, interact = { scene ->
                     when (screen) {
                         "message-menu" -> scene.openMessageMenu("Thank you for all", touch = phone)
                         // The poster is read on another thread. The page and the player are the Mac's own views: see runDemo for those.

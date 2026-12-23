@@ -57,6 +57,15 @@ class LowCreditTest {
         val model = model()
         assertEquals(LowCredit(canManage = false), model.state.value.lowCredit)
         assertFalse(model.state.value.canAddCredit)
+        assertFalse(model.state.value.canManagePlan)
+    }
+
+    @Test
+    fun aPlanThatEndedCanBeTakenAgainWhereCreditIsNotSold() = runTest {
+        credit = Nadi2Result.Success(status(0.0, access = false, purchases = false))
+        val model = model()
+        assertFalse(model.state.value.canAddCredit)
+        assertTrue(model.state.value.canManagePlan)
     }
 
     @Test

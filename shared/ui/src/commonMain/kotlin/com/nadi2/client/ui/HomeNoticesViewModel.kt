@@ -51,6 +51,8 @@ data class HomeNotices(
     val lowCredit: LowCredit? = null,
     /** The person manages the space's billing, so credit can be added from a chat's credit notice. */
     val canAddCredit: Boolean = false,
+    /** The person manages the space's billing, so a plan that ended can be taken again. */
+    val canManagePlan: Boolean = false,
 )
 
 /** The two things the app may have to say about the account: its email is not verified, and this device is in another time zone. */
@@ -90,7 +92,7 @@ class HomeNoticesViewModel(
         scope.launch {
             // A failed read keeps what was shown.
             val status = (load() as? Nadi2Result.Success)?.value ?: return@launch
-            mutableState.update { it.copy(lowCredit = lowCredit(status), canAddCredit = status.canManage && status.purchasesEnabled != false) }
+            mutableState.update { it.copy(lowCredit = lowCredit(status), canAddCredit = status.canManage && status.purchasesEnabled != false, canManagePlan = status.canManage) }
         }
     }
 

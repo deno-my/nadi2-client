@@ -452,6 +452,12 @@ private fun HomeContent(
             loadCatalog = { botsIn(spaceNow()?.spaceId).models().getOrNull() },
         )
     }
+    // Resubscribe, from a chat whose bots are paused.
+    val openBilling: () -> Unit = {
+        billing.back()
+        settingsModel.openPage(SettingsPage.BILLING)
+        destination = Destination.SETTINGS
+    }
     LaunchedEffect(purchases) {
         if (purchases > 0) {
             billing.load()
@@ -594,6 +600,7 @@ private fun HomeContent(
             onOpenBot = { id -> state.list.botRow(id)?.let(openRow) },
             knownBots = remember(state.list, row.spaceId) { state.list.botsOf(row.spaceId) },
             onAddCredit = if (notices.canAddCredit) addCredit else null,
+            onResubscribe = if (notices.canManagePlan) openBilling else null,
             draft = drafts.of(row),
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
@@ -1101,6 +1108,8 @@ private fun OpenChat(
     knownBots: List<ChatMember> = emptyList(),
     /** Opens the billing page to add credit; null for someone who does not manage billing. */
     onAddCredit: (() -> Unit)? = null,
+    /** Opens the billing page to take the plan again; null for someone who does not manage billing. */
+    onResubscribe: (() -> Unit)? = null,
     /** Reads and changes the bot's models; null when the chat is only read. */
     bots: BotRepository? = null,
     commands: AppCommands? = null,
@@ -1152,6 +1161,7 @@ private fun OpenChat(
                                 onOpenBot = onOpenBot,
                                 knownBots = knownBots,
                                 onAddCredit = onAddCredit,
+                                onResubscribe = onResubscribe,
                                 jumpRequest = jumpRequest,
                                 onJumpHandled = onJumpHandled,
                                 onConnectApp = { message, card -> appCards?.connect(card.appId, message.botId ?: row.target.botId, message.id) },

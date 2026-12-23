@@ -117,4 +117,5 @@
     <string name="pins_gone">That message is no longer in the chat.</string>
     <string name="pins_you">You</string>
     <string name="pins_detail">%1$s, %2$s</string>
+    <string name="chat_bots_paused">Your subscription has ended, so your bots are paused. Resubscribe to keep running bots.</string>
 </resources>

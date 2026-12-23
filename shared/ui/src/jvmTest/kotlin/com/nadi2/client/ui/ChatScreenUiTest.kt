@@ -48,11 +48,11 @@ class ChatScreenUiTest {
     @AfterTest
     fun stop() = scope.cancel()
 
-    private fun ComposeUiTest.show(chat: FakeChat, wide: Boolean = true) {
+    private fun ComposeUiTest.show(chat: FakeChat, wide: Boolean = true, onResubscribe: (() -> Unit)? = null) {
         val store = chat.store(scope).also { it.start() }
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = if (wide) Nadi2FormFactor.DESKTOP else Nadi2FormFactor.TOUCH) {
-                ChatScreen(store, row.header(), wide = wide, onBack = {})
+                ChatScreen(store, row.header(), wide = wide, onBack = {}, onResubscribe = onResubscribe)
             }
         }
     }
@@ -96,6 +96,26 @@ class ChatScreenUiTest {
         show(chat)
         startWork(chat)
         onNodeWithText("Working").assertExists()
+    }
+
+    private val ended = ""","run":{"id":"r1","userId":"u1","botId":"${FakeChat.BOT}","threadId":"t","taskId":"k","status":"failed","trigger":"user","createdAt":"2026-12-09T10:00:00.000Z","error":"Your subscription has ended, so your bots are paused. Resubscribe to keep running bots."}"""
+    private val paused = "Your subscription has ended, so your bots are paused. Resubscribe to keep running bots."
+
+    @Test
+    fun aPlanThatEndedIsToldOverTheMessageBox() = runComposeUiTest {
+        var opened = 0
+        show(FakeChat(trip, ended), wide = false, onResubscribe = { opened++ })
+        waitFor(paused)
+        onNodeWithText("The reply didn’t finish").assertDoesNotExist()
+        onNodeWithText("Resubscribe").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun aMemberIsToldTheBotsArePausedWithoutTheButton() = runComposeUiTest {
+        show(FakeChat(trip, ended))
+        waitFor(paused)
+        onNodeWithText("Resubscribe").assertDoesNotExist()
     }
 
     private val trip = listOf(
