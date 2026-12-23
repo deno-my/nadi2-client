@@ -1,0 +1,37 @@
+package com.nadi2.client.desktop.fake
+
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/** Made-up credit of [FakeAccount]: what `GET /usage/credit` and the calls behind a row answer. */
+object FakeCredit {
+    private fun at(day: Int, time: String) = LocalDateTime.parse("2026-12-%02dT$time:00".format(day)).atZone(ZoneId.systemDefault()).toInstant().toString()
+
+    private fun row(key: String, at: String, kind: String, micros: Long, after: Long?, bot: String? = null, more: String = "") =
+        """{"key":"$key","at":"$at","kind":"$kind","amountMicros":$micros,"balanceAfterMicros":$after,"botId":${bot?.let { "\"b-$it\"" }},"botName":${bot?.let { "\"$it\"" }},"teamComputer":false$more}"""
+
+    private val live = row("live", at(21, "09:41"), "computer", -40_000, null, "Researcher", ""","size":"s","startedAt":"${at(21, "09:41")}","minutes":12,"live":true""")
+
+    private val rows = listOf(
+        row("m1", at(18, "09:12"), "model", -460_000, 18_440_000, "Travel planner", ""","model":"Claude Sonnet 5.5","calls":14"""),
+        row("v1", at(17, "20:05"), "voice", -180_000, 18_900_000, "Nadi", ""","minutes":6"""),
+        row("c1", at(17, "16:30"), "computer", -140_000, 19_080_000, "Researcher", ""","size":"s","startedAt":"${at(17, "16:30")}","endedAt":"${at(17, "17:12")}","minutes":42"""),
+        row("t1", at(14, "11:20"), "topup", 10_000_000, 19_220_000),
+        row("r1", at(12, "10:00"), "refund", -5_000_000, 9_220_000),
+    )
+
+    val PAGE = """{"live":[$live],"rows":[${rows.joinToString(",")}],"nextCursor":null,"totals":{"addedMicros":10000000,"computersMicros":-180000,"modelsMicros":-460000},
+        "byBot":[{"botId":"b-Travel planner","botName":"Travel planner","spentMicros":-460000},{"botId":"b-Researcher","botName":"Researcher","spentMicros":-180000},{"botId":"b-Nadi","botName":"Nadi","spentMicros":-180000}],"balanceMicros":18400000}"""
+
+    val CALLS = """{"calls":[{"id":"1","at":"${at(18, "09:12")}","inputTokens":1204,"outputTokens":310,"amountMicros":-8300},
+        {"id":"2","at":"${at(18, "09:12")}","inputTokens":86,"outputTokens":12,"amountMicros":-400},{"id":"3","at":"${at(18, "09:13")}","inputTokens":18440,"outputTokens":2102,"amountMicros":-86900}],"total":14}"""
+
+    const val BALANCE = """{"access":true,"balanceUsd":18.4,"canManage":true}"""
+
+    const val USAGE = """{"bots":[],"modelOptions":[],"totals":{"runs":0},"models":[],"overTimeUnit":"day","overTime":[]}"""
+
+    /** A plan that runs, with [more] fields over its own. */
+    fun plan(more: String = "") = """{"access":true,"state":"active","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":false,
+        "storePurchasesEnabled":true,"seats":1,"interval":"month","subscriptionStore":"web","hasCustomer":true,"currentPeriodEndsAt":"2027-01-16T04:00:00Z","cancelAtPeriodEnd":false,
+        "monthlyCredit":{"usd":3.4,"expiresAt":"2027-01-16T04:00:00Z"},"purchasedCreditUsd":15.0,"creditPurchasesEnabled":true,"processingFeeBps":550$more}"""
+}

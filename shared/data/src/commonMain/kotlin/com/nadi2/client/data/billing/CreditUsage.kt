@@ -14,7 +14,7 @@ data class CreditFilter(val from: Instant? = null, val to: Instant? = null, val 
 data class CreditRow(
     val key: String,
     val at: Instant,
-    /** A [CreditType], or `grant`. */
+    /** A [CreditType], `grant` or `voice`. */
     val kind: String,
     val amountMicros: Long,
     val balanceAfterMicros: Long? = null,
@@ -24,6 +24,10 @@ data class CreditRow(
     val model: String? = null,
     val calls: Int = 0,
     val size: String? = null,
+    /** When a computer ran; it has no end while it is [live]. */
+    val startedAt: Instant? = null,
+    val endedAt: Instant? = null,
+    /** How long a computer ran or a live voice call lasted. */
     val minutes: Int? = null,
     /** Still going on. */
     val live: Boolean = false,

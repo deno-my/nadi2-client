@@ -8,11 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -50,7 +52,6 @@ import com.nadi2.client.data.billing.CreditRow
 import com.nadi2.client.data.billing.CreditType
 import com.nadi2.client.data.billing.PlanLimits
 import com.nadi2.client.data.billing.PlanWindow
-import com.nadi2.client.data.billing.TEAM_COMPUTER
 import com.nadi2.client.data.billing.Usage
 import com.nadi2.client.data.billing.UsageBot
 import com.nadi2.client.data.billing.UsageModel
@@ -74,14 +75,17 @@ import com.nadi2.client.ui.files.safeFileName
 import com.nadi2.client.ui.files.saveNotice
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.billing_transactions
 import com.nadi2.client.ui.resources.credit_3_months
-import com.nadi2.client.ui.resources.credit_activity
 import com.nadi2.client.ui.resources.credit_added
 import com.nadi2.client.ui.resources.credit_all_types
 import com.nadi2.client.ui.resources.credit_amount
 import com.nadi2.client.ui.resources.credit_balance
+import com.nadi2.client.ui.resources.credit_balance_note
 import com.nadi2.client.ui.resources.credit_balance_now
-import com.nadi2.client.ui.resources.credit_call_tokens
+import com.nadi2.client.ui.resources.credit_call_in
+import com.nadi2.client.ui.resources.credit_call_out
+import com.nadi2.client.ui.resources.credit_call_time
 import com.nadi2.client.ui.resources.credit_calls_close
 import com.nadi2.client.ui.resources.credit_calls_open
 import com.nadi2.client.ui.resources.credit_calls_shown
@@ -96,6 +100,9 @@ import com.nadi2.client.ui.resources.credit_more
 import com.nadi2.client.ui.resources.credit_none
 import com.nadi2.client.ui.resources.credit_range
 import com.nadi2.client.ui.resources.credit_refunds
+import com.nadi2.client.ui.resources.credit_started_by
+import com.nadi2.client.ui.resources.credit_started_close
+import com.nadi2.client.ui.resources.credit_started_open
 import com.nadi2.client.ui.resources.credit_this_month
 import com.nadi2.client.ui.resources.credit_top_ups
 import com.nadi2.client.ui.resources.credit_type
@@ -104,8 +111,8 @@ import com.nadi2.client.ui.resources.credit_when
 import com.nadi2.client.ui.resources.home_search
 import com.nadi2.client.ui.resources.provider_credit_left
 import com.nadi2.client.ui.resources.rail_usage
-import com.nadi2.client.ui.resources.usage_7_days
 import com.nadi2.client.ui.resources.usage_30_days
+import com.nadi2.client.ui.resources.usage_7_days
 import com.nadi2.client.ui.resources.usage_activity
 import com.nadi2.client.ui.resources.usage_all_bots
 import com.nadi2.client.ui.resources.usage_all_models
@@ -143,6 +150,7 @@ import com.nadi2.client.ui.resources.usage_week
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -237,7 +245,7 @@ private fun PlanBars(plan: PlanLimits, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
             Text(plan.name, color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
-            Text(plan.label, Modifier.weight(1f), color = colors.mutedForeground, style = Nadi2Theme.type.secondary, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(plan.label, Modifier.weight(1f), color = colors.mutedForeground, style = Nadi2Theme.type.secondary, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         for (pair in plan.windows.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             for (window in pair) WindowBar(window, Modifier.weight(1f))
@@ -332,14 +340,36 @@ private fun FilterField(label: String, options: List<SelectOption>, value: Strin
 
 /** A phone's filter: a card with what it narrows and the choice. */
 @Composable
-private fun FilterCard(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, modifier: Modifier) {
-    val colors = Nadi2Theme.colors
+private fun FilterCard(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, modifier: Modifier) =
+    PhoneFilter(label, options, value, onSelect, modifier, RoundedCornerShape(Nadi2Radius.group)) { shown ->
+        val colors = Nadi2Theme.colors
+        Row(Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+                Text(shown, color = colors.foreground, style = Nadi2Theme.type.control, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Nadi2Icon(Nadi2Icons.ChevronsUpDown, 16.dp, colors.mutedForeground)
+        }
+    }
+
+/** A smaller one, for three in a row: only the choice. */
+@Composable
+private fun FilterPill(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, modifier: Modifier) =
+    PhoneFilter(label, options, value, onSelect, modifier, RoundedCornerShape(12.dp)) { shown ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            Text(shown, Modifier.weight(1f, fill = false), color = Nadi2Theme.colors.foreground, style = sized(14, 18).copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Nadi2Icon(Nadi2Icons.ChevronDown, 14.dp, Nadi2Theme.colors.mutedForeground)
+        }
+    }
+
+@Composable
+private fun PhoneFilter(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, modifier: Modifier, shape: Shape, face: @Composable (shown: String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val query = rememberTextFieldState()
     val shown = options.firstOrNull { it.value == value }?.label.orEmpty()
     Box(modifier) {
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(Nadi2Radius.group)).background(colors.card)
+        Box(
+            Modifier.fillMaxWidth().clip(shape).background(Nadi2Theme.colors.card)
                 .clickable(role = Role.DropdownList) {
                     query.clearText()
                     open = true
@@ -347,16 +377,8 @@ private fun FilterCard(label: String, options: List<SelectOption>, value: String
                 .clearAndSetSemantics {
                     contentDescription = label
                     stateDescription = shown
-                }
-                .padding(horizontal = Nadi2Spacing.lg, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(label, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
-                Text(shown, color = colors.foreground, style = Nadi2Theme.type.control, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Nadi2Icon(Nadi2Icons.ChevronsUpDown, 16.dp, colors.mutedForeground)
-        }
+                },
+        ) { face(shown) }
         SelectMenu(open, query, options, value, onSelect, onClose = { open = false }, search = stringResource(Res.string.home_search))
     }
 }
@@ -522,41 +544,54 @@ internal fun CreditContent(viewModel: UsageViewModel, state: UsageUiState) {
     val notice = exportFile(viewModel, state)
     if (desktop) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-            CreditFilters(viewModel, state)
+            CreditFilters(viewModel, state) { label, options, value, onSelect -> FilterField(label, options, value, onSelect) }
             Spacer(Modifier.weight(1f))
             Nadi2Button(stringResource(Res.string.credit_export), viewModel::exportCredit, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, busy = state.exporting)
         }
         ExportNotice(state, notice)
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+            CreditFilters(viewModel, state) { label, options, value, onSelect -> FilterPill(label, options, value, onSelect, Modifier.weight(1f)) }
+        }
     }
     val page = state.credit.takeUnless { state.creditStale }
     when {
         page == null && state.creditError != null -> RetryLine(state.creditError.userText(), viewModel::readCredit)
         page == null -> Spinner()
+        desktop -> {
+            DesktopCreditPage(viewModel, state, page)
+            MoreCredit(viewModel, state, page)
+        }
         else -> {
-            if (desktop) DesktopCreditPage(viewModel, state, page) else PhoneCreditPage(viewModel, state, page)
-            state.creditError?.let { ErrorLine(it.userText()) }
-            if (page.nextCursor != null) Nadi2Button(stringResource(Res.string.credit_more), viewModel::loadMore, if (desktop) Modifier else Modifier.fillMaxWidth(), variant = ButtonVariant.SECONDARY, size = if (desktop) ButtonSize.SMALL else ButtonSize.DEFAULT, busy = state.loadingMore)
-            if (!desktop) {
-                val export = stringResource(Res.string.credit_export)
-                val link = Nadi2Theme.colors.link
-                SettingsSection(null) { row(export, titleColor = link, trailing = SettingsTrailing.Custom { Nadi2Icon(Nadi2Icons.Share, 20.dp, link) }, onClick = viewModel::exportCredit) }
-                ExportNotice(state, notice)
-            }
+            PhoneCreditPage(viewModel, state, page)
+            val export = stringResource(Res.string.credit_export)
+            val link = Nadi2Theme.colors.link
+            SettingsSection(null) { row(export, titleColor = link, trailing = SettingsTrailing.Custom { Nadi2Icon(Nadi2Icons.Share, 20.dp, link) }, onClick = viewModel::exportCredit) }
+            ExportNotice(state, notice)
         }
     }
 }
 
+/** What went wrong under the list, and the way to its next page. */
 @Composable
-private fun RowScope.CreditFilters(viewModel: UsageViewModel, state: UsageUiState) {
+private fun MoreCredit(viewModel: UsageViewModel, state: UsageUiState, page: CreditPage) {
+    val desktop = Nadi2Theme.isDesktop
+    state.creditError?.let { ErrorLine(it.userText()) }
+    if (page.nextCursor != null) Nadi2Button(stringResource(Res.string.credit_more), viewModel::loadMore, if (desktop) Modifier else Modifier.fillMaxWidth(), variant = ButtonVariant.SECONDARY, size = if (desktop) ButtonSize.SMALL else ButtonSize.DEFAULT, busy = state.loadingMore)
+}
+
+/** The dates, the bot and the type, each drawn by [filter]. */
+@Composable
+private fun CreditFilters(viewModel: UsageViewModel, state: UsageUiState, filter: @Composable (label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit) -> Unit) {
     val ranges = CreditRange.entries.map { SelectOption(it.name, stringResource(it.label)) }
     // The chosen bot stays in the list when it used nothing in these dates.
     val spenders = state.credit?.byBot.orEmpty().filter { it.botId != null }
     val bots = listOf(SelectOption("", stringResource(Res.string.usage_all_bots))) + spenders.map { SelectOption(it.botId.orEmpty(), creditBotName(it.botId, it.botName)) } +
         listOfNotNull(state.botId?.takeIf { id -> spenders.none { it.botId == id } }?.let { SelectOption(it, creditBotName(it, state.credit?.rows?.firstOrNull { row -> row.botId == it }?.botName)) })
     val types = listOf(SelectOption("", stringResource(Res.string.credit_all_types))) + CreditType.entries.map { SelectOption(it.wire, stringResource(it.label)) }
-    FilterField(stringResource(Res.string.credit_range), ranges, state.range.name, { viewModel.narrowCredit(range = CreditRange.valueOf(it)) })
-    FilterField(stringResource(Res.string.usage_bot), bots, state.botId.orEmpty(), { viewModel.narrowCredit(botId = it.ifEmpty { null }) })
-    FilterField(stringResource(Res.string.credit_type), types, state.type?.wire.orEmpty(), { wire -> viewModel.narrowCredit(type = CreditType.entries.firstOrNull { it.wire == wire }) })
+    filter(stringResource(Res.string.credit_range), ranges, state.range.name) { viewModel.narrowCredit(range = CreditRange.valueOf(it)) }
+    filter(stringResource(Res.string.usage_bot), bots, state.botId.orEmpty()) { viewModel.narrowCredit(botId = it.ifEmpty { null }) }
+    filter(stringResource(Res.string.credit_type), types, state.type?.wire.orEmpty()) { wire -> viewModel.narrowCredit(type = CreditType.entries.firstOrNull { it.wire == wire }) }
 }
 
 @Composable
@@ -585,54 +620,63 @@ private fun DesktopCreditPage(viewModel: UsageViewModel, state: UsageUiState, pa
         }
         val rows = page.live + page.rows
         if (rows.isEmpty()) custom { TableRow { Cell(none, weight = 1f, ink = muted) } }
-        for (row in rows) custom { DesktopCreditRow(row, state.catalog, row.key in state.calls, state.calls[row.key]) { viewModel.toggleCalls(row.key) } }
+        for (row in rows) custom { DesktopCreditRow(row, page.balanceAfter(row), state.catalog, row.key in state.calls, state.calls[row.key]) { viewModel.toggle(row) } }
     }
     val spenders = page.byBot.filter { it.spentMicros != 0L }
     if (spenders.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(Res.string.usage_by_bot), color = colors.foreground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.Medium))
-        for (bot in spenders) Text("${creditBotName(bot.botId, bot.botName)} ${creditMoney(bot.spentMicros, signed = false).removePrefix("−")}", color = muted, style = Nadi2Theme.type.secondary)
+        for (bot in spenders) Text("${creditBotName(bot.botId, bot.botName)} ${creditMoney(abs(bot.spentMicros), signed = false)}", color = muted, style = Nadi2Theme.type.secondary)
     }
 }
 
+/** What was left after [row]. One still running stands at the balance now. */
+private fun CreditPage.balanceAfter(row: CreditRow): Long? = if (row.live) balanceMicros else row.balanceAfterMicros
+
 @Composable
-private fun DesktopCreditRow(row: CreditRow, catalog: ModelCatalog?, open: Boolean, calls: CreditCalls?, onToggle: () -> Unit) {
-    val opens = row.kind == "model" && !row.live
-    val toggle = stringResource(if (open) Res.string.credit_calls_close else Res.string.credit_calls_open)
+private fun DesktopCreditRow(row: CreditRow, balance: Long?, catalog: ModelCatalog?, open: Boolean, calls: CreditCalls?, onToggle: () -> Unit) {
+    val toggle = stringResource(
+        if (row.teamComputer) (if (open) Res.string.credit_started_close else Res.string.credit_started_open)
+        else if (open) Res.string.credit_calls_close else Res.string.credit_calls_open,
+    )
     Column {
-        TableRow(if (opens) Modifier.clickable(onClickLabel = toggle, role = Role.Button, onClick = onToggle) else Modifier) {
+        TableRow(if (row.opens) Modifier.clickable(onClickLabel = toggle, role = Role.Button, onClick = onToggle) else Modifier) {
             Cell(row.whenText(), width = WhenWidth)
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (row.live) LiveMark()
                 Cell(listOfNotNull(row.title(catalog), row.callCount()).joinToString(", "))
-                if (opens) Nadi2Icon(if (open) Nadi2Icons.ChevronUp else Nadi2Icons.ChevronDown, 14.dp, Nadi2Theme.colors.mutedForeground)
+                if (row.opens) Nadi2Icon(if (open) Nadi2Icons.ChevronUp else Nadi2Icons.ChevronDown, 14.dp, Nadi2Theme.colors.mutedForeground)
             }
             Cell(row.owner().orEmpty(), width = 130.dp)
             Cell(creditMoney(row.amountMicros), width = 80.dp, end = true, ink = creditInk(row.amountMicros))
-            Cell(row.balanceAfterMicros?.let { creditMoney(it, signed = false) }.orEmpty(), width = 80.dp, end = true, ink = Nadi2Theme.colors.mutedForeground)
+            Cell(balance?.let { creditMoney(it, signed = false) }.orEmpty(), width = 80.dp, end = true, ink = Nadi2Theme.colors.mutedForeground)
         }
-        if (open) Calls(calls)
+        if (open) Behind(row, calls)
     }
 }
 
-/** The calls behind a row of model use. */
+/** What an open row shows: the calls behind model use, or who started the computer the bots share. */
 @Composable
-private fun Calls(calls: CreditCalls?) {
-    if (calls == null) return Spinner()
+private fun Behind(row: CreditRow, calls: CreditCalls?) {
+    if (row.kind == "model" && calls == null) return Spinner()
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
+    val style = Nadi2Theme.type.caption
     Column(
-        Modifier.fillMaxWidth().background(colors.secondary).padding(start = if (desktop) 126.dp else Nadi2Spacing.lg, end = if (desktop) 14.dp else Nadi2Spacing.lg, top = 8.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().background(colors.secondary).padding(start = if (desktop) 146.dp else Nadi2Spacing.lg, end = if (desktop) 14.dp else Nadi2Spacing.lg, top = 8.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        for (call in calls.calls) Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
-            val style = Nadi2Theme.type.caption
-            Text(call.at.dayAndTime(), color = colors.mutedForeground, style = style)
-            val tokens = if (call.inputTokens == null && call.outputTokens == null) "" else stringResource(Res.string.credit_call_tokens, compact(call.inputTokens ?: 0), compact(call.outputTokens ?: 0))
-            Text(tokens, Modifier.weight(1f), color = colors.mutedForeground, style = style, maxLines = 1)
-            Text(creditMoney(call.amountMicros), color = colors.foreground, style = style)
-        }
-        if (calls.total > calls.calls.size) Text(stringResource(Res.string.credit_calls_shown, calls.calls.size, calls.total), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+        if (calls == null) return@Column Text(stringResource(Res.string.credit_started_by, creditBotName(row.botId, row.botName)), color = colors.mutedForeground, style = style)
+        CallLine(stringResource(Res.string.credit_call_time), stringResource(Res.string.credit_call_in), stringResource(Res.string.credit_call_out), stringResource(Res.string.usage_cost), colors.mutedForeground)
+        for (call in calls.calls) CallLine(call.at.clock(), count(call.inputTokens), count(call.outputTokens), callCost(call.amountMicros), colors.foreground)
+        if (calls.total > calls.calls.size) Text(stringResource(Res.string.credit_calls_shown, calls.calls.size, calls.total), color = colors.mutedForeground, style = style)
     }
+}
+
+@Composable
+private fun CallLine(time: String, tokensIn: String, tokensOut: String, cost: String, ink: Color) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
+    val style = Nadi2Theme.type.caption
+    Text(time, Modifier.weight(0.8f), color = ink, style = style, maxLines = 1)
+    for (number in listOf(tokensIn, tokensOut, cost)) Text(number, Modifier.weight(1f), color = ink, style = style, textAlign = TextAlign.End, maxLines = 1)
 }
 
 @Composable
@@ -640,15 +684,19 @@ private fun PhoneCreditPage(viewModel: UsageViewModel, state: UsageUiState, page
     val stats = creditStats(page)
     val none = stringResource(Res.string.credit_none)
     val muted = Nadi2Theme.colors.mutedForeground
-    SettingsSection(stringResource(state.range.label)) { for (stat in stats) row(stat.label, trailing = amount(stat.value, stat.ink)) }
-    SettingsSection(stringResource(Res.string.credit_activity)) {
-        val rows = page.live + page.rows
+    val spenders = page.byBot.filter { it.spentMicros != 0L }.map { creditBotName(it.botId, it.botName) to creditMoney(abs(it.spentMicros), signed = false) }
+    if (spenders.isNotEmpty()) SettingsSection(stringResource(Res.string.usage_by_bot)) { for ((name, spent) in spenders) row(name, trailing = SettingsTrailing.Value(spent)) }
+    val rows = page.live + page.rows
+    SettingsSection(stringResource(Res.string.billing_transactions), footer = if (rows.isEmpty()) null else stringResource(Res.string.credit_balance_note)) {
         if (rows.isEmpty()) row(none, titleColor = muted)
-        for (row in rows) {
-            val opens = row.kind == "model" && !row.live
-            creditRow(row, state.catalog, onClick = if (opens) ({ viewModel.toggleCalls(row.key) }) else null, under = if (row.key in state.calls) ({ Calls(state.calls[row.key]) }) else null)
-        }
+        for (row in rows) creditRow(
+            row, state.catalog, page.balanceAfter(row), withBalance = true,
+            onClick = if (row.opens) ({ viewModel.toggle(row) }) else null,
+            under = if (row.key in state.calls) ({ Behind(row, state.calls[row.key]) }) else null,
+        )
     }
+    MoreCredit(viewModel, state, page)
+    SettingsSection(stringResource(state.range.label)) { for (stat in stats) row(stat.label, trailing = amount(stat.value, stat.ink)) }
 }
 
 @Composable

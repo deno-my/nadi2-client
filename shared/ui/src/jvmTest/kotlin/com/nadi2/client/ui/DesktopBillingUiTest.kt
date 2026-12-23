@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.billing.CreditPage
+import com.nadi2.client.data.billing.CreditRow
 import com.nadi2.client.data.billing.ModelUsage
 import com.nadi2.client.data.billing.Usage
 import com.nadi2.client.data.billing.UsagePoint
@@ -43,6 +44,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 
 /** Billing and Usage as a computer shows them. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
@@ -75,7 +79,7 @@ class DesktopBillingUiTest {
 
     @Test
     fun addsAnAmountOfCreditInTheBrowser() = page(plan) {
-        for (text in listOf("$5 / month", "Renews on", "$18.40 left", "Monthly credit: $3.40", "Purchased credit: $15.00, never expires", "Top-up")) onNodeWithText(text, substring = true).assertExists()
+        for (text in listOf("$5 / month", "Renews on", "$18.40 left", "Monthly credit: $3.40", "Purchased credit: $15.00, never expires", "Top-up, $20.00 credit")) onNodeWithText(text, substring = true).assertExists()
         onNodeWithText("Add credit").performClick()
         onNodeWithText("$10.55").assertExists()
         onNodeWithText("Other").performClick()
@@ -126,7 +130,46 @@ class DesktopBillingUiTest {
         for (text in listOf("3,626,200", "$12.57", "gpt-6 OpenAI", "2,140,300")) onNodeWithText(text).assertExists()
         model.open(UsagePage.CREDIT)
         onNodeWithText("Models, Claude Sonnet 5.5, 14 calls").performClick()
-        onNodeWithText("1.2K in, 300 out").assertExists()
+        for (text in listOf("Tokens in", "1,200", "300", "$0.05")) onNodeWithText(text).assertExists()
         assertEquals(2, onAllNodesWithText("$18.40", substring = true).fetchSemanticsNodes().size + onAllNodesWithText("$18.44").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun creditRowsSayTheTimesTheMinutesAndTheAmounts() = runComposeUiTest {
+        fun row(key: String, kind: String, micros: Long) = CreditRow(key, FakeBilling.at, kind, micros, 10_000_000)
+        val from = LocalDateTime(2026, 12, 3, 16, 30).toInstant(TimeZone.currentSystemDefault())
+        val to = LocalDateTime(2026, 12, 3, 17, 12).toInstant(TimeZone.currentSystemDefault())
+        val computer = row("c", "computer", -140_000).copy(size = "s", minutes = 42, startedAt = from, endedAt = to, botId = "b", botName = "Researcher")
+        billing.pages = mapOf(
+            null to CreditPage(
+                live = listOf(computer.copy(key = "l", live = true, endedAt = null, minutes = 12, balanceAfterMicros = null)),
+                rows = listOf(
+                    computer, computer.copy(key = "t", teamComputer = true, minutes = 7), computer.copy(key = "old", startedAt = null, endedAt = null, minutes = 3),
+                    row("v", "voice", -180_000).copy(minutes = 6), row("r", "refund", -5_000_000), row("g", "grant", 5_000_000).copy(monthlyCreditExpiresAt = ends), row("f", "forfeit", -1_000_000).copy(expired = true),
+                ),
+                balanceMicros = 18_400_000,
+            ),
+        )
+        val model = UsageViewModel(billing, { 18.4 }, { null }, CoroutineScope(Dispatchers.Unconfined))
+        model.open(UsagePage.CREDIT)
+        lateinit var time: (Instant) -> String
+        setContent {
+            val state by model.state.collectAsState()
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                val shown = listOf(from, to).associateWith { it.clock() }
+                time = { shown.getValue(it) }
+                Box(Modifier.requiredSize(1000.dp, 768.dp)) { UsageScreen(model, state) }
+            }
+        }
+        val texts = listOf(
+            "Computer, S, ${time(from)}, 12 min so far", "Computer, S, ${time(from)} to ${time(to)}, 42 min", "Computer, S, 3 min",
+            "Live voice, 6 min", "Refunded to card, $5.00", "Expired, $1.00",
+        )
+        for (text in texts) onNodeWithText(text).assertExists()
+        onNodeWithText("Monthly credit: $5.00, expires", substring = true).assertExists()
+        // The one still running stands at the balance now.
+        assertEquals(2, onAllNodesWithText("$18.40", substring = true).fetchSemanticsNodes().size)
+        onNodeWithText("Computer, S, ${time(from)} to ${time(to)}, 7 min").performClick()
+        onNodeWithText("Started by Researcher").assertExists()
     }
 }

@@ -83,9 +83,9 @@ class PhoneSettingsUiTest {
                     """{"access":true,"state":"none","canManage":true,"freePlanOffered":true,"freePlan":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":false,"purchasedCreditUsd":18.4}""",
                     HttpStatusCode.OK, json,
                 )
-                path == "/usage/credit" -> respond(
-                    """{"live":[],"rows":[{"key":"m1","at":"2026-12-03T05:15:00.000Z","kind":"model","amountMicros":-460000,"botId":"writer","botName":"Writer","model":"Claude Sonnet 5.5","calls":14},
-                        {"key":"t1","at":"2026-12-03T05:10:00.000Z","kind":"topup","amountMicros":20000000}],"nextCursor":null,"totals":{"addedMicros":20000000,"computersMicros":0,"modelsMicros":-460000},"byBot":[],"balanceMicros":18400000}""",
+                path == "/usage/credit" && request.url.parameters["type"]?.let { calls.add("$path $it") } != false -> respond(
+                    """{"live":[],"rows":[{"key":"m1","at":"2026-12-03T05:15:00.000Z","kind":"model","amountMicros":-460000,"balanceAfterMicros":18440000,"botId":"writer","botName":"Writer","model":"Claude Sonnet 5.5","calls":14},
+                        {"key":"t1","at":"2026-12-03T05:10:00.000Z","kind":"topup","amountMicros":20000000}],"nextCursor":null,"totals":{"addedMicros":20000000,"computersMicros":0,"modelsMicros":-460000},"byBot":[{"botId":"writer","botName":"Writer","spentMicros":-640000}],"balanceMicros":18400000}""",
                     HttpStatusCode.OK, json,
                 )
                 path == "/usage/credit/calls" -> respond("""{"calls":[{"id":"c1","at":"2026-12-03T05:15:00.000Z","inputTokens":1200,"outputTokens":300,"amountMicros":-460000}],"total":1}""", HttpStatusCode.OK, json)
@@ -299,9 +299,15 @@ class PhoneSettingsUiTest {
         onNodeWithText("Coming soon").assertDoesNotExist()
         onNodeWithText("Show all").performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { shows("Credit usage") && shows("Balance now") }
-        onNodeWithText("Models, Claude Sonnet 5.5").performScrollTo().performClick()
+        onNodeWithText("Models, Claude Sonnet 5.5, 14 calls").performScrollTo().performClick()
         waitForIdle()
-        onNodeWithText("1.2K in, 300 out").assertExists()
+        for (text in listOf("Tokens in", "1,200", "300")) onNodeWithText(text).assertExists()
+        // What each bot used, what was left after each change, and the filters.
+        onNodeWithText("By bot").assertExists()
+        for (text in listOf("$0.64", "$18.44", "The grey amount is your balance after each one.")) onNodeWithText(text).assertExists()
+        onNodeWithContentDescription("Type").performScrollTo().performClick()
+        onNodeWithText("Refunds").performClick()
+        waitUntil(timeoutMillis = 5_000) { "/usage/credit refund" in calls && shows("Balance now") }
         onNodeWithContentDescription("Back").performClick()
         waitForIdle()
         onNodeWithText("Upgrade").performScrollTo().performClick()

@@ -21,6 +21,8 @@ class FakeAccount(
     /** Whether the paid plan has been paid for, as the server would hear from the payment page. */
     var paid: Boolean = false,
     var firstBotFails: Boolean = false,
+    /** Its plan as `GET /billing/plan` answers it, which also gives it credit and a history of it; null for one without any. */
+    var planWithCredit: String? = null,
 ) {
     private var plan = "none"
 
@@ -46,6 +48,11 @@ class FakeAccount(
         }
         "/api/app/onboarding/first-bot" -> if (firstBotFails) Answer(503, """{"code":"UNAVAILABLE","status":503,"message":"Not now"}""") else ok("""{"botId":"${FakeBots.NADI}"}""")
         "/api/app/billing/plan" -> ok(planJson())
+        "/api/app/billing/status" -> planWithCredit?.let { ok(FakeCredit.BALANCE) }
+        "/api/app/usage/credit" -> planWithCredit?.let { ok(FakeCredit.PAGE) }
+        "/api/app/usage/credit/calls" -> ok(FakeCredit.CALLS)
+        "/api/app/usage" -> planWithCredit?.let { ok(FakeCredit.USAGE) }
+        "/api/app/usage/limits" -> ok("[]")
         "/api/app/billing/refresh" -> {
             if (paid) plan = "active"
             ok(planJson())
@@ -72,7 +79,7 @@ class FakeAccount(
 
     private fun signedIn() = ok("""{"token":"${FakeNadi2Server.TOKEN}","expiresAt":"2036-01-01T00:00:00Z"}""")
 
-    private fun planJson() =
+    private fun planJson() = planWithCredit ?:
         """{"access":${plan != "none"},"state":"$plan","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":$needsModel,"storePurchasesEnabled":true}"""
 
     private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","spaceId":"personal",

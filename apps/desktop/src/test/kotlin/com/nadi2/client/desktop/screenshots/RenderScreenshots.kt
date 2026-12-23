@@ -54,6 +54,7 @@ import com.nadi2.client.data.onboarding.TeamSize
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeBots
+import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.FakeProviders
@@ -204,6 +205,20 @@ fun main(args: Array<String>) {
                 scene.settle(millis = 800)
                 scene.press("Upgrade")
             }) { Home(Destination.SETTINGS) }
+            // Round 2, group 1: the shots are named as their mockups.
+            val withCredit = { more: String -> { server.account = FakeAccount(planWithCredit = FakeCredit.plan(more)) } }
+            shot("2e-credit-usage", ready = inSettings, setup = withCredit(""), interact = { scene ->
+                if (phone) scene.press("Usage")
+                scene.settle(millis = 500)
+                scene.press("Credit usage")
+            }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            shot("2e-credit-usage-calls", ready = inSettings, setup = withCredit(""), interact = { scene ->
+                if (phone) scene.press("Usage")
+                scene.settle(millis = 500)
+                scene.press("Credit usage")
+                scene.settle(millis = 500)
+                scene.press("Models, Claude Sonnet 5.5, 14 calls")
+            }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
             if (!phone) shot("settings-models", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { scene ->
                 scene.press("Models")
                 scene.settle(millis = 800)

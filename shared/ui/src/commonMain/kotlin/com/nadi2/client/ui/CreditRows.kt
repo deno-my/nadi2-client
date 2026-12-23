@@ -33,6 +33,7 @@ import com.nadi2.client.ui.resources.credit_now
 import com.nadi2.client.ui.resources.credit_other
 import com.nadi2.client.ui.resources.credit_row_computer
 import com.nadi2.client.ui.resources.credit_row_computer_live
+import com.nadi2.client.ui.resources.credit_row_computer_short
 import com.nadi2.client.ui.resources.credit_row_expired
 import com.nadi2.client.ui.resources.credit_row_forfeited
 import com.nadi2.client.ui.resources.credit_row_free
@@ -40,6 +41,7 @@ import com.nadi2.client.ui.resources.credit_row_model
 import com.nadi2.client.ui.resources.credit_row_monthly
 import com.nadi2.client.ui.resources.credit_row_refund
 import com.nadi2.client.ui.resources.credit_row_top_up
+import com.nadi2.client.ui.resources.credit_row_voice
 import com.nadi2.client.ui.resources.credit_row_welcome
 import com.nadi2.client.ui.resources.credit_team_computer
 import com.nadi2.client.ui.resources.usage_call_count
@@ -71,18 +73,54 @@ private fun ModelCatalog?.creditModel(id: String): String =
     this?.models?.run { firstOrNull { it.credit && it.id == id } ?: firstOrNull { it.id == id } }?.name ?: id.substringAfterLast('/')
 
 @Composable
-internal fun CreditRow.title(catalog: ModelCatalog?): String = when (kind) {
-    "model" -> stringResource(Res.string.credit_row_model, model?.let(catalog::creditModel) ?: stringResource(Res.string.usage_unlisted_model))
-    "computer" -> stringResource(if (live) Res.string.credit_row_computer_live else Res.string.credit_row_computer, size.orEmpty().uppercase(), minutes ?: 0)
-    "topup" -> stringResource(Res.string.credit_row_top_up)
-    "refund" -> stringResource(Res.string.credit_row_refund)
-    "forfeit" -> stringResource(if (expired) Res.string.credit_row_expired else Res.string.credit_row_forfeited)
-    "grant" -> expiresAt.let { until ->
-        if (until == null) stringResource(Res.string.credit_row_free)
-        else stringResource(if (welcomeCreditExpiresAt != null) Res.string.credit_row_welcome else Res.string.credit_row_monthly, until.shortDay())
+internal fun CreditRow.title(catalog: ModelCatalog?): String {
+    val amount = creditMoney(abs(amountMicros), signed = false)
+    return when (kind) {
+        "model" -> stringResource(Res.string.credit_row_model, model?.let(catalog::creditModel) ?: stringResource(Res.string.usage_unlisted_model))
+        "computer" -> computerTitle()
+        "voice" -> stringResource(Res.string.credit_row_voice, minutes ?: 0)
+        "topup" -> stringResource(Res.string.credit_row_top_up, amount)
+        "refund" -> stringResource(Res.string.credit_row_refund, amount)
+        "forfeit" -> stringResource(if (expired) Res.string.credit_row_expired else Res.string.credit_row_forfeited, amount)
+        "grant" -> expiresAt.let { until ->
+            if (until == null) stringResource(Res.string.credit_row_free, amount)
+            else stringResource(if (welcomeCreditExpiresAt != null) Res.string.credit_row_welcome else Res.string.credit_row_monthly, amount, until.shortDay())
+        }
+        else -> stringResource(Res.string.credit_other)
     }
-    else -> stringResource(Res.string.credit_other)
 }
+
+/** The computer's size, the time it ran and for how long, as far as the server says. */
+@Composable
+private fun CreditRow.computerTitle(): String {
+    val size = size.orEmpty().uppercase()
+    val minutes = minutes ?: 0
+    val from = startedAt?.clock()
+    val to = endedAt?.clock()
+    return when {
+        live && from != null -> stringResource(Res.string.credit_row_computer_live, size, from, minutes)
+        from != null && to != null -> stringResource(Res.string.credit_row_computer, size, from, to, minutes)
+        else -> stringResource(Res.string.credit_row_computer_short, size, minutes)
+    }
+}
+
+/** "09:12". */
+@Composable
+internal fun Instant.clock(): String = chatTimeLabels().time(toLocalDateTime(TimeZone.currentSystemDefault()).time)
+
+/** What a call cost, to the cent, or to four decimals under a cent: "$1.25", "$0.0003", "<$0.0001". */
+internal fun callCost(micros: Long): String {
+    val size = abs(micros)
+    return when {
+        // From $0.00995 four decimals would round up to "$0.0100", so it is "$0.01".
+        size == 0L || size >= 9_950 -> "$" + dollars(size / 1_000_000.0)
+        size < 50 -> "<$0.0001"
+        else -> "$0." + ((size + 50) / 100).toString().padStart(4, '0')
+    }
+}
+
+/** The row can be opened: model use has its calls, and the computer the bots share who started it. */
+internal val CreditRow.opens: Boolean get() = kind == "model" && !live || teamComputer
 
 @Composable
 internal fun CreditRow.callCount(): String? = if (kind == "model") pluralStringResource(Res.plurals.usage_call_count, calls, calls) else null
@@ -116,9 +154,11 @@ internal fun CreditRow.whenText(): String = if (live) stringResource(Res.string.
 @Composable
 internal fun creditInk(micros: Long): Color = if (micros > 0) Nadi2Theme.colors.success else Nadi2Theme.colors.foreground
 
-/** A phone's row for a change of the credit. */
-internal fun SettingsSectionScope.creditRow(row: CreditRow, catalog: ModelCatalog?, onClick: (() -> Unit)? = null, under: (@Composable () -> Unit)? = null) = custom {
+/** A phone's row for a change of the credit. With [balance], what was left after it stands under the amount. */
+internal fun SettingsSectionScope.creditRow(row: CreditRow, catalog: ModelCatalog?, balance: Long? = null, withBalance: Boolean = false, onClick: (() -> Unit)? = null, under: (@Composable () -> Unit)? = null) = custom {
     val colors = Nadi2Theme.colors
+    val title = row.title(catalog)
+    val whenText = if (withBalance && !row.live) row.at.shortDay() else row.whenText()
     Column {
         Row(
             Modifier.fillMaxWidth().then(if (onClick != null) Modifier.rowButton(onClick) else Modifier.semantics(mergeDescendants = true) {})
@@ -127,10 +167,13 @@ internal fun SettingsSectionScope.creditRow(row: CreditRow, catalog: ModelCatalo
             horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
         ) {
             Column(Modifier.weight(1f)) {
-                Text(row.title(catalog), color = colors.foreground, style = Nadi2Theme.type.control)
-                Text(listOfNotNull(row.whenText(), row.owner(), row.callCount()).joinToString(", "), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+                Text(if (withBalance) listOfNotNull(title, row.callCount()).joinToString(", ") else title, color = colors.foreground, style = Nadi2Theme.type.control)
+                Text(listOfNotNull(whenText, row.owner(), row.callCount().takeUnless { withBalance }).joinToString(", "), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
             }
-            Text(creditMoney(row.amountMicros), color = creditInk(row.amountMicros), style = Nadi2Theme.type.secondary)
+            Column(horizontalAlignment = Alignment.End) {
+                Text(creditMoney(row.amountMicros), color = creditInk(row.amountMicros), style = if (withBalance) Nadi2Theme.type.control else Nadi2Theme.type.secondary)
+                if (balance != null) Text(creditMoney(balance, signed = false), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+            }
         }
         under?.invoke()
     }
