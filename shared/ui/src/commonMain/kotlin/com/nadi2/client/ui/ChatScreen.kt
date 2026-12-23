@@ -144,6 +144,7 @@ import com.nadi2.client.ui.components.DateSeparator
 import com.nadi2.client.ui.components.ErrorCard
 import com.nadi2.client.ui.components.JumpToNewest
 import com.nadi2.client.ui.components.LocalBubbleRing
+import com.nadi2.client.ui.components.LocalListOffline
 import com.nadi2.client.ui.components.LocalMessageActions
 import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.LocalOnQuote
@@ -154,18 +155,17 @@ import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
-import com.nadi2.client.ui.components.LocalListOffline
 import com.nadi2.client.ui.components.OfflineBanner
-import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.components.PageCard
 import com.nadi2.client.ui.components.PaneHeader
-import com.nadi2.client.ui.components.QueuedLine
 import com.nadi2.client.ui.components.ReactionChips
+import com.nadi2.client.ui.components.SendingLine
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.UnreadDivider
 import com.nadi2.client.ui.components.UserBubble
 import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.botLook
+import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.components.rememberAwayFromNewest
 import com.nadi2.client.ui.files.ChatFileHost
@@ -221,7 +221,6 @@ import com.nadi2.client.ui.resources.chat_unpin_failed
 import com.nadi2.client.ui.resources.home_offline
 import com.nadi2.client.ui.resources.chat_open_bot_profile
 import com.nadi2.client.ui.resources.chat_say_hello
-import com.nadi2.client.ui.resources.chat_sending
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.composer_side_chat
 import com.nadi2.client.ui.resources.dictate_failed
@@ -1359,11 +1358,7 @@ private fun MessageBody(
     when (message.role) {
         MessageRole.USER -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             UserMessage(message, header, onShowInChat)
-            when {
-                message.delivery == Delivery.FAILED -> NotSent(message, onResend, onDiscard)
-                message.delivery == Delivery.SENDING && !message.queued -> MessageStatus(stringResource(Res.string.chat_sending))
-            }
-            QueuedLine(message.queued)
+            if (message.delivery == Delivery.FAILED) NotSent(message, onResend, onDiscard) else SendingLine(message.beingSent)
         }
         MessageRole.BOT -> BotMessage(message, header, members[message.botId], item.showAuthor)
         MessageRole.SYSTEM -> Text(
@@ -1376,7 +1371,6 @@ private fun MessageBody(
     }
 }
 
-/** A word under a message of yours that is on its way. */
 @Composable
 private fun FailedAction.text(): String = stringResource(
     when (kind) {
@@ -1390,10 +1384,6 @@ private fun FailedAction.text(): String = stringResource(
     },
     error.userText(),
 )
-
-@Composable
-private fun MessageStatus(text: String) =
-    Text(text, Modifier.padding(top = 4.dp, end = 4.dp), color = Nadi2Theme.colors.faintForeground, style = Nadi2Theme.type.caption)
 
 /**
  * Under a message that did not reach the server: a tap sends it again. When the server refused it

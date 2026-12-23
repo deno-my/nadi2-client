@@ -11,7 +11,6 @@
     <string name="chat_new">Baharu</string>
     <string name="chat_new_messages">Mesej baharu</string>
     <string name="chat_sending">Menghantar</string>
-    <string name="chat_queued">Dalam giliran</string>
     <string name="chat_not_sent">Tidak dihantar. Ketik untuk cuba lagi</string>
     <string name="chat_delete">Padam</string>
     <string name="chat_bot_fallback_name">Bot</string>

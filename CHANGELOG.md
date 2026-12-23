@@ -160,6 +160,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- A message you send looks sent at once, also while the bot is at work. Only one that is still on its way after three seconds has a moving line under it, until the server has it.
 - On a Mac, Command-1 to Command-9 open a bot's chat instead of a Space, and the sidebar is Command-B and search Shift-Command-F, as in the Mac app before this one.
 - Settings on a phone lists its sections in a new order: General, Models, Approvals, Vault, Spaces, Memory, Voice and Computers, then Usage, Billing and Activity log. On a Mac, Approvals, Vault, Memory and Activity log are new sections.
 - The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.

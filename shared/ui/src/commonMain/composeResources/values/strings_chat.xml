@@ -11,7 +11,6 @@
     <string name="chat_new">New</string>
     <string name="chat_new_messages">New messages</string>
     <string name="chat_sending">Sending</string>
-    <string name="chat_queued">Queued</string>
     <string name="chat_not_sent">Not sent. Tap to retry</string>
     <string name="chat_delete">Delete</string>
     <string name="chat_bot_fallback_name">Bot</string>
