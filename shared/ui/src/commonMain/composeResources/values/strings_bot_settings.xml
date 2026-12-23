@@ -28,4 +28,13 @@
     <string name="bot_meetings_internal">Internal meetings</string>
     <string name="bot_meetings_external">External meetings</string>
     <string name="bot_meetings_footer">Enable speech before the bot joins. Internal meetings invite only members of your organization. Pasted links count as external.</string>
+    <string name="bot_description">How other bots see it</string>
+    <string name="bot_description_placeholder">What this bot is for</string>
+    <string name="bot_tools">Tools</string>
+    <string name="bot_tools_all_on">All on</string>
+    <string name="bot_tools_off">%1$d off</string>
+    <string name="bot_tools_body">The bot has every built-in tool but those you turn off here.</string>
+    <string name="bot_tools_disable">Disable a tool</string>
+    <string name="bot_tools_enable">Enable %1$s</string>
+    <string name="bot_tools_search">Search tools</string>
 </resources>

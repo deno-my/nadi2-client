@@ -3,22 +3,22 @@ package com.nadi2.client.ui
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.data.bots.BotChanges
 import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
 import com.nadi2.client.data.bots.BotSwitch
-import com.nadi2.client.data.bots.SwitchChange
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChange
 import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.bots.NewBot
+import com.nadi2.client.data.bots.SwitchChange
 import com.nadi2.client.ui.components.avatarFamily
 import com.nadi2.client.ui.components.avatarSeed
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_error_network
 import com.nadi2.client.ui.resources.bot_photo_refused
-import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.ui.theme.Nadi2Brand
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -93,6 +93,8 @@ internal class FakeBots : BotRepository {
 
     override suspend fun update(botId: String, changes: BotChanges): Nadi2Result<BotProfile> {
         updates += changes
+        val off = (profile as? Nadi2Result.Success)?.value?.settings?.disabledBuiltinTools.orEmpty()
+        if (changes.tools != null && changes.tools?.expected != off) return Nadi2Result.Failure(Nadi2Error.Http(409, "Changed"))
         writeError?.let { return Nadi2Result.Failure(it) }
         val current = (profile as Nadi2Result.Success).value
         val next = current.copy(
@@ -104,7 +106,8 @@ internal class FakeBots : BotRepository {
             modelProvider = when (val m = changes.model) { null -> current.modelProvider; ModelChange.Default -> null; is ModelChange.To -> m.provider },
             modelId = when (val m = changes.model) { null -> current.modelId; ModelChange.Default -> null; is ModelChange.To -> m.id },
             thinkingLevel = changes.thinking?.let { it.level } ?: current.thinkingLevel,
-            settings = current.settings.let { now -> changes.switch?.let { now.with(it.switch, it.on) } ?: now }.let { now -> changes.privateChats?.let(now::withPrivateChats) ?: now },
+            settings = current.settings.let { now -> changes.switch?.let { now.with(it.switch, it.on) } ?: now }.let { now -> changes.privateChats?.let(now::withPrivateChats) ?: now }
+                .let { now -> changes.tools?.let { now.copy(disabledBuiltinTools = it.off) } ?: now },
         )
         profile = Nadi2Result.Success(next)
         return Nadi2Result.Success(next)
@@ -165,6 +168,42 @@ class BotProfileViewModelTest {
         assertEquals(listOf(SwitchChange(BotSwitch.CHECK_INS, false), SwitchChange(BotSwitch.SHORT_TEXTS, true), null), bots.updates.map { it.switch })
         val settings = vm.state.value.profile!!.settings
         assertEquals(listOf(false, true, true), listOf(settings.isOn(BotSwitch.CHECK_INS), settings.isOn(BotSwitch.SHORT_TEXTS), settings.privateChats))
+    }
+
+    @Test
+    fun aToolGoesOnTopOfWhatWasChangedElsewhere() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.setTool("web_search", false)
+        vm.setTool("web_fetch", false)
+        advanceUntilIdle()
+        assertEquals(listOf("web_search", "web_fetch"), vm.state.value.profile?.settings?.disabledBuiltinTools)
+        // Another device turned the search on again and put a skill aside.
+        val now = (bots.profile as Nadi2Result.Success).value
+        bots.profile = Nadi2Result.Success(now.copy(settings = now.settings.copy(disabledBuiltinTools = listOf("skill:s1", "web_fetch"))))
+        vm.setTool("web_fetch", true)
+        advanceUntilIdle()
+        assertEquals(listOf("skill:s1"), vm.state.value.profile?.settings?.disabledBuiltinTools)
+        assertNull(vm.state.value.notice)
+        bots.writeError = REFUSED
+        vm.setTool("web_search", false)
+        advanceUntilIdle()
+        assertEquals(listOf("skill:s1"), vm.state.value.profile?.settings?.disabledBuiltinTools)
+        assertEquals(REFUSED_TEXT, vm.state.value.notice)
+    }
+
+    @Test
+    fun theDescriptionIsSavedFromEditOnlyWhenItChanged() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.startEdit()
+        val description = assertNotNull(vm.state.value.editing?.description)
+        assertEquals(WRITER.description, description.text.toString())
+        description.setTextAndPlaceCursorAtEnd("Writes the bakery's posts ")
+        vm.saveEdit()
+        advanceUntilIdle()
+        assertEquals("Writes the bakery's posts", bots.updates.single().description)
+        assertEquals("Writes the bakery's posts", vm.state.value.profile?.description)
     }
 
     @Test

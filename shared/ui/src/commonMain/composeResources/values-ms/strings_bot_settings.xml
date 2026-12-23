@@ -27,4 +27,13 @@
     <string name="bot_meetings_internal">Mesyuarat dalaman</string>
     <string name="bot_meetings_external">Mesyuarat luaran</string>
     <string name="bot_meetings_footer">Hidupkan suara sebelum bot menyertai. Mesyuarat dalaman hanya menjemput ahli organisasi anda. Pautan yang ditampal dikira sebagai luaran.</string>
+    <string name="bot_description">Cara bot lain melihatnya</string>
+    <string name="bot_description_placeholder">Tujuan bot ini</string>
+    <string name="bot_tools">Alat</string>
+    <string name="bot_tools_all_on">Semua hidup</string>
+    <string name="bot_tools_off">%1$d dimatikan</string>
+    <string name="bot_tools_body">Bot ini ada semua alat terbina dalam kecuali yang anda matikan di sini.</string>
+    <string name="bot_tools_disable">Matikan alat</string>
+    <string name="bot_tools_enable">Hidupkan %1$s</string>
+    <string name="bot_tools_search">Cari alat</string>
 </resources>

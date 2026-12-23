@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What bots remember: in a bot's profile and in Settings. Malay is in values-ms. -->
+<resources>
+    <string name="memory_title">Memory</string>
+    <string name="memory_bot">Bot memory</string>
+    <string name="memory_private">Your private memory</string>
+    <string name="memory_main">Main memory</string>
+    <string name="memory_archive">Archive</string>
+    <string name="memory_show_more">Show more</string>
+    <string name="memory_lost">About %1$d KB of memory no longer reaches the bot.</string>
+    <string name="memory_conflict">Document changed. Reopen to edit the latest version.</string>
+    <string name="memory_save_failed">Could not save</string>
+    <string name="memory_remove_failed">Could not remove</string>
+    <string name="memory_load_failed">Could not load</string>
+    <string name="memory_save">Save</string>
+    <string name="memory_delete">Delete</string>
+    <string name="memory_download">Download</string>
+    <string name="memory_delete_title">Delete %1$s?</string>
+    <string name="memory_delete_body">This deletes the note. You can't undo this.</string>
+</resources>

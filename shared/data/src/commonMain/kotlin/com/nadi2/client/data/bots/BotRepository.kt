@@ -1,8 +1,5 @@
 package com.nadi2.client.data.bots
 
-import com.nadi2.client.data.artifacts.ArtifactsApi
-import com.nadi2.client.data.openwork.OpenWorkApi
-import com.nadi2.client.data.routines.RoutinesApi
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.app.BotsGetResponse
 import com.nadi2.client.api.app.BotsModelsSaveRequest
@@ -13,7 +10,12 @@ import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
+import com.nadi2.client.data.artifacts.ArtifactsApi
+import com.nadi2.client.data.memory.AppApiMemory
+import com.nadi2.client.data.memory.MemoryApi
 import com.nadi2.client.data.models.OPENAI_COMPATIBLE
+import com.nadi2.client.data.openwork.OpenWorkApi
+import com.nadi2.client.data.routines.RoutinesApi
 import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -23,6 +25,7 @@ import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -324,9 +327,13 @@ data class BotChanges(
     val switch: SwitchChange? = null,
     /** Every member gets a chat of their own with the bot, or all share one. */
     val privateChats: Boolean? = null,
+    val tools: ToolsChange? = null,
 ) {
     val isEmpty: Boolean get() = this == BotChanges()
 }
+
+/** Everything that is off for the bot from now on, and what was off when the person looked. */
+data class ToolsChange(val off: List<String>, val expected: List<String>)
 
 /** Puts the bot's chat in the section [id] of its space, or in none with null. */
 data class SectionChange(val id: String?)
@@ -343,6 +350,9 @@ interface BotRepository {
 
     /** The space's Artifacts, or null where the app has no server to ask. */
     fun artifacts(): ArtifactsApi? = null
+
+    /** What the space's bots remember, or null where the app has no server to ask. */
+    fun memory(): MemoryApi? = null
 
     /** The models on offer, with the providers that are connected now. */
     suspend fun models(): Nadi2Result<ModelCatalog>
@@ -407,6 +417,10 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
 
     override fun openWork(): OpenWorkApi = openWorkApi
     override fun artifacts(): ArtifactsApi = ArtifactsApi(transport)
+
+    private val memoryApi by lazy { AppApiMemory(transport) }
+
+    override fun memory(): MemoryApi = memoryApi
 
     override suspend fun profile(botId: String): Nadi2Result<BotProfile> = transport.get("/bots/${botId.encodeURLPathPart()}", emptyList(), BotAnswer)
 
@@ -595,6 +609,10 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
             }
             changes.thinking?.let { put("thinkingLevel", it.level?.let(::JsonPrimitive) ?: JsonNull) }
             changes.privateChats?.let { put("conversationMode", if (it) BotSettings.PRIVATE else BotSettings.SHARED) }
+            changes.tools?.let { tools ->
+                put("disabledBuiltinTools", JsonArray(tools.off.map(::JsonPrimitive)))
+                put("expectedDisabledBuiltinTools", JsonArray(tools.expected.map(::JsonPrimitive)))
+            }
             changes.switch?.let { (switch, on) ->
                 when (switch) {
                     BotSwitch.OWN_COMPUTER -> Unit

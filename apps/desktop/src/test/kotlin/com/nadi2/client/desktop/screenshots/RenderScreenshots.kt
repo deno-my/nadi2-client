@@ -69,13 +69,12 @@ import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeBots
-import com.nadi2.client.desktop.fake.OffscreenWebs
-import com.nadi2.client.ui.pages.LocalHiddenWebs
 import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.FakeProviders
 import com.nadi2.client.desktop.fake.FakeSpace
+import com.nadi2.client.desktop.fake.OffscreenWebs
 import com.nadi2.client.desktop.fake.Showcase
 import com.nadi2.client.ui.BotForm
 import com.nadi2.client.ui.BotFormActions
@@ -103,13 +102,10 @@ import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.SheetSurface
 import com.nadi2.client.ui.components.WindowChrome
+import com.nadi2.client.ui.pages.LocalHiddenWebs
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
-import java.io.File
-import kotlin.io.encoding.Base64
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
 import kotlinx.datetime.TimeZone
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.EncodedImageFormat
@@ -117,6 +113,10 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
+import java.io.File
+import kotlin.io.encoding.Base64
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 
 /**
  * Renders the app's screens and the design-system components offscreen and writes PNGs, at the
@@ -851,13 +851,25 @@ fun main(args: Array<String>) {
                 toSwitches(scene)
                 scene.press("Make private")
             }
+            val toMemory = { scene: ImageComposeScene -> scene.reveal("Memory") }
+            botShot("5c-bot-memory", interact = toMemory)
+            botShot("5c-bot-memory-note") { scene ->
+                toMemory(scene)
+                scene.press("tone-of-voice")
+            }
+            botShot("5c-bot-tools", setup = {
+                server.bots.computeIfPresent(FakeBots.WRITER) { _, bot -> bot.copy(settings = bot.settings + ("disabledBuiltinTools" to """["web_search","skill:x","create_group"]""")) }
+            }) { scene ->
+                scene.reveal("Tools")
+                scene.press("Tools")
+            }
             shot("botprofile", ready = { loaded() && server.botsServed.get() > 0 }) {
                 Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
             }
             shot("botedit", ready = { loaded() && server.botsServed.get() > 0 }) {
                 val form = remember {
                     val writer = server.bots.getValue(FakeBots.WRITER)
-                    BotForm(writer.name, writer.instructions, writer.color, look = null)
+                    BotForm(writer.name, writer.instructions, writer.color, look = null, description = writer.description)
                 }
                 Box(Modifier.fillMaxSize()) {
                     Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))

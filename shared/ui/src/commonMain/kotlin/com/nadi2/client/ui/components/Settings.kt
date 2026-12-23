@@ -3,13 +3,13 @@ package com.nadi2.client.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.stringResource
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.settings_selected
@@ -31,6 +30,7 @@ import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import org.jetbrains.compose.resources.stringResource
 
 /** What sits at the end of a settings row. */
 sealed interface SettingsTrailing {
@@ -41,6 +41,9 @@ sealed interface SettingsTrailing {
     data object Check : SettingsTrailing
 
     data class Value(val text: String) : SettingsTrailing
+
+    /** A value and the chevron of the page that changes it. */
+    data class ValueChevron(val text: String) : SettingsTrailing
 
     data class Switch(val checked: Boolean, val enabled: Boolean, val onCheckedChange: (Boolean) -> Unit) : SettingsTrailing {
         constructor(checked: Boolean, onCheckedChange: (Boolean) -> Unit) : this(checked, enabled = true, onCheckedChange)
@@ -187,6 +190,10 @@ private fun SettingsRow(
             SettingsTrailing.Chevron -> Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
             SettingsTrailing.Check -> Nadi2Icon(Nadi2Icons.Check, 18.dp, colors.link, contentDescription = stringResource(Res.string.settings_selected))
             is SettingsTrailing.Value -> Text(trailing.text, color = colors.mutedForeground, style = type.secondary)
+            is SettingsTrailing.ValueChevron -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(trailing.text, color = colors.mutedForeground, style = type.secondary)
+                Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
+            }
             is SettingsTrailing.Switch -> Nadi2Switch(trailing.checked, trailing.onCheckedChange, enabled = trailing.enabled)
             is SettingsTrailing.Button -> Nadi2Button(trailing.label, trailing.onClick, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
             is SettingsTrailing.Custom -> trailing.content(this)

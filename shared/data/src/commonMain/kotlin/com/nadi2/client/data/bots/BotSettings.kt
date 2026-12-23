@@ -20,6 +20,8 @@ data class BotSettings(
     val meetingVoiceAvailable: Boolean? = null,
     val speakInInternalMeetings: Boolean? = null,
     val speakInExternalMeetings: Boolean? = null,
+    /** What is off, as the server keeps it; [toolsOff] are the tools in it. */
+    val disabledBuiltinTools: List<String>? = null,
 ) {
     val privateChats: Boolean get() = conversationMode == PRIVATE
 

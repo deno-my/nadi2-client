@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memory_title">Memori</string>
+    <string name="memory_bot">Memori bot</string>
+    <string name="memory_private">Memori peribadi anda</string>
+    <string name="memory_main">Memori utama</string>
+    <string name="memory_archive">Arkib</string>
+    <string name="memory_show_more">Tunjukkan lagi</string>
+    <string name="memory_lost">Kira-kira %1$d KB memori tidak lagi sampai kepada bot.</string>
+    <string name="memory_conflict">Dokumen sudah berubah. Buka semula untuk edit versi terkini.</string>
+    <string name="memory_save_failed">Tidak dapat menyimpan</string>
+    <string name="memory_remove_failed">Tidak dapat membuang</string>
+    <string name="memory_load_failed">Tidak dapat dimuatkan</string>
+    <string name="memory_save">Simpan</string>
+    <string name="memory_delete">Padam</string>
+    <string name="memory_download">Muat turun</string>
+    <string name="memory_delete_title">Padam %1$s?</string>
+    <string name="memory_delete_body">Ini memadam nota ini. Anda tidak boleh membatalkannya.</string>
+</resources>

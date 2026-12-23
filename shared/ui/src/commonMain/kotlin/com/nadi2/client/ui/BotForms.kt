@@ -24,6 +24,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -49,9 +51,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.bots.BotModel
 import com.nadi2.client.data.bots.ModelCatalog
-import com.nadi2.client.data.bots.savedThinking
-import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.data.bots.ModelChange
+import com.nadi2.client.data.bots.savedThinking
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CloseButton
@@ -61,6 +62,7 @@ import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2TextField
+import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SheetHeader
 import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.components.dialogTitleStyle
@@ -83,6 +85,8 @@ import com.nadi2.client.ui.resources.bot_colour_teal
 import com.nadi2.client.ui.resources.bot_colour_violet
 import com.nadi2.client.ui.resources.bot_colour_white
 import com.nadi2.client.ui.resources.bot_colour_yellow
+import com.nadi2.client.ui.resources.bot_description
+import com.nadi2.client.ui.resources.bot_description_placeholder
 import com.nadi2.client.ui.resources.bot_instructions
 import com.nadi2.client.ui.resources.bot_instructions_placeholder
 import com.nadi2.client.ui.resources.bot_look
@@ -181,6 +185,7 @@ fun BotFormCard(
             FormLabel(stringResource(Res.string.bot_name))
             Nadi2TextField(form.name, stringResource(Res.string.bot_name))
             FormChoices(form, avatarId, actions, sideBySide = true)
+            FormDescription(form)
             FormInstructions(form)
             if (models != null) FormModel(form, models, actions)
             actions.onArchive?.let { ArchiveRow(it, form.busy) }
@@ -228,6 +233,7 @@ fun BotFormSheetContent(
             FormLabel(stringResource(Res.string.bot_name))
             Nadi2TextField(form.name, stringResource(Res.string.bot_name))
             FormChoices(form, avatarId, actions, sideBySide = false)
+            FormDescription(form)
             FormInstructions(form)
             actions.onArchive?.let { ArchiveRow(it, form.busy) }
         }
@@ -287,6 +293,17 @@ private fun FormChoices(form: BotForm, avatarId: String?, actions: BotFormAction
         if (showLook) look()
     }
 }
+
+/** What the other bots read to know what this one is for. */
+@Composable
+private fun FormDescription(form: BotForm) {
+    val description = form.description ?: return
+    val label = stringResource(Res.string.bot_description)
+    FormLabel(label)
+    Nadi2TextField(description, stringResource(Res.string.bot_description_placeholder), singleLine = false, inputTransformation = InputTransformation.maxLength(MAX_DESCRIPTION), label = label)
+}
+
+private const val MAX_DESCRIPTION = 4_000
 
 @Composable
 private fun FormInstructions(form: BotForm) {

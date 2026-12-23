@@ -395,4 +395,20 @@ class AppApiBotRepositoryTest {
         )
         assertEquals("/api/app/bots/b1/computer/mode", requests[requests.size - 2].url.encodedPath)
     }
+
+    @Test
+    fun theToolsThatAreOffAreSentWithWhatWasOffBefore() = runTest {
+        val bot = bot("b1", "Writer").trimEnd().removeSuffix("}")
+        routes["GET /api/app/bots/b1"] = HttpStatusCode.OK to """$bot,"disabledBuiltinTools":["web_search","skill:s1","a_newer_tool"]}"""
+        routes["POST /api/app/bots/b1"] = HttpStatusCode.OK to "$bot}"
+        val settings = assertIs<Nadi2Result.Success<BotProfile>>(repository.profile("b1")).value.settings
+        assertEquals(listOf("web_search"), settings.toolsOff)
+        assertEquals("Web search", toolTitle("web_search"))
+        val before = settings.disabledBuiltinTools.orEmpty()
+        repository.update("b1", BotChanges(tools = ToolsChange(before - "web_search", expected = before)))
+        assertEquals(
+            """{"botId":"b1","disabledBuiltinTools":["skill:s1","a_newer_tool"],"expectedDisabledBuiltinTools":["web_search","skill:s1","a_newer_tool"]}""",
+            bodies.single().toString(),
+        )
+    }
 }

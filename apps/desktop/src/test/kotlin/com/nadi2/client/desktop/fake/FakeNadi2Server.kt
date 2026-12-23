@@ -13,7 +13,6 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeStringUtf8
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,8 +20,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -36,7 +37,6 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
-import kotlinx.serialization.json.JsonArray
 
 /**
  * In-memory stand-in for the Nadi2 server: the account, the spaces list with
@@ -142,6 +142,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
 
     /** The bots, as their profiles show them; a bot made with New bot joins them. */
     val bots = ConcurrentHashMap(FakeBotProfile.initial().associateBy { it.id })
+
+    /** What the bots remember. */
+    val memory = FakeMemory()
     /** The groups deleted with a bot, by name. */
     private val removedGroups = ConcurrentHashMap.newKeySet<String>()
     private val seededBotIds = FakeBotProfile.initial().map { it.id }.toSet()
@@ -314,6 +317,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     val id = request.url.encodedPath.removePrefix("/api/app/bot-sections/").substringBefore('/')
                     if (request.url.encodedPath.endsWith("/remove")) sections.remove(id) else sections[id] = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("name").jsonPrimitive.content
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
+                } else if (request.url.encodedPath.startsWith("/api/app/memory")) {
+                    memory.answer(request.url.encodedPath.removePrefix("/api/app/memory").trim('/'), request.url.parameters["scope"], request.url.parameters["botId"], bodyText(request))
+                        ?.let { respond(it, HttpStatusCode.OK, json) } ?: respond("""{"code":"CONFLICT","status":409,"message":"Memory changed"}""", HttpStatusCode.Conflict, json)
                 } else if (request.url.encodedPath.startsWith("/api/app/bots/")) {
                     val id = request.url.encodedPath.removePrefix("/api/app/bots/").substringBefore('/')
                     val action = request.url.encodedPath.substringAfterLast('/')
@@ -342,6 +348,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                         }
                         return@addHandler respond("""{"domain":"example.test","address":${bot.email?.let { "\"$it\"" }}}""", HttpStatusCode.OK, json)
                     }
+                    if (action == "memory-budget") return@addHandler respond(FakeMemory.BUDGET, HttpStatusCode.OK, json)
                     if (action == "mode") {
                         val mode = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("mode").jsonPrimitive.content
                         val changed = bot.copy(settings = bot.settings + ("computerMode" to "\"$mode\""))
@@ -530,7 +537,7 @@ data class FakeBotProfile(
         /** What a new bot starts with. */
         val SETTINGS = mapOf(
             "computerMode" to "\"team\"", "autoSpeak" to "false", "dailyCheckIns" to "true", "replyMode" to "\"chat\"", "fleetManagement" to "true", "crossSpaceCommunication" to "true",
-            "conversationMode" to "\"shared\"", "canChangeConversationMode" to "true", "access" to "\"space\"", "canEdit" to "true",
+            "disabledBuiltinTools" to "[]", "conversationMode" to "\"shared\"", "canChangeConversationMode" to "true", "access" to "\"space\"", "canEdit" to "true",
         )
 
         fun initial() = listOf(

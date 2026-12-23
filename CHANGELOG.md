@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A bot's profile shows what it remembers, to read, change, download or delete, and the built-in tools it goes without. Edit also has what other bots read about it.
 - A bot's profile has its switches: daily check-ins, short texts, reading replies aloud, a computer of its own, managing other bots, talking across Spaces, one chat for all or one for each member, and speaking in meetings.
 - A bot's profile shows its email address, with Copy, or claims one: the name is suggested from the bot's own, and what is wrong with a name is said at once.
 - With "Open links without asking" off in Settings, a link in a chat that leaves Nadi Bot asks first and shows where it really leads. Always open trusts its site. The switch is the account's, and on to start with.
