@@ -84,6 +84,7 @@ import com.nadi2.client.desktop.fake.OffscreenWebs
 import com.nadi2.client.desktop.fake.Showcase
 import com.nadi2.client.ui.AccountDataViewModel
 import com.nadi2.client.ui.AccountViewModel
+import com.nadi2.client.ui.AiConsentQuestion
 import com.nadi2.client.ui.BotForm
 import com.nadi2.client.ui.BotFormActions
 import com.nadi2.client.ui.BotFormCard
@@ -643,6 +644,12 @@ fun main(args: Array<String>) {
                 it.press("Side chat")
                 it.settle(millis = 1_500)
             }
+            chatShot("6f-sharing-ask", wideTable, setup = { server.voice.asks = true }) { scene ->
+                scene.typeInto("", "Is there an earlier ferry?")
+                scene.pressNamed("Send")
+                scene.settle(millis = 900)
+                server.voice.reset()
+            }
             chatShot("composer-slash", wideTable) { it.typeInto("", "/") }
             chatShot("composer-skill", wideTable) {
                 it.typeInto("", "/trip")
@@ -906,6 +913,25 @@ fun main(args: Array<String>) {
                     scene.settle(millis = 600)
                     interact(scene)
                 }) { Home(Destination.SETTINGS) }
+            sectionShot("6e-voice", "Voice")
+            sectionShot("6e-voice-credit", "Voice", setup = { server.voice.provider = null }) { server.voice.reset() }
+            sectionShot("6e-voice-connect", "Voice") { scene ->
+                scene.pressNamed("Voice provider")
+                scene.press("Gemini")
+            }
+            sectionShot("6e-voice-id", "Voice", setup = { server.voice.provider = "xai" }) { scene ->
+                scene.press("Or use a voice ID")
+                server.voice.reset()
+            }
+            sectionShot("6e-voice-disconnect", "Voice") { scene ->
+                scene.reveal("Disconnect")
+                scene.press("Disconnect")
+            }
+            accountShot("6f-sharing") { scene ->
+                scene.reveal("AI data sharing")
+                scene.press("AI data sharing")
+                scene.settle(millis = 600)
+            }
             // App Connect, with what each app asks for first.
             fun appsShot(screen: String, app: String?, interact: (ImageComposeScene) -> Unit = {}) =
                 shot(screen, setup = { server.apps.shown = true }, interact = { scene ->
@@ -1004,6 +1030,10 @@ fun main(args: Array<String>) {
                 scene.pressNamed("Action")
                 scene.press("Paired a device")
             }
+            shot("6h-bot-voice", ready = { loaded() && server.botsServed.get() > 0 }, interact = { scene ->
+                scene.settle(millis = 600)
+                scene.reveal("Account default")
+            }) { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER)) }
             shot("botprofile", ready = { loaded() && server.botsServed.get() > 0 }) {
                 Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
             }
@@ -1122,7 +1152,10 @@ private fun Home(
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
     val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)).also { it.setString(AppSettingsStore.KEY_DENSITY, density.name) } }
-    HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
+    Box {
+        HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
+        AiConsentQuestion(session.consent)
+    }
 }
 
 /** The review of an export. The file dialog before it is the system's, so the page is drawn on its own, in a plain frame. */

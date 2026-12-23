@@ -1,0 +1,45 @@
+package com.nadi2.client.desktop.fake
+
+
+
+/** Made-up voice settings and who gets the person's content, below `/voice` and `/ai-consent`. No provider is ever asked. */
+class FakeVoice {
+    /** Null with nothing connected, where the server's own voice speaks. */
+    @Volatile
+    var provider: String? = "openai"
+
+    /** The person has not answered yet. */
+    @Volatile
+    var asks = false
+
+    fun reset() {
+        provider = "openai"
+        asks = false
+    }
+
+    /** The answer below `/api/app`, or null for a path that is not about these. */
+    fun answer(path: String): String? = when (path) {
+        "voice/voices" -> """[{"id":"alloy","label":"Alloy","description":"Neutral"},{"id":"coral","label":"Coral","description":"Warm"},{"id":"sage","label":"Sage","description":"Calm"}]"""
+        "voice/speech-models" -> """[{"id":"gpt-4o-mini-tts","label":"GPT-4o mini TTS"},{"id":"tts-1-hd","label":"TTS-1 HD"}]"""
+        "voice/settings" -> settings()
+        "ai-consent" -> sharing(allowed = !asks)
+        "ai-consent/allow", "ai-consent/revoke", "ai-consent/decline" -> sharing(allowed = true)
+        else -> null
+    }
+
+    private fun settings(): String {
+        fun one(id: String, name: String, more: String = "") = """{"id":"$id","name":"$name","connected":${id == provider},"minKeyLength":8,"transcribe":true$more}"""
+        val speech = ""","takesSpeechModel":true,"defaultSpeechModel":"gpt-4o-mini-tts","voiceId":"${if (provider == "openai") "coral" else ""}""""
+        val all = listOf(
+            one("openai", "OpenAI", speech),
+            one("google", "Google Gemini", ""","modelConnections":[{"id":"c1","label":"Google AI Studio"}]"""),
+            one("xai", "xAI", ""","takesVoiceId":true,"voiceLookup":true,"voiceId":"${if (provider == "xai") "sage" else ""}""""),
+        )
+        return """{"included":true,"transcribe":true,"provider":${provider?.let { "\"$it\"" }},"voiceId":"coral","providers":[${all.joinToString(",")}]}"""
+    }
+
+    private fun sharing(allowed: Boolean) = """{"scope":"s","version":"v1","privacyUrl":"https://nadi.example/privacy","recipients":[
+        {"key":"m1","name":"OpenRouter","use":"model","allowed":$allowed,"detail":"Used by Writer and 2 more bots","privacyUrl":"https://openrouter.ai/privacy"},
+        {"key":"v1","name":"OpenAI","use":"voice","allowed":$allowed,"privacyUrl":"https://openai.com/policies/privacy-policy"},
+        {"key":"e1","name":"Voyage AI","use":"memory","allowed":$allowed,"optional":true,"privacyUrl":"https://www.voyageai.com/privacy"}]}"""
+}

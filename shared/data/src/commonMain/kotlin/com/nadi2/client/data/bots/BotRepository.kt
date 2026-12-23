@@ -17,6 +17,9 @@ import com.nadi2.client.data.models.OPENAI_COMPATIBLE
 import com.nadi2.client.data.openwork.OpenWorkApi
 import com.nadi2.client.data.routines.RoutinesApi
 import io.ktor.http.encodeURLPathPart
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
@@ -32,9 +35,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 
 /** A bot as its profile shows it. */
 data class BotProfile(
@@ -328,9 +328,13 @@ data class BotChanges(
     /** Every member gets a chat of their own with the bot, or all share one. */
     val privateChats: Boolean? = null,
     val tools: ToolsChange? = null,
+    val voice: BotVoice? = null,
 ) {
     val isEmpty: Boolean get() = this == BotChanges()
 }
+
+/** The voice a bot speaks in, or the account's with null. */
+data class BotVoice(val id: String?)
 
 /** Everything that is off for the bot from now on, and what was off when the person looked. */
 data class ToolsChange(val off: List<String>, val expected: List<String>)
@@ -616,6 +620,7 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
                 }
             }
             changes.thinking?.let { put("thinkingLevel", it.level?.let(::JsonPrimitive) ?: JsonNull) }
+            changes.voice?.let { put("voiceId", it.id?.let(::JsonPrimitive) ?: JsonNull) }
             changes.privateChats?.let { put("conversationMode", if (it) BotSettings.PRIVATE else BotSettings.SHARED) }
             changes.tools?.let { tools ->
                 put("disabledBuiltinTools", JsonArray(tools.off.map(::JsonPrimitive)))

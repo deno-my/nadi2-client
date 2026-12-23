@@ -104,7 +104,7 @@ enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, va
     VAULT(Res.string.settings_vault, Nadi2Icons.KeyRound, SettingsPage.VAULT),
     SPACES(Res.string.home_spaces, Nadi2Icons.LayoutGrid),
     MEMORY(Res.string.settings_memory, Nadi2Icons.Brain, SettingsPage.MEMORY),
-    VOICE(Res.string.settings_voice, Nadi2Icons.Volume),
+    VOICE(Res.string.settings_voice, Nadi2Icons.Volume, SettingsPage.VOICE),
     COMPUTERS(Res.string.settings_computers, Nadi2Icons.Monitor),
     USAGE(Res.string.rail_usage, Nadi2Icons.Gauge, SettingsPage.USAGE),
     BILLING(Res.string.settings_billing, Nadi2Icons.CreditCard, SettingsPage.BILLING),

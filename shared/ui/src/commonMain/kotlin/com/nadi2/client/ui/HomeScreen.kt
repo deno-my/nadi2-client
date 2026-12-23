@@ -121,6 +121,7 @@ import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.appApiFileUploader
 import com.nadi2.client.data.thread.sideChatStart
 import com.nadi2.client.data.vault.AppApiVault
+import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.approvals.ApprovalsArea
 import com.nadi2.client.ui.approvals.ApprovalsViewModel
 import com.nadi2.client.ui.apps.AppCards
@@ -819,6 +820,7 @@ private fun HomeContent(
                 }
             },
             routes = routes,
+            readVoices = if (ServerRoute.VOICE_SETTINGS in routes) ({ VoiceApi(session.appTransport()).voices().getOrNull().orEmpty() }) else null,
             sharedSpace = state.list.spaces.firstOrNull { it.spaceId == state.list.botRow(botId)?.spaceId }?.shared != false,
             modifier = modifier,
         )
@@ -951,11 +953,17 @@ private fun HomeContent(
         VaultViewModel(AppApiVault(session.appTransport()), identity = { scope -> AccountDataViewModel(AppApiAccountData(session.appTransport()), session::signInAgain, openUrl = {}, scope) })
     }
     val activityLog = viewModel(key = "activity-log") { ActivityLogViewModel(AppApiActivityLog(session.appTransport())) }
-    val settingsAreas = remember(routes, memorySettings, approvals, vault, activityLog, accountModel) {
+    val speechSpeed = LocalSpeechSpeed.current
+    val voice = viewModel(key = "voice-settings") {
+        val transport = session.appTransport()
+        VoiceSettingsViewModel(VoiceApi(transport), { ReadAloud(ChatApi(transport), it, speechSpeed::value) }, onChanged = { session.consent.forget() })
+    }
+    val settingsAreas = remember(voice, routes, memorySettings, approvals, vault, activityLog, accountModel) {
         buildMap<SettingsPage, SettingsArea> {
             if (ServerRoute.APPROVAL_RULES in routes) put(SettingsPage.APPROVALS, ApprovalsArea(approvals))
             if (ServerRoute.VAULT in routes) put(SettingsPage.VAULT, VaultArea(vault, accountModel))
             if (ServerRoute.MEMORY in routes) put(SettingsPage.MEMORY, MemorySettingsArea(memorySettings))
+            if (ServerRoute.VOICE_SETTINGS in routes) put(SettingsPage.VOICE, VoiceArea(voice, speechSpeed))
             if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
         }
     }

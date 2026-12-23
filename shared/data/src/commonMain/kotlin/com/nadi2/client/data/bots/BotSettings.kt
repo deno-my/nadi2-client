@@ -15,6 +15,8 @@ data class BotSettings(
     val access: String? = null,
     val computerMode: String? = null,
     val autoSpeak: Boolean? = null,
+    /** The voice it speaks in; null for the account's. */
+    val voiceId: String? = null,
     val dailyCheckIns: Boolean? = null,
     val replyMode: String? = null,
     val fleetManagement: Boolean? = null,

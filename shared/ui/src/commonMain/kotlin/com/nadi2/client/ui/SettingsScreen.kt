@@ -176,7 +176,7 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, onClose: () -> Unit
                 billing.load()
             }
             SettingsPage.BILLING -> billing.open()
-            SettingsPage.USAGE, SettingsPage.ARTIFACTS, SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.ACTIVITY_LOG -> Unit
+            SettingsPage.USAGE, SettingsPage.ARTIFACTS, SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.ACTIVITY_LOG -> Unit
             SettingsPage.GENERAL, SettingsPage.ACCOUNT -> {
                 viewModel.readAccount()
                 models.account.load()
@@ -274,7 +274,7 @@ fun SettingsContent(
         SettingsPage.GENERAL, SettingsPage.ACCOUNT -> if (sharing != null) ownPages(sharing) else DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onOpenLinksChange, onDensityChange, onUnifiedInboxChange, onCustomStyle) }
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
-        SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.ACTIVITY_LOG -> area?.let { ownPages(it) }
+        SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.ACTIVITY_LOG -> area?.let { ownPages(it) }
         // A place of its own here, outside Settings.
         SettingsPage.USAGE, SettingsPage.ARTIFACTS -> Unit
     }

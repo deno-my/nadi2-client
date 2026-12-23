@@ -1,0 +1,92 @@
+package com.nadi2.client.data
+
+import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.getOrNull
+import com.nadi2.client.data.bots.AppApiBotRepository
+import com.nadi2.client.data.bots.BotChanges
+import com.nadi2.client.data.bots.BotVoice
+import com.nadi2.client.data.voice.VoiceApi
+import com.nadi2.client.data.voice.VoiceConnection
+import com.nadi2.client.data.voice.VoiceRecording
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.encodedPath
+import io.ktor.http.headersOf
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+
+class VoiceApiTest {
+    private val sent = mutableListOf<String>()
+    private var answer = "{}"
+    private var hangs = false
+
+    private fun TestScope.api() = VoiceApi(
+        AppApiTransport(
+            Nadi2Config("https://example.test"), token = { "t" },
+            engine = MockEngine.create {
+                dispatcher = StandardTestDispatcher(testScheduler)
+                addHandler { request ->
+                    val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
+                    sent += "${request.method.value} ${request.url.encodedPathAndQuery.removePrefix("/api/app")} $body".trim()
+                    if (hangs) awaitCancellation()
+                    respond(answer, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                }
+            },
+        ),
+    )
+
+    @Test
+    fun aRecordingComesBackAsWords() = runTest {
+        answer = """{"text":" Hello there. "}"""
+        assertEquals("Hello there.", api().transcribe(VoiceRecording("hi".encodeToByteArray(), "audio/m4a"), "ms").getOrNull())
+        assertEquals("""POST /voice/transcribe {"audioBase64":"aGk=","mimeType":"audio/m4a","language":"ms"}""", sent.single())
+    }
+
+    @Test
+    fun aServerThatNeverAnswersIsLeft() = runTest {
+        hangs = true
+        val error = assertIs<Nadi2Error.Http>(assertIs<Nadi2Result.Failure>(api().transcribe(VoiceRecording(ByteArray(1), "audio/wav"), null)).error)
+        assertEquals(VoiceApi.TIMED_OUT, error.code)
+    }
+
+    @Test
+    fun theSettingsAreReadAndChanged() = runTest {
+        answer = """{"included":true,"transcribe":true,"provider":"openai","voiceId":"alloy","providers":[{"id":"openai","name":"OpenAI","connected":true,"voiceId":"alloy","minKeyLength":8,"later":1}]}"""
+        val api = api()
+        val read = api.settings().getOrNull()!!
+        assertEquals("OpenAI", read.providers.single().name)
+        api.connect("google", " key12345 ")
+        api.connectWith("google", VoiceConnection("c1", "Gemini"))
+        api.setVoice("openai", "echo")
+        api.setSpeechModel("openai", "")
+        api.disconnect("openai")
+        assertEquals(
+            listOf(
+                "GET /voice/settings",
+                """POST /voice/connect {"provider":"google","apiKey":"key12345"}""",
+                """POST /voice/connect {"provider":"google","modelConnectionId":"c1"}""",
+                """POST /voice/voice {"provider":"openai","voiceId":"echo"}""",
+                """POST /voice/speech-model {"provider":"openai","speechModel":""}""",
+                """POST /voice/disconnect {"provider":"openai"}""",
+            ),
+            sent,
+        )
+    }
+
+    @Test
+    fun aBotGoesBackToTheAccountsVoice() {
+        assertEquals("""{"botId":"b1","voiceId":"echo"}""", AppApiBotRepository.updateBody("b1", BotChanges(voice = BotVoice("echo"))).toString())
+        assertEquals("""{"botId":"b1","voiceId":null}""", AppApiBotRepository.updateBody("b1", BotChanges(voice = BotVoice(null))).toString())
+    }
+}
