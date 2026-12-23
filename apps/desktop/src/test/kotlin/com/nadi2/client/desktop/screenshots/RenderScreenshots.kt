@@ -292,6 +292,38 @@ fun main(args: Array<String>) {
                 scene.settle(millis = 500)
                 scene.reveal("Delete account")
             }) { Home(Destination.SETTINGS) }
+            fun accountShot(screen: String, account: () -> FakeAccount = { FakeAccount() }, interact: (ImageComposeScene) -> Unit) = shot(screen, ready = inSettings, setup = { server.account = account() }, interact = { scene ->
+                if (phone) scene.press("Aina Rahman")
+                scene.settle(millis = 500)
+                interact(scene)
+            }) { Home(Destination.SETTINGS) }
+            accountShot("3b-security") { if (!phone) it.reveal("MacBook Air") }
+            accountShot("3c-delete-sign-in-again", { FakeAccount(sso = "Acme") }) { scene ->
+                scene.reveal("Delete account")
+                scene.press(if (phone) "Delete account" else "Delete")
+            }
+            accountShot("3e-confirm-you") { scene ->
+                scene.reveal("Create key")
+                scene.press("Create key")
+                scene.typeInto("Key name", "Home server")
+                scene.press("Create")
+            }
+            accountShot("3e-create-key") { scene ->
+                scene.reveal("Create key")
+                scene.press("Create key")
+                scene.typeInto("Key name", "Home server")
+            }
+            accountShot("3e-key-created", { FakeAccount(known = true) }) { scene ->
+                scene.reveal("Create key")
+                scene.press("Create key")
+                scene.typeInto("Key name", "Home server")
+                scene.press("Create")
+            }
+            accountShot("3e-delete-key") { scene ->
+                scene.reveal("Create key")
+                scene.press("Delete Home server")
+            }
+            shot("1j-passkey-offer", ready = loaded, setup = { server.account = FakeAccount(offersPasskey = true) }, interact = { it.settle(millis = 500) }) { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL)) }
             shot("3a-unified-inbox", ready = loaded, setup = { server.account = FakeAccount(unifiedInbox = true) }) { Home() }
             if (!phone) shot("3a-compact", ready = loaded, setup = botsAtWork) { Home(density = ListDensity.COMPACT) }
             val used = { interact: (ImageComposeScene) -> Unit -> { scene: ImageComposeScene ->
@@ -812,7 +844,7 @@ private fun Home(
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
     val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)).also { it.setString(AppSettingsStore.KEY_DENSITY, density.name) } }
-    HomeScreen(session, signedIn, remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
+    HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
 }
 
 /** A chat specimen: the whole phone screen, or the Mac home with the specimen in its chat pane. */

@@ -1,5 +1,7 @@
 package com.nadi2.client.desktop.fake
 
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -32,6 +34,11 @@ class FakeAccount(
     var firstSteps: Boolean = false,
     /** The server also takes an emailed code or a passkey. */
     var newWaysIn: Boolean = false,
+    var offersPasskey: Boolean = false,
+    /** The organization whose sign-in is the only one it has. */
+    var sso: String? = null,
+    /** Who is there was confirmed. */
+    var known: Boolean = false,
 ) {
     private var plan = "none"
 
@@ -61,8 +68,17 @@ class FakeAccount(
         "/api/app/billing/plan" -> ok(planJson())
         "/api/app/billing/referral" -> ok(if (planWithCredit == null) """{"referral":null}""" else """{"referral":{"url":"https://nadi.example/?ref=AINA24","rewards":2,"freeMonthsBanked":2}}""")
         "/api/app/onboarding/checklist" -> ok("""{"eligible":$firstSteps,"steps":[{"id":"first_message","completed":true},{"id":"connect_app","completed":false},{"id":"create_routine","completed":false},{"id":"second_bot","completed":false}]}""")
-        "/api/app/account/security" -> ok("""{"hasPassword":true,"passwordChangeEnabled":true,"linkedProviderIds":["credential"],"emailDeletion":true,"passkeys":true}""")
-        "/api/app/account/passkeys" -> ok("""[{"id":"p1","name":"Aina's iPhone","createdAt":"2026-11-03T04:00:00Z"},{"id":"p2","name":"MacBook Air","createdAt":"2026-08-21T04:00:00Z"}]""")
+        "/api/app/account/security" -> ok("""{"hasPassword":${sso == null},"passwordChangeEnabled":true,"linkedProviderIds":["credential"],"emailDeletion":${sso == null},"passkeys":true,"addPasskeys":true,"offerPasskey":$offersPasskey,"ssoLinked":${sso != null},"sso":${sso?.let { """{"name":"$it"}""" }}}""")
+        "/api/app/account/confirm" -> {
+            known = true
+            ok("""{"ok":true}""")
+        }
+        "/api/app/api-keys" -> when {
+            method == "GET" -> ok("""[{"id":"k1","name":"Home server","start":"nk_7fQ2","createdAt":"2026-12-01T04:00:00.000Z","lastUsedAt":"${Clock.System.now() - 2.hours}"},{"id":"k2","name":"Backup script","start":"nk_b81x","createdAt":"2026-12-01T04:00:00.000Z","lastUsedAt":null}]""")
+            !known -> Answer(403, """{"code":"IDENTITY_CONFIRMATION_REQUIRED","status":403,"message":"Confirm it's you"}""")
+            else -> ok("""{"key":"nk_7fQ2vd90LmXaMadeUpKeyForAPicture"}""")
+        }
+        "/api/app/account/passkeys" -> ok(if (offersPasskey) "[]" else """[{"id":"p1","name":"Aina's iPhone","createdAt":"2026-11-03T04:00:00Z"},{"id":"p2","name":"MacBook Air","createdAt":"2026-08-21T04:00:00Z"}]""")
         "/api/app/trusted-sites" -> ok("""["docs.example.com","maps.example.com"]""")
         "/api/app/mcp-clients" -> ok("""[{"id":"m1","label":"Claude Code"}]""")
         "/api/app/bots/avatar-designer" -> ok("""{"available":true,"canCreateDesigner":true}""")

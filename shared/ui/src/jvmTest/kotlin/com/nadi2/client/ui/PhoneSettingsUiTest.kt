@@ -253,13 +253,13 @@ class PhoneSettingsUiTest {
         onNodeWithText("Delete account").performClick()
         // The store note is in the dialog, in the web's words.
         waitUntil(timeoutMillis = 5_000) { shows("Your App Store subscription keeps billing until you cancel it. Cancel it first in Settings › Apple Account › Subscriptions.") }
-        onNodeWithText("This permanently deletes your account and data.").assertIsDisplayed()
+        onNodeWithText("Delete your account?").assertIsDisplayed()
         onNodeWithText("Delete anyway").assertDoesNotExist()
         onNodeWithText("Send deletion code").assertDoesNotExist()
         onNodeWithText("Sign in again").assertDoesNotExist()
         onNodeWithContentDescription("Deletion code").assertDoesNotExist()
         onNodeWithContentDescription("Current password").performTextInput("secret")
-        onAllNodesWithText("Delete account").onLast().performClick()
+        onNodeWithText("Delete").performClick()
         waitUntil(timeoutMillis = 5_000) { session.state.value is SessionState.SignedOut }
     }
 
@@ -279,7 +279,7 @@ class PhoneSettingsUiTest {
         onNodeWithContentDescription("Deletion code").performTextInput("123456")
         onNodeWithText("Send deletion code").assertIsDisplayed()
         onNodeWithText("Sent to", substring = true).assertDoesNotExist()
-        onAllNodesWithText("Delete account").onLast().performClick()
+        onNodeWithText("Delete").performClick()
         waitUntil(timeoutMillis = 5_000) { session.state.value is SessionState.SignedOut }
     }
 

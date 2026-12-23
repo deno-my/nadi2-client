@@ -116,6 +116,19 @@ class SessionManager(
         }
     }
 
+    /**
+     * Has the person sign in again in the browser, for what asks who is there; null when they changed
+     * their mind. It signs this app in to nothing: the server only takes it as a proof for this session.
+     */
+    suspend fun signInAgain(): Nadi2Result<SignedInAgain?> {
+        val pkce = Pkce.create()
+        return withAuth { auth ->
+            val callback = browser.authenticate { redirectUri -> auth.authorizeUrl(pkce, redirectUri, confirm = true) } ?: return@withAuth Nadi2Result.Success(null)
+            if ("error=access_denied" in callback.url) return@withAuth Nadi2Result.Success(null)
+            Nadi2AuthApi.codeFromCallback(callback.url, callback.redirectUri, pkce.state).map { SignedInAgain(it, pkce.verifier, callback.redirectUri) }
+        }
+    }
+
     /** The ways in that the server has. */
     suspend fun signInOptions(): Nadi2Result<SignInOptions> = withAccounts { it.options() }
 

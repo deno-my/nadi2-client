@@ -32,15 +32,16 @@ import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
 
-/** What has access to the account, each list shown once there is something in it. */
+/** What has access to the account, each list shown once there is something in it. [between] the sites and the MCP clients come the keys. */
 @Composable
-internal fun AccessSections(viewModel: AccessViewModel) {
+internal fun AccessSections(viewModel: AccessViewModel, between: @Composable () -> Unit = {}) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val remove = stringResource(Res.string.role_remove)
     val disconnect = stringResource(Res.string.account_disconnect)
     if (state.sites.isNotEmpty()) SettingsSection(stringResource(Res.string.access_sites)) {
         for (site in state.sites) row(site, trailing = endButton(remove, { stringResource(Res.string.access_site_remove, site) }, enabled = !state.busy) { viewModel.removeSite(site) })
     }
+    between()
     val clients = state.clients.map { it to it.name() }
     if (clients.isNotEmpty()) SettingsSection(stringResource(Res.string.access_mcp)) {
         for ((client, name) in clients) row(name, trailing = endButton(disconnect, { stringResource(Res.string.access_mcp_disconnect, name) }) { viewModel.open(AccessStep.Disconnect(client)) })
@@ -61,7 +62,7 @@ internal fun AccessSections(viewModel: AccessViewModel) {
 private fun McpClient.name(): String = label ?: stringResource(Res.string.access_mcp_unnamed)
 
 /** A row's button, which a screen reader reads with [said], as each row has the same one. */
-private fun endButton(label: String, said: @Composable () -> String, enabled: Boolean = true, onClick: () -> Unit) = SettingsTrailing.Custom {
+internal fun endButton(label: String, said: @Composable () -> String, enabled: Boolean = true, onClick: () -> Unit) = SettingsTrailing.Custom {
     val desktop = Nadi2Theme.isDesktop
     val name = said()
     Nadi2Button(

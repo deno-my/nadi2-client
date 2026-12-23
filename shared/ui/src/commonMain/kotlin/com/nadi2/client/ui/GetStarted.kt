@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -107,13 +108,8 @@ internal fun GetStartedCard(state: GetStartedState, onFold: () -> Unit, onDismis
     if (state.steps.isEmpty()) return
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
-    val shape = RoundedCornerShape(if (desktop) 12.dp else 16.dp)
     val said = stringResource(if (state.folded) Res.string.list_folded else Res.string.list_open)
-    Column(
-        modifier.fillMaxWidth()
-            .then(if (desktop) Modifier else Modifier.dropShadow(shape, Shadow(radius = 20.dp, color = Color.Black, offset = DpOffset(0.dp, 4.dp), alpha = 0.12f)))
-            .clip(shape).background(colors.dialog).hairline(colors.border, shape).padding(start = if (desktop) 12.dp else 16.dp, end = if (desktop) 6.dp else 8.dp, top = if (desktop) 6.dp else 8.dp, bottom = if (desktop) 8.dp else 10.dp),
-    ) {
+    HomeCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClick = onFold).semantics { stateDescription = said }.heightIn(min = if (desktop) 28.dp else 40.dp),
@@ -139,4 +135,18 @@ internal fun GetStartedCard(state: GetStartedState, onFold: () -> Unit, onDismis
             )
         }
     }
+}
+
+/** A card at the end of the chat list, floating over it on a phone. */
+@Composable
+internal fun HomeCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val shape = RoundedCornerShape(if (desktop) 12.dp else 16.dp)
+    Column(
+        modifier.fillMaxWidth()
+            .then(if (desktop) Modifier else Modifier.dropShadow(shape, Shadow(radius = 20.dp, color = Color.Black, offset = DpOffset(0.dp, 4.dp), alpha = 0.12f)))
+            .clip(shape).background(colors.dialog).hairline(colors.border, shape).padding(start = if (desktop) 12.dp else 16.dp, end = if (desktop) 6.dp else 8.dp, top = if (desktop) 6.dp else 8.dp, bottom = if (desktop) 8.dp else 10.dp),
+        content = content,
+    )
 }

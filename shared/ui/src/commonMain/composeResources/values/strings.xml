@@ -28,7 +28,6 @@
     <string name="settings_security">Security</string>
     <string name="settings_password">Password</string>
     <string name="settings_change_password">Change password</string>
-    <string name="settings_link_google">Link Google</string>
     <string name="settings_passkeys">Passkeys</string>
     <string name="settings_data">Data</string>
     <string name="settings_delete_account">Delete account</string>

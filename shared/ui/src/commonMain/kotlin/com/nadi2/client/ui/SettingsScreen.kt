@@ -424,7 +424,7 @@ private fun GeneralSettings(
     ChatSwitches(state.chat, state.chatFailed, onChatChange)
     NotificationSettings(state, onSoundsChange)
     SecuritySection(account, accountState)
-    account.access?.let { AccessSections(it) }
+    account.access?.let { AccessSections(it) { account.data?.let { data -> ApiKeysSection(data) } } }
     DeleteSection(account, accountState)
     AccountQuestions(account, accountState, state.account)
     Nadi2Button(

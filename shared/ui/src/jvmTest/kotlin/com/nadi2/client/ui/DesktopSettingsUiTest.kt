@@ -127,7 +127,7 @@ class DesktopSettingsUiTest {
         onNodeWithText("Aina's iPhone").assertDoesNotExist()
 
         onNodeWithText("Delete").performScrollTo().performClick()
-        onNodeWithText("This permanently deletes your account and data.").assertExists()
+        onNodeWithText("This permanently deletes your account, bots", substring = true).assertExists()
         onNodeWithText("Your App Store subscription keeps billing until you cancel it. Cancel it first in Settings › Apple Account › Subscriptions.").assertExists()
         onAllNodesWithText("Delete account")[1].assertIsNotEnabled()
         onNodeWithContentDescription("Current password").performTextInput("secret")
@@ -189,5 +189,5 @@ class DesktopSettingsUiTest {
     }
 
     private fun account(api: FakeAccountSettings) =
-        AccountViewModel(api, { true }, { Nadi2Result.Success(null) }, {}, {}, {}, scope = CoroutineScope(Dispatchers.Unconfined)).also { it.load() }
+        AccountViewModel(api, { emptySet() }, { Nadi2Result.Success(null) }, {}, {}, {}, scope = CoroutineScope(Dispatchers.Unconfined)).also { it.load() }
 }

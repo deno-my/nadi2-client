@@ -59,6 +59,7 @@ import com.nadi2.client.core.currentClientKind
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.map
 import com.nadi2.client.data.auth.AppApiAccountAccess
+import com.nadi2.client.data.auth.AppApiAccountData
 import com.nadi2.client.data.auth.AppApiAccountSettings
 import com.nadi2.client.data.auth.SocialCredential
 import com.nadi2.client.data.auth.SocialProvider
@@ -373,16 +374,17 @@ private fun HomeContent(
     }
     val settingsState by settingsModel.state.collectAsStateWithLifecycle()
     val account = settingsState.account
+    val browser = LocalUriHandler.current
     val accountModel = viewModel(key = "account") {
         // Changing the password starts the home over with a new token, so it opens where the person was.
         if (signedIn.passwordChanged) settingsModel.openPage(SettingsPage.ACCOUNT)
         AccountViewModel(
             AppApiAccountSettings(session.appTransport()),
-            googleAvailable = { SocialProvider.GOOGLE in social.providers && session.signInOptions().getOrNull()?.googleClientId != null },
-            askGoogle = {
+            linkable = { session.signInOptions().getOrNull()?.let { it.providers intersect social.providers }.orEmpty() },
+            ask = { provider ->
                 when (val options = session.signInOptions()) {
                     is Nadi2Result.Failure -> options
-                    is Nadi2Result.Success -> social.credential(SocialProvider.GOOGLE, options.value).map { it as? SocialCredential.Google }
+                    is Nadi2Result.Success -> social.credential(provider, options.value)
                 }
             },
             onNameChanged = settingsModel::readAccount,
@@ -390,6 +392,11 @@ private fun HomeContent(
             onDeleted = { session.onSessionRefused(signedIn.token) },
             passwordChanged = signedIn.passwordChanged,
             access = AppApiAccountAccess(session.appTransport()),
+            devicePasskeys = social.passkeys,
+            dataApi = AppApiAccountData(session.appTransport()),
+            askToSignIn = session::signInAgain,
+            webUrl = signedIn.config.baseUrl.trimEnd('/'),
+            openUrl = { runCatching { browser.openUri(it) } },
         )
     }
     val noticesModel = viewModel {
@@ -421,7 +428,6 @@ private fun HomeContent(
         }
     }
     val providers = viewModel(key = "providers") { ProvidersViewModel(connect.repository) }
-    val browser = LocalUriHandler.current
     val state by store.state.collectAsStateWithLifecycle()
     val sidebar = viewModel { SidebarViewModel(preferences) }
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
@@ -775,6 +781,14 @@ private fun HomeContent(
         val steps = started?.state?.collectAsStateWithLifecycle()?.value ?: GetStartedState()
         // The bot whose chat is open, or the first there is.
         fun bot() = openChat?.takeIf { it.kind == ChatRow.Kind.BOT } ?: space?.rows?.firstOrNull { it.kind == ChatRow.Kind.BOT }
+        val offerKey = "passkeyOffer.dismissed.${account.id}"
+        var closed by remember(account.id) { mutableStateOf(preferences.boolean(offerKey) == true) }
+        val accountState by accountModel.state.collectAsStateWithLifecycle()
+        LaunchedEffect(account.id) { if (!closed && account.id != null && social.passkeys != null) accountModel.load() }
+        if (accountState.offersPasskey && !closed) PasskeyOffer(accountState, accountModel::addPasskey, onDismiss = {
+            preferences.setBoolean(offerKey, true)
+            closed = true
+        }, modifier = Modifier.padding(horizontal = if (Nadi2Theme.isDesktop) 9.dp else Nadi2Spacing.lg, vertical = Nadi2Spacing.sm))
         GetStartedCard(steps, onFold = { started?.fold() }, onDismiss = { started?.dismiss() }, onStep = { step ->
             when (step) {
                 FirstStep.MESSAGE -> bot()?.let(openRow)

@@ -37,13 +37,14 @@ class Nadi2AuthApi(
     private val transport = AppApiTransport(config, token = { token }, clientBuild = clientBuild, engine = engine)
     private val api = Nadi2AppApi(transport)
 
-    /** The page to open in the browser for one sign-in attempt that returns to [redirectUri]. */
-    fun authorizeUrl(pkce: Pkce, redirectUri: String): String =
+    /** The page to open in the browser for one sign-in attempt that returns to [redirectUri]. With [confirm] the person signs in again there, to prove who is there. */
+    fun authorizeUrl(pkce: Pkce, redirectUri: String, confirm: Boolean = false): String =
         URLBuilder("${config.appApiUrl}/auth/authorize").apply {
             parameters.append("code_challenge", pkce.challenge)
             parameters.append("code_challenge_method", Pkce.METHOD)
             parameters.append("redirect_uri", redirectUri)
             parameters.append("state", pkce.state)
+            if (confirm) parameters.append("confirm", "1")
         }.buildString()
 
     /** Trades a sign-in code for an app token. A code works once; a failed exchange spends it. */
