@@ -99,6 +99,13 @@ class AppsUiTest {
                         path == "/apps/connect" && refuseKey -> respond(
                             """{"code":"KEY_REFUSED","status":400,"message":"GitHub did not accept this key."}""", HttpStatusCode.BadRequest, json,
                         )
+                        path == "/skills/library" -> respond(library, HttpStatusCode.OK, json)
+                        path.endsWith("/document") -> respond("""{"content":"---\nname: notes\n---\nDo this.","body":"Do this."}""", HttpStatusCode.OK, json)
+                        path == "/skills/import/preview" -> respond(
+                            """{"name":"pack","source":"https://github.com/o/r@abc","digest":"d1","skills":[{"name":"menus","description":"Writes menus","files":2}],"notAdded":["1 hook"]}""", HttpStatusCode.OK, json,
+                        )
+                        path == "/skills/s1/bots" -> respond("""{"botIds":["b1"]}""", HttpStatusCode.OK, json)
+                        path == "/skills" -> respond("""{"code":"BAD_REQUEST","status":400,"message":"SKILL.md needs a description."}""", HttpStatusCode.BadRequest, json)
                         path == "/apps/servers/test" -> respond("""{"status":"ok","tools":["search","read","write","list"]}""", HttpStatusCode.OK, json)
                         path == "/apps/servers/s3" && request.method.value == "GET" ->
                             respond("""{"id":"s3","name":"Company wiki","endpoint":"https://wiki.example/mcp","headerKeys":["X-Team"],"hasSecret":true,"revision":3}""", HttpStatusCode.OK, json)
@@ -114,6 +121,10 @@ class AppsUiTest {
             ),
         )
     }
+
+    private val library = """{"skills":[{"id":"s1","name":"notes","description":"Takes notes","kind":"yours","editable":true,"removable":true,"removesAlso":["minutes"],"everySpace":true,"botIds":["b1","b2"]},
+        {"id":"s2","name":"pdf","kind":"curated","category":"Documents","line":"Read PDFs","botIds":[]}],
+        "ready":[{"name":"pdf","category":"Documents","line":"Read PDFs","skillId":"s2"},{"name":"slides","category":"Documents","line":"Make slides"}],"taught":[{"id":"t1","name":"Post the menu","botId":"b1","botName":"Nadi"}]}"""
 
     private val bots = listOf(bot("b1", "Nadi"), bot("b2", "Writer"))
 
@@ -427,5 +438,69 @@ class AppsUiTest {
         onNodeWithText("Save").performScrollTo().performClick()
         val saved = """POST /apps/servers/s3 {"expectedRevision":3,"name":"Company wiki","transport":"streamable_http","endpoint":"https://wiki.example/v2/mcp","token":"","headerName":"X-Team","headerValue":"","""
         waitUntil(timeoutMillis = 5_000) { server.requests.any { it.startsWith(saved) } }
+    }
+
+    private fun ComposeUiTest.showSkills(server: Server) = show(server).also { model ->
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        model.showTab(AppsTab.SKILLS)
+        waitUntilExactlyOneExists(hasText("Your skills"), timeoutMillis = 10_000)
+    }
+
+    @Test
+    fun theSkillsTabHasThePersonsOwnAndTheReadyMadeOnes() = runComposeUiTest {
+        showSkills(Server(takesServers = true))
+        onNodeWithText("Taught to Nadi").assertExists()
+        // One that is added shows once, with its check.
+        onNode(hasText("pdf") and hasStateDescription("Connected")).assertExists()
+        onNode(hasSetTextAction()).performTextInput("slid")
+        waitUntilDoesNotExist(hasText("notes"), timeoutMillis = 10_000)
+        onNodeWithText("slides").assertExists()
+    }
+
+    @Test
+    fun aSkillIsTurnedOffForOneBotAndRemovedWithWhatCameWithIt() = runComposeUiTest {
+        val server = Server(takesServers = true)
+        showSkills(server)
+        onNodeWithText("notes").performClick()
+        waitUntilExactlyOneExists(hasText("Do this."), timeoutMillis = 10_000)
+        onNode(androidx.compose.ui.test.isToggleable()).performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(androidx.compose.ui.test.isToggleable()).fetchSemanticsNodes().size == 1 || server.requests.any { it.startsWith("POST /skills/s1/bots") } }
+        onNodeWithText("Remove skill").performScrollTo().performClick()
+        waitUntilExactlyOneExists(hasText("Remove notes from every space?"), timeoutMillis = 10_000)
+        onNodeWithText("This also removes minutes, added with it.").assertExists()
+        onNodeWithText("Remove").performClick()
+        waitUntil(timeoutMillis = 5_000) { "POST /skills/s1/remove {}" in server.requests }
+    }
+
+    @Test
+    fun aGitHubRepoIsShownBeforeItIsAdded() = runComposeUiTest {
+        val server = Server(takesServers = true)
+        val model = showSkills(server)
+        model.add(AddCustom.SKILL_FROM_GITHUB)
+        waitUntilExactlyOneExists(hasText("Import from GitHub"), timeoutMillis = 10_000)
+        onNode(hasContentDescription("GitHub repo or folder") and hasSetTextAction()).performTextInput("github.com/o/r")
+        onNodeWithText("Preview").performClick()
+        waitUntilExactlyOneExists(hasText("Not added: 1 hook"), timeoutMillis = 10_000)
+        onNodeWithText("Writes menus\n2 files").assertExists()
+        onNodeWithText("Add").performClick()
+        waitUntil(timeoutMillis = 5_000) { """POST /skills/import {"source":"https://github.com/o/r@abc","digest":"d1"}""" in server.requests }
+    }
+
+    @Test
+    fun aSkillTheServerCannotReadSaysWhyAndStaysOpen() = runComposeUiTest {
+        val model = showSkills(Server(takesServers = true))
+        model.add(AddCustom.SKILL)
+        waitUntilExactlyOneExists(hasText("New skill"), timeoutMillis = 10_000)
+        onNodeWithText("Save").performClick()
+        waitUntilExactlyOneExists(hasText("SKILL.md needs a description."), timeoutMillis = 10_000)
+        onNodeWithText("New skill").assertExists()
+    }
+
+    @Test
+    fun anOlderServerHasNoSkillsTab() = runComposeUiTest {
+        show(Server())
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        onNodeWithText("Skills").assertDoesNotExist()
+        onNodeWithText("Add custom").assertDoesNotExist()
     }
 }

@@ -403,6 +403,8 @@ internal fun AddCustomDialogs(model: AppsViewModel) {
     val state by model.state.collectAsState()
     when (adding) {
         AddCustom.SERVER -> AddServerDialog(model, state.redirectUri.orEmpty()) { model.add(null) }
+        AddCustom.SKILL_FROM_GITHUB -> ImportSkillDialog(model.skills) { model.add(null) }
+        AddCustom.SKILL -> WriteSkillDialog(model.skills) { model.add(null) }
         null -> Unit
     }
 }

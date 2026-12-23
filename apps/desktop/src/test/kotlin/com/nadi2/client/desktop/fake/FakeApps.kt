@@ -20,6 +20,9 @@ class FakeApps {
         path == "apps/accounts" -> 200 to """{"accounts":[$ACCOUNTS],"redirectUri":"$REDIRECT"}"""
         path == "apps/servers/test" -> 200 to """{"status":"ok","tools":["search_pages","read_page","create_page","list_spaces","comment"]}"""
         path == "apps/servers/wiki" && !post -> 200 to WIKI
+        path == "skills/library" -> 200 to LIBRARY
+        path == "skills/import/preview" -> 200 to FOUND
+        path.startsWith("skills/") && path.endsWith("/document") -> 200 to DOCUMENT
         path.endsWith("/client") && !post -> 200 to """{"providerName":"Figma","createUrl":"https://www.figma.com/developers/apps","secretRequired":true,"redirectUri":"$REDIRECT","clientId":null}"""
         else -> null
     }
@@ -56,5 +59,22 @@ class FakeApps {
         ).joinToString(",")
 
         private const val WIKI = """{"id":"wiki","name":"Company wiki","transport":"streamable_http","endpoint":"https://wiki.example.com/mcp","addressFrom":null,"headerKeys":["X-Team"],"hasSecret":true,"verbatimResults":false,"client":{"secretRequired":false,"redirectUri":"$REDIRECT","clientId":null},"revision":3}"""
+
+        private val EVERY_BOT = FakeBots.run { listOf(NADI, WRITER, TRAVEL) }.joinToString(",") { "\"$it\"" }
+
+        private val LIBRARY = """{"skills":[
+            {"id":"s1","name":"weekly-report","description":"Writes the Friday summary from this week's chats.","kind":"yours","editable":true,"removable":true,"botIds":["${FakeBots.WRITER}"]},
+            {"id":"s2","name":"supplier-prices","description":"Compares this week's supplier prices.","kind":"imported","removable":true,"removesAlso":["supplier-orders"],"source":{"label":"github.com/example/bakery-skills","url":"https://github.com/example/bakery-skills"},"botIds":[$EVERY_BOT]},
+            {"id":"s3","name":"pdf","description":"Reads, fills in and creates PDF files.","kind":"curated","mark":"PDF","category":"Documents","line":"Read, fill in and create PDF files","removable":true,"source":{"label":"github.com/example/pdf","url":"https://github.com/example/pdf"},"botIds":[$EVERY_BOT]}],
+            "ready":[
+            {"name":"pdf","mark":"PDF","category":"Documents","line":"Read, fill in and create PDF files","source":{"label":"github.com/example/pdf","url":"https://github.com/example/pdf"},"skillId":"s3"},
+            {"name":"spreadsheets","mark":"XL","category":"Documents","line":"Build and check spreadsheets","source":null,"skillId":null},
+            {"name":"slides","mark":"SL","category":"Documents","line":"Make presentations","source":null,"skillId":null},
+            {"name":"web-design","mark":"WD","category":"Design","line":"Design pages that look considered","source":null,"skillId":null}],
+            "taught":[{"id":"t1","name":"Post the morning menu","botId":"${FakeBots.WRITER}","botName":"Writer"}],"canShare":true}"""
+
+        private const val DOCUMENT = """{"content":"---\nname: weekly-report\ndescription: Writes the Friday summary from this week's chats.\n---\n\n## Steps\n\n1. Read this week's chats.\n2. Group what was decided by project.\n3. Keep it under one page.","body":"## Steps\n\n1. Read this week's chats.\n2. Group what was decided by project.\n3. Keep it under one page."}"""
+
+        private const val FOUND = """{"name":"bakery-skills","description":"Skills for a small bakery","source":"https://github.com/example/bakery-skills@1a2b3c","digest":"d1","link":{"label":"github.com/example/bakery-skills","url":"https://github.com/example/bakery-skills"},"skills":[{"name":"supplier-prices","description":"Compares this week's supplier prices.","files":3},{"name":"supplier-orders","description":"Drafts the weekly order.","files":1}],"notAdded":["2 hooks"],"added":false}"""
     }
 }

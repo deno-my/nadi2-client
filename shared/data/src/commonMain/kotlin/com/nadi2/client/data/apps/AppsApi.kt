@@ -247,6 +247,7 @@ private data class Ok(val ok: Boolean = true)
 /** App Connect on the App API: the catalog, the person's accounts, and connecting. */
 class AppsApi(private val transport: AppApiTransport) {
     val servers = CustomServers(transport)
+    val skills = SkillsApi(transport)
 
     /** The catalog in the person's language; [Tagged.NotModified] while [etag] still matches. */
     suspend fun catalog(etag: String?): Nadi2Result<Tagged<AppCatalog>> =
@@ -286,10 +287,6 @@ class AppsApi(private val transport: AppApiTransport) {
     /** Saves the client the person registered, then starts the sign-in. A null [secret] keeps the saved one. */
     suspend fun saveClient(id: String, clientId: String, secret: String?, client: SignInClient): Nadi2Result<AppSignInStart> =
         transport.send("POST", "${account(id)}/client", emptyList(), OAuthClientBody(clientId, secret, client.wire), OAuthClientBody.serializer(), AppSignInStart.serializer())
-
-    /** Adds a ready-made skill, one that comes with an app. */
-    suspend fun addSkill(name: String): Nadi2Result<Unit> =
-        transport.send("POST", "/skills/curated/${name.encodeURLPathPart()}/add", emptyList(), JsonObject(emptyMap()), JsonObject.serializer(), JsonObject.serializer()).map {}
 
     /** Finishes a sign-in the phone's sign-in sheet came back from. */
     suspend fun complete(sessionId: String, code: String, state: String): Nadi2Result<Unit> =

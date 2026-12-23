@@ -18,11 +18,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The two views of App Connect. */
-enum class AppsTab { ALL, CONNECTED }
+/** The views of App Connect; [SKILLS] only on a server that takes them from an app. */
+enum class AppsTab { ALL, CONNECTED, SKILLS }
 
 /** What "Add custom" adds. */
-enum class AddCustom { SERVER }
+enum class AddCustom { SERVER, SKILL_FROM_GITHUB, SKILL }
 
 /** A line App Connect shows for a moment. */
 sealed interface AppsToast {
@@ -44,6 +44,7 @@ class AppsViewModel(
 ) : ViewModel() {
     private val work: CoroutineScope = scope ?: viewModelScope
     val state = store.state
+    val skills = SkillsModel(store.api.skills, work)
 
     private val mutableTab = MutableStateFlow(AppsTab.ALL)
     val tab: StateFlow<AppsTab> = mutableTab.asStateFlow()
@@ -99,7 +100,10 @@ class AppsViewModel(
 
     fun refresh() {
         read = true
-        work.launch { store.refresh() }
+        work.launch {
+            store.refresh()
+            if (state.value.takesServers) skills.load()
+        }
     }
 
     private var read = false
@@ -201,8 +205,9 @@ class AppsViewModel(
     fun addSkills(appId: String, names: List<String>) {
         if (names.isEmpty()) return
         work.launch {
-            val missed = names.filter { store.api.addSkill(it) is Nadi2Result.Failure }
+            val missed = names.filter { store.api.skills.addReady(it) is Nadi2Result.Failure }
             mutableMissedSkills.update { it + (appId to missed) }
+            skills.load()
         }
     }
 
@@ -268,6 +273,10 @@ class AppsViewModel(
     companion object {
         /** Starts [open] for a custom server, which has no catalog app. */
         const val ACCOUNT_PREFIX = "account:"
+
+        /** Start [open] for a skill of the person's, by its id, and for a ready-made one, by its name. */
+        const val SKILL_PREFIX = "skill:"
+        const val READY_PREFIX = "ready:"
     }
 }
 

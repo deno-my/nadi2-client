@@ -934,6 +934,19 @@ fun main(args: Array<String>) {
                 scene.press("Edit")
                 scene.press("Advanced")
             }
+            appsShot("6d-skills", "Skills")
+            appsShot("6d-skill", "Skills") { it.press("weekly-report") }
+            appsShot("6d-skill-ready", "Skills") { it.press("spreadsheets") }
+            appsShot("6d-skill-write", null) { scene ->
+                scene.press("Add custom")
+                scene.press("Write a skill")
+            }
+            appsShot("6d-skill-import", null) { scene ->
+                scene.press("Add custom")
+                scene.press("Skill from GitHub")
+                scene.typeInto("GitHub repo or folder", "github.com/example/bakery-skills")
+                scene.press("Preview")
+            }
             shot("5k-settings", ready = inSettings) { Home(Destination.SETTINGS) }
             sectionShot("5e-memory", "Memory")
             sectionShot("5e-memory-note", "Memory") { it.press("Personal") }
