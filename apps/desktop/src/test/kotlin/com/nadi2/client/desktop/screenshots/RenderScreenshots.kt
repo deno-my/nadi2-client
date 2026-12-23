@@ -919,6 +919,21 @@ fun main(args: Array<String>) {
             appsShot("6b-app-skills", "Canva")
             appsShot("6b-app-needs-client", "Figma")
             appsShot("6b-app-client", "Figma") { it.press("Sign in") }
+            appsShot("6c-custom", null) { it.press("Connected  3") }
+            appsShot("6c-custom-add", null) { scene ->
+                scene.press("Add custom")
+                scene.press("Custom MCP server")
+                scene.typeInto("Name", "Company wiki")
+                scene.typeInto("Server URL", "https://wiki.example.com/mcp")
+                scene.press("Test connection")
+            }
+            appsShot("6c-custom-edit", null) { scene ->
+                scene.press("Connected  3")
+                scene.press("Company wiki")
+                scene.pressNamed("More for Company wiki")
+                scene.press("Edit")
+                scene.press("Advanced")
+            }
             shot("5k-settings", ready = inSettings) { Home(Destination.SETTINGS) }
             sectionShot("5e-memory", "Memory")
             sectionShot("5e-memory-note", "Memory") { it.press("Personal") }

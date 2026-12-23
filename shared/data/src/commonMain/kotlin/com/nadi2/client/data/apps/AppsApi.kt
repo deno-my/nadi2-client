@@ -224,7 +224,7 @@ private data class MicrosoftCompleteBody(val accountId: String, val state: Strin
 private data class BotsBody(val allBots: Boolean, val botIds: List<String>)
 
 @Serializable
-private data class RenameBody(val name: String)
+private data class RenameBody(val name: String, val description: String? = null)
 
 @Serializable
 private data class KeyBody(val key: String)
@@ -246,6 +246,8 @@ private data class Ok(val ok: Boolean = true)
 
 /** App Connect on the App API: the catalog, the person's accounts, and connecting. */
 class AppsApi(private val transport: AppApiTransport) {
+    val servers = CustomServers(transport)
+
     /** The catalog in the person's language; [Tagged.NotModified] while [etag] still matches. */
     suspend fun catalog(etag: String?): Nadi2Result<Tagged<AppCatalog>> =
         transport.getTagged("/apps/catalog", emptyList(), etag, AppCatalog.serializer())
@@ -319,8 +321,8 @@ class AppsApi(private val transport: AppApiTransport) {
     suspend fun test(id: String): Nadi2Result<AppAccount> =
         transport.send("POST", "${account(id)}/test", emptyList(), JsonObject(emptyMap()), JsonObject.serializer(), AppAccount.serializer())
 
-    suspend fun rename(id: String, name: String): Nadi2Result<Unit> =
-        transport.send("POST", "${account(id)}/rename", emptyList(), RenameBody(name), RenameBody.serializer(), JsonObject.serializer()).map { }
+    suspend fun rename(id: String, name: String, description: String? = null): Nadi2Result<Unit> =
+        transport.send("POST", "${account(id)}/rename", emptyList(), RenameBody(name, description), RenameBody.serializer(), JsonObject.serializer()).map { }
 
     /** Puts a new key on a key account; the app is asked first, and a refused key changes nothing. */
     suspend fun updateKey(id: String, key: String): Nadi2Result<Unit> =

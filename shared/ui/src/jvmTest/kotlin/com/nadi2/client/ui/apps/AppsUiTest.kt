@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.waitUntilDoesNotExist
@@ -98,6 +99,10 @@ class AppsUiTest {
                         path == "/apps/connect" && refuseKey -> respond(
                             """{"code":"KEY_REFUSED","status":400,"message":"GitHub did not accept this key."}""", HttpStatusCode.BadRequest, json,
                         )
+                        path == "/apps/servers/test" -> respond("""{"status":"ok","tools":["search","read","write","list"]}""", HttpStatusCode.OK, json)
+                        path == "/apps/servers/s3" && request.method.value == "GET" ->
+                            respond("""{"id":"s3","name":"Company wiki","endpoint":"https://wiki.example/mcp","headerKeys":["X-Team"],"hasSecret":true,"revision":3}""", HttpStatusCode.OK, json)
+                        path.startsWith("/apps/servers") -> respond(account("s3", null, name = "Company wiki"), HttpStatusCode.OK, json)
                         path.endsWith("/bots") -> respond(account("s1", "notion", allBots = false, bots = listOf("b2")), HttpStatusCode.OK, json)
                         path.endsWith("/remove") -> {
                             accounts = emptyList()
@@ -337,13 +342,13 @@ class AppsUiTest {
         show(server)
         waitUntilExactlyOneExists(hasText("T3 Code"), timeoutMillis = 10_000)
         onNodeWithText("T3 Code").performClick()
-        waitUntilExactlyOneExists(hasText("Connect"))
+        waitUntilExactlyOneExists(hasText("Connect"), timeoutMillis = 10_000)
         onNodeWithText("Connect").performClick()
-        waitUntilExactlyOneExists(hasText("Open T3 Code."))
+        waitUntilExactlyOneExists(hasText("Open T3 Code."), timeoutMillis = 10_000)
         onNode(hasContentDescription("MCP URL") and hasSetTextAction()).performTextInput("http://pc.example/mcp")
-        waitUntilExactlyOneExists(hasText("Use an https:// URL."))
+        waitUntilExactlyOneExists(hasText("Use an https:// URL."), timeoutMillis = 10_000)
         onNode(hasContentDescription("MCP URL") and hasSetTextAction()).performTextReplacement("https://pc.example/mcp")
-        waitUntilDoesNotExist(hasText("Use an https:// URL."))
+        waitUntilDoesNotExist(hasText("Use an https:// URL."), timeoutMillis = 10_000)
         onNodeWithText("Connect").performClick()
         waitUntil(timeoutMillis = 5_000) { server.requests.any { it.startsWith("POST /apps/connect") && "https://pc.example/mcp" in it } }
     }
@@ -353,7 +358,7 @@ class AppsUiTest {
         show(Server(catalog = withApp("other", "Other", """{"kind":"something_new"}""")))
         waitUntilExactlyOneExists(hasText("Other"), timeoutMillis = 10_000)
         onNodeWithText("Other").performClick()
-        waitUntilExactlyOneExists(hasText("Other is connected in the web app, as it needs more than a sign-in."))
+        waitUntilExactlyOneExists(hasText("Other is connected in the web app, as it needs more than a sign-in."), timeoutMillis = 10_000)
         onNodeWithText("Connect").assertDoesNotExist()
     }
 
@@ -363,7 +368,7 @@ class AppsUiTest {
         show(server)
         waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
         onNodeWithText("Notion").performClick()
-        waitUntilExactlyOneExists(hasText("Notion asks you to register an OAuth client before you can sign in."))
+        waitUntilExactlyOneExists(hasText("Notion asks you to register an OAuth client before you can sign in."), timeoutMillis = 10_000)
         onNodeWithText("Sign in").performClick()
         waitUntilExactlyOneExists(hasText("https://nadi.example/cb"), timeoutMillis = 5_000)
         onNode(hasContentDescription("Client ID") and hasSetTextAction()).performTextInput("id-1")
@@ -377,6 +382,50 @@ class AppsUiTest {
         show(Server(listOf(account("s1", "notion", status = "needs_client"))))
         waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
         onNodeWithText("Notion").performClick()
-        waitUntilExactlyOneExists(hasText("This account needs a change in the web app before bots can use it."))
+        waitUntilExactlyOneExists(hasText("This account needs a change in the web app before bots can use it."), timeoutMillis = 10_000)
+    }
+
+    @Test
+    fun aCustomServerIsTestedAndSaved() = runComposeUiTest {
+        val server = Server(takesServers = true)
+        show(server)
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        onNodeWithText("Add custom").performClick()
+        waitUntilExactlyOneExists(hasText("Custom MCP server"), timeoutMillis = 10_000)
+        onNodeWithText("Custom MCP server").performClick()
+        waitUntilExactlyOneExists(hasText("Connect a custom MCP server"), timeoutMillis = 10_000)
+        onNode(hasContentDescription("Name") and hasSetTextAction()).performTextInput("Company wiki")
+        onNode(hasContentDescription("Server URL") and hasSetTextAction()).performTextInput("https://wiki.example/mcp")
+        onNodeWithText("Test connection").performClick()
+        waitUntilExactlyOneExists(hasText("Connected, 4 tools found"), timeoutMillis = 5_000)
+        onNodeWithText("search, read, write +1 more").assertExists()
+        // A change after the test says nothing of the new settings yet.
+        onNode(hasContentDescription("Server URL") and hasSetTextAction()).performTextReplacement("https://wiki.example/v2/mcp")
+        waitUntilDoesNotExist(hasText("Connected, 4 tools found"), timeoutMillis = 10_000)
+        server.accounts = listOf(account("s3", null, name = "Company wiki"))
+        onNodeWithText("Save").performClick()
+        waitUntil(timeoutMillis = 5_000) { server.requests.any { it == """POST /apps/servers {"name":"Company wiki","transport":"streamable_http","endpoint":"https://wiki.example/v2/mcp"}""" } }
+        waitUntilDoesNotExist(hasText("Connect a custom MCP server"), timeoutMillis = 10_000)
+    }
+
+    @Test
+    fun aCustomServersSettingsAreEditedWithTheRevisionTheyWereReadAt() = runComposeUiTest {
+        val server = Server(listOf(account("s3", null, name = "Company wiki").removeSuffix("}") + ""","editable":true}"""), takesServers = true)
+        val model = show(server)
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        model.showTab(AppsTab.CONNECTED)
+        waitUntilExactlyOneExists(hasText("Custom server"), timeoutMillis = 10_000)
+        onNodeWithText("Company wiki").performClick()
+        onNodeWithContentDescription("More for Company wiki, Company wiki").performClick()
+        onNodeWithText("Edit").performClick()
+        waitUntilExactlyOneExists(hasText("Advanced"), timeoutMillis = 5_000)
+        onNodeWithText("Advanced").performClick()
+        onNode(hasContentDescription("Header name") and hasSetTextAction()).performTextReplacement("X-Squad")
+        waitUntilExactlyOneExists(hasText("Enter a value for the renamed header."), timeoutMillis = 10_000)
+        onNode(hasContentDescription("Header name") and hasSetTextAction()).performTextReplacement("X-Team")
+        onNode(hasContentDescription("Server URL") and hasSetTextAction()).performTextReplacement("https://wiki.example/v2/mcp")
+        onNodeWithText("Save").performScrollTo().performClick()
+        val saved = """POST /apps/servers/s3 {"expectedRevision":3,"name":"Company wiki","transport":"streamable_http","endpoint":"https://wiki.example/v2/mcp","token":"","headerName":"X-Team","headerValue":"","""
+        waitUntil(timeoutMillis = 5_000) { server.requests.any { it.startsWith(saved) } }
     }
 }

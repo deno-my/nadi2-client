@@ -290,4 +290,41 @@ class AppsStoreTest {
         assertEquals(BotAccess(false, listOf("b1", "b2")), BotAccess(false, listOf("b1")).with("b2", true, bots))
         assertEquals(BotAccess(false, bots), BotAccess().every(false, bots))
     }
+
+    private val wiki = ServerAccess(ServerTransport.STREAMABLE_HTTP, "https://wiki.example/mcp", secret = "t0")
+
+    @Test
+    fun aCustomServerIsAddedForEveryBot() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/apps/servers", """{"id":"w1","name":"Wiki","status":"connected"}""")
+        server.json("/api/app/apps/accounts", """{"accounts":[{"id":"w1","name":"Wiki","status":"connected"}]}""")
+        assertEquals(ConnectOutcome.Connected("w1"), store(server).addServer(" Wiki ", wiki, signsIn = false, client = null))
+        assertEquals("""{"name":"Wiki","transport":"streamable_http","endpoint":"https://wiki.example/mcp","secret":"t0"}""", server.bodies.single { it.isNotEmpty() })
+    }
+
+    @Test
+    fun aServerWhoseSignInFailsStaysAddedAndSaysWhy() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/apps/servers", """{"id":"w1","name":"Wiki","status":"needs_sign_in","kind":"sign_in"}""")
+        server.json("/api/app/apps/accounts", """{"accounts":[{"id":"w1","name":"Wiki","status":"needs_sign_in","kind":"sign_in"}]}""")
+        server.json("/api/app/apps/accounts/w1/sign-in", """{"message":"No sign-in there.","code":"BAD_REQUEST","status":400}""", HttpStatusCode.BadRequest)
+        val store = store(server)
+        assertEquals(ConnectOutcome.Connected("w1"), store.addServer("Wiki", wiki, signsIn = true, client = null))
+        assertEquals(AppsNotice.Refused("No sign-in there."), store.state.value.notice)
+
+        server.json("/api/app/apps/accounts/w1/sign-in", """{"message":"Add a client.","code":"MCP_OAUTH_CLIENT_REQUIRED","status":400}""", HttpStatusCode.BadRequest)
+        assertEquals(ConnectOutcome.NeedsClient("w1"), store.addServer("Wiki", wiki, signsIn = true, client = null))
+    }
+
+    @Test
+    fun aNewDescriptionAloneLeavesTheServersSettings() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/apps/accounts", """{"accounts":[{"id":"w1","name":"Wiki","editable":true}]}""")
+        server.json("/api/app/apps/accounts/w1/rename", """{"id":"w1","name":"Wiki"}""")
+        val store = store(server)
+        store.readAccounts()
+        store.saveServer("w1", null, "Wiki", "Specs")
+        assertEquals("""{"name":"Wiki","description":"Specs"}""", server.bodies.last { it.isNotEmpty() })
+        assertTrue(server.paths("/api/app/apps/servers/w1").isEmpty())
+    }
 }

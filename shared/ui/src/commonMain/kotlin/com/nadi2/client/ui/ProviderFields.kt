@@ -299,6 +299,21 @@ internal fun LinkText(text: String, onClick: () -> Unit, modifier: Modifier = Mo
     )
 }
 
+/** A line that opens what most people never need, such as "Advanced". */
+@Composable
+internal fun Disclosure(title: String, open: Boolean, onOpen: (Boolean) -> Unit) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    Row(
+        Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { onOpen(!open) }.heightIn(min = if (desktop) 24.dp else 44.dp).padding(end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Nadi2Icon(if (open) Nadi2Icons.ChevronDown else Nadi2Icons.ChevronRight, if (desktop) 16.dp else 18.dp, colors.mutedForeground)
+        Text(title, color = colors.foreground, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium))
+    }
+}
+
 /** A coloured notice: an icon, what happened, what it means, and what to do. */
 @Composable
 internal fun ProviderNotice(icon: ImageVector, color: Color, title: String, body: String, action: @Composable () -> Unit = {}) {

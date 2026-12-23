@@ -85,6 +85,9 @@ data class AppsState(
     val notice: AppsNotice? = null,
     val signingIn: SigningIn? = null,
 ) {
+    /** Custom servers can be added and edited here. */
+    val takesServers: Boolean get() = redirectUri != null
+
     val ready: Boolean get() = catalog != null && accountsRead
 
     fun app(appId: String?): CatalogApp? = appId?.let { id -> catalog?.apps?.firstOrNull { it.id == id } }
@@ -376,6 +379,41 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
         is Nadi2Result.Failure -> {
             mutableState.update { it.copy(notice = AppsNotice.Refused(result.error.message)) }
             null
+        }
+    }
+
+    /**
+     * Adds a custom server, and signs in to one that asks for it. It stays added when the sign-in
+     * is cancelled or its service wants a client first; its own page goes on from there.
+     */
+    suspend fun addServer(name: String, access: ServerAccess, signsIn: Boolean, client: ServerClient?): ConnectOutcome {
+        val added = when (val result = api.servers.add(name.trim(), access, client)) {
+            is Nadi2Result.Success -> result.value
+            is Nadi2Result.Failure -> return refused(result.error)
+        }
+        readAccounts()
+        if (!signsIn) return ConnectOutcome.Connected(added.id)
+        val outcome = signInAgain(added)
+        if (outcome is ConnectOutcome.Connected) api.test(added.id).let { if (it is Nadi2Result.Success) replace(it.value) }
+        // Trying again would add it twice, so what went wrong is said on its page.
+        if (outcome is ConnectOutcome.Failed) mutableState.update { it.copy(notice = AppsNotice.Refused(outcome.message)) }
+        return if (outcome is ConnectOutcome.NeedsClient) outcome else ConnectOutcome.Connected(added.id)
+    }
+
+    /** Saves a custom server's settings, then its [description] when that changed. */
+    suspend fun saveServer(id: String, edit: ServerEdit?, name: String, description: String?): Nadi2Result<AppAccount> {
+        if (edit != null) when (val saved = api.servers.save(id, edit)) {
+            is Nadi2Result.Success -> replace(saved.value)
+            is Nadi2Result.Failure -> return saved
+        }
+        val account = state.value.accounts.first { it.id == id }
+        if (description == null && name == account.name) return Nadi2Result.Success(account)
+        return when (val renamed = api.rename(id, name, description)) {
+            is Nadi2Result.Success -> {
+                readAccounts()
+                Nadi2Result.Success(state.value.accounts.firstOrNull { it.id == id } ?: account)
+            }
+            is Nadi2Result.Failure -> renamed
         }
     }
 

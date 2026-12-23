@@ -76,6 +76,7 @@ import com.nadi2.client.ui.resources.connected_apps
 import com.nadi2.client.ui.resources.connected_browse
 import com.nadi2.client.ui.resources.connected_custom
 import com.nadi2.client.ui.resources.connected_custom_row
+import com.nadi2.client.ui.resources.connected_custom_server
 import com.nadi2.client.ui.resources.connected_empty
 import com.nadi2.client.ui.resources.connected_empty_text
 import com.nadi2.client.ui.resources.connected_one_all
@@ -83,9 +84,9 @@ import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.flow.drop
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlinx.coroutines.flow.drop
 
 /**
  * The phone's App Connect, pushed from the chat list: a large title, the search, All apps and
@@ -103,7 +104,10 @@ fun PhoneAppConnectPage(model: AppsViewModel, bots: List<ChatRow>, onBack: () ->
     val connected = state.accounts.mapNotNull { it.appId }.distinct().size + state.custom.size
     Box(Modifier.fillMaxSize().background(colors.background)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) })
+            TopBar(
+                leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) },
+                trailing = { if (state.takesServers) AddCustomButton(model) },
+            )
             Text(
                 stringResource(Res.string.rail_connect),
                 Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp).semantics { heading() },
@@ -141,6 +145,7 @@ fun PhoneAppConnectPage(model: AppsViewModel, bots: List<ChatRow>, onBack: () ->
                 }
             }
         }
+        AddCustomDialogs(model)
         val toast = toastText(model)
         ArtifactNotice(toast.first, toast.second, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp))
     }
@@ -326,7 +331,7 @@ private fun PhoneConnected(model: AppsViewModel, state: AppsState, bots: List<Ch
             item { SmallLabel(stringResource(Res.string.connected_custom)) }
             itemsIndexed(custom, key = { _, a -> "x ${a.id}" }) { index, account: AppAccount ->
                 GroupedRow(index, custom.lastIndex) {
-                    AppRow(account.name, stringResource(Res.string.connected_custom_row), null, null, if (account.needsYou) AppMark.NEEDS_YOU else AppMark.NONE, custom = true) { model.openAccount(account) }
+                    AppRow(account.name, stringResource(if (state.takesServers) Res.string.connected_custom_server else Res.string.connected_custom_row), null, null, if (account.needsYou) AppMark.NEEDS_YOU else AppMark.NONE, custom = true) { model.openAccount(account) }
                 }
             }
         }

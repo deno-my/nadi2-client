@@ -120,6 +120,8 @@ import com.nadi2.client.ui.resources.bots_title
 import com.nadi2.client.ui.resources.common_cancel
 import com.nadi2.client.ui.resources.common_close
 import com.nadi2.client.ui.resources.connected_custom_server
+import com.nadi2.client.ui.resources.server_about
+import com.nadi2.client.ui.resources.server_edit
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -195,6 +197,12 @@ internal fun ColumnScope.AppPageBody(
             Spacer(Modifier.height(Nadi2Spacing.sm))
             AddAccountRow(model, app, busy || signingIn != null, onKeyForm)
         }
+        Spacer(Modifier.height(Nadi2Spacing.lg))
+    }
+    val about = subject.accounts.singleOrNull()?.description.orEmpty()
+    if (subject.custom && about.isNotBlank()) {
+        Label(stringResource(Res.string.server_about))
+        Panel { Text(about, Modifier.padding(if (desktop) 0.dp else Nadi2Spacing.md), color = colors.foreground, style = Nadi2Theme.type.body) }
         Spacer(Modifier.height(Nadi2Spacing.lg))
     }
     if (app != null && app.skills.isNotEmpty()) {
@@ -381,6 +389,7 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
     var disconnecting by remember { mutableStateOf(false) }
     var updatingKey by remember { mutableStateOf(false) }
     var botsOpen by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
     var askingClient by remember { mutableStateOf(false) }
     val state by model.state.collectAsState()
     val clientFor by model.clientFor.collectAsState()
@@ -431,7 +440,7 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
                     fix, size = ButtonSize.SMALL, pill = !desktop,
                 )
             }
-            if (!microsoft) AccountMore(model, account, appName, onRename = { renaming = true }, onUpdateKey = { updatingKey = true }, onDisconnect = { disconnecting = true })
+            if (!microsoft) AccountMore(model, account, appName, onRename = { renaming = true }, onEdit = ({ editing = true }).takeIf { app == null && account.editable }, onUpdateKey = { updatingKey = true }, onDisconnect = { disconnecting = true })
         }
         val note = when {
             !account.canManage && !microsoft -> stringResource(Res.string.account_managed)
@@ -486,19 +495,21 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
             destructive = true,
         )
     }
+    if (editing) EditServerDialog(model, account) { editing = false }
     if (updatingKey) KeyDialog(model, app, account) { updatingKey = false }
     if (askingClient) ClientDialog(model, account, appName) { askingClient = false }
 }
 
 /** The account's "…": Check connection, then what the person may change. */
 @Composable
-private fun AccountMore(model: AppsViewModel, account: AppAccount, appName: String, onRename: () -> Unit, onUpdateKey: () -> Unit, onDisconnect: () -> Unit) {
+private fun AccountMore(model: AppsViewModel, account: AppAccount, appName: String, onRename: () -> Unit, onEdit: (() -> Unit)?, onUpdateKey: () -> Unit, onDisconnect: () -> Unit) {
     val colors = Nadi2Theme.colors
     val menus = LocalMenuHost.current
     var anchor by remember { mutableStateOf(Rect.Zero) }
     val title = stringResource(Res.string.account_more, "$appName, ${account.name}")
     val check = stringResource(Res.string.account_check)
     val rename = stringResource(Res.string.app_account_rename)
+    val edit = stringResource(Res.string.server_edit)
     val signInAgain = stringResource(Res.string.account_sign_in_again)
     val updateKey = stringResource(Res.string.app_update_key)
     val disconnect = stringResource(Res.string.account_disconnect)
@@ -510,7 +521,7 @@ private fun AccountMore(model: AppsViewModel, account: AppAccount, appName: Stri
                     title = "$appName, ${account.name}",
                     items = listOfNotNull(
                         MenuItem(check, Nadi2Icons.RefreshCw) { model.test(account) }.takeIf { !account.cloudAgent },
-                        MenuItem(rename, Nadi2Icons.Pencil, onClick = onRename).takeIf { account.canManage && !account.cloudAgent },
+                        MenuItem(if (onEdit != null) edit else rename, Nadi2Icons.Pencil, onClick = onEdit ?: onRename).takeIf { account.canManage && !account.cloudAgent },
                         MenuItem(signInAgain, Nadi2Icons.KeyRound) { model.signInAgain(account) }.takeIf { account.canManage && account.kind == AccountKind.SIGN_IN && account.status != AccountStatus.NEEDS_CLIENT },
                         MenuItem(updateKey, Nadi2Icons.Key, onClick = onUpdateKey).takeIf { account.canManage && account.kind == AccountKind.KEY },
                         MenuItem(disconnect, Nadi2Icons.Trash2, destructive = true, startsGroup = true, onClick = onDisconnect).takeIf { account.canManage },

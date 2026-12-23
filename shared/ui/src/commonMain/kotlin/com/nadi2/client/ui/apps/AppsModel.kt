@@ -8,6 +8,8 @@ import com.nadi2.client.data.apps.AppsStore
 import com.nadi2.client.data.apps.BotAccess
 import com.nadi2.client.data.apps.CatalogApp
 import com.nadi2.client.data.apps.ConnectOutcome
+import com.nadi2.client.data.apps.ServerAccess
+import com.nadi2.client.data.apps.ServerClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,9 @@ import kotlinx.coroutines.launch
 
 /** The two views of App Connect. */
 enum class AppsTab { ALL, CONNECTED }
+
+/** What "Add custom" adds. */
+enum class AddCustom { SERVER }
 
 /** A line App Connect shows for a moment. */
 sealed interface AppsToast {
@@ -67,6 +72,15 @@ class AppsViewModel(
 
     /** The account whose service now asks for a client, to open its form. */
     val clientFor: StateFlow<String?> = mutableClientFor.asStateFlow()
+
+    private val mutableAdding = MutableStateFlow<AddCustom?>(null)
+
+    /** The form of something of the person's own that is open. */
+    val adding: StateFlow<AddCustom?> = mutableAdding.asStateFlow()
+
+    fun add(kind: AddCustom?) {
+        mutableAdding.value = kind
+    }
 
     private val mutableMissedSkills = MutableStateFlow<Map<String, List<String>>>(emptyMap())
 
@@ -165,6 +179,19 @@ class AppsViewModel(
 
     /** Saves the client [account]'s service asks for, then signs in. */
     fun saveClient(account: AppAccount, clientId: String, secret: String, onDone: (ConnectOutcome) -> Unit) = run(onDone) { store.saveClient(account, clientId, secret) }
+
+    /** Adds a custom server and opens its page. */
+    fun addServer(name: String, access: ServerAccess, signsIn: Boolean, client: ServerClient?, onDone: (ConnectOutcome) -> Unit) = run(onDone) {
+        store.addServer(name, access, signsIn, client).also { outcome ->
+            if (outcome is ConnectOutcome.Connected) {
+                showTab(AppsTab.CONNECTED)
+                state.value.accounts.firstOrNull { it.id == outcome.accountId }?.let {
+                    openAccount(it)
+                    if (it.connected) mutableToast.value = AppsToast.Connected(it.name)
+                }
+            }
+        }
+    }
 
     fun askClient(accountId: String?) {
         mutableClientFor.value = accountId

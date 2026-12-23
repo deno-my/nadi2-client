@@ -55,6 +55,6 @@ class FakeApps {
             account("wiki", null, "Company wiki", """"kind":"key","status":"connected","toolCount":5,"editable":true,"description":"Company wiki and specs""""),
         ).joinToString(",")
 
-        private const val WIKI = """{"id":"wiki","name":"Company wiki","transport":"streamable_http","endpoint":"https://wiki.example.com/mcp","addressFrom":null,"headerKeys":["Authorization"],"hasSecret":true,"verbatimResults":false,"client":{"secretRequired":false,"redirectUri":"$REDIRECT","clientId":null},"revision":3}"""
+        private const val WIKI = """{"id":"wiki","name":"Company wiki","transport":"streamable_http","endpoint":"https://wiki.example.com/mcp","addressFrom":null,"headerKeys":["X-Team"],"hasSecret":true,"verbatimResults":false,"client":{"secretRequired":false,"redirectUri":"$REDIRECT","clientId":null},"revision":3}"""
     }
 }

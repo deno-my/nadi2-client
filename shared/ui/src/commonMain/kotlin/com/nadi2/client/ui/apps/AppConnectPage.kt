@@ -41,12 +41,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -66,9 +69,15 @@ import com.nadi2.client.ui.PanelTitleTop
 import com.nadi2.client.ui.Spinner
 import com.nadi2.client.ui.artifacts.ArtifactNotice
 import com.nadi2.client.ui.components.BotAvatar
+import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CloseButton
 import com.nadi2.client.ui.components.EmptyState
+import com.nadi2.client.ui.components.LocalMenuHost
+import com.nadi2.client.ui.components.MenuItem
+import com.nadi2.client.ui.components.MenuRequest
+import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.SearchField
 import com.nadi2.client.ui.components.Segment
 import com.nadi2.client.ui.components.SegmentedControl
@@ -109,13 +118,15 @@ import com.nadi2.client.ui.resources.connected_custom_server
 import com.nadi2.client.ui.resources.connected_empty
 import com.nadi2.client.ui.resources.connected_empty_text
 import com.nadi2.client.ui.resources.connected_summary
+import com.nadi2.client.ui.resources.custom_add
+import com.nadi2.client.ui.resources.custom_add_server
 import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.flow.drop
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlinx.coroutines.flow.drop
 
 /** The narrowest a card of the computer's grid gets: 4 columns at a 1280-point window, 3 when narrower. */
 private val CardMinWidth = 250.dp
@@ -168,6 +179,7 @@ fun AppConnectPage(model: AppsViewModel, bots: List<ChatRow>, modifier: Modifier
         }
         val toastText = toastText(model)
         ArtifactNotice(toastText.first, toastText.second, Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp))
+        AddCustomDialogs(model)
         open?.let { key -> state.subject(key) }?.let { subject ->
             AppSheet(model, subject, bots, onClose = { model.open(null) })
         }
@@ -225,12 +237,29 @@ private fun Header(model: AppsViewModel, state: AppsState, tab: AppsTab, search:
                 placeholder = if (category != null) stringResource(Res.string.apps_search_in, category) else stringResource(Res.string.apps_search),
                 onClear = { search.clearText() },
             )
+            if (category == null && state.takesServers) {
+                Spacer(Modifier.width(Nadi2Spacing.sm))
+                AddCustomButton(model)
+            }
         }
         if (tab == AppsTab.ALL && category == null) {
             Spacer(Modifier.height(10.dp))
             Text(stringResource(Res.string.apps_intro), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
         }
     }
+}
+
+/** "Add custom": what the person can add that the catalog does not have. */
+@Composable
+internal fun AddCustomButton(model: AppsViewModel) {
+    val menus = LocalMenuHost.current
+    var anchor by remember { mutableStateOf(Rect.Zero) }
+    val title = stringResource(Res.string.custom_add)
+    val server = stringResource(Res.string.custom_add_server)
+    val open = { menus.open(MenuRequest(title, listOf(MenuItem(server, Nadi2Icons.Plug) { model.add(AddCustom.SERVER) }), anchor)) }
+    val at = Modifier.onGloballyPositioned { anchor = it.boundsInRoot() }
+    if (Nadi2Theme.isDesktop) Nadi2Button(title, open, at, variant = ButtonVariant.OUTLINE, icon = Nadi2Icons.Plus)
+    else Nadi2IconButton(Nadi2Icons.Plus, title, open, at, iconSize = 24.dp)
 }
 
 @Composable
@@ -389,7 +418,7 @@ private fun ConnectedTable(model: AppsViewModel, state: AppsState, bots: List<Ch
             Spacer(Modifier.height(Nadi2Spacing.xl))
             TableHead(stringResource(Res.string.connected_custom), "${custom.size}")
             Table(model, state, custom, bots, header = false)
-            Text(stringResource(Res.string.connected_custom_note), Modifier.padding(top = 10.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+            if (!state.takesServers) Text(stringResource(Res.string.connected_custom_note), Modifier.padding(top = 10.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
         }
     }
 }
