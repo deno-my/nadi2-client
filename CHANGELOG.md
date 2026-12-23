@@ -136,6 +136,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Settings on a phone lists its sections in a new order: General, Models, Approvals, Vault, Spaces, Memory, Voice and Computers, then Usage, Billing and Activity log. On a Mac, Approvals, Vault, Memory and Activity log are new sections.
 - The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.
 - "Continue in browser" and changing the server are only in development builds.
 - Integrations is now called App Connect, in English and Malay.

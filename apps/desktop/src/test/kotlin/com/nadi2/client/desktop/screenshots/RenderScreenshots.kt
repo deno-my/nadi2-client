@@ -473,7 +473,7 @@ fun main(args: Array<String>) {
                 shot("settings-account", ready = inSettings, interact = { it.press("Aina Rahman") }) { Home(Destination.SETTINGS) }
                 shot("settings-general", ready = inSettings, interact = { it.press("General") }) { Home(Destination.SETTINGS) }
                 shot("settings-model", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { it.press("Models") }) { Home(Destination.SETTINGS) }
-                shot("settings-soon", ready = inSettings, interact = { it.press("Memory") }) { Home(Destination.SETTINGS) }
+                shot("settings-soon", ready = inSettings, interact = { it.press("Voice") }) { Home(Destination.SETTINGS) }
                 // A chat part of the way back to the list, under a finger that came in from the left edge.
                 shot("back-swipe", ready = { loaded() && server.threadsServed.get() > 0 }, interact = { it.dragFromEdge(170f) }) { Home(HomeStart(chatWithBot = FakeBots.NADI)) }
             }
