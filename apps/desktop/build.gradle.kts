@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 plugins {
     id("nadi2.kotlin.jvm")
@@ -80,6 +81,37 @@ tasks.register<JavaExec>("runDemoServer") {
     mainClass.set("com.nadi2.client.desktop.demo.DemoServerKt")
 }
 
+// What a build given a provisioning profile is signed with: the profile under the one name macOS reads,
+// and entitlements.plist with the profile's app and team ids added. macOS refuses passkeys to an app
+// without the app id. Sign in with Apple is left out for a profile that does not allow it, as macOS
+// would not open the app.
+providers.gradleProperty("nadi2.macProvisioningProfile").orNull?.let { path ->
+    val signingFiles = tasks.register("macSigningFiles") {
+        val profile = rootProject.file(path)
+        val template = layout.projectDirectory.file("entitlements.plist").asFile
+        val output = layout.buildDirectory.dir("macSigning")
+        inputs.files(profile, template)
+        outputs.dir(output)
+        doLast {
+            val decode = ProcessBuilder("security", "cms", "-D", "-i", profile.path).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+            val allowed = decode.inputStream.bufferedReader().readText()
+            check(decode.waitFor() == 0) { "Cannot read the provisioning profile $profile" }
+            fun id(key: String) = checkNotNull(Regex("<key>$key</key>\\s*<string>([^<]+)</string>").find(allowed)) { "$profile has no $key" }.groupValues[1]
+            val ids = listOf("com.apple.application-identifier", "com.apple.developer.team-identifier")
+                .joinToString("") { "\t<key>$it</key>\n\t<string>${id(it)}</string>\n" }
+            var entitlements = template.readText().replace("</dict>", "$ids</dict>")
+            if ("com.apple.developer.applesignin" !in allowed) {
+                entitlements = entitlements.replace(Regex("\\s*<key>com\\.apple\\.developer\\.applesignin</key>\\s*<array>[\\s\\S]*?</array>"), "")
+                logger.warn("The provisioning profile does not allow Sign in with Apple; this app is signed without it.")
+            }
+            val directory = output.get().asFile
+            directory.resolve("entitlements.plist").writeText(entitlements)
+            profile.copyTo(directory.resolve("embedded.provisionprofile"), overwrite = true)
+        }
+    }
+    tasks.withType<AbstractJPackageTask>().configureEach { dependsOn(signingFiles) }
+}
+
 compose.desktop {
     application {
         mainClass = "com.nadi2.client.desktop.MainKt"
@@ -103,11 +135,11 @@ compose.desktop {
                 // A release build passes -Pnadi2.macBundleId=com.nadi2.desktop. See docs/releasing.md.
                 iconFile.set(layout.projectDirectory.file("icons/icon.icns"))
                 bundleID = providers.gradleProperty("nadi2.macBundleId").getOrElse("com.nadi2.desktop.dev")
-                // Sign in with Apple needs its entitlement, and macOS refuses to open an app that has
-                // the entitlement without the profile that allows it. So only a build given one gets both.
-                providers.gradleProperty("nadi2.macProvisioningProfile").orNull?.let { profile ->
-                    provisioningProfile.set(rootProject.file(profile))
-                    entitlementsFile.set(layout.projectDirectory.file(if (providers.gradleProperty("nadi2.macPasskeys").orNull == "true") "entitlements-passkeys.plist" else "entitlements.plist"))
+                // Passkeys and Sign in with Apple are entitlements, and macOS refuses to open an app that has
+                // one without the profile that allows it. So only a build given a profile gets them.
+                if (providers.gradleProperty("nadi2.macProvisioningProfile").isPresent) {
+                    provisioningProfile.set(layout.buildDirectory.file("macSigning/embedded.provisionprofile"))
+                    entitlementsFile.set(layout.buildDirectory.file("macSigning/entitlements.plist"))
                 }
             }
             windows { iconFile.set(layout.projectDirectory.file("icons/icon.ico")) }
