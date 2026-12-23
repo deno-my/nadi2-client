@@ -52,14 +52,14 @@ import com.nadi2.client.ui.resources.billing_by_web
 import com.nadi2.client.ui.resources.billing_cancel
 import com.nadi2.client.ui.resources.billing_cancels_on
 import com.nadi2.client.ui.resources.billing_credit
+import com.nadi2.client.ui.resources.billing_credit_bonus
 import com.nadi2.client.ui.resources.billing_credit_footer
 import com.nadi2.client.ui.resources.billing_credit_footer_free
 import com.nadi2.client.ui.resources.billing_credit_forever
+import com.nadi2.client.ui.resources.billing_credit_line
 import com.nadi2.client.ui.resources.billing_credit_monthly
-import com.nadi2.client.ui.resources.billing_credit_monthly_line
 import com.nadi2.client.ui.resources.billing_credit_pending
 import com.nadi2.client.ui.resources.billing_credit_purchased
-import com.nadi2.client.ui.resources.billing_credit_purchased_line
 import com.nadi2.client.ui.resources.billing_credit_resubscribe
 import com.nadi2.client.ui.resources.billing_credit_subscribe
 import com.nadi2.client.ui.resources.billing_credit_until
@@ -113,6 +113,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.drop
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -277,8 +278,7 @@ private fun DesktopCredit(viewModel: BillingViewModel, state: BillingUiState, pl
                     if (state.canAddCredit) Nadi2Button(stringResource(Res.string.billing_add_credit), viewModel::askToAddCredit, size = ButtonSize.SMALL, enabled = !state.busy)
                     else creditBlocked(state)?.let { Text(it, color = colors.mutedForeground, style = Nadi2Theme.type.secondary) }
                 }
-                monthlyText(plan)?.let { Text(stringResource(Res.string.billing_credit_monthly_line, it), color = colors.foreground, style = Nadi2Theme.type.secondary) }
-                purchasedText(plan)?.let { Text(stringResource(Res.string.billing_credit_purchased_line, it), color = colors.foreground, style = Nadi2Theme.type.secondary) }
+                for ((name, left) in creditLines(plan)) Text(stringResource(Res.string.billing_credit_line, name, left), color = colors.foreground, style = Nadi2Theme.type.secondary)
                 Text(creditNote(plan), Modifier.padding(top = 6.dp).widthIn(max = 720.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
             }
         }
@@ -366,10 +366,7 @@ private fun PhoneCredit(viewModel: BillingViewModel, state: BillingUiState, plan
     val colors = Nadi2Theme.colors
     val left = stringResource(Res.string.provider_credit_left, dollars(balanceUsd))
     val add = stringResource(Res.string.billing_add_credit)
-    val monthlyLabel = stringResource(Res.string.billing_credit_monthly)
-    val purchasedLabel = stringResource(Res.string.billing_credit_purchased)
-    val monthly = monthlyText(plan)
-    val purchased = purchasedText(plan)
+    val lines = creditLines(plan)
     val blocked = creditBlocked(state)
     SettingsSection(stringResource(Res.string.billing_credit), footer = creditNote(plan)) {
         custom {
@@ -379,8 +376,7 @@ private fun PhoneCredit(viewModel: BillingViewModel, state: BillingUiState, plan
             }
         }
         if (blocked != null) row(blocked, titleColor = colors.mutedForeground)
-        if (monthly != null) row(monthlyLabel, trailing = SettingsTrailing.Value(monthly))
-        if (purchased != null) row(purchasedLabel, trailing = SettingsTrailing.Value(purchased))
+        for ((name, amount) in lines) row(name, trailing = SettingsTrailing.Value(amount))
     }
     if (state.creditPending) Text(stringResource(Res.string.billing_credit_pending), Modifier.padding(horizontal = Nadi2Spacing.lg).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.foreground, style = Nadi2Theme.type.secondary)
 }
@@ -406,11 +402,32 @@ private fun creditBlocked(state: BillingUiState): String? = when {
     else -> stringResource(Res.string.billing_credit_subscribe)
 }
 
-@Composable
-private fun monthlyText(plan: PlanStatus): String? = plan.monthlyCredit?.let { stringResource(Res.string.billing_credit_until, dollars(it.usd), it.expiresAt.shortDay()) }
+/** Where credit comes from, by the name it has on the page. */
+internal enum class CreditSource(val title: StringResource) {
+    MONTHLY(Res.string.billing_credit_monthly),
+    BONUS(Res.string.billing_credit_bonus),
+    PURCHASED(Res.string.billing_credit_purchased),
+}
 
+/** The credit in the order it is spent: what expires sooner first, and purchased credit, which never does, last. */
+internal fun PlanStatus.creditSources(): List<CreditSource> {
+    val dated = listOfNotNull(
+        // Free and given plans come without monthly credit.
+        monthlyCredit?.takeIf { !complimentary && !freePlan }?.let { CreditSource.MONTHLY to it.expiresAt },
+        bonusCredit?.takeIf { it.usd > 0 }?.let { CreditSource.BONUS to it.expiresAt },
+    )
+    return dated.sortedBy { it.second }.map { it.first } + listOfNotNull(CreditSource.PURCHASED.takeIf { purchasedCreditUsd != null })
+}
+
+/** Each source's name with what is left of it, such as "$3.40, expires 16 Jan". */
 @Composable
-private fun purchasedText(plan: PlanStatus): String? = plan.purchasedCreditUsd?.let { stringResource(Res.string.billing_credit_forever, dollars(it)) }
+private fun creditLines(plan: PlanStatus): List<Pair<String, String>> = plan.creditSources().map { source ->
+    val dated = if (source == CreditSource.MONTHLY) plan.monthlyCredit else plan.bonusCredit
+    stringResource(source.title) to when {
+        source == CreditSource.PURCHASED || dated == null -> stringResource(Res.string.billing_credit_forever, dollars(plan.purchasedCreditUsd ?: 0.0))
+        else -> stringResource(Res.string.billing_credit_until, dollars(dated.usd), dated.expiresAt.shortDay())
+    }
+}
 
 @Composable
 private fun creditNote(plan: PlanStatus): String = stringResource(if (plan.standing == PlanStanding.FREE) Res.string.billing_credit_footer_free else Res.string.billing_credit_footer)

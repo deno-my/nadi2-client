@@ -24,9 +24,9 @@ data class PlanPrices(val month: Int, val year: Int) {
     fun of(interval: PlanInterval): Int = if (interval == PlanInterval.YEAR) year else month
 }
 
-/** Credit that comes with the plan and is gone at [expiresAt]. */
+/** Credit that is gone at [expiresAt]. */
 @Serializable
-data class MonthlyCredit(val usd: Double, val expiresAt: Instant)
+data class DatedCredit(val usd: Double, val expiresAt: Instant)
 
 /** The workspace's plan. What an older server does not say keeps its default. */
 @Serializable
@@ -57,7 +57,10 @@ data class PlanStatus(
     val currentPeriodEndsAt: Instant? = null,
     val cancelAtPeriodEnd: Boolean = false,
     val endedAt: Instant? = null,
-    val monthlyCredit: MonthlyCredit? = null,
+    /** Comes with the plan. */
+    val monthlyCredit: DatedCredit? = null,
+    /** Given by Nadi Bot, on any plan. */
+    val bonusCredit: DatedCredit? = null,
     val purchasedCreditUsd: Double? = null,
     val creditPurchasesEnabled: Boolean = true,
     /** Added to a credit payment, in hundredths of a percent. */

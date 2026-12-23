@@ -79,8 +79,6 @@
     <string name="billing_credit_footer_free">Pays for computers and hosted models. Your own keys don’t use credit. Purchased credit never expires.</string>
     <string name="billing_credit_monthly">Monthly credit</string>
     <string name="billing_credit_purchased">Purchased credit</string>
-    <string name="billing_credit_monthly_line">Monthly credit: %1$s</string>
-    <string name="billing_credit_purchased_line">Purchased credit: %1$s</string>
     <string name="billing_credit_until">$%1$s, expires %2$s</string>
     <string name="billing_credit_forever">$%1$s, never expires</string>
     <string name="billing_credit_resubscribe">Resubscribe to add credit.</string>
@@ -110,4 +108,6 @@
         <item quantity="other">Trial, %1$d days left</item>
     </plurals>
     <string name="billing_first_charge_amount">%1$s on %2$s</string>
+    <string name="billing_credit_bonus">Bonus credit</string>
+    <string name="billing_credit_line">%1$s: %2$s</string>
 </resources>

@@ -78,8 +78,6 @@
     <string name="billing_credit_footer_free">Untuk membayar komputer dan model yang dihoskan. Kunci anda sendiri tidak menggunakan kredit. Kredit yang dibeli tidak akan luput.</string>
     <string name="billing_credit_monthly">Kredit bulanan</string>
     <string name="billing_credit_purchased">Kredit yang dibeli</string>
-    <string name="billing_credit_monthly_line">Kredit bulanan: %1$s</string>
-    <string name="billing_credit_purchased_line">Kredit yang dibeli: %1$s</string>
     <string name="billing_credit_until">$%1$s, luput %2$s</string>
     <string name="billing_credit_forever">$%1$s, tidak akan luput</string>
     <string name="billing_credit_resubscribe">Langgan semula untuk menambah kredit.</string>
@@ -108,4 +106,6 @@
         <item quantity="other">Percubaan, %1$d hari lagi</item>
     </plurals>
     <string name="billing_first_charge_amount">%1$s pada %2$s</string>
+    <string name="billing_credit_bonus">Kredit bonus</string>
+    <string name="billing_credit_line">%1$s: %2$s</string>
 </resources>

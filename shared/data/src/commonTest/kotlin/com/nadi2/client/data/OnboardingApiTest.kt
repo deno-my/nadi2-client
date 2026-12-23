@@ -57,10 +57,11 @@ class OnboardingApiTest {
 
     @Test
     fun aPlanIsChosenWhileThereIsNone() = runTest {
-        val api = api("/billing/plan" to """{"access":false,"state":"none","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"storePurchasesEnabled":true}""")
+        val api = api("/billing/plan" to """{"access":false,"state":"none","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"storePurchasesEnabled":true,"bonusCredit":{"usd":0.99,"expiresAt":"2026-12-31T04:00:00.000Z"}}""")
         val plan = api.plan().getOrNull()!!
         assertTrue(plan.choosing)
         assertEquals(PlanPrices(500, 5000), plan.subscriptionPrices)
+        assertEquals(0.99, plan.bonusCredit?.usd)
         assertFalse(plan.copy(access = true).choosing)
         assertFalse(plan.copy(canManage = false).choosing)
         // A plan that ended is not a first choice.

@@ -223,6 +223,7 @@ fun main(args: Array<String>) {
             }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
             val billing = { scene: ImageComposeScene -> scene.press("Billing") }
             shot("2a-trial", ready = inSettings, setup = withCredit(""","state":"trialing","trialEndsAt":"${Clock.System.now() + 5.days}""""), interact = billing) { Home(Destination.SETTINGS) }
+            shot("2d-credit-cards", ready = inSettings, setup = withCredit(""","bonusCredit":{"usd":0.99,"expiresAt":"2026-12-31T04:00:00Z"}"""), interact = billing) { Home(Destination.SETTINGS) }
             if (phone) shot("2c-two-plans", ready = inSettings, setup = withCredit(""","subscriptionStore":"app_store""""), interact = { it.press("Billing") }) {
                 Home(Destination.SETTINGS)
                 DialogScrim(onDismiss = {}) { TwoPlansContent({}, {}) }

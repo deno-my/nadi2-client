@@ -28,7 +28,7 @@ import com.nadi2.client.data.billing.UsagePoint
 import com.nadi2.client.data.billing.UsageTotals
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChoice
-import com.nadi2.client.data.onboarding.MonthlyCredit
+import com.nadi2.client.data.onboarding.DatedCredit
 import com.nadi2.client.data.onboarding.PlanPrices
 import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.ui.OnboardingViewModelTest.FakeApi
@@ -57,7 +57,7 @@ class DesktopBillingUiTest {
     private val ends = Instant.parse("2027-01-16T04:00:00Z")
     private val plan = PlanStatus(
         true, "active", canManage = true, subscriptionPrices = PlanPrices(500, 5000), interval = "month", subscriptionStore = "web", hasCustomer = true,
-        currentPeriodEndsAt = ends, monthlyCredit = MonthlyCredit(3.4, ends), purchasedCreditUsd = 15.0, processingFeeBps = 550,
+        currentPeriodEndsAt = ends, monthlyCredit = DatedCredit(3.4, ends), purchasedCreditUsd = 15.0, processingFeeBps = 550,
     )
     private val billing = FakeBilling(plan)
     private val opened = mutableListOf<String>()
@@ -112,6 +112,11 @@ class DesktopBillingUiTest {
         for (text in listOf("Ended", "Your bots are paused.", "Resubscribe to use it.", "Resubscribe to add credit.")) onNodeWithText(text, substring = true).assertExists()
         onNodeWithText("Add credit").assertDoesNotExist()
         onNodeWithText("Resubscribe").assertExists()
+    }
+
+    @Test
+    fun bonusCreditSaysWhenItExpires() = page(plan.copy(bonusCredit = DatedCredit(0.99, Instant.parse("2026-12-31T04:00:00Z")))) {
+        onNodeWithText("Bonus credit: $0.99, expires 31 Dec").assertExists()
     }
 
     @Test

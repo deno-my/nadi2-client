@@ -4,6 +4,7 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.billing.CancelReason
+import com.nadi2.client.data.onboarding.DatedCredit
 import com.nadi2.client.data.onboarding.PlanInterval
 import com.nadi2.client.data.onboarding.PlanPrices
 import com.nadi2.client.data.onboarding.PlanStatus
@@ -45,6 +46,18 @@ class BillingViewModelTest {
         assertEquals(PlanStanding.UNPAID, standing(true, "none"))
         assertEquals(PlanStanding.FREE, PlanStatus(true, "canceled", freePlan = true).standing)
         assertEquals(PlanStanding.GIVEN, PlanStatus(true, "none", complimentary = true).standing)
+    }
+
+    @Test
+    fun creditThatExpiresSoonerIsSpentFirst() {
+        val soon = DatedCredit(0.99, Instant.parse("2026-12-31T00:00:00Z"))
+        val later = DatedCredit(3.4, Instant.parse("2027-01-16T00:00:00Z"))
+        val plan = active.copy(monthlyCredit = later, bonusCredit = soon, purchasedCreditUsd = 15.0)
+        assertEquals(listOf(CreditSource.BONUS, CreditSource.MONTHLY, CreditSource.PURCHASED), plan.creditSources())
+        assertEquals(listOf(CreditSource.MONTHLY, CreditSource.BONUS, CreditSource.PURCHASED), plan.copy(monthlyCredit = soon, bonusCredit = later).creditSources())
+        assertEquals(listOf(CreditSource.MONTHLY, CreditSource.PURCHASED), plan.copy(bonusCredit = soon.copy(usd = 0.0)).creditSources())
+        // Free has no monthly credit, but can be given a bonus.
+        assertEquals(listOf(CreditSource.BONUS, CreditSource.PURCHASED), plan.copy(freePlan = true).creditSources())
     }
 
     @Test
