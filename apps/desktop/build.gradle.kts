@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
@@ -110,6 +111,32 @@ providers.gradleProperty("nadi2.macProvisioningProfile").orNull?.let { path ->
         }
     }
     tasks.withType<AbstractJPackageTask>().configureEach { dependsOn(signingFiles) }
+}
+
+// Why the Mac app asks for the microphone, in Malay, with the iPhone app's words. The English is in
+// Info.plist below, which macOS uses for every other language. The folder is called Resources because
+// it is added to the app's own, before the app is signed.
+if (System.getProperty("os.name").startsWith("Mac")) {
+    val macLanguages = tasks.register("macLanguages") {
+        val words = rootProject.file("apps/ios/Nadi2/InfoPlist.xcstrings")
+        val output = layout.buildDirectory.dir("macLanguages/Resources")
+        inputs.file(words)
+        outputs.dir(output)
+        doLast {
+            fun Any?.at(key: String) = checkNotNull((this as? Map<*, *>)?.get(key)) { "$words has no $key" }
+            val reason = "NSMicrophoneUsageDescription"
+            val malay = JsonSlurper().parse(words).at("strings").at(reason).at("localizations").at("ms").at("stringUnit").at("value").toString()
+            val file = output.get().file("ms.lproj/InfoPlist.strings").asFile
+            file.parentFile.mkdirs()
+            file.writeText("\"$reason\" = \"${malay.replace("\\", "\\\\").replace("\"", "\\\"")}\";\n")
+        }
+    }
+    tasks.withType<AbstractJPackageTask>().configureEach {
+        if (targetFormat == TargetFormat.AppImage) {
+            inputs.files(macLanguages)
+            freeArgs.addAll("--app-content", layout.buildDirectory.dir("macLanguages/Resources").get().asFile.path)
+        }
+    }
 }
 
 compose.desktop {
