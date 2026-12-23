@@ -242,6 +242,13 @@ fun main(args: Array<String>) {
                 Home(Destination.SETTINGS)
                 DialogScrim(onDismiss = {}) { TwoPlansContent({}, {}) }
             }
+            val withRoles = { server.providers = FakeProviders(roles = true) }
+            shot("4a-media-none", ready = inSettings, setup = withRoles, interact = { scene ->
+                scene.press("Models")
+                scene.settle(millis = 800)
+                scene.reveal(if (phone) "Image model" else "Default models")
+                if (phone) scene.press("None") else scene.pressNamed("Image model")
+            }) { Home(Destination.SETTINGS) }
             if (!phone) shot("settings-models", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { scene ->
                 scene.press("Models")
                 scene.settle(millis = 800)
@@ -787,6 +794,14 @@ private const val COPY_TITLE = "Copy “visibility-rules-and-every-case-the-tran
 private fun ImageComposeScene.press(text: String) {
     val node = nodes().last { n -> SemanticsActions.OnClick in n.config && (text in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() || n.children.any { text in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() } || (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == text }) }
     node.config[SemanticsActions.OnClick].action?.invoke()
+    settle(millis = 700)
+}
+
+/** Scrolls the page until the last [text] on it is near its top, or as far as the page goes. */
+private fun ImageComposeScene.reveal(text: String) {
+    val at = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
+    val page = generateSequence(at.parent) { it.parent }.first { n -> SemanticsActions.ScrollBy in n.config && n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }
+    page.config[SemanticsActions.ScrollBy].action?.invoke(0f, at.positionInRoot.y - page.positionInRoot.y - 40f)
     settle(millis = 700)
 }
 

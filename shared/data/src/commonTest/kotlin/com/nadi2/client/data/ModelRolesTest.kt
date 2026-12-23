@@ -102,6 +102,8 @@ class ModelRolesTest {
         assertNull(media[MediaKind.VIDEO].chosen)
         api.setMedia(MediaKind.IMAGE, media[MediaKind.IMAGE].options.first())
         assertEquals("""POST /models/media/image {"credentialId":"c1","modelId":"img"}""", sent.last())
+        api.setMedia(MediaKind.IMAGE, null)
+        assertEquals("""POST /models/media/image {"credentialId":null,"modelId":null}""", sent.last())
     }
 
     private val connected = ConnectedProviders(setOf("openrouter"), known = true, connections = listOf(ConnectedAccount("c1", "openrouter", "Work")))

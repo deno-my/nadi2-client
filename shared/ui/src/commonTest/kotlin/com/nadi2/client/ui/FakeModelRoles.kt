@@ -67,5 +67,5 @@ internal class FakeModelRoles(main: BotModels = BotModels(BotModel("anthropic", 
 
     override suspend fun media() = answer { shownMedia }
 
-    override suspend fun setMedia(kind: MediaKind, model: MediaModel) = answer { shownMedia.with(kind, shownMedia[kind].choose(model)).also { shownMedia = it } }
+    override suspend fun setMedia(kind: MediaKind, model: MediaModel?) = answer { shownMedia.with(kind, shownMedia[kind].choose(model)).also { shownMedia = it } }
 }

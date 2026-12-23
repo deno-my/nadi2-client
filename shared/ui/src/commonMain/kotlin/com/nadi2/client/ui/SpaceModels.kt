@@ -43,6 +43,8 @@ import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.*
+import com.nadi2.client.ui.resources.role_same_as_main
+import com.nadi2.client.ui.resources.space_models_none
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.pluralStringResource
@@ -113,7 +115,7 @@ private fun FixedRole(state: SpaceModelsUiState, role: ModelRole, extra: @Compos
 
 /** The image and video models, each shown once one of the person's connections makes them. */
 @Composable
-private fun MediaSettings(state: SpaceModelsUiState, onChoose: (MediaKind, MediaModel) -> Unit) {
+private fun MediaSettings(state: SpaceModelsUiState, onChoose: (MediaKind, MediaModel?) -> Unit) {
     val media = state.media ?: return
     val kinds = MediaKind.entries.filter { media[it].options.isNotEmpty() }.ifEmpty { return }
     val titles = kinds.associateWith { stringResource(if (it == MediaKind.IMAGE) Res.string.space_models_image else Res.string.space_models_video) }
@@ -133,16 +135,22 @@ private fun MediaSettings(state: SpaceModelsUiState, onChoose: (MediaKind, Media
 
 private val MediaModel.key: String get() = "$credentialId $modelId"
 
-private fun MediaChoice.toOptions() = options.map { SelectOption(it.key, it.label, it.connectionLabel) }
+/** What runs while no model is chosen, as the server says. */
+@Composable
+private fun MediaChoice.emptyLabel(): String = stringResource(if (usesMainModel) Res.string.role_same_as_main else Res.string.space_models_none)
 
-private fun MediaChoice.find(key: String) = options.first { it.key == key }
+/** The models, after the choice of none. */
+@Composable
+private fun MediaChoice.toOptions() = listOf(SelectOption("", emptyLabel())) + options.map { SelectOption(it.key, it.label, it.connectionLabel) }
+
+private fun MediaChoice.find(key: String) = options.firstOrNull { it.key == key }
 
 @Composable
-private fun MediaField(choice: MediaChoice, title: String, onChoose: (MediaModel) -> Unit) =
-    SelectField(title, choice.toOptions(), choice.chosen?.key ?: stringResource(Res.string.bot_model_choose), { onChoose(choice.find(it)) }, Modifier.width(270.dp))
+private fun MediaField(choice: MediaChoice, title: String, onChoose: (MediaModel?) -> Unit) =
+    SelectField(title, choice.toOptions(), choice.chosen?.key.orEmpty(), { onChoose(choice.find(it)) }, Modifier.width(270.dp))
 
 @Composable
-private fun MediaRow(choice: MediaChoice, title: String, onChoose: (MediaModel) -> Unit) = Box {
+private fun MediaRow(choice: MediaChoice, title: String, onChoose: (MediaModel?) -> Unit) = Box {
     val colors = Nadi2Theme.colors
     val chosen = choice.chosen
     var open by remember { mutableStateOf(false) }
@@ -155,7 +163,7 @@ private fun MediaRow(choice: MediaChoice, title: String, onChoose: (MediaModel) 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(chosen?.label ?: stringResource(Res.string.bot_model_choose), color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(chosen?.label ?: choice.emptyLabel(), color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (chosen != null) Text(chosen.connectionLabel, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)

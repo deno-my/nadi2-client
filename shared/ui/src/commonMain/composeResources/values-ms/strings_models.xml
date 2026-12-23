@@ -78,4 +78,5 @@
     <plurals name="own_models_done">
         <item quantity="other">%1$d bot kini menggunakan lalai ruang.</item>
     </plurals>
+    <string name="space_models_none">Tiada</string>
 </resources>

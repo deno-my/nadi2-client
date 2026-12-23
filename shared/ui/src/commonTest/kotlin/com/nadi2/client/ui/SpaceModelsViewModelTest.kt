@@ -126,6 +126,19 @@ class SpaceModelsViewModelTest {
     }
 
     @Test
+    fun clearsTheImageModelAndPutsItBackWhenRefused() = runTest {
+        val model = model()
+        model.setMedia(MediaKind.IMAGE, null)
+        assertEquals(null, model.state.value.media?.image?.chosen)
+        assertEquals(null, roles.shownMedia.image.chosen)
+        model.setMedia(MediaKind.IMAGE, roles.image)
+        roles.failure = Nadi2Error.Unexpected("")
+        model.setMedia(MediaKind.IMAGE, null)
+        assertEquals(roles.image, model.state.value.media?.image?.chosen)
+        assertTrue(model.state.value.mediaNotice != null)
+    }
+
+    @Test
     fun nothingIsClearedBeforeItIsConfirmed() = runTest {
         val model = model()
         assertEquals(listOf(writer, researcher), model.state.value.ownModels)

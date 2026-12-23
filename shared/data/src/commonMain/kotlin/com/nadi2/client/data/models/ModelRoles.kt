@@ -71,10 +71,16 @@ data class MediaModel(
 
 /** The models that make images or videos, and the one bots use. */
 @Serializable
-data class MediaChoice(val options: List<MediaModel>, private val selected: Selected?) {
+data class MediaChoice(
+    val options: List<MediaModel>,
+    private val selected: Selected?,
+    /** While nothing is chosen, the main model makes them itself. */
+    val usesMainModel: Boolean = false,
+) {
     val chosen: MediaModel? get() = options.firstOrNull { it.credentialId == selected?.credentialId && it.modelId == selected.modelId }
 
-    fun choose(model: MediaModel) = copy(selected = Selected(model.credentialId, model.modelId))
+    /** Null chooses none. */
+    fun choose(model: MediaModel?) = copy(selected = model?.let { Selected(it.credentialId, it.modelId) })
 
     @Serializable
     data class Selected(val credentialId: String, val modelId: String)
@@ -99,7 +105,8 @@ interface ModelRolesApi {
 
     suspend fun media(): Nadi2Result<MediaModels>
 
-    suspend fun setMedia(kind: MediaKind, model: MediaModel): Nadi2Result<MediaModels>
+    /** Null leaves the kind without a model of its own. */
+    suspend fun setMedia(kind: MediaKind, model: MediaModel?): Nadi2Result<MediaModels>
 }
 
 class AppApiModelRoles(private val transport: AppApiTransport) : ModelRolesApi {
@@ -118,8 +125,14 @@ class AppApiModelRoles(private val transport: AppApiTransport) : ModelRolesApi {
 
     override suspend fun media() = transport.get("/models/media", emptyList(), MediaModels.serializer())
 
-    override suspend fun setMedia(kind: MediaKind, model: MediaModel) =
-        transport.send("POST", "/models/media/${kind.wire}", emptyList(), MediaChoice.Selected(model.credentialId, model.modelId), MediaChoice.Selected.serializer(), MediaModels.serializer())
+    override suspend fun setMedia(kind: MediaKind, model: MediaModel?): Nadi2Result<MediaModels> {
+        // Both are sent even when null, which is what clears it.
+        val body = buildJsonObject {
+            put("credentialId", model?.credentialId)
+            put("modelId", model?.modelId)
+        }
+        return transport.send("POST", "/models/media/${kind.wire}", emptyList(), body, JsonObject.serializer(), MediaModels.serializer())
+    }
 
     /** The thinking level is sent even when null: left out, the server keeps the one before. */
     private fun BotModel.toJson() = buildJsonObject {

@@ -120,6 +120,24 @@ class SpaceModelsUiTest {
         assertEquals(roles.otherImage, roles.shownMedia.image.chosen)
     }
 
+    @Test
+    fun theImageModelCanBeCleared() = runComposeUiTest {
+        show(Nadi2FormFactor.TOUCH)
+        onNodeWithText("GPT Image 2").performClick()
+        onNodeWithText("None").performClick()
+        waitForIdle()
+        assertEquals(null, roles.shownMedia.image.chosen)
+        onNodeWithText("None").assertExists()
+    }
+
+    @Test
+    fun withNoImageModelTheMainOneIsNamedWhereItMakesThem() = runComposeUiTest {
+        roles.shownMedia = roles.shownMedia.copy(image = roles.shownMedia.image.choose(null).copy(usesMainModel = true))
+        show(Nadi2FormFactor.TOUCH)
+        onAllNodesWithText("Same as main model").assertCountEquals(2)
+        onNodeWithText("None").assertDoesNotExist()
+    }
+
     private fun ComposeUiTest.confirm() {
         onNodeWithText("Switch 2 bots to the space default?").assertExists()
         onNodeWithText("Their own model and backup models are cleared. You can pick them again in each bot.").assertExists()

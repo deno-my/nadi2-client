@@ -84,4 +84,5 @@
         <item quantity="one">%1$d bot now uses the space default.</item>
         <item quantity="other">%1$d bots now use the space default.</item>
     </plurals>
+    <string name="space_models_none">None</string>
 </resources>

@@ -179,8 +179,8 @@ class SpaceModelsViewModel(
         return if (choice == null) level else choice.savedThinking(level)
     }
 
-    /** Shows the choice at once, and puts it back with the reason when the server refuses. */
-    fun setMedia(kind: MediaKind, model: MediaModel) {
+    /** Shows the choice at once, and puts it back with the reason when the server refuses. A null [model] chooses none. */
+    fun setMedia(kind: MediaKind, model: MediaModel?) {
         val before = state.value.media ?: return
         if (savingMedia?.isActive == true || before[kind].chosen == model) return
         val space = spaceId
