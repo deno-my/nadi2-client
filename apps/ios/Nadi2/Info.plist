@@ -7,6 +7,20 @@
 	<!-- The app uses only the system's HTTPS, which is exempt from export compliance documents. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- Links that open a screen of the app. A Debug build has a scheme of its own, so it takes no links from an installed release. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(NADI_LINK_SCHEME)</string>
+			</array>
+		</dict>
+	</array>
 	<!-- Lets the notification extension show a message with its sender. -->
 	<key>NSUserActivityTypes</key>
 	<array>

@@ -15,6 +15,7 @@ struct ContentView: View {
     var body: some View {
         ComposeView()
             .ignoresSafeArea()
+            .onOpenURL { IosLinks.shared.open(url: $0.absoluteString) }
             // The launch screen's colour, so nothing flashes between it and the first frame.
             .background(Color("LaunchBackground"))
     }

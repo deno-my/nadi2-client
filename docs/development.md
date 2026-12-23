@@ -115,6 +115,8 @@ It does not run the notification extension, so the bot's picture shows only on a
 
 `NADI2_DEMO_UPDATES=<address>` lets a packaged copy of the demo update itself from a feed on this computer (see [releasing.md](releasing.md#mac-updates) for its form).
 
+To try a link, use a test build's scheme: `xcrun simctl openurl booted 'nadi2dev://thread?botId=<bot>&spaceId=<space>'` in the simulator, or `open 'nadi2dev://app/<bot>'` for a packaged Mac app. `AppLink` lists the places a link can name.
+
 `NADI2_DEMO_STEPS=<file>` makes the demo follow the lines added to that file, such as `click 200 500`, `type aina@example.com` or `key 27`, to take screenshots of the real window without touching the mouse (`DemoSteps.kt`). `NADI2_DEMO_PAGE=slow`, `missing` or `framed` changes how the demo's saved page is served (`Showcase.kt`). `NADI2_DEMO_VIDEO=<file>` puts that video in the demo's chat in place of its own, to try it in the player. The demo's Ops chat holds the transcript cases the current Nadi Bot app handles: a routine's hidden prompt, reactions, answered permissions of each kind and one still waiting; `renderScreenshots` draws it as the `parity-*` shots.
 
 Render the screens and the design-system components offscreen to `apps/desktop/build/screenshots/` with the same data (no window needed). Each shot is drawn at the design mockups' sizes, an iPhone (390 by 844 points) and a Mac window (1280 by 800), in light and dark, at 2x:

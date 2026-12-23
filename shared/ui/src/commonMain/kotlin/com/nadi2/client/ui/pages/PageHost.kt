@@ -34,7 +34,11 @@ class PageHost(private val reads: PageReads) {
     /** Prints the page that shows; null while none does, and where it cannot be printed. */
     var paper: PagePaper? by mutableStateOf(null)
 
-    fun open(page: PageRequest) {
+    /** The chat a link opened the page beside, which may still be on its way in. */
+    private var chat: Any? = null
+
+    fun open(page: PageRequest, beside: Any? = null) {
+        chat = beside
         if (page == request) return
         request = page
         this.page = null
@@ -42,8 +46,14 @@ class PageHost(private val reads: PageReads) {
 
     fun close() {
         request = null
+        chat = null
         page = null
         fullSize = false
+    }
+
+    /** Closes the page as [chat] goes away, unless it was opened beside the chat that takes its place. */
+    fun chatLeft(chat: Any) {
+        if (this.chat == null || this.chat == chat) close()
     }
 
     /** Reads the open page, unless it is here already. */

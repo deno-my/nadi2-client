@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -109,6 +110,8 @@ import com.nadi2.client.data.notify.ChatAlert
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.onboarding.FirstStep
 import com.nadi2.client.data.onboarding.checklist
+import com.nadi2.client.data.links.AppLink
+import com.nadi2.client.data.links.AppPlace
 import com.nadi2.client.data.pages.readPage
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
@@ -187,7 +190,9 @@ import com.nadi2.client.ui.pages.LocalAllPagePreviews
 import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.pages.LocalPageHost
 import com.nadi2.client.ui.pages.LocalPagePreviews
+import com.nadi2.client.ui.pages.PageContent
 import com.nadi2.client.ui.pages.PageHost
+import com.nadi2.client.ui.pages.PhonePageBar
 import com.nadi2.client.ui.pages.PageMinWidth
 import com.nadi2.client.ui.pages.PagePanel
 import com.nadi2.client.ui.pages.PagePreviews
@@ -244,6 +249,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
@@ -963,16 +969,88 @@ private fun HomeContent(
         if (!sidebarState.expanded) sidebar.toggle()
         focusSearch++
     }
-    // A chat asked for from outside the app takes the place of what covers the chats.
-    val showCommanded: (SearchTarget, ChatRow) -> Unit = { found, row ->
+    // Whether the window shows the chat list and the chat side by side, set where that is decided below.
+    var wide by remember { mutableStateOf(true) }
+    // What is asked for from outside the app takes the place of what covers the chats.
+    val uncover: () -> Unit = {
         phoneArtifact = null
         botArtifacts = null
         profileBot = null
         settingsModel.closePage()
         pages?.close()
+    }
+    val showCommanded: (SearchTarget, ChatRow) -> Unit = { found, row ->
+        uncover()
         openFoundRow(found, row)
     }
+    // A saved page a link named: beside its bot's chat once that is open, or on its own.
+    var pageToOpen by remember { mutableStateOf<LinkedPage?>(null) }
+    LaunchedEffect(openChat?.key, pageToOpen) {
+        val linked = pageToOpen?.takeIf { it.chat == null || it.chat == openChat?.key } ?: return@LaunchedEffect
+        pages?.open(linked.page, beside = linked.chat)
+        // With no chat to stand beside, a computer shows it over the window. A phone always does.
+        pages?.fullSize = wide && openChat == null
+        if (linked.chat != null || wide) pageToOpen = null
+    }
+    val linkedPageAlone = !wide && pageToOpen?.chat == null && pageToOpen != null && pages?.request == pageToOpen?.page
+    fun showPlace(place: AppPlace) {
+        uncover()
+        fun settings(page: SettingsPage) {
+            if (page in ServedSettingsPages && page !in settingsModel.state.value.served) settingsModel.closePage() else settingsModel.openPage(page)
+            destination = Destination.SETTINGS
+        }
+        when (place) {
+            AppPlace.HOME -> if (!wide) openChat = null
+            AppPlace.SEARCH -> {
+                if (!wide) openChat = null
+                searchChats()
+            }
+            AppPlace.NEW_BOT -> openNewBot()
+            AppPlace.BOT_TEMPLATES -> currentOpenTemplates?.invoke()
+            AppPlace.ARCHIVED_BOTS -> {
+                if (!wide) openChat = null
+                openArchived()
+            }
+            AppPlace.ARTIFACTS -> if (wide) destination = Destination.ARTIFACTS else settings(SettingsPage.ARTIFACTS)
+            AppPlace.APPS -> destination = Destination.CONNECT
+            AppPlace.USAGE -> if (wide) destination = Destination.USAGE else settings(SettingsPage.USAGE)
+            AppPlace.SETTINGS -> destination = Destination.SETTINGS
+            AppPlace.GENERAL -> settings(SettingsPage.GENERAL)
+            AppPlace.LANGUAGE -> {
+                settings(SettingsPage.GENERAL)
+                if (!wide) settingsModel.openGeneral(GeneralPage.LANGUAGE)
+            }
+            AppPlace.ACCOUNT -> settings(if (wide) SettingsPage.GENERAL else SettingsPage.ACCOUNT)
+            AppPlace.MODELS -> settings(SettingsPage.MODELS)
+            AppPlace.APPROVALS -> settings(SettingsPage.APPROVALS)
+            AppPlace.VAULT -> settings(SettingsPage.VAULT)
+            AppPlace.SPACES -> settings(SettingsPage.SPACES)
+            AppPlace.MEMORY -> settings(SettingsPage.MEMORY)
+            AppPlace.VOICE -> settings(SettingsPage.VOICE)
+            AppPlace.BILLING -> settings(SettingsPage.BILLING)
+            AppPlace.ACTIVITY_LOG -> settings(SettingsPage.ACTIVITY_LOG)
+        }
+        if (place == AppPlace.HOME || place == AppPlace.ARCHIVED_BOTS) destination = Destination.CHATS
+    }
     LaunchedEffect(commands) {
+        var opening: Job? = null
+        // The list may still be on its way when a notification or a link started the app, and may not have a new chat yet.
+        suspend fun find(found: SearchTarget): ChatRow? {
+            store.state.first { it.loaded && !it.unreachable || it.list.foundRow(found) != null }
+            if (store.state.value.list.foundRow(found) == null) store.refresh()
+            return store.state.value.list.foundRow(found)
+        }
+        // Another organization is entered only when the person is in it.
+        suspend fun openChatOf(found: SearchTarget) {
+            val row = find(found)
+            if (row != null) showCommanded(found, row)
+            else if (organizations.has(found.spaceId.ifEmpty { null })) organizations.enter(found.spaceId, found)
+        }
+        // What is asked for last is what opens.
+        fun outside(open: suspend () -> Unit) {
+            opening?.cancel()
+            opening = launch { withTimeoutOrNull(OPEN_CHAT_WAIT) { open() } }
+        }
         commands.commands.collect { command ->
             when (command) {
                 AppCommand.NewChat -> openNewBot()
@@ -995,15 +1073,60 @@ private fun HomeContent(
                 }
                 // The open chat answers these.
                 AppCommand.ModelPicker, AppCommand.NextThinking -> Unit
-                is AppCommand.OpenChat -> launch {
-                    val found = SearchTarget(command.spaceId.orEmpty(), command.botId.orEmpty(), command.messageId, groupId = command.groupId)
-                    // The list may still be on its way when a notification started the app, and may not have a new chat yet.
-                    withTimeoutOrNull(OPEN_CHAT_WAIT) {
-                        store.state.first { it.loaded && !it.unreachable || it.list.foundRow(found) != null }
-                        if (store.state.value.list.foundRow(found) == null) store.refresh()
-                        val row = store.state.value.list.foundRow(found)
-                        if (row != null) showCommanded(found, row)
-                        else if (organizations.has(command.spaceId)) organizations.enter(command.spaceId.orEmpty(), found)
+                is AppCommand.OpenChat -> outside {
+                    openChatOf(SearchTarget(command.spaceId.orEmpty(), command.botId.orEmpty(), command.messageId, groupId = command.groupId))
+                }
+                is AppCommand.OpenLink -> outside {
+                    when (val link = command.link) {
+                        is AppLink.Chat -> openChatOf(SearchTarget(link.spaceId.orEmpty(), link.botId, link.messageId))
+                        is AppLink.Group -> openChatOf(SearchTarget(link.spaceId.orEmpty(), "", link.messageId, groupId = link.groupId))
+                        is AppLink.Routines -> if (link.routineId != null) openChatOf(SearchTarget("", link.botId, routineId = link.routineId)) else {
+                            val found = SearchTarget("", link.botId)
+                            find(found)?.let {
+                                showCommanded(found, it)
+                                routinesOf = it.id
+                                profileBot = it.id
+                            }
+                        }
+                        is AppLink.BotProfile -> {
+                            val found = SearchTarget("", link.botId)
+                            find(found)?.let {
+                                showCommanded(found, it)
+                                profileBot = it.id
+                            }
+                        }
+                        is AppLink.BotArtifacts -> find(SearchTarget("", link.botId))?.let {
+                            uncover()
+                            if (wide) {
+                                artifacts.showBot(it.id)
+                                destination = Destination.ARTIFACTS
+                            } else {
+                                destination = Destination.CHATS
+                                botArtifacts = it.id
+                            }
+                        }
+                        is AppLink.Page -> if (link.isOf(signedIn.config.baseUrl)) {
+                            val bot = link.botId?.let { SearchTarget("", it) }
+                            val row = bot?.let { find(it) }
+                            store.routes.first { it.isNotEmpty() }
+                            when {
+                                ServerRoute.READ_PAGE !in store.routes.value -> Unit
+                                row != null -> {
+                                    showCommanded(bot, row)
+                                    pageToOpen = LinkedPage(PageRequest(link.pageId, "", row.spaceId), row.key)
+                                }
+                                bot == null -> {
+                                    uncover()
+                                    if (!wide) openChat = null
+                                    destination = Destination.CHATS
+                                    pageToOpen = LinkedPage(PageRequest(link.pageId, "", null), null)
+                                }
+                            }
+                        }
+                        is AppLink.Place -> {
+                            store.state.first { it.loaded || it.unreachable }
+                            showPlace(link.place)
+                        }
                     }
                 }
             }
@@ -1148,7 +1271,9 @@ private fun HomeContent(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (WindowWidthClass.of(maxWidth) == WindowWidthClass.EXPANDED) {
+        val expanded = WindowWidthClass.of(maxWidth) == WindowWidthClass.EXPANDED
+        SideEffect { wide = expanded }
+        if (expanded) {
             val colors = Nadi2Theme.colors
             val gap = Nadi2Layout.panelGap
             val showChat: (ChatRow) -> Unit = {
@@ -1408,6 +1533,7 @@ private fun HomeContent(
                 phoneArtifact?.let { (model, file) ->
                     add(page("artifact ${file.id}") { PhoneArtifactViewer(model, file, artifactBots, onBack = { phoneArtifact = null }, onOpenBot = openBotOfArtifact) })
                 }
+                if (linkedPageAlone && pages != null) add(page("saved page") { PhoneSavedPage(pages) })
                 if (destination == Destination.CONNECT) {
                     add(page("connect") { PhoneAppConnectPage(apps, artifactBots.rows, onBack = { destination = Destination.CHATS }) })
                     appsCategory?.let { id -> add(page("connect category $id") { PhoneAppCategoryPage(apps, id, onBack = { apps.showCategory(null) }) }) }
@@ -1422,6 +1548,7 @@ private fun HomeContent(
                         destination == Destination.CONNECT && appsOpen != null -> apps.open(null)
                         destination == Destination.CONNECT && appsCategory != null -> apps.showCategory(null)
                         destination == Destination.CONNECT -> destination = Destination.CHATS
+                        linkedPageAlone -> pages?.close()
                         botArtifacts != null -> botArtifacts = null
                         profileBot != null -> profileBot = null
                         openChat != null -> openChat = null
@@ -1607,7 +1734,7 @@ private fun OpenChat(
             onAction = { onSlashAction?.invoke(it) },
         )
         val pages = LocalPageHost.current
-        DisposableEffect(pages) { onDispose { pages?.close() } }
+        DisposableEffect(pages) { onDispose { pages?.chatLeft(row.key) } }
         val sideChats = remember {
             row.target.botId?.takeIf { ServerRoute.SIDE_CHATS in routes && readOnlyBanner == null }
                 ?.let { SideChatHost(SideChatsStore(ChatApi(session.appTransport { row.spaceId }), it)) }
@@ -1886,6 +2013,25 @@ data class HomeStart(
 
 /** How long a tapped notification waits for the list to have its chat. */
 private val OPEN_CHAT_WAIT = 20.seconds
+
+/** A saved page a link named, and the key of the chat it opens beside; null for one on its own. */
+private class LinkedPage(val page: PageRequest, val chat: Any?)
+
+/** A saved page on a phone with no chat behind it. */
+@Composable
+private fun PhoneSavedPage(pages: PageHost) {
+    var notice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(notice) {
+        if (notice == null) return@LaunchedEffect
+        delay(PAGE_NOTICE_MS)
+        notice = null
+    }
+    Column(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
+        PhonePageBar(pages, { notice = it })
+        PageContent(pages, Modifier.weight(1f).fillMaxWidth())
+        notice?.let { Text(it, Modifier.fillMaxWidth().background(Nadi2Theme.colors.muted).padding(horizontal = 14.dp, vertical = Nadi2Spacing.sm).navigationBarsPadding(), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.caption) }
+    }
+}
 
 /** The preference that remembers the space whose chats show. */
 internal const val SPACE_KEY = "spaces.shown"

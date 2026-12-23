@@ -8,6 +8,7 @@ import androidx.compose.ui.window.rememberWindowState
 import com.nadi2.client.core.AppInfo
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.JavaLocalPreferences
+import com.nadi2.client.desktop.onLinks
 import com.nadi2.client.desktop.NativeWindowChrome
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.SignInOptions
@@ -90,6 +91,7 @@ fun main() {
         macUpdates(preferences, AppShell(), quit = { quit() }, source = source)
     }
 
+    onLinks { link -> println("Link ${if (commands.openLink(link)) "opened" else "left alone"}: $link") }
     application {
         quit = ::exitApplication
         Window(

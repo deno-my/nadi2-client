@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Links that start with `nadi2://` open the app at the right place on a Mac and an iPhone: a chat, a message in it, a bot's page, profile or routines, Artifacts, App Connect, or a section of Settings. A link only opens a screen; it never sends, joins, connects or deletes anything.
 - The Mac app updates itself: it looks for a new version in the background, downloads it, and asks before restarting. Settings has Updates, with a check and two choices: update automatically, and restart by itself when the Mac is idle. An update is installed only when it is signed by whoever signed the app.
 - An iPhone gets notifications while the app is closed: a reply, a question, a failed routine or a takeover, with the bot's name and picture. A tap opens the chat, also in another Space or organization, and signing out stops them. On a Mac they are in Notification Center, where an older one still opens its own chat.
 - A web address written out in a message is a link, in what a bot says and in what you write. A pasted invitation link opens in the app that way.

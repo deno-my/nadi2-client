@@ -2,6 +2,7 @@ package com.nadi2.client.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import com.nadi2.client.data.links.AppLink
 import com.nadi2.client.data.notify.PushNews
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.menu_chats
@@ -53,6 +54,9 @@ sealed interface AppCommand {
      * bot's. [spaceId] is where it is, which may be another organization, and [messageId] what to show in it.
      */
     data class OpenChat(val botId: String?, val groupId: String? = null, val spaceId: String? = null, val messageId: String? = null) : AppCommand
+
+    /** Open what a `nadi2://` link names. Whoever wrote the link is unknown, so it only ever opens a screen. */
+    data class OpenLink(val link: AppLink) : AppCommand
 }
 
 /** Opens the chat a notification was about. */
@@ -60,14 +64,14 @@ fun PushNews.toCommand(): AppCommand.OpenChat = AppCommand.OpenChat(alert.botId,
 
 /**
  * Carries [AppCommand]s from the platform shell to the signed-in home. Commands sent while no one
- * listens are dropped, but for the last [AppCommand.OpenChat]: a notification tapped on the lock
- * screen starts the app, and its chat opens once the home is there. With nobody signed in nothing
+ * listens are dropped, but for the last [AppCommand.OpenChat] or [AppCommand.OpenLink]: a notification
+ * tapped on the lock screen, or a link, starts the app, and its chat opens once the home is there. With nobody signed in nothing
  * waits, so what one person tapped never opens for the next.
  */
 class AppCommands {
     private val flow = MutableSharedFlow<AppCommand>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    private var waiting: AppCommand.OpenChat? = null
+    private var waiting: AppCommand? = null
 
     /** Whether someone is signed in, or may turn out to be as the app starts. */
     internal var signedIn = true
@@ -82,9 +86,12 @@ class AppCommands {
     }
 
     fun send(command: AppCommand) {
-        if (signedIn && flow.subscriptionCount.value == 0) waiting = command as? AppCommand.OpenChat ?: waiting
+        if (signedIn && flow.subscriptionCount.value == 0) waiting = command.takeIf { it is AppCommand.OpenChat || it is AppCommand.OpenLink } ?: waiting
         flow.tryEmit(command)
     }
+
+    /** A link the system hands the app, read here; false for one that opens nothing. */
+    fun openLink(raw: String): Boolean = AppLink.of(raw)?.let { send(AppCommand.OpenLink(it)) } != null
 }
 
 /** The Mac menu's words in the app's language, for a menu bar the desktop shell draws. */

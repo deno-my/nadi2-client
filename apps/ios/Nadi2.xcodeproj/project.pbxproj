@@ -340,6 +340,7 @@
 					"-framework",
 					Nadi2UI,
 				);
+				NADI_LINK_SCHEME = nadi2dev;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nadi2.app.dev;
 				PRODUCT_MODULE_NAME = Nadi2;
 				PRODUCT_NAME = "Nadi Bot";
@@ -377,6 +378,7 @@
 					"-framework",
 					Nadi2UI,
 				);
+				NADI_LINK_SCHEME = nadi2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nadi2.app;
 				PRODUCT_MODULE_NAME = Nadi2;
 				PRODUCT_NAME = "Nadi Bot";

@@ -77,12 +77,13 @@ import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeMemory
 import com.nadi2.client.desktop.fake.FakeNadi2Server
+import com.nadi2.client.desktop.fake.Showcase
+import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.desktop.fake.FakeProviders
 import com.nadi2.client.desktop.fake.FakeRecorder
 import com.nadi2.client.desktop.fake.FakeSpace
 import com.nadi2.client.desktop.fake.FakeVault
 import com.nadi2.client.desktop.fake.OffscreenWebs
-import com.nadi2.client.desktop.fake.Showcase
 import com.nadi2.client.ui.AccountDataViewModel
 import com.nadi2.client.ui.AccountViewModel
 import com.nadi2.client.ui.AiConsentQuestion
@@ -472,6 +473,20 @@ fun main(args: Array<String>) {
                 scene.settle(millis = 800)
                 scene.pressNamed("Bots with their own model")
             }) { Home(Destination.SETTINGS) }
+            // What a link from outside the app opens, each sent as the system hands it over.
+            fun linkShot(screen: String, link: String, start: HomeStart = HomeStart()) = shot(screen, ready = loaded, interact = { scene ->
+                scene.settle(millis = 800)
+                linkCommands.openLink(link)
+                scene.settle(millis = 1_500)
+            }) { Home(start, linkCommands) }
+            linkShot("9-link-chat", "nadi2://app/${FakeBots.WRITER}")
+            linkShot("9-link-page", "nadi2://page?pageId=page-penang")
+            linkShot("9-link-bot-page", "nadi2://app/${FakeBots.WRITER}?page=page-penang", HomeStart(chatWithBot = FakeBots.TRAVEL))
+            linkShot("9-link-models", "nadi2:///models", HomeStart(chatWithBot = FakeBots.TRAVEL))
+            linkShot("9-link-language", "nadi2://language")
+            linkShot("9-link-routines", "nadi2://routines?botId=${FakeBots.WRITER}")
+            linkShot("9-link-connect", "nadi2://connect")
+            linkShot("9-link-unknown-bot", "nadi2://app/someone-elses", HomeStart(chatWithBot = FakeBots.TRAVEL))
             if (!phone) updateShots { screen, updates, page, interact, over -> shot(screen, ready = inSettings, interact = interact) { WithUpdates(updates, over) { if (page) Home(Destination.SETTINGS) else Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } } }
             if (phone) {
                 shot("settings-account", ready = inSettings, interact = { it.press("Aina Rahman") }) { Home(Destination.SETTINGS) }
@@ -1229,7 +1244,9 @@ private enum class Bot(val id: String, val title: String, val color: String) {
 }
 
 @Composable
-private fun Home(start: HomeStart) = Home(Destination.CHATS, start = start)
+private fun Home(start: HomeStart, commands: AppCommands = AppCommands()) = Home(Destination.CHATS, start = start, commands = commands)
+
+private val linkCommands = AppCommands()
 
 @Composable
 private fun Home(
@@ -1238,13 +1255,14 @@ private fun Home(
     listOpen: Boolean = true,
     start: HomeStart = HomeStart(),
     chatPaneHeader: ChatHeader? = null,
+    commands: AppCommands = remember { AppCommands() },
     chatPane: (@Composable () -> Unit)? = null,
 ) {
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
     val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)).also { it.setString(AppSettingsStore.KEY_DENSITY, density.name) } }
     Box {
-        HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
+        HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser, commands = commands)
         AiConsentQuestion(session.consent)
     }
 }

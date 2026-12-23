@@ -89,6 +89,8 @@ fun main() {
         updates = updates,
     )
 
+    onLinks { link -> if (commands.openLink(link)) bringToFront() }
+
     application {
         quit = ::exitApplication
         Window(
@@ -148,6 +150,12 @@ private fun FrameWindowScope.AppMenuBar(labels: AppMenuLabels, commands: AppComm
             Item(labels.toggleSidebar, shortcut = KeyShortcut(Key.S, meta = true, ctrl = true), onClick = { commands.send(AppCommand.ToggleSidebar) })
         }
     }
+}
+
+/** Hands [open] each `nadi2://` link macOS gives the app, and the one that started it. */
+internal fun onLinks(open: (String) -> Unit) {
+    if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.APP_OPEN_URI)) return
+    Desktop.getDesktop().setOpenURIHandler { event -> open(event.uri.toString()) }
 }
 
 /** `-Dnadi2.server=...` or `NADI2_SERVER`, for example http://127.0.0.1:3100; nadi.bot otherwise. */

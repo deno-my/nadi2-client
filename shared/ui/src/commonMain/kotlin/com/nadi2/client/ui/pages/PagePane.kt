@@ -140,7 +140,7 @@ internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
     TopBar(
         hairline = true,
         leading = { Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.page_close), host::close) },
-        center = { Box(Modifier.padding(horizontal = 92.dp)) { TopBarTitle(request.title) } },
+        center = { Box(Modifier.padding(horizontal = 92.dp)) { TopBarTitle((host.page as? Nadi2Result.Success)?.value?.title ?: request.title) } },
         trailing = {
             if (file.canShare) Nadi2IconButton(Nadi2Icons.Share, stringResource(Res.string.page_share), { file.share(null) }, enabled = file.ready && !file.making)
             Nadi2IconButton(
