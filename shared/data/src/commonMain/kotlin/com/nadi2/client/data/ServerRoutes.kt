@@ -39,6 +39,7 @@ enum class ServerRoute(val method: String, val path: String) {
     END_TRIAL("POST", "/billing/end-trial"),
     INVITATIONS("GET", "/invitations"),
     REFERRAL("GET", "/billing/referral"),
+    CHECKLIST("GET", "/onboarding/checklist"),
     REACT("POST", "/thread/react"),
     PINS("GET", "/thread/pins"),
     STOP_HELPER("POST", "/thread/stop-helper"),

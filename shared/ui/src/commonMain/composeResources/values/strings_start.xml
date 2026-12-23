@@ -111,4 +111,11 @@
     <string name="plan_also_year">The plan’s %1$s is also charged today, then every year until you cancel.</string>
     <string name="plan_invited">You’ve been invited to %1$s</string>
     <string name="plan_join">Join</string>
+    <string name="start_title">Get started</string>
+    <string name="start_all_set">All set</string>
+    <string name="start_message">Write a message</string>
+    <string name="start_app">Connect an app</string>
+    <string name="start_routine">Create a routine</string>
+    <string name="start_second_bot">Create a second bot</string>
+    <string name="start_done">Done</string>
 </resources>

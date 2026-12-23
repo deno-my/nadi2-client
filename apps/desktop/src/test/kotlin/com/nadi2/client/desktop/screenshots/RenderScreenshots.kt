@@ -186,6 +186,7 @@ fun main(args: Array<String>) {
             startShot("1f-main-model", OnboardingUiState(OnboardingStep.MODEL, parts = steps, models = creditModels, starter = creditModels[0], model = creditModels[0]))
             startShot("1g-add-credit", OnboardingUiState(OnboardingStep.CREDIT, parts = steps, credit = CreditOffer(1.0, 500, listOf(StoreCredit(10, "$12.99"), StoreCredit(20, "$24.99"), StoreCredit(50, "$59.99")))))
             startShot("1h-ready", OnboardingUiState(OnboardingStep.READY, parts = steps, welcomeCreditCents = 100))
+            shot("1i-get-started", ready = loaded, setup = { server.account = FakeAccount(firstSteps = true) }) { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL)) }
             startShot("c5-survey", OnboardingUiState(OnboardingStep.SURVEY, use = SurveyUse.WORK, teamSize = TeamSize.UP_TO_10))
             startShot("c6-setup-ai", OnboardingUiState(OnboardingStep.AI, creditOffered = true))
             startShot("c6-first-bot-failed", OnboardingUiState(OnboardingStep.FIRST_BOT, error = Nadi2Error.Http(503, "Not now")))

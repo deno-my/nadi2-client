@@ -65,6 +65,8 @@ import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactsApi
 import com.nadi2.client.data.billing.Referral
+import com.nadi2.client.data.onboarding.FirstStep
+import com.nadi2.client.data.onboarding.checklist
 import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.ui.artifacts.ArtifactBots
 import com.nadi2.client.ui.artifacts.ArtifactsPage
@@ -345,7 +347,7 @@ private fun HomeContent(
             server = signedIn.config.host,
             loadAccount = {
                 val inSeveral = (session.appApi().organizationsList() as? Nadi2Result.Success)?.value?.organizations.orEmpty().size > 1
-                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies, chat.notificationSounds, chat.unifiedInbox.takeIf { inSeveral }) }) }
+                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, id = it.userId, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies, chat.notificationSounds, chat.unifiedInbox.takeIf { inSeveral }) }) }
             },
             signOut = { session.signOut() },
             saveZone = { zone ->
@@ -647,6 +649,8 @@ private fun HomeContent(
         scope.launch { store.refresh() }
         archived.onDeleted(botId)
     }
+    // The bot whose profile opens with its routines, from the first things to do.
+    var routinesOf by remember { mutableStateOf<String?>(null) }
     val profile: @Composable (String, Boolean, Modifier) -> Unit = { botId, wide, modifier ->
         BotProfilePane(
             botsIn(state.list.botRow(botId)?.spaceId),
@@ -656,6 +660,8 @@ private fun HomeContent(
             onChanged = { scope.launch { store.refresh() } },
             onArchived = { onArchived(botId) },
             openEdit = editBot == botId,
+            openRoutines = routinesOf == botId,
+            onRoutinesOpened = { routinesOf = null },
             onEditOpened = { editBot = null },
             routineChanges = store.routineChanges,
             onOpenRun = { groupId, messageId ->
@@ -747,6 +753,27 @@ private fun HomeContent(
                 }
             }
         }
+    }
+    // The first things to do in a new account, read again as the person moves about.
+    val started = remember(signedIn, account.id) { account.id?.let { GetStarted(preferences, it) { session.appTransport().checklist() } } }
+    LaunchedEffect(started, routes, destination, openChat?.key, newBot, profileBot) { if (ServerRoute.CHECKLIST in routes) started?.refresh() }
+    LaunchedEffect(started) { snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it && ServerRoute.CHECKLIST in routes) started?.refresh() } }
+    val firstSteps: @Composable () -> Unit = {
+        val steps = started?.state?.collectAsStateWithLifecycle()?.value ?: GetStartedState()
+        // The bot whose chat is open, or the first there is.
+        fun bot() = openChat?.takeIf { it.kind == ChatRow.Kind.BOT } ?: space?.rows?.firstOrNull { it.kind == ChatRow.Kind.BOT }
+        GetStartedCard(steps, onFold = { started?.fold() }, onDismiss = { started?.dismiss() }, onStep = { step ->
+            when (step) {
+                FirstStep.MESSAGE -> bot()?.let(openRow)
+                FirstStep.APP -> destination = Destination.CONNECT
+                FirstStep.ROUTINE -> bot()?.let {
+                    openRow(it)
+                    routinesOf = it.id
+                    profileBot = it.id
+                }
+                FirstStep.SECOND_BOT -> openNewBot()
+            }
+        }, modifier = Modifier.padding(horizontal = if (Nadi2Theme.isDesktop) 9.dp else Nadi2Spacing.lg, vertical = Nadi2Spacing.sm))
     }
     // The person's link for a friend, read again each time the place that offers it opens.
     var referral by remember { mutableStateOf<Referral?>(null) }
@@ -917,6 +944,7 @@ private fun HomeContent(
                                         onCleared = onCleared,
                                         onDelete = { deleting = it },
                                         banner = banner,
+                                        bottom = firstSteps,
                                     )
                                 }
                             },
@@ -1003,6 +1031,7 @@ private fun HomeContent(
                             onCleared = onCleared,
                             onDelete = { deleting = it },
                             banner = banner,
+                            bottom = firstSteps,
                         )
                     },
                 )

@@ -28,6 +28,8 @@ class FakeAccount(
     var image: String? = null,
     /** It is in two organizations, whose chats it reads together. */
     var unifiedInbox: Boolean = false,
+    /** It is new, with its first things to do. */
+    var firstSteps: Boolean = false,
 ) {
     private var plan = "none"
 
@@ -54,6 +56,7 @@ class FakeAccount(
         "/api/app/onboarding/first-bot" -> if (firstBotFails) Answer(503, """{"code":"UNAVAILABLE","status":503,"message":"Not now"}""") else ok("""{"botId":"${FakeBots.NADI}"}""")
         "/api/app/billing/plan" -> ok(planJson())
         "/api/app/billing/referral" -> ok(if (planWithCredit == null) """{"referral":null}""" else """{"referral":{"url":"https://nadi.example/?ref=AINA24","rewards":2,"freeMonthsBanked":2}}""")
+        "/api/app/onboarding/checklist" -> ok("""{"eligible":$firstSteps,"steps":[{"id":"first_message","completed":true},{"id":"connect_app","completed":false},{"id":"create_routine","completed":false},{"id":"second_bot","completed":false}]}""")
         "/api/app/billing/status" -> planWithCredit?.let { ok(FakeCredit.balance(balance)) }
         "/api/app/usage/credit" -> planWithCredit?.let { ok(FakeCredit.PAGE) }
         "/api/app/usage/credit/calls" -> ok(FakeCredit.CALLS)

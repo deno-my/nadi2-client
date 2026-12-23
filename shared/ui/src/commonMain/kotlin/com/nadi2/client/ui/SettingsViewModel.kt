@@ -54,6 +54,8 @@ data class Account(
     val language: String? = null,
     /** The chat switches the account keeps; null when the server keeps none. */
     val chat: AccountChat? = null,
+    /** The person's id; null until the server answers. */
+    val id: String? = null,
 ) {
     val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: email ?: server
 }

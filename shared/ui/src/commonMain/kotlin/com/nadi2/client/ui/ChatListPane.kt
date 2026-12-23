@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -257,6 +258,8 @@ fun ChatListPane(
     compact: Boolean = false,
     /** What the account has to be told: on top of the column on a computer, under the top row on a phone, and over the Spaces' tabs on both. */
     banner: @Composable () -> Unit = {},
+    /** At the end of the pane, over a phone's bottom bar. It goes while searching. */
+    bottom: @Composable () -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -427,7 +430,9 @@ fun ChatListPane(
         if (spaces.size > 1) SpaceTabs(spaces, space?.spaceId.takeUnless { all }, now, onSelect = { onSelectSpace(it) }, origins = origins)
     }
     // On a phone App Connect and search float over the end of the list.
-    Box(Modifier.fillMaxSize().background(colors.background)) {
+    var bottomHeight by remember { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize().background(colors.background)) {
+    Box(Modifier.weight(1f)) {
     Column(Modifier.fillMaxSize()) {
         if (wide) {
             banner()
@@ -563,7 +568,7 @@ fun ChatListPane(
             if (archivedShown) {
                 item(key = "archived", contentType = "header") { ArchivedRow(archivedCount, onOpenArchived) }
             }
-            item { Spacer(Modifier.height(if (wide) Nadi2Spacing.xl else PhoneBarHeight + Nadi2Spacing.xl)) }
+            item { Spacer(Modifier.height(if (wide) Nadi2Spacing.xl else PhoneBarHeight + Nadi2Spacing.xl + with(LocalDensity.current) { bottomHeight.toDp() })) }
         }
         if (!wide && query.isBlank()) {
             // The unread chats scrolled out of view above and below, each pill taking you to the nearest.
@@ -590,7 +595,12 @@ fun ChatListPane(
         }
         }
     }
-        if (!wide) PhoneBar(search, searchFocus, onAppConnect, Modifier.align(Alignment.BottomCenter))
+        if (!wide) {
+            if (query.isBlank()) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = PhoneBarHeight).onSizeChanged { bottomHeight = it.height }) { bottom() }
+            PhoneBar(search, searchFocus, onAppConnect, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+        if (wide && query.isBlank()) bottom()
     }
     asking?.let { question ->
         ListQuestionDialog(question, store, space?.spaceId, change, onDone = { asking = null }, onArchived, onCleared, onSpaceMade = onSelectSpace)

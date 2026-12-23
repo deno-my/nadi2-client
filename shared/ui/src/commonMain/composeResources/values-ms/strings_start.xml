@@ -107,4 +107,11 @@
     <string name="plan_also_year">%1$s untuk pelan juga dicaj hari ini, kemudian setiap tahun sehingga anda membatalkan.</string>
     <string name="plan_invited">Anda dijemput ke %1$s</string>
     <string name="plan_join">Sertai</string>
+    <string name="start_title">Mula</string>
+    <string name="start_all_set">Semua selesai</string>
+    <string name="start_message">Tulis mesej</string>
+    <string name="start_app">Sambungkan aplikasi</string>
+    <string name="start_routine">Cipta rutin</string>
+    <string name="start_second_bot">Cipta bot kedua</string>
+    <string name="start_done">Selesai</string>
 </resources>
