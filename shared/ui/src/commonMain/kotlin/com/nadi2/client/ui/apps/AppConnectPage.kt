@@ -288,7 +288,8 @@ internal fun AddCustomButton(model: AppsViewModel) {
                     MenuItem(fromGitHub, Nadi2Icons.Download) { model.add(AddCustom.SKILL_FROM_GITHUB) },
                     MenuItem(write, Nadi2Icons.Pencil) { model.add(AddCustom.SKILL) },
                 ),
-                anchor,
+                // At the end of the page: the menu lines up with the button's end.
+                anchor, at = anchor.bottomRight,
             ),
         )
     }

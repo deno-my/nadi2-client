@@ -976,6 +976,7 @@ fun main(args: Array<String>) {
                 scene.press("Flour & Co")
                 scene.press("Show")
             }
+            appsShot("6c-custom-menu", null) { it.press("Add custom") }
             sectionShot("5g-vault-confirm", "Vault", setup = { server.vault.known = false }) { scene ->
                 scene.press("Flour & Co")
                 scene.press("Show")

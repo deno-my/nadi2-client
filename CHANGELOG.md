@@ -172,6 +172,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On a phone, a menu opens under the button it belongs to instead of at the other side of the page.
 - A bot that helps in another bot's chat has its own picture there, on the Working row and on the lines between bots.
 - On a phone, a swipe back from a saved page open in a chat leads to the chat, and the page follows the finger. Before, it left the chat too.
 - On an iPhone, dragging the messages down takes the keyboard down with the finger, as in Messages.
