@@ -411,4 +411,15 @@ class AppApiBotRepositoryTest {
             bodies.single().toString(),
         )
     }
+
+    @Test
+    fun earlierInstructionsAreReadAndPutBack() = runTest {
+        val bot = bot("b1", "Writer").trimEnd().removeSuffix("}")
+        routes["GET /api/app/bots/b1"] = HttpStatusCode.OK to """$bot,"instructionHistory":[{"id":"v1","instructions":"Be brief.","reason":"Manual edit","createdAt":"2026-12-10T08:15:00Z"}]}"""
+        routes["POST /api/app/bots/b1/instructions/restore"] = HttpStatusCode.OK to "$bot}"
+        val version = assertIs<Nadi2Result.Success<BotProfile>>(repository.profile("b1")).value.settings.instructionHistory.single()
+        assertEquals("Be brief.", version.instructions)
+        assertIs<Nadi2Result.Success<BotProfile>>(repository.restoreInstructions("b1", version.id, expected = "Write in a warm, plain voice."))
+        assertEquals("""{"versionId":"v1","expectedInstructions":"Write in a warm, plain voice."}""", bodies.single().toString())
+    }
 }

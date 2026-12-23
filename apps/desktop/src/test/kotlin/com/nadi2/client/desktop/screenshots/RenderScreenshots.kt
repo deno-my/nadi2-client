@@ -863,6 +863,11 @@ fun main(args: Array<String>) {
                 scene.reveal("Tools")
                 scene.press("Tools")
             }
+            botShot("5d-bot-edit") { it.press("Edit") }
+            botShot("5d-bot-history") { scene ->
+                scene.press("Edit")
+                scene.press("Instruction history")
+            }
             shot("botprofile", ready = { loaded() && server.botsServed.get() > 0 }) {
                 Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
             }

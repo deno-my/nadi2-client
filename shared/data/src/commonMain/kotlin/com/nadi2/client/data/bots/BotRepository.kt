@@ -373,6 +373,9 @@ interface BotRepository {
     /** Turns one of the bot's switches on or off. */
     suspend fun setSwitch(botId: String, change: SwitchChange): Nadi2Result<BotProfile> = update(botId, BotChanges(switch = change))
 
+    /** Puts earlier instructions back over the [expected] ones; a conflict (409) when they changed since. */
+    suspend fun restoreInstructions(botId: String, versionId: String, expected: String): Nadi2Result<BotProfile> = Nadi2Result.Failure(Nadi2Error.Network("no server"))
+
     /** Takes the bot out of the chat list; its chat and memories are kept. */
     suspend fun archive(botId: String): Nadi2Result<Unit>
 
@@ -540,6 +543,11 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
         val body = JsonObject(mapOf("mode" to JsonPrimitive(if (change.on) BotSettings.DEDICATED else BotSettings.TEAM)))
         return transport.send("POST", "/bots/${botId.encodeURLPathPart()}/computer/mode", emptyList(), body, JsonObject.serializer(), BotAnswer)
     }
+
+    override suspend fun restoreInstructions(botId: String, versionId: String, expected: String): Nadi2Result<BotProfile> = transport.send(
+        "POST", "/bots/${botId.encodeURLPathPart()}/instructions/restore", emptyList(),
+        JsonObject(mapOf("versionId" to JsonPrimitive(versionId), "expectedInstructions" to JsonPrimitive(expected))), JsonObject.serializer(), BotAnswer,
+    )
 
     override suspend fun archive(botId: String): Nadi2Result<Unit> = api.botsArchive(botId).map { }
 

@@ -2,6 +2,10 @@ package com.nadi2.client.data.bots
 
 import kotlinx.serialization.Serializable
 
+/** The instructions as they were until a change, with when and why ([reason]) it was made. */
+@Serializable
+data class InstructionVersion(val id: String, val instructions: String, val reason: String, val createdAt: String)
+
 /** What a bot may do and how it works, as `GET /bots/{botId}` says it. Null is what the server does not say. */
 @Serializable
 data class BotSettings(
@@ -22,6 +26,8 @@ data class BotSettings(
     val speakInExternalMeetings: Boolean? = null,
     /** What is off, as the server keeps it; [toolsOff] are the tools in it. */
     val disabledBuiltinTools: List<String>? = null,
+    /** Its instructions as they were, newest first. */
+    val instructionHistory: List<InstructionVersion> = emptyList(),
 ) {
     val privateChats: Boolean get() = conversationMode == PRIVATE
 

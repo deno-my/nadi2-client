@@ -35,6 +35,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,10 +51,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.bots.BotModel
+import com.nadi2.client.data.bots.InstructionVersion
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChange
 import com.nadi2.client.data.bots.savedThinking
 import com.nadi2.client.ui.components.BotAvatar
+import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CloseButton
 import com.nadi2.client.ui.components.DialogSurface
@@ -61,6 +64,7 @@ import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.Nadi2TextField
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SheetHeader
@@ -87,15 +91,18 @@ import com.nadi2.client.ui.resources.bot_colour_white
 import com.nadi2.client.ui.resources.bot_colour_yellow
 import com.nadi2.client.ui.resources.bot_description
 import com.nadi2.client.ui.resources.bot_description_placeholder
+import com.nadi2.client.ui.resources.bot_history
 import com.nadi2.client.ui.resources.bot_instructions
 import com.nadi2.client.ui.resources.bot_instructions_placeholder
 import com.nadi2.client.ui.resources.bot_look
 import com.nadi2.client.ui.resources.bot_model
 import com.nadi2.client.ui.resources.bot_name
+import com.nadi2.client.ui.resources.bot_reload
 import com.nadi2.client.ui.resources.bot_thinking_high
 import com.nadi2.client.ui.resources.bot_thinking_low
 import com.nadi2.client.ui.resources.bot_thinking_medium
 import com.nadi2.client.ui.resources.bot_thinking_off
+import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.common_cancel
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2Layout
@@ -136,6 +143,11 @@ class BotFormActions(
     val onConfirm: () -> Unit = {},
     val onDismiss: () -> Unit = {},
     val onArchive: (() -> Unit)? = null,
+    /** The bot's earlier instructions, and what puts one back; null where the person may not change the bot. */
+    val history: List<InstructionVersion> = emptyList(),
+    val onRestore: ((InstructionVersion) -> Unit)? = null,
+    /** Brings in instructions that were changed elsewhere. */
+    val onReload: () -> Unit = {},
 )
 
 /**
@@ -175,7 +187,19 @@ fun BotFormCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = Nadi2Theme.colors
+    var history by rememberSaveable { mutableStateOf(false) }
     DialogSurface(modifier, width = 460.dp) {
+        if (history) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), { history = false }, Modifier.padding(end = Nadi2Spacing.xs), tint = colors.mutedForeground, square = true)
+                Text(stringResource(Res.string.bot_history), Modifier.weight(1f).semantics { heading() }, color = colors.foreground, style = dialogTitleStyle)
+                CloseButton(actions.onDismiss)
+            }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = Nadi2Spacing.lg)) {
+                InstructionVersions(actions) { history = false }
+            }
+            return@DialogSurface
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f).semantics { heading() }, color = colors.foreground, style = dialogTitleStyle)
             CloseButton(actions.onDismiss)
@@ -186,12 +210,12 @@ fun BotFormCard(
             Nadi2TextField(form.name, stringResource(Res.string.bot_name))
             FormChoices(form, avatarId, actions, sideBySide = true)
             FormDescription(form)
-            FormInstructions(form)
+            FormInstructions(form, actions) { history = true }
             if (models != null) FormModel(form, models, actions)
             actions.onArchive?.let { ArchiveRow(it, form.busy) }
         }
         // Outside the scroll, so a failed save is read next to the buttons.
-        FormError(form.error)
+        FormError(form, actions)
         HorizontalDivider(Modifier.padding(top = 20.dp, bottom = Nadi2Spacing.lg), thickness = Nadi2Layout.hairline, color = colors.border)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
             Nadi2Button(stringResource(Res.string.common_cancel), actions.onDismiss, variant = ButtonVariant.SECONDARY)
@@ -214,6 +238,11 @@ fun BotFormSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = Nadi2Theme.colors
+    var history by rememberSaveable { mutableStateOf(false) }
+    if (history) {
+        SheetPage(stringResource(Res.string.bot_history), onBack = { history = false }, onClose = actions.onDismiss) { InstructionVersions(actions) { history = false } }
+        return
+    }
     Column(modifier.fillMaxWidth().imePadding()) {
         SheetHeader(title, actions.onDismiss) {
             Text(
@@ -227,14 +256,14 @@ fun BotFormSheetContent(
             )
         }
         // Up here, so a failed save is read right under the action that failed.
-        Box(Modifier.padding(horizontal = 20.dp)) { FormError(form.error) }
+        Box(Modifier.padding(horizontal = 20.dp)) { FormError(form, actions) }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = Nadi2Spacing.xl)) {
             FormPhoto(form, avatarId, actions, 88.dp, Modifier.padding(top = Nadi2Spacing.lg))
             FormLabel(stringResource(Res.string.bot_name))
             Nadi2TextField(form.name, stringResource(Res.string.bot_name))
             FormChoices(form, avatarId, actions, sideBySide = false)
             FormDescription(form)
-            FormInstructions(form)
+            FormInstructions(form, actions) { history = true }
             actions.onArchive?.let { ArchiveRow(it, form.busy) }
         }
     }
@@ -306,8 +335,11 @@ private fun FormDescription(form: BotForm) {
 private const val MAX_DESCRIPTION = 4_000
 
 @Composable
-private fun FormInstructions(form: BotForm) {
-    FormLabel(stringResource(Res.string.bot_instructions))
+private fun FormInstructions(form: BotForm, actions: BotFormActions, onHistory: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+        FormLabel(stringResource(Res.string.bot_instructions))
+        if (actions.history.isNotEmpty()) LinkText(stringResource(Res.string.bot_history), onHistory, Modifier.padding(bottom = if (Nadi2Theme.isDesktop) Nadi2Spacing.sm else 0.dp))
+    }
     Nadi2TextField(form.instructions, stringResource(Res.string.bot_instructions_placeholder), singleLine = false, minHeight = 96.dp)
 }
 
@@ -383,15 +415,12 @@ internal fun FormLabel(text: String) {
 }
 
 @Composable
-private fun FormError(error: BotMessage?) {
-    AnimatedVisibility(error != null, enter = fadeIn(tween(Nadi2Motion.COLOR_MS)), exit = fadeOut(tween(Nadi2Motion.COLOR_MS))) {
-        Text(
-            error?.text().orEmpty(),
-            Modifier.fillMaxWidth().padding(top = Nadi2Spacing.md),
-            color = Nadi2Theme.colors.destructive,
-            style = Nadi2Theme.type.caption,
-            textAlign = TextAlign.Start,
-        )
+private fun FormError(form: BotForm, actions: BotFormActions) {
+    AnimatedVisibility(form.error != null, enter = fadeIn(tween(Nadi2Motion.COLOR_MS)), exit = fadeOut(tween(Nadi2Motion.COLOR_MS))) {
+        Row(Modifier.fillMaxWidth().padding(top = Nadi2Spacing.md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
+            Text(form.error?.text().orEmpty(), Modifier.weight(1f), color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.caption, textAlign = TextAlign.Start)
+            if (form.conflict) Nadi2Button(stringResource(Res.string.bot_reload), actions.onReload, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, enabled = !form.busy)
+        }
     }
 }
 

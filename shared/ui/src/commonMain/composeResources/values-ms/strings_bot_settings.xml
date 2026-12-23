@@ -36,4 +36,10 @@
     <string name="bot_tools_disable">Matikan alat</string>
     <string name="bot_tools_enable">Hidupkan %1$s</string>
     <string name="bot_tools_search">Cari alat</string>
+    <string name="bot_history">Sejarah arahan</string>
+    <string name="bot_history_restore">Pulihkan</string>
+    <string name="bot_history_empty">Tiada arahan</string>
+    <string name="bot_reload">Muat semula</string>
+    <string name="bot_history_edited">Disunting</string>
+    <string name="bot_history_restored">Dipulihkan</string>
 </resources>

@@ -37,4 +37,10 @@
     <string name="bot_tools_disable">Disable a tool</string>
     <string name="bot_tools_enable">Enable %1$s</string>
     <string name="bot_tools_search">Search tools</string>
+    <string name="bot_history">Instruction history</string>
+    <string name="bot_history_restore">Restore</string>
+    <string name="bot_history_empty">No instructions</string>
+    <string name="bot_reload">Reload</string>
+    <string name="bot_history_edited">Edited</string>
+    <string name="bot_history_restored">Restored</string>
 </resources>

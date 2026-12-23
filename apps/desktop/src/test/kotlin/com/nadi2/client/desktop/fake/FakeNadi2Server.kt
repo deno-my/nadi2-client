@@ -323,6 +323,16 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 } else if (request.url.encodedPath.startsWith("/api/app/bots/")) {
                     val id = request.url.encodedPath.removePrefix("/api/app/bots/").substringBefore('/')
                     val action = request.url.encodedPath.substringAfterLast('/')
+                    if (request.url.encodedPath.endsWith("/instructions/restore")) {
+                        val old = bots.getValue(id)
+                        val wanted = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("versionId").jsonPrimitive.content
+                        val history = Json.parseToJsonElement(old.settings.getValue("instructionHistory")).jsonArray
+                        val back = history.first { it.jsonObject.getValue("id").jsonPrimitive.content == wanted }.jsonObject.getValue("instructions").jsonPrimitive.content
+                        val now = FakeBotProfile.version("v-${seq.incrementAndGet()}", old.instructions, "Restore", Clock.System.now().toString())
+                        val restored = old.copy(instructions = back, settings = old.settings + ("instructionHistory" to (listOf(now) + history.map { it.toString() }).joinToString(",", "[", "]")))
+                        bots[id] = restored
+                        return@addHandler respond(restored.json(), HttpStatusCode.OK, json)
+                    }
                     if (action == "archive" || action == "restore") {
                         changeChat(id) { it.copy(archived = action == "archive") }
                         return@addHandler respond("""{"ok":true}""", HttpStatusCode.OK, json)
@@ -540,12 +550,21 @@ data class FakeBotProfile(
             "disabledBuiltinTools" to "[]", "conversationMode" to "\"shared\"", "canChangeConversationMode" to "true", "access" to "\"space\"", "canEdit" to "true",
         )
 
+        fun version(id: String, instructions: String, reason: String, at: String) =
+            """{"id":"$id","instructions":${JsonPrimitive(instructions)},"reason":${JsonPrimitive(reason)},"createdAt":"$at"}"""
+
+        private val writerHistory = listOf(
+            version("v3", "Write in a warm, plain voice. Keep emails under 200 words.", "Manual edit", "2026-12-08T02:10:00Z"),
+            version("v2", "Write in a warm voice.", "You asked me to keep emails shorter", "2026-12-03T07:42:00Z"),
+            version("v1", "", "Manual edit", "2026-12-01T08:15:00Z"),
+        ).joinToString(",", "[", "]")
+
         fun initial() = listOf(
             FakeBotProfile(FakeBots.NADI, "Nadi", "Your everyday helper for plans, notes and pages", "Keep answers short. Save plans as pages.", FakeBots.NADI_COLOR),
             FakeBotProfile(
                 FakeBots.WRITER, "Writer", "Drafts emails, posts and notes in your voice",
                 "Write in a warm, plain voice. Keep emails under 150 words. Sign off with my first name, Aina.", FakeBots.WRITER_COLOR,
-                email = "writer@example.test",
+                email = "writer@example.test", settings = SETTINGS + ("instructionHistory" to writerHistory),
             ),
             FakeBotProfile(
                 FakeBots.RESEARCHER, "Researcher", "Finds good sources and sums them up", "Cite every source with a link.", FakeBots.RESEARCHER_COLOR,

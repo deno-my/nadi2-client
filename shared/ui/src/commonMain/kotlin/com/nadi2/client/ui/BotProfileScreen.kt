@@ -294,6 +294,9 @@ fun BotProfilePane(
                 onConfirm = viewModel::saveEdit,
                 onDismiss = viewModel::cancelEdit,
                 onArchive = viewModel::askArchive,
+                history = state.profile?.settings?.instructionHistory.orEmpty(),
+                onRestore = if (state.profile?.settings?.canEdit == true) viewModel::restoreInstructions else null,
+                onReload = viewModel::reloadInstructions,
             ),
         )
     }

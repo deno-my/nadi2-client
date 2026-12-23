@@ -9,6 +9,7 @@ import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
 import com.nadi2.client.data.bots.BotSwitch
+import com.nadi2.client.data.bots.InstructionVersion
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChange
 import com.nadi2.client.data.bots.ModelChoice
@@ -89,6 +90,12 @@ internal class FakeBots : BotRepository {
         created += bot
         writeError?.let { return Nadi2Result.Failure(it) }
         return Nadi2Result.Success(WRITER.copy(id = "b9", name = bot.name, description = "", color = bot.color, instructions = bot.instructions))
+    }
+
+    override suspend fun restoreInstructions(botId: String, versionId: String, expected: String): Nadi2Result<BotProfile> {
+        val current = (profile as Nadi2Result.Success).value
+        if (current.instructions != expected) return Nadi2Result.Failure(Nadi2Error.Http(409, "Instructions changed"))
+        return Nadi2Result.Success(current.copy(instructions = "From $versionId")).also { profile = it }
     }
 
     override suspend fun update(botId: String, changes: BotChanges): Nadi2Result<BotProfile> {
@@ -204,6 +211,43 @@ class BotProfileViewModelTest {
         advanceUntilIdle()
         assertEquals("Writes the bakery's posts", bots.updates.single().description)
         assertEquals("Writes the bakery's posts", vm.state.value.profile?.description)
+    }
+
+    @Test
+    fun earlierInstructionsGoIntoTheOpenForm() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.startEdit()
+        val form = assertNotNull(vm.state.value.editing)
+        form.name.setTextAndPlaceCursorAtEnd("Scribe")
+        vm.restoreInstructions(InstructionVersion("v1", "", "Manual edit", ""))
+        advanceUntilIdle()
+        assertEquals("From v1", form.instructions.text.toString())
+        assertEquals("Scribe", form.name.text.toString())
+        vm.saveEdit()
+        advanceUntilIdle()
+        // They are the bot's already, so only the name is left to save.
+        assertEquals(BotChanges(name = "Scribe"), bots.updates.single())
+    }
+
+    @Test
+    fun instructionsChangedElsewhereAreBroughtInWithReload() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.startEdit()
+        bots.profile = Nadi2Result.Success(WRITER.copy(instructions = "Changed on the web"))
+        vm.restoreInstructions(InstructionVersion("v1", "", "Manual edit", ""))
+        advanceUntilIdle()
+        val refused = assertNotNull(vm.state.value.editing)
+        assertTrue(refused.conflict)
+        assertFalse(refused.busy)
+        assertEquals("Write in a warm voice.", refused.instructions.text.toString())
+        vm.reloadInstructions()
+        advanceUntilIdle()
+        val reloaded = assertNotNull(vm.state.value.editing)
+        assertFalse(reloaded.conflict)
+        assertNull(reloaded.error)
+        assertEquals("Changed on the web", reloaded.instructions.text.toString())
     }
 
     @Test

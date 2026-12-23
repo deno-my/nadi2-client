@@ -1,6 +1,7 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
@@ -13,6 +14,7 @@ import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
 import com.nadi2.client.data.bots.BotSettings
 import com.nadi2.client.data.bots.BotSwitch
+import com.nadi2.client.data.bots.InstructionVersion
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChange
 import com.nadi2.client.data.bots.NewBot
@@ -93,6 +95,8 @@ class BotForm private constructor(
     val logoAvatar: Boolean,
     /** The colours on offer, fixed when the form opens: the palette, led by the bot's own colour if it is not in it. */
     val colors: List<String>,
+    /** The instructions were changed elsewhere since the form opened; Reload brings them in. */
+    val conflict: Boolean = false,
 ) {
     constructor(
         name: String = "",
@@ -120,7 +124,8 @@ class BotForm private constructor(
         thinking: String? = this.thinking,
         busy: Boolean = this.busy,
         error: BotMessage? = this.error,
-    ): BotForm = BotForm(name, instructions, description, color, look, photo, model, thinking, busy, error, logoAvatar, colors)
+        conflict: Boolean = this.conflict,
+    ): BotForm = BotForm(name, instructions, description, color, look, photo, model, thinking, busy, error, logoAvatar, colors, conflict)
 
     private companion object {
         fun colorsFor(own: String): List<String> = Nadi2Brand.botColorValues.let { palette ->
@@ -237,7 +242,7 @@ class BotProfileViewModel(
         ) {
             suspend fun save() = repository.update(botId, BotChanges(tools = ToolsChange(toolsSaved.changed(on), expected = toolsSaved)))
             val first = save()
-            val now = if (((first as? Nadi2Result.Failure)?.error as? Nadi2Error.Http)?.status == 409) repository.profile(botId).getOrNull() else null
+            val now = if ((first as? Nadi2Result.Failure)?.error?.isConflict == true) repository.profile(botId).getOrNull() else null
             // Changed elsewhere meanwhile: this one tool goes on top of what the list holds now.
             if (now == null) first else {
                 toolsSaved = now.settings.disabledBuiltinTools.orEmpty()
@@ -327,8 +332,34 @@ class BotProfileViewModel(
                 }
                 is Nadi2Result.Failure -> {
                     val sentPhoto = changes.color?.let(::isBotPhoto) == true
-                    editForm { it.copy(busy = false, error = result.error.botWriteText(sentPhoto)) }
+                    val conflict = changes.instructions != null && result.error.isConflict
+                    editForm { it.copy(busy = false, error = result.error.botWriteText(sentPhoto), conflict = conflict || it.conflict) }
                 }
+            }
+        }
+    }
+
+    /** Puts earlier instructions back at once, in the open form too; what else is typed there stays. */
+    fun restoreInstructions(version: InstructionVersion) {
+        val current = state.value.profile?.instructions ?: return
+        takeInstructions { repository.restoreInstructions(botId, version.id, expected = current) }
+    }
+
+    /** Takes in instructions changed elsewhere, in place of what was typed over the old ones. */
+    fun reloadInstructions() = takeInstructions { repository.profile(botId) }
+
+    private fun takeInstructions(ask: suspend () -> Nadi2Result<BotProfile>) {
+        val form = state.value.editing ?: return
+        if (form.busy) return
+        editForm { it.copy(busy = true, error = null) }
+        scope.launch {
+            when (val result = ask()) {
+                is Nadi2Result.Success -> {
+                    form.instructions.setTextAndPlaceCursorAtEnd(result.value.instructions)
+                    mutableState.update { it.copy(profile = result.value, savedChanges = it.savedChanges + 1) }
+                    editForm { it.copy(busy = false, conflict = false) }
+                }
+                is Nadi2Result.Failure -> editForm { it.copy(busy = false, error = result.error.botWriteText(), conflict = it.conflict || result.error.isConflict) }
             }
         }
     }
@@ -519,3 +550,5 @@ class ArchivedBotsViewModel(
 
     fun dismissRestored() = mutableState.update { it.copy(restored = null) }
 }
+
+private val Nadi2Error.isConflict: Boolean get() = (this as? Nadi2Error.Http)?.status == 409
