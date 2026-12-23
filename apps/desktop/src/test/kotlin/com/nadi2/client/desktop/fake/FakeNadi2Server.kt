@@ -342,6 +342,12 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                         }
                         return@addHandler respond("""{"domain":"example.test","address":${bot.email?.let { "\"$it\"" }}}""", HttpStatusCode.OK, json)
                     }
+                    if (action == "mode") {
+                        val mode = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("mode").jsonPrimitive.content
+                        val changed = bot.copy(settings = bot.settings + ("computerMode" to "\"$mode\""))
+                        bots[id] = changed
+                        return@addHandler respond(changed.json(), HttpStatusCode.OK, json)
+                    }
                     if (action == "duplicate") {
                         val copy = bot.copy(id = botIdFor(null), createdAt = Clock.System.now())
                         bots[copy.id] = copy
@@ -367,6 +373,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                             modelProvider = if ("modelProvider" in body) text("modelProvider") else bot.modelProvider,
                             modelId = if ("modelId" in body) text("modelId") else bot.modelId,
                             thinkingLevel = if ("thinkingLevel" in body) text("thinkingLevel") else bot.thinkingLevel,
+                            settings = bot.settings + body.filterKeys { it in FakeBotProfile.SETTINGS }.mapValues { it.value.toString() },
                         )
                         bots[id] = updated
                         text("pinned")?.toBooleanStrictOrNull()?.let { pinned -> changeChat(id) { it.copy(pinned = pinned) } }
@@ -504,6 +511,8 @@ data class FakeBotProfile(
     val createdAt: kotlin.time.Instant? = null,
     /** Its last message, as the archived list shows it. */
     val preview: String = "",
+    /** Its switches and lists, by field, as JSON. */
+    val settings: Map<String, String> = SETTINGS,
     /** The address claimed for it. */
     val email: String? = null,
 ) {
@@ -511,13 +520,19 @@ data class FakeBotProfile(
         fun q(value: String?) = value?.let { JsonPrimitive(it).toString() } ?: "null"
         return """{"id":"$id","spaceId":"personal","name":${q(name)},"title":"","description":${q(description)},"instructions":${q(instructions)},
             "color":"$color","notifyOnFinish":$notifyOnFinish,"pinned":false,"sectionId":null,"archivedAt":null,"unread":false,
-            "parentBotId":null,"memoryScope":null,"threadId":"t-$id","preview":${q(preview)},"status":"idle","computerMode":"team",
-            "updatedAt":"2026-12-10T08:15:00Z","createdAt":"2026-12-01T08:15:00Z","voiceId":null,"autoSpeak":false,
+            "parentBotId":null,"memoryScope":null,"threadId":"t-$id","preview":${q(preview)},"status":"idle",
+            "updatedAt":"2026-12-10T08:15:00Z","createdAt":"2026-12-01T08:15:00Z","voiceId":null,${settings.entries.joinToString(",") { (key, value) -> "\"$key\":$value" }},
             "modelProvider":${q(modelProvider)},"modelId":${q(modelId)},"thinkingLevel":${q(thinkingLevel)},"teamChatAmbientEnabled":false,
             "teamChatRules":"","webhookConfigured":false}"""
     }
 
     companion object {
+        /** What a new bot starts with. */
+        val SETTINGS = mapOf(
+            "computerMode" to "\"team\"", "autoSpeak" to "false", "dailyCheckIns" to "true", "replyMode" to "\"chat\"", "fleetManagement" to "true", "crossSpaceCommunication" to "true",
+            "conversationMode" to "\"shared\"", "canChangeConversationMode" to "true", "access" to "\"space\"", "canEdit" to "true",
+        )
+
         fun initial() = listOf(
             FakeBotProfile(FakeBots.NADI, "Nadi", "Your everyday helper for plans, notes and pages", "Keep answers short. Save plans as pages.", FakeBots.NADI_COLOR),
             FakeBotProfile(

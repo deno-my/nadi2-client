@@ -42,7 +42,9 @@ sealed interface SettingsTrailing {
 
     data class Value(val text: String) : SettingsTrailing
 
-    data class Switch(val checked: Boolean, val onCheckedChange: (Boolean) -> Unit) : SettingsTrailing
+    data class Switch(val checked: Boolean, val enabled: Boolean, val onCheckedChange: (Boolean) -> Unit) : SettingsTrailing {
+        constructor(checked: Boolean, onCheckedChange: (Boolean) -> Unit) : this(checked, enabled = true, onCheckedChange)
+    }
 
     /** A small secondary button, the desktop's stand-in for a chevron (Edit, Change). */
     data class Button(val label: String, val onClick: () -> Unit) : SettingsTrailing
@@ -185,7 +187,7 @@ private fun SettingsRow(
             SettingsTrailing.Chevron -> Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
             SettingsTrailing.Check -> Nadi2Icon(Nadi2Icons.Check, 18.dp, colors.link, contentDescription = stringResource(Res.string.settings_selected))
             is SettingsTrailing.Value -> Text(trailing.text, color = colors.mutedForeground, style = type.secondary)
-            is SettingsTrailing.Switch -> Nadi2Switch(trailing.checked, trailing.onCheckedChange)
+            is SettingsTrailing.Switch -> Nadi2Switch(trailing.checked, trailing.onCheckedChange, enabled = trailing.enabled)
             is SettingsTrailing.Button -> Nadi2Button(trailing.label, trailing.onClick, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
             is SettingsTrailing.Custom -> trailing.content(this)
         }

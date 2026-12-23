@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
 import com.nadi2.client.data.chats.ChatRow
@@ -53,8 +54,6 @@ import com.nadi2.client.ui.components.CloseButton
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.PaneHeader
-import com.nadi2.client.ui.components.SettingsSection
-import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.TopBarTitle
 import com.nadi2.client.ui.components.hairline
@@ -74,7 +73,6 @@ import com.nadi2.client.ui.resources.bot_edit_title
 import com.nadi2.client.ui.resources.bot_load_failed
 import com.nadi2.client.ui.resources.bot_model
 import com.nadi2.client.ui.resources.bot_new_title
-import com.nadi2.client.ui.resources.bot_notifications
 import com.nadi2.client.ui.resources.bot_profile_title
 import com.nadi2.client.ui.resources.bot_save
 import com.nadi2.client.ui.resources.common_back
@@ -129,6 +127,10 @@ fun BotProfilePane(
     appBots: List<ChatRow> = emptyList(),
     /** Opens App Connect to connect an app for this bot, given the bot's name. */
     onConnectAnotherApp: (String) -> Unit = {},
+    /** What the server can do for an app. */
+    routes: Set<ServerRoute> = emptySet(),
+    /** Others are in the bot's space, or that is not known. */
+    sharedSpace: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
@@ -218,6 +220,7 @@ fun BotProfilePane(
             { BotAppsSection(model, botId, botName, label = { ProfileSectionLabel(it) }) { open(ProfileStep.Apps) } }
         },
         email = email?.let { { BotEmailSection(it) } },
+        switches = BotSwitchActions(ServerRoute.BOT_SWITCHES in routes, sharedSpace, viewModel::setSwitch, viewModel::setPrivateChats),
         onNotifications = viewModel::setNotifications,
         onRetry = viewModel::load,
     )
@@ -289,6 +292,7 @@ fun BotProfileContent(
     apps: (@Composable () -> Unit)? = null,
     /** The Email address section, which puts its own label and hides where the bot can have none. */
     email: (@Composable () -> Unit)? = null,
+    switches: BotSwitchActions = BotSwitchActions(),
     onNotifications: (Boolean) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -317,8 +321,6 @@ fun BotProfileContent(
                         textAlign = TextAlign.Center,
                     )
                 }
-                // The section rows are built outside composition, so their words are read here.
-                val notificationsTitle = stringResource(Res.string.bot_notifications)
                 Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
                     ProfileSection(stringResource(Res.string.bot_model)) {
                         models()
@@ -328,13 +330,7 @@ fun BotProfileContent(
                     artifacts?.invoke()
                     apps?.invoke()
                     email?.invoke()
-                    SettingsSection(null) {
-                        row(
-                            title = notificationsTitle,
-                            icon = Nadi2Icons.Bell,
-                            trailing = SettingsTrailing.Switch(profile.notifyOnFinish, onNotifications),
-                        )
-                    }
+                    BotSwitches(profile, switches, onNotifications)
                 }
             }
         }

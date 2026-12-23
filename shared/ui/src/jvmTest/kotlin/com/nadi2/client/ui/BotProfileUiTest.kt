@@ -4,6 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -11,6 +17,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.bots.BotProfile
+import com.nadi2.client.data.bots.BotSettings
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.test.Test
@@ -74,6 +81,64 @@ class BotProfileUiTest {
             onNodeWithText("Instructions").assertExists()
             onNodeWithText(profile.instructions).performTextReplacement("Write in Malay.")
             assertEquals("Write in Malay.", form.instructions.text.toString())
+        }
+    }
+
+    private fun switches(settings: BotSettings, recent: Boolean = true, sharedSpace: Boolean = true, check: ComposeUiTest.(MutableList<Any>) -> Unit) = runComposeUiTest {
+        val done = mutableListOf<Any>()
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                Box(Modifier.size(420.dp, 1200.dp)) {
+                    BotSwitches(profile.copy(settings = settings), BotSwitchActions(recent, sharedSpace, { switch, on -> done += switch to on }, { done += it })) {}
+                }
+            }
+        }
+        check(done)
+    }
+
+    private val known = BotSettings(computerMode = "team", autoSpeak = false, dailyCheckIns = true, replyMode = "chat", fleetManagement = true, crossSpaceCommunication = true, conversationMode = "shared")
+
+    @Test
+    fun theSwitchesFollowWhatTheServerSavesForAnApp() {
+        switches(known) {
+            for (title in listOf("Daily check-ins on unfinished work", "Reply in short texts", "Read replies aloud", "Own computer", "Manage other bots")) onNodeWithText(title).assertExists()
+            // On is how it starts, and off is what the web app shows it for.
+            onNodeWithText("Allow cross-space bot communication").assertDoesNotExist()
+            onNodeWithText("Conversations").assertDoesNotExist()
+            onNodeWithText("Allow this bot to speak").assertDoesNotExist()
+        }
+        switches(known.copy(crossSpaceCommunication = false)) { onNodeWithText("Allow cross-space bot communication").assertExists() }
+        // A server from before: only what it already saves.
+        switches(known, recent = false) {
+            onNodeWithText("Reply in short texts").assertExists()
+            onNodeWithText("Own computer").assertDoesNotExist()
+            onNodeWithText("Read replies aloud").assertDoesNotExist()
+        }
+        switches(BotSettings()) { onNodeWithText("Notifications").assertExists() }
+    }
+
+    @Test
+    fun aBotThePersonMayNotChangeShowsItsSwitchesAsTheyAre() = switches(known.copy(canEdit = false)) { done ->
+        val all = onAllNodes(isToggleable())
+        // The first is the person's own notifications.
+        all[0].assertIsEnabled()
+        for (index in 1 until all.fetchSemanticsNodes().size) all[index].assertIsNotEnabled()
+        assertEquals(emptyList(), done)
+    }
+
+    @Test
+    fun makingChatsPrivateIsAskedFirst() {
+        switches(known.copy(canChangeConversationMode = true)) { done ->
+            onNodeWithText("Make private").performClick()
+            onNodeWithText("Each member gets their own chat and computer.").assertExists()
+            assertEquals(emptyList(), done)
+            onAllNodesWithText("Make private").onLast().performClick()
+            assertEquals(listOf<Any>(true), done)
+        }
+        switches(known.copy(canChangeConversationMode = true), sharedSpace = false) { onNodeWithText("Conversations").assertDoesNotExist() }
+        switches(known.copy(conversationMode = "private"), sharedSpace = false) {
+            onNodeWithText("Conversations").assertExists()
+            onNodeWithText("Make shared").assertDoesNotExist()
         }
     }
 }

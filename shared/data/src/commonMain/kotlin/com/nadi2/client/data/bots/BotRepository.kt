@@ -19,8 +19,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -49,6 +52,7 @@ data class BotProfile(
     val notifyOnFinish: Boolean,
     /** The bot is in the logo avatar set (see [isLogoAvatarSet]). */
     val logoAvatar: Boolean = false,
+    val settings: BotSettings = BotSettings(),
 ) {
     val followsDefaultModel: Boolean get() = modelProvider == null || modelId == null
 
@@ -316,6 +320,10 @@ data class BotChanges(
     val section: SectionChange? = null,
     /** The instructions the editor opened, so a change made elsewhere meanwhile is not overwritten. */
     val expectedInstructions: String? = null,
+    /** Any switch but [BotSwitch.OWN_COMPUTER], which [BotRepository.setSwitch] changes on its own. */
+    val switch: SwitchChange? = null,
+    /** Every member gets a chat of their own with the bot, or all share one. */
+    val privateChats: Boolean? = null,
 ) {
     val isEmpty: Boolean get() = this == BotChanges()
 }
@@ -351,6 +359,9 @@ interface BotRepository {
     suspend fun create(bot: NewBot): Nadi2Result<BotProfile>
 
     suspend fun update(botId: String, changes: BotChanges): Nadi2Result<BotProfile>
+
+    /** Turns one of the bot's switches on or off. */
+    suspend fun setSwitch(botId: String, change: SwitchChange): Nadi2Result<BotProfile> = update(botId, BotChanges(switch = change))
 
     /** Takes the bot out of the chat list; its chat and memories are kept. */
     suspend fun archive(botId: String): Nadi2Result<Unit>
@@ -397,7 +408,7 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
     override fun openWork(): OpenWorkApi = openWorkApi
     override fun artifacts(): ArtifactsApi = ArtifactsApi(transport)
 
-    override suspend fun profile(botId: String): Nadi2Result<BotProfile> = api.botsGet(botId).map { it.toProfile() }
+    override suspend fun profile(botId: String): Nadi2Result<BotProfile> = transport.get("/bots/${botId.encodeURLPathPart()}", emptyList(), BotAnswer)
 
     private val catalogLock = Mutex()
     private var catalog: Pair<TimeMark, ModelCatalog>? = null
@@ -507,7 +518,13 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
 
     override suspend fun update(botId: String, changes: BotChanges): Nadi2Result<BotProfile> {
         val body = updateBody(botId, changes)
-        return transport.send("POST", "/bots/${botId.encodeURLPathPart()}", emptyList(), body, JsonObject.serializer(), BotsGetResponse.serializer()).map { it.toProfile() }
+        return transport.send("POST", "/bots/${botId.encodeURLPathPart()}", emptyList(), body, JsonObject.serializer(), BotAnswer)
+    }
+
+    override suspend fun setSwitch(botId: String, change: SwitchChange): Nadi2Result<BotProfile> {
+        if (change.switch != BotSwitch.OWN_COMPUTER) return update(botId, BotChanges(switch = change))
+        val body = JsonObject(mapOf("mode" to JsonPrimitive(if (change.on) BotSettings.DEDICATED else BotSettings.TEAM)))
+        return transport.send("POST", "/bots/${botId.encodeURLPathPart()}/computer/mode", emptyList(), body, JsonObject.serializer(), BotAnswer)
     }
 
     override suspend fun archive(botId: String): Nadi2Result<Unit> = api.botsArchive(botId).map { }
@@ -577,6 +594,19 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
                 }
             }
             changes.thinking?.let { put("thinkingLevel", it.level?.let(::JsonPrimitive) ?: JsonNull) }
+            changes.privateChats?.let { put("conversationMode", if (it) BotSettings.PRIVATE else BotSettings.SHARED) }
+            changes.switch?.let { (switch, on) ->
+                when (switch) {
+                    BotSwitch.OWN_COMPUTER -> Unit
+                    BotSwitch.CHECK_INS -> put("dailyCheckIns", on)
+                    BotSwitch.SHORT_TEXTS -> put("replyMode", if (on) BotSettings.MESSAGES else BotSettings.CHAT)
+                    BotSwitch.READ_ALOUD -> put("autoSpeak", on)
+                    BotSwitch.OTHER_BOTS -> put("fleetManagement", on)
+                    BotSwitch.CROSS_SPACE -> put("crossSpaceCommunication", on)
+                    BotSwitch.INTERNAL_MEETINGS -> put("speakInInternalMeetings", on)
+                    BotSwitch.EXTERNAL_MEETINGS -> put("speakInExternalMeetings", on)
+                }
+            }
         }
 
         /**
@@ -616,3 +646,14 @@ internal fun BotsGetResponse.toProfile() = BotProfile(
     notifyOnFinish = notifyOnFinish,
     logoAvatar = isLogoAvatarSet(avatarSet),
 )
+
+/** A bot's answer read twice: what the pinned description names, and the newer [BotSettings]. */
+private object BotAnswer : DeserializationStrategy<BotProfile> {
+    override val descriptor = JsonObject.serializer().descriptor
+
+    override fun deserialize(decoder: Decoder): BotProfile {
+        val json = (decoder as JsonDecoder)
+        val bot = json.decodeJsonElement()
+        return json.json.decodeFromJsonElement(BotsGetResponse.serializer(), bot).toProfile().copy(settings = json.json.decodeFromJsonElement(BotSettings.serializer(), bot))
+    }
+}

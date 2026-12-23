@@ -37,8 +37,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
@@ -835,6 +840,17 @@ fun main(args: Array<String>) {
                 scene.typeInto("Email address", "support")
                 scene.press("Claim")
             }
+            val toSwitches = { scene: ImageComposeScene -> scene.reveal("Notifications") }
+            botShot("5b-bot-switches", interact = toSwitches)
+            botShot("5b-bot-switches-changed", setup = {
+                server.bots.computeIfPresent(FakeBots.WRITER) { _, bot ->
+                    bot.copy(settings = bot.settings + mapOf("computerMode" to "\"dedicated\"", "replyMode" to "\"messages\"", "crossSpaceCommunication" to "false", "conversationMode" to "\"private\"", "meetingVoiceAvailable" to "true", "speakInInternalMeetings" to "true"))
+                }
+            }, interact = toSwitches)
+            botShot("5b-bot-switches-private") { scene ->
+                toSwitches(scene)
+                scene.press("Make private")
+            }
             shot("botprofile", ready = { loaded() && server.botsServed.get() > 0 }) {
                 Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
             }
@@ -1026,7 +1042,7 @@ private fun render(out: File, shot: Shot): File? {
         height = (height * DENSITY).toInt(),
         density = Density(DENSITY),
     ) {
-        CompositionLocalProvider(LocalAvatarClock provides { AVATAR_TIME }, LocalHiddenWebs provides OffscreenWebs.shared) {
+        CompositionLocalProvider(LocalAvatarClock provides { AVATAR_TIME }, LocalHiddenWebs provides OffscreenWebs.shared, LocalLifecycleOwner provides remember { ShownLifecycle() }) {
             Nadi2Theme(darkTheme = shot.dark, formFactor = shot.device.formFactor, reduceMotion = shot.reduceMotion) {
                 Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                     when {
@@ -1060,6 +1076,22 @@ private fun render(out: File, shot: Shot): File? {
         throw e
     } finally {
         scene.close()
+    }
+}
+
+/**
+ * A screen that is always in front. The app's flows watch it from the main thread while the scene is
+ * composed on this one, and the usual lifecycle, made for one thread, can then loop for ever.
+ */
+private class ShownLifecycle : LifecycleOwner {
+    private val registry = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+
+    override val lifecycle = object : Lifecycle() {
+        override val currentState: State get() = synchronized(registry) { registry.currentState }
+
+        override fun addObserver(observer: LifecycleObserver) = synchronized(registry) { registry.addObserver(observer) }
+
+        override fun removeObserver(observer: LifecycleObserver) = synchronized(registry) { registry.removeObserver(observer) }
     }
 }
 

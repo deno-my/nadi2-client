@@ -55,6 +55,9 @@ enum class ServerRoute(val method: String, val path: String) {
     LINK_SITE("GET", "/trusted-sites/site"),
     SPEAK("POST", "/voice/speak"),
     COMPUTER_ANSWER("POST", "/bots/{botId}/computer/release"),
+
+    /** A server with it also takes a bot's other switches and its tools from an app. */
+    BOT_SWITCHES("POST", "/bots/{botId}/computer/mode"),
 }
 
 /** The routes this server has, or null when it could not be asked. A server with no description has none of them. */

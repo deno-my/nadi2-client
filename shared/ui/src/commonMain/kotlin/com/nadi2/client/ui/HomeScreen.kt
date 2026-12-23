@@ -787,6 +787,8 @@ private fun HomeContent(
                     botArtifacts = botId
                 }
             },
+            routes = routes,
+            sharedSpace = state.list.spaces.firstOrNull { it.spaceId == state.list.botRow(botId)?.spaceId }?.shared != false,
             modifier = modifier,
         )
     }

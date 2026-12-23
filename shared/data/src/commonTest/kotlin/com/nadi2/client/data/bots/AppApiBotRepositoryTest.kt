@@ -371,4 +371,28 @@ class AppApiBotRepositoryTest {
         routes["GET /api/app/bots/b1/email"] = HttpStatusCode.OK to "null"
         assertNull(assertIs<Nadi2Result.Success<BotEmail?>>(repository.email("b1")).value)
     }
+
+    @Test
+    fun theSwitchesAreReadAndSentOneByOne() = runTest {
+        val bot = bot("b1", "Writer").trimEnd().removeSuffix("}")
+        routes["GET /api/app/bots/b1"] = HttpStatusCode.OK to """$bot,"canEdit":false,"access":"selected","replyMode":"messages","dailyCheckIns":true,"conversationMode":"private"}"""
+        routes["POST /api/app/bots/b1"] = HttpStatusCode.OK to """$bot,"fleetManagement":false}"""
+        routes["POST /api/app/bots/b1/computer/mode"] = HttpStatusCode.OK to """$bot,"access":"space"}"""
+        val settings = assertIs<Nadi2Result.Success<BotProfile>>(repository.profile("b1")).value.settings
+        assertFalse(settings.canEdit)
+        assertEquals("selected", settings.access)
+        assertEquals(listOf<Boolean?>(true, true, null), listOf(settings.isOn(BotSwitch.SHORT_TEXTS), settings.isOn(BotSwitch.CHECK_INS), settings.isOn(BotSwitch.CROSS_SPACE)))
+        assertTrue(settings.privateChats)
+
+        val saved = assertIs<Nadi2Result.Success<BotProfile>>(repository.setSwitch("b1", SwitchChange(BotSwitch.OTHER_BOTS, false)))
+        assertEquals(false, saved.value.settings.isOn(BotSwitch.OTHER_BOTS))
+        repository.setSwitch("b1", SwitchChange(BotSwitch.SHORT_TEXTS, true))
+        repository.setSwitch("b1", SwitchChange(BotSwitch.OWN_COMPUTER, true))
+        repository.update("b1", BotChanges(privateChats = false))
+        assertEquals(
+            listOf("""{"botId":"b1","fleetManagement":false}""", """{"botId":"b1","replyMode":"messages"}""", """{"mode":"dedicated"}""", """{"botId":"b1","conversationMode":"shared"}"""),
+            bodies.map { it.toString() },
+        )
+        assertEquals("/api/app/bots/b1/computer/mode", requests[requests.size - 2].url.encodedPath)
+    }
 }

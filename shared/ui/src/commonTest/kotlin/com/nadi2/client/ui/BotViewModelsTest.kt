@@ -7,6 +7,8 @@ import com.nadi2.client.data.bots.BotChanges
 import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.bots.BotSwitch
+import com.nadi2.client.data.bots.SwitchChange
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChange
 import com.nadi2.client.data.bots.ModelChoice
@@ -102,6 +104,7 @@ internal class FakeBots : BotRepository {
             modelProvider = when (val m = changes.model) { null -> current.modelProvider; ModelChange.Default -> null; is ModelChange.To -> m.provider },
             modelId = when (val m = changes.model) { null -> current.modelId; ModelChange.Default -> null; is ModelChange.To -> m.id },
             thinkingLevel = changes.thinking?.let { it.level } ?: current.thinkingLevel,
+            settings = current.settings.let { now -> changes.switch?.let { now.with(it.switch, it.on) } ?: now }.let { now -> changes.privateChats?.let(now::withPrivateChats) ?: now },
         )
         profile = Nadi2Result.Success(next)
         return Nadi2Result.Success(next)
@@ -132,6 +135,36 @@ class BotProfileViewModelTest {
         vm.setNotifications(false)
         advanceUntilIdle()
         assertEquals(BotMessage.Server("Name is taken"), vm.state.value.notice)
+    }
+
+    @Test
+    fun aSwitchMovesAtOnceAndGoesBackWhenItIsNotSaved() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.setSwitch(BotSwitch.OTHER_BOTS, false)
+        assertEquals(false, vm.state.value.profile?.settings?.fleetManagement)
+        advanceUntilIdle()
+        assertEquals(1, vm.state.value.savedChanges)
+        bots.writeError = REFUSED
+        vm.setSwitch(BotSwitch.READ_ALOUD, true)
+        assertEquals(true, vm.state.value.profile?.settings?.autoSpeak)
+        advanceUntilIdle()
+        assertEquals(false, vm.state.value.profile?.settings?.autoSpeak)
+        assertEquals(false, vm.state.value.profile?.settings?.fleetManagement)
+        assertEquals(REFUSED_TEXT, vm.state.value.notice)
+    }
+
+    @Test
+    fun switchesMovedInARowAreAllSaved() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.setSwitch(BotSwitch.CHECK_INS, false)
+        vm.setSwitch(BotSwitch.SHORT_TEXTS, true)
+        vm.setPrivateChats(true)
+        advanceUntilIdle()
+        assertEquals(listOf(SwitchChange(BotSwitch.CHECK_INS, false), SwitchChange(BotSwitch.SHORT_TEXTS, true), null), bots.updates.map { it.switch })
+        val settings = vm.state.value.profile!!.settings
+        assertEquals(listOf(false, true, true), listOf(settings.isOn(BotSwitch.CHECK_INS), settings.isOn(BotSwitch.SHORT_TEXTS), settings.privateChats))
     }
 
     @Test

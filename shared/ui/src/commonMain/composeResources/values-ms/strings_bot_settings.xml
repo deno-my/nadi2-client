@@ -7,4 +7,24 @@
     <string name="bot_email_length">Gunakan 2 hingga 64 aksara</string>
     <string name="bot_email_taken">Alamat itu tidak tersedia</string>
     <string name="bot_email_characters">Gunakan huruf, nombor, titik, sengkang atau garis bawah</string>
+    <string name="bot_switch_check_ins">Semakan harian tentang kerja yang belum selesai</string>
+    <string name="bot_switch_short_texts">Balas dalam teks pendek</string>
+    <string name="bot_switch_read_aloud">Bacakan balasan</string>
+    <string name="bot_switch_own_computer">Komputer sendiri</string>
+    <string name="bot_switch_team_computer">Menggunakan Komputer Pasukan kongsi milik Ruang ini.</string>
+    <string name="bot_switch_other_bots">Urus bot lain</string>
+    <string name="bot_switch_cross_space">Benarkan komunikasi bot antara Ruang</string>
+    <string name="bot_chats">Perbualan</string>
+    <string name="bot_chats_shared">Semua orang dalam Ruang ini berkongsi satu sembang dengan bot ini.</string>
+    <string name="bot_chats_private">Setiap ahli ada sembang, memori dan komputer sendiri dengan bot ini.</string>
+    <string name="bot_chats_make_private">Jadikan peribadi</string>
+    <string name="bot_chats_make_shared">Jadikan kongsi</string>
+    <string name="bot_chats_private_title">Jadikan sembang peribadi?</string>
+    <string name="bot_chats_private_body">Setiap ahli mendapat sembang dan komputer sendiri.</string>
+    <string name="bot_chats_shared_title">Jadikan sembang dikongsi?</string>
+    <string name="bot_chats_shared_body">Sembang peribadi kekal peribadi.</string>
+    <string name="bot_meetings">Benarkan bot ini bercakap</string>
+    <string name="bot_meetings_internal">Mesyuarat dalaman</string>
+    <string name="bot_meetings_external">Mesyuarat luaran</string>
+    <string name="bot_meetings_footer">Hidupkan suara sebelum bot menyertai. Mesyuarat dalaman hanya menjemput ahli organisasi anda. Pautan yang ditampal dikira sebagai luaran.</string>
 </resources>

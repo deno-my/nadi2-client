@@ -10,9 +10,12 @@ import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.data.bots.BotChanges
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.bots.BotSettings
+import com.nadi2.client.data.bots.BotSwitch
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChange
 import com.nadi2.client.data.bots.NewBot
+import com.nadi2.client.data.bots.SwitchChange
 import com.nadi2.client.data.bots.isBotPhoto
 import com.nadi2.client.ui.components.avatarFamily
 import com.nadi2.client.ui.components.avatarSeed
@@ -30,6 +33,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.StringResource
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_error_network
@@ -197,6 +202,40 @@ class BotProfileViewModel(
         if (before.notifyOnFinish == on) return
         save(BotChanges(notifyOnFinish = on), optimistic = before.copy(notifyOnFinish = on))
     }
+
+    /** Turns a switch at once; one that is not saved goes back, and leaves what else changed meanwhile. */
+    fun setSwitch(switch: BotSwitch, on: Boolean) = settle(
+        { it.with(switch, on) }, saved = { settings, answer -> settings.with(switch, answer.isOn(switch) ?: on) }, back = { it.with(switch, !on) },
+    ) { repository.setSwitch(botId, SwitchChange(switch, on)) }
+
+    /** Gives each member a chat of their own with the bot, or one that all share. */
+    fun setPrivateChats(on: Boolean) = settle(
+        { it.withPrivateChats(on) }, saved = { settings, answer -> settings.withPrivateChats(answer.privateChats) }, back = { it.withPrivateChats(!on) },
+    ) { repository.update(botId, BotChanges(privateChats = on)) }
+
+    /** The saves of the switches, one after another, so an answer never tells of the one before. */
+    private val switching = Mutex()
+
+    private fun settle(change: (BotSettings) -> BotSettings, saved: (BotSettings, BotSettings) -> BotSettings, back: (BotSettings) -> BotSettings, save: suspend () -> Nadi2Result<BotProfile>) {
+        settings(change)
+        mutableState.update { it.copy(notice = null) }
+        scope.launch {
+            switching.withLock {
+                when (val result = save()) {
+                    is Nadi2Result.Success -> {
+                        settings { saved(it, result.value.settings) }
+                        mutableState.update { it.copy(savedChanges = it.savedChanges + 1) }
+                    }
+                    is Nadi2Result.Failure -> {
+                        settings(back)
+                        mutableState.update { it.copy(notice = result.error.botWriteText()) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun settings(change: (BotSettings) -> BotSettings) = mutableState.update { state -> state.copy(profile = state.profile?.let { it.copy(settings = change(it.settings)) }) }
 
     fun startEdit() {
         val profile = state.value.profile ?: return
