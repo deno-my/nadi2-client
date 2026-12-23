@@ -82,6 +82,8 @@ class ChatSearch(
     /** Reads the spaces of the other organizations than those given. */
     private val elsewhere: suspend (here: List<ChatSpace>) -> Nadi2Result<List<ChatSpace>>,
     private val scope: CoroutineScope,
+    /** Spaces that answer nothing while they are paused, so they are not asked. */
+    private val paused: () -> Set<String> = { emptySet() },
 ) {
     private val mutableState = MutableStateFlow(SearchState())
 
@@ -111,7 +113,7 @@ class ChatSearch(
                 is Nadi2Result.Success -> mutableState.update { it.copy(elsewhere = others.value) }
                 is Nadi2Result.Failure -> problem = others.error
             }
-            val spaces = (here + state.value.elsewhere).map { it.spaceId }.distinct()
+            val spaces = (here + state.value.elsewhere).map { it.spaceId }.distinct() - paused()
             val answers = coroutineScope {
                 val few = Semaphore(AT_ONCE)
                 spaces.map { space -> async { space to few.withPermit { searchIn(space, query) } } }.awaitAll()

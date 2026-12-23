@@ -1,6 +1,7 @@
 package com.nadi2.client.ui.spaces
 
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
@@ -33,6 +34,9 @@ class OrganizationsTest {
     /** Spaces the server refuses, as it does those the person has left. */
     private val gone = mutableSetOf<String?>()
 
+    /** The spaces listed while acting in one, by its id. */
+    private val listed = mutableMapOf<String?, List<String>>()
+
     private fun organization(id: String, vararg spaces: String, paused: String = "") =
         """{"id":"$id","name":"${id.uppercase()}","defaultSpaceId":"${spaces[0]}","spaceIds":[${spaces.joinToString(",") { "\"$it\"" }}],"pausedSpaceIds":[$paused],"canManage":true,"role":"owner","memberCount":1}"""
 
@@ -48,7 +52,7 @@ class OrganizationsTest {
                 respond(
                     when (request.url.encodedPath) {
                         "/api/app/organizations" -> """{"activeOrganizationId":"a","organizations":[${organizations.joinToString(",")}]}"""
-                        "/api/app/spaces" -> """{"current":{"id":"$space","name":"S","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[]}"""
+                        "/api/app/spaces" -> """{"current":{"id":"$space","name":"S","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[${listed[space].orEmpty().joinToString(",") { """{"id":"$it","name":"$it","isDefault":false,"hasContent":true,"bots":[],"groups":[],"externalConversations":[],"botSections":[]}""" }}]}"""
                         else -> "{}"
                     },
                     HttpStatusCode.OK, json,
@@ -87,6 +91,19 @@ class OrganizationsTest {
         organizations.switch(b)
         runCurrent()
         assertEquals("b1", Organizations(session, preferences, backgroundScope).state.value.home)
+    }
+
+    /** A space the person is a guest in is in every organization's list. */
+    @Test
+    fun theSpacesElsewhereAreThoseNotHereYetEvenWithAGuestSpaceInBoth() = runTest {
+        listed["a1"] = listOf("a1", "guest")
+        listed["b1"] = listOf("b1", "b2", "b3", "guest")
+        val organizations = Organizations(session(organization("a", "a1", "guest"), organization("b", "b1", "b2", "b3", "guest", paused = "\"b2\"")), preferences, backgroundScope)
+        organizations.load()
+        val here = listOf("a1", "guest").map { ChatSpace(it, it, isCurrent = it == "a1", rows = emptyList()) }
+        val elsewhere = assertIs<Nadi2Result.Success<List<ChatSpace>>>(organizations.spacesElsewhere(here)).value
+        assertEquals(listOf("b1" to "b", "b3" to "b"), elsewhere.map { it.spaceId to it.organization?.id })
+        assertEquals(emptyList(), assertIs<Nadi2Result.Success<List<ChatSpace>>>(organizations.spacesElsewhere(here + elsewhere)).value)
     }
 
     @Test

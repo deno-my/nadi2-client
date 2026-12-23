@@ -131,14 +131,19 @@ class Organizations(private val session: SessionManager, private val preferences
         }
     }
 
-    /** The spaces, with their chats, of the organizations that [here] has none of. */
+    /**
+     * The person's other spaces than [here], with their chats, each from its own organization. A
+     * space they are a guest in is listed under every organization, so it does not tell which one is here.
+     */
     suspend fun spacesElsewhere(here: List<ChatSpace>): Nadi2Result<List<ChatSpace>> {
-        val known = here.map { it.spaceId }.toSet()
+        val known = here.mapTo(HashSet()) { it.spaceId }
         val found = mutableListOf<ChatSpace>()
-        for (organization in state.value.choices.filter { each -> each.spaceIds.none { it in known } }) {
+        for (organization in state.value.choices) {
+            val missing = (organization.spaceIds - organization.pausedSpaceIds.toSet()).filter { it !in known }
+            if (missing.isEmpty()) continue
             when (val answer = Nadi2AppApi(session.appTransport { organization.home }).spacesList(inbox = true)) {
                 is Nadi2Result.Failure -> return answer
-                is Nadi2Result.Success -> found += ChatList.from(answer.value).spaces.filter { it.spaceId !in organization.pausedSpaceIds }
+                is Nadi2Result.Success -> found += ChatList.from(answer.value).spaces.filter { it.spaceId in missing && known.add(it.spaceId) }
                     .map { it.copy(isCurrent = false, organization = SpaceOrganization(organization.id, organization.name)) }
             }
         }

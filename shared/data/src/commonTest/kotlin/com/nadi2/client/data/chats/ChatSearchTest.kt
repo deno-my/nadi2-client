@@ -32,7 +32,7 @@ class ChatSearchTest {
     private val home = ChatSpace("home", "Personal", isCurrent = true, rows = listOf(chat("nadi", "Nadi", "home"), chat("writer", "Writer", "home", preview = "The invoice is sent")))
     private val work = ChatSpace("work", "Work", isCurrent = false, rows = listOf(chat("books", "Invoices", "work")), organization = SpaceOrganization("o2", "Acme"))
 
-    private fun TestScope.search(others: List<ChatSpace> = emptyList()): ChatSearch {
+    private fun TestScope.search(others: List<ChatSpace> = emptyList(), paused: Set<String> = emptySet()): ChatSearch {
         val engine = MockEngine.create {
             dispatcher = StandardTestDispatcher(testScheduler)
             addHandler { request ->
@@ -44,7 +44,7 @@ class ChatSearchTest {
                 respond(if (space in broken) """{"message":"Boom"}""" else hits, if (space in broken) HttpStatusCode.InternalServerError else HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             }
         }
-        return ChatSearch({ space -> AppApiTransport(Nadi2Config("https://example.test"), { "t" }, spaceId = { space }, engine = engine) }, { elsewhereReads++; Nadi2Result.Success(others) }, backgroundScope)
+        return ChatSearch({ space -> AppApiTransport(Nadi2Config("https://example.test"), { "t" }, spaceId = { space }, engine = engine) }, { elsewhereReads++; Nadi2Result.Success(others) }, backgroundScope) { paused }
     }
 
     private fun TestScope.pause() {
@@ -87,6 +87,16 @@ class ChatSearchTest {
         pause()
         assertNull(search.state.value.error)
         assertEquals(setOf("home", "work"), search.state.value.hits.keys)
+    }
+
+    @Test
+    fun aPausedSpaceIsNotAsked() = runTest {
+        broken += "work"
+        val search = search(paused = setOf("work"))
+        search.search("invoice", listOf(home, work))
+        pause()
+        assertEquals(listOf("home invoice"), asked)
+        assertNull(search.state.value.error)
     }
 
     @Test

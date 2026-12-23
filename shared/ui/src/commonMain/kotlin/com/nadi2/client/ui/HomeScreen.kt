@@ -744,7 +744,7 @@ private fun HomeContent(
     var routineToOpen by remember { mutableStateOf<String?>(null) }
     // A message to show when its chat opens: the chat's key and the message.
     var jumpToMessage by remember { mutableStateOf<Pair<Any, String>?>(null) }
-    val finder = remember { ChatSearch({ session.appTransport { it } }, organizations::spacesElsewhere, scope) }
+    val finder = remember { ChatSearch({ session.appTransport { it } }, organizations::spacesElsewhere, scope) { organizations.state.value.list.organizations.flatMapTo(HashSet()) { it.pausedSpaceIds } } }
     val openFound: (SearchTarget) -> Unit = { found ->
         val row = state.list.row(found.kind, found.chatId)
         if (row != null) {
