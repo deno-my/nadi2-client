@@ -89,6 +89,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     fun reset() {
         thread = null
         unreadAfterSeq = null
+        sideChats = "[]"
         today = false
         spaces = FakeSpace.TWO
         sections.clear()
