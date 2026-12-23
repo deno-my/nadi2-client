@@ -66,6 +66,7 @@ class FakeAccount(
         }
         "/api/app/onboarding/first-bot" -> if (firstBotFails) Answer(503, """{"code":"UNAVAILABLE","status":503,"message":"Not now"}""") else ok("""{"botId":"${FakeBots.NADI}"}""")
         "/api/app/billing/plan" -> ok(planJson())
+        "/api/app/billing/redeem" -> if (verified) ok("""{"creditCents":1000}""") else Answer(403, """{"code":"CREDIT_CODE_EMAIL_UNVERIFIED","status":403,"message":"Verify your email address first"}""")
         "/api/app/billing/referral" -> ok(if (planWithCredit == null) """{"referral":null}""" else """{"referral":{"url":"https://nadi.example/?ref=AINA24","rewards":2,"freeMonthsBanked":2}}""")
         "/api/app/onboarding/checklist" -> ok("""{"eligible":$firstSteps,"steps":[{"id":"first_message","completed":true},{"id":"connect_app","completed":false},{"id":"create_routine","completed":false},{"id":"second_bot","completed":false}]}""")
         "/api/app/account/security" -> ok("""{"hasPassword":${sso == null},"passwordChangeEnabled":true,"linkedProviderIds":["credential"],"emailDeletion":${sso == null},"passkeys":true,"addPasskeys":true,"offerPasskey":$offersPasskey,"ssoLinked":${sso != null},"sso":${sso?.let { """{"name":"$it"}""" }}}""")

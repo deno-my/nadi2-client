@@ -394,4 +394,47 @@ class BillingViewModelTest {
         assertEquals(833, freeMonthsOffCents(2, 5000))
         assertEquals(5000, freeMonthsOffCents(30, 5000))
     }
+
+    @Test
+    fun aCreditCodeIsRedeemedOnceTheAddressIsVerified() = runTest {
+        api.plan = Nadi2Result.Success(active)
+        var sends: Nadi2Result<Unit> = Nadi2Result.Failure(Nadi2Error.Http(404, "No email"))
+        var verified: String? = null
+        var checks: Nadi2Result<Unit> = Nadi2Result.Failure(Nadi2Error.Http(400, "", "INVALID_OTP"))
+        fun open() = BillingViewModel(
+            api, billing, { Nadi2Result.Success(1.0) }, { ServerRoute.entries.toSet() }, PlanSale.Browser, {}, { null }, TestScope(UnconfinedTestDispatcher(testScheduler)),
+            AddressCheck({ sends }, { _, code -> checks.also { if (it is Nadi2Result.Success) verified = code } }),
+        ).also { it.open() }
+        val model = open()
+        assertEquals(true, model.state.value.canRedeem)
+        model.openRedeem()
+        assertEquals(BillingPage.REDEEM, model.state.value.page)
+        billing.redeemed = Nadi2Result.Failure(Nadi2Error.Http(403, "Verify first", "CREDIT_CODE_EMAIL_UNVERIFIED"))
+        // No code can be emailed: the refusal is the answer.
+        model.redeem(" WELCOME ")
+        assertNull(model.state.value.redeem?.verifying)
+        assertEquals("Verify first", (model.state.value.redeem?.error as? Nadi2Error.Http)?.message)
+
+        sends = Nadi2Result.Success(Unit)
+        model.redeem(" WELCOME ")
+        assertEquals("WELCOME", model.state.value.redeem?.verifying)
+        assertNull(model.state.value.redeem?.error)
+        model.verifyAddress("000000")
+        assertEquals("INVALID_OTP", (model.state.value.redeem?.error as? Nadi2Error.Http)?.code)
+        checks = Nadi2Result.Success(Unit)
+        model.verifyAddress("123456")
+        assertEquals("WELCOME", verified)
+
+        // The app starts over with the new sign-in and goes on.
+        billing.redeemed = Nadi2Result.Success(1000)
+        val next = BillingViewModel(api, billing, { Nadi2Result.Success(11.0) }, { ServerRoute.entries.toSet() }, PlanSale.Browser, {}, { null }, TestScope(UnconfinedTestDispatcher(testScheduler)))
+        next.redeemOnOpening("WELCOME")
+        next.open()
+        assertEquals(1000, next.state.value.redeem?.addedCents)
+        assertEquals(11.0, next.state.value.balanceUsd)
+        next.back()
+        assertEquals(BillingPage.PLAN, next.state.value.page)
+        next.open()
+        assertNull(next.state.value.redeem)
+    }
 }

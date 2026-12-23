@@ -79,6 +79,22 @@ sealed interface BillingStep {
     data object CancelWeb : BillingStep
 }
 
+/** Redeeming a credit code, on its own page over Billing. */
+data class RedeemState(
+    /** The credit code that waits for the account's address to be verified, with the code emailed to it. */
+    val verifying: String? = null,
+    val busy: Boolean = false,
+    val error: Nadi2Error? = null,
+    /** The credit that was added. */
+    val addedCents: Int? = null,
+)
+
+/** Verifies the address of the account, which redeeming needs: emails a code, and signs in again with it. */
+class AddressCheck(val send: suspend () -> Nadi2Result<Unit>, val verify: suspend (code: String, redeeming: String) -> Nadi2Result<Unit>)
+
+/** The pages of Billing. */
+enum class BillingPage { PLAN, PLANS, REDEEM }
+
 @Immutable
 data class BillingUiState(
     /** Null until it is loaded. */
@@ -96,6 +112,8 @@ data class BillingUiState(
     val choosing: Boolean = false,
     /** The plans to buy and how buying goes, for the same cards a new account chooses from. */
     val plans: OnboardingUiState = OnboardingUiState(),
+    /** Null while its page is closed. */
+    val redeem: RedeemState? = null,
     val routes: Set<ServerRoute> = emptySet(),
     /** This app buys in the device's store. */
     val soldInStore: Boolean = false,
@@ -111,6 +129,10 @@ data class BillingUiState(
     /** A page to pay or manage on is open in the browser, so the plan and the credit are read again on coming back. */
     val inBrowser: Boolean = false,
 ) {
+    val page: BillingPage get() = if (redeem != null) BillingPage.REDEEM else if (choosing) BillingPage.PLANS else BillingPage.PLAN
+
+    val canRedeem: Boolean get() = plan?.canManage == true && balanceUsd != null && ServerRoute.REDEEM in routes
+
     /** This person can buy a plan in this app, and the workspace has no subscription and was given none. */
     val canSubscribe: Boolean get() = plan?.let { it.canManage && !it.subscribed && !it.complimentary } == true && (plans.offers.isNotEmpty() || plans.plansMissing)
 
@@ -150,6 +172,7 @@ class BillingViewModel(
     private val loadCatalog: suspend () -> ModelCatalog?,
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val address: AddressCheck? = null,
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(BillingUiState(soldInStore = sale is PlanSale.Store))
 
@@ -157,12 +180,16 @@ class BillingViewModel(
 
     private var routesKnown = false
     private var askForCredit = false
+    private var redeemNext: String? = null
 
     /** The page opens, on the plan rather than on the plans to buy. */
     fun open() {
-        back()
-        mutableState.update { it.copy(step = null, refused = null, creditPending = false, inBrowser = false) }
-        load()
+        closePlans()
+        mutableState.update { it.copy(step = null, refused = null, creditPending = false, inBrowser = false, redeem = null) }
+        val code = redeemNext.also { redeemNext = null }
+        if (code == null) return load()
+        openRedeem()
+        redeem(code)
     }
 
     /** Reads everything again. */
@@ -196,7 +223,7 @@ class BillingViewModel(
                 val balance = loadBalance()
                 mutableState.update { it.copy(plan = plan.value, balanceUsd = (balance.getOrNull() ?: it.balanceUsd), error = (balance as? Nadi2Result.Failure)?.error, unused = false) }
                 // It started elsewhere, as when a store purchase arrived by itself: nothing is left to choose.
-                if (plan.value.subscribed) back()
+                if (plan.value.subscribed) closePlans()
                 if (askForCredit) askToAddCredit()
                 readOffers(plan.value)
                 readTransactions(plan.value)
@@ -226,8 +253,57 @@ class BillingViewModel(
 
     fun openPlans() = mutableState.update { if (it.canSubscribe) it.copy(choosing = true) else it }
 
-    /** Back from the plans. False when they are not open. */
+    /** The next [open] goes on with a credit code, once its account's address was verified. */
+    fun redeemOnOpening(code: String) {
+        redeemNext = code
+    }
+
+    fun openRedeem() = mutableState.update { it.copy(redeem = RedeemState()) }
+
+    fun redeem(code: String) = redeeming {
+        when (val answer = billing.redeem(code.trim())) {
+            is Nadi2Result.Success -> {
+                editRedeem { it.copy(addedCents = answer.value) }
+                load()
+            }
+            is Nadi2Result.Failure -> {
+                val unverified = (answer.error as? Nadi2Error.Http)?.code == "CREDIT_CODE_EMAIL_UNVERIFIED"
+                // Without an email that reaches the person the refusal itself is the answer.
+                if (unverified && address?.send?.invoke() is Nadi2Result.Success) editRedeem { it.copy(verifying = code.trim()) }
+                else editRedeem { it.copy(error = answer.error) }
+            }
+        }
+    }
+
+    fun sendAddressCode() = redeeming {
+        (address?.send?.invoke() as? Nadi2Result.Failure)?.let { failed -> editRedeem { it.copy(error = failed.error) } }
+    }
+
+    /** Verifies the address. The app then starts over with a new sign-in and redeems the code that waited. */
+    fun verifyAddress(code: String) = redeeming {
+        val waiting = state.value.redeem?.verifying ?: return@redeeming
+        (address?.verify?.invoke(code, waiting) as? Nadi2Result.Failure)?.let { failed -> editRedeem { it.copy(error = failed.error) } }
+    }
+
+    private fun redeeming(block: suspend () -> Unit) {
+        if (state.value.redeem?.busy != false) return
+        editRedeem { it.copy(busy = true, error = null) }
+        scope.launch {
+            block()
+            editRedeem { it.copy(busy = false) }
+        }
+    }
+
+    private fun editRedeem(change: (RedeemState) -> RedeemState) = mutableState.update { it.copy(redeem = it.redeem?.let(change)) }
+
+    /** Back from the page over Billing. False when none is open. */
     fun back(): Boolean {
+        val redeem = state.value.redeem ?: return closePlans()
+        mutableState.update { it.copy(redeem = if (redeem.verifying != null && redeem.addedCents == null) RedeemState() else null) }
+        return true
+    }
+
+    private fun closePlans(): Boolean {
         if (!state.value.choosing) return false
         mutableState.update { it.copy(choosing = false, plans = it.plans.copy(paying = false, notice = null, error = null)) }
         return true

@@ -9,6 +9,7 @@ import com.nadi2.client.data.auth.BrowserCallback
 import com.nadi2.client.data.auth.IdentityProof
 import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
 import com.nadi2.client.data.auth.asksWhoIsThere
 import io.ktor.client.engine.mock.MockEngine
@@ -71,5 +72,17 @@ class AccountDataApiTest {
         assertNull(assertIs<Nadi2Result.Success<*>>(session.signInAgain()).value)
         back = { "nadi2app://auth/callback?code=c1&state=another" }
         assertIs<Nadi2Result.Failure>(session.signInAgain())
+    }
+
+    @Test
+    fun verifyingTheAddressToRedeemTakesTheNewSignIn() = runTest {
+        val session = session()
+        answers["/auth/sign-in/code"] = 400 to """{"code":"INVALID_OTP","status":400,"message":"Invalid OTP"}"""
+        assertIs<Nadi2Result.Failure>(session.verifyToRedeem("aina@example.com", "000000", "WELCOME"))
+        assertEquals("mine", assertIs<SessionState.SignedIn>(session.state.value).token)
+        answers["/auth/sign-in/code"] = 200 to """{"token":"new","expiresAt":"2036-01-01T00:00:00Z"}"""
+        assertIs<Nadi2Result.Success<Unit>>(session.verifyToRedeem("aina@example.com", "123456", "WELCOME"))
+        val now = assertIs<SessionState.SignedIn>(session.state.value)
+        assertEquals("new" to "WELCOME", now.token to now.redeeming)
     }
 }

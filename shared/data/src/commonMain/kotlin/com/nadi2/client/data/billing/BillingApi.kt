@@ -48,6 +48,9 @@ interface BillingApi {
     /** Null when this server or account has no friends to invite. */
     suspend fun referral(): Nadi2Result<Referral?>
 
+    /** Adds the credit of a credit code; answers how much, in cents. */
+    suspend fun redeem(code: String): Nadi2Result<Int>
+
     suspend fun usage(filter: UsageFilter): Nadi2Result<Usage>
     suspend fun planLimits(): Nadi2Result<List<PlanLimits>>
 
@@ -73,6 +76,8 @@ class AppApiBilling(private val transport: AppApiTransport) : BillingApi {
     override suspend fun endTrial() = post("/billing/end-trial", JsonObject(emptyMap()), JsonObject.serializer(), PlanStatus.serializer())
 
     override suspend fun referral() = transport.get("/billing/referral", emptyList(), Invite.serializer()).map { it.referral }
+
+    override suspend fun redeem(code: String) = post("/billing/redeem", CreditCode(code), CreditCode.serializer(), Redeemed.serializer()).map { it.creditCents }
 
     override suspend fun usage(filter: UsageFilter) = transport.get(
         "/usage",
@@ -105,6 +110,12 @@ class AppApiBilling(private val transport: AppApiTransport) : BillingApi {
 
     @Serializable
     private class Invite(val referral: Referral? = null)
+
+    @Serializable
+    private class CreditCode(val code: String)
+
+    @Serializable
+    private class Redeemed(val creditCents: Int)
 
     @Serializable
     private class Switch(val interval: String)

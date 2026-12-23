@@ -261,9 +261,9 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
             )
         }
         state.openPage == SettingsPage.BILLING -> {
-            for (choosing in listOfNotNull(false, true.takeIf { billingState.choosing })) add(
-                PhonePage("billing $choosing") {
-                    SheetPage(billingPageTitle(choosing), onBack = back, onClose = close) { BillingPageContent(billing, billingState, models.showCredit, choosing) }
+            for (page in setOf(BillingPage.PLAN, billingState.page)) add(
+                PhonePage(page) {
+                    SheetPage(billingPageTitle(billingState, page), onBack = back, onClose = close) { BillingPageContent(billing, billingState, models.showCredit, state.account.email.orEmpty(), close, page) }
                 },
             )
             if (usageState.page == UsagePage.CREDIT) add(creditPage)

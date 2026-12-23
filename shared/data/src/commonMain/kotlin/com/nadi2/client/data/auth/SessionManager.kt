@@ -27,6 +27,8 @@ sealed interface SessionState {
         val token: String,
         /** The token took the place of another one, as a new password ends every sign-in before it. */
         val passwordChanged: Boolean = false,
+        /** The credit code to go on with, now that the account's address is verified. */
+        val redeeming: String? = null,
     ) : SessionState {
         override fun toString(): String = "SignedIn(server=${config.baseUrl})"
         override fun equals(other: Any?): Boolean = other is SignedIn && other.config == config && other.token == token
@@ -207,6 +209,25 @@ class SessionManager(
         val signedIn = state.value as? SessionState.SignedIn ?: return
         guard { tokens.saveToken(signedIn.config, token) }
         mutableState.value = SessionState.SignedIn(signedIn.config, token, passwordChanged = true)
+    }
+
+    /**
+     * Verifies the account's own [email] with the [code] sent to it, then goes on redeeming the credit
+     * code [redeeming]. The server ends every sign-in from before that, this one too, and gives a new one.
+     */
+    suspend fun verifyToRedeem(email: String, code: String, redeeming: String): Nadi2Result<Unit> {
+        val signedIn = state.value as? SessionState.SignedIn ?: return Nadi2Result.Failure(Nadi2Error.Unexpected(""))
+        return when (val answer = withAccounts { it.signInWithCode(email.trim(), code) }) {
+            is Nadi2Result.Failure -> answer
+            is Nadi2Result.Success -> when (val step = answer.value) {
+                SignInAnswer.VerifyEmail -> Nadi2Result.Failure(Nadi2Error.Unexpected(""))
+                is SignInAnswer.Token -> {
+                    guard { tokens.saveToken(signedIn.config, step.token) }
+                    mutableState.value = SessionState.SignedIn(signedIn.config, step.token, redeeming = redeeming)
+                    Nadi2Result.Success(Unit)
+                }
+            }
+        }
     }
 
     /** A client for the App API on the current server, sending the current token. */

@@ -150,7 +150,7 @@ class SettingsModels(
  * The sections are [SettingsSectionsSidebar], the panel beside it. A phone has [PhoneSettingsSheet].
  */
 @Composable
-fun SettingsScreen(models: SettingsModels, spaceId: String?, modifier: Modifier = Modifier) {
+fun SettingsScreen(models: SettingsModels, spaceId: String?, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val viewModel = models.settings
     val providers = models.providers
     val spaceModels = models.spaceModels
@@ -199,8 +199,8 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, modifier: Modifier 
                 page = providersState.page,
                 onBack = if (providersState.atRoot) null else ({ providers.back() }),
             ) { ProviderPageContent(providers, providersState, addCredit.takeIf { billingState.canAddCredit }) { SpaceModelsContent(spaceModels, spaceModelsState, remember(providers) { ManageModels(providers) }) } },
-            billing = SettingsPages(billingPageTitle(billingState.choosing), billingState.choosing, if (billingState.choosing) ({ billing.back() }) else null) {
-                BillingPageContent(billing, billingState, models.showCredit)
+            billing = SettingsPages(billingPageTitle(billingState), billingState.page, if (billingState.page != BillingPage.PLAN) ({ billing.back() }) else null) {
+                BillingPageContent(billing, billingState, models.showCredit, state.account.email.orEmpty(), onClose)
             },
         )
         if (shown == SettingsPage.MODELS && providersState.atRoot) KeepOwnNotice(spaceModels, spaceModelsState, Modifier.align(Alignment.BottomCenter))

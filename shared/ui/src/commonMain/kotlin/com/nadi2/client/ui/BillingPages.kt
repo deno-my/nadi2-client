@@ -104,7 +104,9 @@ import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.plan_free_detail
 import com.nadi2.client.ui.resources.plan_monthly
 import com.nadi2.client.ui.resources.plan_yearly
+import com.nadi2.client.ui.resources.redeem_title
 import com.nadi2.client.ui.resources.settings_billing
+import com.nadi2.client.ui.resources.email_check_title
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.math.ceil
@@ -121,20 +123,27 @@ import org.jetbrains.compose.resources.stringResource
 internal fun comingSoon(): SettingsTrailing = SettingsTrailing.Value(stringResource(Res.string.coming_soon_title))
 
 @Composable
-internal fun billingPageTitle(choosing: Boolean): String = stringResource(if (choosing) Res.string.billing_plans_title else Res.string.settings_billing)
+internal fun billingPageTitle(state: BillingUiState, page: BillingPage = state.page): String = stringResource(
+    when (page) {
+        BillingPage.PLAN -> Res.string.settings_billing
+        BillingPage.PLANS -> Res.string.billing_plans_title
+        BillingPage.REDEEM -> if (state.redeem?.verifying != null) Res.string.email_check_title else Res.string.redeem_title
+    },
+)
 
-/** Settings' Billing without its title. [choosing] is whether this is the page with the plans, opened over it. */
+/** Settings' Billing without its title. [email] is the account's, and [onDone] leaves Settings once a code was redeemed. */
 @Composable
-internal fun BillingPageContent(viewModel: BillingViewModel, state: BillingUiState, onShowCredit: () -> Unit, choosing: Boolean = state.choosing) {
+internal fun BillingPageContent(viewModel: BillingViewModel, state: BillingUiState, onShowCredit: () -> Unit, email: String = "", onDone: () -> Unit = {}, page: BillingPage = state.page) {
     // Back from the browser: the plan may have started, or the credit arrived, meanwhile.
     val window = LocalWindowInfo.current
     LaunchedEffect(state.plans.paying) { if (state.plans.paying) snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it) viewModel.checkPayment() } }
     LaunchedEffect(state.inBrowser) { if (state.inBrowser) snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it) viewModel.returned() } }
     val plan = state.plan
     when {
+        page == BillingPage.REDEEM -> state.redeem?.let { RedeemPage(viewModel, it, email, onDone) }
         state.unused -> Text(stringResource(Res.string.billing_unused), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.body)
         plan == null -> if (state.error == null) Spinner() else RetryLine(state.error.userText(), viewModel::load)
-        choosing -> PlansPage(viewModel, state.plans, state.soldInStore)
+        page == BillingPage.PLANS -> PlansPage(viewModel, state.plans, state.soldInStore)
         else -> {
             state.error?.let { RetryLine(it.userText(), viewModel::load) }
             state.stuckWeb?.let { UnpaidWebPlan(viewModel, state, plan, it) }
@@ -146,6 +155,10 @@ internal fun BillingPageContent(viewModel: BillingViewModel, state: BillingUiSta
                 PhoneSubscription(viewModel, state, plan)
                 state.balanceUsd?.let { CreditCards(viewModel, state, plan, it) }
                 state.transactions?.let { PhoneTransactions(it, state.catalog, onShowCredit) }
+            }
+            if (state.canRedeem) {
+                val redeem = stringResource(Res.string.redeem_title)
+                SettingsSection(null) { row(redeem, trailing = SettingsTrailing.Chevron, onClick = viewModel::openRedeem) }
             }
             BillingQuestions(viewModel, state, plan)
         }

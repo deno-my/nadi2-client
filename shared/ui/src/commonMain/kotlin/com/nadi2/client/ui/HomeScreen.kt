@@ -433,7 +433,7 @@ private fun HomeContent(
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
     val splitWidths = viewModel { SplitWidthsViewModel(preferences) }
     val splitWidthsState by splitWidths.state.collectAsStateWithLifecycle()
-    var destination by remember { mutableStateOf(if (signedIn.passwordChanged) Destination.SETTINGS else initialDestination) }
+    var destination by remember { mutableStateOf(if (signedIn.passwordChanged || signedIn.redeeming != null) Destination.SETTINGS else initialDestination) }
     var openChat by remember { mutableStateOf<ChatRow?>(null) }
     // The space whose chats show, kept between launches, and the chat left open in each of the others.
     var shownSpace by remember { mutableStateOf(preferences.string(SPACE_KEY)) }
@@ -491,7 +491,17 @@ private fun HomeContent(
             sale = sale,
             openUrl = { runCatching { browser.openUri(it) } },
             loadCatalog = { botsIn(spaceNow()?.spaceId).models().getOrNull() },
-        )
+            address = AddressCheck(
+                send = { session.sendSignInCode(settingsModel.state.value.account.email.orEmpty()) },
+                verify = { code, redeeming -> session.verifyToRedeem(settingsModel.state.value.account.email.orEmpty(), code, redeeming) },
+            ),
+        ).also { model ->
+            // Verifying the address started the home over with a new token, so it goes on where the person was.
+            signedIn.redeeming?.let {
+                model.redeemOnOpening(it)
+                settingsModel.openPage(SettingsPage.BILLING)
+            }
+        }
     }
     // Resubscribe, from a chat whose bots are paused.
     val openBilling: () -> Unit = {
@@ -828,7 +838,7 @@ private fun HomeContent(
             usage.turnTo(UsagePage.CREDIT)
             destination = Destination.USAGE
         })
-        SettingsScreen(settingsModels, space?.spaceId)
+        SettingsScreen(settingsModels, space?.spaceId, onClose = { destination = Destination.CHATS })
     }
 
     // "+ Provider" on a computer leads here, and what the New bot form holds is kept.

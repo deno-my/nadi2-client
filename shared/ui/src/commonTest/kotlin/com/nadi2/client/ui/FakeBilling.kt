@@ -24,6 +24,9 @@ import kotlin.time.Instant
 class FakeBilling(var changed: PlanStatus = PlanStatus(true, "active"), var usage: Usage = Usage()) : BillingApi {
     val done = mutableListOf<String>()
     var refusal: Nadi2Error? = null
+    var redeemed: Nadi2Result<Int> = Nadi2Result.Success(1000)
+    override suspend fun redeem(code: String) = redeemed.also { done += "redeem $code" }
+
     var pages: Map<String?, CreditPage> = mapOf(null to CreditPage(rows = listOf(top), totals = CreditTotals(addedMicros = 20_000_000), balanceMicros = 18_400_000))
 
     private fun <T> answer(what: String, value: T): Nadi2Result<T> {
