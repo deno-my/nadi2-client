@@ -16,8 +16,14 @@ class AppShell {
     var faceOf: suspend (botId: String) -> BotFace? = NoFace
         internal set
 
+    /** Whether a reply is being written in the open chat, which a restart would cut off. */
+    @Volatile
+    var busy: Boolean = false
+        internal set
+
     internal fun clear() {
         faceOf = NoFace
+        busy = false
     }
 
     private companion object {

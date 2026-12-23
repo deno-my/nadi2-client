@@ -20,6 +20,7 @@ import com.nadi2.client.ui.resources.settings_memory
 import com.nadi2.client.ui.resources.settings_models
 import com.nadi2.client.ui.resources.settings_vault
 import com.nadi2.client.ui.resources.settings_voice
+import com.nadi2.client.ui.resources.updates_title
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
@@ -86,6 +87,9 @@ enum class SettingsPage(val title: StringResource) {
     BILLING(Res.string.settings_billing),
     ACTIVITY_LOG(Res.string.settings_activity_log),
 
+    /** Only of an app that updates itself. */
+    UPDATES(Res.string.updates_title),
+
     /** A phone's only; on a computer it is part of General. */
     ACCOUNT(Res.string.settings_account),
 
@@ -99,8 +103,8 @@ enum class SettingsPage(val title: StringResource) {
 /** A computer's sections, in the order listed. */
 val DesktopSettingsPages: List<SettingsPage> = SettingsPage.entries - setOf(SettingsPage.ACCOUNT, SettingsPage.USAGE, SettingsPage.ARTIFACTS)
 
-/** The sections only a server that has them for an app can show; [SettingsUiState.served] are those. */
-val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.SPACES, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.ACTIVITY_LOG)
+/** The sections only some servers or some apps have; [SettingsUiState.served] are those shown. */
+val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.SPACES, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.ACTIVITY_LOG, SettingsPage.UPDATES)
 
 /** A page over a phone's General. */
 enum class GeneralPage { LANGUAGE, TIME_ZONE }
@@ -115,7 +119,7 @@ data class SettingsUiState(
     val languages: List<AppLanguage> = AppLanguage.entries,
     /** The sections, in the order listed. */
     val pages: List<SettingsPage> = DesktopSettingsPages - ServedSettingsPages,
-    /** The [ServedSettingsPages] this server has. */
+    /** The [ServedSettingsPages] this server and this app have. */
     val served: Set<SettingsPage> = emptySet(),
     /**
      * The section open on a phone, where the sections list is a page of its own; null shows the

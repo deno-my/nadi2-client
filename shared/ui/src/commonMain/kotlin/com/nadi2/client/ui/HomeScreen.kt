@@ -233,6 +233,8 @@ import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.updates.LocalAppUpdates
+import com.nadi2.client.ui.updates.UpdatesArea
 import com.nadi2.client.ui.vault.VaultArea
 import com.nadi2.client.ui.vault.VaultViewModel
 import com.nadi2.client.ui.video.LocalVideoHost
@@ -946,6 +948,7 @@ private fun HomeContent(
         shell.faceOf = { id -> store.state.value.list.botRow(id)?.let { row -> BotFace(id, row.color, row.logoAvatar, row.color?.let { photos?.image(it) }) } }
         onDispose { shell.clear() }
     }
+    SideEffect { shell.busy = openChat?.let { open -> state.list.spaces.any { space -> space.rows.any { it.key == open.key && it.working } } } == true }
     // Chat news becomes a system notification, but for the chat the person is looking at.
     LaunchedEffect(store, notifications) {
         notifications.deliver(store.alerts, isOpen = { destination == Destination.CHATS && openChat?.isOf(it) == true }) { settingsModel.state.value.account.chat?.sounds ?: true }
@@ -1114,7 +1117,8 @@ private fun HomeContent(
             },
         )
     }
-    val settingsAreas = remember(voice, routes, memorySettings, approvals, vault, activityLog, accountModel, spacesModel) {
+    val updates = LocalAppUpdates.current
+    val settingsAreas = remember(voice, routes, memorySettings, approvals, vault, activityLog, accountModel, spacesModel, updates) {
         buildMap<SettingsPage, SettingsArea> {
             if (ServerRoute.APPROVAL_RULES in routes) put(SettingsPage.APPROVALS, ApprovalsArea(approvals))
             if (ServerRoute.VAULT in routes) put(SettingsPage.VAULT, VaultArea(vault, accountModel))
@@ -1122,6 +1126,7 @@ private fun HomeContent(
             if (ServerRoute.MEMORY in routes) put(SettingsPage.MEMORY, MemorySettingsArea(memorySettings))
             if (ServerRoute.VOICE_SETTINGS in routes) put(SettingsPage.VOICE, VoiceArea(voice, speechSpeed))
             if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
+            if (updates != null) put(SettingsPage.UPDATES, UpdatesArea(updates))
         }
     }
     LaunchedEffect(settingsAreas) { settingsModel.serve(settingsAreas.keys) }

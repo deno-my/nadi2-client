@@ -25,6 +25,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.compose.foundation.layout.padding
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.BrowserAuthLauncher
@@ -48,8 +49,14 @@ import com.nadi2.client.ui.resources.billing_two_plans_body
 import com.nadi2.client.ui.resources.billing_two_plans_later
 import com.nadi2.client.ui.resources.billing_two_plans_manage
 import com.nadi2.client.ui.resources.billing_two_plans_title
+import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
+import com.nadi2.client.ui.updates.LocalAppUpdates
+import com.nadi2.client.ui.updates.UpdateDialogs
+import com.nadi2.client.ui.updates.UpdateMenuCheck
+import com.nadi2.client.ui.updates.UpdateNote
 
 /**
  * What a platform shell gives the shared app: where secrets are kept, how the browser opens for
@@ -75,6 +82,8 @@ class Nadi2Environment(
     val canChangeServer: Boolean = false,
     /** What the home tells the platform shell. */
     val shell: AppShell = AppShell(),
+    /** The app's own updater, with the menu's way to ask it; null where a store updates the app. */
+    val updates: UpdateMenuCheck? = null,
 ) {
     val session: SessionManager = SessionManager(SessionTokenStore(secureStore), browser, defaultConfig)
 
@@ -109,6 +118,7 @@ fun Nadi2App(
         environment.social,
         environment.sale,
         environment.shell,
+        environment.updates,
         menu,
     )
 }
@@ -126,6 +136,7 @@ fun Nadi2App(
     social: SocialSignIn = SocialSignIn.None,
     sale: PlanSale = PlanSale.None,
     shell: AppShell = remember { AppShell() },
+    updates: UpdateMenuCheck? = null,
     menu: @Composable (AppMenuLabels) -> Unit = {},
 ) {
     LaunchedEffect(session) { session.restore() }
@@ -150,11 +161,16 @@ fun Nadi2App(
                     is SessionState.SignedIn -> key(s) {
                         AiConsentQuestion(session.consent)
                         SignedInApp(session, sale, preferences) { start, purchases ->
-                            CompositionLocalProvider(LocalAppShell provides shell) {
+                            CompositionLocalProvider(LocalAppShell provides shell, LocalAppUpdates provides updates?.updates) {
                                 HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social)
                             }
                         }
                     }
+                }
+                if (updates != null) {
+                    // Under the window's strip, where it covers neither the message box nor what was written last.
+                    UpdateNote(updates.updates, Modifier.align(Alignment.TopEnd).padding(top = Nadi2Layout.windowStripHeight + Nadi2Spacing.md, end = Nadi2Spacing.lg))
+                    UpdateDialogs(updates)
                 }
             }
         }

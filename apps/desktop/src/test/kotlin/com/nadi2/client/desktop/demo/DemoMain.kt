@@ -18,11 +18,14 @@ import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
 import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.data.update.MacUpdateSource
 import com.nadi2.client.ui.PlanSale
 import com.nadi2.client.desktop.onWindowKey
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.notify.SystemNotifier
 import com.nadi2.client.desktop.TrayNotifier
+import com.nadi2.client.desktop.macUpdates
+import com.nadi2.client.ui.AppShell
 import com.nadi2.client.ui.AppCommand
 import com.nadi2.client.ui.AppCommands
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,7 +81,17 @@ fun main() {
         }
     }
 
+    // NADI2_DEMO_UPDATES is a feed on this computer, to try the updater in a packaged copy of the demo.
+    // Nobody signed that copy, so an update of it only has to be signed for the same app.
+    var quit: () -> Unit = {}
+    val updates = System.getenv("NADI2_DEMO_UPDATES")?.let { feed ->
+        val bundle = MacUpdateSource.runningBundle() ?: return@let null
+        val source = MacUpdateSource(feed, bundle, AppInfo.VERSION, File(bundle.parentFile, "cache"), requirement = "identifier \"${MacUpdateSource.idOf(bundle)}\"")
+        macUpdates(preferences, AppShell(), quit = { quit() }, source = source)
+    }
+
     application {
+        quit = ::exitApplication
         Window(
             onCloseRequest = ::exitApplication,
             title = "${AppInfo.NAME} (demo data)",
@@ -87,7 +100,7 @@ fun main() {
         ) {
             LaunchedEffect(Unit) { System.getenv("NADI2_DEMO_STEPS")?.takeIf { it.isNotBlank() }?.let { followSteps(window, File(it), notifier) } }
             // Signing out shows the sign-in screen with the fake server's sign-in options.
-            NativeWindowChrome { Nadi2App(session, browserSignInAvailable = false, social = DemoSocial, sale = PlanSale.Browser, preferences = preferences, notifications = AppNotifications(MutableStateFlow(true), notifier), commands = commands) }
+            NativeWindowChrome { Nadi2App(session, browserSignInAvailable = false, social = DemoSocial, sale = PlanSale.Browser, preferences = preferences, notifications = AppNotifications(MutableStateFlow(true), notifier), commands = commands, updates = updates) }
         }
     }
 }

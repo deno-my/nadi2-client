@@ -143,6 +143,12 @@ compose.desktop {
     application {
         mainClass = "com.nadi2.client.desktop.MainKt"
         jvmArgs += desktopJvmArgs
+        // Where the packaged Mac app finds its updates: the address of a folder with beta-mac.json. Without
+        // it, as in every local and CI build, the app never looks for any. See docs/releasing.md.
+        providers.gradleProperty("nadi2.updateFeed").orNull?.let { feed ->
+            check(!Regex("https?://downloads\\.(nadi2\\.com|nadi\\.bot)/+mac(/.*)?", RegexOption.IGNORE_CASE).matches(feed)) { "$feed is the Stable release line's feed, which this app never reads" }
+            jvmArgs += "-Dnadi2.updates.feed=$feed"
+        }
 
         nativeDistributions {
             // How each language and region writes dates; without it the packaged app knows only American English.
@@ -164,7 +170,9 @@ compose.desktop {
                 bundleID = providers.gradleProperty("nadi2.macBundleId").getOrElse("com.nadi2.desktop.dev")
                 // What macOS says when it asks for the microphone, the first time someone dictates a message.
                 infoPlist {
-                    extraKeysRawXml = "<key>NSMicrophoneUsageDescription</key><string>Hear what you say when you dictate a message.</string>"
+                    extraKeysRawXml = "<key>NSMicrophoneUsageDescription</key><string>Hear what you say when you dictate a message.</string>" +
+                        // The app takes updates of its own release line only (MacUpdateSource).
+                        "<key>NadiReleaseLine</key><string>beta</string>"
                 }
                 // Passkeys and Sign in with Apple are entitlements, and macOS refuses to open an app that has
                 // one without the profile that allows it. So only a build given a profile gets them.

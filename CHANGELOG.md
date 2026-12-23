@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The Mac app updates itself: it looks for a new version in the background, downloads it, and asks before restarting. Settings has Updates, with a check and two choices: update automatically, and restart by itself when the Mac is idle. An update is installed only when it is signed by whoever signed the app.
 - An iPhone gets notifications while the app is closed: a reply, a question, a failed routine or a takeover, with the bot's name and picture. A tap opens the chat, also in another Space or organization, and signing out stops them. On a Mac they are in Notification Center, where an older one still opens its own chat.
 - A web address written out in a message is a link, in what a bot says and in what you write. A pasted invitation link opens in the app that way.
 - A Space can have a Vault and a memory provider of its own, from its page in Settings. Until then it uses those of the account, and it can go back to them.

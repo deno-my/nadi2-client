@@ -2,6 +2,8 @@ package com.nadi2.client.desktop
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyShortcut
 import androidx.compose.ui.unit.dp
@@ -17,10 +19,14 @@ import com.nadi2.client.ui.AppMenuLabels
 import com.nadi2.client.ui.notify.MacNotifications
 import com.nadi2.client.ui.notify.png
 import com.nadi2.client.ui.toCommand
+import com.nadi2.client.ui.updates.UpdateMenuCheck
+import com.nadi2.client.ui.updates.updateMenuLabel
+import com.nadi2.client.data.update.UpdatePhase
 import java.awt.Frame
 import java.awt.event.WindowEvent
 import java.awt.event.WindowFocusListener
 import javax.swing.SwingUtilities
+import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.swing.Swing
@@ -61,6 +67,9 @@ fun main() {
     // A packaged app names its own launcher; `./gradlew run` does not.
     val development = System.getProperty("jpackage.app-path") == null
     val browser = LoopbackBrowserAuthLauncher { url -> openInBrowser(url) }
+    val preferences = JavaLocalPreferences()
+    var quit: () -> Unit = { exitProcess(0) }
+    val updates = macUpdates(preferences, shell, quit = { quit() })
     val environment = Nadi2Environment(
         secureStore = KeyringSecureStore.createOrNull() ?: InMemorySecureStore().also {
             System.err.println("Nadi Bot: no OS keyring found; your sign-in is kept only until the app quits.")
@@ -73,13 +82,15 @@ fun main() {
         social = DesktopSocialSignIn(browser),
         sale = PlanSale.Browser,
         defaultConfig = serverFromEnvironment(),
-        preferences = JavaLocalPreferences(),
+        preferences = preferences,
         notifications = AppNotifications(appActive, notifier, NewsInFront.OTHER_CHATS),
         commands = commands,
         shell = shell,
+        updates = updates,
     )
 
     application {
+        quit = ::exitApplication
         Window(
             onCloseRequest = ::exitApplication,
             title = AppInfo.NAME,
@@ -103,7 +114,7 @@ fun main() {
                 onDispose { window.removeWindowFocusListener(focus) }
             }
             NativeWindowChrome {
-                Nadi2App(environment, menu = { labels -> AppMenuBar(labels, commands) })
+                Nadi2App(environment, menu = { labels -> AppMenuBar(labels, commands, updates) })
             }
         }
     }
@@ -116,7 +127,7 @@ fun main() {
  * the message field, or Command-Return.
  */
 @Composable
-private fun FrameWindowScope.AppMenuBar(labels: AppMenuLabels, commands: AppCommands) {
+private fun FrameWindowScope.AppMenuBar(labels: AppMenuLabels, commands: AppCommands, updates: UpdateMenuCheck?) {
     MenuBar {
         Menu(labels.chats) {
             Item(labels.newChat, shortcut = KeyShortcut(Key.N, meta = true), onClick = { commands.send(AppCommand.NewChat) })
@@ -127,6 +138,10 @@ private fun FrameWindowScope.AppMenuBar(labels: AppMenuLabels, commands: AppComm
             Item(labels.modelPicker, shortcut = KeyShortcut(Key.M, meta = true, shift = true), onClick = { commands.send(AppCommand.ModelPicker) })
             Item(labels.nextThinking, shortcut = KeyShortcut(Key.E, meta = true, shift = true), onClick = { commands.send(AppCommand.NextThinking) })
             Separator()
+            if (updates != null && updates.updates.supported) {
+                val update by updates.updates.state.collectAsState()
+                Item(updateMenuLabel(update.phase), enabled = !update.downloading && update.phase != UpdatePhase.CHECKING && update.phase != UpdatePhase.INSTALLING, onClick = updates::check)
+            }
             Item(labels.settings, shortcut = KeyShortcut(Key.Comma, meta = true), onClick = { commands.send(AppCommand.Settings) })
         }
         Menu(labels.view) {

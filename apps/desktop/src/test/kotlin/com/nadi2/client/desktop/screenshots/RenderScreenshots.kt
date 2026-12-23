@@ -472,6 +472,7 @@ fun main(args: Array<String>) {
                 scene.settle(millis = 800)
                 scene.pressNamed("Bots with their own model")
             }) { Home(Destination.SETTINGS) }
+            if (!phone) updateShots { screen, updates, page, interact, over -> shot(screen, ready = inSettings, interact = interact) { WithUpdates(updates, over) { if (page) Home(Destination.SETTINGS) else Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } } }
             if (phone) {
                 shot("settings-account", ready = inSettings, interact = { it.press("Aina Rahman") }) { Home(Destination.SETTINGS) }
                 shot("settings-general", ready = inSettings, interact = { it.press("General") }) { Home(Destination.SETTINGS) }
@@ -1399,7 +1400,7 @@ private fun ImageComposeScene.nodes(): List<SemanticsNode> {
 private const val COPY_TITLE = "Copy “visibility-rules-and-every-case-the-transcript-tests-hold.md” to “Studio MacBook Pro”"
 
 /** Presses the button that says [text]. */
-private fun ImageComposeScene.press(text: String) {
+internal fun ImageComposeScene.press(text: String) {
     val node = nodes().last { n -> SemanticsActions.OnClick in n.config && (text in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() || n.children.any { text in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() } || (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == text }) }
     node.config[SemanticsActions.OnClick].action?.invoke()
     settle(millis = 700)
@@ -1491,7 +1492,7 @@ private fun compare(reference: File, render: File, target: File) {
 // The scene is driven by hand: each render gets the current time, so animations advance in real time.
 private val ImageComposeScene.clock: Long get() = System.nanoTime()
 
-private fun ImageComposeScene.settle(millis: Long) {
+internal fun ImageComposeScene.settle(millis: Long) {
     val end = System.currentTimeMillis() + millis
     while (System.currentTimeMillis() < end) {
         render(clock)

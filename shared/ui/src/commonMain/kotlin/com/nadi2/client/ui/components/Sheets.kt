@@ -237,7 +237,7 @@ fun DialogScrim(onDismiss: () -> Unit, drawScrim: Boolean = true, content: @Comp
 @Composable
 fun ConfirmContent(
     title: String,
-    message: String,
+    message: String?,
     confirmLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -253,8 +253,10 @@ fun ConfirmContent(
     val desktop = Nadi2Theme.isDesktop
     DialogSurface(width = if (desktop) 380.dp else null) {
         Text(title, color = colors.foreground, style = dialogTitleStyle)
-        Spacer(Modifier.height(if (desktop) Nadi2Spacing.xs else 10.dp))
-        Text(message, color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+        if (message != null) {
+            Spacer(Modifier.height(if (desktop) Nadi2Spacing.xs else 10.dp))
+            Text(message, color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+        }
         content()
         if (error != null) {
             Spacer(Modifier.height(Nadi2Spacing.md))
