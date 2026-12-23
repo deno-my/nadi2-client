@@ -116,6 +116,10 @@ import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.vault.VaultArea
 import com.nadi2.client.ui.vault.VaultViewModel
+import java.io.File
+import kotlin.io.encoding.Base64
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlinx.datetime.TimeZone
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.EncodedImageFormat
@@ -123,10 +127,6 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
-import java.io.File
-import kotlin.io.encoding.Base64
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
 
 /**
  * Renders the app's screens and the design-system components offscreen and writes PNGs, at the
@@ -623,13 +623,13 @@ fun main(args: Array<String>) {
                     if (open != null) scene.press(open)
                 }) { Home(opsChat()) }
             }
-            // Chat, round 2: the New line, tables, diagrams, the composer's menus and the cards.
-            fun chatShot(screen: String, cards: CardScreen, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
-                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = cards.json(); setup() }, interact = interact) { Home(HomeStart(chatWithBot = cards.bot)) }
             // An approval that waits although the person has the rule for it.
             shot("6i-approval-rule", ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
                 server.thread = Showcase.opsThread(routineOnly = false).replace("\"status\":\"pending\"", "\"status\":\"pending\",\"existingRule\":\"ask_mode\"")
             }) { Home(opsChat()) }
+            // Chat, round 2: the New line, tables, diagrams, the composer's menus and the cards.
+            fun chatShot(screen: String, cards: CardScreen, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = cards.json(); setup() }, interact = interact) { Home(HomeStart(chatWithBot = cards.bot)) }
             val wideTable = MESSAGE_SCREENS.getValue("table-wide")
             chatShot("chat-table-expanded", wideTable) { it.press("Expand table") }
             for ((screen, cards) in DRAWING_SCREENS) chatShot(screen, cards, interact = { it.settle(millis = 4_000) })
@@ -938,6 +938,7 @@ fun main(args: Array<String>) {
                 scene.press("Edit")
                 scene.press("Advanced")
             }
+            appsShot("6c-custom-menu", null) { it.press("Add custom") }
             appsShot("6d-skills", "Skills")
             appsShot("6d-skill", "Skills") { it.press("weekly-report") }
             appsShot("6d-skill-ready", "Skills") { it.press("spreadsheets") }
@@ -976,7 +977,6 @@ fun main(args: Array<String>) {
                 scene.press("Flour & Co")
                 scene.press("Show")
             }
-            appsShot("6c-custom-menu", null) { it.press("Add custom") }
             sectionShot("5g-vault-confirm", "Vault", setup = { server.vault.known = false }) { scene ->
                 scene.press("Flour & Co")
                 scene.press("Show")

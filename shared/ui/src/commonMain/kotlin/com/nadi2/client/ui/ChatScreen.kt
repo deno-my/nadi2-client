@@ -92,7 +92,6 @@ import com.nadi2.client.data.thread.PeerLine
 import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.ReactionCount
 import com.nadi2.client.data.thread.ReplyQuote
-import com.nadi2.client.data.thread.RunFailure
 import com.nadi2.client.data.thread.SideChat
 import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.ThreadState
@@ -135,7 +134,6 @@ import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.Composer
 import com.nadi2.client.ui.components.CountBadge
 import com.nadi2.client.ui.components.DateSeparator
-import com.nadi2.client.ui.components.ErrorCard
 import com.nadi2.client.ui.components.JumpToNewest
 import com.nadi2.client.ui.components.LocalBubbleRing
 import com.nadi2.client.ui.components.LocalMessageActions
@@ -221,6 +219,7 @@ import com.nadi2.client.ui.resources.viewer_you
 import com.nadi2.client.ui.speech.LocalReadAloud
 import com.nadi2.client.ui.speech.ReadAloud
 import com.nadi2.client.ui.speech.ReadAloudProblem
+import com.nadi2.client.ui.speech.SpeechSpeedButton
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -1188,10 +1187,10 @@ private fun MessageRow(
             }
             // While it is read, the way to stop shows without the menu.
             if (reading && read != null) {
-                Nadi2Button(
-                    stringResource(Res.string.read_stop), read, Modifier.padding(start = if (header.group) 32.dp else 0.dp, top = 6.dp),
-                    variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, icon = Nadi2Icons.Square,
-                )
+                Row(Modifier.padding(start = if (header.group) 32.dp else 0.dp, top = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                    Nadi2Button(stringResource(Res.string.read_stop), read, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, icon = Nadi2Icons.Square)
+                    SpeechSpeedButton()
+                }
             }
             // The person's reactions sit under the message, on its side; never under a bot's line.
             if (!message.isPeerReceipt) {

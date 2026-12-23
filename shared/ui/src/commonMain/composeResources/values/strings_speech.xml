@@ -2,8 +2,11 @@
 <resources>
     <string name="read_aloud">Read aloud</string>
     <string name="read_stop">Stop reading</string>
-    <string name="read_no_voice">This bot has no voice yet. Choose one in Voice settings on the web.</string>
+    <string name="read_no_voice">This bot has no voice yet. Choose one in Voice settings.</string>
     <string name="read_cannot_play">Could not play the voice. Try again.</string>
     <string name="read_offline">Could not get the voice. Check your connection and try again.</string>
     <string name="read_no_credit">There is no credit left for the voice.</string>
+    <string name="speech_speed">Playback speed</string>
+    <string name="speech_speed_help">How fast spoken replies play.</string>
+    <string name="speech_speed_button">Playback speed: %1$s</string>
 </resources>

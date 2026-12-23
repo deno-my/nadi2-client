@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Reading aloud has a playback speed, from 1x to 2x, which also changes what is being read. A bot with Read replies aloud on now reads each new reply by itself while its chat is open.
 - An approval card says when you already have a rule for the action, and why it asks anyway.
 - The app asks before what you write or say first goes to an AI service, and AI data sharing in the account lists every one, to allow or withdraw.
 - App Connect has Skills: yours, the ready-made ones and what you taught your bots, with what each does and which bots use it. Write one, or add one from GitHub after seeing what it holds.

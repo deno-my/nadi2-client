@@ -15,8 +15,8 @@ enum class ClipEnd {
     FAILED,
 }
 
-/** Plays [clip] to its end; cancelling cuts it off. */
-expect suspend fun playClip(clip: AudioClip): ClipEnd
+/** Plays [clip] to its end at [speed], which may change meanwhile, in the same pitch; cancelling cuts it off. */
+expect suspend fun playClip(clip: AudioClip, speed: () -> Float = { 1f }): ClipEnd
 
 /** Told once a reading is over, so other apps' sound can go on. */
 expect fun speechEnded()

@@ -34,7 +34,8 @@ sealed interface ReadAloudProblem {
 class ReadAloud(
     private val api: ChatApi,
     private val scope: CoroutineScope,
-    private val play: suspend (AudioClip) -> ClipEnd = ::playClip,
+    speed: () -> Float = { 1f },
+    private val play: suspend (AudioClip) -> ClipEnd = { playClip(it, speed) },
     private val ended: () -> Unit = ::speechEnded,
 ) {
     /** A voice is set up for the chat's bot. Until that is known, nothing offers to read. */
@@ -57,12 +58,15 @@ class ReadAloud(
 
     /** Reads [message], or stops when it is the one being read. */
     fun toggle(message: ChatMessage, botId: String?) {
-        val same = messageId == message.id
+        if (messageId == message.id) stop() else say(message.id, message.speech, botId)
+    }
+
+    /** Reads [text], which goes by [id], in place of what is being read. */
+    fun say(id: String, text: String, botId: String?) {
         stop()
-        if (same) return
-        val text = message.speech.ifEmpty { return }
+        if (text.isEmpty()) return
         problem = null
-        messageId = message.id
+        messageId = id
         reading = scope.launch {
             val failure = read(text, botId)
             messageId = null

@@ -13,8 +13,8 @@ import com.nadi2.client.ui.files.MacSharePicker
 import com.nadi2.client.ui.files.NSPoint
 import com.nadi2.client.ui.files.NSRect
 import com.nadi2.client.ui.video.MacVideo.cls
-import com.nadi2.client.ui.video.MacVideo.send
 import com.nadi2.client.ui.video.MacVideo.sel
+import com.nadi2.client.ui.video.MacVideo.send
 import com.sun.jna.Library
 import com.sun.jna.Memory
 import com.sun.jna.Native
@@ -239,7 +239,7 @@ internal object MacVideo {
         return VideoTrack(size.x, size.y, quarterTurns(turn.a, turn.b))
     }
 
-    fun asset(path: String): Pointer? = o.objc_msgSend(cls("AVURLAsset"), sel("URLAssetWithURL:options:"), send(cls("NSURL"), "fileURLWithPath:", string(path)), null)
+    fun asset(path: String): Pointer? = o.objc_msgSend(cls("AVURLAsset"), sel("URLAssetWithURL:options:"), url(path), null)
 
     /** Asks for frames as Skia reads them: `kCVPixelBufferPixelFormatTypeKey` set to BGRA. */
     fun bgraAttributes(): Pointer? = o.objc_msgSend(cls("NSDictionary"), sel("dictionaryWithObject:forKey:"), o.objc_msgSend(cls("NSNumber"), sel("numberWithInt:"), BGRA), string("PixelFormatType"))
@@ -287,7 +287,11 @@ internal object MacVideo {
         return picture(pixels.getByteArray(0, row * height), width, height, row)
     }
 
-    private fun string(value: String): Pointer? {
+    fun number(receiver: Pointer, selector: String): Double = messages.invoke(Double::class.javaObjectType, arrayOf(receiver, sel(selector))) as Double
+
+    fun url(path: String): Pointer? = send(cls("NSURL"), "fileURLWithPath:", string(path))
+
+    internal fun string(value: String): Pointer? {
         val utf8 = value.encodeToByteArray()
         val chars = Memory(utf8.size + 1L).apply {
             write(0, utf8, 0, utf8.size)

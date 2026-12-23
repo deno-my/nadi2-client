@@ -73,8 +73,6 @@ import com.nadi2.client.data.auth.AppApiAccountData
 import com.nadi2.client.data.auth.AppApiAccountSettings
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
-import com.nadi2.client.data.auth.SocialCredential
-import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.data.billing.AppApiBilling
 import com.nadi2.client.data.billing.Referral
@@ -203,7 +201,10 @@ import com.nadi2.client.ui.resources.settings_close
 import com.nadi2.client.ui.resources.settings_style_request
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.templates_add_from
+import com.nadi2.client.ui.speech.LocalSpeechSpeed
 import com.nadi2.client.ui.speech.ReadAloud
+import com.nadi2.client.ui.speech.ReadNewReplies
+import com.nadi2.client.ui.speech.SpeechSpeed
 import com.nadi2.client.ui.speech.speechPlaybackAvailable
 import com.nadi2.client.ui.templates.BotTemplatesFlow
 import com.nadi2.client.ui.templates.BotTemplatesViewModel
@@ -329,6 +330,7 @@ fun HomeScreen(
         AppCards(AppsViewModel(AppsStore(api, appSignInMode { url -> runCatching { browser.openUri(url) }.isSuccess }), appsScope))
     }
     val appSettings by settings.settings.collectAsStateWithLifecycle()
+    val speechSpeed = remember { SpeechSpeed(preferences) }
     val appLogos = remember(signedIn) {
         AppLogoPainters(AppLogos(AppsApi(session.appTransport()), platformFileCacheDisk() ?: MemoryFileCacheDisk()))
     }
@@ -346,6 +348,7 @@ fun HomeScreen(
         LocalAppCards provides appCards,
         LocalAppLogos provides appLogos,
         LocalChatChoices provides appSettings.chat,
+        LocalSpeechSpeed provides speechSpeed,
     ) {
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
@@ -1429,6 +1432,10 @@ private fun OpenChat(
             else ChatCards(ChatApi(session.appTransport { row.spaceId }), store, scope, routes, appCards?.model, { botId, routine -> latestAddRoutine(botId, routine) }, openWeb)
         }
         val readAloud = rememberReadAloud(session, routes, scope, row, sideThreadId = null)
+        val botId = row.target.botId
+        if (readAloud != null && botId != null && bots != null && readOnlyBanner == null) {
+            ReadNewReplies(store.state, readAloud, botId, { false }) { bots.profile(botId).getOrNull()?.settings?.autoSpeak == true }
+        }
         val sideOpen = sideChats?.open
         var openHelper by remember { mutableStateOf<OpenHelper?>(null) }
         LaunchedEffect(sideOpen?.id, wide) {
@@ -1746,7 +1753,8 @@ internal fun BotProfile.toChatRow() = ChatRow(
 @Composable
 private fun rememberReadAloud(session: SessionManager, routes: Set<ServerRoute>, scope: CoroutineScope, row: ChatRow, sideThreadId: String?): ReadAloud? {
     if (!speechPlaybackAvailable || ServerRoute.SPEAK !in routes) return null
-    val aloud = remember(sideThreadId) { ReadAloud(ChatApi(session.appTransport(sideThreadId) { row.spaceId }), scope) }
+    val speed = LocalSpeechSpeed.current
+    val aloud = remember(sideThreadId) { ReadAloud(ChatApi(session.appTransport(sideThreadId) { row.spaceId }), scope, speed::value) }
     LaunchedEffect(aloud) { aloud.check(row.id.takeIf { row.kind == ChatRow.Kind.BOT }) }
     DisposableEffect(aloud) { onDispose { aloud.stop() } }
     return aloud
