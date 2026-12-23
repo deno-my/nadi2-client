@@ -1,4 +1,4 @@
-# Contributing to Nadi2 Client
+# Contributing to Nadi Bot Client
 
 Thanks for your interest in improving the Nadi Bot apps. This guide explains how to set up the project, how changes get merged and what we expect in a pull request.
 

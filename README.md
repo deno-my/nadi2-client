@@ -1,4 +1,4 @@
-# Nadi2 Client
+# Nadi Bot Client
 
 Open-source client apps for [Nadi Bot](https://nadi.bot), built with Kotlin Multiplatform and Compose Multiplatform.
 
