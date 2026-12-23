@@ -36,4 +36,10 @@
     <string name="spaces_join_accounts">Bot menggunakan akaun sesiapa yang menghantar mesej kepadanya</string>
     <string name="spaces_link_gone">Pautan jemputan ini tidak lagi sah.</string>
     <string name="spaces_join_gone">Jemputan ini tidak lagi sah.</string>
+    <string name="spaces_own_settings">Tetapan untuk Ruang ini</string>
+    <string name="spaces_as_account">Sama seperti akaun anda</string>
+    <string name="spaces_customize">Suaikan</string>
+    <string name="spaces_use_account">Guna tetapan akaun</string>
+    <string name="spaces_drop_vault">Padam kelayakan Ruang ini?</string>
+    <string name="spaces_drop_provider">Putuskan sambungan penyedia memori Ruang ini?</string>
 </resources>

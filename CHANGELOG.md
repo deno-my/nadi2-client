@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A Space can have a Vault and a memory provider of its own, from its page in Settings. Until then it uses those of the account, and it can go back to them.
 - A bot's page can be printed and saved as a PDF, with its colours. Share now sends the PDF, so any mail app can show it. Download still saves the page itself.
 - Search looks through every Space and organization, and finds messages, files, links and routines as well as chats, under the name of the Space each is in. A message opens its chat at that place, and a routine opens its page. A phone can show one kind alone.
 - An invitation link to a Space or an organization opens in the app from a chat, says who sent it and what joining means, and opens the Space once joined.

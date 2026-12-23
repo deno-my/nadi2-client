@@ -7,6 +7,7 @@ import io.ktor.http.encodeURLPathPart
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -47,6 +48,12 @@ interface SpacesApi {
     /** Makes exactly [items] usable in a space. */
     suspend fun allow(spaceId: String, items: List<SpaceItem>): Nadi2Result<Unit>
 
+    /** Which of the person's settings the space has of its own, such as [OWN_VAULT]; it follows the account in the rest. */
+    suspend fun ownSettings(spaceId: String): Nadi2Result<List<String>>
+
+    /** Gives the space a [setting] of its own or, with [own] off, deletes that. Answers as [ownSettings]. */
+    suspend fun setOwn(spaceId: String, setting: String, own: Boolean): Nadi2Result<List<String>>
+
     suspend fun members(spaceId: String): Nadi2Result<SpaceMembers>
 
     /** Adds someone of the space's organization, one of [SpaceMembers.addable]. */
@@ -57,6 +64,10 @@ interface SpacesApi {
 
     /** Ends every link nobody has used yet. */
     suspend fun cancelInvites(spaceId: String): Nadi2Result<Unit>
+
+    companion object {
+        const val OWN_VAULT = "credentials"
+    }
 }
 
 /** [SpacesApi] over the App API, on a server with [com.nadi2.client.data.ServerRoute.RENAME_SPACE]. [transportIn] acts in one space. */
@@ -80,6 +91,16 @@ class AppApiSpaces(private val transportIn: (spaceId: String?) -> AppApiTranspor
             put("items", chosen)
         }
         return transportIn(spaceId).send("POST", "/space-items", emptyList(), body, JsonObject.serializer(), JsonElement.serializer()).map { }
+    }
+
+    override suspend fun ownSettings(spaceId: String) = transportIn(spaceId).get("/space-settings", emptyList(), ListSerializer(String.serializer()))
+
+    override suspend fun setOwn(spaceId: String, setting: String, own: Boolean): Nadi2Result<List<String>> {
+        val body = buildJsonObject {
+            put("setting", setting)
+            put("enabled", own)
+        }
+        return transportIn(spaceId).send("POST", "/space-settings", emptyList(), body, JsonObject.serializer(), ListSerializer(String.serializer()))
     }
 
     override suspend fun members(spaceId: String) =

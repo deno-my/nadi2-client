@@ -37,4 +37,10 @@
     <string name="spaces_join_accounts">Bots use the accounts of whoever messages them</string>
     <string name="spaces_link_gone">This invite link is no longer valid.</string>
     <string name="spaces_join_gone">This invitation is no longer valid.</string>
+    <string name="spaces_own_settings">Settings for this Space</string>
+    <string name="spaces_as_account">Same as your account</string>
+    <string name="spaces_customize">Customize</string>
+    <string name="spaces_use_account">Use account settings</string>
+    <string name="spaces_drop_vault">Delete this Space's credentials?</string>
+    <string name="spaces_drop_provider">Disconnect this Space's memory provider?</string>
 </resources>

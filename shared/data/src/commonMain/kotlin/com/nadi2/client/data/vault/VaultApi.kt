@@ -129,7 +129,7 @@ data class VaultBot(val id: String, val name: String, val color: String? = null,
 @Serializable
 data class BotAddress(val botId: String, val botName: String, val address: String)
 
-/** The account's vault. */
+/** The vault of the account, or of one space. */
 interface VaultApi {
     suspend fun items(): Nadi2Result<List<VaultItem>>
 
@@ -152,15 +152,21 @@ interface VaultApi {
     suspend fun import(rows: List<ImportRow>): Nadi2Result<ImportResult>
 }
 
-/** [VaultApi] over the App API, on a server with [com.nadi2.client.data.ServerRoute.VAULT]. */
-class AppApiVault(private val transport: AppApiTransport) : VaultApi {
-    override suspend fun items() = transport.get("/vault", listOf("scope" to "account", "everySpace" to "true"), ListSerializer(VaultItem.serializer()))
+/**
+ * [VaultApi] over the App API, on a server with [com.nadi2.client.data.ServerRoute.VAULT]. With
+ * [spaceBots] it is the own vault of the space [transport] acts in, for these bots of that space.
+ */
+class AppApiVault(private val transport: AppApiTransport, private val spaceBots: (() -> List<VaultBot>)? = null) : VaultApi {
+    private val scope = if (spaceBots == null) "account" else "space"
+    private val scoped: Map<String, JsonElement> = mapOf("scope" to JsonPrimitive(scope))
+
+    override suspend fun items() = transport.get("/vault", listOfNotNull("scope" to scope, ("everySpace" to "true").takeIf { spaceBots == null }), ListSerializer(VaultItem.serializer()))
 
     override suspend fun save(item: VaultSave) = post(
         "/vault",
         buildMap {
-            put("scope", JsonPrimitive("account"))
-            put("everySpace", JsonPrimitive(true))
+            putAll(scoped)
+            if (spaceBots == null) put("everySpace", JsonPrimitive(true))
             put(
                 "destination",
                 JsonObject(
@@ -182,18 +188,18 @@ class AppApiVault(private val transport: AppApiTransport) : VaultApi {
         VaultItem.serializer(),
     )
 
-    override suspend fun remove(name: String) = post("${item(name)}/remove", ACCOUNT, JsonElement.serializer()).map { }
+    override suspend fun remove(name: String) = post("${item(name)}/remove", scoped, JsonElement.serializer()).map { }
 
-    override suspend fun reveal(name: String) = post("${item(name)}/reveal", ACCOUNT, VaultSecret.serializer())
+    override suspend fun reveal(name: String) = post("${item(name)}/reveal", scoped, VaultSecret.serializer())
 
-    override suspend fun uses(name: String) = transport.get("${item(name)}/activity", listOf("scope" to "account"), ListSerializer(VaultUse.serializer()))
+    override suspend fun uses(name: String) = transport.get("${item(name)}/activity", listOf("scope" to scope), ListSerializer(VaultUse.serializer()))
 
-    override suspend fun bots() = transport.get("/vault-bots", emptyList(), ListSerializer(VaultBot.serializer()))
+    override suspend fun bots(): Nadi2Result<List<VaultBot>> = spaceBots?.let { Nadi2Result.Success(it()) } ?: transport.get("/vault-bots", emptyList(), ListSerializer(VaultBot.serializer()))
 
-    override suspend fun botAddresses(): Nadi2Result<List<BotAddress>> = transport.get("/bots/email-addresses", emptyList(), Addresses.serializer()).map { it.addresses }
+    override suspend fun botAddresses(): Nadi2Result<List<BotAddress>> = if (spaceBots != null) Nadi2Result.Success(emptyList()) else transport.get("/bots/email-addresses", emptyList(), Addresses.serializer()).map { it.addresses }
 
     override suspend fun import(rows: List<ImportRow>) =
-        post("/vault/import", ACCOUNT + ("rows" to Json.encodeToJsonElement(ListSerializer(ImportRow.serializer()), rows)), ImportResult.serializer())
+        post("/vault/import", scoped + ("rows" to Json.encodeToJsonElement(ListSerializer(ImportRow.serializer()), rows)), ImportResult.serializer())
 
     private fun item(name: String) = "/vault/${name.encodeURLPathPart()}"
 
@@ -204,10 +210,6 @@ class AppApiVault(private val transport: AppApiTransport) : VaultApi {
 
     @Serializable
     private class Addresses(val addresses: List<BotAddress> = emptyList())
-
-    private companion object {
-        val ACCOUNT: Map<String, JsonElement> = mapOf("scope" to JsonPrimitive("account"))
-    }
 }
 
 /** Sends [rows] a batch at a time and answers as one import of them all; once the vault is full the rest are not sent. */

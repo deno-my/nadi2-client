@@ -344,13 +344,15 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 } else if (request.url.encodedPath == "/api/app/audit-events") {
                     respond(FakeActivityLog.page(request.url.parameters["action"], request.url.parameters["cursor"]), HttpStatusCode.OK, json)
                 } else if (request.url.encodedPath.startsWith("/api/app/vault")) {
-                    val (status, answer) = vault.answer(request.url.encodedPath.removePrefix("/api/app/vault").trim('/'), request.method.value == "POST", bodyText(request))
+                    val ofSpace = request.url.parameters["scope"] == "space" || "\"scope\":\"space\"" in bodyText(request)
+                    val (status, answer) = (if (ofSpace) managing.vault else vault).answer(request.url.encodedPath.removePrefix("/api/app/vault").trim('/'), request.method.value == "POST", bodyText(request))
                     respond(answer, HttpStatusCode.fromValue(status), json)
                 } else if (request.url.encodedPath.startsWith("/api/app/approvals/")) {
                     approvals.answer(request.url.encodedPath.removePrefix("/api/app/approvals/"), request.method.value == "POST", bodyText(request))
                         ?.let { respond(it, HttpStatusCode.OK, json) } ?: respond("", HttpStatusCode.NotFound)
                 } else if (request.url.encodedPath.startsWith("/api/app/memory-provider")) {
-                    respond(memory.provider(request.url.encodedPath.removePrefix("/api/app/memory-provider").trim('/'), request.method.value == "POST", bodyText(request)), HttpStatusCode.OK, json)
+                    val ofSpace = request.url.parameters["scope"] == "space" || "\"scope\":\"space\"" in bodyText(request)
+                    respond((if (ofSpace) managing.memory else memory).provider(request.url.encodedPath.removePrefix("/api/app/memory-provider").trim('/'), request.method.value == "POST", bodyText(request)), HttpStatusCode.OK, json)
                 } else if (request.url.encodedPath.startsWith("/api/app/memory")) {
                     memory.answer(request.url.encodedPath.removePrefix("/api/app/memory").trim('/'), request.url.parameters["scope"], request.url.parameters["botId"], bodyText(request))
                         ?.let { respond(it, HttpStatusCode.OK, json) } ?: respond("""{"code":"CONFLICT","status":409,"message":"Memory changed"}""", HttpStatusCode.Conflict, json)

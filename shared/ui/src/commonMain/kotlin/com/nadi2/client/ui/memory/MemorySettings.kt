@@ -59,6 +59,7 @@ import com.nadi2.client.ui.resources.memory_shared
 import com.nadi2.client.ui.resources.memory_shared_one
 import com.nadi2.client.ui.resources.memory_shared_spaces
 import com.nadi2.client.ui.resources.memory_title
+import com.nadi2.client.ui.resources.spaces_use_account
 import com.nadi2.client.ui.text
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -127,8 +128,9 @@ private fun MemoryOverview(viewModel: MemorySettingsViewModel, state: MemorySett
     ProviderSection(viewModel, state)
 }
 
+/** The connected provider, or the way to connect one. That [ofSpace] gives way to the account's when it is let go of. */
 @Composable
-private fun ProviderSection(viewModel: MemorySettingsViewModel, state: MemorySettingsState) {
+internal fun ProviderSection(viewModel: MemorySettingsViewModel, state: MemorySettingsState, ofSpace: Boolean = false) {
     val options = state.options
     val config = state.config
     val heading = stringResource(Res.string.memory_provider)
@@ -136,7 +138,7 @@ private fun ProviderSection(viewModel: MemorySettingsViewModel, state: MemorySet
     val connect = stringResource(Res.string.memory_connect)
     val connected = stringResource(Res.string.memory_connected)
     val edit = stringResource(Res.string.memory_edit)
-    val disconnect = stringResource(Res.string.memory_disconnect)
+    val disconnect = stringResource(if (ofSpace) Res.string.spaces_use_account else Res.string.memory_disconnect)
     val destructive = Nadi2Theme.colors.destructive
     when {
         state.loadError != null -> RetryLine(state.loadError.text(), viewModel::loadProvider)
@@ -187,7 +189,7 @@ private fun SpaceMemory(viewModel: MemoryViewModel, state: MemoryState) {
 }
 
 @Composable
-private fun ProviderFormPage(viewModel: MemorySettingsViewModel, state: MemorySettingsState, form: ProviderForm) {
+internal fun ProviderFormPage(viewModel: MemorySettingsViewModel, state: MemorySettingsState, form: ProviderForm) {
     val new = state.config == null
     val values = form.values
     val visible = form.rules.visible(values)

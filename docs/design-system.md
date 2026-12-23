@@ -95,6 +95,8 @@ The window is `rail` grey (`#E8E8EB` / `#0F0F0F`). Chats and Settings are each o
 
 The chat list shows one Space at a time (`SpaceTabs`): a tab for each, with the number of its unread chats, under the search field on a computer and under the top bar on a phone. One Space has no tabs. Tabs that do not fit scroll sideways; the edge fades and says how many unread chats are out of view, as `+8`. On a computer Command 1 to 9 (Control elsewhere) shows a Space, which only the tab's tooltip says. A snoozed chat does not count as unread.
 
+While there are words in the search field, what they find takes the place of the tabs and the list, under the name of each Space it is in (`SearchResults`). A chat looks as it does in the list; a message, file, link or routine is a row like it, with what it is where the time would be. The words found are in bold. A phone has a row of filters (`FilterPill`) where the tabs were.
+
 Inside a Space the chats stand under their sections. A menu's actions are only there when the server has their route: the app reads `GET /openapi.json` (`ServerRoute`) and leaves out what the server cannot do.
 
 ## A phone's pages and Settings

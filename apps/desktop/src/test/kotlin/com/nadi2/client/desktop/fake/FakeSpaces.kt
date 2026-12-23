@@ -1,6 +1,7 @@
 package com.nadi2.client.desktop.fake
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -8,6 +9,10 @@ import kotlinx.serialization.json.jsonPrimitive
 class FakeSpaces(private val server: FakeNadi2Server) {
     /** The answer for [path] below `/api/app`, or null for one that is not about managing spaces. */
     fun answer(path: String, post: Boolean, body: String): String? {
+        if (path == "space-settings") {
+            if (post) ownVault = Json.parseToJsonElement(body).jsonObject.getValue("enabled").jsonPrimitive.boolean
+            return if (ownVault) """["credentials"]""" else "[]"
+        }
         if (path == "space-items") return if (post) OK else ITEMS
         if (path == "space-invites/preview" && "old" in body) return null
         if (path == "space-invites/preview") return """{"spaceId":"shop","spaceName":"Weekend market","inviterName":"Mei Tan","alreadyMember":false}"""
@@ -30,6 +35,11 @@ class FakeSpaces(private val server: FakeNadi2Server) {
             else -> null
         }
     }
+
+    /** Whether the open space has a vault of its own, and what it and the space's memory provider hold. */
+    var ownVault = false
+    val vault = FakeVault().apply { items.removeAll { "login" !in it } }
+    val memory = FakeMemory()
 
     private var added = false
     private var open = 1

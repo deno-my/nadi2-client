@@ -960,6 +960,19 @@ fun main(args: Array<String>) {
             if (phone) searchShot("7f-search-links", "Penang") { it.press("Links") }
             sectionShot("7a-spaces", "Spaces")
             sectionShot("7a-space", "Spaces") { it.press("Work") }
+            sectionShot("7h-space-vault", "Spaces") { scene ->
+                scene.press("Work")
+                scene.pressNthCustomize(0)
+            }
+            sectionShot("7h-space-vault-drop", "Spaces") { scene ->
+                scene.press("Work")
+                scene.pressNthCustomize(0)
+                scene.press("Use account settings")
+            }
+            sectionShot("7h-space-memory", "Spaces") { scene ->
+                scene.press("Work")
+                scene.pressNthCustomize(1)
+            }
             sectionShot("7a-space-rename", "Spaces") { scene ->
                 scene.press("Work")
                 scene.press(if (phone) "Name" else "Rename")
@@ -1390,6 +1403,13 @@ private fun ImageComposeScene.press(text: String) {
     val node = nodes().last { n -> SemanticsActions.OnClick in n.config && (text in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() || n.children.any { text in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() } || (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == text }) }
     node.config[SemanticsActions.OnClick].action?.invoke()
     settle(millis = 700)
+}
+
+/** Presses the "Customize" of the first or second setting a space can have of its own. */
+private fun ImageComposeScene.pressNthCustomize(index: Int) {
+    val buttons = nodes().filter { n -> SemanticsActions.OnClick in n.config && (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == "Customize" } }
+    buttons[index].config[SemanticsActions.OnClick].action?.invoke()
+    settle(millis = 900)
 }
 
 /** Presses the link [words] in the text that starts with [text]. */

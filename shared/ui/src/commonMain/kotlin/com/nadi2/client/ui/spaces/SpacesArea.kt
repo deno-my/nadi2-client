@@ -8,6 +8,7 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatSpace
+import com.nadi2.client.ui.AccountViewModel
 import com.nadi2.client.ui.NameQuestion
 import com.nadi2.client.ui.SettingsArea
 import com.nadi2.client.ui.SettingsAreaPage
@@ -65,6 +66,8 @@ class SpacesViewModel(
     /** A space is gone, and the server names the one to show in its place. */
     private val onRemoved: (removed: String, next: String) -> Unit,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** The settings a space can have of its own; null in tests of the rest. */
+    ownSettings: ((CoroutineScope) -> SpaceOwnSettings)? = null,
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(SpacesState())
 
@@ -73,6 +76,8 @@ class SpacesViewModel(
     /** The people of the space whose page is open. */
     val members = SpaceMembersModel(store.spaces, scope)
 
+    val own: SpaceOwnSettings? = ownSettings?.invoke(scope)
+
     fun load() {
         scope.launch { store.refresh() }
     }
@@ -80,10 +85,13 @@ class SpacesViewModel(
     fun open(spaceId: String) {
         mutableState.update { SpacesState(open = spaceId) }
         members.open(spaceId)
+        own?.open(spaceId, owned = store.state.value.list.spaces.firstOrNull { it.spaceId == spaceId }?.canRename == true)
     }
 
     fun back(): Boolean {
         val open = state.value.open ?: return false
+        if (own?.back() == true) return true
+        own?.close()
         mutableState.update { SpacesState() }
         // One deleted elsewhere has no page to leave.
         return store.state.value.list.spaces.any { it.spaceId == open }
@@ -113,9 +121,13 @@ class SpacesViewModel(
     }
 }
 
-/** Settings, Spaces: the section's pages. */
-class SpacesArea(private val viewModel: SpacesViewModel) : SettingsArea {
+/** Settings, Spaces: the section's pages. [account] knows how the person can say who they are, for a space's own vault. */
+class SpacesArea(private val viewModel: SpacesViewModel, private val account: AccountViewModel? = null) : SettingsArea {
     override fun open() = viewModel.load()
+
+    override fun leave() {
+        viewModel.own?.leave()
+    }
 
     override fun back(): Boolean = viewModel.back()
 
@@ -127,13 +139,19 @@ class SpacesArea(private val viewModel: SpacesViewModel) : SettingsArea {
         val open = list.spaces.firstOrNull { it.spaceId == state.open }
         return buildList {
             add(SettingsAreaPage("spaces", stringResource(Res.string.home_spaces)) { SpacesPage(viewModel, list.spaces, list.origins) })
-            if (open != null) add(SettingsAreaPage(open.spaceId, open.title) { SpacePage(viewModel, open) })
+            if (open != null) {
+                add(SettingsAreaPage(open.spaceId, open.title) { SpacePage(viewModel, open) })
+                val own = viewModel.own
+                if (own != null && account != null) addAll(ownSettingPages(own, account))
+            }
         }
     }
 
     @Composable
     override fun Questions() {
         InviteByEmailQuestion(viewModel.members)
+        val own = viewModel.own
+        if (own != null && account != null) OwnSettingQuestions(own, account)
         val state by viewModel.state.collectAsStateWithLifecycle()
         val chats by viewModel.store.state.collectAsStateWithLifecycle()
         val space = chats.list.spaces.firstOrNull { it.spaceId == state.open }
@@ -184,6 +202,7 @@ private fun SpacePage(viewModel: SpacesViewModel, space: ChatSpace) {
         )
     }
     SpaceMembersSection(viewModel.members)
+    viewModel.own?.let { SpaceOwnSection(it) }
     if (space.canDelete) SettingsSection(null) {
         row(delete, icon = Nadi2Icons.Trash2, titleColor = destructive, iconTint = destructive, onClick = { viewModel.ask(SpaceQuestion.DELETE) })
     }
