@@ -469,8 +469,7 @@ private fun HomeContent(
         store.start()
         onDispose { store.stop() }
     }
-    // Back in the app or its window, nobody waits out the pause between two tries.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { store.reconnect() } }
+    AppInSight(store::left, store::returned) { scope.launch { store.reconnect() } }
     // What opens the bot that draws the others, once the rest of the home is there to open it in.
     val openDesigner = remember(signedIn) { arrayOfNulls<suspend (String) -> Boolean>(1) }
     val shownSpaceId = { preferences.string(SPACE_KEY) }
@@ -1747,6 +1746,17 @@ private fun NoticedPage(pages: PageHost, modifier: Modifier) {
 
 private const val PAGE_NOTICE_MS = 3_500L
 
+/**
+ * Tells a store that follows the server when the app goes out of sight and comes back. Back in the
+ * app or its window, nobody waits out the pause between two tries.
+ */
+@Composable
+private fun AppInSight(onLeft: () -> Unit, onReturned: () -> Unit, onReconnect: () -> Unit) {
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onLeft() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { onReturned() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { onReconnect() }
+}
+
 /** One open chat: its store lives while the chat is shown and follows the chat live. */
 @Composable
 private fun OpenChat(
@@ -1805,6 +1815,7 @@ private fun OpenChat(
             store.start()
             onDispose { store.stop() }
         }
+        AppInSight(store::left, store::returned, store::reconnect)
         val pins = remember { if (ServerRoute.PINS in routes) PinsStore(session.appApi { row.spaceId }, row.target) else null }
         DisposableEffect(pins) {
             onPins(pins)
@@ -2007,6 +2018,7 @@ private fun SideChatPane(
         store.start()
         onDispose { store.stop() }
     }
+    AppInSight(store::left, store::returned, store::reconnect)
     LaunchedEffect(store) {
         open.question?.let {
             host.asked()

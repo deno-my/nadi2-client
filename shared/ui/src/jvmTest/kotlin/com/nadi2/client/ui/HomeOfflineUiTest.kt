@@ -81,7 +81,8 @@ class HomeOfflineUiTest {
             }
         }
         if (openBot != null) waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Message Writer") or hasContentDescription("Message Writer")).fetchSemanticsNodes().isNotEmpty() }
-        waitUntil(timeoutMillis = 5_000) { notices() > 0 }
+        // The live connection has to stay down for a few seconds first.
+        waitUntil(timeoutMillis = 10_000) { notices() > 0 }
         waitForIdle()
     }
 

@@ -638,12 +638,12 @@ fun main(args: Array<String>) {
             if (!phone) shot("sidebar-collapsed", ready = loaded) { Home(listOpen = false, start = HomeStart(chatWithBot = FakeBots.WRITER)) }
             if (!phone) shot("comingsoon", ready = loaded) { Home(Destination.ARTIFACTS) }
             shot("empty", ready = loaded, setup = { server.empty = true }) { Home() }
-            shot("offline", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home() }
+            shot("offline", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }, interact = { it.settle(millis = 4_500) }) { Home() }
             shot("offline-start", ready = { server.eventsAsked.get() > 0 }, setup = { server.offline = true; server.down = true }, interact = { it.settle(millis = 1_500) }) { Home() }
-            shot("offline-malay", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { InMalay { Home() } }
+            shot("offline-malay", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }, interact = { it.settle(millis = 4_500) }) { InMalay { Home() } }
             if (!phone) {
-                shot("offline-chat", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home(HomeStart(chatWithBot = FakeBots.WRITER)) }
-                shot("offline-list-collapsed", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home(listOpen = false, start = HomeStart(chatWithBot = FakeBots.WRITER)) }
+                shot("offline-chat", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }, interact = { it.settle(millis = 4_500) }) { Home(HomeStart(chatWithBot = FakeBots.WRITER)) }
+                shot("offline-list-collapsed", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }, interact = { it.settle(millis = 4_500) }) { Home(listOpen = false, start = HomeStart(chatWithBot = FakeBots.WRITER)) }
             }
 
             shot("chat", ready = if (phone) ({ true }) else loaded) {

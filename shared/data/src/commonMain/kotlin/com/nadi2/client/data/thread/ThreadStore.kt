@@ -15,6 +15,8 @@ import com.nadi2.client.api.app.ThreadsStopRequest
 import com.nadi2.client.api.app.ThreadsSubscribeEvent
 import com.nadi2.client.api.threadUpdates
 import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.data.OfflineNotice
+import com.nadi2.client.data.answered
 import com.nadi2.client.data.bots.isLogoAvatarSet
 import com.nadi2.client.data.onboarding.OnboardingApi
 import com.nadi2.client.core.Nadi2Result
@@ -99,8 +101,8 @@ data class ThreadState(
     val unreachable: Boolean = false,
     /** The chat's live connection is open. */
     val live: Boolean = false,
-    /** The live connection dropped and is being opened again (not merely not open yet). */
-    val reconnecting: Boolean = false,
+    /** The live connection dropped and has stayed down for a few seconds (not merely not open yet). */
+    val dropped: Boolean = false,
     /** Offline, and a try to reach the server is under way. */
     val trying: Boolean = false,
     /** Group members, empty for a bot's chat. */
@@ -134,7 +136,8 @@ data class ThreadState(
         return userId != null && messages.any { it.replyToMessageId == messageId && it.authorId == userId && messageReaction(it) == emoji }
     }
 
-    val offline: Boolean get() = unreachable || reconnecting
+    /** Offline, by the rule in [OfflineNotice], the same as the chat list's. */
+    val offline: Boolean get() = unreachable || dropped
 
     /** A bot is working on a reply, so the composer offers Stop. One waiting for an answer is not. */
     val working: Boolean get() = runs.any { !it.waiting }
@@ -217,6 +220,11 @@ class ThreadStore(
     /** Ends the live connection's wait between tries. */
     private val wake = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
+    private val notice = OfflineNotice(scope) { failed, dropped ->
+        mutableState.update { it.copy(unreachable = failed, dropped = dropped, loading = it.loading && !failed) }
+    }
+    private var again: Job? = null
+
     val state: StateFlow<ThreadState> = mutableState.asStateFlow()
 
     private val mutableDone = MutableSharedFlow<Unit>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -252,6 +260,28 @@ class ThreadStore(
     fun stop() {
         job?.cancel()
         job = null
+        again?.cancel()
+        mutableState.update { it.copy(live = false, trying = false) }
+    }
+
+    /** The app went to the background, where the system closes its connections. */
+    fun left() = notice.left()
+
+    /** The app is in sight again. */
+    fun returned() = notice.returned()
+
+    /** Tries the server again at once when it is not reached, as when the person comes back to the app. */
+    fun reconnect() {
+        if (notice.down) wake.tryEmit(Unit)
+    }
+
+    private fun loadSoon() {
+        if (again?.isActive == true) return
+        again = scope.launch {
+            delay(retryMillis)
+            again = null
+            load()
+        }
     }
 
     /**
@@ -264,7 +294,7 @@ class ThreadStore(
             wake.tryEmit(Unit)
             mutableState.update { it.copy(trying = it.offline) }
         }
-        val loaded = api.threadsGet(botId = target.botId, groupId = target.groupId)
+        val loaded = answered { api.threadsGet(botId = target.botId, groupId = target.groupId) }
         if (userInitiated) mutableState.update { it.copy(trying = false) }
         when (val result = loaded) {
             is Nadi2Result.Success -> {
@@ -290,7 +320,6 @@ class ThreadStore(
                         loading = false,
                         hasOlder = thread.olderCursor != null || s.messages.any { m -> loaded.firstOrNull()?.let { m.seq < it.seq } == true },
                         error = null,
-                        unreachable = false,
                         members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color, isLogoAvatarSet(it.avatarSet)) },
                         runs = active.map { run ->
                             caughtUp(s.runs.firstOrNull { it.runId == run.id }, LiveRun(run.id, run.botId), liveRows[LiveRow.idOf(run.id)], loaded, thread.cursor)
@@ -303,6 +332,7 @@ class ThreadStore(
                         runTriggers = s.runTriggers + (listOfNotNull(thread.run?.let { it.id to it.trigger }) + thread.activeRuns.orEmpty().map { it.id to it.trigger }),
                     )
                 }
+                notice.requestAnswered()
                 learnUser()
                 if (!readOnly) markRead()
             }
@@ -409,9 +439,10 @@ class ThreadStore(
             trying?.cancel()
             when (update) {
                 LiveUpdate.Connected -> {
-                    mutableState.update { it.copy(live = true, reconnecting = false, trying = false) }
+                    mutableState.update { it.copy(live = true, trying = false) }
+                    notice.connected()
+                    if (connectedBefore || notice.failed) scope.launch { load() }
                     if (connectedBefore) {
-                        scope.launch { load() }
                         scope.launch { learnMissed() }
                     } else {
                         missedUpTo = from
@@ -421,7 +452,8 @@ class ThreadStore(
                 is LiveUpdate.Event -> apply(update.value)
                 is LiveUpdate.Reconnecting -> {
                     missedUpTo = Long.MAX_VALUE
-                    mutableState.update { it.copy(live = false, reconnecting = true, trying = false) }
+                    mutableState.update { it.copy(live = false, trying = false) }
+                    notice.connectionDropped()
                     trying = scope.launch {
                         delay(update.delayMillis)
                         mutableState.update { it.copy(trying = true) }
@@ -915,12 +947,13 @@ class ThreadStore(
     }
 
     private suspend fun failed(error: Nadi2Error, quiet: Boolean = false) {
-        mutableState.update {
-            when {
-                error is Nadi2Error.Network -> it.copy(loading = false, unreachable = true)
-                quiet -> it
-                else -> it.copy(loading = false, error = error, unreachable = false)
-            }
+        if (error is Nadi2Error.Network) {
+            notice.requestFailed()
+            // With the live connection up nothing else would ask again.
+            if (state.value.live) loadSoon()
+        } else if (!quiet) {
+            mutableState.update { it.copy(loading = false, error = error) }
+            notice.requestAnswered()
         }
         if (error is Nadi2Error.Unauthorized) onSessionRefused()
     }

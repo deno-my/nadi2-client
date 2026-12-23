@@ -192,6 +192,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The notice that the server cannot be reached no longer flashes when the app opens or comes back from the background. It shows when a request failed for lack of a network, or when the live connection has been down for a few seconds, the same in the chat list and in a chat.
 - Being taken out of a Space with one of its chats open no longer signs you out of the app, and a shortcut for a bot there says it is gone.
 - Reasons the app gives itself, such as why a message was not sent, a pin or a reaction failed or a file did not open, show in Malay too. The Malay says "chat" everywhere.
 - On a phone, a menu opens under the button it belongs to instead of at the other side of the page.
