@@ -121,6 +121,8 @@ data class ThreadState(
     val runTriggers: Map<String, String> = emptyMap(),
     /** The person's reactions sent and not yet back from the server: true added, false taken back. */
     val pendingReactions: Map<ReactionKey, Boolean> = emptyMap(),
+    /** The seq the person had read up to when they opened the chat, until they write in it; null when nothing was unread. */
+    val readUpTo: Long? = null,
 ) {
     /** Whether the person has [emoji] on [messageId], counting what is being sent. */
     fun hasReacted(messageId: String, emoji: String): Boolean {
@@ -188,6 +190,8 @@ class ThreadStore(
     private var cursor: Long? = null
     private var job: Job? = null
     private var readJob: Job? = null
+    /** The first answer of this visit says where the unread messages start; later ones do not. */
+    private var readBoundaryKnown = false
     /** Runs the stream has seen end, so a late send or retry answer does not bring them back. */
     private val endedRuns = HashSet<String>()
     /** The message that started each run, by run id, as the send answers told. */
@@ -557,6 +561,7 @@ class ThreadStore(
             queued = busy.isNotEmpty(),
         )
         if (attached.isNotEmpty()) outgoingFiles[message.id] = attached
+        caughtUp()
         mutableState.update { it.copy(messages = it.messages + message, notice = null) }
         scope.launch { deliver(message) }
         return true
@@ -781,6 +786,7 @@ class ThreadStore(
     /** Sends a card's answer once, then loads the chat, which shows it as the server recorded it. */
     private suspend fun sendCard(messageId: String, answer: String, secret: Boolean = false, send: suspend () -> Nadi2Result<*>): Boolean {
         if (state.value.answers[messageId]?.busy == true) return false
+        caughtUp()
         mutableState.update { it.copy(answers = it.answers + (messageId to CardSend(answer)), notice = null) }
         return when (val result = send()) {
             is Nadi2Result.Success<*> -> {
@@ -818,7 +824,16 @@ class ThreadStore(
     }
 
     private suspend fun markRead() {
-        api.threadsMarkRead(ThreadsMarkReadRequest(botId = target.botId, groupId = target.groupId))
+        val answer = api.threadsMarkRead(ThreadsMarkReadRequest(botId = target.botId, groupId = target.groupId)).getOrNull() ?: return
+        if (readBoundaryKnown) return
+        readBoundaryKnown = true
+        mutableState.update { it.copy(readUpTo = answer.unreadAfterSeq) }
+    }
+
+    /** Writing in the chat means the person has read it, so the line over the new messages goes. */
+    private fun caughtUp() {
+        readBoundaryKnown = true
+        mutableState.update { it.copy(readUpTo = null) }
     }
 
     private suspend fun failed(error: Nadi2Error, quiet: Boolean = false) {

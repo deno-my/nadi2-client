@@ -7,6 +7,9 @@
     <string name="chat_offline">You are offline. New messages will show when you are back online.</string>
     <string name="chat_say_hello">Say hello to %1$s.</string>
     <string name="chat_composer_placeholder">Message %1$s</string>
+    <!-- The line where the unread messages start; the longer words are for screen readers. -->
+    <string name="chat_new">New</string>
+    <string name="chat_new_messages">New messages</string>
     <string name="chat_sending">Sending</string>
     <string name="chat_queued">Queued</string>
     <string name="chat_not_sent">Not sent. Tap to retry</string>

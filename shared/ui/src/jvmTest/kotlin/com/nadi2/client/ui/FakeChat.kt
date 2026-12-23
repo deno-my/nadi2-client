@@ -36,6 +36,8 @@ internal class FakeChat(
     var pins: String = "[]",
     /** The status `POST /thread/pin` answers with, and its body. */
     var pinAnswer: Pair<HttpStatusCode, String> = HttpStatusCode.OK to """{"ok":true}""",
+    /** The seq read up to before the chat was opened, as `POST /thread/read` answers. */
+    private val unreadAfterSeq: Int? = null,
 ) {
     val pinCalls = CopyOnWriteArrayList<JsonObject>()
     /** Other requests with a body: their path and body. */
@@ -62,6 +64,7 @@ internal class FakeChat(
                 pinCalls += Json.parseToJsonElement((request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()).jsonObject
                 respond(pinAnswer.second, pinAnswer.first, json)
             }
+            "/api/app/thread/read" -> respond("""{"ok":true,"unreadAfterSeq":$unreadAfterSeq}""", HttpStatusCode.OK, json)
             "/api/app/thread/events" -> respond(events, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             "/api/app/thread/send" -> {
                 sent += Json.parseToJsonElement((request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()).jsonObject

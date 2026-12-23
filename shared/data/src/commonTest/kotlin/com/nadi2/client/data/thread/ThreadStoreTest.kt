@@ -111,6 +111,28 @@ class ThreadStoreTest {
     }
 
     @Test
+    fun theFirstReadAnswerSaysWhereTheUnreadMessagesStartUntilThePersonWrites() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 1, "user", "Hi"), FakeThreadServer.message("m2", 2, "bot", "Hello", "b1"))))
+        server.json("/api/app/thread/read", """{"ok":true,"unreadAfterSeq":1}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+
+        store.load()
+        assertEquals(1, store.state.value.readUpTo)
+
+        // Read by now, so the next answer has none; the line stays where it was.
+        server.json("/api/app/thread/read", """{"ok":true,"unreadAfterSeq":null}""")
+        store.load()
+        assertEquals(1, store.state.value.readUpTo)
+
+        store.send("Thanks")
+        assertEquals(null, store.state.value.readUpTo)
+        server.json("/api/app/thread/read", """{"ok":true,"unreadAfterSeq":2}""")
+        store.load()
+        assertEquals(null, store.state.value.readUpTo)
+    }
+
+    @Test
     fun anArchivedChatIsLoadedButNotFollowedOrMarkedRead() = runTest {
         val server = FakeThreadServer(this)
         server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 0, "user", "Hi"))))

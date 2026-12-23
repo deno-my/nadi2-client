@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import com.nadi2.client.ui.findMarked
 import androidx.compose.ui.text.SpanStyle
@@ -52,6 +54,8 @@ import androidx.compose.ui.unit.sp
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy_code
+import com.nadi2.client.ui.resources.chat_new
+import com.nadi2.client.ui.resources.chat_new_messages
 import com.nadi2.client.ui.resources.chat_page
 import com.nadi2.client.ui.resources.chat_tool_done
 import com.nadi2.client.ui.resources.chat_tool_failed
@@ -70,6 +74,26 @@ import org.jetbrains.compose.resources.stringResource
 fun DateSeparator(text: String, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
         Text(text, color = Nadi2Theme.colors.faintForeground, style = Nadi2Theme.type.caption)
+    }
+}
+
+/** The line over the first message that is new since the chat was last read. */
+@Composable
+fun UnreadDivider(modifier: Modifier = Modifier) {
+    val color = Nadi2Theme.colors.unread
+    val said = stringResource(Res.string.chat_new_messages)
+    Row(
+        modifier.fillMaxWidth().padding(vertical = 6.dp).clearAndSetSemantics { contentDescription = said },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = color.copy(alpha = 0.5f))
+        Text(
+            stringResource(Res.string.chat_new).uppercase(),
+            color = color,
+            style = Nadi2Theme.type.footnote.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp),
+        )
+        HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = color.copy(alpha = 0.5f))
     }
 }
 

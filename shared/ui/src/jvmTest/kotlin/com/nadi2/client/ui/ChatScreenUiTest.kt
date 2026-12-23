@@ -15,6 +15,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -72,6 +73,17 @@ class ChatScreenUiTest {
     }
 
     private fun ComposeUiTest.composer() = onNode(hasSetTextAction())
+
+    @Test
+    fun aLineShowsWhereTheNewMessagesStartUntilThePersonWrites() = runComposeUiTest {
+        show(FakeChat(trip, unreadAfterSeq = 1))
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("New messages").fetchSemanticsNodes().isNotEmpty() }
+        val line = onNodeWithContentDescription("New messages").fetchSemanticsNode().boundsInRoot
+        assertTrue(top("Plan a day in Penang") < line.top && line.bottom <= top("Take the early ferry"))
+        composer().performTextInput("Thanks")
+        onNodeWithContentDescription("Send").performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("New messages").fetchSemanticsNodes().isEmpty() }
+    }
 
     private fun ComposeUiTest.startWork(chat: FakeChat) {
         composer().performTextInput("Plan my day")

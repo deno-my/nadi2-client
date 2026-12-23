@@ -34,9 +34,10 @@ internal fun chatRows(items: List<ChatItem>, failures: List<RunFailure>, writing
     val rows = items.mapTo(ArrayList<ChatRowItem>(items.size + failures.size + writing.size)) { ChatRowItem.Item(it) }
     for (failure in failures) {
         val waited = rows.indexOfFirst { row -> ((row as? ChatRowItem.Item)?.item as? ChatItem.Message)?.message?.sentDuring?.contains(failure.runId) == true }
-        // A day and time line goes with the message after it.
-        val separated = waited > 0 && (rows[waited - 1] as? ChatRowItem.Item)?.item is ChatItem.Separator
-        rows.add(if (waited < 0) rows.size else if (separated) waited - 1 else waited, ChatRowItem.Failed(failure))
+        var at = if (waited < 0) rows.size else waited
+        // A day and time line, and the line over new messages, go with the message after them.
+        if (waited >= 0) while (at > 0 && (rows[at - 1] as? ChatRowItem.Item)?.item.let { it != null && it !is ChatItem.Message }) at--
+        rows.add(at, ChatRowItem.Failed(failure))
     }
     writing.filter { it.isWritten }.mapTo(rows) { ChatRowItem.Live(it) }
     if (writing.isNotEmpty()) rows += ChatRowItem.Working(writing)

@@ -91,6 +91,7 @@ import com.nadi2.client.data.thread.copyText
 import com.nadi2.client.data.thread.isPeerReceipt
 import com.nadi2.client.data.thread.isSettled
 import com.nadi2.client.data.thread.transcriptView
+import com.nadi2.client.data.thread.unreadDividerId
 import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.PasteMenuAttaches
 import com.nadi2.client.ui.attach.attachmentDropTarget
@@ -130,6 +131,7 @@ import com.nadi2.client.ui.components.PageCard
 import com.nadi2.client.ui.components.PaneHeader
 import com.nadi2.client.ui.components.ReactionChips
 import com.nadi2.client.ui.components.TopBar
+import com.nadi2.client.ui.components.UnreadDivider
 import com.nadi2.client.ui.components.UserBubble
 import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.hairline
@@ -227,6 +229,9 @@ sealed interface ChatItem {
 
     data class Separator(override val key: String, val text: String) : ChatItem
 
+    /** The line where the unread messages start. */
+    data class Unread(override val key: String) : ChatItem
+
     /**
      * [showAuthor]: the first of a run of messages by one bot in a group chat, which names it.
      * [reactions]: the chips under it. [peer]: how it shows when it is a peer receipt.
@@ -257,6 +262,8 @@ fun chatItems(
     reactions: Map<String, List<ReactionCount>> = emptyMap(),
     /** How each peer receipt shows, by its id. */
     peerLines: Map<String, PeerLine> = emptyMap(),
+    /** The first unread message, which the "New" line goes above. */
+    unreadFrom: String? = null,
 ): List<ChatItem> {
     val items = ArrayList<ChatItem>(messages.size + 4)
     var previous: ChatMessage? = null
@@ -266,13 +273,15 @@ fun chatItems(
         val time = message.createdAt?.let { at -> lastTime?.takeIf { message.belowId != null && it > at } ?: at }
         val newDay = time != null && (lastTime == null || time - lastTime >= SEPARATOR_GAP || !sameDay(time, lastTime, zone))
         if (newDay) items += ChatItem.Separator("sep-${message.id}", formatDateSeparator(time!!, now, zone, labels))
+        val startsUnread = message.id == unreadFrom
+        if (startsUnread) items += ChatItem.Unread("unread-${message.id}")
         val showAuthor = group && message.role == MessageRole.BOT &&
-            (newDay || previous == null || previous.role != MessageRole.BOT || previous.botId != message.botId)
+            (newDay || startsUnread || previous == null || previous.role != MessageRole.BOT || previous.botId != message.botId)
         items += ChatItem.Message(
             "msg-${message.clientNonce ?: message.id}", message, showAuthor,
             reactions = reactions[message.id].orEmpty(),
             peer = peerLines[message.id],
-            tight = !newDay && !showAuthor && previous != null && message.isSettledApprovalOnly && previous.isSettledApprovalOnly &&
+            tight = !newDay && !startsUnread && !showAuthor && previous != null && message.isSettledApprovalOnly && previous.isSettledApprovalOnly &&
                 previous.botId == message.botId && reactions[previous.id].isNullOrEmpty(),
         )
         previous = message
@@ -438,8 +447,10 @@ fun ChatScreen(
             ringed = null
         }
     }
-    val items = remember(transcript, now, header.group, timeLabels, choices.toolActivity) {
-        chatItems(transcript.messages.filter { choices.toolActivity || !it.isStepsOnly }, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines)
+    val items = remember(transcript, now, header.group, timeLabels, choices.toolActivity, state.readUpTo) {
+        val shown = transcript.messages.filter { choices.toolActivity || !it.isStepsOnly }
+        val unreadFrom = unreadDividerId(shown, state.readUpTo, if (state.hasOlder) state.messages.firstOrNull()?.seq else null, state.userId)
+        chatItems(shown, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines, unreadFrom)
     }
     val toggleFold: (String) -> Unit = { id -> openPeerLines = if (id in openPeerLines) openPeerLines - id else openPeerLines + id }
     val members = remember(state.members, header.members, knownBots) { (knownBots + header.members + state.members).associateBy { it.botId } }
@@ -681,6 +692,7 @@ fun ChatScreen(
                                         is ChatRowItem.Failed -> FailedReply(row.failure, onRetry = { scope.launch { store.retry(row.failure.runId) } })
                                         is ChatRowItem.Item -> when (val item = row.item) {
                                             is ChatItem.Separator -> DateSeparator(item.text)
+                                            is ChatItem.Unread -> UnreadDivider()
                                             is ChatItem.Message -> {
                                                 val marks = if (find.open && matches.isNotEmpty()) {
                                                     FindMarks(findQuery, if (currentMatch?.itemKey == item.key) currentMatch.occurrence else -1)

@@ -7,6 +7,9 @@
     <string name="chat_offline">Anda di luar talian. Mesej baharu akan dipaparkan apabila anda kembali dalam talian.</string>
     <string name="chat_say_hello">Sapa %1$s.</string>
     <string name="chat_composer_placeholder">Mesej %1$s</string>
+    <!-- The line where the unread messages start; the longer words are for screen readers. -->
+    <string name="chat_new">Baharu</string>
+    <string name="chat_new_messages">Mesej baharu</string>
     <string name="chat_sending">Menghantar</string>
     <string name="chat_queued">Dalam giliran</string>
     <string name="chat_not_sent">Tidak dihantar. Ketik untuk cuba lagi</string>
