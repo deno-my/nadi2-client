@@ -121,4 +121,10 @@
     <string name="billing_credit_expires">Luput pada %1$s.</string>
     <string name="billing_credit_never">Tidak akan luput.</string>
     <string name="billing_credit_low">Kredit anda hampir habis. Komputer memerlukan sekurang-kurangnya $%1$s untuk dimulakan.</string>
+    <string name="billing_no_switch">Tidak boleh menukar sekarang</string>
+    <string name="billing_no_switch_ending">Langganan anda akan dibatalkan pada %1$s. Sambung semula dahulu, kemudian tukar.</string>
+    <string name="billing_no_switch_unpaid">Pembayaran terakhir anda tidak berjaya. Kemas kini kad anda, kemudian tukar.</string>
+    <string name="billing_resubscribe_month">Langgan semula, %1$s / bulan</string>
+    <string name="billing_resubscribe_year">Tahunan, %1$s / tahun</string>
+    <string name="billing_ended_credit_monthly">Kredit yang dibeli tidak akan luput. Langgan semula untuk menggunakannya. Kredit bulanan, jika masih ada, luput pada tarikh yang ditunjukkan dan tidak boleh digunakan sehingga anda melanggan semula.</string>
 </resources>

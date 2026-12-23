@@ -67,6 +67,9 @@ sealed interface BillingStep {
     /** [preview] is null in a trial, when nothing is charged yet. */
     data class Switch(val to: PlanInterval, val preview: SwitchPreview?) : BillingStep
     data object Cancel : BillingStep
+
+    /** Switching has to wait for the plan to be resumed, or for its payment. */
+    data object CannotSwitch : BillingStep
 }
 
 @Immutable
@@ -115,9 +118,9 @@ data class BillingUiState(
     val canManage: Boolean get() = changeable && (soldInStore || (ServerRoute.BILLING_PORTAL in routes && plan?.hasCustomer == true))
     val canCancel: Boolean get() = changeable && !soldInStore && ServerRoute.CANCEL_PLAN in routes
 
-    /** The interval to switch to. Not while the last payment failed or the plan is ending: that is settled first. */
+    /** The interval to switch to. While the last payment failed or the plan is ending, asking for it says what to settle first. */
     val switchTo: PlanInterval?
-        get() = plan?.billedEvery?.takeIf { changeable && !soldInStore && ServerRoute.SWITCH_PLAN in routes && !plan.cancelAtPeriodEnd && plan.standing != PlanStanding.PAYMENT_FAILED }
+        get() = plan?.billedEvery?.takeIf { changeable && !soldInStore && ServerRoute.SWITCH_PLAN in routes }
             ?.let { if (it == PlanInterval.YEAR) PlanInterval.MONTH else PlanInterval.YEAR }
 }
 
@@ -202,6 +205,9 @@ class BillingViewModel(
     }
 
     fun loadPlans() = work { readOffers(state.value.plan ?: return@work) }
+
+    /** Buys the ended plan again without the page of plans, which has nothing more to say to someone who had one. */
+    fun resubscribe(interval: PlanInterval) = change { openPage(api.checkout(interval)) }
 
     fun openPlans() = mutableState.update { if (it.canSubscribe) it.copy(choosing = true) else it }
 
@@ -305,6 +311,11 @@ class BillingViewModel(
 
     fun askToSwitch() {
         val to = state.value.switchTo ?: return
+        val plan = state.value.plan ?: return
+        if (plan.cancelAtPeriodEnd || plan.standing == PlanStanding.PAYMENT_FAILED) {
+            if (!state.value.busy) ask(BillingStep.CannotSwitch)
+            return
+        }
         change {
             if (state.value.plan?.standing == PlanStanding.TRIAL) return@change ask(BillingStep.Switch(to, null))
             when (val preview = billing.previewSwitch(to)) {

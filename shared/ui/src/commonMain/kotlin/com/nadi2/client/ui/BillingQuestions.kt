@@ -74,6 +74,9 @@ import com.nadi2.client.ui.resources.billing_cancel_trial_credit
 import com.nadi2.client.ui.resources.billing_cancel_trial_keep
 import com.nadi2.client.ui.resources.billing_cancel_trial_title
 import com.nadi2.client.ui.resources.billing_credit
+import com.nadi2.client.ui.resources.billing_no_switch
+import com.nadi2.client.ui.resources.billing_no_switch_ending
+import com.nadi2.client.ui.resources.billing_no_switch_unpaid
 import com.nadi2.client.ui.resources.billing_reason
 import com.nadi2.client.ui.resources.billing_reason_choose
 import com.nadi2.client.ui.resources.billing_reason_complex
@@ -84,6 +87,7 @@ import com.nadi2.client.ui.resources.billing_reason_quality
 import com.nadi2.client.ui.resources.billing_reason_service
 import com.nadi2.client.ui.resources.billing_reason_switched
 import com.nadi2.client.ui.resources.billing_reason_unused
+import com.nadi2.client.ui.resources.billing_resume
 import com.nadi2.client.ui.resources.billing_switch_confirm
 import com.nadi2.client.ui.resources.billing_switch_kept
 import com.nadi2.client.ui.resources.billing_switch_kept_detail
@@ -97,6 +101,8 @@ import com.nadi2.client.ui.resources.billing_switch_unused
 import com.nadi2.client.ui.resources.billing_switch_year_body
 import com.nadi2.client.ui.resources.billing_switch_year_title
 import com.nadi2.client.ui.resources.billing_switch_year_trial
+import com.nadi2.client.ui.resources.billing_update_card
+import com.nadi2.client.ui.resources.common_close
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -116,6 +122,16 @@ internal fun BillingQuestions(viewModel: BillingViewModel, state: BillingUiState
             else -> Nadi2Dialog(viewModel::closeStep) { CreditAmount(plan.processingFeeBps, state.busy, refused, viewModel::addCredit, viewModel::closeStep) }
         }
         is BillingStep.Switch -> Nadi2Dialog(viewModel::closeStep) { SwitchQuestion(step, plan, state.busy, refused, viewModel::switchPlan, viewModel::closeStep) }
+        BillingStep.CannotSwitch -> Nadi2Dialog(viewModel::closeStep) {
+            val ends = (if (plan.standing == PlanStanding.TRIAL) plan.trialEndsAt else plan.currentPeriodEndsAt)?.day().orEmpty()
+            ConfirmContent(
+                stringResource(Res.string.billing_no_switch),
+                if (plan.cancelAtPeriodEnd) stringResource(Res.string.billing_no_switch_ending, ends) else stringResource(Res.string.billing_no_switch_unpaid),
+                stringResource(if (plan.cancelAtPeriodEnd) Res.string.billing_resume else Res.string.billing_update_card),
+                onConfirm = if (plan.cancelAtPeriodEnd) viewModel::resumePlan else viewModel::manage, onDismiss = viewModel::closeStep, busy = state.busy, error = refused,
+                dismissLabel = stringResource(Res.string.common_close),
+            )
+        }
         BillingStep.Cancel -> Nadi2Dialog(viewModel::closeStep) { CancelQuestion(plan, state.balanceUsd ?: 0.0, state.busy, refused, viewModel::cancelPlan, viewModel::closeStep) }
     }
 }

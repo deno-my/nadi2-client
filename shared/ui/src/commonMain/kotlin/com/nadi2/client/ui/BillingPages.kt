@@ -53,6 +53,7 @@ import com.nadi2.client.ui.resources.billing_elsewhere_google
 import com.nadi2.client.ui.resources.billing_elsewhere_phone
 import com.nadi2.client.ui.resources.billing_ended
 import com.nadi2.client.ui.resources.billing_ended_credit
+import com.nadi2.client.ui.resources.billing_ended_credit_monthly
 import com.nadi2.client.ui.resources.billing_ended_detail
 import com.nadi2.client.ui.resources.billing_ended_on
 import com.nadi2.client.ui.resources.billing_ends
@@ -70,6 +71,8 @@ import com.nadi2.client.ui.resources.billing_plans_title
 import com.nadi2.client.ui.resources.billing_renews
 import com.nadi2.client.ui.resources.billing_renews_on
 import com.nadi2.client.ui.resources.billing_resubscribe
+import com.nadi2.client.ui.resources.billing_resubscribe_month
+import com.nadi2.client.ui.resources.billing_resubscribe_year
 import com.nadi2.client.ui.resources.billing_resume
 import com.nadi2.client.ui.resources.billing_subscription
 import com.nadi2.client.ui.resources.billing_subscription_name
@@ -200,7 +203,7 @@ private fun DesktopSubscription(viewModel: BillingViewModel, state: BillingUiSta
                         if (standing != PlanStanding.ACTIVE || plan.cancelAtPeriodEnd || plan.billedEvery == null) StatusMark(plan.trialText() ?: plan.statusText(), plan.statusInk())
                     }
                     desktopDetail(state, plan)?.let { Text(it, Modifier.padding(top = 4.dp), color = colors.mutedForeground, style = Nadi2Theme.type.control) }
-                    if (standing == PlanStanding.ENDED) (state.balanceUsd ?: 0.0).takeIf { it >= 0.01 }?.let { BillingNote(stringResource(Res.string.billing_ended_credit, dollars(it)), Modifier.padding(top = 12.dp)) }
+                    LapsedCredit(state, plan, Modifier.padding(top = 12.dp))
                     DesktopActions(viewModel, state, plan)
                 }
             }
@@ -236,7 +239,18 @@ private fun DesktopActions(viewModel: BillingViewModel, state: BillingUiState, p
     val switch = state.switchTo
     if (!state.canSubscribe && !state.canManage && !state.canCancel && switch == null) return
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-        if (state.canSubscribe) Nadi2Button(stringResource(if (plan.standing == PlanStanding.ENDED) Res.string.billing_resubscribe else Res.string.billing_upgrade), viewModel::openPlans, size = ButtonSize.SMALL)
+        val ended = plan.standing == PlanStanding.ENDED && !state.soldInStore
+        if (state.canSubscribe && ended) {
+            for ((index, offer) in state.plans.offers.withIndex()) {
+                val interval = offer.choice.interval ?: continue
+                Nadi2Button(
+                    stringResource(if (interval == PlanInterval.YEAR) Res.string.billing_resubscribe_year else Res.string.billing_resubscribe_month, offer.price.orEmpty()),
+                    { viewModel.resubscribe(interval) }, variant = if (index == 0) ButtonVariant.PRIMARY else ButtonVariant.SECONDARY, size = ButtonSize.SMALL, enabled = !state.busy,
+                )
+            }
+        }
+        // The page of plans also says when they could not be read.
+        if (state.canSubscribe && (!ended || state.plans.offers.isEmpty())) Nadi2Button(stringResource(if (plan.standing == PlanStanding.ENDED) Res.string.billing_resubscribe else Res.string.billing_upgrade), viewModel::openPlans, size = ButtonSize.SMALL)
         if (switch != null) {
             Nadi2Button(stringResource(if (switch == PlanInterval.YEAR) Res.string.billing_switch_year else Res.string.billing_switch_month), viewModel::askToSwitch, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, enabled = !state.busy)
         }
@@ -322,6 +336,7 @@ private fun PhoneSubscription(viewModel: BillingViewModel, state: BillingUiState
                 if (plan.cancelAtPeriodEnd) row(resume, titleColor = colors.link, onClick = viewModel::resumePlan) else row(cancel, titleColor = colors.destructive, onClick = viewModel::askToCancel)
             }
         }
+        LapsedCredit(state, plan, Modifier.padding(top = Nadi2Spacing.sm))
         if (state.step == null && state.refused != null) ErrorLine(state.refused.userText(), Modifier.padding(horizontal = Nadi2Spacing.lg, vertical = Nadi2Spacing.sm))
     }
 }
@@ -346,6 +361,14 @@ internal fun StatusMark(text: String, ink: Color) = Text(
     color = ink,
     style = sized(12, 18).copy(fontWeight = FontWeight.Medium),
 )
+
+/** What becomes of the credit now that the plan has ended. */
+@Composable
+private fun LapsedCredit(state: BillingUiState, plan: PlanStatus, modifier: Modifier) {
+    if (plan.standing != PlanStanding.ENDED) return
+    val left = state.balanceUsd?.takeIf { it >= 0.01 } ?: return
+    BillingNote(if (plan.monthlyCredit != null) stringResource(Res.string.billing_ended_credit_monthly) else stringResource(Res.string.billing_ended_credit, dollars(left)), modifier)
+}
 
 /** A quiet box with something to know before going on. */
 @Composable

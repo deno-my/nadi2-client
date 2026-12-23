@@ -123,4 +123,10 @@
     <string name="billing_credit_expires">Expires %1$s.</string>
     <string name="billing_credit_never">Never expires.</string>
     <string name="billing_credit_low">Low credit. A computer needs $%1$s to start.</string>
+    <string name="billing_no_switch">Can’t switch right now</string>
+    <string name="billing_no_switch_ending">Your subscription is set to cancel on %1$s. Resume it first, then switch.</string>
+    <string name="billing_no_switch_unpaid">Your last payment didn’t go through. Update your card, then switch.</string>
+    <string name="billing_resubscribe_month">Resubscribe, %1$s / month</string>
+    <string name="billing_resubscribe_year">Yearly, %1$s / year</string>
+    <string name="billing_ended_credit_monthly">Purchased credit never expires. Resubscribe to use it. Monthly credit, if any is left, expires on the date shown and cannot be used until you resubscribe.</string>
 </resources>

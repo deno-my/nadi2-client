@@ -100,6 +100,23 @@ class DesktopBillingUiTest {
     }
 
     @Test
+    fun anEndedPlanIsBoughtAgainWithOnePress() = page(plan.copy(access = false, state = "canceled", lapsed = true, monthlyCredit = null)) {
+        onNodeWithText("You have $18.40 credit. It never expires. Resubscribe to use it.").assertExists()
+        onNodeWithText("Yearly, $50 / year").assertExists()
+        onNodeWithText("Resubscribe, $5 / month").performClick()
+        assertEquals(1, opened.size)
+    }
+
+    @Test
+    fun saysWhyThePlanCannotBeSwitched() = page(plan.copy(cancelAtPeriodEnd = true)) {
+        onNodeWithText("Switch to yearly").performClick()
+        onNodeWithText("Can’t switch right now").assertExists()
+        onNodeWithText("Resume it first, then switch.", substring = true).assertExists()
+        onNodeWithText("Close").performClick()
+        onNodeWithText("Can’t switch right now").assertDoesNotExist()
+    }
+
+    @Test
     fun switchesAndCancelsWithWhatItMeans() = page(plan) {
         onNodeWithText("Switch to yearly").performClick()
         for (text in listOf("$50.00", "−$2.90", "$47.10")) onNodeWithText(text).assertExists()
@@ -116,7 +133,7 @@ class DesktopBillingUiTest {
     fun aPlanThatEndedSaysWhatIsLeft() = page(plan.copy(access = false, state = "canceled", endedAt = ends, currentPeriodEndsAt = null, monthlyCredit = null)) {
         for (text in listOf("Ended", "Your bots are paused.", "Resubscribe to use it.", "Resubscribe to add credit.")) onNodeWithText(text, substring = true).assertExists()
         onNodeWithText("Add credit").assertDoesNotExist()
-        onNodeWithText("Resubscribe").assertExists()
+        onNodeWithText("Resubscribe, $5 / month").assertExists()
     }
 
     @Test

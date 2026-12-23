@@ -198,12 +198,15 @@ class BillingViewModelTest {
         billing.changed = monthly.copy(cancelAtPeriodEnd = true)
         model.cancelPlan(CancelReason.UNUSED)
         assertNull(model.state.value.step)
-        assertNull(model.state.value.switchTo)
+        // Switching waits until it is resumed, and says so.
+        model.askToSwitch()
+        assertEquals(BillingStep.CannotSwitch, model.state.value.step)
         assertTrue(model.state.value.canCancel)
         billing.changed = monthly
         model.resumePlan()
         assertEquals(listOf("preview year", "switch year", "cancel unused", "resume"), billing.done.filterNot { it.startsWith("credit") })
         assertFalse(model.state.value.plan!!.cancelAtPeriodEnd)
+        assertNull(model.state.value.step)
     }
 
     @Test
@@ -238,9 +241,13 @@ class BillingViewModelTest {
         assertTrue(ended.sellsCredit)
         assertFalse(ended.canAddCredit)
         api.plan = Nadi2Result.Success(monthly.copy(state = "past_due"))
-        val failed = model().state.value
-        assertTrue(failed.canManage)
-        assertNull(failed.switchTo)
+        val failed = model()
+        assertTrue(failed.state.value.canManage)
+        failed.askToSwitch()
+        assertEquals(BillingStep.CannotSwitch, failed.state.value.step)
+        failed.manage()
+        assertEquals("portal", billing.done.last())
+        assertNull(failed.state.value.step)
     }
 
     @Test
