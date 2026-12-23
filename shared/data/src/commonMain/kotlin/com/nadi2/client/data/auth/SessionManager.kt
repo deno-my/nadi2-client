@@ -196,19 +196,19 @@ class SessionManager(
     }
 
     /**
-     * Forgets the session after the server refused it (401), without calling the server. Only
+     * The server refused a request (401). That is also its answer for a space the person is no
+     * longer in, so the session is forgotten only when the account itself is refused too, and only
      * when [token] is still the current one, so a refusal of an old request cannot sign out a
      * newer session.
      */
     suspend fun onSessionRefused(token: String) {
         val signedIn = state.value as? SessionState.SignedIn ?: return
         if (signedIn.token != token) return
-        if (homeSpace.value != null) {
-            // The server refuses a space the person is no longer in the same way as a session that ended.
-            mutableHomeSpace.value = null
-            val still = appApi().me()
-            if ((still as? Nadi2Result.Failure)?.error !is Nadi2Error.Unauthorized) return
-        }
+        mutableHomeSpace.value = null
+        val still = appApi().me()
+        if ((still as? Nadi2Result.Failure)?.error !is Nadi2Error.Unauthorized) return
+        // Someone may have signed in again meanwhile.
+        if ((state.value as? SessionState.SignedIn)?.token != token) return
         forget(signedIn.config)
     }
 

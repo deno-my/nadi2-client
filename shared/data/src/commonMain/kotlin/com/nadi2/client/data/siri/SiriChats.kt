@@ -54,13 +54,13 @@ class SiriChats(private val session: SiriSession, private val lastChat: () -> St
         val files = file?.let {
             val mimeType = attachmentMimeType(it.name, it.mimeType) ?: "application/octet-stream"
             when (val stored = transport.uploadFile(botId, null, it.name, mimeType, "siri:${Uuid.random()}", BytesUploadBody(it.bytes))) {
-                is Nadi2Result.Failure -> return stored.error.toSiri()
+                is Nadi2Result.Failure -> return session.outcomeOf(stored.error)
                 is Nadi2Result.Success -> listOf(stored.value.id)
             }
         }
         val message = ThreadsSendRequest(botId = botId, text = text.trim(), artifactIds = files, imageHandling = files?.let { "confirm" }, clientNonce = "siri:${Uuid.random()}")
         return when (val sent = api.threadsSend(message)) {
-            is Nadi2Result.Failure -> sent.error.toSiri()
+            is Nadi2Result.Failure -> session.outcomeOf(sent.error)
             is Nadi2Result.Success -> then(api, botId, sent.value)
         }
     }

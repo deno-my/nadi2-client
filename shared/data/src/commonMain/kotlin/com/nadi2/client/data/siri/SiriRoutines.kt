@@ -36,7 +36,7 @@ class SiriRoutines(private val session: SiriSession) {
         val api = session.api(spaceOf(id)) ?: return SiriOutcome.SignedOut
         return when (val ran = api.routinesTestRun(RoutinesTestRunRequest(clientNonce = "siri:${Uuid.random()}"), id.substringAfter('/'))) {
             is Nadi2Result.Success -> SiriOutcome.Started
-            is Nadi2Result.Failure -> ran.error.toSiri()
+            is Nadi2Result.Failure -> session.outcomeOf(ran.error)
         }
     }
 

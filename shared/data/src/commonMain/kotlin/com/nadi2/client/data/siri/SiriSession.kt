@@ -69,6 +69,14 @@ class SiriSession(
     /** The Space the app showed last, or else the account's own; null when it cannot be read. */
     internal suspend fun currentSpace(): String? = shownSpace() ?: (api(null)?.me() as? Nadi2Result.Success)?.value?.spaceId
 
+    /** What went wrong with a request in one Space. The server refuses a Space the person has left like a session that ended (401), so the account is asked which it was. */
+    internal suspend fun outcomeOf(error: Nadi2Error): SiriOutcome = when (error) {
+        is Nadi2Error.Network -> SiriOutcome.Offline
+        is Nadi2Error.Unauthorized -> if ((api(null)?.me() as? Nadi2Result.Failure)?.error is Nadi2Error.Unauthorized) SiriOutcome.SignedOut else SiriOutcome.Gone
+        is Nadi2Error.Http -> if (error.code == AiConsent.CODE) SiriOutcome.NeedsConsent else if (error.status == 404) SiriOutcome.Gone else SiriOutcome.Refused(error.message)
+        else -> SiriOutcome.Refused(error.message)
+    }
+
     /** The app asks before a service first gets the person's words. Siri cannot ask, so it sends nothing then, and answers nothing for them. */
     private suspend fun unanswered(transport: AppApiTransport, method: String, path: String, body: JsonObject): Nadi2Error? {
         val need = AiConsent.needOf(method, path, body) ?: return null
@@ -81,13 +89,6 @@ class SiriSession(
     }
 }
 
-internal fun Nadi2Error.toSiri(): SiriOutcome = when (this) {
-    is Nadi2Error.Network -> SiriOutcome.Offline
-    // Only a 401: the session ended.
-    is Nadi2Error.Unauthorized -> SiriOutcome.SignedOut
-    is Nadi2Error.Http -> if (code == AiConsent.CODE) SiriOutcome.NeedsConsent else if (status == 404) SiriOutcome.Gone else SiriOutcome.Refused(message)
-    else -> SiriOutcome.Refused(message)
-}
 
 /** An id as Siri and Shortcuts keep it: `spaceId/id`, so a shortcut finds the same thing after the app shows another Space. */
 internal fun siriId(spaceId: String, id: String) = "$spaceId/$id"

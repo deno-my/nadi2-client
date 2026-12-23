@@ -106,4 +106,15 @@ class SiriChatsTest {
         assertEquals("s9", server.paths("/api/app/bots").last().headers["x-nadi2-space-id"])
         assertEquals(emptyList(), siri(server, signedIn = false).bots())
     }
+
+    @Test
+    fun aSpaceThePersonHasLeftIsGoneAndDoesNotSignThemOut() = runTest {
+        val server = server()
+        val refused = """{"defined":false,"code":"UNAUTHORIZED","status":401,"message":"Unauthorized"}"""
+        server.json("/api/app/thread/send", refused, HttpStatusCode.Unauthorized)
+        server.json("/api/app/me", "{}")
+        assertEquals(SiriOutcome.Gone, siri(server).message("s9/b1", "Hi"))
+        server.json("/api/app/me", refused, HttpStatusCode.Unauthorized)
+        assertEquals(SiriOutcome.SignedOut, siri(server).message("s1/b1", "Hi"))
+    }
 }

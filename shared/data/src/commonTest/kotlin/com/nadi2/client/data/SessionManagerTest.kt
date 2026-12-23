@@ -48,6 +48,7 @@ class SessionManagerTest {
                     signOutCalls += request.headers[HttpHeaders.Authorization]
                     respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 }
+                "/api/app/me" -> respond("", HttpStatusCode.Unauthorized)
                 else -> respond("", HttpStatusCode.NotFound)
             }
         }
@@ -174,6 +175,9 @@ class SessionManagerTest {
         // Asked again in no space, the session still stands.
         assertEquals(listOf("s1", "s2", null), asked)
         assertNull(manager.homeSpace.value)
+        assertIs<SessionState.SignedIn>(manager.state.value)
+        // Nor does a chat open in a space they have left, when no space is set.
+        manager.onSessionRefused("app-token")
         assertIs<SessionState.SignedIn>(manager.state.value)
         me = HttpStatusCode.Unauthorized
         manager.actIn("s1")
