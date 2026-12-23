@@ -54,10 +54,10 @@ import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
+import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
-import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.coming_soon_body
@@ -74,10 +74,12 @@ import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_change_password
 import com.nadi2.client.ui.resources.settings_computers
 import com.nadi2.client.ui.resources.settings_general
+import com.nadi2.client.ui.resources.settings_language
 import com.nadi2.client.ui.resources.settings_memory
 import com.nadi2.client.ui.resources.settings_models
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_signing_out
+import com.nadi2.client.ui.resources.settings_time_zone
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.settings_vault
 import com.nadi2.client.ui.resources.settings_version
@@ -138,6 +140,8 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
             SettingsPage.BILLING -> models.billing.open()
             SettingsPage.USAGE -> models.usage.open()
             SettingsPage.ACCOUNT -> models.account.load()
+            // The time zone may have been set elsewhere since.
+            SettingsPage.GENERAL -> viewModel.readAccount()
             else -> Unit
         }
     }
@@ -156,6 +160,7 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
                     SettingsPage.BILLING -> models.usage.back() || models.billing.back()
                     SettingsPage.USAGE -> models.usage.back()
                     SettingsPage.ACCOUNT -> models.account.close()
+                    SettingsPage.GENERAL -> viewModel.closeGeneral()
                     else -> false
                 }
                 if (!within) viewModel.closePage()
@@ -196,13 +201,36 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
                 }
             },
         )
-        state.openPage == SettingsPage.GENERAL -> add(
-            PhonePage(SettingsPage.GENERAL) {
-                SheetPage(stringResource(SettingsPage.GENERAL.title), onBack = viewModel::closePage, onClose = close) {
-                    AppearanceAndLanguage(state, viewModel::setAppearance, viewModel::setLanguage)
-                }
-            },
-        )
+        state.openPage == SettingsPage.GENERAL -> {
+            add(
+                PhonePage(SettingsPage.GENERAL) {
+                    SheetPage(stringResource(SettingsPage.GENERAL.title), onBack = back, onClose = close) { PhoneGeneral(state, viewModel) }
+                },
+            )
+            when (state.generalPage) {
+                GeneralPage.LANGUAGE -> add(
+                    PhonePage(GeneralPage.LANGUAGE) {
+                        SheetPage(stringResource(Res.string.settings_language), onBack = back, onClose = close) {
+                            LanguageChoices(state.language, state.languages) {
+                                viewModel.setLanguage(it)
+                                viewModel.closeGeneral()
+                            }
+                        }
+                    },
+                )
+                GeneralPage.TIME_ZONE -> add(
+                    PhonePage(GeneralPage.TIME_ZONE) {
+                        SheetFrame(stringResource(Res.string.settings_time_zone), onBack = back, onClose = close) {
+                            TimeZoneChoices(state.account.timeZone) {
+                                viewModel.setTimeZone(it)
+                                viewModel.closeGeneral()
+                            }
+                        }
+                    },
+                )
+                null -> Unit
+            }
+        }
         state.openPage == SettingsPage.ACCOUNT -> {
             add(
                 PhonePage(SettingsPage.ACCOUNT) {

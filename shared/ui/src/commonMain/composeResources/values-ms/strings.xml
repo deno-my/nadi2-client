@@ -34,8 +34,6 @@
     <string name="settings_delete_account">Padam akaun</string>
     <string name="settings_time_zone">Zon waktu</string>
     <string name="settings_time_zone_unset">Belum ditetapkan</string>
-    <string name="settings_kept_computer">Rupa dan bahasa disimpan pada komputer ini. Zon waktu disimpan dalam akaun anda.</string>
-    <string name="settings_kept_device">Rupa dan bahasa disimpan pada peranti ini.</string>
     <string name="settings_selected">Dipilih</string>
     <string name="settings_sign_out">Log keluar</string>
     <string name="settings_sign_out_confirm_title">Log keluar?</string>
@@ -65,4 +63,6 @@
     <string name="app_loading">Membuka Nadi Bot</string>
     <string name="menu_find_in_chat">Cari dalam Sembang</string>
     <string name="menu_search_chats">Cari Sembang</string>
+    <string name="settings_time_zone_use">Guna %1$s</string>
+    <string name="settings_saved_account">Bahasa dan zon waktu disimpan dalam akaun anda. E-mel dan rutin menggunakannya.</string>
 </resources>

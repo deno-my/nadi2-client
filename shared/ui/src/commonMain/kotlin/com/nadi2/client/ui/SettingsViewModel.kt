@@ -2,6 +2,9 @@ package com.nadi2.client.ui
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import com.nadi2.client.data.settings.AppLanguage
+import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.data.settings.Appearance
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_usage
@@ -9,10 +12,6 @@ import com.nadi2.client.ui.resources.settings_account
 import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_general
 import com.nadi2.client.ui.resources.settings_models
-import org.jetbrains.compose.resources.StringResource
-import com.nadi2.client.data.settings.AppLanguage
-import com.nadi2.client.data.settings.AppSettingsStore
-import com.nadi2.client.data.settings.Appearance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +22,10 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.TimeZone
+import org.jetbrains.compose.resources.StringResource
 
 /** Who is signed in, as far as the app knows yet. */
 @Immutable
@@ -34,6 +37,8 @@ data class Account(
     val pictureUrl: String? = null,
     /** The zone the bots tell the time in (`Asia/Kuala_Lumpur`); null when none is saved. */
     val timeZone: String? = null,
+    /** The language its emails are in, as a tag; null when none is saved. */
+    val language: String? = null,
 ) {
     val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: email ?: server
 }
@@ -61,6 +66,9 @@ enum class SettingsPage(val title: StringResource) {
 /** A computer's sections, in the order listed. */
 val DesktopSettingsPages: List<SettingsPage> = SettingsPage.entries - setOf(SettingsPage.ACCOUNT, SettingsPage.USAGE, SettingsPage.ARTIFACTS)
 
+/** A page over a phone's General. */
+enum class GeneralPage { LANGUAGE, TIME_ZONE }
+
 /** Everything the Settings screen shows. */
 @Immutable
 data class SettingsUiState(
@@ -84,7 +92,15 @@ data class SettingsUiState(
     val signingOut: Boolean = false,
     /** The account did not take the chosen time zone, so the one before is back. */
     val zoneFailed: Boolean = false,
+    /** The zone this device is in. */
+    val deviceZone: String? = null,
+    /** The page open over a phone's General. */
+    val generalPage: GeneralPage? = null,
 ) {
+    /** This device's zone, to switch the account to; null while it has it, or when none was read yet. */
+    val otherZone: String? get() = deviceZone?.takeIf { account.timeZone != null && it != account.timeZone }
+
+
     /** The section a computer shows beside the list. */
     val shownPage: SettingsPage get() = openPage?.takeIf { it in pages } ?: pages.first()
 }
@@ -103,6 +119,9 @@ class SettingsViewModel(
     private val signOut: suspend () -> Unit,
     /** Saves the time zone to the account, and answers whether it did. */
     private val saveZone: suspend (zone: String) -> Boolean = { false },
+    /** Saves the app's language to the account, which its emails are written in, and answers whether it did. */
+    private val saveLanguage: suspend (AppLanguage) -> Boolean = { false },
+    private val deviceZone: () -> String = { TimeZone.currentSystemDefault().id },
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
@@ -114,6 +133,16 @@ class SettingsViewModel(
 
     private var zoneChanges = 0
 
+    /** The language last sent to the account. */
+    private class Report(val language: AppLanguage) {
+        var failed = false
+    }
+
+    private var report: Report? = null
+    private val reporting = Mutex()
+    private var accountRead = false
+    private var languageChosen = false
+
     init {
         settings.settings
             .onEach { s -> mutableState.update { it.copy(appearance = s.appearance, language = s.language) } }
@@ -123,15 +152,40 @@ class SettingsViewModel(
 
     fun setAppearance(appearance: Appearance) = settings.setAppearance(appearance)
 
-    fun setLanguage(language: AppLanguage) = settings.setLanguage(language)
+    fun setLanguage(language: AppLanguage) {
+        languageChosen = true
+        settings.setLanguage(language)
+        reportLanguage()
+    }
+
+    /** The app is in front again: a language that could not be saved is tried again. */
+    fun returned() = reportLanguage()
+
+    /** Keeps the account's language the app's, so its emails are written in it. */
+    private fun reportLanguage() {
+        if (!accountRead) return
+        val language = settings.settings.value.language
+        val saved = state.value.account.language
+        val last = report
+        if (if (last != null) last.language == language && !last.failed else language.tag == saved) return
+        // A language this app is not written in was chosen on the web, and stays until one is chosen here.
+        if (!languageChosen && saved != null && AppLanguage.fromTag(saved) == null) return
+        val next = Report(language)
+        report = next
+        // One after the other, so the last choice is what the account keeps.
+        scope.launch { reporting.withLock { if (report === next) next.failed = !saveLanguage(language) } }
+    }
 
     /** Reads the account again, as when Settings opens: its time zone may have been set since, here or on another device. */
     fun readAccount() {
         val before = zoneChanges
         scope.launch {
+            mutableState.update { it.copy(deviceZone = deviceZone()) }
             val account = runCatching { loadAccount() }.getOrNull() ?: return@launch
             // A zone chosen meanwhile is newer than the one read.
             mutableState.update { it.copy(account = if (zoneChanges == before) account else account.copy(timeZone = it.account.timeZone)) }
+            accountRead = true
+            reportLanguage()
         }
     }
 
@@ -148,13 +202,18 @@ class SettingsViewModel(
         }
     }
 
-    fun openPage(page: SettingsPage) = mutableState.update { it.copy(openPage = page, openSoon = null) }
+    fun openGeneral(page: GeneralPage) = mutableState.update { it.copy(generalPage = page) }
+
+    /** Back to a phone's General; false when it already shows. */
+    fun closeGeneral(): Boolean = (state.value.generalPage != null).also { mutableState.update { it.copy(generalPage = null) } }
+
+    fun openPage(page: SettingsPage) = mutableState.update { it.copy(openPage = page, openSoon = null, generalPage = null) }
 
     /** Opens what a row of the phone's list leads to. */
-    fun openRow(row: PhoneSettingsRow) = mutableState.update { it.copy(openPage = row.page, openSoon = row.takeIf { row.page == null }) }
+    fun openRow(row: PhoneSettingsRow) = mutableState.update { it.copy(openPage = row.page, openSoon = row.takeIf { row.page == null }, generalPage = null) }
 
     /** Back from a section to the sections list. */
-    fun closePage() = mutableState.update { it.copy(openPage = null, openSoon = null) }
+    fun closePage() = mutableState.update { it.copy(openPage = null, openSoon = null, generalPage = null) }
 
     fun requestSignOut() = mutableState.update { if (it.signingOut) it else it.copy(confirmingSignOut = true) }
 

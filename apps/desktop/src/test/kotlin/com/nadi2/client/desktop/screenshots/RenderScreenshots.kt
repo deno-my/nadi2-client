@@ -221,6 +221,16 @@ fun main(args: Array<String>) {
                 scene.settle(millis = 500)
                 scene.press("Models, Claude Sonnet 5.5, 14 calls")
             }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            val inTokyo = { server.account = FakeAccount(timeZone = "Asia/Tokyo") }
+            shot("3a-preferences", ready = inSettings, setup = inTokyo, interact = { scene ->
+                scene.press("Keep")
+                if (phone) scene.press("General")
+            }) { Home(Destination.SETTINGS) }
+            if (phone) shot("3a-timezone", ready = inSettings, setup = inTokyo, interact = { scene ->
+                scene.press("Keep")
+                scene.press("General")
+                scene.press("Timezone")
+            }) { Home(Destination.SETTINGS) }
             val billing = { scene: ImageComposeScene -> scene.press("Billing") }
             shot("2a-trial", ready = inSettings, setup = withCredit(""","state":"trialing","trialEndsAt":"${Clock.System.now() + 5.days}""""), interact = billing) { Home(Destination.SETTINGS) }
             shot("2d-credit-cards", ready = inSettings, setup = withCredit(""","bonusCredit":{"usd":0.99,"expiresAt":"2026-12-31T04:00:00Z"}"""), interact = billing) { Home(Destination.SETTINGS) }

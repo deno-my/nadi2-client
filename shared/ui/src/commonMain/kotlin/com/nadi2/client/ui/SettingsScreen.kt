@@ -1,7 +1,6 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,20 +12,28 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +42,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,26 +62,28 @@ import com.nadi2.client.core.AppInfo
 import com.nadi2.client.core.appVersion
 import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.Appearance
+import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.ErrorLine
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.SearchField
 import com.nadi2.client.ui.components.Segment
 import com.nadi2.client.ui.components.SegmentedControl
 import com.nadi2.client.ui.components.SettingsSection
+import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.home_search
 import com.nadi2.client.ui.resources.settings_appearance
-import com.nadi2.client.ui.resources.settings_kept_computer
-import com.nadi2.client.ui.resources.settings_kept_device
 import com.nadi2.client.ui.resources.settings_language
 import com.nadi2.client.ui.resources.settings_language_footer
 import com.nadi2.client.ui.resources.settings_preferences
+import com.nadi2.client.ui.resources.settings_saved_account
 import com.nadi2.client.ui.resources.settings_sections
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_computer
@@ -87,6 +95,7 @@ import com.nadi2.client.ui.resources.settings_theme_light
 import com.nadi2.client.ui.resources.settings_theme_system
 import com.nadi2.client.ui.resources.settings_time_zone
 import com.nadi2.client.ui.resources.settings_time_zone_unset
+import com.nadi2.client.ui.resources.settings_time_zone_use
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.settings_version
 import com.nadi2.client.ui.resources.zone_failed
@@ -351,13 +360,18 @@ private fun GeneralSettings(
     val noZone = stringResource(Res.string.settings_time_zone_unset)
     val zone = state.account.timeZone
     val zones = remember(zone, noZone) { timeZoneOptions(zone, noZone) }
+    val useDevice = state.otherZone?.let { stringResource(Res.string.settings_time_zone_use, zoneName(it)) }
     Column {
-        SettingsSection(stringResource(Res.string.settings_preferences), footer = stringResource(Res.string.settings_kept_computer)) {
+        SettingsSection(stringResource(Res.string.settings_preferences), footer = stringResource(Res.string.settings_saved_account)) {
             custom { AppearanceRow(state.appearance, onAppearanceChange) }
             custom {
                 SelectRow(languageLabel, state.languages.map { SelectOption(it.tag, it.nativeName) }, state.language.tag) { tag -> AppLanguage.fromTag(tag)?.let(onLanguageChange) }
             }
-            custom { SelectRow(zoneLabel, zones, zone.orEmpty()) { if (it.isNotEmpty()) onTimeZoneChange(it) } }
+            custom {
+                SelectRow(zoneLabel, zones, zone.orEmpty(), before = {
+                    if (useDevice != null) Nadi2Button(useDevice, { state.otherZone?.let(onTimeZoneChange) }, Modifier.padding(end = Nadi2Spacing.md), variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
+                }) { if (it.isNotEmpty()) onTimeZoneChange(it) }
+            }
         }
         if (state.zoneFailed) ErrorLine(stringResource(Res.string.zone_failed), Modifier.padding(top = Nadi2Spacing.sm))
     }
@@ -380,15 +394,18 @@ private fun GeneralSettings(
     )
 }
 
+/** `Asia/Kuala_Lumpur` as it is shown. */
+internal fun zoneName(zone: String): String = zone.replace('_', ' ')
+
 /** Every zone a person would look for, by name, with the [chosen] one among them. */
 internal fun timeZoneOptions(chosen: String?, unset: String): List<SelectOption> {
     val places = TimeZone.availableZoneIds.filter { '/' in it && !it.startsWith("Etc/") && !it.startsWith("SystemV/") } + "UTC" + listOfNotNull(chosen)
-    return listOfNotNull(SelectOption("", unset).takeIf { chosen == null }) + places.distinct().sorted().map { SelectOption(it, it.replace('_', ' ')) }
+    return listOfNotNull(SelectOption("", unset).takeIf { chosen == null }) + places.distinct().sorted().map { SelectOption(it, zoneName(it)) }
 }
 
-/** A phone's General: the theme, and the languages listed in their own names. */
+/** A phone's General: the theme, and the language and time zone, which open pages of their own. */
 @Composable
-internal fun AppearanceAndLanguage(state: SettingsUiState, onAppearanceChange: (Appearance) -> Unit, onLanguageChange: (AppLanguage) -> Unit) {
+internal fun PhoneGeneral(state: SettingsUiState, viewModel: SettingsViewModel) {
     Column {
         Text(
             stringResource(Res.string.settings_appearance),
@@ -396,23 +413,72 @@ internal fun AppearanceAndLanguage(state: SettingsUiState, onAppearanceChange: (
             color = Nadi2Theme.colors.mutedForeground,
             style = Nadi2Theme.type.caption,
         )
-        SegmentedControl(themeSegments(), state.appearance, onAppearanceChange, Modifier.fillMaxWidth(), track = Nadi2Theme.colors.secondary, height = 44.dp)
+        SegmentedControl(themeSegments(), state.appearance, viewModel::setAppearance, Modifier.fillMaxWidth(), track = Nadi2Theme.colors.secondary, height = 44.dp)
     }
-    val footer = stringResource(Res.string.settings_language_footer) + "\n\n" + stringResource(Res.string.settings_kept_device)
-    SettingsSection(stringResource(Res.string.settings_language), footer = footer) {
-        state.languages.forEach { language ->
-            choice(language.nativeName, selected = language == state.language, onSelect = { onLanguageChange(language) })
+    val language = stringResource(Res.string.settings_language)
+    val zoneLabel = stringResource(Res.string.settings_time_zone)
+    val zone = state.account.timeZone?.let(::zoneName) ?: stringResource(Res.string.settings_time_zone_unset)
+    val useDevice = state.otherZone?.let { stringResource(Res.string.settings_time_zone_use, zoneName(it)) }
+    val link = Nadi2Theme.colors.link
+    Column {
+        SettingsSection(null, footer = stringResource(Res.string.settings_saved_account)) {
+            row(language, trailing = valueAndChevron(state.language.nativeName), onClick = { viewModel.openGeneral(GeneralPage.LANGUAGE) })
+            row(zoneLabel, trailing = valueAndChevron(zone), onClick = { viewModel.openGeneral(GeneralPage.TIME_ZONE) })
+            if (useDevice != null) row(useDevice, titleColor = link, onClick = { state.otherZone?.let(viewModel::setTimeZone) })
+        }
+        if (state.zoneFailed) ErrorLine(stringResource(Res.string.zone_failed), Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.sm))
+    }
+}
+
+private fun valueAndChevron(value: String) = SettingsTrailing.Custom {
+    Text(value, Modifier.widthIn(max = 200.dp), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, Nadi2Theme.colors.faintForeground, Modifier.padding(start = Nadi2Spacing.sm))
+}
+
+/** A phone's page with the languages, in their own names. */
+@Composable
+internal fun LanguageChoices(chosen: AppLanguage, languages: List<AppLanguage>, onChoose: (AppLanguage) -> Unit) =
+    SettingsSection(null, footer = stringResource(Res.string.settings_language_footer)) {
+        languages.forEach { choice(it.nativeName, selected = it == chosen, onSelect = { onChoose(it) }) }
+    }
+
+/** A phone's page with every time zone, to search and choose from. */
+@Composable
+internal fun TimeZoneChoices(chosen: String?, onChoose: (String) -> Unit) {
+    val colors = Nadi2Theme.colors
+    val query = rememberTextFieldState()
+    val zones = remember(chosen) { timeZoneOptions(chosen, "").filter { it.value.isNotEmpty() } }
+    val words = query.text.toString().trim()
+    val shown = remember(zones, words) { zones.filter { it.label.contains(words, ignoreCase = true) || it.value.contains(words, ignoreCase = true) } }
+    val list = rememberLazyListState(zones.indexOfFirst { it.value == chosen }.minus(3).coerceAtLeast(0))
+    LaunchedEffect(words) { if (words.isNotEmpty()) list.scrollToItem(0) }
+    Column(Modifier.fillMaxSize().imePadding().padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = 6.dp)) {
+        SearchField(query, Modifier.fillMaxWidth().padding(bottom = Nadi2Spacing.md), placeholder = stringResource(Res.string.home_search), onClear = { query.clearText() })
+        LazyColumn(
+            Modifier.fillMaxWidth().weight(1f, fill = false).clip(RoundedCornerShape(topStart = Nadi2Radius.group, topEnd = Nadi2Radius.group)).background(colors.card).selectableGroup(),
+            list, contentPadding = WindowInsets.navigationBars.asPaddingValues(),
+        ) {
+            items(shown, key = { it.value }) { zone ->
+                Row(
+                    Modifier.fillMaxWidth().selectable(zone.value == chosen, role = Role.RadioButton) { onChoose(zone.value) }.heightIn(min = 48.dp).padding(horizontal = Nadi2Spacing.lg),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(zone.label, Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.body)
+                    if (zone.value == chosen) Nadi2Icon(Nadi2Icons.Check, 18.dp, colors.link)
+                }
+            }
         }
     }
 }
 
 /** A computer's row with a menu at its end, as wide as the theme's choices above it. */
 @Composable
-private fun SelectRow(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit) = Row(
+private fun SelectRow(label: String, options: List<SelectOption>, value: String, before: @Composable () -> Unit = {}, onSelect: (String) -> Unit) = Row(
     Modifier.fillMaxWidth().height(Nadi2Theme.dimens.settingsRowHeight).padding(horizontal = Nadi2Spacing.lg),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Text(label, Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control)
+    before()
     SelectField(label, options, value, onSelect, Modifier.width(Nadi2Layout.themeControlWidth), search = stringResource(Res.string.home_search))
 }
 

@@ -32,10 +32,8 @@
     <string name="settings_passkeys">Passkeys</string>
     <string name="settings_data">Data</string>
     <string name="settings_delete_account">Delete account</string>
-    <string name="settings_time_zone">Time zone</string>
+    <string name="settings_time_zone">Timezone</string>
     <string name="settings_time_zone_unset">Not set</string>
-    <string name="settings_kept_computer">Appearance and language are saved on this computer. The time zone is saved to your account.</string>
-    <string name="settings_kept_device">Appearance and language are saved on this device.</string>
     <string name="settings_selected">Selected</string>
     <string name="settings_sign_out">Sign out</string>
     <string name="settings_sign_out_confirm_title">Sign out?</string>
@@ -65,4 +63,6 @@
     <string name="app_loading">Opening Nadi Bot</string>
     <string name="menu_find_in_chat">Find in Chat</string>
     <string name="menu_search_chats">Search Chats</string>
+    <string name="settings_time_zone_use">Use %1$s</string>
+    <string name="settings_saved_account">Language and timezone are saved to your account. Emails and routines use them.</string>
 </resources>

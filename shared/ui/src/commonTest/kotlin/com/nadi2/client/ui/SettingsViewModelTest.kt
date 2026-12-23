@@ -4,15 +4,16 @@ import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.Appearance
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 private val AINA = Account("Aina Rahman", "aina@example.com", "127.0.0.1:3100")
 
@@ -25,7 +26,8 @@ class SettingsViewModelTest {
         loadAccount: suspend () -> Account? = { AINA },
         signOut: suspend () -> Unit = { signOuts++ },
         saveZone: suspend (String) -> Boolean = { true },
-    ) = SettingsViewModel(store, "127.0.0.1:3100", loadAccount, signOut, saveZone, backgroundScope)
+        saveLanguage: suspend (AppLanguage) -> Boolean = { true },
+    ) = SettingsViewModel(store, "127.0.0.1:3100", loadAccount, signOut, saveZone, saveLanguage, { "Asia/Kuala_Lumpur" }, backgroundScope)
 
     @Test
     fun showsTheServerUntilTheAccountLoads() = runTest {
@@ -73,6 +75,57 @@ class SettingsViewModelTest {
         assertEquals(AppLanguage.MALAY, vm.state.value.language)
         assertEquals("dark", prefs.string(AppSettingsStore.KEY_APPEARANCE))
         assertEquals("ms", prefs.string(AppSettingsStore.KEY_LANGUAGE))
+    }
+
+    @Test
+    fun theLanguageIsSavedToTheAccount() = runTest {
+        val saved = mutableListOf<AppLanguage>()
+        var works = false
+        val vm = model(loadAccount = { AINA.copy(language = "en") }, saveLanguage = { saved += it; works })
+        runCurrent()
+        // The account has it already.
+        assertEquals(emptyList(), saved)
+        vm.setLanguage(AppLanguage.MALAY)
+        runCurrent()
+        assertEquals(listOf(AppLanguage.MALAY), saved)
+        // It failed, so it is sent again on coming back, until it is saved.
+        works = true
+        vm.returned()
+        runCurrent()
+        vm.returned()
+        runCurrent()
+        assertEquals(listOf(AppLanguage.MALAY, AppLanguage.MALAY), saved)
+    }
+
+    @Test
+    fun theAccountGetsTheLanguageTheAppIsIn() = runTest {
+        val saved = mutableListOf<AppLanguage>()
+        model(loadAccount = { AINA }, saveLanguage = { saved += it; true })
+        model(loadAccount = { AINA.copy(language = "ms") }, saveLanguage = { saved += it; true })
+        runCurrent()
+        assertEquals(listOf(AppLanguage.ENGLISH, AppLanguage.ENGLISH), saved)
+    }
+
+    @Test
+    fun aLanguageThisAppIsNotWrittenInStaysUntilOneIsChosen() = runTest {
+        val saved = mutableListOf<AppLanguage>()
+        val vm = model(loadAccount = { AINA.copy(language = "de") }, saveLanguage = { saved += it; true })
+        runCurrent()
+        assertEquals(emptyList(), saved)
+        vm.setLanguage(AppLanguage.ENGLISH)
+        runCurrent()
+        assertEquals(listOf(AppLanguage.ENGLISH), saved)
+    }
+
+    @Test
+    fun theDevicesZoneIsOfferedWhileTheAccountHasAnother() = runTest {
+        val vm = model(loadAccount = { AINA.copy(timeZone = "Asia/Tokyo") })
+        assertNull(vm.state.value.otherZone)
+        runCurrent()
+        assertEquals("Asia/Kuala_Lumpur", vm.state.value.otherZone)
+        vm.setTimeZone("Asia/Kuala_Lumpur")
+        runCurrent()
+        assertNull(vm.state.value.otherZone)
     }
 
     @Test

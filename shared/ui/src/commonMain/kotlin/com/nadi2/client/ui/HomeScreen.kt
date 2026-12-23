@@ -340,7 +340,7 @@ private fun HomeContent(
             settings,
             server = signedIn.config.host,
             loadAccount = {
-                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, timeZone = it.timezone) }
+                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, timeZone = it.timezone, language = it.locale) }
             },
             signOut = { session.signOut() },
             saveZone = { zone ->
@@ -348,6 +348,7 @@ private fun HomeContent(
                 if (saved) HomeNoticesViewModel.keep(preferences, TimeZone.currentSystemDefault().id, zone)
                 saved
             },
+            saveLanguage = { session.appApi().preferencesUpdate(PreferencesUpdateRequest(locale = it.tag)) is Nadi2Result.Success },
         )
     }
     val settingsState by settingsModel.state.collectAsStateWithLifecycle()
@@ -382,7 +383,12 @@ private fun HomeContent(
     }
     val notices by noticesModel.state.collectAsStateWithLifecycle()
     val window = LocalWindowInfo.current
-    LaunchedEffect(noticesModel) { snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it) noticesModel.returned() } }
+    LaunchedEffect(noticesModel) { snapshotFlow { window.isWindowFocused }.drop(1).collect {
+        if (it) {
+            noticesModel.returned()
+            settingsModel.returned()
+        }
+    } }
     // Add credit, from the low credit notice or a chat's credit card: the billing page, asking how much at once.
     var addCreditAsked by remember { mutableStateOf(0) }
     val addCredit: () -> Unit = { addCreditAsked++ }

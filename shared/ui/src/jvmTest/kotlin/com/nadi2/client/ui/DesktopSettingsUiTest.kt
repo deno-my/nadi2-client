@@ -46,7 +46,7 @@ class DesktopSettingsUiTest {
 
     @Test
     fun generalChangesTheLanguageAndTheTimeZone() = runComposeUiTest {
-        var state by mutableStateOf(SettingsUiState(Account("Aina Rahman", "aina@example.com", "nadi2.test", timeZone = "Asia/Tokyo"), Appearance.SYSTEM, AppLanguage.ENGLISH))
+        var state by mutableStateOf(SettingsUiState(Account("Aina Rahman", "aina@example.com", "nadi2.test", timeZone = "Asia/Tokyo"), Appearance.SYSTEM, AppLanguage.ENGLISH, deviceZone = "Europe/Paris"))
         val empty = SettingsPages("", Unit, null) {}
         val account = account(FakeAccountSettings())
         setContent {
@@ -63,7 +63,10 @@ class DesktopSettingsUiTest {
         // Only making a passkey waits.
         assertEquals(1, onAllNodesWithText("Coming soon", substring = true).fetchSemanticsNodes().size)
 
-        onNodeWithText("Asia/Tokyo").performClick()
+        onNodeWithText("Use Europe/Paris").performClick()
+        assertEquals("Europe/Paris", state.account.timeZone)
+        onNodeWithText("Use Europe/Paris").assertDoesNotExist()
+        onNodeWithText("Europe/Paris").performClick()
         onNodeWithContentDescription("Search").assertExists()
         onNode(hasSetTextAction()).performTextInput("kuala")
         onNodeWithText("Asia/Kuala Lumpur").performClick()
