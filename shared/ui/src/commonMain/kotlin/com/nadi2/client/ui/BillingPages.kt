@@ -343,7 +343,8 @@ private fun PhoneSubscription(viewModel: BillingViewModel, state: BillingUiState
             else -> Res.string.billing_by_web
         },
     )
-    val firstCharge = plan.billedEvery?.takeIf { standing == PlanStanding.TRIAL && !plan.cancelAtPeriodEnd }?.let(plan::priceOf)
+    // The server's prices are the web's. A store charges its own, which its page to manage the plan says.
+    val firstCharge = plan.billedEvery?.takeIf { standing == PlanStanding.TRIAL && !plan.cancelAtPeriodEnd && !plan.soldByStore }?.let(plan::priceOf)
     val next = (if (standing == PlanStanding.TRIAL) plan.trialEndsAt else plan.currentPeriodEndsAt)?.day()
         ?.let { if (firstCharge != null) stringResource(Res.string.billing_first_charge_amount, firstCharge, it) else it }
     val nextLabel = stringResource(if (plan.cancelAtPeriodEnd) Res.string.billing_ends else if (standing == PlanStanding.TRIAL) Res.string.billing_first_charge else Res.string.billing_renews)

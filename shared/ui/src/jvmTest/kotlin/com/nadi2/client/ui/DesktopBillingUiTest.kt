@@ -180,6 +180,17 @@ class DesktopBillingUiTest {
     }
 
     @Test
+    fun onAPhoneATrialPaidOnTheWebSaysTheWebsPrice() = page(plan.copy(state = "trialing", trialEndsAt = ends), Nadi2FormFactor.TOUCH) {
+        onNodeWithText("$5 on", substring = true).assertExists()
+    }
+
+    @Test
+    fun aTrialFromTheStoreSaysOnlyItsDayAsTheStoreHasItsOwnPrice() = page(plan.copy(state = "trialing", trialEndsAt = ends, subscriptionStore = "app_store"), Nadi2FormFactor.TOUCH) {
+        onNodeWithText("First charge").assertExists()
+        onNodeWithText("$5", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun usageListsTheModelsAndTheCreditItsCalls() = runComposeUiTest {
         billing.usage = Usage(
             totals = UsageTotals(128, 3_626_200, 12.57), models = listOf(ModelUsage("openai", "gpt-6", modelCalls = 214, inputTokens = 2_140_300, costUsd = 8.92)),

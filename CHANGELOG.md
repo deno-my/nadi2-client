@@ -194,6 +194,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Billing on a phone no longer shows the web's price for the first charge of a trial from the App Store, which has its own. It shows the day; the App Store's page shows the price.
 - Messages written without a connection send themselves once it is back, in the order you wrote them and each once, also when you left the chat meanwhile. One the server refused waits for you, as before.
 - Scrolling up in a chat without a connection no longer shows the loading animation for ever. The chat says that older messages will load when you are back, and loads them by itself, with your place kept.
 - The notice that the server cannot be reached no longer flashes when the app opens or comes back from the background. It shows when a request failed for lack of a network, or when the live connection has been down for a few seconds, the same in the chat list and in a chat.
