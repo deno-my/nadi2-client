@@ -586,6 +586,9 @@ private fun HomeContent(
         showSpace(row.spaceId)
         openChat = row
     }
+    LaunchedEffect(openChat?.key) {
+        openChat?.takeIf { it.kind == ChatRow.Kind.BOT }?.let { row -> (row.spaceId ?: space?.spaceId)?.let { preferences.setString(LAST_CHAT_KEY, "$it/${row.id}") } }
+    }
     // Goes up when a chat was cleared, so the open one is read again.
     var cleared by remember { mutableStateOf(0) }
     // The bots of each space, as a change to a bot names its space.
@@ -2110,6 +2113,9 @@ private fun PhoneSavedPage(pages: PageHost) {
 
 /** The preference that remembers the space whose chats show. */
 internal const val SPACE_KEY = "spaces.shown"
+
+/** The preference with the bot whose chat was opened last, as `spaceId/botId`; empty when nobody is signed in. For Siri. */
+internal const val LAST_CHAT_KEY = "chat.last"
 
 /** The list's row for a bot's chat, if the list has it yet. */
 private fun ChatList.botRow(botId: String): ChatRow? = row(ChatRow.Kind.BOT, botId)

@@ -1,4 +1,4 @@
-package com.nadi2.client.data.routines
+package com.nadi2.client.data.siri
 
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.auth.InMemorySecureStore
@@ -22,7 +22,7 @@ class SiriRoutinesTest {
     private suspend fun TestScope.siri(server: FakeThreadServer, space: String? = "s2", signedIn: Boolean = true): SiriRoutines {
         val tokens = SessionTokenStore(InMemorySecureStore())
         if (signedIn) tokens.saveToken(config, "t")
-        return SiriRoutines(tokens, config, { space }, engine = server.engine)
+        return SiriRoutines(SiriSession(tokens, config, { space }, engine = server.engine))
     }
 
     @Test
@@ -46,7 +46,9 @@ class SiriRoutinesTest {
         val asked = server.paths("/api/app/routines").single()
         assertEquals("b1,b2", asked.url.parameters["botIds"])
         assertEquals("s2", asked.headers["x-nadi2-space-id"])
-        assertEquals(listOf("s2/r1"), siri(server).routines(listOf("s2/r1")).map { it.id })
+        // A shortcut's routine is looked for in its own Space, whichever the app shows.
+        assertEquals(listOf("s7/r1"), siri(server).routines(listOf("s7/r1")).map { it.id })
+        assertEquals("s7", server.paths("/api/app/routines").last().headers["x-nadi2-space-id"])
     }
 
     @Test
@@ -63,15 +65,17 @@ class SiriRoutinesTest {
     fun runsInTheRoutinesOwnSpaceWithANonce() = runTest {
         val server = FakeThreadServer(this)
         server.json("/api/app/routines/r1/run", """{"runId":"run1","groupId":null}""")
+        server.json("/api/app/ai-consent", """{"scope":"x","version":"1","recipients":[]}""")
         assertEquals(SiriOutcome.Started, siri(server, space = "elsewhere").run("s1/r1"))
         val ran = server.paths("/api/app/routines/r1/run").single()
         assertEquals("s1", ran.headers["x-nadi2-space-id"])
-        assertTrue(server.bodies.single().contains("\"clientNonce\":\"siri:"), server.bodies.single())
+        assertTrue(server.bodies.last().contains("\"clientNonce\":\"siri:"), server.bodies.last())
     }
 
     @Test
     fun saysWhyARunWasRefused() = runTest {
         val server = FakeThreadServer(this)
+        server.json("/api/app/ai-consent", """{"scope":"x","version":"1","recipients":[]}""")
         server.json(
             "/api/app/routines/r1/run",
             """{"defined":false,"code":"PAYMENT_REQUIRED","status":402,"message":"Add credit to keep using Nadi Bot."}""",

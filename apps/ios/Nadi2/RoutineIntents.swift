@@ -49,20 +49,9 @@ struct RunRoutineIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let reply = await withCheckedContinuation { done in
+        let answer = await withCheckedContinuation { done in
             SiriBridge.shared.run(id: routine.id) { done.resume(returning: $0) }
         }
-        return .result(dialog: IntentDialog(stringLiteral: reply))
-    }
-}
-
-struct Nadi2Shortcuts: AppShortcutsProvider {
-    static var appShortcuts: [AppShortcut] {
-        AppShortcut(
-            intent: RunRoutineIntent(),
-            phrases: ["Run a routine in \(.applicationName)"],
-            shortTitle: "Run Routine",
-            systemImageName: "play"
-        )
+        return .result(dialog: IntentDialog(stringLiteral: try answer.said()))
     }
 }

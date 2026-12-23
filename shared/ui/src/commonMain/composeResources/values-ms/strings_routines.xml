@@ -145,4 +145,11 @@
     <string name="siri_signed_out">Buka Nadi Bot dan log masuk dahulu.</string>
     <string name="siri_offline">Nadi Bot tidak dapat menghubungi pelayannya. Cuba semula sebentar lagi.</string>
     <string name="siri_gone">Rutin itu sudah tiada. Pilih rutin lain dalam Pintasan.</string>
+    <!-- What Siri says after a message to a bot. -->
+    <string name="siri_sent">Dihantar.</string>
+    <string name="siri_reply_later">Dihantar. Jawapannya akan ada dalam Nadi Bot.</string>
+    <string name="siri_no_chat">Buka satu sembang dalam Nadi Bot dahulu.</string>
+    <string name="siri_needs_you">Bot memerlukan anda dalam Nadi Bot.</string>
+    <string name="siri_failed">Ada masalah. Cuba lagi.</string>
+    <string name="siri_bot_gone">Bot itu sudah tiada. Pilih bot lain dalam Pintasan.</string>
 </resources>

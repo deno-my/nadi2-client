@@ -11,6 +11,7 @@
 		A10000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* ContentView.swift */; };
 		A10000000000000000000007 /* StoreKitShop.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* StoreKitShop.swift */; };
 		A10000000000000000000009 /* RoutineIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* RoutineIntents.swift */; };
+		A10000000000000000000030 /* BotIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000030 /* BotIntents.swift */; };
 		A1000000000000000000000A /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* Localizable.xcstrings */; };
 		A1000000000000000000000B /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* AppShortcuts.xcstrings */; };
 		A1000000000000000000000C /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* InfoPlist.xcstrings */; };
@@ -49,6 +50,7 @@
 		A20000000000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A20000000000000000000007 /* StoreKitShop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreKitShop.swift; sourceTree = "<group>"; };
 		A20000000000000000000009 /* RoutineIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutineIntents.swift; sourceTree = "<group>"; };
+		A20000000000000000000030 /* BotIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotIntents.swift; sourceTree = "<group>"; };
 		A2000000000000000000000A /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A2000000000000000000000B /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AppShortcuts.xcstrings; sourceTree = "<group>"; };
 		A2000000000000000000000C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
@@ -97,6 +99,7 @@
 				A20000000000000000000002 /* ContentView.swift */,
 				A20000000000000000000007 /* StoreKitShop.swift */,
 				A20000000000000000000009 /* RoutineIntents.swift */,
+				A20000000000000000000030 /* BotIntents.swift */,
 				A2000000000000000000000A /* Localizable.xcstrings */,
 				A2000000000000000000000B /* AppShortcuts.xcstrings */,
 				A2000000000000000000000C /* InfoPlist.xcstrings */,
@@ -242,6 +245,7 @@
 				A10000000000000000000002 /* ContentView.swift in Sources */,
 				A10000000000000000000007 /* StoreKitShop.swift in Sources */,
 				A10000000000000000000009 /* RoutineIntents.swift in Sources */,
+				A10000000000000000000030 /* BotIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- On iPhone, Siri and Shortcuts can send a bot a message, ask it something and use its reply, and open its chat. A shortcut finds its bot or routine again after the app shows another Space.
 - The Mac app has the full menu bar (File, Edit, View, Go, Window, Help), and an icon in the menu bar with the unread count and the bots that wrote last. Closing the window leaves the app running, the window opens where it was, the app can be drawn larger or smaller (Command-plus and Command-minus), and a three-finger swipe or a mouse's side buttons go back and forward.
 - The Mac app has a command menu (Command-K) that finds a bot or something to do, a list of every shortcut (Command-/), and keys for going back and forward, the next and previous bot, the message field, quoting selected text, dictating, chat details and App Connect. A letter typed outside any field goes in the message.
 - Links that start with `nadi2://` open the app at the right place on a Mac and an iPhone: a chat, a message in it, a bot's page, profile or routines, Artifacts, App Connect, or a section of Settings. A link only opens a screen; it never sends, joins, connects or deletes anything.

@@ -146,6 +146,7 @@ fun Nadi2App(
             if (it !is SessionState.SignedOut) return@collect
             // The next person to sign in here may have a new account.
             preferences.setBoolean(ONBOARDED, false)
+            preferences.setString(LAST_CHAT_KEY, "")
             notifications.signedOut()
         }
     }

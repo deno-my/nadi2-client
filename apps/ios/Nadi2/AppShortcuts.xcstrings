@@ -1,18 +1,82 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Run a routine in ${applicationName}": {
+    "Ask Bot": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run a routine in ${applicationName}"
+            "value": "Ask Bot"
           }
         },
         "ms": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jalankan rutin dalam ${applicationName}"
+            "value": "Tanya Bot"
+          }
+        }
+      }
+    },
+    "Ask a question in ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask a question in ${applicationName}"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tanya soalan dalam ${applicationName}"
+          }
+        }
+      }
+    },
+    "Message Bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message Bot"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hantar Mesej kepada Bot"
+          }
+        }
+      }
+    },
+    "Open Bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Bot"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buka Bot"
+          }
+        }
+      }
+    },
+    "Open a bot in ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a bot in ${applicationName}"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buka bot dalam ${applicationName}"
           }
         }
       }
@@ -29,6 +93,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jalankan Rutin"
+          }
+        }
+      }
+    },
+    "Run a routine in ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run a routine in ${applicationName}"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jalankan rutin dalam ${applicationName}"
+          }
+        }
+      }
+    },
+    "Send a message with ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send a message with ${applicationName}"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hantar mesej dengan ${applicationName}"
           }
         }
       }
