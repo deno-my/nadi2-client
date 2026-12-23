@@ -299,7 +299,7 @@ class ChatListStore(
             mutableState.update { it.copy(refreshing = true) }
             wake.tryEmit(Unit)
         }
-        when (val result = api.spacesList()) {
+        when (val result = api.spacesList(inbox = true)) {
             is Nadi2Result.Success -> {
                 serverList = ChatList.from(result.value)
                 showList()

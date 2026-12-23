@@ -45,7 +45,7 @@ tasks.test {
 // mockups' iPhone and Mac sizes in light and dark, and writes PNGs to build/screenshots/. Needs no
 // window or display. Run: ./gradlew :apps:desktop:renderScreenshots
 // -Pnadi2.mockups=<folder of mockup PNGs> also writes side-by-side comparisons to build/screenshots/compare/.
-// -Pnadi2.only=<name prefix> renders only the matching shots, for example -Pnadi2.only=chatlist-mac.
+// -Pnadi2.only=<name prefix> renders only the matching shots; several prefixes are separated by commas.
 tasks.register<JavaExec>("renderScreenshots") {
     group = "verification"
     description = "Renders the screens and components offscreen to build/screenshots/ (not part of check)."

@@ -95,7 +95,7 @@ class ChatAlertsTest {
         val active = MutableStateFlow(true)
         val shown = mutableListOf<ChatAlert>()
         val alerts = MutableSharedFlow<ChatAlert>()
-        backgroundScope.launch { AppNotifications(active, { shown += it }).deliver(alerts) }
+        backgroundScope.launch { AppNotifications(active, { alert, _ -> shown += alert }).deliver(alerts) }
         runCurrent()
         val reply = ChatAlert(ChatAlert.Kind.REPLY, "Writer", "Done.", "b1")
         alerts.emit(reply)
@@ -115,10 +115,24 @@ class ChatAlertsTest {
     }
 
     @Test
+    fun onlyAnAlertThatNeedsAttentionIsHeardAndOnlyWithTheSwitchOn() = runTest {
+        var on = true
+        val heard = mutableListOf<ChatAlert.Kind>()
+        val alerts = MutableSharedFlow<ChatAlert>()
+        backgroundScope.launch { AppNotifications(MutableStateFlow(false), { alert, sound -> if (sound) heard += alert.kind }).deliver(alerts) { on } }
+        runCurrent()
+        for (kind in ChatAlert.Kind.entries) alerts.emit(ChatAlert(kind, "Writer", "Done.", "b1"))
+        assertEquals(ChatAlert.Kind.entries - ChatAlert.Kind.REPLY, heard)
+        on = false
+        alerts.emit(ChatAlert(ChatAlert.Kind.HELP, "Writer", "Which one?", "b1"))
+        assertEquals(3, heard.size)
+    }
+
+    @Test
     fun theIconsBadgeFollowsTheUnreadChatsAndGoesWithTheSession() = runTest {
         val shown = mutableListOf<Int>()
         val notifier = object : SystemNotifier {
-            override fun show(alert: ChatAlert) = Unit
+            override fun show(alert: ChatAlert, sound: Boolean) = Unit
             override fun badge(unread: Int) { shown += unread }
         }
         val unread = MutableStateFlow(3)

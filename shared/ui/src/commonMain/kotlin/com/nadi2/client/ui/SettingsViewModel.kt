@@ -6,6 +6,7 @@ import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.Appearance
 import com.nadi2.client.data.settings.ChatChoices
+import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_usage
@@ -30,7 +31,14 @@ import org.jetbrains.compose.resources.StringResource
 
 /** The chat switches kept in the account. Null in one says it was never chosen, or, when saving, that it stays. */
 @Immutable
-data class AccountChat(val modelPicker: Boolean? = null, val streamReplies: Boolean? = null)
+data class AccountChat(
+    val modelPicker: Boolean? = null,
+    val streamReplies: Boolean? = null,
+    /** Alerts that need attention make a sound. Null in one read says the server does not keep it. */
+    val sounds: Boolean? = null,
+    /** The chat list shows every organization's chats together. Null in one read says there is nothing to put together. */
+    val unifiedInbox: Boolean? = null,
+)
 
 /** Who is signed in, as far as the app knows yet. */
 @Immutable
@@ -106,6 +114,11 @@ data class SettingsUiState(
     val chat: ChatChoices = ChatChoices(),
     /** The account did not take a chat switch, so it is back as it was. */
     val chatFailed: Boolean = false,
+    /** The same for the sound of alerts. */
+    val soundsFailed: Boolean = false,
+    /** The same for the unified inbox. */
+    val inboxFailed: Boolean = false,
+    val density: ListDensity = ListDensity.COMFORTABLE,
 ) {
     /** This device's zone, to switch the account to; null while it has it, or when none was read yet. */
     val otherZone: String? get() = deviceZone?.takeIf { account.timeZone != null && it != account.timeZone }
@@ -137,12 +150,13 @@ class SettingsViewModel(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(
-        settings.settings.value.let { SettingsUiState(Account(null, null, server), it.appearance, it.language, chat = it.chat) },
+        settings.settings.value.let { SettingsUiState(Account(null, null, server), it.appearance, it.language, chat = it.chat, density = it.density) },
     )
 
     val state: StateFlow<SettingsUiState> = mutableState.asStateFlow()
 
     private var zoneChanges = 0
+    private var switchChanges = 0
     private var chatChanges = 0
     private var chatSaves = 0
     private val savingChat = Mutex()
@@ -159,10 +173,12 @@ class SettingsViewModel(
 
     init {
         settings.settings
-            .onEach { s -> mutableState.update { it.copy(appearance = s.appearance, language = s.language, chat = s.chat) } }
+            .onEach { s -> mutableState.update { it.copy(appearance = s.appearance, language = s.language, chat = s.chat, density = s.density) } }
             .launchIn(scope)
         readAccount()
     }
+
+    fun setDensity(density: ListDensity) = settings.setDensity(density)
 
     fun setAppearance(appearance: Appearance) = settings.setAppearance(appearance)
 
@@ -193,12 +209,17 @@ class SettingsViewModel(
     /** Reads the account again, as when Settings opens: its time zone may have been set since, here or on another device. */
     fun readAccount() {
         val before = zoneChanges
+        val switchesBefore = switchChanges
         val chatBefore = chatChanges.takeIf { chatSaves == 0 }
         scope.launch {
             mutableState.update { it.copy(deviceZone = deviceZone()) }
             val account = runCatching { loadAccount() }.getOrNull() ?: return@launch
             // A zone chosen meanwhile is newer than the one read.
-            mutableState.update { it.copy(account = if (zoneChanges == before) account else account.copy(timeZone = it.account.timeZone)) }
+            mutableState.update {
+                var read = if (zoneChanges == before) account else account.copy(timeZone = it.account.timeZone)
+                if (switchChanges != switchesBefore) read = read.copy(chat = read.chat?.copy(sounds = it.account.chat?.sounds, unifiedInbox = it.account.chat?.unifiedInbox))
+                it.copy(account = read)
+            }
             accountRead = true
             if (chatBefore == chatChanges) account.chat?.let { saved ->
                 val chat = settings.settings.value.chat
@@ -236,6 +257,26 @@ class SettingsViewModel(
             } finally {
                 chatSaves--
             }
+        }
+    }
+
+    /** Whether alerts that need attention make a sound. */
+    fun setSounds(on: Boolean) = setAccountSwitch(on, { it.sounds }, { chat, value -> chat.copy(sounds = value) }) { s, failed -> s.copy(soundsFailed = failed) }
+
+    /** Whether the chat list shows the chats of every organization together. */
+    fun setUnifiedInbox(on: Boolean) = setAccountSwitch(on, { it.unifiedInbox }, { chat, value -> chat.copy(unifiedInbox = value) }) { s, failed -> s.copy(inboxFailed = failed) }
+
+    /** Shows it at once, and puts it back when it could not be saved. A switch the account does not have does nothing. */
+    private fun setAccountSwitch(on: Boolean, read: (AccountChat) -> Boolean?, write: (AccountChat, Boolean) -> AccountChat, note: (SettingsUiState, Boolean) -> SettingsUiState) {
+        val before = state.value.account.chat?.let(read) ?: return
+        if (on == before) return
+        fun show(on: Boolean, failed: Boolean) = mutableState.update { note(it.copy(account = it.account.copy(chat = it.account.chat?.let { chat -> write(chat, on) })), failed) }
+        switchChanges++
+        show(on, failed = false)
+        scope.launch {
+            // One after the other, so the last choice is what the account keeps.
+            val saved = savingChat.withLock { saveChat(write(AccountChat(), on)) }
+            if (!saved && state.value.account.chat?.let(read) == on) show(before, failed = true)
         }
     }
 

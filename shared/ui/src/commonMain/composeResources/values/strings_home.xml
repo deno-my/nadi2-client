@@ -76,4 +76,5 @@
     <string name="home_unread_jump">%1$d unread</string>
     <string name="home_unread_jump_above">%1$d unread, above</string>
     <string name="home_unread_jump_below">%1$d unread, below</string>
+    <string name="home_all_chats">All</string>
 </resources>

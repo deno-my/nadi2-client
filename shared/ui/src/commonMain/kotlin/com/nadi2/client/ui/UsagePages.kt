@@ -441,7 +441,7 @@ private fun OverTime(usage: Usage) {
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp).clearAndSetSemantics {}, horizontalArrangement = if (every) Arrangement.spacedBy(8.dp) else Arrangement.SpaceBetween) {
                     for (point in if (every) points else listOf(points.first(), points.last())) {
-                        Text(day(point.date), if (every) Modifier.weight(1f) else Modifier, color = colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = if (every) TextAlign.Center else TextAlign.Start, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(day(point.date), if (every) Modifier.weight(1f) else Modifier, color = colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = if (every) TextAlign.Center else TextAlign.Start, maxLines = if (every) 2 else 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

@@ -76,4 +76,5 @@
     <string name="home_unread_jump">%1$d belum dibaca</string>
     <string name="home_unread_jump_above">%1$d belum dibaca, di atas</string>
     <string name="home_unread_jump_below">%1$d belum dibaca, di bawah</string>
+    <string name="home_all_chats">Semua</string>
 </resources>

@@ -27,7 +27,7 @@ internal fun followSteps(window: Window, file: File, notifier: SystemNotifier) =
         for (step in steps.drop(done)) {
             val words = step.split(' ').filter { it.isNotEmpty() }
             if (words.firstOrNull() == "alert") {
-                notifier.show(ChatAlert(ChatAlert.Kind.REPLY, "Travel planner", "Your Penang day plan is ready.", FakeBots.TRAVEL))
+                notifier.show(ChatAlert(ChatAlert.Kind.REPLY, "Travel planner", "Your Penang day plan is ready.", FakeBots.TRAVEL), sound = false)
             } else {
                 EventQueue.invokeAndWait { take(window, words) }
             }

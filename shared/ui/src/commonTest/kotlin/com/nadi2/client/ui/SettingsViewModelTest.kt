@@ -146,6 +146,21 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun theSoundAndTheInboxAreTheAccountsAndGoBackWhenNotSaved() = runTest {
+        val saved = mutableListOf<AccountChat>()
+        val vm = model(loadAccount = { AINA.copy(chat = AccountChat(sounds = true, unifiedInbox = false)) }, saveChat = { saved += it; it.sounds != null })
+        runCurrent()
+        vm.setSounds(false)
+        vm.setUnifiedInbox(true)
+        assertEquals(AccountChat(sounds = false, unifiedInbox = true), vm.state.value.account.chat)
+        runCurrent()
+        assertEquals(listOf(AccountChat(sounds = false), AccountChat(unifiedInbox = true)), saved)
+        assertEquals(AccountChat(sounds = false, unifiedInbox = false), vm.state.value.account.chat)
+        assertFalse(vm.state.value.soundsFailed)
+        assertTrue(vm.state.value.inboxFailed)
+    }
+
+    @Test
     fun aSwitchChangedWhileTheAccountIsReadStays() = runTest {
         val me = CompletableDeferred<Account?>()
         val vm = model(loadAccount = { me.await() })

@@ -35,7 +35,7 @@ class SpaceTabsUiTest {
 
     private fun ComposeUiTest.show(form: Nadi2FormFactor, vararg spaces: ChatSpace) = setContent {
         Nadi2Theme(darkTheme = false, formFactor = form, reduceMotion = true) {
-            Box(Modifier.width(390.dp)) { SpaceTabs(spaces.toList(), spaces[0].spaceId, Instant.DISTANT_FUTURE, onSelect = { chosen += it }) }
+            Box(Modifier.width(390.dp)) { SpaceTabs(spaces.toList(), spaces[0].spaceId, Instant.DISTANT_FUTURE, onSelect = { chosen += it.orEmpty() }) }
         }
     }
 

@@ -173,6 +173,24 @@ fun chatListLayout(space: ChatSpace?, unassigned: String, query: String = "", no
 }
 
 /**
+ * Lays out the chats of all [spaces] together, as the unified inbox shows them: the pinned ones,
+ * then the others from the newest. A space with guests keeps a heading of its own, so nobody
+ * takes it for a private one.
+ */
+internal fun unifiedChatLayout(spaces: List<ChatSpace>, origins: Map<String, String>, query: String = "", now: Instant = Instant.DISTANT_FUTURE): ChatListLayout {
+    val (guests, own) = spaces.partition { it.hasGuests }
+    val together = chatListLayout(own.firstOrNull()?.copy(rows = own.flatMap { it.rows }, sections = emptyList()), "", query, now)
+    val apart = guests.map { it to chatListLayout(it.copy(sections = emptyList()), "", query, now) }
+    fun newest(rows: List<ChatRow>) = rows.sortedByDescending { it.updatedAt ?: Instant.DISTANT_PAST }
+    return ChatListLayout(
+        newest(together.pinned),
+        together.groups.map { it.copy(rows = newest(it.rows)) } +
+            apart.map { (space, layout) -> ChatGroup(space.spaceId, origins[space.spaceId] ?: space.title, layout.pinned + layout.groups.flatMap { it.rows }) }.filter { it.rows.isNotEmpty() },
+        (together.snoozed + apart.flatMap { it.second.snoozed }).sortedBy { it.snoozedUntil },
+    )
+}
+
+/**
  * Keeps the last [footer] items at the bottom of a list too short to fill its height. A longer
  * list scrolls as usual.
  */
@@ -209,7 +227,10 @@ fun ChatListPane(
     /** Opens the bot templates; null where there are none to offer. */
     onFromTemplate: (() -> Unit)? = null,
     spaceId: String? = null,
-    onSelectSpace: (String) -> Unit = {},
+    /** A space chosen from the tabs; null is the unified inbox's "All". */
+    onSelectSpace: (String?) -> Unit = {},
+    /** "All" is chosen, where the account has it. */
+    allChats: Boolean = false,
     /** Whose picture the phone's Settings button shows, and what it opens. */
     account: Account? = null,
     onOpenSettings: () -> Unit = {},
@@ -232,6 +253,8 @@ fun ChatListPane(
     onCleared: (ChatRow) -> Unit = {},
     /** Asks whether to delete a bot. */
     onDelete: (ChatRow) -> Unit = {},
+    /** A computer's rows are one line high. */
+    compact: Boolean = false,
     /** What the account has to be told: on top of the column on a computer, under the top row on a phone, and over the Spaces' tabs on both. */
     banner: @Composable () -> Unit = {},
 ) {
@@ -254,10 +277,15 @@ fun ChatListPane(
     val spaces = state.list.spaces
     val space = spaces.firstOrNull { it.spaceId == spaceId } ?: spaces.firstOrNull { it.isCurrent } ?: spaces.firstOrNull()
     val unassigned = stringResource(Res.string.home_unassigned)
-    val layout = remember(space, query, now, unassigned) { chatListLayout(space, unassigned, query, now) }
+    val origins = state.list.origins
+    val all = allChats && origins.isNotEmpty()
+    val layout = remember(spaces, all, space, query, now, unassigned) {
+        if (all) unifiedChatLayout(spaces, origins, query, now) else chatListLayout(space, unassigned, query, now)
+    }
+    val sectionsOf: (ChatRow) -> List<ChatSection> = { row -> (if (all) spaces.firstOrNull { it.spaceId == row.spaceId } else space)?.sections.orEmpty() }
     val routes by store.routes.collectAsState()
     val offline = state.offline
-    val empty = !state.loading && state.error == null && !state.unreachable && space?.rows.orEmpty().isEmpty() && space?.sections.orEmpty().isEmpty()
+    val empty = !state.loading && state.error == null && !state.unreachable && if (all) state.list.isEmpty else space?.rows.orEmpty().isEmpty() && space?.sections.orEmpty().isEmpty()
     val retry: () -> Unit = { scope.launch { store.refresh(userInitiated = true) } }
     var changeFailed by remember { mutableStateOf(false) }
     // The question or the form over the list.
@@ -333,13 +361,15 @@ fun ChatListPane(
             selected = wide && selected == row.key,
             working = row.working,
             menuOpen = wide && menus.request?.key == row.key,
+            compact = compact,
+            origin = if (all) origins[row.spaceId] else null,
             hoverAction = if (snoozed) ({ UnsnoozeButton { actions.snooze(row, null) } }) else null,
             onClick = { if (!preview) onOpenChat(row) },
-        ) { ChatAvatar(row, Nadi2Theme.dimens.chatAvatar, working = row.working) }
+        ) { ChatAvatar(row, if (compact) 26.dp else Nadi2Theme.dimens.chatAvatar, working = row.working) }
     }
     val openMenuFor: (ChatRow, String, Rect, Offset, Boolean) -> Unit = { row, title, anchor, at, toSnooze ->
         val opened = Clock.System.now()
-        val items = chatMenuItems(row, space?.sections.orEmpty(), labels, timeLabels, opened, zone, actions)
+        val items = chatMenuItems(row, sectionsOf(row), labels, timeLabels, opened, zone, actions)
         openSwipe.key = null
         menus.open(
             MenuRequest(
@@ -365,7 +395,7 @@ fun ChatListPane(
             val title = stringResource(Res.string.home_chat_actions, row.name)
             Modifier
                 .opensMenu(title) { anchor, at -> openMenuFor(row, title, anchor, at, false) }
-                .semantics { customActions = accessibilityActions(chatMenuItems(row, space?.sections.orEmpty(), labels, timeLabels, Clock.System.now(), zone, actions)) }
+                .semantics { customActions = accessibilityActions(chatMenuItems(row, sectionsOf(row), labels, timeLabels, Clock.System.now(), zone, actions)) }
         } else {
             Modifier.semantics { customActions = listOf(CustomAccessibilityAction(labels.readChange(row)) { actions.toggleRead(row); true }) }
         }
@@ -394,7 +424,7 @@ fun ChatListPane(
 
     val newSpace: (() -> Unit)? = if (ServerRoute.CREATE_SPACE in routes) ({ asking = ListQuestion.NewSpace }) else null
     val tabs: @Composable () -> Unit = {
-        if (spaces.size > 1) SpaceTabs(spaces, space?.spaceId, now, onSelect = { onSelectSpace(it) })
+        if (spaces.size > 1) SpaceTabs(spaces, space?.spaceId.takeUnless { all }, now, onSelect = { onSelectSpace(it) }, origins = origins)
     }
     // On a phone App Connect and search float over the end of the list.
     Box(Modifier.fillMaxSize().background(colors.background)) {

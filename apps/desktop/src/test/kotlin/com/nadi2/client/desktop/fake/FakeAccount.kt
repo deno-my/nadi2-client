@@ -26,6 +26,8 @@ class FakeAccount(
     private val balance: Double = 18.4,
     /** The person's picture, as a `data:` address. */
     var image: String? = null,
+    /** It is in two organizations, whose chats it reads together. */
+    var unifiedInbox: Boolean = false,
 ) {
     private var plan = "none"
 
@@ -55,7 +57,7 @@ class FakeAccount(
         "/api/app/usage/credit" -> planWithCredit?.let { ok(FakeCredit.PAGE) }
         "/api/app/usage/credit/calls" -> ok(FakeCredit.CALLS)
         "/api/app/usage" -> planWithCredit?.let { ok(FakeCredit.USAGE) }
-        "/api/app/usage/limits" -> ok("[]")
+        "/api/app/usage/limits" -> ok(if (planWithCredit == null) "[]" else FakeCredit.LIMITS)
         "/api/app/billing/refresh" -> {
             if (paid) plan = "active"
             ok(planJson())
@@ -70,6 +72,7 @@ class FakeAccount(
             plan = "active"
             ok(planJson())
         }
+        "/api/app/organizations" -> ok("""{"activeOrganizationId":"o1","organizations":[${organization("o1", "Aina", "personal")}${if (unifiedInbox) "," + organization("o2", "Acme", "work") else ""}]}""")
         "/api/app/me/preferences" -> {
             body.text("timezone")?.let { timeZone = it }
             ok(meJson())
@@ -78,6 +81,8 @@ class FakeAccount(
         else -> null
     }
 
+    private fun organization(id: String, name: String, space: String) = """{"id":"$id","name":"$name","defaultSpaceId":"$space","spaceIds":["$space"],"canManage":true,"role":"owner","memberCount":1}"""
+
     private fun ok(body: String) = Answer(200, body)
 
     private fun signedIn() = ok("""{"token":"${FakeNadi2Server.TOKEN}","expiresAt":"2036-01-01T00:00:00Z"}""")
@@ -85,7 +90,7 @@ class FakeAccount(
     private fun planJson() = planWithCredit ?:
         """{"access":${plan != "none"},"state":"$plan","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":$needsModel,"storePurchasesEnabled":true}"""
 
-    private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","image":${image?.let { "\"$it\"" }},"spaceId":"personal","chatPreferences":{},
+    private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","image":${image?.let { "\"$it\"" }},"spaceId":"personal","chatPreferences":{"notificationSounds":true,"unifiedInbox":$unifiedInbox},
         "needsModel":$needsModel,"needsSignupSurvey":$needsSurvey,"modelCreditsEnabled":$credits,"timezone":${timeZone?.let { "\"$it\"" }},
         "ticketBoardEnabled":false,"canChooseHostComputer":false,"sandboxProvider":"none",
         "avatarStyle":"organic","billingEnabled":$billing,"defaultProvider":"anthropic","defaultModel":"claude-sonnet-5-5"}"""

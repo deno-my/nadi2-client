@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -107,6 +108,10 @@ fun ChatRowItem(
     working: Boolean = false,
     menuOpen: Boolean = false,
     hoverAction: (@Composable () -> Unit)? = null,
+    /** One line high: the name, with no time and no last message. */
+    compact: Boolean = false,
+    /** Where the chat is, after its name, in a list that mixes organizations. */
+    origin: String? = null,
     onClick: () -> Unit = {},
     avatar: @Composable () -> Unit,
 ) {
@@ -135,19 +140,24 @@ fun ChatRowItem(
             .hoverable(interaction)
             .followedByAvatars(pointer)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(dimens.chatRowPadding),
+            .padding(if (compact) PaddingValues(horizontal = 10.dp, vertical = 4.dp) else dimens.chatRowPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HoverFollow(pointer, avatar)
         Spacer(Modifier.width(dimens.chatRowGap))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f), color = colors.foreground, style = nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, Modifier.weight(1f, fill = false), color = colors.foreground, style = nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (origin != null) {
+                        Text(origin, Modifier.weight(1f, fill = false).padding(start = 6.dp), color = colors.mutedForeground, style = timeStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 if (hoverAction != null && hovered && desktop) {
                     Spacer(Modifier.width(Nadi2Spacing.sm))
                     // Taller than the line it is on; the row keeps its height.
                     Box(Modifier.height(with(LocalDensity.current) { nameStyle.lineHeight.toDp() }).wrapContentHeight(unbounded = true)) { hoverAction() }
-                } else if (time.isNotEmpty()) {
+                } else if (time.isNotEmpty() && !compact) {
                     Spacer(Modifier.width(Nadi2Spacing.sm))
                     Text(time, color = colors.faintForeground, style = timeStyle, maxLines = 1, softWrap = false)
                 }
@@ -156,6 +166,8 @@ fun ChatRowItem(
                     UnreadDot()
                 }
             }
+            // A compact row keeps only the state that matters.
+            if (compact && !working) return@Column
             if (!desktop) Spacer(Modifier.height(Nadi2Spacing.xxs))
             Text(
                 if (working) stringResource(Res.string.home_working) else preview,

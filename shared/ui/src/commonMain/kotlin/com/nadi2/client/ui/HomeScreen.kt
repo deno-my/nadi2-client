@@ -64,6 +64,7 @@ import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactsApi
+import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.ui.artifacts.ArtifactBots
 import com.nadi2.client.ui.artifacts.ArtifactsPage
 import com.nadi2.client.ui.artifacts.ArtifactsViewModel
@@ -342,7 +343,8 @@ private fun HomeContent(
             settings,
             server = signedIn.config.host,
             loadAccount = {
-                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies) }) }
+                val inSeveral = (session.appApi().organizationsList() as? Nadi2Result.Success)?.value?.organizations.orEmpty().size > 1
+                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies, chat.notificationSounds, chat.unifiedInbox.takeIf { inSeveral }) }) }
             },
             signOut = { session.signOut() },
             saveZone = { zone ->
@@ -350,7 +352,7 @@ private fun HomeContent(
                 if (saved) HomeNoticesViewModel.keep(preferences, TimeZone.currentSystemDefault().id, zone)
                 saved
             },
-            saveChat = { session.appApi().preferencesUpdate(PreferencesUpdateRequest(chatPreferences = PreferencesUpdateRequest.ChatPreferences(it.modelPicker, it.streamReplies))) is Nadi2Result.Success },
+            saveChat = { session.appApi().preferencesUpdate(PreferencesUpdateRequest(chatPreferences = PreferencesUpdateRequest.ChatPreferences(it.modelPicker, it.streamReplies, it.sounds, it.unifiedInbox))) is Nadi2Result.Success },
             saveLanguage = { session.appApi().preferencesUpdate(PreferencesUpdateRequest(locale = it.tag)) is Nadi2Result.Success },
         )
     }
@@ -414,6 +416,8 @@ private fun HomeContent(
     // The space whose chats show, kept between launches, and the chat left open in each of the others.
     var shownSpace by remember { mutableStateOf(preferences.string(SPACE_KEY)) }
     val leftOpen = remember { HashMap<String?, ChatRow?>() }
+    // With the unified inbox on, its "All" tab is the one chosen until the person picks a space.
+    var allChats by remember { mutableStateOf(true) }
     // Asked for each time, as commands are heard by a composition long past.
     fun spaceNow() = state.list.spaces.let { all -> all.firstOrNull { it.spaceId == shownSpace } ?: all.firstOrNull { it.isCurrent } ?: all.firstOrNull() }
     val space = spaceNow()
@@ -425,6 +429,11 @@ private fun HomeContent(
             shownSpace = id
             preferences.setString(SPACE_KEY, id)
         }
+    }
+    // From the tabs: a space, or null for "All".
+    val selectSpace: (String?) -> Unit = { id ->
+        allChats = id == null
+        showSpace(id)
     }
     // A chat opens in its own space.
     val openRow: (ChatRow) -> Unit = { row ->
@@ -692,7 +701,7 @@ private fun HomeContent(
     val searchFocus = remember { FocusRequester() }
     var focusSearch by remember { mutableStateOf(0) }
     // Chat news becomes a system notification while the app is in the background.
-    LaunchedEffect(store, notifications) { notifications.deliver(store.alerts) }
+    LaunchedEffect(store, notifications) { notifications.deliver(store.alerts) { settingsModel.state.value.account.chat?.sounds ?: true } }
     // The app icon counts the unread chats of every space. A snoozed chat joins them as it comes back.
     LaunchedEffect(store, notifications) {
         val minutes = flow { while (true) { emit(Unit); delay(1.minutes) } }
@@ -720,6 +729,7 @@ private fun HomeContent(
                 }
                 AppCommand.Settings -> destination = Destination.SETTINGS
                 is AppCommand.ShowSpace -> store.state.value.list.spaces.getOrNull(command.index)?.let {
+                    allChats = false
                     showSpace(it.spaceId)
                     destination = Destination.CHATS
                 }
@@ -876,7 +886,9 @@ private fun HomeContent(
                                         onNewBot = openNewBot,
                                         onFromTemplate = openTemplates,
                                         spaceId = space?.spaceId,
-                                        onSelectSpace = showSpace,
+                                        onSelectSpace = selectSpace,
+                                        allChats = allChats,
+                                        compact = settingsState.density == ListDensity.COMPACT,
                                         selected = open?.key,
                                         onOpenChat = showChat,
                                         searchFocus = searchFocus,
@@ -957,7 +969,8 @@ private fun HomeContent(
                             onNewBot = openNewBot,
                             onFromTemplate = openTemplates,
                             spaceId = space?.spaceId,
-                            onSelectSpace = showSpace,
+                            onSelectSpace = selectSpace,
+                            allChats = allChats,
                             account = account,
                             onOpenSettings = {
                                 settingsModel.closePage()

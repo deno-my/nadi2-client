@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +82,7 @@ internal fun LimitRows(usage: UsageUiState, onCredit: () -> Unit, onUsage: () ->
         usage.balanceUsd?.let { Limit(stringResource(Res.string.billing_credit), "$" + dollars(it), Modifier.rowButton(onCredit).then(inset)) }
         for (plan in usage.limits) for (window in plan.windows.sortedBy { periods.indexOf(it.period) }) {
             Column(Modifier.fillMaxWidth().rowButton(onUsage).semantics(mergeDescendants = true) {}.then(inset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Limit(stringResource(Res.string.limit_name, plan.nameAmong(usage.limits), window.name()), window.left())
+                Limit(stringResource(Res.string.limit_name, plan.nameAmong(usage.limits), window.name()), window.left(), long = true)
                 // Close to the end it turns amber.
                 ShareBar((window.usedPercent / 100).toFloat(), if (desktop) 4.dp else 6.dp, Nadi2Theme.colors.border, if (window.usedPercent >= NEARLY_USED) Nadi2Theme.colors.warning else Nadi2Theme.colors.link)
             }
@@ -92,10 +93,10 @@ internal fun LimitRows(usage: UsageUiState, onCredit: () -> Unit, onUsage: () ->
 private const val NEARLY_USED = 80
 
 @Composable
-private fun Limit(name: String, value: String, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun Limit(name: String, value: String, modifier: Modifier = Modifier, long: Boolean = false) = Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
     val style = if (Nadi2Theme.isDesktop) Nadi2Theme.type.secondary else Nadi2Theme.type.body
     Text(name, Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(value, color = Nadi2Theme.colors.mutedForeground, style = style, textAlign = TextAlign.End, maxLines = 1)
+    Text(value, color = Nadi2Theme.colors.mutedForeground, style = if (long && !Nadi2Theme.isDesktop) Nadi2Theme.type.caption else style, textAlign = TextAlign.End, maxLines = 1)
 }
 
 /** The subscription's name, or the connection's where another linked one has the same. */

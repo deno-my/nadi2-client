@@ -54,11 +54,15 @@ data class ChatChoices(
     val webImages: Boolean = true,
 )
 
+/** How close together a computer's chat list puts its rows. */
+enum class ListDensity { COMFORTABLE, COMPACT }
+
 /** The app-wide choices made in Settings. */
 data class AppSettings(
     val appearance: Appearance = Appearance.SYSTEM,
     val language: AppLanguage = AppLanguage.ENGLISH,
     val chat: ChatChoices = ChatChoices(),
+    val density: ListDensity = ListDensity.COMFORTABLE,
 )
 
 /**
@@ -83,6 +87,7 @@ class AppSettingsStore(
                 toolActivity = preferences.boolean(KEY_TOOL_ACTIVITY) ?: true,
                 webImages = preferences.boolean(KEY_WEB_IMAGES) ?: true,
             ),
+            density = ListDensity.entries.firstOrNull { it.name.equals(preferences.string(KEY_DENSITY), ignoreCase = true) } ?: ListDensity.COMFORTABLE,
         ),
     )
 
@@ -98,6 +103,12 @@ class AppSettingsStore(
         if (state.value.language == language) return
         state.update { it.copy(language = language) }
         preferences.setString(KEY_LANGUAGE, language.tag)
+    }
+
+    fun setDensity(density: ListDensity) {
+        if (state.value.density == density) return
+        state.update { it.copy(density = density) }
+        preferences.setString(KEY_DENSITY, density.name.lowercase())
     }
 
     fun setChat(chat: ChatChoices) {
@@ -120,6 +131,9 @@ class AppSettingsStore(
 
         /** A language tag, `en` or `ms`. */
         const val KEY_LANGUAGE: String = "settings.language"
+
+        /** `comfortable` or `compact`. */
+        const val KEY_DENSITY: String = "settings.sidebar.density"
 
         const val KEY_ENTER_SENDS: String = "settings.chat.enterSends"
         const val KEY_MODEL_PICKER: String = "settings.chat.modelPicker"

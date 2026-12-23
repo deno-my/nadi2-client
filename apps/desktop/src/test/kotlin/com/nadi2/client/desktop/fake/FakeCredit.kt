@@ -1,5 +1,6 @@
 package com.nadi2.client.desktop.fake
 
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlinx.serialization.json.Json
@@ -31,7 +32,16 @@ object FakeCredit {
 
     fun balance(usd: Double) = """{"access":true,"balanceUsd":$usd,"canManage":true}"""
 
-    const val USAGE = """{"bots":[],"modelOptions":[],"totals":{"runs":0},"models":[],"overTimeUnit":"day","overTime":[]}"""
+    /** Seven days, one of them with runs whose tokens the provider did not report. */
+    val USAGE = listOf(412_000 to 1.1, 268_000 to 0.62, 0 to 0.0, 731_000 to 2.4, null to 0.31, 590_000 to 1.7, 845_000 to 2.79).mapIndexed { i, (tokens, cost) ->
+        """{"date":"2026-12-${17 + i}","totalTokens":$tokens,"costUsd":$cost}"""
+    }.joinToString(",").let { days ->
+        """{"bots":[],"modelOptions":[],"totals":{"runs":128,"totalTokens":2846000,"costUsd":8.92,"tokensPartial":true},"models":[
+            {"provider":"anthropic","model":"claude-sonnet-5-5","hosted":true,"modelCalls":214,"inputTokens":1910000,"cachedTokens":1204000,"outputTokens":186000,"costUsd":6.72},
+            {"provider":"openai","model":"gpt-6-luna","modelCalls":61,"inputTokens":690000,"cachedTokens":120000,"outputTokens":60000,"costUsd":2.2}],"overTimeUnit":"day","overTime":[$days]}"""
+    }
+
+    val LIMITS = """[{"credentialId":"c1","name":"Claude","label":"Max","windows":[{"period":"session","usedPercent":34,"resetsAt":"${Instant.now().plusSeconds(8_000)}"},{"period":"week","usedPercent":81,"resetsAt":"${Instant.now().plusSeconds(260_000)}"}]}]"""
 
     /** For [plan]: credit from every source, the bonus expiring before the monthly credit. */
     const val CARDS = ""","monthlyCredit":{"usd":3.4,"totalUsd":5,"expiresAt":"2027-01-16T04:00:00Z"},"bonusCredit":{"usd":0.99,"expiresAt":"2026-12-31T04:00:00Z"},

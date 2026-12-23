@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Settings has a sound for alerts that need attention, and on an iPhone the way to the system's notification settings. An ordinary reply makes no sound.
+- A Mac's chat list can be compact, with a name on each row and no last message.
+- With chats in more than one organization, the unified inbox puts them in one list under an "All" tab, each with where it is from.
+- Default models: the computer-use model shows only when the main model cannot see the screen, when one is chosen or when asked for, the server's own model can have fallbacks, and a change is the account's rather than one space's.
 - The Mac's avatar opens an account menu with the credit left, how much of each linked subscription is used and when it resets, Settings and Sign out. An iPhone's Settings shows the same limits.
 - The usage chart says the day, tokens and cost of a bar on hover or tap, dates each bar when there are few, and draws a grey bar where the provider reported no tokens. An iPhone lists the tokens in, cached and out of each model.
 - Switching a plan that is ending or unpaid says what to settle first. A Mac buys an ended plan again in one step, monthly or yearly, and an iPhone says what becomes of the credit.

@@ -55,6 +55,8 @@ import com.nadi2.client.data.onboarding.StoreCredit
 import com.nadi2.client.data.onboarding.SurveyUse
 import com.nadi2.client.data.onboarding.TeamSize
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeChat
@@ -243,6 +245,25 @@ fun main(args: Array<String>) {
             shot("3a-preferences-chat", ready = inSettings, setup = { server.account = FakeAccount() }, interact = { scene ->
                 if (phone) scene.press("General")
             }) { Home(Destination.SETTINGS) }
+            shot("3a-preferences-end", ready = inSettings, setup = { server.account = FakeAccount(unifiedInbox = true) }, interact = { scene ->
+                if (phone) scene.press("General")
+                scene.reveal("Notifications")
+            }) { Home(Destination.SETTINGS) }
+            shot("3a-unified-inbox", ready = loaded, setup = { server.account = FakeAccount(unifiedInbox = true) }) { Home() }
+            if (!phone) shot("3a-compact", ready = loaded, setup = botsAtWork) { Home(density = ListDensity.COMPACT) }
+            val used = { interact: (ImageComposeScene) -> Unit -> { scene: ImageComposeScene ->
+                if (phone) scene.press("Usage")
+                scene.settle(millis = 800)
+                interact(scene)
+            } }
+            shot("2f-usage-chart", ready = inSettings, setup = withCredit(""), interact = used { it.pressNamed("tokens") }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            shot("2g-account-limits", ready = inSettings, setup = withCredit(""), interact = { if (!phone) it.press("Aina Rahman") }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
+            if (!phone) shot("2h-cannot-switch", ready = inSettings, setup = withCredit(""","cancelAtPeriodEnd":true"""), interact = { scene ->
+                scene.press("Billing")
+                scene.settle(millis = 800)
+                scene.press("Switch to yearly")
+            }) { Home(Destination.SETTINGS) }
+            shot("2h-ended", ready = inSettings, setup = withCredit(""","access":false,"state":"canceled","endedAt":"2026-12-16T04:00:00Z","currentPeriodEndsAt":null,"monthlyCredit":null"""), interact = { it.press("Billing") }) { Home(Destination.SETTINGS) }
             if (phone) shot("3a-timezone", ready = inSettings, setup = inTokyo, interact = { scene ->
                 scene.press("Keep")
                 scene.press("General")
@@ -648,15 +669,18 @@ fun main(args: Array<String>) {
         }
     }
 
+    val failed = mutableListOf<String>()
     for (shot in shots) {
         if (only != null && only.split(',').none(shot.fileName::startsWith)) continue
-        val png = render(out, shot)
+        // One that fails leaves the others to be drawn, and fails the run at its end.
+        val png = runCatching { render(out, shot) }.onFailure { failed += shot.fileName }.getOrNull()
         val reference = mockups?.let { File(it, "${if (shot.screen in CARD_SCREENS) "04-" else ""}${shot.screen.removePrefix("steps-")}-${shot.device.label}-${if (shot.dark) "dark" else "light"}.png") }
         if (png != null && reference != null && reference.isFile) {
             compare(reference, png, File(out, "compare/${shot.fileName}"))
         }
     }
     println("Wrote screenshots to ${out.absolutePath}")
+    check(failed.isEmpty()) { "Not drawn: $failed" }
 }
 
 /** Both buttons, neither of which leads anywhere. */
@@ -720,6 +744,7 @@ private fun Home(start: HomeStart) = Home(Destination.CHATS, start = start)
 @Composable
 private fun Home(
     destination: Destination = Destination.CHATS,
+    density: ListDensity = ListDensity.COMFORTABLE,
     listOpen: Boolean = true,
     start: HomeStart = HomeStart(),
     chatPaneHeader: ChatHeader? = null,
@@ -727,8 +752,8 @@ private fun Home(
 ) {
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
-    val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)) }
-    HomeScreen(session, signedIn, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
+    val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)).also { it.setString(AppSettingsStore.KEY_DENSITY, density.name) } }
+    HomeScreen(session, signedIn, remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
 }
 
 /** A chat specimen: the whole phone screen, or the Mac home with the specimen in its chat pane. */
@@ -861,9 +886,9 @@ private fun ImageComposeScene.reveal(text: String) {
     settle(millis = 700)
 }
 
-/** Presses the button whose name for screen readers starts with [name]. */
+/** Presses the button whose name for screen readers contains [name]. */
 private fun ImageComposeScene.pressNamed(name: String) {
-    val node = nodes().last { n -> SemanticsActions.OnClick in n.config && n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(name) } }
+    val node = nodes().last { n -> SemanticsActions.OnClick in n.config && n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { name in it } }
     node.config[SemanticsActions.OnClick].action?.invoke()
     settle(millis = 700)
 }

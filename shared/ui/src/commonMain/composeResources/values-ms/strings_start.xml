@@ -78,4 +78,13 @@
     <string name="start_ready">Anda sudah sedia.</string>
     <string name="start_ready_credit">Kami telah menambah kredit percuma $%1$s untuk anda bermula. %2$s memerlukan kredit atau AI anda sendiri untuk terus berfungsi.</string>
     <string name="start_ready_detail">%1$s memerlukan kredit atau AI anda sendiri untuk terus berfungsi.</string>
+    <string name="settings_density">Kepadatan bar sisi</string>
+    <string name="settings_density_comfortable">Selesa</string>
+    <string name="settings_density_compact">Padat</string>
+    <string name="settings_inbox">Peti masuk</string>
+    <string name="settings_unified_inbox">Peti masuk bersatu</string>
+    <string name="settings_notifications">Pemberitahuan</string>
+    <string name="settings_sounds">Bunyi untuk makluman yang perlu perhatian</string>
+    <string name="settings_sounds_short">Bunyi untuk makluman penting</string>
+    <string name="settings_notifications_open">Tetapan pemberitahuan</string>
 </resources>

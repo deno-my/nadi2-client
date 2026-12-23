@@ -78,4 +78,13 @@
     <string name="start_ready">You’re ready.</string>
     <string name="start_ready_credit">We’ve added $%1$s of free credit to get you started. %2$s needs credit or your own AI to keep working.</string>
     <string name="start_ready_detail">%1$s needs credit or your own AI to keep working.</string>
+    <string name="settings_density">Sidebar density</string>
+    <string name="settings_density_comfortable">Comfortable</string>
+    <string name="settings_density_compact">Compact</string>
+    <string name="settings_inbox">Inbox</string>
+    <string name="settings_unified_inbox">Unified inbox</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_sounds">Sound for alerts that need attention</string>
+    <string name="settings_sounds_short">Sound for important alerts</string>
+    <string name="settings_notifications_open">Notification settings</string>
 </resources>

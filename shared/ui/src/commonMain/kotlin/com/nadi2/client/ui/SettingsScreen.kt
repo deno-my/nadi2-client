@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -63,6 +64,7 @@ import com.nadi2.client.core.appVersion
 import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.Appearance
 import com.nadi2.client.data.settings.ChatChoices
+import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmDialog
@@ -88,8 +90,14 @@ import com.nadi2.client.ui.resources.settings_chat_model_picker
 import com.nadi2.client.ui.resources.settings_chat_stream
 import com.nadi2.client.ui.resources.settings_chat_tools
 import com.nadi2.client.ui.resources.settings_chat_web_images
+import com.nadi2.client.ui.resources.settings_density
+import com.nadi2.client.ui.resources.settings_density_comfortable
+import com.nadi2.client.ui.resources.settings_density_compact
+import com.nadi2.client.ui.resources.settings_inbox
 import com.nadi2.client.ui.resources.settings_language
 import com.nadi2.client.ui.resources.settings_language_footer
+import com.nadi2.client.ui.resources.settings_notifications
+import com.nadi2.client.ui.resources.settings_notifications_open
 import com.nadi2.client.ui.resources.settings_preferences
 import com.nadi2.client.ui.resources.settings_saved_account
 import com.nadi2.client.ui.resources.settings_sections
@@ -98,6 +106,8 @@ import com.nadi2.client.ui.resources.settings_sign_out_confirm_computer
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_device
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_title
 import com.nadi2.client.ui.resources.settings_signing_out
+import com.nadi2.client.ui.resources.settings_sounds
+import com.nadi2.client.ui.resources.settings_sounds_short
 import com.nadi2.client.ui.resources.settings_theme_dark
 import com.nadi2.client.ui.resources.settings_theme_light
 import com.nadi2.client.ui.resources.settings_theme_system
@@ -105,6 +115,7 @@ import com.nadi2.client.ui.resources.settings_time_zone
 import com.nadi2.client.ui.resources.settings_time_zone_unset
 import com.nadi2.client.ui.resources.settings_time_zone_use
 import com.nadi2.client.ui.resources.settings_title
+import com.nadi2.client.ui.resources.settings_unified_inbox
 import com.nadi2.client.ui.resources.settings_version
 import com.nadi2.client.ui.resources.zone_failed
 import com.nadi2.client.ui.theme.Nadi2Layout
@@ -173,6 +184,9 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, modifier: Modifier 
             onTimeZoneChange = viewModel::setTimeZone,
             onSignOut = viewModel::requestSignOut,
             onChatChange = viewModel::setChat,
+            onSoundsChange = viewModel::setSounds,
+            onDensityChange = viewModel::setDensity,
+            onUnifiedInboxChange = viewModel::setUnifiedInbox,
             models = SettingsPages(
                 title = providerPageTitle(providersState),
                 page = providersState.page,
@@ -219,10 +233,13 @@ fun SettingsContent(
     billing: SettingsPages,
     modifier: Modifier = Modifier,
     onChatChange: (ChatChoices) -> Unit = {},
+    onSoundsChange: (Boolean) -> Unit = {},
+    onDensityChange: (ListDensity) -> Unit = {},
+    onUnifiedInboxChange: (Boolean) -> Unit = {},
 ) {
     val ownPages: @Composable (SettingsPages) -> Unit = { key(it.page) { DesktopSettingsPage(it.title, modifier, it.onBack) { it.content() } } }
     when (val shown = state.shownPage) {
-        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange) }
+        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onDensityChange, onUnifiedInboxChange) }
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
         // A place of its own here, outside Settings.
@@ -365,6 +382,9 @@ private fun GeneralSettings(
     onTimeZoneChange: (String) -> Unit,
     onSignOut: () -> Unit,
     onChatChange: (ChatChoices) -> Unit,
+    onSoundsChange: (Boolean) -> Unit,
+    onDensityChange: (ListDensity) -> Unit,
+    onUnifiedInboxChange: (Boolean) -> Unit,
 ) {
     val accountState by account.state.collectAsStateWithLifecycle()
     AccountSection(account, accountState, state.account)
@@ -377,6 +397,7 @@ private fun GeneralSettings(
     Column {
         SettingsSection(stringResource(Res.string.settings_preferences), footer = stringResource(Res.string.settings_saved_account)) {
             custom { AppearanceRow(state.appearance, onAppearanceChange) }
+            custom { DensityRow(state.density, onDensityChange) }
             custom {
                 SelectRow(languageLabel, state.languages.map { SelectOption(it.tag, it.nativeName) }, state.language.tag) { tag -> AppLanguage.fromTag(tag)?.let(onLanguageChange) }
             }
@@ -388,7 +409,9 @@ private fun GeneralSettings(
         }
         if (state.zoneFailed) ErrorLine(stringResource(Res.string.zone_failed), Modifier.padding(top = Nadi2Spacing.sm))
     }
+    InboxSettings(state, onUnifiedInboxChange)
     ChatSwitches(state.chat, state.chatFailed, onChatChange)
+    NotificationSettings(state, onSoundsChange)
     SecuritySection(account, accountState)
     DeleteSection(account, accountState)
     AccountQuestions(account, accountState, state.account)
@@ -442,7 +465,9 @@ internal fun PhoneGeneral(state: SettingsUiState, viewModel: SettingsViewModel) 
         }
         if (state.zoneFailed) ErrorLine(stringResource(Res.string.zone_failed), Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.sm))
     }
+    InboxSettings(state, viewModel::setUnifiedInbox)
     ChatSwitches(state.chat, state.chatFailed, viewModel::setChat)
+    NotificationSettings(state, viewModel::setSounds)
 }
 
 /** The switches for how chats look and behave. */
@@ -462,7 +487,46 @@ private fun ChatSwitches(chat: ChatChoices, failed: Boolean, onChange: (ChatChoi
             row(tools, trailing = SettingsTrailing.Switch(chat.toolActivity) { onChange(chat.copy(toolActivity = it)) })
             row(images, trailing = SettingsTrailing.Switch(chat.webImages) { onChange(chat.copy(webImages = it)) })
         }
-        if (failed) ErrorLine(stringResource(Res.string.settings_chat_failed), Modifier.padding(start = if (desktop) 0.dp else Nadi2Spacing.lg, end = if (desktop) 0.dp else Nadi2Spacing.lg, top = Nadi2Spacing.sm))
+        if (failed) SwitchFailed()
+    }
+}
+
+/** The chats of several organizations in one list, for those in more than one. */
+@Composable
+private fun InboxSettings(state: SettingsUiState, onChange: (Boolean) -> Unit) {
+    val on = state.account.chat?.unifiedInbox ?: return
+    val unified = stringResource(Res.string.settings_unified_inbox)
+    Column {
+        SettingsSection(stringResource(Res.string.settings_inbox)) { row(unified, trailing = SettingsTrailing.Switch(on, onChange)) }
+        if (state.inboxFailed) SwitchFailed()
+    }
+}
+
+/** The link to this app's notifications in the system's settings; null where the system has none. */
+internal expect val notificationSettingsUrl: String?
+
+@Composable
+private fun SwitchFailed() {
+    val side = if (Nadi2Theme.isDesktop) 0.dp else Nadi2Spacing.lg
+    ErrorLine(stringResource(Res.string.settings_chat_failed), Modifier.padding(start = side, end = side, top = Nadi2Spacing.sm))
+}
+
+/** The sound of alerts, which the account keeps, and the way to the system's own settings. */
+@Composable
+private fun NotificationSettings(state: SettingsUiState, onSounds: (Boolean) -> Unit) {
+    val desktop = Nadi2Theme.isDesktop
+    val sounds = state.account.chat?.sounds
+    val settings = notificationSettingsUrl
+    if (sounds == null && settings == null) return
+    val browser = LocalUriHandler.current
+    val label = stringResource(if (desktop) Res.string.settings_sounds else Res.string.settings_sounds_short)
+    val open = stringResource(Res.string.settings_notifications_open)
+    Column {
+        SettingsSection(stringResource(Res.string.settings_notifications)) {
+            if (sounds != null) row(label, trailing = SettingsTrailing.Switch(sounds, onSounds))
+            if (settings != null) row(open, trailing = SettingsTrailing.Chevron, onClick = { runCatching { browser.openUri(settings) } })
+        }
+        if (state.soundsFailed) SwitchFailed()
     }
 }
 
@@ -534,6 +598,18 @@ private fun themeSegments() = listOf(
     Segment(Appearance.LIGHT, stringResource(Res.string.settings_theme_light), Nadi2Icons.Sun),
     Segment(Appearance.DARK, stringResource(Res.string.settings_theme_dark), Nadi2Icons.Moon),
 )
+
+@Composable
+private fun DensityRow(density: ListDensity, onChange: (ListDensity) -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = Nadi2Theme.dimens.settingsRowHeight).padding(horizontal = Nadi2Spacing.lg, vertical = Nadi2Spacing.sm),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(stringResource(Res.string.settings_density), Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control)
+    SegmentedControl(
+        listOf(Segment(ListDensity.COMFORTABLE, stringResource(Res.string.settings_density_comfortable)), Segment(ListDensity.COMPACT, stringResource(Res.string.settings_density_compact))),
+        density, onChange, Modifier.width(240.dp),
+    )
+}
 
 @Composable
 private fun AppearanceRow(appearance: Appearance, onChange: (Appearance) -> Unit) = Row(
