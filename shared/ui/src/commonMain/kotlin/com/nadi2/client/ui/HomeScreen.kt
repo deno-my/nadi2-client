@@ -111,6 +111,8 @@ import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.serverRoutes
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.ListDensity
+import com.nadi2.client.data.spaces.InviteLink
+import com.nadi2.client.data.spaces.InviteLinksApi
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatApi
 import com.nadi2.client.data.thread.ChatFileCache
@@ -206,6 +208,7 @@ import com.nadi2.client.ui.resources.settings_close
 import com.nadi2.client.ui.resources.settings_style_request
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.templates_add_from
+import com.nadi2.client.ui.spaces.JoinQuestion
 import com.nadi2.client.ui.spaces.Organizations
 import com.nadi2.client.ui.spaces.SwitchFailed
 import com.nadi2.client.ui.speech.Dictation
@@ -764,8 +767,9 @@ private fun HomeContent(
     var newRoutine by remember { mutableStateOf<Pair<String, NewRoutine>?>(null) }
     // A routine run's reply to show when its chat opens: the chat's key and the message.
     var jumpToMessage by remember { mutableStateOf<Pair<Any, String>?>(null) }
+    var joining by remember { mutableStateOf<InviteLink?>(null) }
     val trusted = remember(routes) { TrustedLinks(session.appTransport(), routes) }
-    val links = ChatLinks(signedIn.config.baseUrl, trusted, openAll = account.chat?.openLinks == true)
+    val links = ChatLinks(signedIn.config.baseUrl, trusted, openAll = account.chat?.openLinks == true, onInvite = { link: InviteLink -> joining = link }.takeIf { ServerRoute.PREVIEW_INVITE in routes })
     val openVoice: (() -> Unit)? = if (ServerRoute.VOICE_SETTINGS in routes) ({
         settingsModel.openPage(SettingsPage.VOICE)
         destination = Destination.SETTINGS
@@ -1357,6 +1361,13 @@ private fun HomeContent(
     }
 
     SignOutQuestion(settingsModel, settingsState)
+    joining?.let { link ->
+        val invites = remember { InviteLinksApi(session.appTransport()) }
+        JoinQuestion(invites, link, onJoined = {
+            joining = null
+            organizations.enter(it)
+        }, onDismiss = { joining = null })
+    }
     referral?.takeIf { inviting }?.let { InviteFriend(it, onDismiss = { inviting = false }) }
     ZoneDialog(notices, noticesModel::switchZone, noticesModel::keepZone)
     deleting?.let { row ->

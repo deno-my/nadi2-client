@@ -135,4 +135,20 @@ class OrganizationsTest {
         // Nothing starts over: the inbox shows both.
         assertEquals(0, organizations.state.value.turn)
     }
+
+    @Test
+    fun aSpaceJustJoinedOpensInItsOwnOrganization() = runTest {
+        preferences.setString(SPACE_KEY, "a2")
+        val session = session(organization("a", "a1", "a2"), organization("b", "b1", "b2"))
+        val organizations = Organizations(session, preferences, backgroundScope)
+        organizations.load()
+        organizations.enter("b2")
+        runCurrent()
+        assertEquals("b1" to "b2", session.homeSpace.value to preferences.string(SPACE_KEY))
+        assertEquals(1, organizations.state.value.turn)
+        // The one left behind opens where it was.
+        organizations.switch(organizations.state.value.choices[0])
+        runCurrent()
+        assertEquals("a2", preferences.string(SPACE_KEY))
+    }
 }

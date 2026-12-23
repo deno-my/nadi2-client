@@ -105,6 +105,7 @@ class FakeAccount(
             plan = "active"
             ok(planJson())
         }
+        "/api/app/invitations/i1" -> ok("""{"organizationName":"Mei's bakery","inviterName":"Mei Tan"}""")
         "/api/app/organizations" -> ok("""{"activeOrganizationId":"o1","organizations":[${organization("o1", "Aina", "personal")}${if (unifiedInbox || twoOrganizations) "," + organization("o2", "Acme", "work", unread = true) else ""}]}""")
         "/api/app/me/preferences" -> {
             body.text("timezone")?.let { timeZone = it }

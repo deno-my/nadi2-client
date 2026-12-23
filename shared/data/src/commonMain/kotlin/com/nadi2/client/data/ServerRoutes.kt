@@ -14,6 +14,9 @@ enum class ServerRoute(val method: String, val path: String) {
 
     /** A server with it also deletes a space and chooses what one can use. */
     RENAME_SPACE("POST", "/spaces/{spaceId}"),
+
+    /** A server with it also says who sent an invitation to an organization. */
+    PREVIEW_INVITE("POST", "/space-invites/preview"),
     CREATE_SECTION("POST", "/bot-sections"),
     RENAME_SECTION("POST", "/bot-sections/{sectionId}"),
     REMOVE_SECTION("POST", "/bot-sections/{sectionId}/remove"),

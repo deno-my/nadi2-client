@@ -104,15 +104,32 @@ class Organizations(private val session: SessionManager, private val preferences
             when (val answer = Nadi2AppApi(session.appTransport { to.home }).spacesList(inbox = true)) {
                 is Nadi2Result.Failure -> mutableState.update { it.copy(failed = to to answer.error) }
                 is Nadi2Result.Success -> {
-                    val from = state.value.active
-                    val shown = preferences.string(SPACE_KEY)
-                    if (from != null && shown != null && shown in from.spaceIds) preferences.setString(lastSpace(from), shown)
+                    state.value.active?.let(::leave)
                     preferences.setString(SPACE_KEY, to.landing(preferences.string(lastSpace(to))))
                     use(to)
                     mutableState.update { it.copy(turn = it.turn + 1) }
                 }
             }
         }
+    }
+
+    /** Opens a space the person has just joined, in whichever organization it is. */
+    fun enter(spaceId: String) {
+        switching?.cancel()
+        switching = scope.launch {
+            load()
+            val now = state.value
+            now.active?.let(::leave)
+            preferences.setString(SPACE_KEY, spaceId)
+            now.choices.firstOrNull { spaceId in it.spaceIds }?.let(::use)
+            mutableState.update { it.copy(turn = it.turn + 1) }
+        }
+    }
+
+    /** Remembers the space to open when the person comes back to [from]. */
+    private fun leave(from: Organization) {
+        val shown = preferences.string(SPACE_KEY)
+        if (shown != null && shown in from.spaceIds) preferences.setString(lastSpace(from), shown)
     }
 
     fun stay() = mutableState.update { it.copy(failed = null) }
