@@ -208,8 +208,13 @@ class SessionManager(
         val still = appApi().me()
         if ((still as? Nadi2Result.Failure)?.error !is Nadi2Error.Unauthorized) return
         // Someone may have signed in again meanwhile.
-        if ((state.value as? SessionState.SignedIn)?.token != token) return
-        forget(signedIn.config)
+        onAccountDeleted(token)
+    }
+
+    /** The account is gone and [token] with it, so nothing is asked of the server. */
+    suspend fun onAccountDeleted(token: String) {
+        val signedIn = state.value as? SessionState.SignedIn ?: return
+        if (signedIn.token == token) forget(signedIn.config)
     }
 
     private val mutableHomeSpace = MutableStateFlow<String?>(null)

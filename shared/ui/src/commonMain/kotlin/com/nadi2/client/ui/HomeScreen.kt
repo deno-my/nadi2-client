@@ -517,7 +517,7 @@ private fun HomeContent(
             },
             onNameChanged = settingsModel::readAccount,
             onPasswordChanged = session::onPasswordChanged,
-            onDeleted = { session.onSessionRefused(signedIn.token) },
+            onDeleted = { session.onAccountDeleted(signedIn.token) },
             passwordChanged = signedIn.passwordChanged,
             access = AppApiAccountAccess(session.appTransport()),
             devicePasskeys = social.passkeys,
