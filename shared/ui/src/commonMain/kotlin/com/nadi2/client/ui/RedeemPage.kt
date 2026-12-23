@@ -52,7 +52,7 @@ import org.jetbrains.compose.resources.stringResource
 /** The longest credit code the server takes. */
 private const val MAX_CREDIT_CODE = 64
 
-/** Redeeming a credit code. An account whose address is not verified first enters the code emailed to it. */
+/** Redeeming a credit code, which only a computer offers. An account whose address is not verified first enters the code emailed to it. */
 @Composable
 internal fun RedeemPage(viewModel: BillingViewModel, state: RedeemState, email: String, onDone: () -> Unit) {
     val added = state.addedCents
@@ -70,43 +70,39 @@ private fun EnterCode(viewModel: BillingViewModel, state: RedeemState) = Column(
     val redeem = { if (ready) viewModel.redeem(code.text.toString()) }
     FormField(code, stringResource(Res.string.redeem_code), "", FormFieldKind.EMAIL, maxLength = MAX_CREDIT_CODE, onDone = redeem)
     state.error?.let { RedeemError(it) }
-    Spacer(Modifier.height(if (Nadi2Theme.isDesktop) 16.dp else 20.dp))
+    Spacer(Modifier.height(16.dp))
     FormButton(stringResource(Res.string.redeem_submit), redeem, busy = state.busy, enabled = ready)
 }
 
 @Composable
 private fun VerifyAddress(viewModel: BillingViewModel, state: RedeemState, email: String) = Column(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
-    val desktop = Nadi2Theme.isDesktop
     val code = rememberTextFieldState()
     val ready = code.text.length == SignInViewModel.CODE_LENGTH && !state.busy
     val redeem = { if (code.text.length == SignInViewModel.CODE_LENGTH) viewModel.verifyAddress(code.text.toString()) }
     // A refused code has to be typed again.
     LaunchedEffect(state.error) { if (state.error != null) code.clearText() }
     Text(stringResource(Res.string.signin_code_sent, email), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
-    Spacer(Modifier.height(if (desktop) 14.dp else 18.dp))
-    CodeField(code, onDone = redeem, centered = !desktop)
+    Spacer(Modifier.height(14.dp))
+    CodeField(code, onDone = redeem, centered = false)
     state.error?.let { RedeemError(it) }
-    Spacer(Modifier.height(if (desktop) 14.dp else 18.dp))
-    val submit = stringResource(Res.string.redeem_submit)
-    if (desktop) Nadi2Button(submit, redeem, size = ButtonSize.SMALL, enabled = ready, busy = state.busy) else FormButton(submit, redeem, busy = state.busy, enabled = ready)
-    Spacer(Modifier.height(if (desktop) 14.dp else 4.dp))
+    Spacer(Modifier.height(14.dp))
+    Nadi2Button(stringResource(Res.string.redeem_submit), redeem, size = ButtonSize.SMALL, enabled = ready, busy = state.busy)
+    Spacer(Modifier.height(14.dp))
     FormLink(stringResource(Res.string.signin_code_new), {
         code.clearText()
         viewModel.sendAddressCode()
-    }, if (desktop) Modifier else Modifier.fillMaxWidth())
+    })
 }
 
 @Composable
-private fun Added(cents: Int, onDone: () -> Unit) = Column(Modifier.fillMaxWidth().padding(top = if (Nadi2Theme.isDesktop) 40.dp else 72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    val desktop = Nadi2Theme.isDesktop
+private fun Added(cents: Int, onDone: () -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     val green = Nadi2Theme.colors.success
-    Box(Modifier.size(if (desktop) 48.dp else 56.dp).clip(CircleShape).background(green.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { Nadi2Icon(Nadi2Icons.Check, if (desktop) 22.dp else 26.dp, green) }
+    Box(Modifier.size(48.dp).clip(CircleShape).background(green.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { Nadi2Icon(Nadi2Icons.Check, 22.dp, green) }
     Text(
         stringResource(Res.string.redeem_added, dollars(cents / 100.0)), Modifier.padding(top = 14.dp, bottom = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
         color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.headline, textAlign = TextAlign.Center,
     )
-    val open = stringResource(Res.string.redeem_open, AppInfo.NAME)
-    if (desktop) Nadi2Button(open, onDone, size = ButtonSize.SMALL) else FormButton(open, onDone)
+    Nadi2Button(stringResource(Res.string.redeem_open, AppInfo.NAME), onDone, size = ButtonSize.SMALL)
 }
 
 /** Under the field, at its start as on the web. */

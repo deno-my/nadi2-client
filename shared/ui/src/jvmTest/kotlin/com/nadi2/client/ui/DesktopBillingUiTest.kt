@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -56,7 +57,7 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 
-/** Billing and Usage as a computer shows them. */
+/** Billing and Usage as a computer shows them, and what a phone's Billing leaves out. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class DesktopBillingUiTest {
     private val ends = Instant.parse("2027-01-16T04:00:00Z")
@@ -73,12 +74,12 @@ class DesktopBillingUiTest {
     @AfterTest
     fun resetMain() = Dispatchers.resetMain()
 
-    private fun page(plan: PlanStatus, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+    private fun page(plan: PlanStatus, formFactor: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
         val model = BillingViewModel(FakeApi(Nadi2Result.Success(plan), plan), billing, { Nadi2Result.Success(18.4) }, { ServerRoute.entries.toSet() }, PlanSale.Browser, { opened += it }, { null }, CoroutineScope(Dispatchers.Unconfined))
         model.open()
         setContent {
             val state by model.state.collectAsState()
-            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+            Nadi2Theme(darkTheme = false, formFactor = formFactor) {
                 Box(Modifier.requiredSize(900.dp, 768.dp)) { Column(Modifier.verticalScroll(rememberScrollState())) { BillingPageContent(model, state, {}) } }
             }
         }
@@ -97,6 +98,18 @@ class DesktopBillingUiTest {
         onNodeWithText("Continue to checkout").performClick()
         assertEquals("add 37", billing.done.last())
         assertEquals(listOf("https://pay.example.test/credit"), opened)
+    }
+
+    @Test
+    fun aComputerOffersToRedeemACode() = page(plan) {
+        onNodeWithText("Redeem a code").performScrollTo().performClick()
+        onNodeWithText("Redeem a code").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPhoneNeverOffersToRedeemACode() = page(plan, Nadi2FormFactor.TOUCH) {
+        onNodeWithText("Never expires.", substring = true).assertExists()
+        onNodeWithText("Redeem a code").assertDoesNotExist()
     }
 
     @Test

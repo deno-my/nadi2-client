@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Billing: redeem a credit code. An account whose email is not verified enters the code emailed to it first.
+- Billing on a Mac: redeem a credit code. An account whose email is not verified enters the code emailed to it first. iPhone and Android phones do not offer it, because of Apple's rules.
 - Account: add a passkey, link Apple or your organization's sign-in, make API keys, export and import your data, and sign in again to delete an account without a password. A new account is offered a passkey once.
 - Sign in with a code sent by email, by leaving the password empty, and with a passkey once the app is tied to the server's domain.
 - Settings has Bot style: Custom makes a bot that draws matching pictures for the others, and opens its chat with the request ready to send.

@@ -151,14 +151,15 @@ internal fun BillingPageContent(viewModel: BillingViewModel, state: BillingUiSta
                 DesktopSubscription(viewModel, state, plan)
                 state.balanceUsd?.let { CreditCards(viewModel, state, plan, it) }
                 state.transactions?.let { DesktopTransactions(it, state.catalog, onShowCredit) }
+                // Computers only: Apple's rules keep an app on a phone from adding paid credit with a code.
+                if (state.canRedeem) {
+                    val redeem = stringResource(Res.string.redeem_title)
+                    SettingsSection(null) { row(redeem, trailing = SettingsTrailing.Chevron, onClick = viewModel::openRedeem) }
+                }
             } else {
                 PhoneSubscription(viewModel, state, plan)
                 state.balanceUsd?.let { CreditCards(viewModel, state, plan, it) }
                 state.transactions?.let { PhoneTransactions(it, state.catalog, onShowCredit) }
-            }
-            if (state.canRedeem) {
-                val redeem = stringResource(Res.string.redeem_title)
-                SettingsSection(null) { row(redeem, trailing = SettingsTrailing.Chevron, onClick = viewModel::openRedeem) }
             }
             BillingQuestions(viewModel, state, plan)
         }

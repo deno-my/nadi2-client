@@ -263,7 +263,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
         state.openPage == SettingsPage.BILLING -> {
             for (page in setOf(BillingPage.PLAN, billingState.page)) add(
                 PhonePage(page) {
-                    SheetPage(billingPageTitle(billingState, page), onBack = back, onClose = close) { BillingPageContent(billing, billingState, models.showCredit, state.account.email.orEmpty(), close, page) }
+                    SheetPage(billingPageTitle(billingState, page), onBack = back, onClose = close) { BillingPageContent(billing, billingState, models.showCredit, page = page) }
                 },
             )
             if (usageState.page == UsagePage.CREDIT) add(creditPage)

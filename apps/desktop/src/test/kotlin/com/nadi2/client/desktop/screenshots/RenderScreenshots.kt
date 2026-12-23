@@ -337,30 +337,38 @@ fun main(args: Array<String>) {
                 if (!phone) scene.press("Aina Rahman") else scene.reveal("Sign out")
                 scene.press("Invite friends")
             }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
-            fun redeemShot(screen: String, verified: Boolean = true, interact: (ImageComposeScene) -> Unit) = shot(screen, ready = inSettings, setup = {
-                withCredit("")()
-                server.account.verified = verified
-            }, interact = { scene ->
+            // Redeeming a code is for computers: a phone's Billing goes without the row.
+            if (phone) shot("2h-billing-no-redeem", ready = inSettings, setup = withCredit(""), interact = { scene ->
                 scene.press("Billing")
                 scene.settle(millis = 800)
-                scene.reveal("Redeem a code")
-                scene.press("Redeem a code")
-                scene.settle(millis = 400)
-                scene.typeInto("Code", "WELCOME-2026")
-                interact(scene)
+                scene.reveal("Show all")
             }) { Home(Destination.SETTINGS) }
-            redeemShot("2h-redeem") {}
-            redeemShot("2h-redeem-done") { it.press("Redeem") }
-            redeemShot("2h-redeem-verify", verified = false) { scene ->
-                scene.press("Redeem")
-                scene.settle(millis = 500)
-                scene.typeInto("Code", "418")
+            if (!phone) {
+                fun redeemShot(screen: String, verified: Boolean = true, interact: (ImageComposeScene) -> Unit) = shot(screen, ready = inSettings, setup = {
+                    withCredit("")()
+                    server.account.verified = verified
+                }, interact = { scene ->
+                    scene.press("Billing")
+                    scene.settle(millis = 800)
+                    scene.reveal("Redeem a code")
+                    scene.press("Redeem a code")
+                    scene.settle(millis = 400)
+                    scene.typeInto("Code", "WELCOME-2026")
+                    interact(scene)
+                }) { Home(Destination.SETTINGS) }
+                redeemShot("2h-redeem") {}
+                redeemShot("2h-redeem-done") { it.press("Redeem") }
+                redeemShot("2h-redeem-verify", verified = false) { scene ->
+                    scene.press("Redeem")
+                    scene.settle(millis = 500)
+                    scene.typeInto("Code", "418")
+                }
+                shot("2h-billing-redeem-row", ready = inSettings, setup = withCredit(""), interact = { scene ->
+                    scene.press("Billing")
+                    scene.settle(millis = 800)
+                    scene.reveal("Redeem a code")
+                }) { Home(Destination.SETTINGS) }
             }
-            shot("2h-billing-redeem-row", ready = inSettings, setup = withCredit(""), interact = { scene ->
-                scene.press("Billing")
-                scene.settle(millis = 800)
-                scene.reveal("Redeem a code")
-            }) { Home(Destination.SETTINGS) }
             if (!phone) shot("2h-cannot-switch", ready = inSettings, setup = withCredit(""","cancelAtPeriodEnd":true"""), interact = { scene ->
                 scene.press("Billing")
                 scene.settle(millis = 800)
