@@ -130,4 +130,8 @@
     <string name="composer_settings_usage">Tetapan: Penggunaan</string>
     <string name="composer_side_chat">Chat sampingan</string>
     <string name="composer_remove_skill">Buang skill %1$s</string>
+    <string name="side_chat_close">Tutup chat sampingan</string>
+    <string name="side_chat_needs_message">Hantar mesej sebelum memulakan chat sampingan.</string>
+    <string name="side_chat_text_only">Buka Chat sampingan dahulu untuk melampirkan fail atau membalas.</string>
+    <string name="side_chat_not_started">Tidak dapat memulakan chat sampingan.</string>
 </resources>

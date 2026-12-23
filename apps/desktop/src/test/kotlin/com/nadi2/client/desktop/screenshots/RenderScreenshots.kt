@@ -613,6 +613,15 @@ fun main(args: Array<String>) {
             chatShot("chat-table-expanded", wideTable) { it.press("Expand table") }
             for ((screen, cards) in DRAWING_SCREENS) chatShot(screen, cards, interact = { it.settle(millis = 4_000) })
             chatShot("chat-large-paste", wideTable) { it.typeInto("", PASTED) }
+            val aside = {
+                server.sideChats = """[{"id":"side-1","messageId":"c2","question":"Is breakfast worth it at Areca?"}]"""
+                server.sideThread = SIDE_CHAT.json()
+            }
+            chatShot("side-chat-line", MESSAGE_SCREENS.getValue("table-narrow"), setup = aside)
+            chatShot("side-chat", MESSAGE_SCREENS.getValue("table-narrow"), setup = aside) {
+                it.press("Side chat")
+                it.settle(millis = 1_500)
+            }
             chatShot("composer-slash", wideTable) { it.typeInto("", "/") }
             chatShot("composer-skill", wideTable) {
                 it.typeInto("", "/trip")

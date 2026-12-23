@@ -119,6 +119,8 @@ A saved page is a card in the chat (`PagePreviewCard`), up to 560 wide, with the
 
 On a computer a page opens at the right of the chat, which narrows to 380, with Download, Share, full size and close in a bar 44 high; with no room for both it covers the chat. On a phone it takes the messages' place, with the composer still there. The page is drawn by the system's web view with no session of the app's (`PageWeb`). On a Mac that view lies over the window, so anything drawn over the page must call `CoversNativeViews`.
 
+A side chat (`SideChatPane`) takes the page's place at the right, 380 wide, with its name and a close button in a bar as high as the chat's. The profile, a page and a side chat close one another. On a phone it slides over the chat.
+
 A video shows its first picture, its length, name and size, and plays over the window (`VideoStage`). Space plays and pauses, the left and right arrows skip 5 seconds and Escape closes. At full screen the controls go away while it plays. macOS (Apple silicon) and iOS play videos in the app; elsewhere a video is a file card.
 
 ## Tables, diagrams and maths

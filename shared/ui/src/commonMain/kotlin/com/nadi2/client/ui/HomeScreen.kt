@@ -103,7 +103,9 @@ import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.serverRoutes
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.thread.ChatApi
+import com.nadi2.client.data.thread.SideChatsStore
 import com.nadi2.client.data.thread.SlashAction
+import com.nadi2.client.data.thread.sideChatStart
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatFileCache
@@ -375,9 +377,9 @@ private fun HomeContent(
             saveChat = { session.appApi().preferencesUpdate(PreferencesUpdateRequest(chatPreferences = PreferencesUpdateRequest.ChatPreferences(it.modelPicker, it.streamReplies, it.sounds, it.unifiedInbox))) is Nadi2Result.Success },
             loadCustomStyle = {
                 serverRoutes(session.appTransport())?.contains(ServerRoute.AVATAR_DESIGNER) == true &&
-                    (AvatarDesigner(session.appTransport(shownSpaceId)).available() as? Nadi2Result.Success)?.value == true
+                    (AvatarDesigner(session.appTransport(spaceId = shownSpaceId)).available() as? Nadi2Result.Success)?.value == true
             },
-            designBots = { request -> (AvatarDesigner(session.appTransport(shownSpaceId)).create(request) as? Nadi2Result.Success)?.let { openDesigner[0]?.invoke(it.value) } == true },
+            designBots = { request -> (AvatarDesigner(session.appTransport(spaceId = shownSpaceId)).create(request) as? Nadi2Result.Success)?.let { openDesigner[0]?.invoke(it.value) } == true },
             saveLanguage = { session.appApi().preferencesUpdate(PreferencesUpdateRequest(locale = it.tag)) is Nadi2Result.Success },
         )
     }
@@ -678,6 +680,9 @@ private fun HomeContent(
                 }
             },
             draft = drafts.of(row),
+            sideDraft = { drafts.ofSide(row, it) },
+            profileOpen = wide && profileBot != null,
+            onSideChat = { if (wide) profileBot = null },
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
             bots = botsIn(row.spaceId),
@@ -1276,6 +1281,11 @@ private fun OpenChat(
     onJumpHandled: () -> Unit = {},
     /** Does what the `/` menu's Chat Settings and Settings lines say. */
     onSlashAction: ((SlashAction) -> Unit)? = null,
+    /** What waits in the composer of one of the chat's side chats. */
+    sideDraft: (sideChatId: String) -> ChatDraft = { ChatDraft() },
+    /** A computer has room for one thing beside the chat: the profile, a page or a side chat. */
+    profileOpen: Boolean = false,
+    onSideChat: () -> Unit = {},
 ) {
     key(row.key) {
         val scope = rememberCoroutineScope()
@@ -1301,22 +1311,40 @@ private fun OpenChat(
             remember { ChatApi(session.appTransport { row.spaceId }) }.takeIf { ServerRoute.SKILLS in routes },
             appCards?.model, row.target.botId,
             actions = if (onSlashAction == null) emptyList() else SlashAction.entries.filter {
+                // The chat adds Side chat itself where it has them.
                 it != SlashAction.SIDE_CHAT && (it != SlashAction.CHAT_SETTINGS || row.kind == ChatRow.Kind.BOT)
             },
             onAction = { onSlashAction?.invoke(it) },
         )
         val pages = LocalPageHost.current
         DisposableEffect(pages) { onDispose { pages?.close() } }
+        val sideChats = remember {
+            row.target.botId?.takeIf { ServerRoute.SIDE_CHATS in routes && readOnlyBanner == null }
+                ?.let { SideChatHost(SideChatsStore(ChatApi(session.appTransport { row.spaceId }), it)) }
+        }
+        val sideOpen = sideChats?.open
+        LaunchedEffect(sideOpen?.id, wide) {
+            if (sideOpen != null && wide) {
+                pages?.close()
+                onSideChat()
+            }
+        }
+        LaunchedEffect(pages?.request, profileOpen) { if (wide && (pages?.request != null || profileOpen)) sideChats?.close() }
+        val sideChat: @Composable (OpenSideChat, narrow: Boolean) -> Unit = { open, narrow ->
+            key(open.id) {
+                SideChatPane(session, signedIn, row, open, sideChats!!, sideDraft(open.id), wide, narrow, offers, routes, knownBots, onAddCredit, onResubscribe, onOpenBot)
+            }
+        }
         val openPage: ((String, String) -> Unit)? = if (pages != null && canReadPages) ({ id, title -> pages.open(PageRequest(id, title, row.spaceId)) }) else null
         val allPreviews = LocalAllPagePreviews.current
         val previews = remember(allPreviews) { allPreviews?.let { ChatPagePreviews(it, row.spaceId) } }
         CompositionLocalProvider(LocalOpenPage provides openPage, LocalPagePreviews provides previews, LocalChatBot provides row.target.botId) {
             BoxWithConstraints {
-                val beside = wide && pages?.request != null
+                val pageBeside = wide && pages?.request != null
+                val sideBeside = wide && !pageBeside && sideOpen != null
+                val beside = pageBeside || sideBeside
                 val fits = maxWidth >= ChatWidthBesidePage + PageMinWidth
-                Row(Modifier.fillMaxSize()) {
-                    // On a computer the window's top strip shows the chat's name.
-                    Box(if (beside && fits) Modifier.width(ChatWidthBesidePage) else Modifier.weight(1f)) {
+                val main: @Composable () -> Unit = {
                         val chatDraft = draft ?: remember { ChatDraft() }
                         WithBotModels(row, bots, commands) { modelButton, modelMenu, modelNotice ->
                             ChatScreen(
@@ -1333,17 +1361,31 @@ private fun OpenChat(
                                 jumpRequest = jumpRequest,
                                 onJumpHandled = onJumpHandled,
                                 offers = offers,
+                                sideChats = sideChats,
                                 onConnectApp = { message, card -> appCards?.connect(card.appId, message.botId ?: row.target.botId, message.id) },
                             )
                         }
-                    }
-                    if (beside && fits) {
-                        Box(Modifier.width(Nadi2Layout.hairline).fillMaxHeight().background(Nadi2Theme.colors.paneDivider))
-                        if (!pages.fullSize) NoticedPage(pages, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
-                    }
                 }
-                // With no room beside the chat, the page covers it.
-                if (beside && !fits && !pages.fullSize) NoticedPage(pages, Modifier.fillMaxSize())
+                if (wide) {
+                    Row(Modifier.fillMaxSize()) {
+                        // On a computer the window's top strip shows the chat's name.
+                        Box(if (pageBeside && fits) Modifier.width(ChatWidthBesidePage) else Modifier.weight(1f)) { main() }
+                        if (beside && fits) {
+                            Box(Modifier.width(Nadi2Layout.hairline).fillMaxHeight().background(Nadi2Theme.colors.paneDivider))
+                            if (sideBeside) Box(Modifier.width(ChatWidthBesidePage)) { sideChat(sideOpen!!, true) }
+                            else if (!pages!!.fullSize) NoticedPage(pages, Modifier.weight(1f))
+                            else Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    // With no room beside the chat, the page or side chat covers it.
+                    if (sideBeside && !fits) sideChat(sideOpen!!, false)
+                    if (pageBeside && !fits && !pages!!.fullSize) NoticedPage(pages, Modifier.fillMaxSize())
+                } else {
+                    PhonePages(
+                        listOfNotNull(PhonePage("chat") { main() }, sideOpen?.let { open -> PhonePage("side-${open.id}") { sideChat(open, false) } }),
+                        onBack = { sideChats?.close() },
+                    )
+                }
                 // "Linear is connected. Nadi can use it now.", after a card's sign-in.
                 if (appCards != null) {
                     val toast = toastText(appCards.model)
@@ -1352,6 +1394,54 @@ private fun OpenChat(
             }
         }
     }
+}
+
+/** A side chat beside [row]'s chat: a chat of its own with the same bot, which asks the question it was opened with. */
+@Composable
+private fun SideChatPane(
+    session: SessionManager,
+    signedIn: SessionState.SignedIn,
+    row: ChatRow,
+    open: OpenSideChat,
+    host: SideChatHost,
+    draft: ChatDraft,
+    wide: Boolean,
+    narrow: Boolean,
+    offers: ComposerOffers,
+    routes: Set<ServerRoute>,
+    knownBots: List<ChatMember>,
+    onAddCredit: (() -> Unit)?,
+    onResubscribe: (() -> Unit)?,
+    onOpenBot: ((String) -> Unit)?,
+) {
+    val scope = rememberCoroutineScope()
+    val store = remember {
+        ThreadStore(
+            session.appApi(open.id) { row.spaceId }, row.target, scope,
+            onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft.files,
+            onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
+            reactions = ServerRoute.REACT in routes,
+        )
+    }
+    DisposableEffect(store) {
+        store.start()
+        onDispose { store.stop() }
+    }
+    LaunchedEffect(store) {
+        open.question?.let {
+            host.asked()
+            store.send(it.text, connectionIds = it.connectionIds)
+        }
+        // Its line under the message shows the first question, once the server has that.
+        store.state.first { it.sideChatStart() != null }
+        host.store.load()
+    }
+    ChatScreen(
+        store, row.header(), wide, onBack = host::close, draft = draft, narrow = narrow,
+        canReact = ServerRoute.REACT in routes, canStopHelpers = ServerRoute.STOP_HELPER in routes,
+        onOpenBot = onOpenBot, knownBots = knownBots, onAddCredit = onAddCredit, onResubscribe = onResubscribe,
+        offers = offers, sidePane = SidePane(host::close),
+    )
 }
 
 /**

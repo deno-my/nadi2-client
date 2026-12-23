@@ -138,4 +138,8 @@
     <string name="composer_settings_usage">Settings: Usage</string>
     <string name="composer_side_chat">Side chat</string>
     <string name="composer_remove_skill">Remove skill %1$s</string>
+    <string name="side_chat_close">Close side chat</string>
+    <string name="side_chat_needs_message">Send a message before starting a side chat.</string>
+    <string name="side_chat_text_only">Open Side chat first to attach files or reply.</string>
+    <string name="side_chat_not_started">Couldn’t start the side chat.</string>
 </resources>

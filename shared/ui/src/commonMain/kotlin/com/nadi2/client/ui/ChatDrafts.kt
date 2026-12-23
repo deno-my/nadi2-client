@@ -1,6 +1,7 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -29,6 +30,15 @@ class ChatDraft(val files: ComposerFiles? = null) {
 
     /** The long text pasted last, until the text changes again. */
     internal var largePaste: LargePaste? by mutableStateOf(null)
+
+    /** The message is on its way: the composer is empty again. Its [files] were taken with it. */
+    internal fun sent() {
+        text.clearText()
+        skills.clear()
+        apps.clear()
+        quote = null
+        largePaste = null
+    }
 }
 
 /**
@@ -38,15 +48,19 @@ class ChatDraft(val files: ComposerFiles? = null) {
 @Stable
 class ChatDrafts(private val scope: CoroutineScope, private val uploader: (ChatRow) -> FileUploader) {
     private val drafts = HashMap<ChatKey, ChatDraft>()
+    private val sides = HashMap<String, ChatDraft>()
 
     /** The server's limits for attached files. */
     var limits: AttachmentLimits = AttachmentLimits()
         set(value) {
             field = value
-            drafts.values.forEach { it.files?.refreshLimits() }
+            (drafts.values + sides.values).forEach { it.files?.refreshLimits() }
         }
 
-    fun of(row: ChatRow): ChatDraft = drafts.getOrPut(row.key) {
-        ChatDraft(ComposerFiles(row.target, scope, uploader(row), limits = { limits }))
-    }
+    fun of(row: ChatRow): ChatDraft = drafts.getOrPut(row.key) { draft(row) }
+
+    /** The draft of a side chat beside [row]'s chat. */
+    fun ofSide(row: ChatRow, sideChatId: String): ChatDraft = sides.getOrPut(sideChatId) { draft(row) }
+
+    private fun draft(row: ChatRow) = ChatDraft(ComposerFiles(row.target, scope, uploader(row), limits = { limits }))
 }

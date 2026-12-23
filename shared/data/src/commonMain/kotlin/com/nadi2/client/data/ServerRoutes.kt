@@ -48,6 +48,7 @@ enum class ServerRoute(val method: String, val path: String) {
     APPS_CATALOG("GET", "/apps/catalog"),
     MODEL_ROLES("GET", "/models/roles/{role}/options"),
     SKILLS("GET", "/skills"),
+    SIDE_CHATS("POST", "/thread/side-chats"),
 }
 
 /** The routes this server has, or null when it could not be asked. A server with no description has none of them. */

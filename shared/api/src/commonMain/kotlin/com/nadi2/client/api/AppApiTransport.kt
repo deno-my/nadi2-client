@@ -134,6 +134,8 @@ class AppApiTransport(
     private val idleTimeoutMillis: Long = DEFAULT_IDLE_TIMEOUT_MILLIS,
     /** Where paths start. The sign-in routes lie beside the App API. */
     private val baseUrl: String = config.appApiUrl,
+    /** Sent with every request: in the address of a GET and in a JSON body. */
+    private val always: List<Pair<String, String>> = emptyList(),
 ) {
     private val client: HttpClient = HttpClient(engine ?: defaultHttpClientEngine()) {
         expectSuccess = false
@@ -146,7 +148,7 @@ class AppApiTransport(
         deserializer: DeserializationStrategy<T>,
     ): Nadi2Result<T> = call(deserializer) {
         method = HttpMethod.Get
-        target(path, query)
+        target(path, query + always)
     }
 
     /** Sends a request with a JSON body and decodes the JSON answer. */
@@ -161,7 +163,10 @@ class AppApiTransport(
         this.method = HttpMethod.parse(method)
         target(path, query)
         contentType(ContentType.Application.Json)
-        setBody(Nadi2Json.encodeToString(bodySerializer, body))
+        setBody(
+            if (always.isEmpty()) Nadi2Json.encodeToString(bodySerializer, body)
+            else JsonObject((Nadi2Json.encodeToJsonElement(bodySerializer, body) as JsonObject) + always.map { (name, value) -> name to JsonPrimitive(value) }).toString(),
+        )
     }
 
     /**
@@ -205,7 +210,7 @@ class AppApiTransport(
         try {
             client.prepareRequest {
                 method = HttpMethod.Get
-                target(path, query)
+                target(path, query + always)
                 header(HttpHeaders.Accept, "text/event-stream")
                 header(HttpHeaders.CacheControl, "no-cache")
             }.execute { response ->

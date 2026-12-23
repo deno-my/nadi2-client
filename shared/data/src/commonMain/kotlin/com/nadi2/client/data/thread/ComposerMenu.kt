@@ -2,6 +2,7 @@ package com.nadi2.client.data.thread
 
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 
@@ -146,4 +147,18 @@ private fun String.withoutToken(start: Int, end: Int): String {
 class ChatApi(private val transport: AppApiTransport) {
     /** The skills for the `/` menu. */
     suspend fun skills(): Nadi2Result<List<Skill>> = transport.get("/skills", emptyList(), ListSerializer(Skill.serializer()))
+
+    suspend fun sideChats(botId: String): Nadi2Result<List<SideChat>> =
+        transport.get("/thread/side-chats", listOf("botId" to botId), ListSerializer(SideChat.serializer()))
+
+    /** Starts a side chat at [messageId]. A repeat with the same [clientNonce] answers the same one. */
+    suspend fun startSideChat(botId: String, messageId: String, clientNonce: String): Nadi2Result<String> = transport.send(
+        "POST", "/thread/side-chats", emptyList(), StartSideChat(botId, messageId, clientNonce), StartSideChat.serializer(), StartedSideChat.serializer(),
+    ).map { it.id }
 }
+
+@Serializable
+private data class StartSideChat(val botId: String, val messageId: String, val clientNonce: String)
+
+@Serializable
+private data class StartedSideChat(val id: String)

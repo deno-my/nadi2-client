@@ -49,6 +49,12 @@ internal val MESSAGE_SCREENS = linkedMapOf(
 /** A long paste, more than the composer keeps without asking. */
 internal val PASTED = "George Town, day by day. ".repeat(200)
 
+/** What a side chat beside the hotels holds. */
+internal val SIDE_CHAT = CardScreen(
+    FakeBots.TRAVEL, "Is breakfast worth it at Areca?",
+    listOf(said("Yes. It is a small spread with kaya toast, fruit and eggs, and it is included in the RM 280. A kopitiam nearby costs about RM 12 each.")), status = null,
+)
+
 /** Three replies, the last two not read yet. */
 internal val NEW_LINE = CardScreen(
     FakeBots.TRAVEL, "Watch the ferry times for me.",

@@ -55,6 +55,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.settings.ChatChoices
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatMessage
@@ -85,12 +87,17 @@ import com.nadi2.client.data.thread.ReactionCount
 import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.RunFailure
 import com.nadi2.client.data.thread.ThreadState
+import com.nadi2.client.data.thread.OutgoingText
+import com.nadi2.client.data.thread.SideChat
+import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.data.thread.copyText
 import com.nadi2.client.data.thread.isPeerReceipt
 import com.nadi2.client.data.thread.isSettled
 import com.nadi2.client.data.thread.outgoingText
+import com.nadi2.client.data.thread.sideChatQuestion
+import com.nadi2.client.data.thread.sideChatStart
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.data.thread.unreadDividerId
 import com.nadi2.client.ui.attach.AttachSource
@@ -156,6 +163,11 @@ import com.nadi2.client.ui.pages.PageContent
 import com.nadi2.client.ui.pages.PagePreviewCard
 import com.nadi2.client.ui.pages.PhonePageBar
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.side_chat_text_only
+import com.nadi2.client.ui.resources.side_chat_not_started
+import com.nadi2.client.ui.resources.side_chat_needs_message
+import com.nadi2.client.ui.resources.side_chat_close
+import com.nadi2.client.ui.resources.composer_side_chat
 import com.nadi2.client.ui.resources.billing_resubscribe
 import com.nadi2.client.ui.resources.card_waiting_for_you
 import com.nadi2.client.ui.resources.chat_attachment_file
@@ -396,6 +408,10 @@ fun ChatScreen(
     onJumpHandled: () -> Unit = {},
     /** What `/` and `@` offer in the composer. */
     offers: ComposerOffers = ComposerOffers(),
+    /** The side chats beside this chat, which `/btw` starts; null where there are none. */
+    sideChats: SideChatHost? = null,
+    /** This chat is itself a side chat. */
+    sidePane: SidePane? = null,
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page lies over the messages.
@@ -468,17 +484,50 @@ fun ChatScreen(
     val currentMatch = matches.getOrNull(find.index.coerceIn(0, (matches.size - 1).coerceAtLeast(0)))
     val retry: () -> Unit = { scope.launch { store.load(userInitiated = true) } }
     val enterSends = choices.enterSends ?: wide
-    val send: () -> Unit = {
-        val outgoing = outgoingText(draft.text.text.toString(), draft.skills, draft.apps)
-        if (store.send(outgoing.text, draft.quote, outgoing.connectionIds)) {
-            draft.text.clearText()
-            draft.skills.clear()
-            draft.apps.clear()
-            draft.quote = null
-            draft.largePaste = null
+    // Why `/btw` did not start a side chat, until the next send.
+    var sideNotice by remember(store) { mutableStateOf<String?>(null) }
+    var sideStarting by remember(store) { mutableStateOf(false) }
+    val sideTexts = listOf(Res.string.side_chat_needs_message, Res.string.side_chat_text_only, Res.string.side_chat_not_started).map { stringResource(it) }
+    val startSideChat: (OutgoingText) -> Unit = { question ->
+        val at = store.state.value.sideChatStart()
+        sideNotice = null
+        if (at == null) {
+            sideNotice = sideTexts[0]
+        } else if (question.text.isNotEmpty() && (draft.quote != null || store.files?.state?.value?.files?.isNotEmpty() == true)) {
+            sideNotice = sideTexts[1]
+        } else if (sideChats != null && !sideStarting) {
+            sideStarting = true
+            scope.launch {
+                val error = sideChats.start(at, question)
+                sideStarting = false
+                if (error != null) sideNotice = error.takeIf { it !is Nadi2Error.Network }?.message?.ifBlank { null } ?: sideTexts[2]
+                else if (question.text.isNotEmpty()) draft.sent()
+            }
         }
     }
-    val composerPicker = rememberComposerPicker(draft, offers)
+    val latestStartSide by rememberUpdatedState(startSideChat)
+    val sideLines = sideChats?.store?.chats?.collectAsState()?.value?.groupBy { it.messageId }.orEmpty()
+    LaunchedEffect(sideChats) { sideChats?.store?.load() }
+    val send: () -> Unit = send@{
+        sideNotice = null
+        val asked = if (sideChats == null) null else sideChatQuestion(draft.text.text.toString())
+        if (asked != null) {
+            startSideChat(outgoingText(asked, draft.skills, draft.apps))
+            if (asked.isEmpty()) draft.text.clearText()
+            return@send
+        }
+        val outgoing = outgoingText(draft.text.text.toString(), draft.skills, draft.apps)
+        if (store.send(outgoing.text, draft.quote, outgoing.connectionIds)) {
+            draft.sent()
+        }
+    }
+    val allOffers = if (sideChats == null) offers else remember(offers) {
+        offers.copy(
+            actions = offers.actions + SlashAction.SIDE_CHAT,
+            onAction = { if (it == SlashAction.SIDE_CHAT) latestStartSide(OutgoingText("")) else offers.onAction(it) },
+        )
+    }
+    val composerPicker = rememberComposerPicker(draft, allOffers)
     val composerFocus = remember { FocusRequester() }
     val onQuote: ((ReplyQuote) -> Unit)? = if (readOnlyBanner != null) null else { quote ->
         draft.quote = quote
@@ -626,7 +675,13 @@ fun ChatScreen(
     ) {
         Column(Modifier.fillMaxSize().background(colors.background).alpha(if (dragging) 0.35f else 1f)) {
             val reading: @Composable ColumnScope.() -> Unit = {
-                if (!showHeader) {
+                if (sidePane != null) {
+                    val name = @Composable { Text(stringResource(Res.string.composer_side_chat), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1) }
+                    if (wide) PaneHeader(
+                        actions = { Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.side_chat_close), sidePane.onClose, tint = colors.mutedForeground, square = true) },
+                    ) { name() }
+                    else TopBar(hairline = true, leading = { BackButton(0, sidePane.onClose) }, trailing = {}, center = { name() })
+                } else if (!showHeader) {
                     // The window's top strip carries the chat's name and its buttons.
                 } else if (wide) {
                     PaneHeader(
@@ -716,6 +771,7 @@ fun ChatScreen(
                                                         MessageRow(
                                                             item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold, onReact = onReact,
                                                             onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
+                                                            sideChats = sideLines[item.message.id].orEmpty(), onOpenSideChat = { sideChats?.open(it) },
                                                         )
                                                     }
                                                 }
@@ -757,7 +813,7 @@ fun ChatScreen(
                 Modifier.onSizeChanged { composerHeight = it.height }.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide && !narrow) 18.dp else if (wide) 12.dp else 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                (state.notice ?: pinsState?.notice ?: pinNotice ?: modelNotice)?.let {
+                (state.notice ?: sideNotice ?: pinsState?.notice ?: pinNotice ?: modelNotice)?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
                 if (botsPaused) BotsPausedCard(onResubscribe, Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified))
@@ -1025,6 +1081,9 @@ private fun MessageRow(
     pinned: Boolean = false,
     /** Jumped to from the pinned list just now. */
     ringed: Boolean = false,
+    /** The side chats started at this message. */
+    sideChats: List<SideChat> = emptyList(),
+    onOpenSideChat: (String) -> Unit = {},
 ) {
     val message = item.message
     // A message the server does not have yet cannot be answered, or reacted to.
@@ -1051,6 +1110,7 @@ private fun MessageRow(
                 val indent = if (header.group && message.role == MessageRole.BOT) 32.dp else 0.dp
                 ReactionChips(item.reactions, end = message.role == MessageRole.USER, modifier = Modifier.fillMaxWidth().padding(start = indent), onReact = react)
             }
+            SideChatLines(sideChats, end = message.role == MessageRole.USER, onOpen = onOpenSideChat)
         }
     }
 }
