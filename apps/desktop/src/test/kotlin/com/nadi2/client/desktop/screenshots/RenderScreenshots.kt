@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+
 package com.nadi2.client.desktop.screenshots
 
 import androidx.compose.foundation.background
@@ -19,13 +21,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalPlatformWindowInsets
+import androidx.compose.ui.platform.PlatformInsets
+import androidx.compose.ui.platform.PlatformWindowInsets
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -171,8 +180,8 @@ fun main(args: Array<String>) {
     val loaded = { server.live.get() > 0 && server.spacesServed.get() > 0 }
     val shots = buildList {
         for (device in Device.entries) for (dark in listOf(false, true)) {
-            fun shot(screen: String, ready: () -> Boolean = { true }, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}, content: @Composable () -> Unit) =
-                add(Shot(screen, device, dark, ready, setup, interact, content = content))
+            fun shot(screen: String, ready: () -> Boolean = { true }, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}, edgeToEdge: Boolean = false, content: @Composable () -> Unit) =
+                add(Shot(screen, device, dark, ready, setup, interact, edgeToEdge = edgeToEdge, content = content))
             val phone = device == Device.IPHONE
 
             // Getting in, each named as its mockup.
@@ -651,6 +660,16 @@ fun main(args: Array<String>) {
             shot("chat", ready = if (phone) ({ true }) else loaded) {
                 ChatScreen(phone, alignBottom = false) { ChatHistory() }
             }
+            // The chat runs on behind the message box: at its end, further up, under a tall box and over the keyboard.
+            fun behindShot(screen: String, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = LONG_CHAT; setup() }, interact = interact, edgeToEdge = true) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+            behindShot("chat-behind-end")
+            behindShot("chat-behind-middle") { it.scrollBack(260f) }
+            behindShot("chat-behind-tall") { it.typeInto("", TALL_DRAFT) }
+            behindShot("chat-behind-tall-middle") { it.scrollBack(260f); it.typeInto("", TALL_DRAFT) }
+            if (phone) behindShot("chat-behind-keyboard") { it.scrollBack(120f); keyboardOpen = true; it.settle(millis = 300) }
+            shot("chat-behind-paused", ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = MESSAGE_SCREENS.getValue("2i-bots-paused").json() }, edgeToEdge = true) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+
             shot("chatting", ready = if (phone) ({ true }) else loaded) {
                 ChatScreen(phone, alignBottom = true, bot = Bot.TRAVEL, streaming = true) { ChattingHistory() }
             }
@@ -1252,6 +1271,8 @@ class Shot(
     val interact: (ImageComposeScene) -> Unit,
     val heightOverride: Int? = null,
     val reduceMotion: Boolean = false,
+    /** The phone's app fills the screen and is told its insets, as on a real phone. */
+    val edgeToEdge: Boolean = false,
     val content: @Composable () -> Unit,
 ) {
     val fileName: String get() = "$screen-${device.label}-${if (dark) "dark" else "light"}.png"
@@ -1276,6 +1297,18 @@ private const val AVATAR_TIME = 1_000L
 /** The iPhone status bar and home indicator the mockups draw, in points. */
 private const val STATUS_BAR = 47
 private const val HOME_INDICATOR = 34
+
+/** An iPhone's keyboard with its home indicator, in points. */
+private const val KEYBOARD = 336
+
+private var keyboardOpen by mutableStateOf(false)
+
+private val phoneInsets = object : PlatformWindowInsets {
+    override val statusBars = PlatformInsets(getTop = { (STATUS_BAR * DENSITY).toInt() })
+    override val systemBars = PlatformInsets(getTop = { (STATUS_BAR * DENSITY).toInt() }, getBottom = { (HOME_INDICATOR * DENSITY).toInt() })
+    override val navigationBars = PlatformInsets(getBottom = { (HOME_INDICATOR * DENSITY).toInt() })
+    override val ime = PlatformInsets(getBottom = { if (keyboardOpen) (KEYBOARD * DENSITY).toInt() else 0 })
+}
 
 /** The fake server of the run. Each shot resets it before it renders. */
 private val server = FakeNadi2Server()
@@ -1358,13 +1391,18 @@ private fun ChatScreen(
 
 /** The iPhone frame: status bar on top, home indicator at the bottom, as in the mockups. */
 @Composable
-private fun PhoneFrame(content: @Composable () -> Unit) {
+private fun PhoneFrame(edgeToEdge: Boolean, content: @Composable () -> Unit) {
     val colors = Nadi2Theme.colors
     Box(Modifier.fillMaxSize().background(colors.background)) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxWidth().height(STATUS_BAR.dp))
-            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-            Box(Modifier.fillMaxWidth().height(HOME_INDICATOR.dp))
+        if (edgeToEdge) {
+            CompositionLocalProvider(LocalPlatformWindowInsets provides phoneInsets, content = content)
+            if (keyboardOpen) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(KEYBOARD.dp).background(if (colors.background.luminance() > 0.5f) Color(0xFFD5D7DC) else Color(0xFF303032)))
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().height(STATUS_BAR.dp))
+                Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                Box(Modifier.fillMaxWidth().height(HOME_INDICATOR.dp))
+            }
         }
         Row(
             Modifier.fillMaxWidth().height(STATUS_BAR.dp).padding(start = 38.dp, end = 30.dp, bottom = 8.dp),
@@ -1400,6 +1438,7 @@ private fun render(out: File, shot: Shot): File? {
     server.working = emptySet()
     server.offline = false
     server.down = false
+    keyboardOpen = false
     shot.setup()
     val width = shot.device.width
     val height = shot.heightOverride ?: shot.device.height
@@ -1413,7 +1452,7 @@ private fun render(out: File, shot: Shot): File? {
                 Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                     when {
                         shot.heightOverride != null -> shot.content()
-                        shot.device == Device.IPHONE -> PhoneFrame(shot.content)
+                        shot.device == Device.IPHONE -> PhoneFrame(shot.edgeToEdge, shot.content)
                         else -> MacFrame(shot.content)
                     }
                 }
@@ -1508,6 +1547,12 @@ private fun ImageComposeScene.pressNamed(name: String) {
     val node = nodes().last { n -> SemanticsActions.OnClick in n.config && n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { name in it } }
     node.config[SemanticsActions.OnClick].action?.invoke()
     settle(millis = 700)
+}
+
+/** Scrolls the chat [points] towards its older messages. */
+private fun ImageComposeScene.scrollBack(points: Float) {
+    nodes().last { n -> SemanticsActions.ScrollToIndex in n.config && SemanticsActions.ScrollBy in n.config }.config[SemanticsActions.ScrollBy].action?.invoke(0f, points * DENSITY)
+    settle(millis = 900)
 }
 
 /** Puts [text] in the field named [label], or the last one when it is empty, and the cursor with it. */

@@ -6,13 +6,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,7 +35,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -60,8 +59,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -533,6 +534,7 @@ fun ChatScreen(
     val toggleFold: (String) -> Unit = { id -> openPeerLines = if (id in openPeerLines) openPeerLines - id else openPeerLines + id }
     val members = remember(state.members, header.members, knownBots) { (knownBots + header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
+    val room = rememberChatBottomRoom(listState, wideGap = if (!wide) null else if (narrow) 12.dp else 18.dp)
     val swipe = if (Nadi2Theme.isDesktop) null else rememberChatSwipe()
     val find = remember(store) { FindInChatState() }
     val findQuery = find.query.text.toString()
@@ -694,11 +696,9 @@ fun ChatScreen(
     }
     val canAttach = files != null && readOnlyBanner == null && picker.sources.isNotEmpty()
     val pasteWatch = remember(draft, canAttach) { if (canAttach) LargePasteWatch { draft.largePaste = it } else null }
-    val room = filesState.limits.maxCount - filesState.files.size
+    val filesLeft = filesState.limits.maxCount - filesState.files.size
     var attachMenuOpen by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
-    // The composer and its margins, in pixels: a drag reaches the keyboard at its top edge.
-    var composerHeight by remember { mutableIntStateOf(0) }
     // A reply that waits for an answer shows as its card, not as being written.
     val writing = remember(state.writing, choices) { state.writing.map { it.shown(choices) } }
     // A plan that ended is told over the message box, once, and not as a failed reply.
@@ -748,7 +748,9 @@ fun ChatScreen(
         val id = jumpTo ?: return@LaunchedEffect
         // The message may be a page or two back, still being drawn.
         val index = withTimeoutOrNull(3_000) { snapshotFlow { jumpIndex }.filterNotNull().first() } ?: return@LaunchedEffect
-        listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height / 3)
+        // In a chat that has just opened, how much shows is known once it is drawn.
+        withTimeoutOrNull(3_000) { snapshotFlow { room.box > 0 && listState.layoutInfo.viewportSize.height > 0 && listState.layoutInfo.beforeContentPadding >= room.covered }.first { it } }
+        listState.animateScrollToItem(index, -listState.shownHeight / 3)
         ringed = id
         jumpTo = null
     }
@@ -757,7 +759,7 @@ fun ChatScreen(
         val match = currentMatch ?: return@LaunchedEffect
         val index = rows.asReversed().indexOfFirst { it.key == match.itemKey }
         if (index < 0) return@LaunchedEffect
-        listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height / 3)
+        listState.animateScrollToItem(index, -listState.shownHeight / 3)
     }
     // A new message at the bottom scrolls into view when the reader was already at the bottom, and
     // the reader's own from anywhere.
@@ -767,7 +769,7 @@ fun ChatScreen(
             // Under it comes the reply being written, which can fill the screen: the message shows
             // above as much of that as leaves it in view. With less under it this is the bottom.
             val index = rows.asReversed().indexOfFirst { it.key == sending.key }.coerceAtLeast(0)
-            listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height * 3 / 5)
+            listState.animateScrollToItem(index, -listState.shownHeight * 3 / 5)
         } else if (listState.firstVisibleItemIndex <= 1) {
             listState.animateScrollToItem(0)
         }
@@ -797,21 +799,24 @@ fun ChatScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .then(if (wide) Modifier else Modifier.keyboardFollowsDrag { composerHeight })
+            .then(if (wide) Modifier else Modifier.imePadding().keyboardFollowsDrag { room.covered })
             .then(if (canAttach) Modifier.attachmentDropTarget(onHover = { dragging = it }, onDrop = { files.add(it) }) else Modifier)
             .onPreviewKeyEvent { event ->
                 // Command O opens the file chooser on a computer.
                 if (canAttach && wide && event.type == KeyEventType.KeyDown && event.key == Key.O && (event.isMetaPressed || event.isCtrlPressed) &&
                     AttachSource.FILES in picker.sources
                 ) {
-                    picker.pick(AttachSource.FILES, room)
+                    picker.pick(AttachSource.FILES, filesLeft)
                     true
                 } else {
                     false
                 }
             },
     ) {
-        Column(Modifier.fillMaxSize().background(colors.background).alpha(if (dragging) 0.35f else 1f)) {
+        Box(Modifier.fillMaxSize().background(colors.background).alpha(if (dragging) 0.35f else 1f)) {
+            val notice = state.notice?.text() ?: sideNotice?.let { said(it) } ?: quoteNotice ?: pinsState?.notice?.text() ?: pinNotice ?: modelNotice
+            // Something stands on the message box.
+            val crowded = notice != null || botsPaused || draft.skills.isNotEmpty() || draft.quote != null || draft.largePaste != null || filesState.files.isNotEmpty() || filesState.skipped.isNotEmpty()
             val reading: @Composable ColumnScope.() -> Unit = {
                 if (sidePane != null) {
                     val name = @Composable { Text(stringResource(Res.string.composer_side_chat), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1) }
@@ -865,9 +870,11 @@ fun ChatScreen(
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     val side = if (narrow) 16.dp else if (wide) 32.dp else 20.dp
+                    val density = LocalDensity.current
+                    val padding = remember(side, density, room) { RoomPadding(side, 14.dp, density, room) }
                     when {
-                        state.loading && state.messages.isEmpty() -> Spinner()
-                        state.error != null && state.messages.isEmpty() -> RetryLine(state.error!!.userText(), retry)
+                        state.loading && state.messages.isEmpty() -> Box(Modifier.fillMaxSize().roomBelow(room::covered)) { Spinner() }
+                        state.error != null && state.messages.isEmpty() -> Box(Modifier.fillMaxSize().roomBelow(room::covered), contentAlignment = Alignment.TopCenter) { RetryLine(state.error!!.userText(), retry) }
                         transcript.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> if (readOnlyBanner == null) Text(
                             stringResource(Res.string.chat_say_hello, header.title),
                             Modifier.fillMaxWidth().padding(top = 120.dp),
@@ -876,7 +883,7 @@ fun ChatScreen(
                             textAlign = TextAlign.Center,
                         )
                         else -> LazyColumn(
-                            Modifier.fillMaxSize().then(
+                            Modifier.fillMaxSize().fadesBehindBox(room, colors.background, crowded).then(
                                 if (swipe == null) Modifier else Modifier.chatSwipes(swipe, listState) { key ->
                                     val message = items.firstNotNullOfOrNull { (it as? ChatItem.Message)?.takeIf { row -> row.key == key }?.message }
                                     if (onQuote == null || message == null || !message.takesReply) null else message.quote(null)?.let { { onQuote(it) } }
@@ -884,7 +891,7 @@ fun ChatScreen(
                             ),
                             state = listState,
                             reverseLayout = true,
-                            contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 14.dp),
+                            contentPadding = padding,
                             verticalArrangement = Arrangement.spacedBy(Nadi2Theme.dimens.messageGap),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -935,37 +942,37 @@ fun ChatScreen(
                     JumpToNewest(
                         rememberAwayFromNewest(listState),
                         onClick = { scope.launch { listState.animateScrollToItem(0) } },
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                        modifier = Modifier.align(Alignment.BottomCenter).roomBelow(room::covered).padding(bottom = 12.dp),
                     )
                 }
             }
             if (wide) {
-                reading()
+                Column(Modifier.fillMaxSize()) { reading() }
             } else {
-                // An open page lies over the messages, with the composer still under it, and leads back to them.
+                // An open page lies over the messages, ends over the composer, and leads back to them.
                 val messages = PhonePage("messages") { Column(Modifier.fillMaxSize()) { reading() } }
                 val opened = page?.let { host ->
                     PhonePage("page") {
-                        Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().roomBelow(room::covered)) {
                             PhonePageBar(host) { fileNotice = it }
-                            PageContent(host, Modifier.weight(1f).fillMaxWidth())
+                            PageContent(host, Modifier.testTag(OPEN_PAGE_TAG).weight(1f).fillMaxWidth())
                         }
                     }
                 }
-                PhonePages(listOfNotNull(messages, opened), onBack = { page?.close() }, Modifier.weight(1f))
+                PhonePages(listOfNotNull(messages, opened), onBack = { page?.close() })
             }
             val side = if (wide && !narrow) 32.dp else 12.dp
             Column(
-                Modifier.onSizeChanged { composerHeight = it.height }.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide && !narrow) 18.dp else if (wide) 12.dp else 10.dp),
+                Modifier.align(Alignment.BottomCenter).roomBelow(room::gap).onSizeChanged { room.boxResized(it.height) }.fillMaxWidth().padding(start = side, end = side, top = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                (state.notice?.text() ?: sideNotice?.let { said(it) } ?: quoteNotice ?: pinsState?.notice?.text() ?: pinNotice ?: modelNotice)?.let {
+                notice?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
-                if (botsPaused) BotsPausedCard(onResubscribe, Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified))
+                if (botsPaused) BotsPausedCard(onResubscribe, Modifier.keepsTouches().widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified))
                 val composer = @Composable {
                     val picked = draft.apps.map { it.name }
-                    WithComposerPicker(composerPicker, Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)) { Composer(
+                    WithComposerPicker(composerPicker, Modifier.testTag(MESSAGE_BOX_TAG).keepsTouches().widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)) { Composer(
                         draft.text,
                         placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
                         onSend = send,
@@ -1011,7 +1018,7 @@ fun ChatScreen(
                                 attachMenuOpen,
                                 picker.sources,
                                 filesState.limits,
-                                onPick = { source -> picker.pick(source, room) },
+                                onPick = { source -> picker.pick(source, filesLeft) },
                                 onDismiss = { attachMenuOpen = false },
                             )
                         },
@@ -1055,7 +1062,7 @@ fun ChatScreen(
         }
         table?.let { TableViewer(it, onClose = { table = null }) }
         if (dragging) DropTargetOverlay(filesState.limits)
-        fileNotice?.let { FileNoticeToast(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp)) }
+        fileNotice?.let { FileNoticeToast(it, Modifier.align(Alignment.BottomCenter).roomBelow(room::covered).padding(bottom = 18.dp)) }
         if (windowViewer == null) ImageViewerLayer(paneViewer)
     }
     }

@@ -2,6 +2,7 @@ package com.nadi2.client.desktop.screenshots
 
 import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.Showcase
+import kotlin.time.Clock
 
 private const val NARROW = """Here are the three, cheapest first:
 
@@ -55,6 +56,32 @@ internal val MESSAGE_SCREENS = linkedMapOf(
     "page-card" to CardScreen(FakeBots.TRAVEL, "Put the plan on a page.", listOf(said("The page is ready. I can change the times if you like."), PAGE), status = null),
     "video-card" to CardScreen(FakeBots.TRAVEL, "Make a short clip of the jetty walk.", listOf(said("Here it is. It runs 42 seconds."), VIDEO), status = null),
 )
+
+/** A chat longer than the screen, so messages run on behind the message box. */
+internal val LONG_CHAT: String = run {
+    val texts = listOf(
+        "Plan two days in Penang for my parents. They walk slowly and like old houses.",
+        "Here is a calm plan.\n\n**Saturday.** Start at the Khoo Kongsi at 9, before it gets hot. It has shade and benches. Lunch is five minutes away on Armenian Street.\n\n**Sunday.** Take the funicular up Penang Hill at 8. The queue is short then, and there is a buggy at the top.",
+        "Will it be crowded on Saturday?",
+        "Yes, from about 10:00. Start early and you will have the courtyard almost to yourselves. A cafe next door opens at 08:30.",
+        "And how do we get to the hotel from the airport on Friday?",
+        "The airport is on the island already, so a taxi to George Town takes about 30 minutes and costs around RM 45.",
+        "What about the ferry? I would love to take it once.",
+        "The ferry goes to Butterworth and back every 30 minutes, and the ride takes 15. Go on Sunday before lunch: the light is good and it is quiet.",
+        "Add that. Where should we eat on Saturday night?",
+        "Try the hawker centre on Gurney Drive and go before 19:00, as the best char kway teow stall sells out by 20:00. I put it in the plan with the ferry on Sunday.",
+        "Perfect. Can you book the funicular tickets?",
+        "I can. The fast lane costs more, but nobody has to stand in line. Shall I book it for four people?",
+    )
+    val now = Clock.System.now()
+    val messages = texts.mapIndexed { i, text ->
+        """{"id":"l$i","threadId":"t","seq":${i + 1},"role":"${if (i % 2 == 0) "user" else "bot"}","botId":"${FakeBots.TRAVEL}","runId":"r$i","createdAt":"$now","blocks":[${said(text)}]}"""
+    }
+    """{"threadId":"t","botId":"${FakeBots.TRAVEL}","cursor":${texts.size},"olderCursor":null,"messages":[${messages.joinToString(",")}],"activeRuns":[]}"""
+}
+
+/** A message of many lines, still being written. */
+internal const val TALL_DRAFT = "Yes, book the fast lane.\n\nMy mother needs a seat on the way up, so please ask for one.\n\nAlso find a place for dinner on Saturday, not too loud, near the hotel."
 
 /** A long paste, more than the composer keeps without asking. */
 internal val PASTED = "George Town, day by day. ".repeat(200)
