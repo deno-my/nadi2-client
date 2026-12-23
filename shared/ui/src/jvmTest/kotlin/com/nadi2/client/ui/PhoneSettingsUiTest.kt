@@ -330,7 +330,7 @@ class PhoneSettingsUiTest {
         waitUntil(timeoutMillis = 5_000) { shows("Free") && shows("Upgrade") && shows("Show all") }
         onNodeWithText("Purchased credit").performScrollTo().assertIsDisplayed()
         onNodeWithText("$18.40").assertExists()
-        onNodeWithText("Add credit").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Add credit").assertDoesNotExist()
         onNodeWithText("Coming soon").assertDoesNotExist()
         onNodeWithText("Show all").performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { shows("Credit usage") && shows("Balance now") }

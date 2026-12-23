@@ -119,6 +119,7 @@
     <string name="billing_credit_of">of $%1$s left.</string>
     <string name="billing_credit_from_plan">From your plan.</string>
     <string name="billing_credit_no_carry">Unused credit does not carry over.</string>
+    <string name="billing_credit_no_carry_short">Does not carry over.</string>
     <string name="billing_credit_expires">Expires %1$s.</string>
     <string name="billing_credit_never">Never expires.</string>
     <string name="billing_credit_low">Low credit. A computer needs $%1$s to start.</string>

@@ -87,7 +87,7 @@ class DesktopBillingUiTest {
 
     @Test
     fun addsAnAmountOfCreditInTheBrowser() = page(plan) {
-        for (text in listOf("$5 / month", "Renews on", "1. Used first", "$3.40", "From your plan. Refills on 16 Jan. Unused credit does not carry over.", "2. Used last", "$15.00", "Never expires.", "Top-up, $20.00 credit")) onNodeWithText(text, substring = true).assertExists()
+        for (text in listOf("$5 / month", "Renews on", "1. Used first", "$3.40", "Refills on 16 Jan. Does not carry over.", "2. Used last", "$15.00", "Never expires.", "Top-up, $20.00 credit")) onNodeWithText(text, substring = true).assertExists()
         onNodeWithText("Add credit").performClick()
         onNodeWithText("$10.55").assertExists()
         onNodeWithText("Other").performClick()
@@ -123,15 +123,21 @@ class DesktopBillingUiTest {
     fun creditHasACardForEachSourceInTheOrderItIsSpent() = page(
         plan.copy(
             monthlyCredit = DatedCredit(3.4, ends, totalUsd = 5.0), bonusCredit = DatedCredit(0.99, Instant.parse("2026-12-31T04:00:00Z")),
-            allowances = Allowances(AllowanceUsage(0.8, 1.0), AllowanceUsage(1.1, 2.0), ends),
+            allowances = Allowances(AllowanceUsage(0.8, 1.0), AllowanceUsage(0.0, 2.0), ends),
             computerPricing = ComputerPricing(sizes = mapOf("s" to ComputerRate(20_000_000, 20_000_000))),
         ),
     ) {
         val marks = listOf("Allowance", "1. Used first", "Bonus credit", "2. Then this", "Monthly credit", "3. Then this", "Purchased credit", "4. Used last", "Add credit")
-        val tops = marks.map { onNodeWithText(it).fetchSemanticsNode().positionInRoot.y }
-        for (i in 1 until tops.size step 2) assertTrue(i < 2 || tops[i] > tops[i - 2], marks[i])
-        for (i in 2 until tops.size step 2) assertTrue(tops[i] > tops[i - 2], marks[i])
-        for (text in listOf("$0.80 of $1.00 left", "$1.10 of $2.00 left", "Expires 31 Dec.", "of $5.00 left. From your plan.", "Low credit. A computer needs $20.00 to start.")) onNodeWithText(text, substring = true).assertExists()
+        val at = marks.associateWith { onNodeWithText(it).fetchSemanticsNode().positionInRoot }
+        // The allowance is on top, and the others share a row under it.
+        for (row in listOf(listOf("Bonus credit", "Monthly credit", "Purchased credit"), listOf("2. Then this", "3. Then this", "4. Used last"))) {
+            assertEquals(1, row.map { at.getValue(it).y }.distinct().size, "$row")
+            assertTrue(at.getValue(row[0]).y > at.getValue("Allowance").y)
+            // Equal columns.
+            assertEquals(at.getValue(row[1]).x - at.getValue(row[0]).x, at.getValue(row[2]).x - at.getValue(row[1]).x, 3f)
+        }
+        assertEquals(at.getValue("Purchased credit").x, at.getValue("Add credit").x, 40f)
+        for (text in listOf("$0.80 of $1.00 left", "$0.00 of $2.00 left", "Expires 31 Dec.", "of $5.00 left. Refills on 16 Jan. Does not carry over.", "Low credit. A computer needs $20.00 to start.")) onNodeWithText(text, substring = true).assertExists()
     }
 
     @Test

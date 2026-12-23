@@ -247,10 +247,10 @@ fun main(args: Array<String>) {
             val toCredit = creditTo("Credit")
             shot("2d-credit-cards", ready = inSettings, setup = withCredit(FakeCredit.CARDS), interact = toCredit) { Home(Destination.SETTINGS) }
             // The cards are taller than a phone.
-            if (phone) shot("2d-credit-cards-end", ready = inSettings, setup = withCredit(FakeCredit.CARDS), interact = creditTo("Add credit")) { Home(Destination.SETTINGS) }
-            // What the App API sends today: no total for monthly credit, so no bar on its card. The credit is low.
+            if (phone) shot("2d-credit-cards-end", ready = inSettings, setup = withCredit(FakeCredit.CARDS), interact = creditTo("Purchased credit")) { Home(Destination.SETTINGS) }
+            // The credit is low, and the computers' allowance is used up.
             shot("2d-credit-cards-low", ready = inSettings, setup = {
-                server.account = FakeAccount(planWithCredit = FakeCredit.plan(FakeCredit.CARDS + ""","monthlyCredit":{"usd":0.0,"expiresAt":"2027-01-16T04:00:00Z"},"bonusCredit":null,"purchasedCreditUsd":0.12"""), balance = 0.12)
+                server.account = FakeAccount(planWithCredit = FakeCredit.plan(FakeCredit.CARDS + ""","monthlyCredit":{"usd":0.0,"totalUsd":5,"expiresAt":"2027-01-16T04:00:00Z"},"bonusCredit":null,"purchasedCreditUsd":0.12,"allowances":{"voice":{"leftUsd":0.8,"limitUsd":1},"computer":{"leftUsd":0,"limitUsd":2},"endsAt":"2027-01-16T04:00:00Z","oneTime":false}"""), balance = 0.12)
             }, interact = toCredit) { Home(Destination.SETTINGS) }
             shot("2d-credit-cards-free", ready = inSettings, setup = withCredit(""","state":"none","freePlan":true,"interval":null,"monthlyCredit":null,"allowances":{"voice":null,"computer":{"leftUsd":0.4,"limitUsd":1},"endsAt":"2027-01-16T04:00:00Z","oneTime":true}"""), interact = toCredit) { Home(Destination.SETTINGS) }
             // Over the chats: a real dialog covers the Settings sheet, which here would cover it.

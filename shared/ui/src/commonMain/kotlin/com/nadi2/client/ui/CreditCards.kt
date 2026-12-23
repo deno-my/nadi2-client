@@ -1,18 +1,22 @@
 package com.nadi2.client.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -24,6 +28,7 @@ import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.SettingsSection
+import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.billing_add_credit
 import com.nadi2.client.ui.resources.billing_allowance_computers
@@ -41,6 +46,7 @@ import com.nadi2.client.ui.resources.billing_credit_low
 import com.nadi2.client.ui.resources.billing_credit_monthly
 import com.nadi2.client.ui.resources.billing_credit_never
 import com.nadi2.client.ui.resources.billing_credit_no_carry
+import com.nadi2.client.ui.resources.billing_credit_no_carry_short
 import com.nadi2.client.ui.resources.billing_credit_of
 import com.nadi2.client.ui.resources.billing_credit_pending
 import com.nadi2.client.ui.resources.billing_credit_purchased
@@ -50,6 +56,7 @@ import com.nadi2.client.ui.resources.billing_credit_subscribe
 import com.nadi2.client.ui.resources.billing_order_first
 import com.nadi2.client.ui.resources.billing_order_last
 import com.nadi2.client.ui.resources.billing_order_next
+import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.time.Clock
@@ -85,40 +92,38 @@ internal fun spendOrder(index: Int, count: Int): StringResource? = when {
 /** What a computer needs to start, when [balanceUsd] is less; null when there is enough, or the server does not say the price. */
 internal fun PlanStatus.neededToStart(balanceUsd: Double): Double? = computerPricing?.smallestHourUsd?.takeIf { balanceUsd < it }
 
-/** Billing's credit: a card for each source, in the order they are spent. */
+/** Billing's credit: a card for each source, in the order they are spent. On a computer all but the allowance share one row. */
 @Composable
 internal fun CreditCards(viewModel: BillingViewModel, state: BillingUiState, plan: PlanStatus, balanceUsd: Double) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val sources = plan.creditSources()
     val title = stringResource(Res.string.billing_credit)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        sources.forEachIndexed { index, source ->
-            SettingsSection(title.takeIf { index == 0 }) {
-                custom {
-                    CreditCard(stringResource(source.title), spendOrder(index, sources.size)?.let { stringResource(it, index + 1) }) {
-                        when (source) {
-                            CreditSource.ALLOWANCE -> plan.allowances?.let { AllowanceCard(it) }
-                            CreditSource.MONTHLY -> MonthlyCard(plan)
-                            CreditSource.BONUS -> plan.bonusCredit?.let {
-                                Amount(it.usd)
-                                Note(stringResource(Res.string.billing_credit_expires, it.expiresAt.shortDay()))
-                            }
-                            CreditSource.PURCHASED -> PurchasedCard(viewModel, state, plan, balanceUsd)
-                        }
-                    }
+    val card = @Composable { source: CreditSource, modifier: Modifier ->
+        val index = sources.indexOf(source)
+        CreditCard(stringResource(source.title), spendOrder(index, sources.size)?.let { stringResource(it, index + 1) }, modifier) {
+            when (source) {
+                CreditSource.ALLOWANCE -> plan.allowances?.let { AllowanceCard(it) }
+                CreditSource.MONTHLY -> MonthlyCard(plan)
+                CreditSource.BONUS -> plan.bonusCredit?.let {
+                    Amount(it.usd)
+                    Note(stringResource(Res.string.billing_credit_expires, it.expiresAt.shortDay()))
                 }
+                CreditSource.PURCHASED -> PurchasedCard(viewModel, state, plan, balanceUsd)
             }
         }
-        // A phone has it under the cards, as a row to press.
-        if (!desktop && state.canAddCredit) SettingsSection(null, Modifier.padding(top = 10.dp)) {
-            custom {
-                Text(
-                    stringResource(Res.string.billing_add_credit),
-                    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = viewModel::askToAddCredit).padding(horizontal = Nadi2Spacing.lg, vertical = 13.dp),
-                    color = colors.link, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold),
-                )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (desktop) {
+            val outline = Modifier.hairline(colors.cardOutline, RoundedCornerShape(Nadi2Radius.card))
+            Text(title, color = colors.foreground, style = Nadi2Theme.type.headline)
+            if (CreditSource.ALLOWANCE in sources) card(CreditSource.ALLOWANCE, outline)
+            // As tall as the tallest.
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (source in sources - CreditSource.ALLOWANCE) card(source, Modifier.weight(1f).fillMaxHeight().then(outline))
             }
+        } else {
+            sources.forEachIndexed { index, source -> SettingsSection(title.takeIf { index == 0 }) { custom { card(source, Modifier) } } }
         }
         if (!desktop && state.creditPending) {
             Text(stringResource(Res.string.billing_credit_pending), Modifier.padding(horizontal = Nadi2Spacing.lg).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.foreground, style = Nadi2Theme.type.secondary)
@@ -127,7 +132,7 @@ internal fun CreditCards(viewModel: BillingViewModel, state: BillingUiState, pla
 }
 
 @Composable
-private fun CreditCard(title: String, order: String?, content: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg, vertical = 14.dp)) {
+private fun CreditCard(title: String, order: String?, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg, vertical = 14.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
         Text(title, Modifier.weight(1f).semantics { heading() }, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold))
         if (order != null) StatusMark(order, Nadi2Theme.colors.mutedForeground)
@@ -164,26 +169,30 @@ private fun MonthlyCard(plan: PlanStatus) {
     val total = monthly.totalUsd?.takeIf { it > 0 }
     Amount(monthly.usd)
     if (total != null) LeftBar(monthly.usd, total)
+    val desktop = Nadi2Theme.isDesktop
     // It refills only while the plan renews.
     val renews = plan.access && !plan.cancelAtPeriodEnd && !plan.lapsed
     Note(
         listOfNotNull(
             total?.let { stringResource(Res.string.billing_credit_of, dollars(it)) },
-            stringResource(Res.string.billing_credit_from_plan),
+            // A computer's card is a third of the page.
+            if (desktop) null else stringResource(Res.string.billing_credit_from_plan),
             stringResource(if (renews) Res.string.billing_credit_refills else Res.string.billing_credit_expires_on, monthly.expiresAt.shortDay()),
-            stringResource(Res.string.billing_credit_no_carry),
+            stringResource(if (desktop) Res.string.billing_credit_no_carry_short else Res.string.billing_credit_no_carry),
         ).joinToString(" "),
     )
 }
 
 @Composable
-private fun PurchasedCard(viewModel: BillingViewModel, state: BillingUiState, plan: PlanStatus, balanceUsd: Double) {
+private fun ColumnScope.PurchasedCard(viewModel: BillingViewModel, state: BillingUiState, plan: PlanStatus, balanceUsd: Double) {
     // An older server says only the whole balance.
     Amount(plan.purchasedCreditUsd ?: balanceUsd)
     Note(stringResource(Res.string.billing_credit_never))
-    creditBlocked(state)?.let { Note(it) }
+    // A phone does not offer more credit here.
+    if (Nadi2Theme.isDesktop) creditBlocked(state)?.let { Note(it) }
     plan.neededToStart(balanceUsd)?.let { Note(stringResource(Res.string.billing_credit_low, dollars(it)), Nadi2Theme.colors.warning) }
     if (Nadi2Theme.isDesktop && state.canAddCredit) {
+        Spacer(Modifier.weight(1f))
         Nadi2Button(stringResource(Res.string.billing_add_credit), viewModel::askToAddCredit, Modifier.padding(top = 12.dp), size = ButtonSize.SMALL, enabled = !state.busy)
     }
 }
