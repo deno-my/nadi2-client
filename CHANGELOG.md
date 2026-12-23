@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The first steps of a new account choose the main model from those credit runs, offer more credit, and say when all is ready. The bar over them counts the steps the account really has, and the model step goes back.
+- An account whose plan was not paid or has ended gets Manage billing and Check again in the first steps, and a member is told that only the owner can choose a plan.
+- Sign-up asks about a likely typo in the email, and sign-in says which way in was used last.
 - Credit usage on an iPhone has filters, what each bot used, and the balance after each change.
 - An iPhone purchase that leaves the workspace with two plans says so, and opens the subscriptions to cancel one.
 - When the subscription has ended, a chat says the bots are paused and offers Resubscribe to those who can manage the plan.

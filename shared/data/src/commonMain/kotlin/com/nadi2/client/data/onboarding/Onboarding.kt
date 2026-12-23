@@ -55,6 +55,9 @@ data class ComputerPricing(val promoActive: Boolean = false, val sizes: Map<Stri
     val smallestHourUsd: Double? get() = sizes["s"]?.let { (if (promoActive) it.effectiveMicros else it.listMicros) / 1_000_000.0 }
 }
 
+@Serializable
+data class StarterModel(val provider: String, val modelId: String)
+
 /** The workspace's plan. What an older server does not say keeps its default. */
 @Serializable
 data class PlanStatus(
@@ -99,11 +102,20 @@ data class PlanStatus(
     val processingFeeBps: Int = 0,
     /** Said of a store purchase: the workspace had a plan already, so both bill. */
     val doubleSubscription: Boolean = false,
+    /** The model credit runs in a new workspace, which is offered first. */
+    val starterModel: StarterModel? = null,
+    /** The free credit a new workspace was given, in cents. */
+    val welcomeCreditCents: Int? = null,
 ) {
     val billedEvery: PlanInterval? get() = PlanInterval.entries.firstOrNull { it.wire == interval }
 
-    /** A first plan is still to be chosen. */
-    val choosing: Boolean get() = !access && canManage && (state == "none" || state == "incomplete")
+    /** The last payment failed for good or the plan is paused. Paying again on the same subscription is the way back, as a new one would bill twice. */
+    val resumable: Boolean get() = state == "unpaid" || state == "paused"
+
+    val soldByStore: Boolean get() = subscriptionStore == "app_store" || subscriptionStore == "google_play"
+
+    /** The payment provider has a page to put this right on. */
+    val fixableOnTheWeb: Boolean get() = canManage && hasCustomer && !soldByStore && (resumable || state == "past_due" || state == "incomplete" || state == "canceled")
 }
 
 /** What a new account goes through once it is signed in. */

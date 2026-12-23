@@ -89,7 +89,7 @@ class DesktopBillingUiTest {
     fun addsAnAmountOfCreditInTheBrowser() = page(plan) {
         for (text in listOf("$5 / month", "Renews on", "1. Used first", "$3.40", "Refills on 16 Jan. Does not carry over.", "2. Used last", "$15.00", "Never expires.", "Top-up, $20.00 credit")) onNodeWithText(text, substring = true).assertExists()
         onNodeWithText("Add credit").performClick()
-        onNodeWithText("$10.55").assertExists()
+        onNodeWithText("$21.10").assertExists()
         onNodeWithText("Other").performClick()
         onNodeWithText("Continue to checkout").assertIsNotEnabled()
         onNodeWithContentDescription("Amount, $10 to $100").performTextInput("37")

@@ -19,6 +19,9 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +73,7 @@ import com.nadi2.client.ui.resources.billing_cancel_trial_confirm
 import com.nadi2.client.ui.resources.billing_cancel_trial_credit
 import com.nadi2.client.ui.resources.billing_cancel_trial_keep
 import com.nadi2.client.ui.resources.billing_cancel_trial_title
+import com.nadi2.client.ui.resources.billing_credit
 import com.nadi2.client.ui.resources.billing_reason
 import com.nadi2.client.ui.resources.billing_reason_choose
 import com.nadi2.client.ui.resources.billing_reason_complex
@@ -118,6 +122,9 @@ internal fun BillingQuestions(viewModel: BillingViewModel, state: BillingUiState
 
 private val AMOUNTS = listOf(10, 20, 50)
 
+/** What is chosen to begin with, as on the web. */
+internal const val USUAL_AMOUNT = 20
+
 /** The fee the server adds, in cents, with half a cent rounded up as it does. */
 internal fun creditFeeCents(dollars: Int, bps: Int): Int = (dollars * 100 * bps + 5000) / 10_000
 
@@ -128,39 +135,57 @@ internal fun creditAmount(text: String): Int? = text.trim().removePrefix("$").to
 @Composable
 private fun CreditAmount(feeBps: Int, busy: Boolean, refused: String?, onAdd: (Int) -> Unit, onDismiss: () -> Unit) {
     val colors = Nadi2Theme.colors
-    var chosen by remember { mutableStateOf<Int?>(AMOUNTS.first()) }
-    val typed = rememberTextFieldState()
-    val dollars = chosen ?: creditAmount(typed.text.toString())
-    val add = { if (dollars != null) onAdd(dollars) }
-    val label = stringResource(Res.string.billing_add_amount)
+    var dollars by remember { mutableStateOf<Int?>(USUAL_AMOUNT) }
+    val add = { dollars?.let(onAdd) ?: Unit }
     DialogSurface(width = if (Nadi2Theme.isDesktop) 400.dp else null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.billing_add_credit), Modifier.weight(1f).semantics { heading() }, color = colors.foreground, style = dialogTitleStyle)
             CloseButton(onDismiss)
         }
         Text(stringResource(Res.string.billing_add_once), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-        Row(Modifier.fillMaxWidth().padding(top = Nadi2Spacing.lg).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-            for (amount in AMOUNTS) AmountChoice("$$amount", chosen == amount, Modifier.weight(1f)) { chosen = amount }
-            AmountChoice(stringResource(Res.string.billing_add_other), chosen == null, Modifier.weight(1f)) { chosen = null }
-        }
-        if (chosen == null) {
-            val wrong = typed.text.isNotBlank() && dollars == null
-            LabelledField(label, Modifier.padding(top = Nadi2Spacing.lg), error = if (wrong) stringResource(Res.string.billing_add_whole) else null) {
-                ProviderField(typed, label, number = true, focuses = true, failed = wrong, onSubmit = add)
-            }
-        }
+        CreditAmounts(onChange = { dollars = it }, onSubmit = add, Modifier.padding(top = Nadi2Spacing.lg))
         HorizontalDivider(Modifier.padding(vertical = Nadi2Spacing.lg), Nadi2Layout.hairline, colors.border)
-        val fee = creditFeeCents(dollars ?: 0, feeBps)
-        if (feeBps > 0) AmountLine(stringResource(Res.string.billing_add_fee), "$" + dollars(fee / 100.0))
-        AmountLine(stringResource(Res.string.billing_add_total), "$" + dollars((dollars ?: 0) + fee / 100.0), strong = true)
+        CreditLines(dollars, feeBps, stringResource(Res.string.billing_add_total))
         if (refused != null) ErrorLine(refused, Modifier.padding(top = Nadi2Spacing.md))
         Spacer(Modifier.height(Nadi2Spacing.lg))
         Nadi2Button(stringResource(Res.string.billing_add_checkout), add, Modifier.fillMaxWidth(), enabled = dollars != null, busy = busy, height = if (Nadi2Theme.isDesktop) 36.dp else null)
     }
 }
 
+/** The usual amounts and any other whole one. [onChange] gets what is chosen, null while what is typed is not an amount the server sells. */
 @Composable
-private fun AmountChoice(label: String, selected: Boolean, modifier: Modifier, onSelect: () -> Unit) {
+internal fun CreditAmounts(onChange: (Int?) -> Unit, onSubmit: () -> Unit, modifier: Modifier = Modifier) = Column(modifier) {
+    var chosen by remember { mutableStateOf<Int?>(USUAL_AMOUNT) }
+    val typed = rememberTextFieldState()
+    val amount = chosen ?: creditAmount(typed.text.toString())
+    val changed by rememberUpdatedState(onChange)
+    LaunchedEffect(amount) { changed(amount) }
+    val label = stringResource(Res.string.billing_add_amount)
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+        for (usual in AMOUNTS) AmountChoice("$$usual", chosen == usual, Modifier.weight(1f)) { chosen = usual }
+        AmountChoice(stringResource(Res.string.billing_add_other), chosen == null, Modifier.weight(1f)) { chosen = null }
+    }
+    if (chosen == null) {
+        val wrong = typed.text.isNotBlank() && amount == null
+        LabelledField(label, Modifier.padding(top = Nadi2Spacing.lg), error = if (wrong) stringResource(Res.string.billing_add_whole) else null) {
+            ProviderField(typed, label, number = true, focuses = true, failed = wrong, onSubmit = onSubmit)
+        }
+    }
+}
+
+/** What [credit] dollars of credit cost with the fee. */
+@Composable
+internal fun ColumnScope.CreditLines(credit: Int?, feeBps: Int, totalLabel: String) {
+    val fee = creditFeeCents(credit ?: 0, feeBps)
+    if (feeBps > 0) {
+        AmountLine(stringResource(Res.string.billing_credit), "$" + dollars((credit ?: 0).toDouble()))
+        AmountLine(stringResource(Res.string.billing_add_fee), "$" + dollars(fee / 100.0))
+    }
+    AmountLine(totalLabel, "$" + dollars((credit ?: 0) + fee / 100.0), strong = true)
+}
+
+@Composable
+internal fun AmountChoice(label: String, selected: Boolean, modifier: Modifier, onSelect: () -> Unit) {
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(Nadi2Radius.control)
     Box(

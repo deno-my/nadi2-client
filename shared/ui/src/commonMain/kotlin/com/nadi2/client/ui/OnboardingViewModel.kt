@@ -7,11 +7,18 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.billing.BillingApi
+import com.nadi2.client.data.bots.BotModel
+import com.nadi2.client.data.bots.BotModels
+import com.nadi2.client.data.bots.ModelChoice
+import com.nadi2.client.data.models.ModelRole
+import com.nadi2.client.data.models.ModelRolesApi
 import com.nadi2.client.data.onboarding.OnboardingApi
 import com.nadi2.client.data.onboarding.PlanInterval
 import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.data.onboarding.PlanStore
 import com.nadi2.client.data.onboarding.PurchaseOutcome
+import com.nadi2.client.data.onboarding.StoreCredit
 import com.nadi2.client.data.onboarding.StorePlan
 import com.nadi2.client.data.onboarding.StorePurchase
 import com.nadi2.client.data.onboarding.SurveyAnswers
@@ -29,7 +36,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** The steps of a new account, in order. */
-enum class OnboardingStep { SURVEY, PLAN, AI, FIRST_BOT }
+enum class OnboardingStep {
+    SURVEY, PLAN, AI,
+
+    /** The main model, of those credit runs. */
+    MODEL,
+
+    /** More credit, which may be skipped. */
+    CREDIT, READY, FIRST_BOT,
+}
+
+/** The credit a new account can add: what it has, and the amounts for sale. */
+data class CreditOffer(
+    val balanceUsd: Double? = null,
+    val feeBps: Int = 0,
+    /** The store's amounts; null while they load. A computer takes any amount instead. */
+    val packs: List<StoreCredit>? = null,
+)
 
 /** What the account says it still needs (`GET /me`). */
 data class Newcomer(val needsSurvey: Boolean, val needsModel: Boolean, val billing: Boolean, val credits: Boolean)
@@ -72,6 +95,18 @@ data class OnboardingUiState(
     /** The payment page is open in the browser. */
     val paying: Boolean = false,
     val notice: PlanNotice? = null,
+    /** What the plan page is about when it is not a first plan. */
+    val plan: PlanStatus? = null,
+    /** The steps this account goes through, for the bar over them. */
+    val parts: List<OnboardingStep> = emptyList(),
+    /** The models credit runs, the one a new workspace starts on first; null while they load. */
+    val models: List<ModelChoice>? = null,
+    val starter: ModelChoice? = null,
+    val model: ModelChoice? = null,
+    val credit: CreditOffer = CreditOffer(),
+    val welcomeCreditCents: Int? = null,
+    /** What was connected cannot run the main model. */
+    val cannotRunMain: Boolean = false,
     /** "Nadi Bot Credit" can run the AI. */
     val creditOffered: Boolean = false,
     val busy: Boolean = false,
@@ -90,6 +125,10 @@ class OnboardingViewModel(
     private val sale: PlanSale,
     private val openUrl: (String) -> Unit,
     private val onDone: (OnboardingEnd) -> Unit,
+    /** Opens the page to manage a plan, and pays for credit. */
+    private val billing: BillingApi? = null,
+    private val modelRoles: ModelRolesApi? = null,
+    private val loadBalance: suspend () -> Double? = { null },
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
@@ -114,14 +153,40 @@ class OnboardingViewModel(
             if (me == null || routes == null) return@launch onDone(OnboardingEnd(null, finished = false))
             newcomer = me
             this@OnboardingViewModel.routes = routes
+            // Read before the survey, as the bar over it counts what the plan leaves to do.
+            if (me.billing && ServerRoute.PLAN in routes) plan = api.plan().getOrNull()
+            countParts()
             if (me.needsSurvey && ServerRoute.SURVEY in routes) show(OnboardingStep.SURVEY) else choosePlanIfNeeded()
         }
     }
 
     private fun show(step: OnboardingStep) {
         asked = true
-        mutableState.update { it.copy(step = step, busy = false, error = null, notice = null) }
+        mutableState.update { it.copy(step = step, busy = false, error = null, notice = null, cannotRunMain = false) }
     }
+
+    /** The owner still chooses how the AI runs, or will once there is a plan. */
+    private val settingUp: Boolean get() = plan?.let { it.modelChoicePending || (!it.access && it.canManage) } == true
+
+    private val sellsCredit: Boolean
+        get() = plan?.let { it.canManage && it.creditPurchasesEnabled } == true && billing != null && when (sale) {
+            is PlanSale.Store -> plan?.storePurchasesEnabled == true && ServerRoute.STORE_PURCHASE in routes
+            PlanSale.Browser -> ServerRoute.ADD_CREDIT in routes
+            PlanSale.None -> false
+        }
+
+    private fun countParts() {
+        val parts = buildList {
+            if (newcomer.needsSurvey && ServerRoute.SURVEY in routes) add(OnboardingStep.SURVEY)
+            if (settingUp || newcomer.needsModel) add(OnboardingStep.AI)
+            if (choosesModel) add(OnboardingStep.MODEL)
+            if (settingUp && sellsCredit) add(OnboardingStep.CREDIT)
+            if (settingUp) add(OnboardingStep.READY)
+        }
+        mutableState.update { it.copy(parts = parts) }
+    }
+
+    private val choosesModel: Boolean get() = (settingUp || newcomer.needsModel) && newcomer.credits && modelRoles != null && ServerRoute.MODEL_ROLES in routes
 
     // ---- survey ----
 
@@ -138,20 +203,43 @@ class OnboardingViewModel(
     // ---- plan ----
 
     private suspend fun choosePlanIfNeeded() {
-        if (newcomer.billing && ServerRoute.PLAN in routes) {
-            plan = api.plan().getOrNull()
-            if (plan?.choosing == true) {
-                readPlans()
-                if (state.value.offers.isNotEmpty() || state.value.plansMissing) return show(OnboardingStep.PLAN)
-            }
+        // It could not be read before the survey, or the survey took a while.
+        if (newcomer.billing && ServerRoute.PLAN in routes) api.plan().getOrNull()?.let { plan = it }
+        val plan = plan
+        if (plan != null && !plan.access) {
+            mutableState.update { it.copy(plan = plan) }
+            readPlans()
+            // Nobody is kept on a page with nothing to do on it.
+            val waits = !plan.canManage || plan.soldByStore || canManageBilling(plan)
+            if (waits || state.value.offers.isNotEmpty() || state.value.plansMissing) return show(OnboardingStep.PLAN)
         }
         askAboutAi()
+    }
+
+    private fun canManageBilling(plan: PlanStatus) = plan.fixableOnTheWeb && billing != null && ServerRoute.BILLING_PORTAL in routes
+
+    /** Opens the page with the card and the invoices, or the store's own. */
+    fun manageBilling() = work {
+        val plan = plan ?: return@work
+        if (plan.subscriptionStore == "app_store" && sale is PlanSale.Store) {
+            mutableState.update { it.copy(paying = true) }
+            return@work openUrl(APPLE_SUBSCRIPTIONS)
+        }
+        if (!canManageBilling(plan)) return@work
+        when (val page = billing?.portal() ?: return@work) {
+            is Nadi2Result.Failure -> fail(page.error)
+            is Nadi2Result.Success -> {
+                mutableState.update { it.copy(paying = true) }
+                openUrl(page.value)
+            }
+        }
     }
 
     fun loadPlans() = work { readPlans() }
 
     private suspend fun readPlans() {
         val plan = plan ?: return
+        if (!plan.canManage || plan.resumable || plan.soldByStore) return mutableState.update { it.copy(offers = emptyList(), plansMissing = false, choice = null) }
         val free = listOfNotNull(PlanOffer(PlanChoice.FREE).takeIf { plan.freePlanOffered && ServerRoute.START_FREE in routes })
         val (sold, missing) = paidOffers(plan, sale, routes)
         val offers = free + sold
@@ -214,6 +302,7 @@ class OnboardingViewModel(
         is Nadi2Result.Failure -> fail(answer.error)
         is Nadi2Result.Success -> {
             plan = answer.value
+            mutableState.update { it.copy(plan = answer.value) }
             if (answer.value.access) askAboutAi() else Unit
         }
     }
@@ -221,19 +310,126 @@ class OnboardingViewModel(
     // ---- AI ----
 
     private suspend fun askAboutAi() {
+        countParts()
         if (!newcomer.needsModel && plan?.modelChoicePending != true) return finish()
         mutableState.update { it.copy(creditOffered = newcomer.credits && ServerRoute.USE_CREDIT in routes) }
         show(OnboardingStep.AI)
     }
 
-    fun providerConnected() = work { finish() }
+    /** A connection that cannot run the main model leaves the choice open, and going on would only bring the owner back here. */
+    fun providerConnected() = work {
+        val asked = plan?.modelChoicePending == true
+        api.takeIf { asked }?.plan()?.getOrNull()?.let { plan = it }
+        if (asked && plan?.modelChoicePending == true) return@work mutableState.update { it.copy(cannotRunMain = true) }
+        modelChosen(asked)
+    }
 
+    /** To the models credit runs, or with an older server straight to the one it starts on. */
     fun useCredit() = work {
+        if (choosesModel) {
+            show(OnboardingStep.MODEL)
+            mutableState.update { it.copy(busy = true) }
+            return@work readModels()
+        }
+        val asked = plan?.modelChoicePending == true
         when (val answer = api.useCredit()) {
             is Nadi2Result.Failure -> fail(answer.error)
-            is Nadi2Result.Success -> finish()
+            is Nadi2Result.Success -> modelChosen(asked)
         }
     }
+
+    fun loadModels() = work { readModels() }
+
+    private suspend fun readModels() {
+        val roles = modelRoles ?: return
+        if (state.value.models != null) return
+        when (val answer = roles.options(ModelRole.MAIN)) {
+            is Nadi2Result.Failure -> fail(answer.error)
+            is Nadi2Result.Success -> {
+                val credit = answer.value.filter { it.creditOfferingId != null }
+                val starter = plan?.starterModel?.let { first -> credit.firstOrNull { it.provider == first.provider && it.id == first.modelId } }
+                val models = listOfNotNull(starter) + credit.filter { it !== starter }
+                mutableState.update { it.copy(models = models, starter = starter, model = models.firstOrNull()) }
+            }
+        }
+    }
+
+    fun chooseModel(model: ModelChoice) {
+        if (!state.value.busy) mutableState.update { it.copy(model = model, error = null) }
+    }
+
+    fun confirmModel() = work {
+        val chosen = state.value.model ?: return@work
+        val asked = plan?.modelChoicePending == true
+        val main = BotModel(chosen.provider, chosen.id, creditOfferingId = chosen.creditOfferingId)
+        when (val saved = modelRoles?.save(ModelRole.MAIN, BotModels(null), BotModels(main)) ?: return@work) {
+            is Nadi2Result.Failure -> fail(saved.error)
+            is Nadi2Result.Success -> modelChosen(asked)
+        }
+    }
+
+    /** Back to how the AI runs. */
+    fun back() {
+        if (state.value.step == OnboardingStep.MODEL && !state.value.busy) show(OnboardingStep.AI)
+    }
+
+    /** The AI can run. An owner who was asked how is then offered credit, and told all is ready. */
+    private suspend fun modelChosen(asked: Boolean) {
+        if (!asked) return finish()
+        // The welcome credit may have arrived with the choice.
+        api.plan().getOrNull()?.let { plan = it }
+        if (!sellsCredit) return ready()
+        mutableState.update { it.copy(credit = CreditOffer(loadBalance(), plan?.processingFeeBps ?: 0)) }
+        show(OnboardingStep.CREDIT)
+        readPacks()
+    }
+
+    private suspend fun readPacks() {
+        val store = (sale as? PlanSale.Store)?.store ?: return
+        mutableState.update { it.copy(credit = it.credit.copy(packs = null)) }
+        val packs = store.credits()
+        mutableState.update { it.copy(credit = it.credit.copy(packs = packs)) }
+    }
+
+    fun loadPacks() = work { readPacks() }
+
+    /** Pays for [dollars] of credit. In the browser the page to pay on opens and the steps go on without waiting. */
+    fun addCredit(dollars: Int) = work {
+        if (sale !is PlanSale.Store) {
+            when (val page = billing?.addCredit(dollars) ?: return@work) {
+                is Nadi2Result.Failure -> fail(page.error)
+                is Nadi2Result.Success -> {
+                    openUrl(page.value)
+                    ready()
+                }
+            }
+            return@work
+        }
+        val account = when (val token = api.storeAccountToken()) {
+            is Nadi2Result.Failure -> return@work fail(token.error)
+            is Nadi2Result.Success -> token.value
+        }
+        when (val outcome = sale.store.buyCredit(dollars, account)) {
+            is PurchaseOutcome.Bought -> when (val delivered = deliverPurchase(api, sale, outcome.purchase)) {
+                is Nadi2Result.Failure -> fail(delivered.error)
+                is Nadi2Result.Success -> ready()
+            }
+            PurchaseOutcome.Pending -> mutableState.update { it.copy(notice = PlanNotice.WAITING_FOR_APPROVAL) }
+            PurchaseOutcome.Cancelled -> Unit
+            PurchaseOutcome.Failed -> fail(Nadi2Error.Unexpected(""))
+        }
+    }
+
+    fun skipCredit() {
+        if (!state.value.busy) ready()
+    }
+
+    private fun ready() {
+        mutableState.update { it.copy(welcomeCreditCents = plan?.welcomeCreditCents) }
+        show(OnboardingStep.READY)
+    }
+
+    fun leaveReady() = work { finish() }
 
     fun decideLater() = work {
         if (ServerRoute.DECIDE_LATER in routes) api.decideLater()

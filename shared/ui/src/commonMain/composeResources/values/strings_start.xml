@@ -60,4 +60,22 @@
     <string name="zone_failed">Could not update your time zone</string>
     <string name="banner_low_credit">You're low on credit. Bot computers and hosted models need credit to run.</string>
     <string name="banner_low_credit_member">You're low on credit. Bot computers and hosted models need credit to run. Ask the account owner to add credit.</string>
+    <string name="plan_title_subscribe">Subscribe to %1$s</string>
+    <string name="plan_owner_only">Only the owner of this account can choose a plan.</string>
+    <string name="plan_payment_failed">Your last payment didn’t go through</string>
+    <string name="plan_payment_failed_detail">Update your card to keep your plan.</string>
+    <string name="ai_cannot_run">This connection can’t run your main model.</string>
+    <string name="start_model_title">Main model</string>
+    <string name="start_model_detail">The model your bots use by default. You can change it later.</string>
+    <string name="start_model_default">Default</string>
+    <string name="start_model_more">Show all models</string>
+    <string name="start_credit_detail">Credit pays for bot computers and %1$s models. Your own AI subscription or key doesn’t use credit.</string>
+    <string name="start_credit_balance">Balance $%1$s.</string>
+    <string name="start_credit_never">Credit never expires.</string>
+    <string name="start_credit_add">Add $%1$d credit</string>
+    <string name="start_credit_store">%1$s, bought through the App Store.</string>
+    <string name="start_skip">Skip</string>
+    <string name="start_ready">You’re ready.</string>
+    <string name="start_ready_credit">We’ve added $%1$s of free credit to get you started. %2$s needs credit or your own AI to keep working.</string>
+    <string name="start_ready_detail">%1$s needs credit or your own AI to keep working.</string>
 </resources>

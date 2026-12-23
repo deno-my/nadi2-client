@@ -48,7 +48,10 @@ import com.nadi2.client.data.auth.SignInOptions
 import com.nadi2.client.data.auth.SocialCredential
 import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
+import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.chats.SnoozePreset
+import com.nadi2.client.data.onboarding.PlanStatus
+import com.nadi2.client.data.onboarding.StoreCredit
 import com.nadi2.client.data.onboarding.SurveyUse
 import com.nadi2.client.data.onboarding.TeamSize
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
@@ -65,6 +68,7 @@ import com.nadi2.client.ui.BotFormActions
 import com.nadi2.client.ui.BotFormCard
 import com.nadi2.client.ui.BotFormSheetContent
 import com.nadi2.client.ui.ChatHeader
+import com.nadi2.client.ui.CreditOffer
 import com.nadi2.client.ui.DEFAULT_LOOK
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.HomeScreen
@@ -167,6 +171,15 @@ fun main(args: Array<String>) {
             homeNotice("c8-timezone", { FakeAccount(timeZone = if (TimeZone.currentSystemDefault().id == "Asia/Tokyo") "Europe/London" else "Asia/Tokyo") })
             fun startShot(screen: String, state: OnboardingUiState) = shot(screen) { OnboardingContent(state, remember { OnboardingActions() }, soldInStore = phone) }
             val offers = listOf(PlanOffer(PlanChoice.FREE), PlanOffer(PlanChoice.MONTHLY, "$5"), PlanOffer(PlanChoice.YEARLY, "$50", monthsFree = 2))
+            val steps = listOf(OnboardingStep.SURVEY, OnboardingStep.AI, OnboardingStep.MODEL, OnboardingStep.CREDIT, OnboardingStep.READY)
+            val creditModels = listOf("anthropic" to "Claude Sonnet 5.5", "anthropic" to "Claude Opus 5.5", "openai" to "GPT-6 Luna", "google" to "Gemini 3 Pro", "deepseek" to "DeepSeek V4", "xai" to "Grok 5")
+                .map { (provider, name) -> ModelChoice(provider, name, name, recommended = false, credit = true, creditOfferingId = name) }
+            startShot("1d-plan-ended", OnboardingUiState(OnboardingStep.PLAN, plan = PlanStatus(false, "unpaid", canManage = true, hasCustomer = true)))
+            startShot("1d-plan-canceled", OnboardingUiState(OnboardingStep.PLAN, plan = PlanStatus(false, "canceled", canManage = true, hasCustomer = true), offers = offers.drop(1), choice = PlanChoice.MONTHLY))
+            startShot("1e-owner-only", OnboardingUiState(OnboardingStep.PLAN, plan = PlanStatus(false, "none", canManage = false)))
+            startShot("1f-main-model", OnboardingUiState(OnboardingStep.MODEL, parts = steps, models = creditModels, starter = creditModels[0], model = creditModels[0]))
+            startShot("1g-add-credit", OnboardingUiState(OnboardingStep.CREDIT, parts = steps, credit = CreditOffer(1.0, 500, listOf(StoreCredit(10, "$12.99"), StoreCredit(20, "$24.99"), StoreCredit(50, "$59.99")))))
+            startShot("1h-ready", OnboardingUiState(OnboardingStep.READY, parts = steps, welcomeCreditCents = 100))
             startShot("c5-survey", OnboardingUiState(OnboardingStep.SURVEY, use = SurveyUse.WORK, teamSize = TeamSize.UP_TO_10))
             startShot("c6-setup-ai", OnboardingUiState(OnboardingStep.AI, creditOffered = true))
             startShot("c6-first-bot-failed", OnboardingUiState(OnboardingStep.FIRST_BOT, error = Nadi2Error.Http(503, "Not now")))
