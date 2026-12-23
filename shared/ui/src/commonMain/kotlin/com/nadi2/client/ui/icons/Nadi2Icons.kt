@@ -616,6 +616,15 @@ object Nadi2Icons {
         )
     }
 
+    val Info: ImageVector by lazy {
+        lucide(
+            "Info",
+            "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+            "M12 16L12 12",
+            "M12 8L12.01 8",
+        )
+    }
+
     val Key: ImageVector by lazy {
         lucide(
             "Key",

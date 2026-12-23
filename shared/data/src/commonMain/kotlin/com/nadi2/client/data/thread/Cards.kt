@@ -1,5 +1,6 @@
 package com.nadi2.client.data.thread
 
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -15,7 +16,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlin.time.Instant
 
 /** One button or option of an ask card. [outcome] is `created` or `cancelled` where the server names one. */
 data class AskAction(val id: String, val label: String, val outcome: String? = null)
@@ -219,6 +219,7 @@ internal fun askPart(o: JsonObject): MessagePart.Ask? {
             ComputerAsk(it.str("fromBotName").orEmpty(), it.str("toBotName").orEmpty(), it.str("computerName").orEmpty(), it.str("app"), it.str("ownerRequest"))
         },
         readOutsideContent = o["outsideContent"] is JsonObject,
+        existingRule = (o["existingRule"] as? JsonPrimitive)?.contentOrNull,
     )
 }
 

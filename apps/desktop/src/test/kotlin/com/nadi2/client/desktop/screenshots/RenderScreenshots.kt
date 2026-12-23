@@ -626,6 +626,10 @@ fun main(args: Array<String>) {
             // Chat, round 2: the New line, tables, diagrams, the composer's menus and the cards.
             fun chatShot(screen: String, cards: CardScreen, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = cards.json(); setup() }, interact = interact) { Home(HomeStart(chatWithBot = cards.bot)) }
+            // An approval that waits although the person has the rule for it.
+            shot("6i-approval-rule", ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
+                server.thread = Showcase.opsThread(routineOnly = false).replace("\"status\":\"pending\"", "\"status\":\"pending\",\"existingRule\":\"ask_mode\"")
+            }) { Home(opsChat()) }
             val wideTable = MESSAGE_SCREENS.getValue("table-wide")
             chatShot("chat-table-expanded", wideTable) { it.press("Expand table") }
             for ((screen, cards) in DRAWING_SCREENS) chatShot(screen, cards, interact = { it.settle(millis = 4_000) })

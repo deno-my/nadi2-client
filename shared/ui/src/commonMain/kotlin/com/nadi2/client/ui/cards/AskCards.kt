@@ -61,8 +61,8 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
-import com.nadi2.client.ui.resources.*
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.*
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -176,6 +176,7 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
         modifier = modifier,
     ) {
         if (!ask.answered && access != CardAccess.CLOSED) AskReview(ask, hideDetail = note != null)
+        if (open) existingRuleText(ask.existingRule)?.let { CardHint(it, Nadi2Icons.Info) }
         if (!ask.approval && ask.actions.isNotEmpty()) AskOptions(ask, enabled = open && !busy, sent = sent?.takeIf { it.busy }?.answer, onAnswer)
         when {
             ask.answered -> AskOutcome(ask)
@@ -341,6 +342,19 @@ private fun approvalLabel(ask: MessagePart.Ask, action: AskAction): String = whe
     else -> stringResource(Res.string.card_deny)
 }
 
+/** Why it asks although the person has the rule for it; null for a reason this version does not know. */
+@Composable
+private fun existingRuleText(reason: String?): String? = when (reason) {
+    "check_failed" -> Res.string.card_rule_check_failed
+    "check_unsure" -> Res.string.card_rule_check_unsure
+    "ask_rule" -> Res.string.card_rule_ask_rule
+    "ask_mode" -> Res.string.card_rule_ask_mode
+    "sensitive_file" -> Res.string.card_rule_sensitive_file
+    "not_covered" -> Res.string.card_rule_not_covered
+    "not_applied" -> Res.string.card_rule_not_applied
+    else -> null
+}?.let { stringResource(it) }
+
 /** What the person is asked to agree to: a purchase, a routine's changes, or the tool's details. */
 @Composable
 private fun AskReview(ask: MessagePart.Ask, hideDetail: Boolean) {
@@ -467,8 +481,9 @@ internal fun CardText(text: String, muted: Boolean = false) {
 @Composable
 private fun CardHint(text: String, icon: ImageVector? = null) {
     val colors = Nadi2Theme.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (icon != null) Nadi2Icon(icon, 14.dp, colors.mutedForeground)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Beside the first line when the words need more than one.
+        if (icon != null) Nadi2Icon(icon, 14.dp, colors.mutedForeground, Modifier.padding(top = 2.dp))
         Text(text, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
     }
 }
