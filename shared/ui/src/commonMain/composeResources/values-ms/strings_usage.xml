@@ -74,7 +74,7 @@
     <string name="credit_row_monthly">Kredit bulanan: %1$s, luput %2$s</string>
     <string name="credit_row_refund">Dipulangkan ke kad, %1$s</string>
     <string name="credit_row_expired">Luput, %1$s</string>
-    <string name="credit_row_forfeited">Dilucutkan, %1$s</string>
+    <string name="credit_row_forfeited">Dilucuthak, %1$s</string>
     <string name="credit_team_computer">Komputer Pasukan</string>
     <string name="credit_other">Lain-lain</string>
     <string name="credit_calls_open">Tunjukkan panggilan</string>
@@ -88,5 +88,5 @@
     <string name="credit_call_time">Masa</string>
     <string name="credit_call_in">Token masuk</string>
     <string name="credit_call_out">Token keluar</string>
-    <string name="credit_balance_note">Jumlah kelabu ialah baki anda selepas setiap satu.</string>
+    <string name="credit_balance_note">Jumlah berwarna kelabu ialah baki anda selepas setiap transaksi.</string>
 </resources>
