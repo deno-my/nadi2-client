@@ -6,10 +6,13 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.Pkce
 import io.ktor.http.URLBuilder
 
-/** Apple's and Google's own sign-in on this device. */
+/** The device's own ways to sign in: Apple's, Google's and its passkeys. */
 interface SocialSignIn {
     /** What this device can do. */
     val providers: Set<SocialProvider>
+
+    /** Null where this app cannot use the server's passkeys. */
+    val passkeys: DevicePasskeys? get() = null
 
     /** Asks the person, and returns what the server needs to sign them in; null when they cancelled. */
     suspend fun credential(provider: SocialProvider, options: SignInOptions): Nadi2Result<SocialCredential?>

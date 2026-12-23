@@ -126,6 +126,22 @@ class SessionManager(
     /** Signs in, or up the first time, with what Apple or Google gave. */
     suspend fun signInWith(credential: SocialCredential): Nadi2Result<SignInStep> = enter { it.signInWith(credential) }
 
+    suspend fun sendSignInCode(email: String): Nadi2Result<Unit> = withAccounts { it.sendCode(email.trim()) }
+
+    suspend fun signInWithCode(email: String, code: String): Nadi2Result<SignInStep> = enter { it.signInWithCode(email.trim(), code) }
+
+    /** Signs in with a passkey the person chooses in [passkeys]; null when they changed their mind. */
+    suspend fun signInWithPasskey(passkeys: DevicePasskeys): Nadi2Result<SignInStep>? {
+        val challenge = when (val asked = withAccounts { it.passkeyChallenge() }) {
+            is Nadi2Result.Failure -> return asked
+            is Nadi2Result.Success -> asked.value
+        }
+        return when (val signed = passkeys.sign(challenge.options)) {
+            is Nadi2Result.Failure -> signed
+            is Nadi2Result.Success -> signed.value?.let { answer -> enter { it.signInWithPasskey(challenge.ceremony, answer) } }
+        }
+    }
+
     suspend fun requestPasswordReset(email: String, redirectTo: String?): Nadi2Result<Unit> = withAccounts { it.requestPasswordReset(email.trim(), redirectTo) }
 
     suspend fun resendVerification(email: String): Nadi2Result<Unit> = withAccounts { it.resendVerification(email) }

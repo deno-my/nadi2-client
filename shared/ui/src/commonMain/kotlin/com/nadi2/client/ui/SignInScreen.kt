@@ -62,6 +62,7 @@ import com.nadi2.client.ui.components.BrandLockup
 import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.CodeField
 import com.nadi2.client.ui.components.ErrorLine
 import com.nadi2.client.ui.components.FieldGap
 import com.nadi2.client.ui.components.FormButton
@@ -81,6 +82,7 @@ import androidx.compose.ui.semantics.semantics
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.icons.SignInMarks
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.account_problem_code
 import com.nadi2.client.ui.resources.common_cancel
 import com.nadi2.client.ui.resources.email_check_title
 import com.nadi2.client.ui.resources.error_forbidden
@@ -93,6 +95,11 @@ import com.nadi2.client.ui.resources.forgot_back
 import com.nadi2.client.ui.resources.forgot_sent
 import com.nadi2.client.ui.resources.forgot_submit
 import com.nadi2.client.ui.resources.forgot_title
+import com.nadi2.client.ui.resources.signin_back
+import com.nadi2.client.ui.resources.signin_code_new
+import com.nadi2.client.ui.resources.signin_code_note
+import com.nadi2.client.ui.resources.signin_code_sent
+import com.nadi2.client.ui.resources.signin_continue
 import com.nadi2.client.ui.resources.signin_continue_in_browser
 import com.nadi2.client.ui.resources.signin_did_you_mean
 import com.nadi2.client.ui.resources.signin_email
@@ -105,12 +112,14 @@ import com.nadi2.client.ui.resources.signin_name_hint
 import com.nadi2.client.ui.resources.signin_no_account
 import com.nadi2.client.ui.resources.signin_or
 import com.nadi2.client.ui.resources.signin_password
+import com.nadi2.client.ui.resources.signin_password_optional
 import com.nadi2.client.ui.resources.signin_problem_apple
 import com.nadi2.client.ui.resources.signin_problem_closed
 import com.nadi2.client.ui.resources.signin_problem_email
 import com.nadi2.client.ui.resources.signin_problem_name
 import com.nadi2.client.ui.resources.signin_problem_not_allowed
 import com.nadi2.client.ui.resources.signin_problem_not_ready
+import com.nadi2.client.ui.resources.signin_problem_passkey
 import com.nadi2.client.ui.resources.signin_problem_password
 import com.nadi2.client.ui.resources.signin_problem_short_password
 import com.nadi2.client.ui.resources.signin_problem_taken
@@ -128,6 +137,7 @@ import com.nadi2.client.ui.resources.signin_title
 import com.nadi2.client.ui.resources.signin_waiting
 import com.nadi2.client.ui.resources.signin_with_apple
 import com.nadi2.client.ui.resources.signin_with_google
+import com.nadi2.client.ui.resources.signin_with_passkey
 import com.nadi2.client.ui.resources.signup_accept
 import com.nadi2.client.ui.resources.signup_have_account
 import com.nadi2.client.ui.resources.signup_privacy
@@ -175,6 +185,7 @@ fun SignInScreen(
             SignInPage.SIGN_UP -> SignUpForm(model, state)
             SignInPage.FORGOT -> ForgotForm(model, state)
             SignInPage.RESET_SENT -> EmailSent(stringResource(Res.string.forgot_sent, state.sentTo), state.sentTo, model::back)
+            SignInPage.CODE -> CodeForm(model, state)
             SignInPage.VERIFY_SENT -> EmailSent(stringResource(Res.string.verify_sent, state.sentTo), state.sentTo, model::back)
         }
         if (!sent) DeveloperActions(model, state, session, config, browserSignInAvailable, canChangeServer)
@@ -187,9 +198,9 @@ fun SignInScreen(
             form()
         }
     } else {
-        PhoneSignIn(signUp = state.page == SignInPage.SIGN_UP, bottomSpace = if (sent) 60.dp else if (state.page == SignInPage.FORGOT) 130.dp else 0.dp) {
+        PhoneSignIn(signUp = state.page == SignInPage.SIGN_UP, bottomSpace = if (sent) 60.dp else if (state.page == SignInPage.FORGOT || state.page == SignInPage.CODE) 100.dp else 0.dp) {
             if (sent) MailBadge()
-            FormTitle(title, Modifier.padding(bottom = if (sent) 10.dp else if (state.page == SignInPage.SIGN_UP) 18.dp else 20.dp))
+            FormTitle(title, Modifier.padding(bottom = if (sent || state.page == SignInPage.CODE) 10.dp else if (state.page == SignInPage.SIGN_UP) 18.dp else 20.dp))
             form()
         }
     }
@@ -224,16 +235,21 @@ private fun PhoneSignIn(signUp: Boolean, bottomSpace: Dp, form: @Composable Colu
 @Composable
 private fun ColumnScope.SignInForm(model: SignInViewModel, state: SignInUiState) {
     val desktop = Nadi2Theme.isDesktop
-    SocialButtons(model, state, gap = 10.dp, around = if (desktop) 16.dp else 14.dp)
+    val byCode = state.options.emailCode
+    SocialButtons(model, state, gap = 10.dp, around = if (desktop) 16.dp else 14.dp, passkey = state.passkeys)
     if (state.options.password) {
         FormField(model.email, stringResource(Res.string.signin_email), stringResource(Res.string.signin_email_hint), FormFieldKind.EMAIL)
         FieldGap()
-        FormField(model.password, stringResource(Res.string.signin_password), stringResource(Res.string.signin_password), FormFieldKind.PASSWORD, onDone = submitting(model))
+        FormField(model.password, stringResource(if (byCode) Res.string.signin_password_optional else Res.string.signin_password), stringResource(Res.string.signin_password), FormFieldKind.PASSWORD, onDone = submitting(model))
         if (desktop && state.options.passwordReset) {
             FormLink(stringResource(Res.string.signin_forgot), { model.open(SignInPage.FORGOT) }, Modifier.align(Alignment.End).padding(top = Nadi2Spacing.sm))
         }
-        Spacer(Modifier.height(14.dp))
-        SubmitButton(stringResource(Res.string.signin_submit), model, state)
+        if (byCode) Text(
+            stringResource(Res.string.signin_code_note), Modifier.fillMaxWidth().padding(top = 12.dp), color = Nadi2Theme.colors.mutedForeground,
+            style = if (desktop) sized(12, 17) else sized(14, 20), textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(if (byCode) 12.dp else 14.dp))
+        SubmitButton(stringResource(if (byCode) Res.string.signin_continue else Res.string.signin_submit), model, state)
     }
     FormError(state.error)
     Spacer(Modifier.height(if (desktop) 18.dp else 4.dp))
@@ -290,9 +306,34 @@ private fun EmailSuggestion(address: String?, onAccept: () -> Unit) {
     )
 }
 
+/** The six digits that were emailed. The last one sends them, as nothing is left to type. */
+@Composable
+private fun CodeForm(model: SignInViewModel, state: SignInUiState) {
+    val desktop = Nadi2Theme.isDesktop
+    Addressed(stringResource(Res.string.signin_code_sent, state.sentTo), state.sentTo)
+    Spacer(Modifier.height(if (desktop) 16.dp else 20.dp))
+    CodeField(model.code, onDone = submitting(model))
+    Spacer(Modifier.height(if (desktop) 14.dp else 18.dp))
+    val ready = model.code.text.length == SignInViewModel.CODE_LENGTH && (state.busy == null || state.busy == SignInWork.EMAIL)
+    FormButton(stringResource(Res.string.signin_continue), submitting(model), busy = state.busy == SignInWork.EMAIL, enabled = ready)
+    FormError(state.error)
+    Spacer(Modifier.height(if (desktop) 14.dp else 4.dp))
+    FormLink(stringResource(Res.string.signin_code_new), model::sendNewCode, Modifier.fillMaxWidth())
+    if (desktop) Spacer(Modifier.height(6.dp))
+    FormLink(stringResource(Res.string.signin_back), model::back, Modifier.fillMaxWidth())
+}
+
 /** An email is on its way to [address], which [text] names. */
 @Composable
 private fun ColumnScope.EmailSent(text: String, address: String, onBack: () -> Unit) {
+    Addressed(text, address)
+    Spacer(Modifier.height(if (Nadi2Theme.isDesktop) 18.dp else 20.dp))
+    FormLink(stringResource(Res.string.forgot_back), onBack, Modifier.fillMaxWidth())
+}
+
+/** [text] with the [address] in it standing out. */
+@Composable
+private fun Addressed(text: String, address: String) {
     val desktop = Nadi2Theme.isDesktop
     val colors = Nadi2Theme.colors
     val at = text.indexOf(address)
@@ -306,8 +347,6 @@ private fun ColumnScope.EmailSent(text: String, address: String, onBack: () -> U
         style = if (desktop) sized(14, 21) else sized(17, 24),
         textAlign = TextAlign.Center,
     )
-    Spacer(Modifier.height(if (desktop) 18.dp else 20.dp))
-    FormLink(stringResource(Res.string.forgot_back), onBack, Modifier.fillMaxWidth())
 }
 
 @Composable
@@ -318,10 +357,10 @@ private fun MailBadge() {
     }
 }
 
-/** Apple and Google, where they can be used, and the "or" before the form. */
+/** Apple, Google and a [passkey], where they can be used, and the "or" before the form. */
 @Composable
-private fun SocialButtons(model: SignInViewModel, state: SignInUiState, gap: Dp, around: Dp) {
-    if (state.providers.isEmpty()) return
+private fun SocialButtons(model: SignInViewModel, state: SignInUiState, gap: Dp, around: Dp, passkey: Boolean = false) {
+    if (state.providers.isEmpty() && !passkey) return
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         state.providers.forEach { provider ->
             val apple = provider == SocialProvider.APPLE
@@ -336,6 +375,10 @@ private fun SocialButtons(model: SignInViewModel, state: SignInUiState, gap: Dp,
                 note = stringResource(Res.string.signin_last_used).takeIf { state.lastUsed == if (apple) SignInWork.APPLE else SignInWork.GOOGLE },
             )
         }
+        if (passkey) FormButton(
+            stringResource(Res.string.signin_with_passkey), model::signInWithPasskey, primary = false, busy = state.busy == SignInWork.PASSKEY,
+            enabled = state.busy == null || state.busy == SignInWork.PASSKEY, mark = Nadi2Icons.Fingerprint, note = stringResource(Res.string.signin_last_used).takeIf { state.lastUsed == SignInWork.PASSKEY },
+        )
     }
     if (!state.options.password) return
     Row(Modifier.fillMaxWidth().padding(top = around, bottom = if (Nadi2Theme.isDesktop) 0.dp else around), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -399,6 +442,7 @@ private fun FormError(error: SignInError?) {
                 FieldProblem.SHORT_PASSWORD -> Res.string.signin_problem_short_password
             },
         )
+        SignInError.PasskeyFailed -> stringResource(Res.string.signin_problem_passkey)
         SignInError.AppleFailed -> stringResource(Res.string.signin_problem_apple)
         is SignInError.Refused -> when (signInProblem(error.error)) {
             SignInProblem.WRONG_PASSWORD -> stringResource(Res.string.signin_problem_wrong)
@@ -406,6 +450,7 @@ private fun FormError(error: SignInError?) {
             SignInProblem.CLOSED -> stringResource(Res.string.signin_problem_closed)
             SignInProblem.NOT_ALLOWED -> stringResource(Res.string.signin_problem_not_allowed)
             SignInProblem.NOT_READY -> stringResource(Res.string.signin_problem_not_ready)
+            SignInProblem.WRONG_CODE -> stringResource(Res.string.account_problem_code)
             null -> error.error.userText()
         }
     }

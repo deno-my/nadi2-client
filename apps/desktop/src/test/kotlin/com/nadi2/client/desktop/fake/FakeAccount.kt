@@ -30,19 +30,23 @@ class FakeAccount(
     var unifiedInbox: Boolean = false,
     /** It is new, with its first things to do. */
     var firstSteps: Boolean = false,
+    /** The server also takes an emailed code or a passkey. */
+    var newWaysIn: Boolean = false,
 ) {
     private var plan = "none"
 
     class Answer(val status: Int, val body: String)
 
     fun answer(method: String, path: String, body: JsonObject): Answer? = when (path) {
-        "/api/app/auth/options" -> ok("""{"password":true,"signUp":true,"passwordReset":true,"resetUrl":"https://nadi.example/reset-password","apple":true,"googleClientId":"made-up"}""")
+        "/api/app/auth/options" -> ok("""{"password":true,"signUp":true,"passwordReset":true,"resetUrl":"https://nadi.example/reset-password","apple":true,"googleClientId":"made-up","emailCode":$newWaysIn,"passkeys":$newWaysIn}""")
         "/api/app/auth/sign-in/email" -> if (body.text("password") == "wrong") Answer(401, """{"code":"INVALID_EMAIL_OR_PASSWORD","status":401,"message":"Invalid email or password"}""") else signedIn()
         "/api/app/auth/sign-up/email" -> {
             needsSurvey = true
             needsModel = true
             if (verifyFirst) ok("""{"verificationRequired":true}""") else signedIn()
         }
+        "/api/app/auth/code" -> ok("""{"ok":true}""")
+        "/api/app/auth/sign-in/code" -> if (body.text("code") == "000000") Answer(400, """{"code":"INVALID_OTP","status":400,"message":"Invalid OTP"}""") else signedIn()
         "/api/app/auth/sign-in/apple", "/api/app/auth/sign-in/google" -> signedIn()
         "/api/auth/request-password-reset", "/api/auth/send-verification-email" -> ok("""{"status":true}""")
         "/api/app/onboarding/survey" -> {

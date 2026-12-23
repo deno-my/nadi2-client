@@ -50,4 +50,13 @@
     <string name="signin_problem_apple">Apple sign-in didn’t finish. Try again or use another way to sign in.</string>
     <string name="signin_did_you_mean">Did you mean %1$s?</string>
     <string name="signin_last_used">Last used</string>
+    <string name="signin_password_optional">Password (optional)</string>
+    <string name="signin_code_note">Leave the password empty to get a code by email.</string>
+    <string name="signin_continue">Continue</string>
+    <string name="signin_with_passkey">Continue with passkey</string>
+    <string name="signin_code">Code</string>
+    <string name="signin_code_sent">Enter the code sent to %1$s</string>
+    <string name="signin_code_new">Send a new code</string>
+    <string name="signin_back">Back</string>
+    <string name="signin_problem_passkey">That passkey didn’t sign you in. Try again or use another way to sign in.</string>
 </resources>

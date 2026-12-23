@@ -32,6 +32,10 @@ data class SignInOptions(
     val providers: Set<SocialProvider> = SocialProvider.entries.toSet(),
     /** This app's client id at Google, which Google's page needs; null while the server names none. */
     val googleClientId: String? = null,
+    /** An emailed code signs in in place of the password. */
+    val emailCode: Boolean = false,
+    /** This kind of app can use a passkey on the server. */
+    val passkeys: Boolean = false,
 )
 
 enum class SignInStep {
@@ -48,7 +52,7 @@ sealed interface SignInAnswer {
 }
 
 /** Why the server refused to sign someone in or up, where the app has its own words for it. */
-enum class SignInProblem { WRONG_PASSWORD, EMAIL_TAKEN, CLOSED, NOT_ALLOWED, NOT_READY }
+enum class SignInProblem { WRONG_PASSWORD, EMAIL_TAKEN, CLOSED, NOT_ALLOWED, NOT_READY, WRONG_CODE }
 
 fun signInProblem(error: Nadi2Error): SignInProblem? = when {
     error is Nadi2Error.Unauthorized -> SignInProblem.WRONG_PASSWORD
@@ -56,6 +60,7 @@ fun signInProblem(error: Nadi2Error): SignInProblem? = when {
     error.code?.startsWith("USER_ALREADY_EXISTS") == true -> SignInProblem.EMAIL_TAKEN
     error.code == "REGISTRATION_CLOSED" -> SignInProblem.CLOSED
     error.code == "EMAIL_NOT_ALLOWED" -> SignInProblem.NOT_ALLOWED
+    error.code in setOf("INVALID_OTP", "OTP_EXPIRED", "TOO_MANY_ATTEMPTS") -> SignInProblem.WRONG_CODE
     error.status == 404 -> SignInProblem.NOT_READY
     else -> null
 }
@@ -67,6 +72,12 @@ interface AccountApi {
     suspend fun signUp(name: String, email: String, password: String): Nadi2Result<SignInAnswer>
     suspend fun signInWith(credential: SocialCredential): Nadi2Result<SignInAnswer>
 
+    /** Emails a code to sign in with. Says the same whether or not the address may. */
+    suspend fun sendCode(email: String): Nadi2Result<Unit>
+    suspend fun signInWithCode(email: String, code: String): Nadi2Result<SignInAnswer>
+    suspend fun passkeyChallenge(): Nadi2Result<PasskeyChallenge<PasskeyRequest>>
+    suspend fun signInWithPasskey(ceremony: String, response: JsonObject): Nadi2Result<SignInAnswer>
+
     /** Emails a link to set a new password at [redirectTo]. Says the same whether or not the account exists. */
     suspend fun requestPasswordReset(email: String, redirectTo: String?): Nadi2Result<Unit>
 
@@ -74,6 +85,10 @@ interface AccountApi {
     suspend fun resendVerification(email: String): Nadi2Result<Unit>
     fun close()
 }
+
+/** The server's WebAuthn options, with what names them when they are answered. */
+@Serializable
+internal class ChallengeAnswer(val ceremony: String, val options: JsonObject)
 
 /**
  * [AccountApi] over HTTP. The two emails are routes every server has (`/api/auth`). Signing in for
@@ -104,6 +119,18 @@ class HttpAccountApi(config: Nadi2Config, engine: HttpClientEngine? = null) : Ac
             GoogleSignIn.serializer(),
         )
     }
+
+    override suspend fun sendCode(email: String) = app.send("POST", "/auth/code", emptyList(), EmailOnly(email), EmailOnly.serializer(), JsonObject.serializer()).map { }
+
+    override suspend fun signInWithCode(email: String, code: String) = enter("/auth/sign-in/code", CodeSignIn(email, code), CodeSignIn.serializer())
+
+    override suspend fun passkeyChallenge(): Nadi2Result<PasskeyChallenge<PasskeyRequest>> =
+        when (val answer = app.send("POST", "/auth/passkey/options", emptyList(), JsonObject(emptyMap()), JsonObject.serializer(), ChallengeAnswer.serializer())) {
+            is Nadi2Result.Failure -> answer
+            is Nadi2Result.Success -> PasskeyRequest.of(answer.value.options)?.let { Nadi2Result.Success(PasskeyChallenge(answer.value.ceremony, it)) } ?: Nadi2Result.Failure(Nadi2Error.Unexpected(""))
+        }
+
+    override suspend fun signInWithPasskey(ceremony: String, response: JsonObject) = enter("/auth/sign-in/passkey", PasskeySignIn(ceremony, response), PasskeySignIn.serializer())
 
     override suspend fun requestPasswordReset(email: String, redirectTo: String?) =
         site.send("POST", "/request-password-reset", emptyList(), ResetRequest(email, redirectTo), ResetRequest.serializer(), JsonObject.serializer()).map { }
@@ -139,6 +166,12 @@ class HttpAccountApi(config: Nadi2Config, engine: HttpClientEngine? = null) : Ac
     private class GoogleSignIn(val code: String, val codeVerifier: String, val redirectUri: String, val clientId: String)
 
     @Serializable
+    private class CodeSignIn(val email: String, val code: String)
+
+    @Serializable
+    private class PasskeySignIn(val ceremony: String, val response: JsonObject)
+
+    @Serializable
     private class ResetRequest(val email: String, val redirectTo: String? = null)
 
     @Serializable
@@ -155,11 +188,13 @@ class HttpAccountApi(config: Nadi2Config, engine: HttpClientEngine? = null) : Ac
         val resetUrl: String? = null,
         val apple: Boolean = false,
         val googleClientId: String? = null,
+        val emailCode: Boolean = false,
+        val passkeys: Boolean = false,
     ) {
         fun options() = SignInOptions(
             password, signUp, passwordReset, resetUrl,
             providers = setOfNotNull(SocialProvider.APPLE.takeIf { apple }, SocialProvider.GOOGLE.takeIf { googleClientId != null }),
-            googleClientId,
+            googleClientId, emailCode, passkeys,
         )
     }
 

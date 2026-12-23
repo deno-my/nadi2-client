@@ -43,11 +43,15 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.auth.DevicePasskeys
+import com.nadi2.client.data.auth.PasskeyCreation
+import com.nadi2.client.data.auth.PasskeyRequest
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SignInOptions
 import com.nadi2.client.data.auth.SocialCredential
 import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
+import com.nadi2.client.data.auth.createdPasskey
 import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.chats.SnoozePreset
 import com.nadi2.client.data.onboarding.OrganizationInvitation
@@ -155,6 +159,35 @@ fun main(args: Array<String>) {
                 interact(scene)
             }, content = signInPage)
             signInShot("c1-signin")
+            fun newWaysShot(screen: String, interact: (ImageComposeScene) -> Unit = {}) = shot(screen, setup = { server.account = FakeAccount(newWaysIn = true) }, interact = { scene ->
+                scene.settle(millis = 600)
+                interact(scene)
+            }, content = signInPage)
+            newWaysShot("1a-sign-in-passkey")
+            newWaysShot("1b-sign-in-code") { scene ->
+                scene.typeInto("Email", "aina@example.com")
+                scene.press("Continue")
+                scene.settle(millis = 600)
+                scene.typeInto("Code", "418")
+            }
+            newWaysShot("1b-sign-in-code-wrong") { scene ->
+                scene.typeInto("Email", "aina@example.com")
+                scene.press("Continue")
+                scene.settle(millis = 600)
+                scene.typeInto("Code", "000000")
+                scene.settle(millis = 600)
+            }
+            signInShot("1b-email-typo") { scene ->
+                scene.press("Sign up")
+                scene.typeInto("Email", "aina@gmial.com")
+                scene.typeInto("Name", "Aina")
+            }
+            shot("1a-last-used", interact = { it.settle(millis = 600) }) {
+                val session = remember { server.session(signedIn = false) }
+                val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() } }
+                val kept = remember { InMemoryLocalPreferences().apply { setString("signin.last", "GOOGLE") } }
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { SignInScreen(session, Nadi2Config(), EveryWayIn, browserSignInAvailable = false, canChangeServer = false, preferences = kept) }
+            }
             signInShot("c1-signin-error") { scene ->
                 scene.typeInto("Email", "aina@example.com")
                 scene.typeInto("Password", "wrong")
@@ -708,6 +741,10 @@ fun main(args: Array<String>) {
 /** Both buttons, neither of which leads anywhere. */
 private object EveryWayIn : SocialSignIn {
     override val providers = SocialProvider.entries.toSet()
+    override val passkeys = object : DevicePasskeys {
+        override suspend fun create(options: PasskeyCreation) = Nadi2Result.Success(createdPasskey(byteArrayOf(1), byteArrayOf(1), byteArrayOf(1)))
+        override suspend fun sign(options: PasskeyRequest) = Nadi2Result.Success(null)
+    }
     override suspend fun credential(provider: SocialProvider, options: SignInOptions) = Nadi2Result.Success<SocialCredential?>(null)
 }
 

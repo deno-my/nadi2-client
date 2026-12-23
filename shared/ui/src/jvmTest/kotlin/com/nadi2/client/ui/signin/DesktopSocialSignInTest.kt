@@ -39,4 +39,10 @@ class DesktopSocialSignInTest {
     fun theAppleClassesAreThereOnAMac() {
         if (System.getProperty("os.name").startsWith("Mac")) assertEquals(true, MacAppleSignIn.available)
     }
+
+    @Test
+    fun passkeysNeedAnAppSignedForTheDomain() {
+        assertEquals(null, MacPasskeys.ofThisApp())
+        assertEquals(setOf("nadi.bot"), MacPasskeys.passkeyDomains(listOf("applinks:nadi.bot", "webcredentials:Nadi.bot?mode=developer", "")))
+    }
 }

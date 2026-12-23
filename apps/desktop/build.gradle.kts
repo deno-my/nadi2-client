@@ -107,7 +107,7 @@ compose.desktop {
                 // the entitlement without the profile that allows it. So only a build given one gets both.
                 providers.gradleProperty("nadi2.macProvisioningProfile").orNull?.let { profile ->
                     provisioningProfile.set(rootProject.file(profile))
-                    entitlementsFile.set(layout.projectDirectory.file("entitlements.plist"))
+                    entitlementsFile.set(layout.projectDirectory.file(if (providers.gradleProperty("nadi2.macPasskeys").orNull == "true") "entitlements-passkeys.plist" else "entitlements.plist"))
                 }
             }
             windows { iconFile.set(layout.projectDirectory.file("icons/icon.ico")) }

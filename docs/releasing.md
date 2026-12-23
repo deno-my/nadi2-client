@@ -44,6 +44,12 @@ The Compose desktop plugin has no separate debug bundle id, so `apps/desktop/bui
   ./gradlew :apps:desktop:packageDmg -Pnadi2.macBundleId=com.nadi2.desktop -Pnadi2.macProvisioningProfile=<path>
   ```
 
+- Passkeys work only in an app that Apple ties to the server's domain. Both apps hide them until then. In this order:
+  1. Turn on the Associated Domains capability for the App IDs `com.nadi2.app` and `com.nadi2.desktop`, and make the Mac's provisioning profile again.
+  2. Set `PASSKEY_APPLE_APP_IDS` on the server to `<team>.com.nadi2.app,<team>.com.nadi2.desktop` beside the ids already in it, and check `https://nadi.bot/.well-known/apple-app-site-association`.
+  3. iOS: take the comment marks off the associated domain in `apps/ios/Nadi2/Nadi2.entitlements` and off `NadiPasskeyDomain` in `apps/ios/Nadi2/Info.plist`.
+  4. Mac: add `-Pnadi2.macPasskeys=true` to the command above.
+
 - The paid plans on iPhone are the App Store subscriptions `com.nadi2.app.sub.monthly` and `com.nadi2.app.sub.yearly`. The app shows the price the store gives.
 
 ## Release process (planned)

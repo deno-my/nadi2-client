@@ -33,6 +33,9 @@ enum class SignInPage {
     /** A link to set a new password was asked for. */
     RESET_SENT,
 
+    /** A code to sign in with was emailed. */
+    CODE,
+
     /** The account's address must be verified with an emailed link before it signs in. */
     VERIFY_SENT,
 }
@@ -40,7 +43,7 @@ enum class SignInPage {
 enum class FieldProblem { NAME, EMAIL, PASSWORD, SHORT_PASSWORD }
 
 /** What the app is busy with; every other way in waits. */
-enum class SignInWork { EMAIL, APPLE, GOOGLE, BROWSER }
+enum class SignInWork { EMAIL, APPLE, GOOGLE, PASSKEY, BROWSER }
 
 sealed interface SignInError {
     data class Field(val problem: FieldProblem) : SignInError
@@ -48,6 +51,9 @@ sealed interface SignInError {
 
     /** Apple's own sheet failed before the server was asked. Its words are for developers, so the screen says it in its own. */
     data object AppleFailed : SignInError
+
+    /** The system's passkey sheet failed, or the server did not take what it gave. */
+    data object PasskeyFailed : SignInError
 }
 
 @Immutable
@@ -56,6 +62,8 @@ data class SignInUiState(
     val options: SignInOptions = SignInOptions(),
     /** Apple and Google, where both this device and the server have them. */
     val providers: List<SocialProvider> = emptyList(),
+    /** This app can use the server's passkeys. */
+    val passkeys: Boolean = false,
     val busy: SignInWork? = null,
     val error: SignInError? = null,
     /** The address an email went to. */
@@ -84,6 +92,7 @@ class SignInViewModel(
     val name = TextFieldState()
     val email = TextFieldState()
     val password = TextFieldState()
+    val code = TextFieldState()
 
     private var work: Job? = null
 
@@ -98,7 +107,7 @@ class SignInViewModel(
     fun loadOptions() {
         scope.launch {
             (session.signInOptions() as? Nadi2Result.Success)?.value?.let { options ->
-                mutableState.update { it.copy(options = options, providers = providersIn(options)) }
+                mutableState.update { it.copy(options = options, providers = providersIn(options), passkeys = options.passkeys && social.passkeys != null) }
             }
         }
     }
@@ -132,7 +141,8 @@ class SignInViewModel(
         val problem = when {
             page == SignInPage.SIGN_UP && name.text.isBlank() -> FieldProblem.NAME
             '@' !in email -> FieldProblem.EMAIL
-            page == SignInPage.SIGN_IN && password.isEmpty() -> FieldProblem.PASSWORD
+            page == SignInPage.CODE -> null
+            page == SignInPage.SIGN_IN && password.isEmpty() && !state.value.options.emailCode -> FieldProblem.PASSWORD
             page == SignInPage.SIGN_UP && password.length < MIN_PASSWORD -> FieldProblem.SHORT_PASSWORD
             else -> null
         }
@@ -147,7 +157,8 @@ class SignInViewModel(
             return
         }
         when (page) {
-            SignInPage.SIGN_IN -> run(SignInWork.EMAIL, email) { session.signIn(email, password) }
+            SignInPage.SIGN_IN -> if (password.isEmpty()) sendCode(email) else run(SignInWork.EMAIL, email) { session.signIn(email, password) }
+            SignInPage.CODE -> if (code.text.length == CODE_LENGTH) run(SignInWork.EMAIL, state.value.sentTo) { session.signInWithCode(state.value.sentTo, code.text.toString()) }
             SignInPage.SIGN_UP -> run(SignInWork.EMAIL, email) { session.signUp(name.text.toString(), email, password) }
             SignInPage.FORGOT -> launch(SignInWork.EMAIL) {
                 when (val sent = session.requestPasswordReset(email, state.value.options.resetUrl)) {
@@ -156,6 +167,34 @@ class SignInViewModel(
                 }
             }
             SignInPage.RESET_SENT, SignInPage.VERIFY_SENT -> Unit
+        }
+    }
+
+    /** Emails a new code to the address the last one went to. */
+    fun sendNewCode() = sendCode(state.value.sentTo)
+
+    private fun sendCode(email: String) = launch(SignInWork.EMAIL) {
+        when (val sent = session.sendSignInCode(email)) {
+            is Nadi2Result.Success -> {
+                code.clearText()
+                mutableState.update { it.copy(page = SignInPage.CODE, sentTo = email) }
+            }
+            is Nadi2Result.Failure -> fail(sent.error)
+        }
+    }
+
+    fun signInWithPasskey() {
+        val passkeys = social.passkeys ?: return
+        launch(SignInWork.PASSKEY) {
+            when (val answer = session.signInWithPasskey(passkeys)) {
+                null -> Unit
+                is Nadi2Result.Failure -> {
+                    // Which passkey was refused, and why, is for developers.
+                    val known = answer.error is Nadi2Error.Network || (answer.error as? Nadi2Error.Http)?.status.let { it == 429 || (it ?: 0) >= 500 }
+                    if (known) fail(answer.error) else mutableState.update { it.copy(error = SignInError.PasskeyFailed) }
+                }
+                is Nadi2Result.Success -> preferences.setString(LAST_WAY_IN, SignInWork.PASSKEY.name)
+            }
         }
     }
 
@@ -206,6 +245,9 @@ class SignInViewModel(
     internal companion object {
         /** The server's own rule for a new password. */
         const val MIN_PASSWORD = 8
+
+        /** The digits of an emailed code. */
+        const val CODE_LENGTH = 6
 
         /** The preference that names the way in that worked last. */
         const val LAST_WAY_IN = "signin.last"

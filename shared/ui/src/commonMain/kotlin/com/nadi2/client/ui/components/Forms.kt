@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -133,6 +134,8 @@ fun FormTitle(text: String, modifier: Modifier = Modifier, align: TextAlign = Te
     )
 }
 
+private const val DISABLED = 0.4f
+
 /** The page's main button, or with [primary] off an outlined one beside it. */
 @Composable
 fun FormButton(
@@ -161,11 +164,12 @@ fun FormButton(
             .fillMaxWidth()
             .then(if (focused) Modifier.hairline(colors.foreground, RoundedCornerShape(if (desktop) 11.dp else 17.dp), 2.dp).padding(3.dp) else Modifier)
             .height(if (desktop) 42.dp else 50.dp)
+            // A layer that stays: with `alpha` the button's colour was not drawn again once it could be pressed.
+            .graphicsLayer { alpha = if (enabled) 1f else DISABLED }
             .clip(shape)
             .background(if (primary) (if (active) colors.primaryHover else colors.primary) else if (active) colors.accent else colors.dialog)
             .then(if (primary) Modifier else Modifier.hairline(colors.input, shape))
-            .clickable(interaction, indication = null, enabled = enabled && !busy, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.5f),
+            .clickable(interaction, indication = null, enabled = enabled && !busy, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(if (desktop) 9.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {

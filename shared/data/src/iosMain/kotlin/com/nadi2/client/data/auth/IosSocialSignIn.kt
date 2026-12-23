@@ -31,6 +31,7 @@ import kotlin.coroutines.resume
 /** Apple's own sign-in sheet, and Google's page in the system's sign-in sheet. */
 class IosSocialSignIn : SocialSignIn {
     override val providers: Set<SocialProvider> = setOf(SocialProvider.APPLE, SocialProvider.GOOGLE)
+    override val passkeys: DevicePasskeys? = IosPasskeys.ofThisApp()
 
     override suspend fun credential(provider: SocialProvider, options: SignInOptions): Nadi2Result<SocialCredential?> = when (provider) {
         SocialProvider.APPLE -> apple()

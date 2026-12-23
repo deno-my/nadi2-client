@@ -5,7 +5,11 @@ import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.AccountApi
+import com.nadi2.client.data.auth.DevicePasskeys
 import com.nadi2.client.data.auth.InMemorySecureStore
+import com.nadi2.client.data.auth.PasskeyChallenge
+import com.nadi2.client.data.auth.PasskeyCreation
+import com.nadi2.client.data.auth.PasskeyRequest
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
@@ -23,6 +27,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlinx.serialization.json.JsonObject
 
 class SignInViewModelTest {
     private class FakeAccounts : AccountApi {
@@ -36,6 +41,10 @@ class SignInViewModelTest {
         override suspend fun signIn(email: String, password: String) = answer.also { calls += "in $email"; hold?.await() }
         override suspend fun signUp(name: String, email: String, password: String) = answer.also { calls += "up $name $email" }
         override suspend fun signInWith(credential: SocialCredential) = answer.also { calls += "social ${credential::class.simpleName}" }
+        override suspend fun sendCode(email: String) = emails.also { calls += "code to $email" }
+        override suspend fun signInWithCode(email: String, code: String) = answer.also { calls += "code $email $code" }
+        override suspend fun passkeyChallenge() = Nadi2Result.Success(PasskeyChallenge("c1", PasskeyRequest("example.test", byteArrayOf(1))))
+        override suspend fun signInWithPasskey(ceremony: String, response: JsonObject) = answer.also { calls += "passkey $ceremony $response" }
         override suspend fun requestPasswordReset(email: String, redirectTo: String?) = emails.also { calls += "reset $email $redirectTo" }
         override suspend fun resendVerification(email: String) = emails
         override fun close() = Unit
@@ -44,6 +53,14 @@ class SignInViewModelTest {
     private class FakeSocial(val answer: Nadi2Result<SocialCredential?>) : SocialSignIn {
         override val providers = SocialProvider.entries.toSet()
         override suspend fun credential(provider: SocialProvider, options: SignInOptions) = answer
+    }
+
+    /** A device with passkeys, whose sheet gives [signed]. */
+    private class FakePasskeys(val signed: Nadi2Result<JsonObject?>) : SocialSignIn by SocialSignIn.None {
+        override val passkeys = object : DevicePasskeys {
+            override suspend fun create(options: PasskeyCreation) = signed
+            override suspend fun sign(options: PasskeyRequest) = signed
+        }
     }
 
     private val accounts = FakeAccounts()
@@ -197,5 +214,63 @@ class SignInViewModelTest {
         model.submit()
         assertEquals(SignInWork.EMAIL, model.state.value.busy)
         assertEquals(1, accounts.calls.size)
+    }
+
+    @Test
+    fun anEmptyPasswordAsksForACodeWhichThenSignsIn() = runTest {
+        accounts.options = Nadi2Result.Success(SignInOptions(emailCode = true))
+        val model = model()
+        model.fill(password = "")
+        model.submit()
+        assertEquals(SignInPage.CODE, model.state.value.page)
+        assertEquals("aina@example.com", model.state.value.sentTo)
+
+        model.code.setTextAndPlaceCursorAtEnd("41")
+        model.submit()
+        assertEquals(listOf("code to aina@example.com"), accounts.calls)
+        accounts.answer = Nadi2Result.Failure(Nadi2Error.Http(400, "", "INVALID_OTP"))
+        model.code.setTextAndPlaceCursorAtEnd("418205")
+        model.submit()
+        assertIs<SignInError.Refused>(model.state.value.error)
+
+        model.sendNewCode()
+        assertEquals("", model.code.text.toString())
+        assertNull(model.state.value.error)
+        accounts.answer = Nadi2Result.Success(SignInAnswer.Token("t"))
+        model.code.setTextAndPlaceCursorAtEnd("418206")
+        model.submit()
+        assertIs<SessionState.SignedIn>(session.state.value)
+    }
+
+    @Test
+    fun aServerWithoutCodesStillAsksForThePassword() = runTest {
+        val model = model()
+        model.fill(password = "")
+        model.submit()
+        assertEquals(SignInError.Field(FieldProblem.PASSWORD), model.state.value.error)
+        assertEquals(emptyList(), accounts.calls)
+    }
+
+    @Test
+    fun aPasskeySignsInAndCancellingItSaysNothing() = runTest {
+        accounts.options = Nadi2Result.Success(SignInOptions(passkeys = true))
+        assertEquals(false, model().state.value.passkeys)
+
+        val cancelled = model(FakePasskeys(Nadi2Result.Success(null)))
+        assertEquals(true, cancelled.state.value.passkeys)
+        cancelled.signInWithPasskey()
+        assertNull(cancelled.state.value.error)
+        assertNull(cancelled.state.value.busy)
+        assertEquals(emptyList(), accounts.calls)
+
+        accounts.answer = Nadi2Result.Failure(Nadi2Error.Unauthorized(""))
+        val refused = model(FakePasskeys(Nadi2Result.Success(JsonObject(emptyMap()))))
+        refused.signInWithPasskey()
+        assertEquals(SignInError.PasskeyFailed, refused.state.value.error)
+
+        accounts.answer = Nadi2Result.Success(SignInAnswer.Token("t"))
+        refused.signInWithPasskey()
+        assertEquals("passkey c1 {}", accounts.calls.last())
+        assertIs<SessionState.SignedIn>(session.state.value)
     }
 }

@@ -7,5 +7,12 @@
 	<array>
 		<string>Default</string>
 	</array>
+	<!--
+	Passkeys. Off until nadi.bot answers for this app and its App ID has Associated Domains; docs/releasing.md says what to do first.
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>webcredentials:nadi.bot</string>
+	</array>
+	-->
 </dict>
 </plist>

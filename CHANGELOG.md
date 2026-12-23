@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Sign in with a code sent by email, by leaving the password empty, and with a passkey once the app is tied to the server's domain.
 - Settings has Bot style: Custom makes a bot that draws matching pictures for the others, and opens its chat with the request ready to send.
 - Default models: the approval model shows only while a model decides which actions need you.
 - The account page lists trusted sites, with Remove, and MCP clients, with Disconnect.
