@@ -103,8 +103,10 @@ import com.nadi2.client.data.thread.isSettled
 import com.nadi2.client.data.thread.outgoingText
 import com.nadi2.client.data.thread.sideChatQuestion
 import com.nadi2.client.data.thread.sideChatStart
+import com.nadi2.client.data.thread.speech
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.data.thread.unreadDividerId
+import com.nadi2.client.ui.apps.LocalChatBot
 import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.PasteMenuAttaches
 import com.nadi2.client.ui.attach.attachmentDropTarget
@@ -204,12 +206,20 @@ import com.nadi2.client.ui.resources.home_working
 import com.nadi2.client.ui.resources.pins_gone
 import com.nadi2.client.ui.resources.quote_too_long
 import com.nadi2.client.ui.resources.quote_too_many
+import com.nadi2.client.ui.resources.read_cannot_play
+import com.nadi2.client.ui.resources.read_no_credit
+import com.nadi2.client.ui.resources.read_no_voice
+import com.nadi2.client.ui.resources.read_offline
+import com.nadi2.client.ui.resources.read_stop
 import com.nadi2.client.ui.resources.side_chat_close
 import com.nadi2.client.ui.resources.side_chat_needs_message
 import com.nadi2.client.ui.resources.side_chat_not_started
 import com.nadi2.client.ui.resources.side_chat_text_only
 import com.nadi2.client.ui.resources.viewer_by
 import com.nadi2.client.ui.resources.viewer_you
+import com.nadi2.client.ui.speech.LocalReadAloud
+import com.nadi2.client.ui.speech.ReadAloud
+import com.nadi2.client.ui.speech.ReadAloudProblem
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -417,6 +427,8 @@ fun ChatScreen(
     sideChats: SideChatHost? = null,
     /** What the cards about skills, tool servers and the bot's computer do; null in a chat that is only read. */
     cards: ChatCards? = null,
+    /** Reads messages aloud; null where the server or this device cannot. */
+    readAloud: ReadAloud? = null,
     /** This chat is itself a side chat. */
     sidePane: SidePane? = null,
 ) {
@@ -573,6 +585,13 @@ fun ChatScreen(
     var fileNotice by remember { mutableStateOf<String?>(null) }
     val copied = stringResource(Res.string.chat_copied)
     val onCopied = remember(copied) { { fileNotice = copied } }
+    readAloud?.problem?.let { problem ->
+        val why = readAloudProblem(problem)
+        LaunchedEffect(problem) {
+            fileNotice = why
+            readAloud.problemShown()
+        }
+    }
     LaunchedEffect(fileNotice) {
         if (fileNotice != null) {
             delay(3_500)
@@ -695,7 +714,7 @@ fun ChatScreen(
     }
     CompositionLocalProvider(
         LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied,
-        LocalRichCardHost provides richCards, LocalChatCards provides cards, LocalExpandTable provides { table = it },
+        LocalRichCardHost provides richCards, LocalChatCards provides cards, LocalReadAloud provides readAloud, LocalExpandTable provides { table = it },
     ) {
     Box(
         Modifier
@@ -1106,6 +1125,16 @@ private fun LoadOlderWhenAtTop(listState: LazyListState, store: ThreadStore, sta
     }
 }
 
+@Composable
+private fun readAloudProblem(problem: ReadAloudProblem): String = when (problem) {
+    ReadAloudProblem.NoVoice -> stringResource(Res.string.read_no_voice)
+    ReadAloudProblem.CannotPlay -> stringResource(Res.string.read_cannot_play)
+    is ReadAloudProblem.Refused -> when (val error = problem.error) {
+        is Nadi2Error.Network -> stringResource(Res.string.read_offline)
+        else -> if ((error as? Nadi2Error.Http)?.code == "VOICE_OUT_OF_CREDIT") stringResource(Res.string.read_no_credit) else error.message
+    }
+}
+
 /** The server has it and it is somebody's words, so the next message can answer it. */
 private val ChatMessage.takesReply: Boolean get() = delivery == Delivery.SENT && role != MessageRole.SYSTEM && !isPeerReceipt
 
@@ -1138,8 +1167,12 @@ private fun MessageRow(
     val react: ((String) -> Unit)? = if (onReact == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { emoji -> onReact(message.id, emoji) }
     val pin: (() -> Unit)? = if (onPin == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { { onPin(message) } }
     val delete: (() -> Unit)? = if (message.delivery != Delivery.FAILED) null else { { onDiscard(message.id) } }
-    val actions = remember(react != null, item.reactions, pin != null, pinned, message) {
-        MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }, pin, pinned, delete)
+    val aloud = LocalReadAloud.current?.takeIf { it.ready && message.delivery == Delivery.SENT && !message.isPeerReceipt && message.speech.isNotBlank() }
+    val chatBot = LocalChatBot.current
+    val read: (() -> Unit)? = aloud?.let { { it.toggle(message, message.botId ?: chatBot) } }
+    val reading = aloud?.messageId == message.id
+    val actions = remember(react != null, item.reactions, pin != null, pinned, message, read != null, reading) {
+        MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }, pin, pinned, read, reading, delete)
     }
     val pull = if (item.tight) Nadi2Theme.dimens.messageGap - 2.dp else 0.dp
     CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions, LocalBubbleRing provides ringed) {
@@ -1151,6 +1184,13 @@ private fun MessageRow(
                 if (!message.isEmpty) MessageBody(item, header, members, onResend, onDiscard, onShowInChat)
             } else {
                 MessageBody(item, header, members, onResend, onDiscard, onShowInChat)
+            }
+            // While it is read, the way to stop shows without the menu.
+            if (reading && read != null) {
+                Nadi2Button(
+                    stringResource(Res.string.read_stop), read, Modifier.padding(start = if (header.group) 32.dp else 0.dp, top = 6.dp),
+                    variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, icon = Nadi2Icons.Square,
+                )
             }
             // The person's reactions sit under the message, on its side; never under a bot's line.
             if (!message.isPeerReceipt) {

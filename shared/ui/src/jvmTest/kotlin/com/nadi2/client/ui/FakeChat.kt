@@ -42,6 +42,8 @@ internal class FakeChat(
 ) {
     /** What other paths answer, in place of `{"ok":true}`; a status other than 200 is a refusal. */
     val answers = java.util.concurrent.ConcurrentHashMap<String, Pair<HttpStatusCode, String>>()
+    /** Paths that never answer. */
+    val silent = CopyOnWriteArrayList<String>()
     val pinCalls = CopyOnWriteArrayList<JsonObject>()
     /** Other requests with a body: their path and body. */
     val posted = CopyOnWriteArrayList<Pair<String, String>>()
@@ -77,6 +79,7 @@ internal class FakeChat(
             }
             else -> {
                 (request.body as? OutgoingContent.ByteArrayContent)?.let { posted += request.url.encodedPath to it.bytes().decodeToString() }
+                if (request.url.encodedPath in silent) kotlinx.coroutines.awaitCancellation()
                 val (status, body) = answers[request.url.encodedPath] ?: (HttpStatusCode.OK to """{"ok":true}""")
                 respond(body, status, json)
             }

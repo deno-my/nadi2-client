@@ -4,11 +4,14 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.Nadi2Json
 import com.nadi2.client.api.app.ThreadsSendRequest
 import com.nadi2.client.api.app.ThreadsSendResponse
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import io.ktor.http.encodeURLPathPart
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
@@ -204,6 +207,17 @@ class ChatApi(private val transport: AppApiTransport) {
         transport.get("/bots/${botId.encodeURLPathPart()}/computer/preview", listOf("runId" to runId), ScreenPicture.serializer())
             .map { it.image?.substringAfter("base64,", "")?.ifEmpty { null }?.let { data -> runCatching { Base64.decode(data) }.getOrNull() } }
 
+    /** The parts [text] is spoken in; null when there is no voice for [botId]. */
+    suspend fun prepareSpeech(text: String, botId: String?): Nadi2Result<List<String>?> =
+        transport.send("POST", "/voice/prepare", emptyList(), Speak(text.take(MAX_SPOKEN_CHARS), botId), Speak.serializer(), SpeechParts.serializer())
+            .map { if (it.ready) it.utterances else null }
+
+    /** One part of [prepareSpeech] in the bot's voice. */
+    suspend fun speak(text: String, botId: String?): Nadi2Result<AudioClip> =
+        withTimeoutOrNull(SPEAK_TIMEOUT) { transport.sendForBytes("/voice/speak", Speak(text, botId), Speak.serializer(), MAX_CLIP_BYTES) }
+            ?.map { (bytes, type) -> AudioClip(bytes, type) }
+            ?: Nadi2Result.Failure(Nadi2Error.Network("The voice took too long."))
+
     private suspend fun post(path: String, vararg fields: Pair<String, String?>): Nadi2Result<Unit> = transport.send(
         "POST", path, emptyList(), JsonObject(fields.mapNotNull { (k, v) -> v?.let { k to JsonPrimitive(it) } }.toMap()), JsonObject.serializer(), JsonElement.serializer(),
     ).map { }
@@ -228,6 +242,14 @@ private data class StartedSideChat(val id: String)
 
 @Serializable
 private data class SkillDraftBody(val name: String, val playbook: SkillPlaybook)
+
+@Serializable
+private data class Speak(val text: String, val botId: String? = null)
+
+@Serializable
+private data class SpeechParts(val ready: Boolean, val utterances: List<String> = emptyList())
+
+private val SPEAK_TIMEOUT = 70.seconds
 
 @Serializable
 private data class ScreenPicture(val image: String? = null)

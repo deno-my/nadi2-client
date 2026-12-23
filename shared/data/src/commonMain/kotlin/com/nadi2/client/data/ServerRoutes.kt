@@ -52,6 +52,7 @@ enum class ServerRoute(val method: String, val path: String) {
     CURATED_SKILLS("GET", "/skills/curated"),
     SKILL_DRAFTS("POST", "/skill-drafts/{skillId}"),
     CARD_SIGN_IN("POST", "/bots/{botId}/apps/{serverId}/sign-in"),
+    SPEAK("POST", "/voice/speak"),
     COMPUTER_ANSWER("POST", "/bots/{botId}/computer/release"),
 }
 

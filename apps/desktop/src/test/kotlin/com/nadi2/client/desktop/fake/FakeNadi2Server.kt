@@ -237,6 +237,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 }
                 "/api/app/thread/side-chats" -> if (request.method.value == "POST") respond("""{"id":"side-2"}""", HttpStatusCode.OK, json) else respond(sideChats, HttpStatusCode.OK, json)
                 "/api/app/skills" -> respond(SKILLS, HttpStatusCode.OK, json)
+                "/api/app/voice/prepare" -> respond("""{"ready":true,"utterances":["Hello."]}""", HttpStatusCode.OK, json)
+                // The voice never comes, so pictures of a message being read make no sound.
+                "/api/app/voice/speak" -> kotlinx.coroutines.awaitCancellation()
                 "/api/app/skills/curated" -> respond(CURATED_SKILLS, HttpStatusCode.OK, json)
                 "/api/app/apps/catalog" -> respond(APP_CATALOG, HttpStatusCode.OK, json)
                 "/api/app/apps/accounts" -> respond(APP_ACCOUNTS, HttpStatusCode.OK, json)

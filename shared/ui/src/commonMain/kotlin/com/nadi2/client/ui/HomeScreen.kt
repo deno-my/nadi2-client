@@ -186,6 +186,8 @@ import com.nadi2.client.ui.resources.settings_close
 import com.nadi2.client.ui.resources.settings_style_request
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.templates_add_from
+import com.nadi2.client.ui.speech.ReadAloud
+import com.nadi2.client.ui.speech.speechPlaybackAvailable
 import com.nadi2.client.ui.templates.BotTemplatesFlow
 import com.nadi2.client.ui.templates.BotTemplatesViewModel
 import com.nadi2.client.ui.theme.Nadi2Layout
@@ -198,6 +200,7 @@ import com.nadi2.client.ui.video.VideoLayer
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
@@ -1352,6 +1355,7 @@ private fun OpenChat(
             if (readOnlyBanner != null) null
             else ChatCards(ChatApi(session.appTransport { row.spaceId }), store, scope, routes, appCards?.model, { botId, routine -> latestAddRoutine(botId, routine) }, openWeb)
         }
+        val readAloud = rememberReadAloud(session, routes, scope, row, sideThreadId = null)
         val sideOpen = sideChats?.open
         var openHelper by remember { mutableStateOf<OpenHelper?>(null) }
         LaunchedEffect(sideOpen?.id, wide) {
@@ -1442,6 +1446,7 @@ private fun OpenChat(
                                 },
                                 offers = offers,
                                 cards = cards,
+                                readAloud = readAloud,
                                 sideChats = sideChats,
                                 onConnectApp = { message, card -> appCards?.connect(card.appId, message.botId ?: row.target.botId, message.id) },
                             )
@@ -1531,7 +1536,7 @@ private fun SideChatPane(
         store, row.header(), wide, onBack = host::close, draft = draft, narrow = narrow,
         canReact = ServerRoute.REACT in routes, canStopHelpers = ServerRoute.STOP_HELPER in routes,
         onOpenBot = onOpenBot, knownBots = knownBots, onAddCredit = onAddCredit, onResubscribe = onResubscribe,
-        onChooseModel = chooseModel, onConnectModel = onConnectModel, offers = offers, cards = cards, sidePane = SidePane(host::close),
+        onChooseModel = chooseModel, onConnectModel = onConnectModel, offers = offers, cards = cards, readAloud = rememberReadAloud(session, routes, scope, row, open.id), sidePane = SidePane(host::close),
     )
 }
 
@@ -1663,3 +1668,13 @@ internal fun BotProfile.toChatRow() = ChatRow(
     unread = false,
     logoAvatar = logoAvatar,
 )
+
+/** Reads the chat's messages aloud while it is open, where the server speaks and this device plays it. */
+@Composable
+private fun rememberReadAloud(session: SessionManager, routes: Set<ServerRoute>, scope: CoroutineScope, row: ChatRow, sideThreadId: String?): ReadAloud? {
+    if (!speechPlaybackAvailable || ServerRoute.SPEAK !in routes) return null
+    val aloud = remember(sideThreadId) { ReadAloud(ChatApi(session.appTransport(sideThreadId) { row.spaceId }), scope) }
+    LaunchedEffect(aloud) { aloud.check(row.id.takeIf { row.kind == ChatRow.Kind.BOT }) }
+    DisposableEffect(aloud) { onDispose { aloud.stop() } }
+    return aloud
+}

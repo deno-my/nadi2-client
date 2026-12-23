@@ -114,6 +114,20 @@ class RichPartsTest {
     }
 
     @Test
+    fun aVoiceReadsWhatAMessageSaysAndNotItsTools() {
+        fun said(blocks: String, role: MessageRole = MessageRole.BOT) = ChatMessage("m", 1, role, parts(blocks).filterNotNull(), createdAt = null).speech
+        val blocks = """[
+          {"kind":"steps","steps":[{"label":"Searching","count":2}]},
+          {"kind":"text","text":"Here it is."},
+          {"kind":"card","lines":[{"k":"Total","v":"RM 20"},{"k":"Tax","v":"RM 1"}]},
+          {"kind":"subagent","agentId":"a","name":"Prices","task":"Compare","status":"completed","result":""}
+        ]"""
+        assertEquals("Here it is.\nTotal: RM 20. Tax: RM 1\nPrices finished", said(blocks))
+        assertEquals("", said(blocks, MessageRole.USER))
+        assertEquals("", said("""[{"kind":"image","artifactId":"a","name":"x.png","mimeType":"image/png"}]"""))
+    }
+
+    @Test
     fun creditNoticesAreTheServersExactSentences() {
         val got = parts(
             """[

@@ -791,6 +791,11 @@ fun main(args: Array<String>) {
                             scene.settle(millis = 100)
                         }
                         "message-menu-yours" -> scene.openMessageMenu("Draft a short", touch = phone)
+                        "message-read" -> {
+                            scene.openMessageMenu("Thank you for all", touch = phone)
+                            scene.press("Read aloud")
+                            scene.settle(millis = 300)
+                        }
                         "message-copied" -> {
                             scene.openMessageMenu("Thank you for all", touch = phone)
                             scene.press("Copy")
