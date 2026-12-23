@@ -2,6 +2,9 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,22 +24,13 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.window.PopupProperties
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.hoverable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +51,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.nadi2.client.data.billing.CreditCalls
 import com.nadi2.client.data.billing.CreditPage
 import com.nadi2.client.data.billing.CreditRow
@@ -67,6 +68,7 @@ import com.nadi2.client.data.billing.PlanWindow
 import com.nadi2.client.data.billing.Usage
 import com.nadi2.client.data.billing.UsageBot
 import com.nadi2.client.data.billing.UsageModel
+import com.nadi2.client.data.billing.UsagePoint
 import com.nadi2.client.data.billing.UsageRange
 import com.nadi2.client.data.bots.ModelAccount
 import com.nadi2.client.data.bots.ModelCatalog
@@ -139,6 +141,8 @@ import com.nadi2.client.ui.resources.usage_credit
 import com.nadi2.client.ui.resources.usage_days
 import com.nadi2.client.ui.resources.usage_deleted_bot
 import com.nadi2.client.ui.resources.usage_deleted_named
+import com.nadi2.client.ui.resources.usage_grey_cost_day
+import com.nadi2.client.ui.resources.usage_grey_cost_month
 import com.nadi2.client.ui.resources.usage_grey_day
 import com.nadi2.client.ui.resources.usage_grey_month
 import com.nadi2.client.ui.resources.usage_hours
@@ -164,15 +168,15 @@ import com.nadi2.client.ui.resources.usage_week
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
-import kotlin.math.abs
-import kotlin.math.roundToInt
-import kotlin.time.Clock
-import kotlin.time.Instant
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 private val UsagePage.title: StringResource get() = if (this == UsagePage.ACTIVITY) Res.string.usage_activity else Res.string.usage_credit
 
@@ -418,25 +422,59 @@ private fun StatCards(stats: List<Stat>) = Row(Modifier.fillMaxWidth(), horizont
     }
 }
 
+/** What the chart draws. */
+private enum class UsageMeasure(val label: StringResource) {
+    RUNS(Res.string.usage_runs),
+    TOKENS(Res.string.usage_tokens),
+    COST(Res.string.usage_cost),
+    ;
+
+    /** Null when it is not known. */
+    fun of(point: UsagePoint): Double? = when (this) {
+        RUNS -> point.runs?.toDouble()
+        TOKENS -> point.totalTokens?.toDouble()
+        COST -> point.costUsd
+    }
+}
+
 @Composable
 private fun OverTime(usage: Usage) {
     val colors = Nadi2Theme.colors
     val points = usage.overTime
-    val most = points.maxOf { it.totalTokens ?: 0 }
+    val measures = UsageMeasure.entries.filter { it != UsageMeasure.RUNS || points.all { point -> point.runs != null } }
+    var chosen by rememberSaveable { mutableStateOf(UsageMeasure.TOKENS) }
+    val measure = chosen.takeIf { it in measures } ?: UsageMeasure.TOKENS
+    val most = points.maxOf { measure.of(it) ?: 0.0 }
     val labels = chatTimeLabels()
     fun day(date: String) = runCatching { LocalDate.parse(date) }.getOrNull()?.let { labels.date(it, withYear = usage.overTimeUnit == "month") }.orEmpty()
     // Hovered with a pointer, or tapped, which also closes it.
     var shown by remember(points) { mutableStateOf<Int?>(null) }
     // With few bars each has its date; more would not fit.
     val every = points.size <= 8
-    SettingsSection(null, footer = if (points.any { it.totalTokens == null }) stringResource(if (usage.overTimeUnit == "month") Res.string.usage_grey_month else Res.string.usage_grey_day) else null) {
+    val month = usage.overTimeUnit == "month"
+    val grey = when {
+        points.none { measure.of(it) == null } -> null
+        measure == UsageMeasure.COST -> stringResource(if (month) Res.string.usage_grey_cost_month else Res.string.usage_grey_cost_day)
+        else -> stringResource(if (month) Res.string.usage_grey_month else Res.string.usage_grey_day)
+    }
+    SettingsSection(null, footer = grey) {
         custom {
             Column(Modifier.fillMaxWidth().padding(Nadi2Spacing.lg)) {
-                Text(stringResource(Res.string.usage_over_time), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-                Row(Modifier.fillMaxWidth().padding(top = Nadi2Spacing.md).height(96.dp), horizontalArrangement = Arrangement.spacedBy(if (every) 8.dp else 2.dp)) {
+                val title = @Composable { modifier: Modifier -> Text(stringResource(Res.string.usage_over_time), modifier, color = colors.mutedForeground, style = Nadi2Theme.type.secondary) }
+                val choice = @Composable { modifier: Modifier -> SegmentedControl(measures.map { Segment(it, stringResource(it.label)) }, measure, { chosen = it }, modifier) }
+                if (Nadi2Theme.isDesktop) Row(verticalAlignment = Alignment.CenterVertically) {
+                    title(Modifier.weight(1f))
+                    choice(Modifier.width(80.dp * measures.size))
+                } else {
+                    title(Modifier)
+                    choice(Modifier.fillMaxWidth().padding(top = 10.dp))
+                }
+                // The gap holds the words over a bar, which would cover the switch.
+                Row(Modifier.fillMaxWidth().padding(top = 40.dp).height(96.dp), horizontalArrangement = Arrangement.spacedBy(if (every) 8.dp else 2.dp)) {
                     points.forEachIndexed { index, point ->
-                        val label = stringResource(Res.string.usage_point, day(point.date), count(point.totalTokens), cost(point.costUsd))
-                        UsageBar(point.totalTokens, most, label, shown == index, Modifier.weight(1f), onHover = { over -> if (over) shown = index else if (shown == index) shown = null }) { shown = index.takeIf { shown != index } }
+                        val used = stringResource(Res.string.usage_point, day(point.date), count(point.totalTokens), cost(point.costUsd))
+                        val label = point.runs?.let { "$used, " + pluralStringResource(Res.plurals.usage_run_count, it, it) } ?: used
+                        UsageBar(measure.of(point), most, label, shown == index, Modifier.weight(1f), onHover = { over -> if (over) shown = index else if (shown == index) shown = null }) { shown = index.takeIf { shown != index } }
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp).clearAndSetSemantics {}, horizontalArrangement = if (every) Arrangement.spacedBy(8.dp) else Arrangement.SpaceBetween) {
@@ -449,9 +487,9 @@ private fun OverTime(usage: Usage) {
     }
 }
 
-/** One day's or month's bar, grey and full when its [tokens] are not known. Its whole height answers the pointer, as a short bar would be hard to hit. */
+/** One day's or month's bar, grey and full when what was [used] is not known. Its whole height answers the pointer, as a short bar would be hard to hit. */
 @Composable
-private fun UsageBar(tokens: Long?, most: Long, label: String, shown: Boolean, modifier: Modifier, onHover: (Boolean) -> Unit, onClick: () -> Unit) {
+private fun UsageBar(used: Double?, most: Double, label: String, shown: Boolean, modifier: Modifier, onHover: (Boolean) -> Unit, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
@@ -467,12 +505,12 @@ private fun UsageBar(tokens: Long?, most: Long, label: String, shown: Boolean, m
         contentAlignment = Alignment.BottomCenter,
     ) {
         val share = when {
-            tokens == null -> 1f
-            most > 0 && tokens > 0 -> (tokens.toFloat() / most).coerceAtLeast(0.04f)
+            used == null -> 1f
+            most > 0 && used > 0 -> (used / most).toFloat().coerceAtLeast(0.04f)
             // A day without use keeps a faint mark.
             else -> 0.02f
         }
-        val ink = if (tokens == null) colors.mutedForeground.copy(alpha = 0.25f) else colors.foreground.copy(alpha = if (tokens == 0L) 0.15f else if (shown) 1f else 0.68f)
+        val ink = if (used == null) colors.mutedForeground.copy(alpha = 0.25f) else colors.foreground.copy(alpha = if (used == 0.0) 0.15f else if (shown) 1f else 0.68f)
         Box(Modifier.fillMaxWidth().fillMaxHeight(share).clip(RoundedCornerShape(3.dp)).background(ink))
         if (shown) BarTip(label)
     }

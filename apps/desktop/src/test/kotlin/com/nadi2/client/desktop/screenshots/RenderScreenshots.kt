@@ -349,6 +349,8 @@ fun main(args: Array<String>) {
                 interact(scene)
             } }
             shot("2f-usage-chart", ready = inSettings, setup = withCredit(""), interact = used { it.pressNamed("tokens") }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            shot("2f-usage-runs", ready = inSettings, setup = withCredit(""), interact = used { it.press("Runs") }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            shot("2f-usage-cost", ready = inSettings, setup = withCredit(""), interact = used { it.press("Cost") }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
             shot("2g-account-limits", ready = inSettings, setup = withCredit(""), interact = { if (!phone) it.press("Aina Rahman") }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
             shot("2g-invite", ready = inSettings, setup = withCredit(""), interact = { scene ->
                 if (!phone) scene.press("Aina Rahman") else scene.reveal("Sign out")

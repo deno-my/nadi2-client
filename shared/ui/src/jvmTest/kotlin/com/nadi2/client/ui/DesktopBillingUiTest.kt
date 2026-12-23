@@ -11,6 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -39,6 +42,14 @@ import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.ui.OnboardingViewModelTest.FakeApi
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -48,14 +59,6 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
 
 /** Billing and Usage as a computer shows them, and what a phone's Billing leaves out. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
@@ -197,6 +200,27 @@ class DesktopBillingUiTest {
         onNodeWithText("Models, Claude Sonnet 5.5, 14 calls").performClick()
         for (text in listOf("Tokens in", "1,200", "300", "$0.05")) onNodeWithText(text).assertExists()
         assertEquals(2, onAllNodesWithText("$18.40", substring = true).fetchSemanticsNodes().size + onAllNodesWithText("$18.44").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun theChartShowsRunsTokensOrCost() = runComposeUiTest {
+        billing.usage = Usage(totals = UsageTotals(3, 10, 0.4), overTime = listOf(UsagePoint("2026-12-17", 4, null, 1), UsagePoint("2026-12-18", 6, 0.4, 2)))
+        val model = UsageViewModel(billing, { null }, { ModelCatalog(emptyList(), null, null) }, CoroutineScope(Dispatchers.Unconfined))
+        model.open()
+        setContent {
+            val state by model.state.collectAsState()
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                Box(Modifier.requiredSize(1000.dp, 768.dp)) { UsageScreen(model, state) }
+            }
+        }
+        val unknown = "A grey bar is a day with runs whose cost is not known."
+        onNodeWithText(unknown).assertDoesNotExist()
+        onNode(hasContentDescription("6 tokens, $0.40, 2 runs", substring = true)).assertExists()
+        fun choose(measure: String) = onNode(hasText(measure) and hasClickAction()).performClick()
+        choose("Cost")
+        onNodeWithText(unknown).assertExists()
+        choose("Runs")
+        onNodeWithText(unknown).assertDoesNotExist()
     }
 
     @Test

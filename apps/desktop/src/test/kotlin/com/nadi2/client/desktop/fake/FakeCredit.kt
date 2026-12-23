@@ -1,11 +1,11 @@
 package com.nadi2.client.desktop.fake
 
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZoneId
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /** Made-up credit of [FakeAccount]: what `GET /usage/credit` and the calls behind a row answer. */
 object FakeCredit {
@@ -32,9 +32,11 @@ object FakeCredit {
 
     fun balance(usd: Double) = """{"access":true,"balanceUsd":$usd,"canManage":true}"""
 
+    private val RUNS = listOf(18, 12, 0, 31, 6, 24, 37)
+
     /** Seven days, one of them with runs whose tokens the provider did not report. */
     val USAGE = listOf(412_000 to 1.1, 268_000 to 0.62, 0 to 0.0, 731_000 to 2.4, null to 0.31, 590_000 to 1.7, 845_000 to 2.79).mapIndexed { i, (tokens, cost) ->
-        """{"date":"2026-12-${17 + i}","totalTokens":$tokens,"costUsd":$cost}"""
+        """{"date":"2026-12-${17 + i}","totalTokens":$tokens,"costUsd":$cost,"runs":${RUNS[i]}}"""
     }.joinToString(",").let { days ->
         """{"bots":[],"modelOptions":[],"totals":{"runs":128,"totalTokens":2846000,"costUsd":8.92,"tokensPartial":true},"models":[
             {"provider":"anthropic","model":"claude-sonnet-5-5","hosted":true,"modelCalls":214,"inputTokens":1910000,"cachedTokens":1204000,"outputTokens":186000,"costUsd":6.72},

@@ -100,4 +100,6 @@
     <string name="limit_month">bulanan</string>
     <string name="limit_used">%1$d% digunakan</string>
     <string name="limit_used_resets">%1$d% digunakan, set semula %2$s</string>
+    <string name="usage_grey_cost_day">Bar kelabu ialah hari dengan larian yang kosnya tidak diketahui.</string>
+    <string name="usage_grey_cost_month">Bar kelabu ialah bulan dengan larian yang kosnya tidak diketahui.</string>
 </resources>
