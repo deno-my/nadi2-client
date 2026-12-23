@@ -1,0 +1,81 @@
+package com.nadi2.client.data.spaces
+
+import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.map
+import io.ktor.http.encodeURLPathPart
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** Something the person added themselves, which each of their spaces may use or not. */
+@Serializable
+data class SpaceItem(
+    /** [SKILL], [PLUGIN] or [MCP_SERVER]. */
+    val kind: String,
+    val id: String,
+    val name: String,
+    val availability: Availability = Availability(),
+) {
+    @Serializable
+    data class Availability(val allSpaces: Boolean = false, val spaceIds: List<String> = emptyList())
+
+    companion object {
+        const val SKILL = "skill"
+        const val PLUGIN = "install"
+        const val MCP_SERVER = "mcpServer"
+    }
+}
+
+/** Managing spaces. */
+interface SpacesApi {
+    /** Only a space whose `canRename` is true. */
+    suspend fun rename(spaceId: String, name: String): Nadi2Result<Unit>
+
+    /** Deletes a space with its bots, and answers the space to open next. */
+    suspend fun remove(spaceId: String): Nadi2Result<String>
+
+    /** The person's own skills, plugins and MCP servers, in all their spaces. */
+    suspend fun items(spaceId: String): Nadi2Result<List<SpaceItem>>
+
+    /** Makes exactly [items] usable in a space. */
+    suspend fun allow(spaceId: String, items: List<SpaceItem>): Nadi2Result<Unit>
+}
+
+/** [SpacesApi] over the App API, on a server with [com.nadi2.client.data.ServerRoute.RENAME_SPACE]. [transportIn] acts in one space. */
+class AppApiSpaces(private val transportIn: (spaceId: String?) -> AppApiTransport) : SpacesApi {
+    override suspend fun rename(spaceId: String, name: String) = post(spaceId, "", buildJsonObject { put("name", name.trim()) })
+
+    // Asked from the space itself, so that it is one of the organization it is in.
+    override suspend fun remove(spaceId: String) = post(spaceId, "/remove", JsonObject(emptyMap()), Removed.serializer()).map { it.activeSpaceId }
+
+    override suspend fun items(spaceId: String) = transportIn(spaceId).get("/space-items", emptyList(), ListSerializer(SpaceItem.serializer()))
+
+    override suspend fun allow(spaceId: String, items: List<SpaceItem>): Nadi2Result<Unit> {
+        val chosen = buildJsonArray {
+            for (item in items) addJsonObject {
+                put("kind", item.kind)
+                put("id", item.id)
+            }
+        }
+        val body = buildJsonObject {
+            put("spaceId", spaceId)
+            put("items", chosen)
+        }
+        return transportIn(spaceId).send("POST", "/space-items", emptyList(), body, JsonObject.serializer(), JsonElement.serializer()).map { }
+    }
+
+    private suspend fun post(spaceId: String, path: String, body: JsonObject): Nadi2Result<Unit> = post(spaceId, path, body, JsonElement.serializer()).map { }
+
+    private suspend fun <T> post(spaceId: String, path: String, body: JsonObject, answer: KSerializer<T>): Nadi2Result<T> =
+        transportIn(spaceId).send("POST", "/spaces/${spaceId.encodeURLPathPart()}$path", emptyList(), body, JsonObject.serializer(), answer)
+
+    @Serializable
+    private class Removed(val activeSpaceId: String)
+}

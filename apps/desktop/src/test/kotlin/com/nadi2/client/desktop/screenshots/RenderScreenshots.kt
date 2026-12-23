@@ -925,6 +925,22 @@ fun main(args: Array<String>) {
                     scene.settle(millis = 600)
                     interact(scene)
                 }) { Home(Destination.SETTINGS) }
+            sectionShot("7a-spaces", "Spaces")
+            sectionShot("7a-space", "Spaces") { it.press("Work") }
+            sectionShot("7a-space-rename", "Spaces") { scene ->
+                scene.press("Work")
+                scene.press(if (phone) "Name" else "Rename")
+            }
+            sectionShot("7a-space-delete", "Spaces") { scene ->
+                scene.press("Work")
+                scene.press("Delete Space")
+            }
+            sectionShot("7a-space-uses", "Spaces") { scene ->
+                scene.press("New Space")
+                scene.typeInto("Space name", "Shop")
+                scene.press("Create")
+                scene.settle(millis = 600)
+            }
             sectionShot("6e-voice", "Voice")
             sectionShot("6e-voice-credit", "Voice", setup = { server.voice.provider = null }) { server.voice.reset() }
             sectionShot("6e-voice-connect", "Voice") { scene ->

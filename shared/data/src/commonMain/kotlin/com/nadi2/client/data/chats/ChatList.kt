@@ -61,6 +61,11 @@ data class ChatSpace(
     val hasGuests: Boolean = false,
     /** Others are in it; null when the server does not say. */
     val shared: Boolean? = null,
+    /** The person may rename it, or delete it. */
+    val canRename: Boolean = false,
+    val canDelete: Boolean = false,
+    /** How many bots it has, archived ones too. */
+    val botCount: Int = 0,
 ) {
     /** How many chats have something new. A snoozed chat counts once it is back. */
     fun unread(now: Instant): Int = rows.count { it.unread && !it.isSnoozed(now) }
@@ -163,6 +168,9 @@ data class ChatList(val spaces: List<ChatSpace>) {
                     organization = space.inboxOrganization?.let { SpaceOrganization(it.id, it.name) },
                     hasGuests = space.hasGuests == true,
                     shared = space.shared,
+                    canRename = space.canRename == true,
+                    canDelete = space.canDelete == true,
+                    botCount = space.botCount?.toInt() ?: bots.size,
                 )
             })
         }

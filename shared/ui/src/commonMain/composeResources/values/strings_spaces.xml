@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings, Spaces, and the questions about a Space. Malay is in values-ms. -->
+<resources>
+    <string name="spaces_apart">Spaces keep work apart. Bots, chats, memory and computers never cross between them.</string>
+    <string name="spaces_name">Name</string>
+    <string name="spaces_rename">Rename Space</string>
+    <string name="spaces_delete">Delete Space</string>
+    <string name="spaces_delete_title">Delete %1$s?</string>
+    <plurals name="spaces_delete_bots_title">
+        <item quantity="one">Delete %1$s and its %2$d bot?</item>
+        <item quantity="other">Delete %1$s and its %2$d bots?</item>
+    </plurals>
+    <string name="spaces_delete_body">This cannot be undone.</string>
+    <string name="spaces_use_title">What can this Space use?</string>
+    <string name="spaces_use_skills">Skills</string>
+    <string name="spaces_use_plugins">Plugins</string>
+    <string name="spaces_use_servers">MCP servers</string>
+    <string name="spaces_continue">Continue</string>
+</resources>

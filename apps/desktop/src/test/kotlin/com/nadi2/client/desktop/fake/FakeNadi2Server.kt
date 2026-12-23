@@ -151,6 +151,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val vault = FakeVault()
     val apps = FakeApps()
     val voice = FakeVoice()
+    private val managing = FakeSpaces(this)
     /** The groups deleted with a bot, by name. */
     private val removedGroups = ConcurrentHashMap.newKeySet<String>()
     private val seededBotIds = FakeBotProfile.initial().map { it.id }.toSet()
@@ -331,6 +332,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 } else if (request.method.value == "GET" && request.url.encodedPath.endsWith("/routines")) {
                     respond(OWN_MODEL_ROUTINES.filter { "/${it.first}/" in request.url.encodedPath }.joinToString(",", "[", "]") { it.second }, HttpStatusCode.OK, json)
+                } else if (request.url.encodedPath.startsWith("/api/app/space")) {
+                    managing.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", bodyText(request))
+                        ?.let { respond(it, HttpStatusCode.OK, json) } ?: respond("", HttpStatusCode.NotFound)
                 } else if (request.url.encodedPath == "/api/app/vault-bots") {
                     respond(FakeVault.BOTS, HttpStatusCode.OK, json)
                 } else if (request.url.encodedPath == "/api/app/bots/email-addresses") {
@@ -719,7 +723,7 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
         "${member(FakeBots.WRITER, "Writer", writer)},${member(FakeBots.RESEARCHER, "Researcher", researcher)}",
         "Writer: The first draft is in the doc.", 10.days,
     )
-    val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":true,"bots":[${personalBots.filterNotNull().joinToString(",")}],
+    val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":true,"canRename":true,"canDelete":false,"botCount":${personalBots.size},"bots":[${personalBots.filterNotNull().joinToString(",")}],
         "groups":[${family.takeUnless { FakeGroups.FAMILY in removedGroups }.orEmpty()}],"externalConversations":[],"botSections":[${sections.entries.withIndex().joinToString(",") { (i, s) ->
         """{"id":"${s.key}","name":${JsonPrimitive(s.value)},"position":$i,"createdAt":"${at(9.days)}","updatedAt":"${at(9.days)}"}"""
     }}]}"""
@@ -730,7 +734,7 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
             """{"id":"${space.id}-bot-$n","spaceId":"${space.id}","name":"${topics[n % topics.size]}","title":"","color":"${listOf(travel, researcher, nadi, writer)[n % 4]}","notifyOnFinish":false,"pinned":false,
                 "sectionId":null,"unread":true,"parentBotId":null,"preview":"There is something new to read.","status":"idle","updatedAt":"${at((n + 1).hours)}"}"""
         }
-        """{"id":"${space.id}","name":${JsonPrimitive(space.name)},"isDefault":false,"hasContent":true,"bots":[${theirs.joinToString(",")}],
+        """{"id":"${space.id}","name":${JsonPrimitive(space.name)},"isDefault":false,"hasContent":true,"canRename":true,"canDelete":true,"botCount":${theirs.size},"bots":[${theirs.joinToString(",")}],
         "groups":[${if (space.id == "work" && FakeGroups.LAUNCH !in removedGroups) launch else ""}],"externalConversations":[],"botSections":[]}"""
     }
     return """{"current":{"id":"personal","name":"Personal","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[${(listOf(personal) + others).joinToString(",")}]}"""

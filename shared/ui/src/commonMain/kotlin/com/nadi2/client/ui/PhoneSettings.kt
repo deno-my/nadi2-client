@@ -102,7 +102,7 @@ enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, va
     MODEL(Res.string.settings_models, Nadi2Icons.Cpu, SettingsPage.MODELS),
     APPROVALS(Res.string.settings_approvals, Nadi2Icons.ShieldCheck, SettingsPage.APPROVALS),
     VAULT(Res.string.settings_vault, Nadi2Icons.KeyRound, SettingsPage.VAULT),
-    SPACES(Res.string.home_spaces, Nadi2Icons.LayoutGrid),
+    SPACES(Res.string.home_spaces, Nadi2Icons.LayoutGrid, SettingsPage.SPACES),
     MEMORY(Res.string.settings_memory, Nadi2Icons.Brain, SettingsPage.MEMORY),
     VOICE(Res.string.settings_voice, Nadi2Icons.Volume, SettingsPage.VOICE),
     COMPUTERS(Res.string.settings_computers, Nadi2Icons.Monitor),
