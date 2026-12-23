@@ -192,6 +192,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Messages written without a connection send themselves once it is back, in the order you wrote them and each once, also when you left the chat meanwhile. One the server refused waits for you, as before.
 - Scrolling up in a chat without a connection no longer shows the loading animation for ever. The chat says that older messages will load when you are back, and loads them by itself, with your place kept.
 - The notice that the server cannot be reached no longer flashes when the app opens or comes back from the background. It shows when a request failed for lack of a network, or when the live connection has been down for a few seconds, the same in the chat list and in a chat.
 - Being taken out of a Space with one of its chats open no longer signs you out of the app, and a shortcut for a bot there says it is gone.

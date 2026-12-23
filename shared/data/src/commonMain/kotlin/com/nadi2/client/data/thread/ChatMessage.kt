@@ -271,6 +271,10 @@ data class ChatMessage(
     val clientNonce: String? = null,
     /** For a message that could not be sent: why. */
     val sendError: Nadi2Error? = null,
+    /** For a message that could not be sent: the server was not reached. It goes out by itself once it is. */
+    val unreached: Boolean = false,
+    /** For a message being sent: its place in the chat, once the server has it and its own copy is still to come. */
+    val acceptedSeq: Long? = null,
     /** The file that did not upload, when that is what [sendError] is about. */
     val failedFile: String? = null,
     /** The message, or the passage of it, this message answers. */
@@ -291,6 +295,9 @@ data class ChatMessage(
      */
     val belowId: String? = null,
 ) {
+    /** On its way: the server has not said that it has it. */
+    val beingSent: Boolean get() = delivery == Delivery.SENDING && acceptedSeq == null
+
     /** The message's text parts joined, for matching and previews. */
     val plainText: String get() = parts.filterIsInstance<MessagePart.Text>().joinToString("\n") { it.text }
 

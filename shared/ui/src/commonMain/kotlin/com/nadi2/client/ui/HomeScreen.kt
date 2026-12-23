@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -131,6 +132,7 @@ import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.SideChatsStore
 import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.ThreadStore
+import com.nadi2.client.data.thread.ThreadStores
 import com.nadi2.client.data.thread.appApiFileUploader
 import com.nadi2.client.data.thread.sideChatStart
 import com.nadi2.client.data.vault.AppApiVault
@@ -257,9 +259,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -332,6 +337,8 @@ fun HomeScreen(
     }
     // What waits in the composers outlives a look into another organization.
     val drafts = remember(signedIn) { ChatDrafts(scope) { row -> appApiFileUploader(session.appTransport { row.spaceId }) } }
+    // Signed out, nothing more is sent.
+    DisposableEffect(drafts) { onDispose { drafts.stores.close() } }
     val switched = organization.turn > 0
     key(organization.turn) {
         OrganizationHome(
@@ -427,6 +434,7 @@ private fun OrganizationHome(
         LocalAppLogos provides appLogos,
         LocalChatChoices provides appSettings.chat,
         LocalSpeechSpeed provides speechSpeed,
+        LocalThreadStores provides drafts.stores,
     ) {
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
@@ -470,6 +478,10 @@ private fun HomeContent(
         onDispose { store.stop() }
     }
     AppInSight(store::left, store::returned) { scope.launch { store.reconnect() } }
+    // The list hears first that the server is back, also for chats that are not open.
+    LaunchedEffect(store, drafts) {
+        store.state.map { it.live && !it.unreachable }.distinctUntilChanged().filter { it }.collect { drafts.stores.online() }
+    }
     // What opens the bot that draws the others, once the rest of the home is there to open it in.
     val openDesigner = remember(signedIn) { arrayOfNulls<suspend (String) -> Boolean>(1) }
     val shownSpaceId = { preferences.string(SPACE_KEY) }
@@ -1757,7 +1769,10 @@ private fun AppInSight(onLeft: () -> Unit, onReturned: () -> Unit, onReconnect: 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { onReconnect() }
 }
 
-/** One open chat: its store lives while the chat is shown and follows the chat live. */
+/** Where the open chats' stores are kept. */
+private val LocalThreadStores = staticCompositionLocalOf<ThreadStores> { error("No chats outside the home") }
+
+/** One open chat: its store follows the chat live while it is shown. */
 @Composable
 private fun OpenChat(
     session: SessionManager,
@@ -1802,18 +1817,19 @@ private fun OpenChat(
 ) {
     key(row.key) {
         val scope = rememberCoroutineScope()
+        val stores = LocalThreadStores.current
         val store = remember {
-            ThreadStore(
-                session.appApi { row.spaceId }, row.target, scope,
+            stores.open(row.key to (readOnlyBanner != null)) { life -> ThreadStore(
+                session.appApi { row.spaceId }, row.target, life,
                 onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft?.files, readOnly = readOnlyBanner != null,
                 onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
                 reactions = ServerRoute.REACT in routes && readOnlyBanner == null,
                 chat = ChatApi(session.appTransport { row.spaceId }),
-            )
+            ) }
         }
         DisposableEffect(store) {
             store.start()
-            onDispose { store.stop() }
+            onDispose { stores.leave(store) }
         }
         AppInSight(store::left, store::returned, store::reconnect)
         val pins = remember { if (ServerRoute.PINS in routes) PinsStore(session.appApi { row.spaceId }, row.target) else null }
@@ -2002,21 +2018,22 @@ private fun SideChatPane(
 ) {
     val scope = rememberCoroutineScope()
     val appCards = LocalAppCards.current
+    val stores = LocalThreadStores.current
     val store = remember {
-        ThreadStore(
-            session.appApi(open.id) { row.spaceId }, row.target, scope,
+        stores.open("side-${open.id}") { life -> ThreadStore(
+            session.appApi(open.id) { row.spaceId }, row.target, life,
             onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft.files,
             onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
             reactions = ServerRoute.REACT in routes,
             chat = ChatApi(session.appTransport(open.id) { row.spaceId }),
-        )
+        ) }
     }
     val cards = remember(store) {
         ChatCards(ChatApi(session.appTransport(open.id) { row.spaceId }), store, scope, routes, appCards?.model, onAddRoutine, appCards?.let { { botId: String -> it.openWeb(botId) } })
     }
     DisposableEffect(store) {
         store.start()
-        onDispose { store.stop() }
+        onDispose { stores.leave(store) }
     }
     AppInSight(store::left, store::returned, store::reconnect)
     LaunchedEffect(store) {

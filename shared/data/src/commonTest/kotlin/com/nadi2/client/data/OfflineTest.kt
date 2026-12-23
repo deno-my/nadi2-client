@@ -15,6 +15,7 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.close
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
@@ -25,6 +26,9 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -80,7 +84,42 @@ class FakeNetwork(private val scope: TestScope) {
     }
 
     fun list() = ChatListStore({ transport }, scope.backgroundScope)
-    fun chat() = ThreadStore(api, ChatTarget(botId = "b1"), scope.backgroundScope)
+    fun chat(life: CoroutineScope = scope.backgroundScope) = ThreadStore(api, ChatTarget(botId = "b1"), life)
+
+    private val seqs = LinkedHashMap<String, Int>()
+
+    /** The words of the messages the server stored, in its order. A nonce it has seen stores nothing. */
+    val stored: List<String> get() = seqs.keys.map { words.getValue(it) }
+    private val words = HashMap<String, String>()
+
+    /** The server stores what is sent and answers with its place, as the real one does. [lost] loses that many answers on the way back. */
+    var lost = 0
+
+    /** The words the server refuses. */
+    var refused: String? = null
+
+    fun takesMessages() {
+        routes["/thread/send"] = {
+            val body = Json.parseToJsonElement(sent.last()).jsonObject
+            val nonce = body.getValue("clientNonce").jsonPrimitive.content
+            val text = body.getValue("text").jsonPrimitive.content
+            if (text == refused) {
+                HttpStatusCode.NotFound to """{"code":"NOT_FOUND","status":404,"message":"This bot was deleted."}"""
+            } else {
+                words[nonce] = text
+                val seq = seqs.getOrPut(nonce) { 11 + seqs.size }
+                check(lost-- <= 0) { "connection lost" }
+                HttpStatusCode.OK to """{"taskId":"k$seq","runId":"r$seq","seq":$seq,"runIds":["r$seq"]}"""
+            }
+        }
+        val before = routes.getValue("/thread")
+        routes["/thread"] = {
+            if (seqs.isEmpty()) before() else HttpStatusCode.OK to FakeThreadServer.thread(
+                listOf(FakeThreadServer.message("m1", 1, "user", "Hi")) + seqs.map { (nonce, seq) -> FakeThreadServer.message("m$seq", seq.toLong(), "user", words.getValue(nonce)).replace("10:0$seq", "10:$seq") },
+                cursor = 10L + seqs.size, olderCursor = 1,
+            )
+        }
+    }
 }
 
 /** The chat list and an open chat say that the server is out of reach by the same rule. */

@@ -14,6 +14,7 @@ import com.nadi2.client.data.thread.FileUploader
 import com.nadi2.client.data.thread.MentionApp
 import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.Skill
+import com.nadi2.client.data.thread.ThreadStores
 import com.nadi2.client.ui.quotes.CiteDraft
 import kotlinx.coroutines.CoroutineScope
 
@@ -55,6 +56,9 @@ class ChatDraft(val files: ComposerFiles? = null) {
 class ChatDrafts(private val scope: CoroutineScope, private val uploader: (ChatRow) -> FileUploader) {
     private val drafts = HashMap<ChatKey, ChatDraft>()
     private val sides = HashMap<String, ChatDraft>()
+
+    /** The open chats, and those left with a message not sent yet. */
+    val stores = ThreadStores(scope)
 
     /** The server's limits for attached files. */
     var limits: AttachmentLimits = AttachmentLimits()
