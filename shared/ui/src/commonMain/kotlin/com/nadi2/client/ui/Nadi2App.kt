@@ -43,6 +43,8 @@ import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.Nadi2Dialog
+import com.nadi2.client.ui.haptics.LocalHaptics
+import com.nadi2.client.ui.haptics.rememberHaptics
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.app_loading
 import com.nadi2.client.ui.resources.billing_two_plans_body
@@ -154,24 +156,26 @@ fun Nadi2App(
     ProvideAppLanguage(chosen.language.tag) {
         menu()
         Nadi2Theme(darkTheme = chosen.appearance.isDark(isSystemInDarkTheme())) {
-            val state by session.state.collectAsStateWithLifecycle()
-            Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
-                when (val s = state) {
-                    SessionState.Loading -> StartingUp()
-                    is SessionState.SignedOut -> OwnViewModels { SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer, preferences) }
-                    is SessionState.SignedIn -> key(s) {
-                        AiConsentQuestion(session.consent)
-                        SignedInApp(session, sale, preferences) { start, purchases ->
-                            CompositionLocalProvider(LocalAppShell provides shell, LocalAppUpdates provides updates?.updates) {
-                                HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social)
+            CompositionLocalProvider(LocalHaptics provides rememberHaptics(chosen.haptics)) {
+                val state by session.state.collectAsStateWithLifecycle()
+                Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
+                    when (val s = state) {
+                        SessionState.Loading -> StartingUp()
+                        is SessionState.SignedOut -> OwnViewModels { SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer, preferences) }
+                        is SessionState.SignedIn -> key(s) {
+                            AiConsentQuestion(session.consent)
+                            SignedInApp(session, sale, preferences) { start, purchases ->
+                                CompositionLocalProvider(LocalAppShell provides shell, LocalAppUpdates provides updates?.updates) {
+                                    HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social)
+                                }
                             }
                         }
                     }
-                }
-                if (updates != null) {
-                    // Under the window's strip, where it covers neither the message box nor what was written last.
-                    UpdateNote(updates.updates, Modifier.align(Alignment.TopEnd).padding(top = Nadi2Layout.windowStripHeight + Nadi2Spacing.md, end = Nadi2Spacing.lg))
-                    UpdateDialogs(updates)
+                    if (updates != null) {
+                        // Under the window's strip, where it covers neither the message box nor what was written last.
+                        UpdateNote(updates.updates, Modifier.align(Alignment.TopEnd).padding(top = Nadi2Layout.windowStripHeight + Nadi2Spacing.md, end = Nadi2Spacing.lg))
+                        UpdateDialogs(updates)
+                    }
                 }
             }
         }

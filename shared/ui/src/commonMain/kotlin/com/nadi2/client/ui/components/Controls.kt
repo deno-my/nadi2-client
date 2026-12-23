@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.ui.haptics.HapticMoment
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.theme.Nadi2Elevation
 import com.nadi2.client.ui.theme.Nadi2Motion
@@ -124,6 +126,7 @@ fun <T> SegmentedControl(
 ) {
     val colors = Nadi2Theme.colors
     val dimens = Nadi2Theme.dimens
+    val haptics = LocalHaptics.current
     Row(
         modifier
             .clip(RoundedCornerShape(dimens.controlRadius))
@@ -146,7 +149,10 @@ fun <T> SegmentedControl(
                     .then(if (on && !colors.isDark) Modifier.dropShadow(shape, Nadi2Elevation.segment) else Modifier)
                     .clip(shape)
                     .background(fill)
-                    .selectable(on, role = Role.Tab, onClick = { onSelect(segment.value) })
+                    .selectable(on, role = Role.Tab, onClick = {
+                        if (!on) haptics.perform(HapticMoment.SELECTION)
+                        onSelect(segment.value)
+                    })
                     .padding(horizontal = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,

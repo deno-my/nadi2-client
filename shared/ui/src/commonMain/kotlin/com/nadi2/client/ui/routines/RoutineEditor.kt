@@ -431,7 +431,7 @@ internal fun <T> ChoiceButton(label: String, choices: List<Pair<String, T>>, sel
         }
         Nadi2Dropdown(expanded, { expanded = false }) {
             choices.forEach { (text, value) ->
-                DropdownChoice(text, checked = value == selected) {
+                DropdownChoice(text, checked = value == selected, picks = true) {
                     expanded = false
                     onPick(value)
                 }

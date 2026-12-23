@@ -33,6 +33,7 @@
     <string name="settings_delete_account">Delete account</string>
     <string name="settings_time_zone">Timezone</string>
     <string name="settings_time_zone_unset">Not set</string>
+    <string name="settings_haptics">Haptics</string>
     <string name="settings_selected">Selected</string>
     <string name="settings_sign_out">Sign out</string>
     <string name="settings_sign_out_confirm_title">Sign out?</string>

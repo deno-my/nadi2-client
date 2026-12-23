@@ -20,6 +20,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.launch
+import io.ktor.utils.io.close
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
@@ -109,6 +111,42 @@ class ThreadStoreTest {
         assertEquals(1, server.paths("/api/app/thread/read").size)
         assertEquals("""{"botId":"b1"}""", server.bodies.single())
         assertEquals("botId=b1&cursor=7", server.paths("/api/app/thread/events").single().url.encodedQuery)
+        store.stop()
+    }
+
+    @Test
+    fun tellsOfWhatIsDoneNowAndNotOfWhatWasMissed() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 1, "user", "Hi"))))
+        server.json("/api/app/thread/send", """{"taskId":"t","runId":"r9","seq":11}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+        var done = 0
+        backgroundScope.launch { store.done.collect { done++ } }
+        store.start()
+        runCurrent()
+        assertEquals(0, done)
+
+        store.send("Hello")
+        runCurrent()
+        assertEquals(1, done, "the server took the message")
+        server.send(FakeThreadServer.event(12, "run.failed", "{}", "r2"))
+        server.send(FakeThreadServer.event(13, "run.completed", "{}", "r3"))
+        server.send(FakeThreadServer.event(13, "run.completed", "{}", "r3"))
+        runCurrent()
+        assertEquals(2, done, "one reply finished")
+
+        // The connection drops. Back again, the stream first tells what was missed.
+        server.json("/api/app/thread/head", """{"threadId":"t1","cursor":20}""")
+        val old = server.stream
+        server.stream = ByteChannel()
+        old.close()
+        advanceTimeBy(5_000)
+        server.send(FakeThreadServer.event(19, "run.completed", "{}", "r4"))
+        runCurrent()
+        assertEquals(2, done, "missed, so old news")
+        server.send(FakeThreadServer.event(21, "run.completed", "{}", "r5"))
+        runCurrent()
+        assertEquals(3, done)
         store.stop()
     }
 

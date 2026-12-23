@@ -148,6 +148,7 @@ data class SettingsUiState(
     /** The same for the unified inbox. */
     val inboxFailed: Boolean = false,
     val density: ListDensity = ListDensity.COMFORTABLE,
+    val haptics: Boolean = true,
     /** A bot can draw matching pictures for the others. */
     val customStyle: Boolean = false,
     val stylingBots: Boolean = false,
@@ -187,7 +188,7 @@ class SettingsViewModel(
     private val designBots: suspend (requestId: String) -> Boolean = { false },
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(
-        settings.settings.value.let { SettingsUiState(Account(null, null, server), it.appearance, it.language, chat = it.chat, density = it.density) },
+        settings.settings.value.let { SettingsUiState(Account(null, null, server), it.appearance, it.language, chat = it.chat, density = it.density, haptics = it.haptics) },
     )
 
     val state: StateFlow<SettingsUiState> = mutableState.asStateFlow()
@@ -210,7 +211,7 @@ class SettingsViewModel(
 
     init {
         settings.settings
-            .onEach { s -> mutableState.update { it.copy(appearance = s.appearance, language = s.language, chat = s.chat, density = s.density) } }
+            .onEach { s -> mutableState.update { it.copy(appearance = s.appearance, language = s.language, chat = s.chat, density = s.density, haptics = s.haptics) } }
             .launchIn(scope)
         readAccount()
     }
@@ -232,6 +233,8 @@ class SettingsViewModel(
     }
 
     fun setDensity(density: ListDensity) = settings.setDensity(density)
+
+    fun setHaptics(on: Boolean) = settings.setHaptics(on)
 
     fun setAppearance(appearance: Appearance) = settings.setAppearance(appearance)
 

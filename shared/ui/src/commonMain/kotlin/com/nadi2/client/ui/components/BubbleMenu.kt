@@ -42,7 +42,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -56,7 +55,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -80,6 +78,8 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.nadi2.client.data.thread.MESSAGE_REACTIONS
 import com.nadi2.client.ui.ReplyArrow
+import com.nadi2.client.ui.haptics.HapticMoment
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy
@@ -246,7 +246,7 @@ private fun TouchBubble(copyText: String, atEnd: Boolean, width: Modifier, bubbl
     var open by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     val selection = rememberSelectionState()
-    val haptics = LocalHapticFeedback.current
+    val haptics = LocalHaptics.current
     val options = stringResource(Res.string.chat_message_options)
     Column(horizontalAlignment = if (atEnd) Alignment.End else Alignment.Start) {
         if (selecting) {
@@ -259,7 +259,7 @@ private fun TouchBubble(copyText: String, atEnd: Boolean, width: Modifier, bubbl
                 .testTag(BUBBLE_TAG)
                 .semantics { onLongClick(options) { open = true; true } }
                 .onLongPress {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    haptics.perform(HapticMoment.IMPACT)
                     open = true
                 },
         ) {

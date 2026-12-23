@@ -301,7 +301,7 @@ private fun VersionMenu(view: ArtifactView) {
         Nadi2Dropdown(open, onDismiss = { open = false }, minWidth = 220.dp) {
             view.versions.forEachIndexed { index, version ->
                 val time = versionTimeText(version.createdAt)
-                DropdownChoice("v${version.version}  $time", detail = latest.takeIf { index == 0 }, checked = version.id == view.picked.id) {
+                DropdownChoice("v${version.version}  $time", detail = latest.takeIf { index == 0 }, checked = version.id == view.picked.id, picks = true) {
                     open = false
                     view.pick(version)
                 }

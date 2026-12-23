@@ -48,6 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.ui.haptics.HapticMoment
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Radius
@@ -106,6 +108,7 @@ fun Nadi2Button(
     val colors = Nadi2Theme.colors
     val dimens = Nadi2Theme.dimens
     val type = Nadi2Theme.type
+    val haptics = LocalHaptics.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val pressed by interaction.collectIsPressedAsState()
@@ -129,7 +132,10 @@ fun Nadi2Button(
             .background(animatedFill)
             .then(if (variant == ButtonVariant.OUTLINE) Modifier.hairline(colors.cardOutline, shape) else Modifier)
             .hoverable(interaction, enabled)
-            .clickable(interaction, indication = null, enabled = enabled && !busy, role = Role.Button, onClick = onClick)
+            .clickable(interaction, indication = null, enabled = enabled && !busy, role = Role.Button) {
+                haptics.perform(HapticMoment.IMPACT)
+                onClick()
+            }
             .padding(horizontal = if (small) dimens.buttonSmallPadding else dimens.buttonPadding, vertical = if (wrap) 4.dp else 0.dp)
             .alpha(if (enabled || variant == ButtonVariant.PRIMARY) 1f else 0.5f),
         horizontalArrangement = Arrangement.spacedBy(com.nadi2.client.ui.theme.Nadi2Spacing.sm, Alignment.CenterHorizontally),

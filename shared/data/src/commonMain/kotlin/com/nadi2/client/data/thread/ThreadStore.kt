@@ -26,6 +26,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -217,6 +219,17 @@ class ThreadStore(
 
     /** Loads the chat and follows it until [stop]. Calling it again does nothing while it runs. */
     fun start() {
+    private val mutableDone = MutableSharedFlow<Unit>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Tells each time the server took a message or an answer from here, or a reply finished while the chat was followed. */
+    val done: SharedFlow<Unit> = mutableDone.asSharedFlow()
+
+    /** Replies that finished up to here may have done so while the connection was down; [Long.MAX_VALUE] until known. */
+    private var missedUpTo = Long.MAX_VALUE
+
+    /** The last places of replies that finished before [missedUpTo] was known. */
+    private val finishedMeanwhile = ArrayList<Long>()
+
         if (job?.isActive == true) return
         if (reactions && state.value.userId == null) {
             scope.launch { api.me().getOrNull()?.userId?.let { me -> mutableState.update { it.copy(userId = me) } } }
@@ -392,7 +405,10 @@ class ThreadStore(
                     connectedBefore = true
                 }
                 is LiveUpdate.Event -> apply(update.value)
-                is LiveUpdate.Reconnecting -> mutableState.update { it.copy(live = false, reconnecting = true) }
+                is LiveUpdate.Reconnecting -> {
+                    missedUpTo = Long.MAX_VALUE
+                    mutableState.update { it.copy(live = false, reconnecting = true) }
+                }
                 is LiveUpdate.Stopped -> {
                     mutableState.update { it.copy(live = false) }
                     onSessionRefused()
@@ -422,6 +438,16 @@ class ThreadStore(
                     quotes = (payload["replyQuotes"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { q ->
                         q.string("quote")?.let { QuotedPassage(q.string("messageId").orEmpty(), it, q.string("comment")) }
                     },
+    /** After a reconnect the stream first tells what was missed, which is old news: finds out where the new begins. */
+    private suspend fun learnMissed() {
+        val head = api.threadsHead(target.botId, target.groupId).getOrNull()
+        if (head != null) {
+            missedUpTo = head.cursor
+            if (finishedMeanwhile.any { it > missedUpTo }) mutableDone.tryEmit(Unit)
+        }
+        finishedMeanwhile.clear()
+    }
+
                 )
                 mutableState.update { s ->
                     // Sent from another device to a bot at work here.
@@ -509,7 +535,9 @@ class ThreadStore(
             }
             "run.completed", "run.cancelled", "run.failed" -> {
                 val runId = event.runId ?: return
-                endedRuns += runId
+                if (endedRuns.add(runId) && event.type == "run.completed") {
+                    if (event.seq > missedUpTo) mutableDone.tryEmit(Unit) else if (missedUpTo == Long.MAX_VALUE) finishedMeanwhile += event.seq
+                }
                 mutableState.update { s ->
                     val ended = s.runs.firstOrNull { it.runId == runId }
                     val runs = s.runs.filter { it.runId != runId }
@@ -673,6 +701,7 @@ class ThreadStore(
                 // Without a connection there is nothing to say but that it was not sent.
                 val why = result.error.takeIf { it !is Nadi2Error.Network }?.message?.ifBlank { null }
                 mutableState.update { s ->
+                mutableDone.tryEmit(Unit)
                     s.copy(messages = s.messages.map { if (it.id == message.id) it.copy(delivery = Delivery.FAILED, sendError = why, queued = false) else it })
                 }
                 if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
@@ -845,6 +874,7 @@ class ThreadStore(
             }
         }
     }
+                mutableDone.tryEmit(Unit)
 
     /** After the newest stored message. One still being sent has the highest number there is, and none comes after it. */
     private fun nextSeq(): Long = (state.value.messages.maxOfOrNull { if (it.seq == Long.MAX_VALUE) -1 else it.seq } ?: -1) + 1

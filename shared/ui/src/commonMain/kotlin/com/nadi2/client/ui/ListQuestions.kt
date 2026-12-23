@@ -12,6 +12,8 @@ import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSection
 import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.NameDialog
+import com.nadi2.client.ui.haptics.HapticMoment
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.home_clear_body
 import com.nadi2.client.ui.resources.home_clear_confirm
@@ -98,6 +100,7 @@ internal fun NameQuestion(
     send: suspend (String) -> Nadi2Result<*>,
 ) {
     val scope = rememberCoroutineScope()
+    val haptics = LocalHaptics.current
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf<Nadi2Result.Failure?>(null) }
     NameDialog(
@@ -107,7 +110,10 @@ internal fun NameQuestion(
             scope.launch {
                 failed = send(name) as? Nadi2Result.Failure
                 busy = false
-                if (failed == null) onSent()
+                if (failed != null) return@launch
+                // Something new was made; a new name for it is not.
+                if (initial.isEmpty()) haptics.perform(HapticMoment.SUCCESS)
+                onSent()
             }
         },
         onDismiss = onDone, message = message, initial = initial, busy = busy, error = failed?.error?.userText(),

@@ -63,6 +63,8 @@ data class AppSettings(
     val language: AppLanguage = AppLanguage.ENGLISH,
     val chat: ChatChoices = ChatChoices(),
     val density: ListDensity = ListDensity.COMFORTABLE,
+    /** A phone's small taps when something happens. */
+    val haptics: Boolean = true,
 )
 
 /**
@@ -88,6 +90,7 @@ class AppSettingsStore(
                 webImages = preferences.boolean(KEY_WEB_IMAGES) ?: true,
             ),
             density = ListDensity.entries.firstOrNull { it.name.equals(preferences.string(KEY_DENSITY), ignoreCase = true) } ?: ListDensity.COMFORTABLE,
+            haptics = preferences.boolean(KEY_HAPTICS) ?: true,
         ),
     )
 
@@ -109,6 +112,12 @@ class AppSettingsStore(
         if (state.value.density == density) return
         state.update { it.copy(density = density) }
         preferences.setString(KEY_DENSITY, density.name.lowercase())
+    }
+
+    fun setHaptics(on: Boolean) {
+        if (state.value.haptics == on) return
+        state.update { it.copy(haptics = on) }
+        preferences.setBoolean(KEY_HAPTICS, on)
     }
 
     fun setChat(chat: ChatChoices) {
@@ -134,6 +143,8 @@ class AppSettingsStore(
 
         /** `comfortable` or `compact`. */
         const val KEY_DENSITY: String = "settings.sidebar.density"
+
+        const val KEY_HAPTICS: String = "settings.haptics"
 
         const val KEY_ENTER_SENDS: String = "settings.chat.enterSends"
         const val KEY_MODEL_PICKER: String = "settings.chat.modelPicker"

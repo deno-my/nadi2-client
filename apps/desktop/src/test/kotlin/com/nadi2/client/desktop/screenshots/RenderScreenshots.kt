@@ -115,6 +115,8 @@ import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.SheetSurface
 import com.nadi2.client.ui.components.WindowChrome
+import com.nadi2.client.ui.haptics.Haptics
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.pages.LocalHiddenWebs
 import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.theme.Nadi2Brand
@@ -1386,7 +1388,7 @@ private fun render(out: File, shot: Shot): File? {
         height = (height * DENSITY).toInt(),
         density = Density(DENSITY),
     ) {
-        CompositionLocalProvider(LocalAvatarClock provides { AVATAR_TIME }, LocalHiddenWebs provides OffscreenWebs.shared, LocalLifecycleOwner provides remember { ShownLifecycle() }) {
+        CompositionLocalProvider(LocalAvatarClock provides { AVATAR_TIME }, LocalHiddenWebs provides OffscreenWebs.shared, LocalLifecycleOwner provides remember { ShownLifecycle() }, LocalHaptics provides remember { if (shot.device == Device.IPHONE) Haptics { } else Haptics() }) {
             Nadi2Theme(darkTheme = shot.dark, formFactor = shot.device.formFactor, reduceMotion = shot.reduceMotion) {
                 Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                     when {

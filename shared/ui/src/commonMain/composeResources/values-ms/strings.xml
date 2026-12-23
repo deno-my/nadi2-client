@@ -33,6 +33,7 @@
     <string name="settings_delete_account">Padam akaun</string>
     <string name="settings_time_zone">Zon waktu</string>
     <string name="settings_time_zone_unset">Belum ditetapkan</string>
+    <string name="settings_haptics">Haptik</string>
     <string name="settings_selected">Dipilih</string>
     <string name="settings_sign_out">Log keluar</string>
     <string name="settings_sign_out_confirm_title">Log keluar?</string>

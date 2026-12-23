@@ -174,6 +174,8 @@ import com.nadi2.client.ui.files.PictureGrid
 import com.nadi2.client.ui.files.ViewerImage
 import com.nadi2.client.ui.files.ViewerRequest
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.haptics.HapticMoment
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.pages.LayersOverNativeViews
 import com.nadi2.client.ui.pages.LocalPageHost
@@ -552,6 +554,8 @@ fun ChatScreen(
     val sideLines = sideChats?.store?.chats?.collectAsState()?.value?.groupBy { it.messageId }.orEmpty()
     LaunchedEffect(sideChats) { sideChats?.store?.load() }
     val sendNow: () -> Unit = send@{
+    val haptics = LocalHaptics.current
+    LaunchedEffect(store, haptics) { store.done.collect { haptics.perform(HapticMoment.SUCCESS) } }
         sideNotice = null
         quoteNotice = null
         val asked = if (sideChats == null) null else sideChatQuestion(draft.text.text.toString())
@@ -564,6 +568,7 @@ fun ChatScreen(
         val outgoing = outgoingText(cited.text, draft.skills, draft.apps, cited.quotes.mapNotNull { it.comment })
         if (store.send(outgoing.text, draft.quote, outgoing.connectionIds, cited.quotes)) {
             draft.sent()
+            haptics.perform(HapticMoment.IMPACT)
         }
     }
     // What is being said still belongs to the message.

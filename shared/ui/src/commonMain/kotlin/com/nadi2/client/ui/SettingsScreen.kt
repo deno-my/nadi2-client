@@ -78,6 +78,7 @@ import com.nadi2.client.ui.components.SegmentedControl
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.TopBar
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_back
@@ -93,6 +94,7 @@ import com.nadi2.client.ui.resources.settings_chat_web_images
 import com.nadi2.client.ui.resources.settings_density
 import com.nadi2.client.ui.resources.settings_density_comfortable
 import com.nadi2.client.ui.resources.settings_density_compact
+import com.nadi2.client.ui.resources.settings_haptics
 import com.nadi2.client.ui.resources.settings_inbox
 import com.nadi2.client.ui.resources.settings_language
 import com.nadi2.client.ui.resources.settings_language_footer
@@ -507,6 +509,10 @@ internal fun PhoneGeneral(state: SettingsUiState, viewModel: SettingsViewModel) 
         }
         if (state.styleFailed) ErrorLine(stringResource(Res.string.settings_style_failed), Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.sm))
         if (state.zoneFailed) ErrorLine(stringResource(Res.string.zone_failed), Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.sm))
+    }
+    if (LocalHaptics.current.available) {
+        val haptics = stringResource(Res.string.settings_haptics)
+        SettingsSection(null) { row(haptics, trailing = SettingsTrailing.Switch(state.haptics, viewModel::setHaptics)) }
     }
     InboxSettings(state, viewModel::setUnifiedInbox)
     ChatSwitches(state.chat, state.chatFailed || state.linksFailed, viewModel::setChat, state.account.chat?.openLinks, viewModel::setOpenLinks)
