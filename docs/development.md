@@ -93,7 +93,7 @@ To look at the app without a server or an account, run the demo. It opens the re
 ./gradlew :apps:desktop:runDemo
 ```
 
-The demo can start in other places: `NADI2_DEMO_START=new` is signed out, and whoever signs in has a new account with its first steps; `signin` is signed out of the usual account. `NADI2_DEMO_UNVERIFIED=true` shows the email banner, `NADI2_DEMO_ZONE=America/New_York` the time zone question, and `NADI2_DEMO_THEME=light` or `dark` sets the theme. Any email works, and any password but `wrong`.
+The demo can start in other places: `NADI2_DEMO_START=new` is signed out, and whoever signs in has a new account with its first steps; `signin` is signed out of the usual account. `NADI2_DEMO_UNVERIFIED=true` shows the email banner, `NADI2_DEMO_ZONE=America/New_York` the time zone question, `NADI2_DEMO_THEME=light` or `dark` sets the theme and `NADI2_DEMO_LANGUAGE=en` or `ms` the language. Any email works, and any password but `wrong`.
 
 For the iPhone app, serve the same made-up data on this computer and start the simulator's app against it:
 
@@ -117,7 +117,7 @@ It does not run the notification extension, so the bot's picture shows only on a
 
 To try a link, use a test build's scheme: `xcrun simctl openurl booted 'nadi2dev://thread?botId=<bot>&spaceId=<space>'` in the simulator, or `open 'nadi2dev://app/<bot>'` for a packaged Mac app. `AppLink` lists the places a link can name.
 
-`NADI2_DEMO_STEPS=<file>` makes the demo follow the lines added to that file, such as `click 200 500`, `type aina@example.com` or `key 27`, to take screenshots of the real window without touching the mouse (`DemoSteps.kt`). `NADI2_DEMO_PAGE=slow`, `missing` or `framed` changes how the demo's saved page is served (`Showcase.kt`). `NADI2_DEMO_VIDEO=<file>` puts that video in the demo's chat in place of its own, to try it in the player. The demo's Ops chat holds the transcript cases the current Nadi Bot app handles: a routine's hidden prompt, reactions, answered permissions of each kind and one still waiting; `renderScreenshots` draws it as the `parity-*` shots.
+`NADI2_DEMO_STEPS=<file>` makes the demo follow the lines added to that file, such as `click 200 500`, `type aina@example.com` or `key 27`, to take screenshots of the real window without touching the mouse (`DemoSteps.kt`). In a packaged copy, `menus`, `choose File > New…` and `press k 40 meta` read and work the native menus and press keys as macOS does. `NADI2_DEMO_PAGE=slow`, `missing` or `framed` changes how the demo's saved page is served (`Showcase.kt`). `NADI2_DEMO_VIDEO=<file>` puts that video in the demo's chat in place of its own, to try it in the player. The demo's Ops chat holds the transcript cases the current Nadi Bot app handles: a routine's hidden prompt, reactions, answered permissions of each kind and one still waiting; `renderScreenshots` draws it as the `parity-*` shots.
 
 Render the screens and the design-system components offscreen to `apps/desktop/build/screenshots/` with the same data (no window needed). Each shot is drawn at the design mockups' sizes, an iPhone (390 by 844 points) and a Mac window (1280 by 800), in light and dark, at 2x:
 

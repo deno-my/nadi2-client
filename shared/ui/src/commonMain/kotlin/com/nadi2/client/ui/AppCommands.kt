@@ -1,25 +1,12 @@
 package com.nadi2.client.ui
 
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import com.nadi2.client.data.links.AppLink
 import com.nadi2.client.data.notify.PushNews
-import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.menu_chats
-import com.nadi2.client.ui.resources.menu_find_in_chat
-import com.nadi2.client.ui.resources.menu_search_chats
-import com.nadi2.client.ui.resources.menu_new_chat
-import com.nadi2.client.ui.resources.menu_new_from_template
-import com.nadi2.client.ui.resources.menu_model_picker
-import com.nadi2.client.ui.resources.menu_next_thinking
-import com.nadi2.client.ui.resources.menu_settings
-import com.nadi2.client.ui.resources.menu_toggle_sidebar
-import com.nadi2.client.ui.resources.menu_view
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.onSubscription
-import org.jetbrains.compose.resources.stringResource
 
 /** Something the platform shell asks the app to do: a menu command, its keyboard shortcut, or a clicked notification. */
 sealed interface AppCommand {
@@ -122,32 +109,3 @@ class AppCommands {
     /** A link the system hands the app, read here; false for one that opens nothing. */
     fun openLink(raw: String): Boolean = AppLink.of(raw)?.let { send(AppCommand.OpenLink(it)) } != null
 }
-
-/** The Mac menu's words in the app's language, for a menu bar the desktop shell draws. */
-@Immutable
-data class AppMenuLabels(
-    val chats: String,
-    val newChat: String,
-    val newFromTemplate: String,
-    val findInChat: String,
-    val searchChats: String,
-    val view: String,
-    val toggleSidebar: String,
-    val settings: String,
-    val modelPicker: String,
-    val nextThinking: String,
-)
-
-@Composable
-fun appMenuLabels(): AppMenuLabels = AppMenuLabels(
-    chats = stringResource(Res.string.menu_chats),
-    newChat = stringResource(Res.string.menu_new_chat),
-    newFromTemplate = stringResource(Res.string.menu_new_from_template),
-    findInChat = stringResource(Res.string.menu_find_in_chat),
-    searchChats = stringResource(Res.string.menu_search_chats),
-    view = stringResource(Res.string.menu_view),
-    toggleSidebar = stringResource(Res.string.menu_toggle_sidebar),
-    settings = stringResource(Res.string.menu_settings),
-    modelPicker = stringResource(Res.string.menu_model_picker),
-    nextThinking = stringResource(Res.string.menu_next_thinking),
-)

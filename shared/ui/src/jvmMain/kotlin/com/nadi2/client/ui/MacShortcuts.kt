@@ -33,3 +33,11 @@ fun macShortcut(key: Key, command: Boolean, control: Boolean, option: Boolean, s
         else -> DIGITS.indexOf(key).takeIf { it >= 0 }?.let { AppCommand.OpenBot(it) }
     }
 }
+
+/** The step in size that [key] asks for with Command: 1 larger, -1 smaller, 0 the actual size. The plus sign needs Shift on many keyboards, so its key counts without. */
+fun macZoom(key: Key): Int? = when (key) {
+    Key.Equals, Key.Plus, Key.NumPadAdd -> 1
+    Key.Minus, Key.NumPadSubtract -> -1
+    Key.Zero, Key.NumPad0 -> 0
+    else -> null
+}

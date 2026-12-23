@@ -50,6 +50,12 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
         layOut()
     }
 
+    /** Draws the page [scale] times its size, as the app around it is. */
+    fun zoom(scale: Double) = onMain {
+        val web = view ?: create() ?: return@onMain
+        o.objc_msgSend(web, sel("setPageZoom:"), scale)
+    }
+
     fun setHidden(hidden: Boolean) = onMain {
         val web = view ?: create() ?: return@onMain
         o.objc_msgSend(web, sel("setHidden:"), if (hidden) 1 else 0)

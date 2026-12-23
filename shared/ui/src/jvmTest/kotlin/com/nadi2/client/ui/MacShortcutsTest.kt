@@ -42,4 +42,9 @@ class MacShortcutsTest {
         assertNull(macShortcut(Key.K, command = true, control = false, option = true, shift = false))
         assertNull(macShortcut(Key.Tab, command = true, control = false, option = false, shift = false))
     }
+
+    @Test
+    fun theKeysThatChangeTheSize() {
+        assertEquals(listOf(1, 1, -1, 0, null), listOf(Key.Equals, Key.Plus, Key.Minus, Key.Zero, Key.One).map(::macZoom))
+    }
 }

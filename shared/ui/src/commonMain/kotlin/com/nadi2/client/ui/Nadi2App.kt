@@ -105,7 +105,7 @@ class Nadi2Environment(
 fun Nadi2App(
     environment: Nadi2Environment = remember { Nadi2Environment.inMemory() },
     /** Where a desktop shell draws its menu bar, in the app's language. */
-    menu: @Composable (AppMenuLabels) -> Unit = {},
+    menu: @Composable () -> Unit = {},
 ) {
     Nadi2App(
         environment.session,
@@ -137,7 +137,7 @@ fun Nadi2App(
     sale: PlanSale = PlanSale.None,
     shell: AppShell = remember { AppShell() },
     updates: UpdateMenuCheck? = null,
-    menu: @Composable (AppMenuLabels) -> Unit = {},
+    menu: @Composable () -> Unit = {},
 ) {
     LaunchedEffect(session) { session.restore() }
     LaunchedEffect(session) {
@@ -151,7 +151,7 @@ fun Nadi2App(
     }
     val chosen by settings.settings.collectAsStateWithLifecycle()
     ProvideAppLanguage(chosen.language.tag) {
-        menu(appMenuLabels())
+        menu()
         Nadi2Theme(darkTheme = chosen.appearance.isDark(isSystemInDarkTheme())) {
             val state by session.state.collectAsStateWithLifecycle()
             Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {

@@ -955,6 +955,7 @@ private fun HomeContent(
         shell.faceOf = { id -> store.state.value.list.botRow(id)?.let { row -> BotFace(id, row.color, row.logoAvatar, row.color?.let { photos?.image(it) }) } }
         onDispose { shell.clear() }
     }
+    LaunchedEffect(shell, state.list) { shell.mutableRecentBots.value = recentBots(state.list.spaces.flatMap { space -> space.rows.map { if (it.spaceId == null) it.copy(spaceId = space.spaceId) else it } }, Clock.System.now()) }
     SideEffect { shell.busy = openChat?.let { open -> state.list.spaces.any { space -> space.rows.any { it.key == open.key && it.working } } } == true }
     // Chat news becomes a system notification, but for the chat the person is looking at.
     LaunchedEffect(store, notifications) {
@@ -1056,7 +1057,7 @@ private fun HomeContent(
     val cycleBot: (Int) -> Unit = { step -> nextBot(latestShownBots, openChat?.takeIf { destination == Destination.CHATS }?.id, step)?.let(goToBot) }
     val history = remember { HomeHistory() }
     val here = HomePlace(destination, openChat?.takeIf { destination == Destination.CHATS }?.let { it.kind to it.id }, settingsState.openPage.takeIf { destination == Destination.SETTINGS })
-    LaunchedEffect(here) { if (wide) history.show(here) }
+    LaunchedEffect(here) { history.show(here) }
     val goBack: (Int) -> Unit = { step ->
         fun row(place: HomePlace) = place.chat?.let { (kind, id) -> store.state.value.list.row(kind, id) }
         history.go(step) { it.chat == null || row(it) != null }?.let { place ->

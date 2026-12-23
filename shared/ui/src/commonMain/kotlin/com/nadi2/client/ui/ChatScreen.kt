@@ -598,8 +598,9 @@ fun ChatScreen(
     }
     val latestDictate by rememberUpdatedState(dictate)
     val selections = remember { mutableListOf<() -> Boolean>() }
-    LaunchedEffect(commands, wide) {
-        if (wide) commands?.commands?.collect { command ->
+    val keyboard = Nadi2Theme.isDesktop
+    LaunchedEffect(commands, keyboard) {
+        if (keyboard) commands?.commands?.collect { command ->
             // An open dialog keeps the keyboard.
             if (LayersOverNativeViews.count > 0) return@collect
             when (command) {

@@ -3,11 +3,28 @@ package com.nadi2.client.ui
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
+import com.nadi2.client.data.chats.ChatRow
 import kotlin.concurrent.Volatile
+import kotlin.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** How a bot looks, for the shell to draw it outside the window (see `BotAvatar`). */
 @Immutable
 data class BotFace(val id: String, val color: String?, val logo: Boolean, /** Its photo, where it has one that could be read. */ val photo: ImageBitmap? = null)
+
+/** A bot the shell offers to open from outside the window. */
+@Immutable
+data class RecentBot(val id: String, val name: String, val spaceId: String?, val unread: Boolean)
+
+/** The bots of [rows] the shell offers: the [RECENT_BOTS] with the newest news. */
+internal fun recentBots(rows: List<ChatRow>, now: Instant): List<RecentBot> = rows
+    .filter { it.kind == ChatRow.Kind.BOT && !it.isSnoozed(now) }
+    .sortedByDescending { it.updatedAt }
+    .take(RECENT_BOTS)
+    .map { RecentBot(it.id, it.name, it.spaceId, it.unread) }
+
+private const val RECENT_BOTS = 5
 
 /** What the signed-in home tells the platform shell, for what the shell shows outside the window. Empty while nobody is signed in. */
 class AppShell {
@@ -21,9 +38,14 @@ class AppShell {
     var busy: Boolean = false
         internal set
 
+    /** The bots with the newest news in any Space, newest first, without the snoozed ones; null while nobody is signed in. */
+    val recentBots: StateFlow<List<RecentBot>?> get() = mutableRecentBots
+    internal val mutableRecentBots = MutableStateFlow<List<RecentBot>?>(null)
+
     internal fun clear() {
         faceOf = NoFace
         busy = false
+        mutableRecentBots.value = null
     }
 
     private companion object {

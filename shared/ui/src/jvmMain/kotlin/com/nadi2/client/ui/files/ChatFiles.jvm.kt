@@ -6,6 +6,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Rect
 import com.nadi2.client.data.thread.CacheWrite
 import com.nadi2.client.data.thread.FileCacheDisk
+import com.nadi2.client.ui.LocalWindowZoom
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.files_save_title
 import kotlinx.coroutines.Dispatchers
@@ -101,7 +102,8 @@ internal fun namedCopy(path: String, name: String): File {
 actual fun rememberFileActions(): FileActions {
     val scope = rememberCoroutineScope()
     val title = stringResource(Res.string.files_save_title)
-    return remember(title) {
+    val zoom = LocalWindowZoom.current
+    return remember(title, zoom) {
         object : FileActions {
             override val canShare: Boolean = MacSharePicker.available
 
@@ -146,7 +148,7 @@ actual fun rememberFileActions(): FileActions {
             override fun share(path: String, name: String, anchor: Rect?) {
                 scope.launch {
                     val copy = withContext(Dispatchers.IO) { runCatching { namedCopy(path, name) }.getOrNull() } ?: return@launch
-                    MacSharePicker.show(copy, anchor)
+                    MacSharePicker.show(copy, anchor?.let { Rect(it.left * zoom, it.top * zoom, it.right * zoom, it.bottom * zoom) })
                 }
             }
         }

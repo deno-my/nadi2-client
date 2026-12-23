@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -490,6 +491,17 @@ fun main(args: Array<String>) {
                 commandShot("9-new-menu", AppCommand.New)
                 commandShot("9-next-bot-back", AppCommand.NextBot, AppCommand.Settings, AppCommand.Back)
                 commandShot("9-typed-outside", AppCommand.FocusMessage("H"))
+                shot("9-window-narrow", ready = loaded, interact = { it.settle(millis = 800) }) {
+                    Box(Modifier.size(390.dp, 700.dp)) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL), linkCommands) }
+                }
+                shot("9-window-zoomed", ready = loaded, interact = { scene ->
+                    scene.settle(millis = 800)
+                    linkCommands.send(AppCommand.CommandMenu)
+                    scene.settle(millis = 500)
+                }) {
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density * 1.2f, density.fontScale)) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL), linkCommands) }
+                }
             }
             // What a link from outside the app opens, each sent as the system hands it over.
             fun linkShot(screen: String, link: String, start: HomeStart = HomeStart()) = shot(screen, ready = loaded, interact = { scene ->

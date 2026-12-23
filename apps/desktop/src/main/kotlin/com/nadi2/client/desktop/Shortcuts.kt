@@ -13,15 +13,21 @@ import androidx.compose.ui.input.key.type
 import com.nadi2.client.ui.AppCommand
 import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.ui.macShortcut
+import com.nadi2.client.ui.macZoom
 
 /** Turns the window's keys into commands. A key held down counts once. */
-class WindowKeys(private val commands: AppCommands) {
+class WindowKeys(private val commands: AppCommands, /** Draws the app a step larger or smaller; 0 for its actual size. */ private val scale: (Int) -> Unit = {}) {
     private var held: Key? = null
 
     /** For `onPreviewKeyEvent`: the shortcuts, before the field with the cursor sees them. */
     fun preview(event: KeyEvent): Boolean {
         if (event.type == KeyEventType.KeyUp && event.key == held) held = null
         if (event.type != KeyEventType.KeyDown) return false
+        val zoom = macZoom(event.key).takeIf { event.isMetaPressed && !event.isCtrlPressed && !event.isAltPressed }
+        if (zoom != null) {
+            scale(zoom)
+            return true
+        }
         val command = macShortcut(event.key, event.isMetaPressed, event.isCtrlPressed, event.isAltPressed, event.isShiftPressed) ?: return false
         if (held != event.key) commands.send(command)
         held = event.key

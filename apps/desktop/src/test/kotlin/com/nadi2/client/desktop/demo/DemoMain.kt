@@ -1,15 +1,18 @@
 package com.nadi2.client.desktop.demo
 
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Window
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
 import com.nadi2.client.core.AppInfo
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.JavaLocalPreferences
 import com.nadi2.client.desktop.onLinks
-import com.nadi2.client.desktop.NativeWindowChrome
+import com.nadi2.client.desktop.MainWindow
+import com.nadi2.client.desktop.menuBarIcon
+import com.nadi2.client.ui.menu.AppMenuBar
+import com.nadi2.client.ui.menu.MacMenuBarIcon
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.SignInOptions
 import com.nadi2.client.data.auth.SocialCredential
@@ -21,7 +24,6 @@ import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.update.MacUpdateSource
 import com.nadi2.client.ui.PlanSale
-import com.nadi2.client.desktop.WindowKeys
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.notify.SystemNotifier
 import com.nadi2.client.desktop.TrayNotifier
@@ -70,41 +72,45 @@ fun main() {
         ?: InMemoryLocalPreferences()
     // `light` or `dark`, whatever the computer is set to.
     System.getenv("NADI2_DEMO_THEME")?.let { preferences.setString(AppSettingsStore.KEY_APPEARANCE, it) }
+    // `en` or `ms`.
+    System.getenv("NADI2_DEMO_LANGUAGE")?.let { preferences.setString(AppSettingsStore.KEY_LANGUAGE, it) }
 
     val commands = AppCommands()
+    val window = MainWindow(preferences, commands)
+    val unreadCount = MutableStateFlow(0)
     val tray = TrayNotifier { commands.send(AppCommand.OpenChat(it.botId, it.groupId, it.spaceId)) }
     val system = MacNotifications.ofThisApp(tray, onOpen = { commands.send(it.toCommand()) }) ?: tray
     // macOS draws the badge only on a packaged app that may notify, so it is also said here.
     val notifier = object : SystemNotifier by system {
         override fun badge(unread: Int) {
             println("Nadi Bot demo: $unread on the app icon.")
+            unreadCount.value = unread
             system.badge(unread)
         }
     }
 
     // NADI2_DEMO_UPDATES is a feed on this computer, to try the updater in a packaged copy of the demo.
     // Nobody signed that copy, so an update of it only has to be signed for the same app.
-    var quit: () -> Unit = {}
     val updates = System.getenv("NADI2_DEMO_UPDATES")?.let { feed ->
         val bundle = MacUpdateSource.runningBundle() ?: return@let null
         val source = MacUpdateSource(feed, bundle, AppInfo.VERSION, File(bundle.parentFile, "cache"), requirement = "identifier \"${MacUpdateSource.idOf(bundle)}\"")
-        macUpdates(preferences, AppShell(), quit = { quit() }, source = source)
+        macUpdates(preferences, AppShell(), quit = window::quit, source = source)
     }
 
-    val keys = WindowKeys(commands)
+    val shell = AppShell()
     onLinks { link -> println("Link ${if (commands.openLink(link)) "opened" else "left alone"}: $link") }
+    window.listen()
     application {
-        quit = ::exitApplication
-        Window(
-            onCloseRequest = ::exitApplication,
-            title = "${AppInfo.NAME} (demo data)",
-            state = rememberWindowState(width = 1280.dp, height = 800.dp),
-            onPreviewKeyEvent = keys::preview,
-            onKeyEvent = keys::rest,
-        ) {
-            LaunchedEffect(Unit) { System.getenv("NADI2_DEMO_STEPS")?.takeIf { it.isNotBlank() }?.let { followSteps(window, File(it), notifier) } }
+        window.onQuit = ::exitApplication
+        window.Content("${AppInfo.NAME} (demo data)") {
+            LaunchedEffect(Unit) { if (System.getenv("NADI2_DEMO_STEPS") != null) commands.commands.collect { println("Command: $it") } }
+            LaunchedEffect(Unit) { System.getenv("NADI2_DEMO_STEPS")?.takeIf { it.isNotBlank() }?.let { followSteps(this@Content.window, File(it), notifier) } }
             // Signing out shows the sign-in screen with the fake server's sign-in options.
-            NativeWindowChrome { Nadi2App(session, browserSignInAvailable = false, social = DemoSocial, sale = PlanSale.Browser, preferences = preferences, notifications = AppNotifications(MutableStateFlow(true), notifier), commands = commands, updates = updates) }
+            Nadi2App(session, browserSignInAvailable = false, social = DemoSocial, sale = PlanSale.Browser, preferences = preferences, notifications = AppNotifications(window.active, notifier), commands = commands, shell = shell, updates = updates, menu = {
+                AppMenuBar(commands, window, updates)
+                val count by unreadCount.collectAsState()
+                MacMenuBarIcon(remember { menuBarIcon() }, shell, count, commands, window)
+            })
         }
     }
 }

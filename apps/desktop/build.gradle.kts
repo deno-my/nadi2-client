@@ -15,6 +15,7 @@ dependencies {
 
     // The screenshot harness and the demo run in src/test. They are not part of the app.
     testImplementation(libs.ktor.client.mock)
+    testImplementation(libs.jna)
     testImplementation(libs.compose.material3)
     testImplementation(libs.kotlinx.datetime)
 }

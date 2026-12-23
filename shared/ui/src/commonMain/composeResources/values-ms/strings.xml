@@ -44,11 +44,6 @@
     <string name="common_cancel">Batal</string>
     <string name="common_close">Tutup</string>
     <string name="common_unread">Belum dibaca</string>
-    <string name="menu_chats">Sembang</string>
-    <string name="menu_new_chat">Bot Baharu</string>
-    <string name="menu_view">Paparan</string>
-    <string name="menu_toggle_sidebar">Tunjuk atau Sembunyi Bar Sisi</string>
-    <string name="menu_settings">Tetapan</string>
     <string name="menu_model_picker">Pilih Model</string>
     <string name="menu_next_thinking">Tahap Pemikiran Seterusnya</string>
     <string name="home_mark_read">Tandai sudah dibaca</string>
@@ -61,8 +56,6 @@
     <string name="error_server">Nadi Bot menghadapi masalah sekarang. Cuba lagi sebentar lagi.</string>
     <string name="error_unexpected">Sesuatu tidak kena. Cuba lagi.</string>
     <string name="app_loading">Membuka Nadi Bot</string>
-    <string name="menu_find_in_chat">Cari dalam Sembang</string>
-    <string name="menu_search_chats">Cari Sembang</string>
     <string name="settings_time_zone_use">Guna %1$s</string>
     <string name="settings_saved_account">Bahasa dan zon waktu disimpan dalam akaun anda. E-mel dan rutin menggunakannya.</string>
     <string name="settings_chat">Sembang</string>
