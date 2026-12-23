@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,13 +63,15 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun SpaceModelsContent(viewModel: SpaceModelsViewModel, state: SpaceModelsUiState, manage: ManageModels = ManageModels()) {
     val desktop = Nadi2Theme.isDesktop
+    var computerOpened by rememberSaveable { mutableStateOf(false) }
+    val roles = ModelRole.entries.filter { it != ModelRole.COMPUTER || state.fixed || computerOpened || state.computerMatters }
     val setting: @Composable (ModelRole) -> Unit = { role ->
         val ownModels: @Composable () -> Unit = { if (desktop && role == ModelRole.MAIN && state.ownModels.isNotEmpty()) OwnModelsMenu(state.ownModels, viewModel::askToSwitch) }
-        if (state.fixed) FixedRole(state, role, ownModels) else RoleSetting(viewModel, state, role, manage, ownModels)
+        if (state.fixed) FixedRole(state, role, ownModels) else RoleSetting(viewModel, state, role, manage, ownModels, onComputer = { computerOpened = true }.takeIf { role == ModelRole.MAIN && ModelRole.COMPUTER !in roles })
     }
     if (desktop) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSection(stringResource(Res.string.space_models_default)) { for (role in ModelRole.entries) custom { setting(role) } }
+            SettingsSection(stringResource(Res.string.space_models_default)) { for (role in roles) custom { setting(role) } }
             SwitchResult(state.result)
         }
     } else {
@@ -82,8 +85,7 @@ internal fun SpaceModelsContent(viewModel: SpaceModelsViewModel, state: SpaceMod
             }
             SwitchResult(state.result)
         }
-        SettingsSection(null) { custom { setting(ModelRole.APPROVAL) } }
-        SettingsSection(null) { custom { setting(ModelRole.COMPUTER) } }
+        for (role in roles - ModelRole.MAIN) SettingsSection(null) { custom { setting(role) } }
     }
     if (state.error != null) RetryLine(state.error.text(), viewModel::retry)
     MediaSettings(state, viewModel::setMedia)
@@ -96,6 +98,18 @@ internal fun SpaceModelsContent(viewModel: SpaceModelsViewModel, state: SpaceMod
         )
     }
 }
+
+/**
+ * Screen work runs on the main model unless it cannot see images, so the computer-use model matters
+ * only then or once one is chosen. A main model the server could not check may not see either.
+ */
+internal val SpaceModelsUiState.computerMatters: Boolean
+    get() {
+        val computer = roles[ModelRole.COMPUTER]?.models?.chosen
+        if (computer?.main != null || computer?.backups.orEmpty().isNotEmpty()) return true
+        val main = roles[ModelRole.MAIN]?.models ?: return false
+        return (main.chosen.main ?: main.serverDefault) != null && main.seesImages != true
+    }
 
 /** A role on a server that cannot change it: the main model is named, and the others are to come. */
 @Composable

@@ -113,12 +113,34 @@ class SpaceModelsUiTest {
     fun theOtherRolesSayWhatRunsUntilOneIsChosen() = runComposeUiTest {
         show(Nadi2FormFactor.DESKTOP)
         onNodeWithText("Default (Claude Opus 5.5)").assertExists()
+        // The main model sees the screen, so this one is only there when asked for.
+        onNodeWithText("Same as main model").assertDoesNotExist()
+        onNodeWithContentDescription("Claude Sonnet 5.5 options").performClick()
+        onNodeWithText("Computer-use model…").performClick()
         onNodeWithText("Same as main model").performClick()
         waitForIdle()
         onNodeWithText("GPT-6.1 Sol").assertDoesNotExist()
         onNodeWithText("Claude Opus 5.5").performClick()
         waitForIdle()
         assertEquals("opus", roles.roles.getValue(ModelRole.COMPUTER).chosen.main?.modelId)
+    }
+
+    @Test
+    fun aMainModelThatSeesNoScreenBringsTheComputerModel() = runComposeUiTest {
+        roles.roles[ModelRole.MAIN] = roles.roles.getValue(ModelRole.MAIN).copy(seesImages = false)
+        show(Nadi2FormFactor.TOUCH)
+        onNodeWithText("Computer-use model").assertExists()
+    }
+
+    @Test
+    fun theServersOwnModelTakesFallbacks() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP)
+        onNodeWithContentDescription("Claude Opus 5.5 options").performClick()
+        onNodeWithText("Remove").assertDoesNotExist()
+        onNodeWithText("Add fallback").performClick()
+        waitForIdle()
+        // In the main row, and offered by the open picker.
+        onAllNodesWithText("Claude Sonnet 5.5", substring = true).assertCountEquals(2)
     }
 
     @Test
@@ -160,7 +182,7 @@ class SpaceModelsUiTest {
     fun withNoImageModelTheMainOneIsNamedWhereItMakesThem() = runComposeUiTest {
         roles.shownMedia = roles.shownMedia.copy(image = roles.shownMedia.image.choose(null).copy(usesMainModel = true))
         show(Nadi2FormFactor.TOUCH)
-        onAllNodesWithText("Same as main model").assertCountEquals(2)
+        onAllNodesWithText("Same as main model").assertCountEquals(1)
         onNodeWithText("None").assertDoesNotExist()
     }
 

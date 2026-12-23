@@ -48,8 +48,33 @@ import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.*
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.backups_down
+import com.nadi2.client.ui.resources.backups_remove
+import com.nadi2.client.ui.resources.backups_up
+import com.nadi2.client.ui.resources.bot_model_choose
+import com.nadi2.client.ui.resources.bot_model_default_named
+import com.nadi2.client.ui.resources.bot_thinking
 import com.nadi2.client.ui.resources.bot_thinking_default
+import com.nadi2.client.ui.resources.role_add_fallback
+import com.nadi2.client.ui.resources.role_change
+import com.nadi2.client.ui.resources.role_computer_more
+import com.nadi2.client.ui.resources.role_fallbacks_count
 import com.nadi2.client.ui.resources.role_fallbacks_of
+import com.nadi2.client.ui.resources.role_main_note
+import com.nadi2.client.ui.resources.role_manage_model
+import com.nadi2.client.ui.resources.role_manage_provider
+import com.nadi2.client.ui.resources.role_needs_screen
+import com.nadi2.client.ui.resources.role_options
+import com.nadi2.client.ui.resources.role_remove
+import com.nadi2.client.ui.resources.role_same_as_main
+import com.nadi2.client.ui.resources.role_source_thinking
+import com.nadi2.client.ui.resources.space_models_approval
+import com.nadi2.client.ui.resources.space_models_approval_detail
+import com.nadi2.client.ui.resources.space_models_computer
+import com.nadi2.client.ui.resources.space_models_computer_detail
+import com.nadi2.client.ui.resources.space_models_main
+import com.nadi2.client.ui.resources.space_models_main_detail
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -83,7 +108,7 @@ internal val ModelRole.detail: StringResource
 
 /** One role: its model, the menu of it, and the fallbacks when they are open. [extra] comes before the model on a computer. */
 @Composable
-internal fun RoleSetting(viewModel: SpaceModelsViewModel, state: SpaceModelsUiState, role: ModelRole, manage: ManageModels, extra: @Composable () -> Unit = {}) {
+internal fun RoleSetting(viewModel: SpaceModelsViewModel, state: SpaceModelsUiState, role: ModelRole, manage: ManageModels, extra: @Composable () -> Unit = {}, onComputer: (() -> Unit)? = null) {
     val setting = state.roles[role]
     val models = setting?.models?.chosen
     val desktop = Nadi2Theme.isDesktop
@@ -99,9 +124,13 @@ internal fun RoleSetting(viewModel: SpaceModelsViewModel, state: SpaceModelsUiSt
             state, role, model, manage,
             onAdd = addFallback.takeIf { target == ModelTarget.Main && models?.canAddBackup == true },
             onThinking = { if (target is ModelTarget.Backup) viewModel.setFallbackThinking(role, target.index, it) else viewModel.setThinking(role, it) },
-            onRemove = { viewModel.removeMain(role) }.takeIf { target == ModelTarget.Main },
+            onRemove = { viewModel.removeMain(role) }.takeIf { target == ModelTarget.Main && models?.main != null },
+            onComputer = onComputer.takeIf { target == ModelTarget.Main },
+            chosen = target != ModelTarget.Main || models?.main != null,
         )
     }
+    // The server's own model has a menu too, for the fallbacks behind it.
+    val running = models?.main ?: setting?.models?.serverDefault
     val pill: @Composable () -> Unit = { if (models != null && models.backups.isNotEmpty()) FallbacksPill(models.backups.size, open) { open = !open } }
     Column {
         if (desktop) {
@@ -118,7 +147,7 @@ internal fun RoleSetting(viewModel: SpaceModelsViewModel, state: SpaceModelsUiSt
                         pick(ModelTarget.Main)
                     }
                     pill()
-                    models?.main?.let { menu(it, ModelTarget.Main) }
+                    running?.let { menu(it, ModelTarget.Main) }
                 }
             }
         } else {
@@ -132,7 +161,7 @@ internal fun RoleSetting(viewModel: SpaceModelsViewModel, state: SpaceModelsUiSt
             }
             if (setting != null) {
                 Box {
-                    RoleModel(state, role, onClick = { picking = ModelTarget.Main }) { models?.main?.let { menu(it, ModelTarget.Main) } }
+                    RoleModel(state, role, onClick = { picking = ModelTarget.Main }) { running?.let { menu(it, ModelTarget.Main) } }
                     pick(ModelTarget.Main)
                 }
             }
@@ -201,16 +230,18 @@ private fun SpaceModelsUiState.unchosen(role: ModelRole): String = when {
 private fun RoleModel(state: SpaceModelsUiState, role: ModelRole, onClick: () -> Unit, trailing: @Composable () -> Unit) {
     val colors = Nadi2Theme.colors
     val model = state.roles[role]?.models?.chosen?.main
+    val runs = state.roles[role]?.models?.serverDefault != null
     val change = stringResource(Res.string.role_change, stringResource(role.title))
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = change, onClick = onClick).heightIn(min = 56.dp).padding(start = Nadi2Spacing.lg, end = if (model == null) Nadi2Spacing.lg else 4.dp, top = 8.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = change, onClick = onClick).heightIn(min = 56.dp).padding(start = Nadi2Spacing.lg, end = if (model == null && !runs) Nadi2Spacing.lg else 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
     ) {
         if (model == null) {
             Nadi2Icon(if (role == ModelRole.COMPUTER) Nadi2Icons.Monitor else Nadi2Icons.Cpu, 20.dp, colors.mutedForeground)
             Text(state.unchosen(role), Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.body)
-            Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
+            if (!runs) Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
+            trailing()
         } else {
             val catalog = state.catalogOf(role, model)
             val source = catalog.sourceOf(model)
@@ -270,12 +301,12 @@ private fun FallbacksPill(count: Int, open: Boolean, onClick: () -> Unit) {
 
 /** The ⋯ of a model: only what can be done to it. Its thinking levels take the menu's place when asked for. */
 @Composable
-private fun ModelMenu(state: SpaceModelsUiState, role: ModelRole, model: BotModel, manage: ManageModels, onAdd: (() -> Unit)?, onThinking: (String?) -> Unit, onRemove: (() -> Unit)?) {
+private fun ModelMenu(state: SpaceModelsUiState, role: ModelRole, model: BotModel, manage: ManageModels, onAdd: (() -> Unit)?, onThinking: (String?) -> Unit, onRemove: (() -> Unit)?, onComputer: (() -> Unit)?, chosen: Boolean) {
     val catalog = state.catalogOf(role, model)
-    val offered = catalog.levelsOf(role, model)
+    val offered = if (chosen) catalog.levelsOf(role, model) else emptyList()
     val connection = catalog.sourceOf(model).credentialId?.let(manage.connection)
     val managed = connection?.models?.firstOrNull { it.id == model.modelId }
-    if (onAdd == null && offered.isEmpty() && connection == null && onRemove == null) return
+    if (onAdd == null && offered.isEmpty() && connection == null && onRemove == null && onComputer == null) return
     var open by remember { mutableStateOf(false) }
     var levels by remember { mutableStateOf(false) }
     val close = {
@@ -312,7 +343,11 @@ private fun ModelMenu(state: SpaceModelsUiState, role: ModelRole, model: BotMode
                     manage.openProvider(connection)
                 }
             }
-            if (onRemove != null) DropdownChoice(stringResource(Res.string.role_remove), Nadi2Icons.Trash2, destructive = true, startsGroup = onAdd != null || offered.isNotEmpty() || connection != null) {
+            if (onComputer != null) DropdownChoice(stringResource(Res.string.role_computer_more), Nadi2Icons.Monitor) {
+                close()
+                onComputer()
+            }
+            if (onRemove != null) DropdownChoice(stringResource(Res.string.role_remove), Nadi2Icons.Trash2, destructive = true, startsGroup = onAdd != null || offered.isNotEmpty() || connection != null || onComputer != null) {
                 close()
                 onRemove()
             }
@@ -395,7 +430,7 @@ private fun RolePicker(viewModel: SpaceModelsViewModel, state: SpaceModelsUiStat
         selected = selected,
         offersDefault = offersDefault,
         onDefault = offersDefault && models.main == null,
-        taken = if (isMain) emptyList() else (listOfNotNull(models.main) + models.backups).filterNot { it == selected },
+        taken = if (isMain) emptyList() else (listOfNotNull(models.main ?: setting.models.serverDefault) + models.backups).filterNot { it == selected },
         thinking = selected?.thinking,
         problem = setting.notice,
         defaultLabel = if (role == ModelRole.COMPUTER) state.unchosen(role) else null,

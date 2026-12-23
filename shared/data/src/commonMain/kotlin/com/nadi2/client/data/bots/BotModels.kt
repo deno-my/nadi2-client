@@ -41,18 +41,20 @@ data class BotModels(
     /** The thinking level of a bot that follows the default. */
     val defaultThinking: String? = null,
     val maxBackups: Int = MAX_BACKUP_MODELS,
+    /** Something runs without a [main], so backups can stand behind it: the server's own model for one of the default models. */
+    val runsWithoutMain: Boolean = false,
 ) {
     val followsDefault: Boolean get() = main == null
 
     val thinking: String? get() = if (main == null) defaultThinking else main.thinking
 
-    val canAddBackup: Boolean get() = main != null && backups.size < maxBackups
+    val canAddBackup: Boolean get() = (main != null || runsWithoutMain) && backups.size < maxBackups
 
     /** What a save sends: the main model, then the backups. Empty puts the bot back on the default. */
     val toSave: List<BotModel> get() = if (main == null) emptyList() else listOf(main) + backups
 
     /** True when [model] is the main model or a backup. */
-    operator fun contains(model: BotModel): Boolean = toSave.any { it.sameModel(model) }
+    operator fun contains(model: BotModel): Boolean = (listOfNotNull(main) + backups).any { it.sameModel(model) }
 
     /**
      * [model] becomes the main model and the backups stay. If it was a backup it leaves them and

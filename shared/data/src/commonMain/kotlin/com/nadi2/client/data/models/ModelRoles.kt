@@ -94,7 +94,7 @@ data class MediaModels(val image: MediaChoice, val video: MediaChoice) {
     fun with(kind: MediaKind, choice: MediaChoice) = if (kind == MediaKind.IMAGE) copy(image = choice) else copy(video = choice)
 }
 
-/** A space's default models. */
+/** The account's default models, which its spaces use. */
 interface ModelRolesApi {
     suspend fun role(role: ModelRole): Nadi2Result<RoleModels>
 
@@ -111,24 +111,29 @@ interface ModelRolesApi {
 }
 
 class AppApiModelRoles(private val transport: AppApiTransport) : ModelRolesApi {
-    override suspend fun role(role: ModelRole) = transport.get("/models/roles/${role.wire}", emptyList(), RoleView.serializer()).map { it.toModels() }
+    /** Left out, the server answers and changes the space's own choice where it has one. */
+    private val account = listOf("scope" to "account")
+
+    override suspend fun role(role: ModelRole) = transport.get("/models/roles/${role.wire}", account, RoleView.serializer()).map { it.toModels() }
 
     override suspend fun options(role: ModelRole) =
         transport.get("/models/roles/${role.wire}/options", emptyList(), ListSerializer(ModelsListItem.serializer())).map { it.toChoices(decisions = role == ModelRole.APPROVAL) }
 
     override suspend fun save(role: ModelRole, before: BotModels, after: BotModels): Nadi2Result<RoleModels> {
         val body = buildJsonObject {
+            put("scope", "account")
             if (after.main != before.main) put("primary", after.main?.toJson() ?: JsonNull)
             if (after.backups != before.backups) put("backups", JsonArray(after.backups.map { it.toJson() }))
         }
         return transport.send("POST", "/models/roles/${role.wire}", emptyList(), body, JsonObject.serializer(), RoleView.serializer()).map { it.toModels() }
     }
 
-    override suspend fun media() = transport.get("/models/media", emptyList(), MediaModels.serializer())
+    override suspend fun media() = transport.get("/models/media", account, MediaModels.serializer())
 
     override suspend fun setMedia(kind: MediaKind, model: MediaModel?): Nadi2Result<MediaModels> {
         // Both are sent even when null, which is what clears it.
         val body = buildJsonObject {
+            put("scope", "account")
             put("credentialId", model?.credentialId)
             put("modelId", model?.modelId)
         }
@@ -146,7 +151,7 @@ class AppApiModelRoles(private val transport: AppApiTransport) : ModelRolesApi {
 
     @Serializable
     private class RoleView(val primary: Choice?, val backups: List<Choice>, val deploymentPrimary: Choice? = null, val seesImages: Boolean? = null) {
-        fun toModels() = RoleModels(BotModels(primary?.toModel(), backups.map { it.toModel() }, maxBackups = MAX_ROLE_BACKUPS), deploymentPrimary?.toModel(), seesImages)
+        fun toModels() = RoleModels(BotModels(primary?.toModel(), backups.map { it.toModel() }, maxBackups = MAX_ROLE_BACKUPS, runsWithoutMain = deploymentPrimary != null), deploymentPrimary?.toModel(), seesImages)
     }
 
     @Serializable

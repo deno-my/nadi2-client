@@ -57,7 +57,7 @@ class ModelRolesTest {
         ).role(ModelRole.MAIN).getOrNull()!!
         assertEquals(BotModels(sonnet, listOf(haiku), maxBackups = 10), role.chosen)
         assertEquals(true, role.seesImages)
-        assertEquals(listOf("GET /models/roles/main"), sent)
+        assertEquals(listOf("GET /models/roles/main?scope=account"), sent)
     }
 
     @Test
@@ -70,10 +70,10 @@ class ModelRolesTest {
         api.save(ModelRole.MAIN, before, before.withoutMain())
         assertEquals(
             listOf(
-                """POST /models/roles/main {"primary":{"provider":"anthropic","modelId":"sonnet","thinkingLevel":null,"creditOfferingId":"o1"}}""",
-                """POST /models/roles/main {"backups":[]}""",
-                """POST /models/roles/approval {"primary":null}""",
-                """POST /models/roles/main {"primary":{"provider":"openrouter","modelId":"haiku","thinkingLevel":null,"credentialId":"c1"},"backups":[]}""",
+                """POST /models/roles/main {"scope":"account","primary":{"provider":"anthropic","modelId":"sonnet","thinkingLevel":null,"creditOfferingId":"o1"}}""",
+                """POST /models/roles/main {"scope":"account","backups":[]}""",
+                """POST /models/roles/approval {"scope":"account","primary":null}""",
+                """POST /models/roles/main {"scope":"account","primary":{"provider":"openrouter","modelId":"haiku","thinkingLevel":null,"credentialId":"c1"},"backups":[]}""",
             ),
             sent,
         )
@@ -101,9 +101,9 @@ class ModelRolesTest {
         assertEquals("GPT Image 2", media[MediaKind.IMAGE].chosen?.label)
         assertNull(media[MediaKind.VIDEO].chosen)
         api.setMedia(MediaKind.IMAGE, media[MediaKind.IMAGE].options.first())
-        assertEquals("""POST /models/media/image {"credentialId":"c1","modelId":"img"}""", sent.last())
+        assertEquals("""POST /models/media/image {"scope":"account","credentialId":"c1","modelId":"img"}""", sent.last())
         api.setMedia(MediaKind.IMAGE, null)
-        assertEquals("""POST /models/media/image {"credentialId":null,"modelId":null}""", sent.last())
+        assertEquals("""POST /models/media/image {"scope":"account","credentialId":null,"modelId":null}""", sent.last())
     }
 
     private val connected = ConnectedProviders(setOf("openrouter"), known = true, connections = listOf(ConnectedAccount("c1", "openrouter", "Work")))
