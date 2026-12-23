@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A web address written out in a message is a link, in what a bot says and in what you write. A pasted invitation link opens in the app that way.
 - A Space can have a Vault and a memory provider of its own, from its page in Settings. Until then it uses those of the account, and it can go back to them.
 - A bot's page can be printed and saved as a PDF, with its colours. Share now sends the PDF, so any mail app can show it. Download still saves the page itself.
 - Search looks through every Space and organization, and finds messages, files, links and routines as well as chats, under the name of the Space each is in. A message opens its chat at that place, and a routine opens its page. A phone can show one kind alone.
