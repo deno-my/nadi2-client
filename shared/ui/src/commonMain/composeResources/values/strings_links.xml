@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_title">Open external link?</string>
+    <string name="link_open">Open</string>
+    <string name="link_always">Always open %1$s</string>
+    <string name="settings_open_links">Open links without asking</string>
+    <string name="settings_open_links_detail">A link from a bot can lead somewhere other than it shows.</string>
+</resources>

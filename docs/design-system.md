@@ -127,6 +127,8 @@ A helper's work (`HelperPane`) opens the same way from its card (`HelperCard`): 
 
 Cards about skills, tool servers and the bot's computer (`WorkCards.kt`) are `CardShell`s whose state and calls live in `ChatCards`, one for each open chat, so scrolling away loses nothing. A card whose route the server lacks keeps the line that says to use the web, as calls and connected app views do. A computer card shows a picture of the screen; controlling it opens the bot's chat on the web. Once answered it is one quiet line (`SettledRow`), like an answered permission.
 
+A link from a chat goes through `LinkPrompt`: the server's own pages, mail and phone links open at once, a trusted site too, and anything else asks first, with the host in full ink and look-alike letters shown as `xn--` names. The button that trusts the site names it and never cuts the name off. Things in a chat open links with `LocalUriHandler`, so they need nothing of their own.
+
 A video shows its first picture, its length, name and size, and plays over the window (`VideoStage`). Space plays and pauses, the left and right arrows skip 5 seconds and Escape closes. At full screen the controls go away while it plays. macOS (Apple silicon) and iOS play videos in the app; elsewhere a video is a file card.
 
 ## Tables, diagrams and maths

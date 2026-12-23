@@ -88,6 +88,8 @@ import com.nadi2.client.data.bots.TemplateBot
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.links.LinkPreference
+import com.nadi2.client.data.links.TrustedLinks
 import com.nadi2.client.data.models.AppApiModelRoles
 import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.notify.AppNotifications
@@ -376,7 +378,8 @@ private fun HomeContent(
             server = signedIn.config.host,
             loadAccount = {
                 val inSeveral = (session.appApi().organizationsList() as? Nadi2Result.Success)?.value?.organizations.orEmpty().size > 1
-                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, id = it.userId, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies, chat.notificationSounds, chat.unifiedInbox.takeIf { inSeveral }) }) }
+                val openLinks = LinkPreference(session.appTransport()).openAll()
+                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, id = it.userId, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies, chat.notificationSounds, chat.unifiedInbox.takeIf { inSeveral }, openLinks) }) }
             },
             signOut = { session.signOut() },
             saveZone = { zone ->
@@ -384,7 +387,9 @@ private fun HomeContent(
                 if (saved) HomeNoticesViewModel.keep(preferences, TimeZone.currentSystemDefault().id, zone)
                 saved
             },
-            saveChat = { session.appApi().preferencesUpdate(PreferencesUpdateRequest(chatPreferences = PreferencesUpdateRequest.ChatPreferences(it.modelPicker, it.streamReplies, it.sounds, it.unifiedInbox))) is Nadi2Result.Success },
+            saveChat = { change ->
+                change.openLinks?.let { LinkPreference(session.appTransport()).save(it) } ?: saveChatSwitches(session, change)
+            },
             loadCustomStyle = {
                 serverRoutes(session.appTransport())?.contains(ServerRoute.AVATAR_DESIGNER) == true &&
                     (AvatarDesigner(session.appTransport(spaceId = shownSpaceId)).available() as? Nadi2Result.Success)?.value == true
@@ -664,8 +669,13 @@ private fun HomeContent(
     var newRoutine by remember { mutableStateOf<Pair<String, NewRoutine>?>(null) }
     // A routine run's reply to show when its chat opens: the chat's key and the message.
     var jumpToMessage by remember { mutableStateOf<Pair<Any, String>?>(null) }
+    val trusted = remember(routes) { TrustedLinks(session.appTransport(), routes) }
+    val links = ChatLinks(signedIn.config.baseUrl, trusted, openAll = account.chat?.openLinks == true)
+    val askingLinks: @Composable (@Composable () -> Unit) -> Unit = { content ->
+        CompositionLocalProvider(LocalChatLinks provides links) { LinkPrompt(content) }
+    }
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
-        key(cleared) { OpenChat(
+        askingLinks { key(cleared) { OpenChat(
             session, signedIn, row, wide,
             unreadElsewhere = unreadElsewhere,
             canReadPages = canReadPages,
@@ -710,7 +720,7 @@ private fun HomeContent(
             commands = commands,
             jumpRequest = jumpToMessage?.takeIf { it.first == row.key }?.second,
             onJumpHandled = { jumpToMessage = null },
-        ) }
+        ) } }
     }
     val onArchived: (String) -> Unit = { botId ->
         if (profileBot == botId) profileBot = null
@@ -1053,7 +1063,7 @@ private fun HomeContent(
                             },
                             {
                                 when {
-                                    readingArchived != null -> OpenChat(
+                                    readingArchived != null -> askingLinks { OpenChat(
                                         session, signedIn, readingArchived.toChatRow(), wide = true,
                                         onBack = { archivedOpen = null },
                                         onOpenProfile = null,
@@ -1067,7 +1077,7 @@ private fun HomeContent(
                                                 onDelete = { deleting = readingArchived.toChatRow() },
                                             )
                                         },
-                                    )
+                                    ) }
                                     open != null -> chat(open, true)
                                     chatPane != null -> chatPane()
                                     else -> ChatPane(
@@ -1677,4 +1687,9 @@ private fun rememberReadAloud(session: SessionManager, routes: Set<ServerRoute>,
     LaunchedEffect(aloud) { aloud.check(row.id.takeIf { row.kind == ChatRow.Kind.BOT }) }
     DisposableEffect(aloud) { onDispose { aloud.stop() } }
     return aloud
+}
+
+private suspend fun saveChatSwitches(session: SessionManager, change: AccountChat): Boolean {
+    val switches = PreferencesUpdateRequest.ChatPreferences(change.modelPicker, change.streamReplies, change.sounds, change.unifiedInbox)
+    return session.appApi().preferencesUpdate(PreferencesUpdateRequest(chatPreferences = switches)) is Nadi2Result.Success
 }

@@ -791,6 +791,10 @@ fun main(args: Array<String>) {
                             scene.settle(millis = 100)
                         }
                         "message-menu-yours" -> scene.openMessageMenu("Draft a short", touch = phone)
+                        "link-question" -> {
+                            scene.pressLink("The hotel takes", "its own page")
+                            scene.settle(millis = 800)
+                        }
                         "message-read" -> {
                             scene.openMessageMenu("Thank you for all", touch = phone)
                             scene.press("Read aloud")
@@ -1059,6 +1063,18 @@ private fun ImageComposeScene.press(text: String) {
     val node = nodes().last { n -> SemanticsActions.OnClick in n.config && (text in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() || n.children.any { text in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() } || (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == text }) }
     node.config[SemanticsActions.OnClick].action?.invoke()
     settle(millis = 700)
+}
+
+/** Presses the link [words] in the text that starts with [text]. */
+private fun ImageComposeScene.pressLink(text: String, words: String) {
+    val node = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }
+    val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+    node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+    val at = node.boundsInRoot.topLeft + layouts.first().getBoundingBox(layouts.first().layoutInput.text.text.indexOf(words) + 1).center
+    sendPointerEvent(PointerEventType.Move, at)
+    sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = true))
+    settle(millis = 50)
+    sendPointerEvent(PointerEventType.Release, at)
 }
 
 /** Scrolls the page until the last [text] on it is near its top, or as far as the page goes. */

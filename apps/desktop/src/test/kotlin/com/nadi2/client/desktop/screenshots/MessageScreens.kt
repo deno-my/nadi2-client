@@ -43,6 +43,10 @@ internal val MESSAGE_SCREENS = linkedMapOf(
     "message-menu-yours" to CardScreen(FakeBots.WRITER, "Draft a short thank you note to my team", listOf(said(NOTE)), status = null),
     "message-copied" to CardScreen(FakeBots.WRITER, "Draft a short thank you note to my team", listOf(said(NOTE)), status = null),
     "message-read" to CardScreen(FakeBots.WRITER, "Draft a short thank you note to my team", listOf(said(NOTE)), status = null),
+    "link-question" to CardScreen(
+        FakeBots.TRAVEL, "Where can I book it?",
+        listOf(said("The hotel takes bookings on [its own page](https://www.penanghotels.example/areca/rooms?from=19-dec&to=21-dec). Breakfast is not included.")), status = null,
+    ),
     "page-card" to CardScreen(FakeBots.TRAVEL, "Put the plan on a page.", listOf(said("The page is ready. I can change the times if you like."), PAGE), status = null),
     "video-card" to CardScreen(FakeBots.TRAVEL, "Make a short clip of the jetty walk.", listOf(said("Here it is. It runs 42 seconds."), VIDEO), status = null),
 )

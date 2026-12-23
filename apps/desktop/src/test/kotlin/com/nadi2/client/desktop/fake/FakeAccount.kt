@@ -80,6 +80,7 @@ class FakeAccount(
             else -> ok("""{"key":"nk_7fQ2vd90LmXaMadeUpKeyForAPicture"}""")
         }
         "/api/app/account/passkeys" -> ok(if (offersPasskey) "[]" else """[{"id":"p1","name":"Aina's iPhone","createdAt":"2026-11-03T04:00:00Z"},{"id":"p2","name":"MacBook Air","createdAt":"2026-08-21T04:00:00Z"}]""")
+        "/api/app/trusted-sites/site" -> ok("""{"site":"penanghotels.example","trusted":false}""")
         "/api/app/trusted-sites" -> ok("""["docs.example.com","maps.example.com"]""")
         "/api/app/mcp-clients" -> ok("""[{"id":"m1","label":"Claude Code"}]""")
         "/api/app/bots/avatar-designer" -> ok("""{"available":true,"canCreateDesigner":true}""")
@@ -121,7 +122,7 @@ class FakeAccount(
     private fun planJson() = planWithCredit ?:
         """{"access":${plan != "none"},"state":"$plan","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":$needsModel,"storePurchasesEnabled":true}"""
 
-    private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","image":${image?.let { "\"$it\"" }},"spaceId":"personal","chatPreferences":{"notificationSounds":true,"unifiedInbox":$unifiedInbox},
+    private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","image":${image?.let { "\"$it\"" }},"spaceId":"personal","chatPreferences":{"notificationSounds":true,"unifiedInbox":$unifiedInbox,"openLinksWithoutPrompt":false},
         "needsModel":$needsModel,"needsSignupSurvey":$needsSurvey,"modelCreditsEnabled":$credits,"timezone":${timeZone?.let { "\"$it\"" }},
         "ticketBoardEnabled":false,"canChooseHostComputer":false,"sandboxProvider":"none",
         "avatarStyle":"organic","billingEnabled":$billing,"defaultProvider":"anthropic","defaultModel":"claude-sonnet-5-5"}"""
