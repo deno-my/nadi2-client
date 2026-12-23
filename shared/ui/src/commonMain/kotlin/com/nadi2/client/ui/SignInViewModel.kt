@@ -2,16 +2,20 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
+import com.nadi2.client.core.suggestEmailCorrection
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SignInOptions
 import com.nadi2.client.data.auth.SignInStep
 import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
+import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.prefs.LocalPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -56,16 +60,24 @@ data class SignInUiState(
     val error: SignInError? = null,
     /** The address an email went to. */
     val sentTo: String = "",
+    /** What was probably meant by the address typed for a new account. */
+    val emailSuggestion: String? = null,
+    /** The way in that worked last on this device. */
+    val lastUsed: SignInWork? = null,
 )
 
 /** Signing in, making an account and asking for a new password. The session itself tells the app once someone is in. */
 class SignInViewModel(
     private val session: SessionManager,
     private val social: SocialSignIn,
+    /** Keeps the way in that worked last, by its name. */
+    private val preferences: LocalPreferences = InMemoryLocalPreferences(),
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
-    private val mutableState = MutableStateFlow(SignInUiState(providers = providersIn(SignInOptions())))
+    private val mutableState = MutableStateFlow(
+        SignInUiState(providers = providersIn(SignInOptions()), lastUsed = preferences.string(LAST_WAY_IN)?.let { last -> SignInWork.entries.firstOrNull { it.name == last } }),
+    )
 
     val state: StateFlow<SignInUiState> = mutableState.asStateFlow()
 
@@ -74,6 +86,9 @@ class SignInViewModel(
     val password = TextFieldState()
 
     private var work: Job? = null
+
+    /** The address the person was asked about once, and may mean after all. */
+    private var warnedEmail: String? = null
 
     init {
         loadOptions()
@@ -93,7 +108,18 @@ class SignInViewModel(
     fun open(page: SignInPage) {
         if (state.value.busy != null) return
         if (page != SignInPage.SIGN_IN && page != SignInPage.SIGN_UP) password.clearText()
-        mutableState.update { it.copy(page = page, error = null) }
+        mutableState.update { it.copy(page = page, error = null, emailSuggestion = null) }
+    }
+
+    /** A new account's address was typed, or is being typed again: a likely typo is asked about, as an account made with one cannot be reached. */
+    fun checkEmail(typed: Boolean) {
+        val suggestion = if (typed && state.value.page == SignInPage.SIGN_UP) suggestEmailCorrection(email.text.toString()) else null
+        mutableState.update { it.copy(emailSuggestion = suggestion) }
+    }
+
+    fun acceptSuggestion() {
+        email.setTextAndPlaceCursorAtEnd(state.value.emailSuggestion ?: return)
+        mutableState.update { it.copy(emailSuggestion = null) }
     }
 
     fun back() = open(SignInPage.SIGN_IN)
@@ -112,6 +138,12 @@ class SignInViewModel(
         }
         if (problem != null) {
             mutableState.update { it.copy(error = SignInError.Field(problem)) }
+            return
+        }
+        val suggestion = if (page == SignInPage.SIGN_UP) suggestEmailCorrection(email) else null
+        if (suggestion != null && warnedEmail != email) {
+            warnedEmail = email
+            mutableState.update { it.copy(emailSuggestion = suggestion, error = null) }
             return
         }
         when (page) {
@@ -155,6 +187,7 @@ class SignInViewModel(
             is Nadi2Result.Success -> {
                 password.clearText()
                 if (answer.value == SignInStep.VERIFY_EMAIL) mutableState.update { it.copy(page = SignInPage.VERIFY_SENT, sentTo = email) }
+                else if (kind != SignInWork.BROWSER) preferences.setString(LAST_WAY_IN, kind.name)
             }
         }
     }
@@ -173,5 +206,8 @@ class SignInViewModel(
     internal companion object {
         /** The server's own rule for a new password. */
         const val MIN_PASSWORD = 8
+
+        /** The preference that names the way in that worked last. */
+        const val LAST_WAY_IN = "signin.last"
     }
 }

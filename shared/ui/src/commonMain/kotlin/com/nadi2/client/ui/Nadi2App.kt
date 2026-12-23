@@ -135,7 +135,7 @@ fun Nadi2App(
             Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                 when (val s = state) {
                     SessionState.Loading -> StartingUp()
-                    is SessionState.SignedOut -> OwnViewModels { SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer) }
+                    is SessionState.SignedOut -> OwnViewModels { SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer, preferences) }
                     is SessionState.SignedIn -> key(s) {
                         SignedInApp(session, sale, preferences) { start, purchases -> HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social) }
                     }

@@ -14,6 +14,7 @@ import com.nadi2.client.data.auth.SignInOptions
 import com.nadi2.client.data.auth.SocialCredential
 import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
+import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -48,10 +49,12 @@ class SignInViewModelTest {
     private val accounts = FakeAccounts()
     private lateinit var session: SessionManager
 
+    private val preferences = InMemoryLocalPreferences()
+
     private suspend fun TestScope.model(social: SocialSignIn = SocialSignIn.None): SignInViewModel {
         session = SessionManager(SessionTokenStore(InMemorySecureStore()), { null }, Nadi2Config("https://example.test"), accounts = { accounts })
         session.restore()
-        return SignInViewModel(session, social, TestScope(UnconfinedTestDispatcher(testScheduler)))
+        return SignInViewModel(session, social, preferences, TestScope(UnconfinedTestDispatcher(testScheduler)))
     }
 
     private fun SignInViewModel.fill(email: String = "aina@example.com", password: String = "a password", name: String = "Aina") {
@@ -86,6 +89,45 @@ class SignInViewModelTest {
         model.submit()
         assertEquals(SignInError.Field(FieldProblem.SHORT_PASSWORD), model.state.value.error)
         assertEquals(emptyList(), accounts.calls)
+    }
+
+    @Test
+    fun aLikelyTypoInANewAccountsEmailIsAskedAboutOnce() = runTest {
+        val model = model()
+        model.open(SignInPage.SIGN_UP)
+        model.fill(email = "aina@gmial.com")
+        model.submit()
+        assertEquals("aina@gmail.com", model.state.value.emailSuggestion)
+        assertEquals(emptyList(), accounts.calls)
+        // Pressed again as it is, the address is meant.
+        model.submit()
+        assertEquals(listOf("up Aina aina@gmial.com"), accounts.calls)
+    }
+
+    @Test
+    fun theSuggestedAddressIsTakenWithAPress() = runTest {
+        val model = model()
+        model.open(SignInPage.SIGN_UP)
+        model.fill(email = "aina@gmail.con")
+        model.checkEmail(typed = true)
+        model.acceptSuggestion()
+        assertEquals("aina@gmail.com", model.email.text.toString())
+        assertNull(model.state.value.emailSuggestion)
+        // An account that exists has the address it has.
+        model.open(SignInPage.SIGN_IN)
+        model.fill(email = "aina@gmail.con")
+        model.checkEmail(typed = true)
+        assertNull(model.state.value.emailSuggestion)
+    }
+
+    @Test
+    fun theWayInThatWorkedIsRememberedAndOneThatFailedIsNot() = runTest {
+        accounts.answer = Nadi2Result.Failure(Nadi2Error.Unauthorized("x"))
+        model().apply { fill() }.submit()
+        assertNull(model().state.value.lastUsed)
+        accounts.answer = Nadi2Result.Success(SignInAnswer.Token("t"))
+        model(FakeSocial(Nadi2Result.Success(SocialCredential.Apple("i", "n", null)))).signInWith(SocialProvider.APPLE)
+        assertEquals(SignInWork.APPLE, model().state.value.lastUsed)
     }
 
     @Test

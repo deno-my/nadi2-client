@@ -48,4 +48,6 @@
     <string name="signin_problem_not_allowed">This server does not accept that email address.</string>
     <string name="signin_problem_not_ready">This server can’t sign you in from the app yet.</string>
     <string name="signin_problem_apple">Apple sign-in didn’t finish. Try again or use another way to sign in.</string>
+    <string name="signin_did_you_mean">Did you mean %1$s?</string>
+    <string name="signin_last_used">Last used</string>
 </resources>

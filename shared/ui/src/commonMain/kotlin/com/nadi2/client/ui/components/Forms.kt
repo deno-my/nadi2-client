@@ -144,6 +144,8 @@ fun FormButton(
     busy: Boolean = false,
     mark: ImageVector? = null,
     tintMark: Boolean = true,
+    /** A few quiet words at the end, such as "Last used". */
+    note: String? = null,
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -154,7 +156,7 @@ fun FormButton(
     val active = pressed || hovered
     val shape = RoundedCornerShape(if (desktop) 8.dp else 14.dp)
     val ink = if (primary) colors.primaryForeground else colors.foreground
-    Row(
+    Box(
         modifier
             .fillMaxWidth()
             .then(if (focused) Modifier.hairline(colors.foreground, RoundedCornerShape(if (desktop) 11.dp else 17.dp), 2.dp).padding(3.dp) else Modifier)
@@ -164,16 +166,18 @@ fun FormButton(
             .then(if (primary) Modifier else Modifier.hairline(colors.input, shape))
             .clickable(interaction, indication = null, enabled = enabled && !busy, role = Role.Button, onClick = onClick)
             .alpha(if (enabled) 1f else 0.5f),
-        horizontalArrangement = Arrangement.spacedBy(if (desktop) 9.dp else 10.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+        contentAlignment = Alignment.Center,
     ) {
-        val markSize = if (tintMark) 20.dp else 18.dp
-        when {
-            busy -> BusyIcon(18.dp, ink)
-            mark != null && tintMark -> Nadi2Icon(mark, markSize, ink)
-            mark != null -> Image(mark, contentDescription = null, Modifier.size(markSize))
+        Row(horizontalArrangement = Arrangement.spacedBy(if (desktop) 9.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            val markSize = if (tintMark) 20.dp else 18.dp
+            when {
+                busy -> BusyIcon(18.dp, ink)
+                mark != null && tintMark -> Nadi2Icon(mark, markSize, ink)
+                mark != null -> Image(mark, contentDescription = null, Modifier.size(markSize))
+            }
+            Text(label, color = ink, style = formText(FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(label, color = ink, style = formText(FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (note != null) Text(note, Modifier.align(Alignment.CenterEnd).padding(end = 14.dp), color = if (primary) ink.copy(alpha = 0.75f) else colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1)
     }
 }
 
@@ -226,6 +230,8 @@ fun FormField(
     maxLength: Int = 320,
     /** Return in the last field presses the page's button. */
     onDone: (() -> Unit)? = null,
+    /** Whether the field has the keyboard, each time that changes. */
+    onFocus: ((Boolean) -> Unit)? = null,
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -234,6 +240,13 @@ fun FormField(
     var shown by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    if (onFocus != null) {
+        var had by remember { mutableStateOf(false) }
+        LaunchedEffect(focused) {
+            if (focused != had) onFocus(focused)
+            had = focused
+        }
+    }
     if (desktop && label != null) {
         Text(label, Modifier.padding(top = 14.dp, bottom = 6.dp), color = colors.mutedForeground, style = Nadi2Theme.type.body.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium))
     }

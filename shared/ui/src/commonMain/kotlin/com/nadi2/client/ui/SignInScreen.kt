@@ -73,6 +73,11 @@ import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2TextField
 import com.nadi2.client.ui.components.SkyCard
+import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.prefs.LocalPreferences
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.icons.SignInMarks
 import com.nadi2.client.ui.resources.Res
@@ -89,10 +94,12 @@ import com.nadi2.client.ui.resources.forgot_sent
 import com.nadi2.client.ui.resources.forgot_submit
 import com.nadi2.client.ui.resources.forgot_title
 import com.nadi2.client.ui.resources.signin_continue_in_browser
+import com.nadi2.client.ui.resources.signin_did_you_mean
 import com.nadi2.client.ui.resources.signin_email
 import com.nadi2.client.ui.resources.signin_email_hint
 import com.nadi2.client.ui.resources.signin_error_network
 import com.nadi2.client.ui.resources.signin_forgot
+import com.nadi2.client.ui.resources.signin_last_used
 import com.nadi2.client.ui.resources.signin_name
 import com.nadi2.client.ui.resources.signin_name_hint
 import com.nadi2.client.ui.resources.signin_no_account
@@ -144,8 +151,15 @@ import org.jetbrains.compose.resources.stringResource
  * [canChangeServer] the note that changes the server.
  */
 @Composable
-fun SignInScreen(session: SessionManager, config: Nadi2Config, social: SocialSignIn, browserSignInAvailable: Boolean, canChangeServer: Boolean) {
-    val model = viewModel(key = "sign-in ${config.baseUrl}") { SignInViewModel(session, social) }
+fun SignInScreen(
+    session: SessionManager,
+    config: Nadi2Config,
+    social: SocialSignIn,
+    browserSignInAvailable: Boolean,
+    canChangeServer: Boolean,
+    preferences: LocalPreferences = remember { InMemoryLocalPreferences() },
+) {
+    val model = viewModel(key = "sign-in ${config.baseUrl}") { SignInViewModel(session, social, preferences) }
     val state by model.state.collectAsStateWithLifecycle()
     val desktop = Nadi2Theme.isDesktop
     val sent = state.page == SignInPage.RESET_SENT || state.page == SignInPage.VERIFY_SENT
@@ -234,7 +248,8 @@ private fun ColumnScope.SignUpForm(model: SignInViewModel, state: SignInUiState)
     if (state.options.password) {
         FormField(model.name, stringResource(Res.string.signin_name), stringResource(Res.string.signin_name_hint), FormFieldKind.NAME)
         FieldGap()
-        FormField(model.email, stringResource(Res.string.signin_email), stringResource(Res.string.signin_email_hint), FormFieldKind.EMAIL)
+        FormField(model.email, stringResource(Res.string.signin_email), stringResource(Res.string.signin_email_hint), FormFieldKind.EMAIL, onFocus = { model.checkEmail(typed = !it) })
+        EmailSuggestion(state.emailSuggestion, model::acceptSuggestion)
         FieldGap()
         FormField(model.password, stringResource(Res.string.signin_password), stringResource(Res.string.signin_password), FormFieldKind.NEW_PASSWORD, onDone = submitting(model))
         Spacer(Modifier.height(if (desktop) 16.dp else 14.dp))
@@ -256,6 +271,23 @@ private fun ColumnScope.ForgotForm(model: SignInViewModel, state: SignInUiState)
     FormError(state.error)
     Spacer(Modifier.height(if (desktop) 18.dp else 4.dp))
     FormLink(stringResource(Res.string.forgot_back), model::back, Modifier.fillMaxWidth())
+}
+
+/** "Did you mean aina@gmail.com?" under an address with a likely typo. A press on the address takes it. */
+@Composable
+private fun EmailSuggestion(address: String?, onAccept: () -> Unit) {
+    if (address == null) return
+    val text = stringResource(Res.string.signin_did_you_mean, address)
+    val at = text.indexOf(address)
+    Text(
+        buildAnnotatedString {
+            append(text)
+            if (at >= 0) addLink(LinkAnnotation.Clickable("email", TextLinkStyles(SpanStyle(fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline))) { onAccept() }, at, at + address.length)
+        },
+        Modifier.fillMaxWidth().padding(top = 8.dp, start = 2.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        color = Nadi2Theme.colors.warning,
+        style = if (Nadi2Theme.isDesktop) sized(14, 20) else sized(15, 20),
+    )
 }
 
 /** An email is on its way to [address], which [text] names. */
@@ -301,6 +333,7 @@ private fun SocialButtons(model: SignInViewModel, state: SignInUiState, gap: Dp,
                 enabled = state.busy == null || state.busy == if (apple) SignInWork.APPLE else SignInWork.GOOGLE,
                 mark = if (apple) SignInMarks.Apple else SignInMarks.Google,
                 tintMark = apple,
+                note = stringResource(Res.string.signin_last_used).takeIf { state.lastUsed == if (apple) SignInWork.APPLE else SignInWork.GOOGLE },
             )
         }
     }
@@ -326,7 +359,8 @@ private fun submitting(model: SignInViewModel): () -> Unit {
 
 @Composable
 private fun SubmitButton(label: String, model: SignInViewModel, state: SignInUiState) =
-    FormButton(label, submitting(model), busy = state.busy == SignInWork.EMAIL, enabled = state.busy == null || state.busy == SignInWork.EMAIL)
+    FormButton(label, submitting(model), busy = state.busy == SignInWork.EMAIL, enabled = state.busy == null || state.busy == SignInWork.EMAIL,
+        note = stringResource(Res.string.signin_last_used).takeIf { state.lastUsed == SignInWork.EMAIL && state.page == SignInPage.SIGN_IN })
 
 @Composable
 private fun AcceptTerms() {

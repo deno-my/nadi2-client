@@ -48,4 +48,6 @@
     <string name="signin_problem_not_allowed">Pelayan ini tidak menerima alamat e-mel itu.</string>
     <string name="signin_problem_not_ready">Pelayan ini belum boleh log masuk anda daripada aplikasi.</string>
     <string name="signin_problem_apple">Log masuk Apple tidak selesai. Cuba lagi atau gunakan cara lain untuk log masuk.</string>
+    <string name="signin_did_you_mean">Adakah anda maksudkan %1$s?</string>
+    <string name="signin_last_used">Terakhir</string>
 </resources>
