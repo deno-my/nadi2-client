@@ -1842,8 +1842,8 @@ private fun OpenChat(
             remember { ChatApi(session.appTransport { row.spaceId }) }.takeIf { ServerRoute.SKILLS in routes },
             appCards?.model, row.target.botId,
             actions = if (onSlashAction == null) emptyList() else SlashAction.entries.filter {
-                // The chat adds Side chat itself where it has them.
-                it != SlashAction.SIDE_CHAT && (it != SlashAction.CHAT_SETTINGS || row.kind == ChatRow.Kind.BOT)
+                // The chat adds Compact and Side chat itself where it has them.
+                it != SlashAction.COMPACT && it != SlashAction.SIDE_CHAT && (it != SlashAction.CHAT_SETTINGS || row.kind == ChatRow.Kind.BOT)
             },
             onAction = { onSlashAction?.invoke(it) },
         )

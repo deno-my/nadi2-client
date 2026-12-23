@@ -586,10 +586,18 @@ fun ChatScreen(
     }
     // What is being said still belongs to the message.
     val send: () -> Unit = { if (dictation?.active == true) dictation.finish(sendNow) else sendNow() }
-    val allOffers = if (sideChats == null) offers else remember(offers) {
+    // A bot at work would read it as words added to what it is doing.
+    val compacts = !header.group && readOnlyBanner == null && !state.working
+    val allOffers = remember(offers, compacts, sideChats) {
         offers.copy(
-            actions = offers.actions + SlashAction.SIDE_CHAT,
-            onAction = { if (it == SlashAction.SIDE_CHAT) latestStartSide(OutgoingText("")) else offers.onAction(it) },
+            actions = listOfNotNull(SlashAction.COMPACT.takeIf { compacts }) + offers.actions + listOfNotNull(SlashAction.SIDE_CHAT.takeIf { sideChats != null }),
+            onAction = {
+                when (it) {
+                    SlashAction.COMPACT -> store.compact()
+                    SlashAction.SIDE_CHAT -> latestStartSide(OutgoingText(""))
+                    else -> offers.onAction(it)
+                }
+            },
         )
     }
     val composerPicker = rememberComposerPicker(draft, allOffers)

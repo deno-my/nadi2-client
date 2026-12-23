@@ -13,6 +13,9 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTextInputSelection
 import com.nadi2.client.data.apps.AccountKind
 import com.nadi2.client.data.apps.AccountStatus
 import com.nadi2.client.data.apps.AppAccount
@@ -39,7 +42,7 @@ class ComposerPickerUiTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val row = ChatRow(FakeChat.BOT, ChatRow.Kind.BOT, "Nadi", "", null, "#2A92FE", emptyList(), pinned = false, unread = false)
     private val picked = mutableListOf<SlashAction>()
-    private val chat = FakeChat()
+    private var chat = FakeChat()
     private val offers = ComposerOffers(
         skills = listOf(Skill("1", "weekly-report", "The Friday summary"), Skill("2", "pdf", "Read PDF files")),
         apps = listOf(MentionApp("n", "Notion", connected = true), MentionApp("o", "Outlook", connected = true, connectionId = "c-1"), MentionApp("l", "Linear", connected = false)),
@@ -118,6 +121,30 @@ class ComposerPickerUiTest {
         onNodeWithText("Settings: Usage").performClick()
         assertEquals(listOf(SlashAction.USAGE), picked)
         assertEquals("", draft.text.text.toString())
+    }
+
+    @Test
+    fun compactIsSentAsAMessageOfItsOwnAndLeavesTheRestOfTheDraft() = composer { draft ->
+        type("Then this")
+        onNode(hasSetTextAction()).performTextInputSelection(TextRange(0))
+        type("/comp ")
+        onNode(hasSetTextAction()).performTextInputSelection(TextRange(5))
+        onNodeWithText("Sums up the chat so far").assertExists()
+        onNodeWithText("Compact").performClick()
+        assertEquals("/compact", sentText())
+        assertEquals("Then this", draft.text.text.toString().trim())
+        assertEquals(emptyList(), picked)
+    }
+
+    @Test
+    fun compactIsNotOfferedWhileTheBotIsAtWork() {
+        chat = FakeChat(threadExtra = ""","activeRuns":[{"id":"r1","taskId":"k1","botId":"${FakeChat.BOT}","threadId":"t","status":"running","trigger":"user","createdAt":"2026-12-09T10:02:30.000Z"}]""")
+        composer {
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Working", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            type("/")
+            onNodeWithText("Chat Settings").assertExists()
+            onNodeWithText("Compact").assertDoesNotExist()
+        }
     }
 
     @Test

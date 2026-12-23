@@ -127,6 +127,8 @@
     <string name="composer_settings_general">Tetapan: Umum</string>
     <string name="composer_settings_usage">Tetapan: Penggunaan</string>
     <string name="composer_side_chat">Chat sampingan</string>
+    <string name="composer_compact">Padatkan</string>
+    <string name="composer_compact_detail">Ringkaskan chat setakat ini</string>
     <string name="composer_remove_skill">Buang skill %1$s</string>
     <string name="side_chat_close">Tutup chat sampingan</string>
     <string name="side_chat_needs_message">Hantar mesej sebelum memulakan chat sampingan.</string>

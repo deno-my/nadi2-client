@@ -675,9 +675,17 @@ class ThreadStore(
      * `@`, and [quotes] the passages it answers one by one, in place of [reply]. Returns false when there is
      * neither text, a file nor a quote.
      */
-    fun send(text: String, reply: ReplyQuote? = null, connectionIds: List<String> = emptyList(), quotes: List<QuotedPassage> = emptyList()): Boolean {
+    fun send(text: String, reply: ReplyQuote? = null, connectionIds: List<String> = emptyList(), quotes: List<QuotedPassage> = emptyList()): Boolean =
+        send(text, reply, connectionIds, quotes, withFiles = true)
+
+    /** Has the bot sum up the chat so far. What is in the composer stays there. */
+    fun compact() {
+        send(COMPACT_COMMAND, null, emptyList(), emptyList(), withFiles = false)
+    }
+
+    private fun send(text: String, reply: ReplyQuote?, connectionIds: List<String>, quotes: List<QuotedPassage>, withFiles: Boolean): Boolean {
         val body = text.trim()
-        val attached = if (files?.state?.value?.files.isNullOrEmpty()) emptyList() else files!!.take()
+        val attached = if (!withFiles || files?.state?.value?.files.isNullOrEmpty()) emptyList() else files!!.take()
         if (body.isEmpty() && attached.isEmpty() && quotes.isEmpty()) return false
         val nonce = secureRandomBytes(16).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         val toHelper = chat != null && quotes.isEmpty() && reply != null && isRunningHelper(reply.messageId)
