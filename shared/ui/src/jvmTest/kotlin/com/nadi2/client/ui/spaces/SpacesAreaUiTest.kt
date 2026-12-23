@@ -17,6 +17,7 @@ import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.http.HttpStatusCode
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -33,8 +34,8 @@ import kotlinx.coroutines.test.setMain
 class SpacesAreaUiTest {
     private val server = SpacesServer("home" to "Personal", "work" to "Work")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val shown = mutableListOf<String>()
-    private val removed = mutableListOf<Pair<String, String>>()
+    private val shown = CopyOnWriteArrayList<String>()
+    private val removed = CopyOnWriteArrayList<Pair<String, String>>()
 
     @BeforeTest
     fun setMain() = Dispatchers.setMain(Dispatchers.Unconfined)

@@ -134,7 +134,7 @@ class LinkPromptUiTest {
 
     @Test
     fun anInvitationIsTakenInTheAppWhereItCanBe() = runComposeUiTest {
-        val invited = mutableListOf<InviteLink>()
+        val invited = CopyOnWriteArrayList<InviteLink>()
         show("https://nadi.test/invite/q7", trusted(), onInvite = { invited += it })
         pressLink()
         waitUntil { invited.isNotEmpty() }

@@ -26,6 +26,7 @@ import com.nadi2.client.ui.pages.PagePaper
 import com.nadi2.client.ui.pages.PageRequest
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -77,7 +78,7 @@ class PagesUiTest {
     }
 
     private class FakePaper(override val makesPdf: Boolean = true) : PagePaper {
-        val printed = mutableListOf<String>()
+        val printed = CopyOnWriteArrayList<String>()
 
         override suspend fun pdf(): ByteArray? = null
 
@@ -103,7 +104,7 @@ class PagesUiTest {
     @Test
     fun aPagePrintsUnderItsTitleAndSaysWhenNoPdfCanBeMade() = runComposeUiTest {
         val paper = FakePaper()
-        val notices = mutableListOf<String>()
+        val notices = CopyOnWriteArrayList<String>()
         openPage(paper, notices)
         onNodeWithContentDescription("Print").performClick()
         assertEquals(listOf("Plan for the week"), paper.printed)
