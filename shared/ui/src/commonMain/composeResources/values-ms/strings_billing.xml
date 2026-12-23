@@ -104,4 +104,8 @@
     <string name="billing_two_plans_body">Ruang kerja ini sudah ada pelan semasa pembelian ini dibuat, jadi kedua-duanya dicaj. Batalkan yang anda tidak perlukan.</string>
     <string name="billing_two_plans_manage">Urus</string>
     <string name="billing_two_plans_later">Bukan sekarang</string>
+    <plurals name="billing_trial_left">
+        <item quantity="other">Percubaan, %1$d hari lagi</item>
+    </plurals>
+    <string name="billing_first_charge_amount">%1$s pada %2$s</string>
 </resources>

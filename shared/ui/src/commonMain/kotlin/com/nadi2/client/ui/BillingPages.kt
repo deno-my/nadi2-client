@@ -73,6 +73,7 @@ import com.nadi2.client.ui.resources.billing_ended_on
 import com.nadi2.client.ui.resources.billing_ends
 import com.nadi2.client.ui.resources.billing_failed
 import com.nadi2.client.ui.resources.billing_first_charge
+import com.nadi2.client.ui.resources.billing_first_charge_amount
 import com.nadi2.client.ui.resources.billing_first_charge_on
 import com.nadi2.client.ui.resources.billing_free
 import com.nadi2.client.ui.resources.billing_given
@@ -93,6 +94,7 @@ import com.nadi2.client.ui.resources.billing_transactions
 import com.nadi2.client.ui.resources.billing_transactions_all
 import com.nadi2.client.ui.resources.billing_transactions_none
 import com.nadi2.client.ui.resources.billing_trial
+import com.nadi2.client.ui.resources.billing_trial_left
 import com.nadi2.client.ui.resources.billing_unpaid
 import com.nadi2.client.ui.resources.billing_unused
 import com.nadi2.client.ui.resources.billing_update_card
@@ -106,7 +108,12 @@ import com.nadi2.client.ui.resources.provider_credit_left
 import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlin.math.ceil
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 import kotlinx.coroutines.flow.drop
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** What the app cannot do yet, at the end of its row. */
@@ -182,6 +189,14 @@ private fun PlanStatus.statusInk(): Color = when {
     else -> Nadi2Theme.colors.mutedForeground
 }
 
+/** The days of the trial that are left, the one under way included; null outside a trial, or in one that was cancelled and so ends on a date. */
+internal fun PlanStatus.trialDaysLeft(now: Instant): Int? =
+    trialEndsAt?.takeIf { standing == PlanStanding.TRIAL && !cancelAtPeriodEnd }?.let { ceil((it - now) / 1.days).toInt().coerceAtLeast(0) }
+
+/** "Trial, 5 days left" */
+@Composable
+private fun PlanStatus.trialText(): String? = trialDaysLeft(Clock.System.now())?.let { pluralStringResource(Res.plurals.billing_trial_left, it, it) }
+
 /** What the plan bills each time, for every seat; null where the server gives no prices. */
 internal fun PlanStatus.priceOf(interval: PlanInterval): String? = subscriptionPrices?.let { priceText(it.of(interval) * seats.coerceAtLeast(1)) }
 
@@ -198,7 +213,7 @@ private fun DesktopSubscription(viewModel: BillingViewModel, state: BillingUiSta
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                         Text(stringResource(Res.string.billing_subscription_name, AppInfo.NAME), color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold))
                         // The line under it says a running plan's dates.
-                        if (standing != PlanStanding.ACTIVE || plan.cancelAtPeriodEnd || plan.billedEvery == null) StatusMark(plan.statusText(), plan.statusInk())
+                        if (standing != PlanStanding.ACTIVE || plan.cancelAtPeriodEnd || plan.billedEvery == null) StatusMark(plan.trialText() ?: plan.statusText(), plan.statusInk())
                     }
                     desktopDetail(state, plan)?.let { Text(it, Modifier.padding(top = 4.dp), color = colors.mutedForeground, style = Nadi2Theme.type.control) }
                     if (standing == PlanStanding.ENDED) (state.balanceUsd ?: 0.0).takeIf { it >= 0.01 }?.let { BillingNote(stringResource(Res.string.billing_ended_credit, dollars(it)), Modifier.padding(top = 12.dp)) }
@@ -308,7 +323,7 @@ private fun PhoneSubscription(viewModel: BillingViewModel, state: BillingUiState
     val detail = when (standing) {
         PlanStanding.ENDED -> stringResource(Res.string.billing_ended_detail)
         PlanStanding.FREE -> stringResource(Res.string.plan_free_detail)
-        else -> plan.billedEvery?.takeIf { plan.subscribed }?.let { stringResource(if (it == PlanInterval.YEAR) Res.string.plan_yearly else Res.string.plan_monthly) }
+        else -> plan.trialText() ?: plan.billedEvery?.takeIf { plan.subscribed }?.let { stringResource(if (it == PlanInterval.YEAR) Res.string.plan_yearly else Res.string.plan_monthly) }
     }
     val billedBy = stringResource(Res.string.billing_by)
     val seller = stringResource(
@@ -318,7 +333,9 @@ private fun PhoneSubscription(viewModel: BillingViewModel, state: BillingUiState
             else -> Res.string.billing_by_web
         },
     )
+    val firstCharge = plan.billedEvery?.takeIf { standing == PlanStanding.TRIAL && !plan.cancelAtPeriodEnd }?.let(plan::priceOf)
     val next = (if (standing == PlanStanding.TRIAL) plan.trialEndsAt else plan.currentPeriodEndsAt)?.day()
+        ?.let { if (firstCharge != null) stringResource(Res.string.billing_first_charge_amount, firstCharge, it) else it }
     val nextLabel = stringResource(if (plan.cancelAtPeriodEnd) Res.string.billing_ends else if (standing == PlanStanding.TRIAL) Res.string.billing_first_charge else Res.string.billing_renews)
     val subscribe = stringResource(if (standing == PlanStanding.ENDED) Res.string.billing_resubscribe else Res.string.billing_upgrade)
     val manage = stringResource(Res.string.billing_manage)

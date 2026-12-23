@@ -11,14 +11,15 @@ import com.nadi2.client.data.onboarding.PurchaseOutcome
 import com.nadi2.client.data.onboarding.StorePurchase
 import com.nadi2.client.ui.OnboardingViewModelTest.FakeApi
 import com.nadi2.client.ui.OnboardingViewModelTest.FakeStore
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 
 class BillingViewModelTest {
     private val free = PlanStatus(true, "none", canManage = true, freePlanOffered = true, subscriptionPrices = PlanPrices(500, 5000), storePurchasesEnabled = true)
@@ -44,6 +45,20 @@ class BillingViewModelTest {
         assertEquals(PlanStanding.UNPAID, standing(true, "none"))
         assertEquals(PlanStanding.FREE, PlanStatus(true, "canceled", freePlan = true).standing)
         assertEquals(PlanStanding.GIVEN, PlanStatus(true, "none", complimentary = true).standing)
+    }
+
+    @Test
+    fun aTrialCountsTheDayUnderWay() {
+        val now = Instant.parse("2026-12-22T10:00:00Z")
+        fun left(ends: String, state: String = "trialing", cancelled: Boolean = false) =
+            PlanStatus(true, state, trialEndsAt = Instant.parse(ends), cancelAtPeriodEnd = cancelled).trialDaysLeft(now)
+        assertEquals(5, left("2026-12-27T04:00:00Z"))
+        assertEquals(1, left("2026-12-23T10:00:00Z"))
+        assertEquals(1, left("2026-12-22T10:01:00Z"))
+        assertEquals(0, left("2026-12-22T09:00:00Z"))
+        assertNull(left("2026-12-27T04:00:00Z", state = "active"))
+        // It ends on its date, which the plan says instead.
+        assertNull(left("2026-12-27T04:00:00Z", cancelled = true))
     }
 
     private val monthly = active.copy(interval = "month", subscriptionStore = "web", hasCustomer = true)

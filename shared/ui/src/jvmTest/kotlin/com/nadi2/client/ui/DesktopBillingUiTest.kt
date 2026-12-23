@@ -38,6 +38,9 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -109,6 +112,12 @@ class DesktopBillingUiTest {
         for (text in listOf("Ended", "Your bots are paused.", "Resubscribe to use it.", "Resubscribe to add credit.")) onNodeWithText(text, substring = true).assertExists()
         onNodeWithText("Add credit").assertDoesNotExist()
         onNodeWithText("Resubscribe").assertExists()
+    }
+
+    @Test
+    fun aTrialSaysHowManyDaysAreLeft() = page(plan.copy(state = "trialing", trialEndsAt = Clock.System.now() + 4.days + 12.hours)) {
+        onNodeWithText("Trial, 5 days left").assertExists()
+        onNodeWithText("First charge on", substring = true).assertExists()
     }
 
     @Test

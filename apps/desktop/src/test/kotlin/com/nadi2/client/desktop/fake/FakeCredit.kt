@@ -2,6 +2,9 @@ package com.nadi2.client.desktop.fake
 
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 /** Made-up credit of [FakeAccount]: what `GET /usage/credit` and the calls behind a row answer. */
 object FakeCredit {
@@ -30,8 +33,13 @@ object FakeCredit {
 
     const val USAGE = """{"bots":[],"modelOptions":[],"totals":{"runs":0},"models":[],"overTimeUnit":"day","overTime":[]}"""
 
-    /** A plan that runs, with [more] fields over its own. */
-    fun plan(more: String = "") = """{"access":true,"state":"active","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":false,
+    /** A plan that runs, with [more] fields, each after a comma, over its own. */
+    fun plan(more: String = ""): String {
+        val own = Json.parseToJsonElement(PLAN).jsonObject
+        return JsonObject(own + Json.parseToJsonElement("{${more.removePrefix(",")}}").jsonObject).toString()
+    }
+
+    private const val PLAN = """{"access":true,"state":"active","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":false,
         "storePurchasesEnabled":true,"seats":1,"interval":"month","subscriptionStore":"web","hasCustomer":true,"currentPeriodEndsAt":"2027-01-16T04:00:00Z","cancelAtPeriodEnd":false,
-        "monthlyCredit":{"usd":3.4,"expiresAt":"2027-01-16T04:00:00Z"},"purchasedCreditUsd":15.0,"creditPurchasesEnabled":true,"processingFeeBps":550$more}"""
+        "monthlyCredit":{"usd":3.4,"expiresAt":"2027-01-16T04:00:00Z"},"purchasedCreditUsd":15.0,"creditPurchasesEnabled":true,"processingFeeBps":550}"""
 }

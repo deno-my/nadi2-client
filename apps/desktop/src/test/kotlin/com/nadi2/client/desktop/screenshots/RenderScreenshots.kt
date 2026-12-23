@@ -91,6 +91,7 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import java.io.File
 import kotlin.io.encoding.Base64
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlinx.datetime.TimeZone
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.EncodedImageFormat
@@ -220,6 +221,8 @@ fun main(args: Array<String>) {
                 scene.settle(millis = 500)
                 scene.press("Models, Claude Sonnet 5.5, 14 calls")
             }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            val billing = { scene: ImageComposeScene -> scene.press("Billing") }
+            shot("2a-trial", ready = inSettings, setup = withCredit(""","state":"trialing","trialEndsAt":"${Clock.System.now() + 5.days}""""), interact = billing) { Home(Destination.SETTINGS) }
             if (phone) shot("2c-two-plans", ready = inSettings, setup = withCredit(""","subscriptionStore":"app_store""""), interact = { it.press("Billing") }) {
                 Home(Destination.SETTINGS)
                 DialogScrim(onDismiss = {}) { TwoPlansContent({}, {}) }
