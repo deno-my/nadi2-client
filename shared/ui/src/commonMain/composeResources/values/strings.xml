@@ -65,4 +65,11 @@
     <string name="menu_search_chats">Search Chats</string>
     <string name="settings_time_zone_use">Use %1$s</string>
     <string name="settings_saved_account">Language and timezone are saved to your account. Emails and routines use them.</string>
+    <string name="settings_chat">Chat</string>
+    <string name="settings_chat_enter">Send with Enter</string>
+    <string name="settings_chat_model_picker">Model picker in chat</string>
+    <string name="settings_chat_stream">Stream replies</string>
+    <string name="settings_chat_tools">Show tool activity and thinking</string>
+    <string name="settings_chat_web_images">Load web images automatically</string>
+    <string name="settings_chat_failed">Could not save. Try again.</string>
 </resources>

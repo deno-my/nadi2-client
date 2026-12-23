@@ -69,11 +69,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.ComposerFilesState
 import com.nadi2.client.data.thread.Delivery
+import com.nadi2.client.data.thread.LiveCalls
 import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
@@ -392,6 +394,7 @@ fun ChatScreen(
             value = Clock.System.now()
         }
     }
+    val choices = LocalChatChoices.current
     val zone = remember { TimeZone.currentSystemDefault() }
     val timeLabels = chatTimeLabels()
     // Which lines of messages with other bots are open, by their first receipt's id.
@@ -433,8 +436,8 @@ fun ChatScreen(
             ringed = null
         }
     }
-    val items = remember(transcript, now, header.group, timeLabels) {
-        chatItems(transcript.messages, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines)
+    val items = remember(transcript, now, header.group, timeLabels, choices.toolActivity) {
+        chatItems(transcript.messages.filter { choices.toolActivity || !it.isStepsOnly }, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines)
     }
     val toggleFold: (String) -> Unit = { id -> openPeerLines = if (id in openPeerLines) openPeerLines - id else openPeerLines + id }
     val members = remember(state.members, header.members, knownBots) { (knownBots + header.members + state.members).associateBy { it.botId } }
@@ -447,6 +450,7 @@ fun ChatScreen(
     val matches = remember(items, findQuery, find.open) { if (find.open) findMatches(items, findQuery) else emptyList() }
     val currentMatch = matches.getOrNull(find.index.coerceIn(0, (matches.size - 1).coerceAtLeast(0)))
     val retry: () -> Unit = { scope.launch { store.load(userInitiated = true) } }
+    val enterSends = choices.enterSends ?: wide
     val send: () -> Unit = {
         if (store.send(draft.text.text.toString(), draft.quote)) {
             draft.text.clearText()
@@ -495,7 +499,7 @@ fun ChatScreen(
     // The composer and its margins, in pixels: a drag reaches the keyboard at its top edge.
     var composerHeight by remember { mutableIntStateOf(0) }
     // A reply that waits for an answer shows as its card, not as being written.
-    val writing = state.writing
+    val writing = state.writing.map { it.shown(choices) }
     val written = writing.filter { it.isWritten }
     // A plan that ended is told over the message box, once, and not as a failed reply.
     val botsPaused = readOnlyBanner == null && state.failures.any { it.message.trim() == PLAN_ENDED }
@@ -740,12 +744,14 @@ fun ChatScreen(
                         draft.text,
                         placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
                         onSend = send,
+                        returnSends = enterSends && !wide,
                         modifier = Modifier
                             .widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)
                             .onPreviewKeyEvent { event ->
                                 when {
-                                    // On a computer Return sends and Shift+Return starts a new line.
-                                    wide && event.type == KeyEventType.KeyDown && event.key == Key.Enter && !event.isShiftPressed -> {
+                                    // Shift+Return always starts a new line. Command sends when Return alone does not.
+                                    event.type == KeyEventType.KeyDown && event.key == Key.Enter && !event.isShiftPressed &&
+                                        (enterSends || (wide && (event.isMetaPressed || event.isCtrlPressed))) -> {
                                         send()
                                         true
                                     }
@@ -896,6 +902,14 @@ internal fun workingBots(runs: List<LiveRun>, header: ChatHeader, members: Map<S
     )
 }
 
+/** The reply without what is turned off in Settings. The bot still shows as working. */
+private fun LiveRun.shown(choices: ChatChoices): LiveRun =
+    copy(text = if (choices.streamReplies) text else "", calls = if (choices.toolActivity) calls else LiveCalls())
+
+/** A bot's message with nothing but the tools it used. */
+private val ChatMessage.isStepsOnly: Boolean
+    get() = role == MessageRole.BOT && !isPeerReceipt && parts.isNotEmpty() && parts.all { it is MessagePart.Steps }
+
 /** Whether the reply has something to show over the working row yet. */
 internal val LiveRun.isWritten: Boolean get() = text.isNotBlank() || steps.isNotEmpty()
 
@@ -1044,7 +1058,7 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
             }
         }
         val indent = Modifier.padding(start = if (inGroup) 32.dp else 0.dp)
-        val steps = message.parts.filterIsInstance<MessagePart.Steps>()
+        val steps = if (LocalChatChoices.current.toolActivity) message.parts.filterIsInstance<MessagePart.Steps>() else emptyList()
         // The server puts the whole reply's time on its last group of steps.
         ToolSteps(steps.flatMap { it.steps }, steps.lastOrNull()?.durationMillis, running = false, messageId = message.id, runId = message.runId, modifier = indent.padding(bottom = Nadi2Spacing.sm))
         // A message of cards alone has no bubble, and leaves no empty room for one.

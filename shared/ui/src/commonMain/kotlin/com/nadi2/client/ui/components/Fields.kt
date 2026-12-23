@@ -1,9 +1,5 @@
 package com.nadi2.client.ui.components
 
-import org.jetbrains.compose.resources.stringResource
-import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.home_search
-import com.nadi2.client.ui.resources.models_search_clear
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
@@ -34,9 +31,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.home_search
+import com.nadi2.client.ui.resources.models_search_clear
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * The search field at the top of a list: a magnifier and "Search" on a quiet fill. 40 points tall
@@ -118,6 +119,7 @@ internal fun PlainTextField(
     placeholderColor: androidx.compose.ui.graphics.Color = Nadi2Theme.colors.faintForeground,
     inputTransformation: InputTransformation? = null,
     label: String? = null,
+    onKeyboardAction: KeyboardActionHandler? = null,
 ) {
     val colors = Nadi2Theme.colors
     // Derived, so typing recomposes the field only when it becomes empty or stops being empty.
@@ -130,6 +132,7 @@ internal fun PlainTextField(
             inputTransformation = inputTransformation,
             lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
             keyboardOptions = keyboardOptions,
+            onKeyboardAction = onKeyboardAction,
             textStyle = style.copy(color = colors.foreground),
             cursorBrush = SolidColor(colors.foreground),
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = label ?: placeholder },

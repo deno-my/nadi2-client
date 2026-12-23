@@ -129,4 +129,5 @@
     <plurals name="card_chart_more_rows">
         <item quantity="other">%1$d baris lagi</item>
     </plurals>
+    <string name="card_products_show_photos">Tunjukkan foto</string>
 </resources>

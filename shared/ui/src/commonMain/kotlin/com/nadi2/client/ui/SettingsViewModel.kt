@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.Appearance
+import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_usage
@@ -27,6 +28,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
 
+/** The chat switches kept in the account. Null in one says it was never chosen, or, when saving, that it stays. */
+@Immutable
+data class AccountChat(val modelPicker: Boolean? = null, val streamReplies: Boolean? = null)
+
 /** Who is signed in, as far as the app knows yet. */
 @Immutable
 data class Account(
@@ -39,6 +44,8 @@ data class Account(
     val timeZone: String? = null,
     /** The language its emails are in, as a tag; null when none is saved. */
     val language: String? = null,
+    /** The chat switches the account keeps; null when the server keeps none. */
+    val chat: AccountChat? = null,
 ) {
     val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: email ?: server
 }
@@ -96,10 +103,12 @@ data class SettingsUiState(
     val deviceZone: String? = null,
     /** The page open over a phone's General. */
     val generalPage: GeneralPage? = null,
+    val chat: ChatChoices = ChatChoices(),
+    /** The account did not take a chat switch, so it is back as it was. */
+    val chatFailed: Boolean = false,
 ) {
     /** This device's zone, to switch the account to; null while it has it, or when none was read yet. */
     val otherZone: String? get() = deviceZone?.takeIf { account.timeZone != null && it != account.timeZone }
-
 
     /** The section a computer shows beside the list. */
     val shownPage: SettingsPage get() = openPage?.takeIf { it in pages } ?: pages.first()
@@ -121,17 +130,22 @@ class SettingsViewModel(
     private val saveZone: suspend (zone: String) -> Boolean = { false },
     /** Saves the app's language to the account, which its emails are written in, and answers whether it did. */
     private val saveLanguage: suspend (AppLanguage) -> Boolean = { false },
+    /** Saves a chat switch to the account, and answers whether it did. */
+    private val saveChat: suspend (AccountChat) -> Boolean = { false },
     private val deviceZone: () -> String = { TimeZone.currentSystemDefault().id },
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(
-        settings.settings.value.let { SettingsUiState(Account(null, null, server), it.appearance, it.language) },
+        settings.settings.value.let { SettingsUiState(Account(null, null, server), it.appearance, it.language, chat = it.chat) },
     )
 
     val state: StateFlow<SettingsUiState> = mutableState.asStateFlow()
 
     private var zoneChanges = 0
+    private var chatChanges = 0
+    private var chatSaves = 0
+    private val savingChat = Mutex()
 
     /** The language last sent to the account. */
     private class Report(val language: AppLanguage) {
@@ -145,7 +159,7 @@ class SettingsViewModel(
 
     init {
         settings.settings
-            .onEach { s -> mutableState.update { it.copy(appearance = s.appearance, language = s.language) } }
+            .onEach { s -> mutableState.update { it.copy(appearance = s.appearance, language = s.language, chat = s.chat) } }
             .launchIn(scope)
         readAccount()
     }
@@ -179,13 +193,49 @@ class SettingsViewModel(
     /** Reads the account again, as when Settings opens: its time zone may have been set since, here or on another device. */
     fun readAccount() {
         val before = zoneChanges
+        val chatBefore = chatChanges.takeIf { chatSaves == 0 }
         scope.launch {
             mutableState.update { it.copy(deviceZone = deviceZone()) }
             val account = runCatching { loadAccount() }.getOrNull() ?: return@launch
             // A zone chosen meanwhile is newer than the one read.
             mutableState.update { it.copy(account = if (zoneChanges == before) account else account.copy(timeZone = it.account.timeZone)) }
             accountRead = true
+            if (chatBefore == chatChanges) account.chat?.let { saved ->
+                val chat = settings.settings.value.chat
+                settings.setChat(chat.copy(modelPicker = saved.modelPicker ?: chat.modelPicker, streamReplies = saved.streamReplies ?: chat.streamReplies))
+            }
             reportLanguage()
+        }
+    }
+
+    /** Applies at once. The switches the account keeps are saved to it, and go back when that fails. */
+    fun setChat(chat: ChatChoices) {
+        val before = settings.settings.value.chat
+        settings.setChat(chat)
+        // At once, so a second switch pressed right after builds on this one.
+        mutableState.update { it.copy(chat = chat) }
+        val change = AccountChat(chat.modelPicker.takeIf { it != before.modelPicker }, chat.streamReplies.takeIf { it != before.streamReplies })
+        // A server that keeps none leaves them on this device.
+        if (change == AccountChat() || (accountRead && state.value.account.chat == null)) return
+        chatChanges++
+        chatSaves++
+        mutableState.update { it.copy(chatFailed = false) }
+        scope.launch {
+            try {
+                // One after the other, so the last choice is what the account keeps.
+                if (savingChat.withLock { saveChat(change) }) return@launch
+                // A newer choice is not undone by an older one that failed.
+                val now = settings.settings.value.chat
+                settings.setChat(
+                    now.copy(
+                        modelPicker = if (now.modelPicker == change.modelPicker) before.modelPicker else now.modelPicker,
+                        streamReplies = if (now.streamReplies == change.streamReplies) before.streamReplies else now.streamReplies,
+                    ),
+                )
+                mutableState.update { it.copy(chatFailed = true) }
+            } finally {
+                chatSaves--
+            }
         }
     }
 

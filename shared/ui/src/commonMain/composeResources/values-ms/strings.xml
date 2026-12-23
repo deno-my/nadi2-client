@@ -65,4 +65,11 @@
     <string name="menu_search_chats">Cari Sembang</string>
     <string name="settings_time_zone_use">Guna %1$s</string>
     <string name="settings_saved_account">Bahasa dan zon waktu disimpan dalam akaun anda. E-mel dan rutin menggunakannya.</string>
+    <string name="settings_chat">Sembang</string>
+    <string name="settings_chat_enter">Hantar dengan Enter</string>
+    <string name="settings_chat_model_picker">Pemilih model dalam sembang</string>
+    <string name="settings_chat_stream">Papar balasan semasa ditulis</string>
+    <string name="settings_chat_tools">Tunjukkan aktiviti alat dan pemikiran</string>
+    <string name="settings_chat_web_images">Muatkan imej web secara automatik</string>
+    <string name="settings_chat_failed">Tidak dapat disimpan. Cuba lagi.</string>
 </resources>

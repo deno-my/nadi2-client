@@ -4,6 +4,7 @@ import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.Appearance
+import com.nadi2.client.data.settings.ChatChoices
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -27,7 +28,8 @@ class SettingsViewModelTest {
         signOut: suspend () -> Unit = { signOuts++ },
         saveZone: suspend (String) -> Boolean = { true },
         saveLanguage: suspend (AppLanguage) -> Boolean = { true },
-    ) = SettingsViewModel(store, "127.0.0.1:3100", loadAccount, signOut, saveZone, saveLanguage, { "Asia/Kuala_Lumpur" }, backgroundScope)
+        saveChat: suspend (AccountChat) -> Boolean = { true },
+    ) = SettingsViewModel(store, "127.0.0.1:3100", loadAccount, signOut, saveZone, saveLanguage, saveChat, { "Asia/Kuala_Lumpur" }, backgroundScope)
 
     @Test
     fun showsTheServerUntilTheAccountLoads() = runTest {
@@ -115,6 +117,54 @@ class SettingsViewModelTest {
         vm.setLanguage(AppLanguage.ENGLISH)
         runCurrent()
         assertEquals(listOf(AppLanguage.ENGLISH), saved)
+    }
+
+    @Test
+    fun theAccountsChatSwitchesComeFromItAndAreSavedToIt() = runTest {
+        val saved = mutableListOf<AccountChat>()
+        val vm = model(loadAccount = { AINA.copy(chat = AccountChat(streamReplies = false)) }, saveChat = { saved += it; true })
+        runCurrent()
+        assertEquals(ChatChoices(streamReplies = false), vm.state.value.chat)
+
+        vm.setChat(vm.state.value.chat.copy(modelPicker = false))
+        vm.setChat(vm.state.value.chat.copy(toolActivity = false))
+        vm.setChat(vm.state.value.chat.copy(enterSends = false))
+        runCurrent()
+        assertEquals(listOf(AccountChat(modelPicker = false)), saved)
+        assertEquals(ChatChoices(enterSends = false, modelPicker = false, streamReplies = false, toolActivity = false), AppSettingsStore(prefs, "en").settings.value.chat)
+    }
+
+    @Test
+    fun aChatSwitchThatCouldNotBeSavedGoesBack() = runTest {
+        val vm = model(loadAccount = { AINA.copy(chat = AccountChat()) }, saveChat = { false })
+        runCurrent()
+        vm.setChat(vm.state.value.chat.copy(streamReplies = false))
+        assertFalse(vm.state.value.chatFailed)
+        runCurrent()
+        assertTrue(vm.state.value.chatFailed)
+        assertTrue(vm.state.value.chat.streamReplies)
+    }
+
+    @Test
+    fun aSwitchChangedWhileTheAccountIsReadStays() = runTest {
+        val me = CompletableDeferred<Account?>()
+        val vm = model(loadAccount = { me.await() })
+        runCurrent()
+        vm.setChat(vm.state.value.chat.copy(modelPicker = false))
+        me.complete(AINA.copy(chat = AccountChat(modelPicker = true)))
+        runCurrent()
+        assertFalse(vm.state.value.chat.modelPicker)
+    }
+
+    @Test
+    fun aServerThatKeepsNoSwitchesLeavesThemOnTheDevice() = runTest {
+        val saved = mutableListOf<AccountChat>()
+        val vm = model(saveChat = { saved += it; false })
+        runCurrent()
+        vm.setChat(vm.state.value.chat.copy(modelPicker = false))
+        runCurrent()
+        assertEquals(emptyList(), saved)
+        assertFalse(vm.state.value.chat.modelPicker)
     }
 
     @Test

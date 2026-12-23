@@ -1,44 +1,48 @@
 package com.nadi2.client.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollToIndexAction
-import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
-import kotlin.test.assertFalse
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.withKeyDown
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.jsonPrimitive
-import kotlin.test.AfterTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class ChatScreenUiTest {
@@ -48,11 +52,18 @@ class ChatScreenUiTest {
     @AfterTest
     fun stop() = scope.cancel()
 
-    private fun ComposeUiTest.show(chat: FakeChat, wide: Boolean = true, onResubscribe: (() -> Unit)? = null) {
+    private val trip = listOf(
+        FakeChat.message("m1", 1, "user", "Plan a day in Penang"),
+        FakeChat.message("m2", 2, "bot", "Take the **early** ferry", "\"botId\":\"${FakeChat.BOT}\","),
+    )
+
+    private fun ComposeUiTest.show(chat: FakeChat, wide: Boolean = true, choices: ChatChoices = ChatChoices(), onResubscribe: (() -> Unit)? = null) {
         val store = chat.store(scope).also { it.start() }
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = if (wide) Nadi2FormFactor.DESKTOP else Nadi2FormFactor.TOUCH) {
-                ChatScreen(store, row.header(), wide = wide, onBack = {}, onResubscribe = onResubscribe)
+                CompositionLocalProvider(LocalChatChoices provides choices) {
+                    ChatScreen(store, row.header(), wide = wide, onBack = {}, onResubscribe = onResubscribe)
+                }
             }
         }
     }
@@ -91,6 +102,63 @@ class ChatScreenUiTest {
     }
 
     @Test
+    fun returnStartsANewLineWhenTurnedOffAndCommandReturnSends() = runComposeUiTest {
+        val chat = FakeChat()
+        show(chat, choices = ChatChoices(enterSends = false))
+        composer().performTextInput("One")
+        composer().performKeyInput { pressKey(Key.Enter) }
+        composer().performTextInput("Two")
+        assertEquals(0, chat.sent.size)
+        composer().performKeyInput { withKeyDown(Key.MetaLeft) { pressKey(Key.Enter) } }
+        waitUntil(timeoutMillis = 5_000) { chat.sent.size == 1 }
+        assertEquals("One\nTwo", chat.sent[0].getValue("text").jsonPrimitive.content)
+    }
+
+    @Test
+    fun onAPhoneTheReturnKeySendsOnlyWhenTurnedOn() = runComposeUiTest {
+        val chat = FakeChat()
+        show(chat, wide = false, choices = ChatChoices(enterSends = true))
+        composer().performTextInput("Hello")
+        composer().performImeAction()
+        waitUntil(timeoutMillis = 5_000) { chat.sent.size == 1 }
+    }
+
+    private val worked = listOf(
+        """{"id":"s1","threadId":"t","seq":1,"role":"bot","botId":"${FakeChat.BOT}","blocks":[{"kind":"steps","steps":[{"label":"Web search","count":1}]}],"createdAt":"2026-12-09T10:01:00.000Z"}""",
+        FakeChat.message("m2", 2, "bot", "Here is the plan", "\"botId\":\"${FakeChat.BOT}\","),
+    )
+
+    @Test
+    fun toolActivityShowsUnlessTurnedOff() = runComposeUiTest {
+        show(FakeChat(worked))
+        waitFor("Here is the plan")
+        onNodeWithContentDescription("1 step", substring = true).assertExists()
+    }
+
+    @Test
+    fun toolActivityIsLeftOutWhenTurnedOff() = runComposeUiTest {
+        show(FakeChat(worked), choices = ChatChoices(toolActivity = false))
+        waitFor("Here is the plan")
+        onNodeWithContentDescription("1 step", substring = true).assertDoesNotExist()
+    }
+
+    private val writing = ""","activeRuns":[{"id":"r1","userId":"u1","botId":"${FakeChat.BOT}","threadId":"t","taskId":"k","status":"running","trigger":"user","createdAt":"2026-12-09T10:05:00.000Z"}]"""
+    private val halfWritten = trip + """{"id":"progress:r1","threadId":"t","seq":3,"role":"bot","botId":"${FakeChat.BOT}","runId":"r1","blocks":[{"kind":"progress","text":"First, the ferry"}],"createdAt":"2026-12-09T10:05:00.000Z"}"""
+
+    @Test
+    fun aReplyShowsAsItIsWrittenUnlessTurnedOff() = runComposeUiTest {
+        show(FakeChat(halfWritten, writing))
+        waitFor("First, the ferry")
+    }
+
+    @Test
+    fun aReplyWaitsUntilItIsDoneWhenStreamingIsOff() = runComposeUiTest {
+        show(FakeChat(halfWritten, writing), choices = ChatChoices(streamReplies = false))
+        waitFor("Working")
+        onNodeWithText("First, the ferry").assertDoesNotExist()
+    }
+
+    @Test
     fun aReplyBeingMadeSaysWorking() = runComposeUiTest {
         val chat = FakeChat()
         show(chat)
@@ -117,11 +185,6 @@ class ChatScreenUiTest {
         waitFor(paused)
         onNodeWithText("Resubscribe").assertDoesNotExist()
     }
-
-    private val trip = listOf(
-        FakeChat.message("m1", 1, "user", "Plan a day in Penang"),
-        FakeChat.message("m2", 2, "bot", "Take the **early** ferry", "\"botId\":\"${FakeChat.BOT}\","),
-    )
 
     private fun ComposeUiTest.waitFor(text: String) = waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 

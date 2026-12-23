@@ -10,6 +10,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -24,6 +25,7 @@ import com.nadi2.client.data.auth.AccountSecurity
 import com.nadi2.client.data.auth.SubscriptionStore
 import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.Appearance
+import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.test.AfterTest
@@ -76,6 +78,23 @@ class DesktopSettingsUiTest {
         onNodeWithText("English").performClick()
         onNodeWithText("Bahasa Melayu").performClick()
         assertEquals(AppLanguage.MALAY, state.language)
+    }
+
+    @Test
+    fun theChatSwitchesChange() = runComposeUiTest {
+        var state by mutableStateOf(SettingsUiState(Account("Aina Rahman", "aina@example.com", "nadi2.test")))
+        val empty = SettingsPages("", Unit, null) {}
+        val account = account(FakeAccountSettings())
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                Box(Modifier.requiredSize(900.dp, 1000.dp)) {
+                    SettingsContent(state, account, {}, {}, {}, {}, models = empty, billing = empty, onChatChange = { state = state.copy(chat = it) })
+                }
+            }
+        }
+        for (name in listOf("Send with Enter", "Model picker in chat", "Stream replies", "Show tool activity and thinking", "Load web images automatically")) onNodeWithText(name).assertExists()
+        for (i in 0 until 5) onAllNodes(isToggleable())[i].performScrollTo().performClick()
+        assertEquals(ChatChoices(enterSends = false, modelPicker = false, streamReplies = false, toolActivity = false, webImages = false), state.chat)
     }
 
     @Test
@@ -138,7 +157,7 @@ class DesktopSettingsUiTest {
         onNodeWithContentDescription("Deletion code").assertDoesNotExist()
         onAllNodesWithText("Delete account")[1].assertIsNotEnabled()
 
-        onNodeWithText("Send deletion code").performClick()
+        onNodeWithText("Send deletion code").performScrollTo().performClick()
         onNodeWithContentDescription("Deletion code").performTextInput(" 123456 ")
         // Same button and same words after it was sent, as on the web.
         onNodeWithText("Send deletion code").assertExists()

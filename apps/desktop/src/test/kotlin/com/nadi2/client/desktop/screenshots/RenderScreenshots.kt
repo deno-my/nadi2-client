@@ -227,6 +227,9 @@ fun main(args: Array<String>) {
                 scene.press("Keep")
                 if (phone) scene.press("General")
             }) { Home(Destination.SETTINGS) }
+            shot("3a-preferences-chat", ready = inSettings, setup = { server.account = FakeAccount() }, interact = { scene ->
+                if (phone) scene.press("General")
+            }) { Home(Destination.SETTINGS) }
             if (phone) shot("3a-timezone", ready = inSettings, setup = inTokyo, interact = { scene ->
                 scene.press("Keep")
                 scene.press("General")

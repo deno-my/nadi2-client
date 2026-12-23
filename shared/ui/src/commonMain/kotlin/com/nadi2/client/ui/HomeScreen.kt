@@ -280,6 +280,7 @@ fun HomeScreen(
         val api = AppsApi(session.appTransport())
         AppCards(AppsViewModel(AppsStore(api, appSignInMode { url -> runCatching { browser.openUri(url) }.isSuccess }), appsScope))
     }
+    val appSettings by settings.settings.collectAsStateWithLifecycle()
     val appLogos = remember(signedIn) {
         AppLogoPainters(AppLogos(AppsApi(session.appTransport()), platformFileCacheDisk() ?: MemoryFileCacheDisk()))
     }
@@ -295,6 +296,7 @@ fun HomeScreen(
         LocalProviderConnect provides connect,
         LocalAppCards provides appCards,
         LocalAppLogos provides appLogos,
+        LocalChatChoices provides appSettings.chat,
     ) {
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
@@ -340,7 +342,7 @@ private fun HomeContent(
             settings,
             server = signedIn.config.host,
             loadAccount = {
-                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale) }
+                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies) }) }
             },
             signOut = { session.signOut() },
             saveZone = { zone ->
@@ -348,6 +350,7 @@ private fun HomeContent(
                 if (saved) HomeNoticesViewModel.keep(preferences, TimeZone.currentSystemDefault().id, zone)
                 saved
             },
+            saveChat = { session.appApi().preferencesUpdate(PreferencesUpdateRequest(chatPreferences = PreferencesUpdateRequest.ChatPreferences(it.modelPicker, it.streamReplies))) is Nadi2Result.Success },
             saveLanguage = { session.appApi().preferencesUpdate(PreferencesUpdateRequest(locale = it.tag)) is Nadi2Result.Success },
         )
     }
@@ -1202,7 +1205,8 @@ private fun WithBotModels(
     commands: AppCommands?,
     content: @Composable (modelButton: @Composable () -> Unit, modelMenu: @Composable () -> Unit, modelNotice: String?) -> Unit,
 ) {
-    if (bots == null || row.kind != ChatRow.Kind.BOT) {
+    // Turned off in Settings, its shortcuts go with it.
+    if (bots == null || row.kind != ChatRow.Kind.BOT || !LocalChatChoices.current.modelPicker) {
         content({}, {}, null)
         return
     }

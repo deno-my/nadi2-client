@@ -62,6 +62,7 @@ import com.nadi2.client.core.AppInfo
 import com.nadi2.client.core.appVersion
 import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.Appearance
+import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmDialog
@@ -80,6 +81,13 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.home_search
 import com.nadi2.client.ui.resources.settings_appearance
+import com.nadi2.client.ui.resources.settings_chat
+import com.nadi2.client.ui.resources.settings_chat_enter
+import com.nadi2.client.ui.resources.settings_chat_failed
+import com.nadi2.client.ui.resources.settings_chat_model_picker
+import com.nadi2.client.ui.resources.settings_chat_stream
+import com.nadi2.client.ui.resources.settings_chat_tools
+import com.nadi2.client.ui.resources.settings_chat_web_images
 import com.nadi2.client.ui.resources.settings_language
 import com.nadi2.client.ui.resources.settings_language_footer
 import com.nadi2.client.ui.resources.settings_preferences
@@ -163,6 +171,7 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, modifier: Modifier 
         onLanguageChange = viewModel::setLanguage,
         onTimeZoneChange = viewModel::setTimeZone,
         onSignOut = viewModel::requestSignOut,
+        onChatChange = viewModel::setChat,
         models = SettingsPages(
             title = providerPageTitle(providersState),
             page = providersState.page,
@@ -207,10 +216,11 @@ fun SettingsContent(
     models: SettingsPages,
     billing: SettingsPages,
     modifier: Modifier = Modifier,
+    onChatChange: (ChatChoices) -> Unit = {},
 ) {
     val ownPages: @Composable (SettingsPages) -> Unit = { key(it.page) { DesktopSettingsPage(it.title, modifier, it.onBack) { it.content() } } }
     when (val shown = state.shownPage) {
-        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut) }
+        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange) }
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
         // A place of its own here, outside Settings.
@@ -352,6 +362,7 @@ private fun GeneralSettings(
     onLanguageChange: (AppLanguage) -> Unit,
     onTimeZoneChange: (String) -> Unit,
     onSignOut: () -> Unit,
+    onChatChange: (ChatChoices) -> Unit,
 ) {
     val accountState by account.state.collectAsStateWithLifecycle()
     AccountSection(account, accountState, state.account)
@@ -375,6 +386,7 @@ private fun GeneralSettings(
         }
         if (state.zoneFailed) ErrorLine(stringResource(Res.string.zone_failed), Modifier.padding(top = Nadi2Spacing.sm))
     }
+    ChatSwitches(state.chat, state.chatFailed, onChatChange)
     SecuritySection(account, accountState)
     DeleteSection(account, accountState)
     AccountQuestions(account, accountState, state.account)
@@ -427,6 +439,28 @@ internal fun PhoneGeneral(state: SettingsUiState, viewModel: SettingsViewModel) 
             if (useDevice != null) row(useDevice, titleColor = link, onClick = { state.otherZone?.let(viewModel::setTimeZone) })
         }
         if (state.zoneFailed) ErrorLine(stringResource(Res.string.zone_failed), Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.sm))
+    }
+    ChatSwitches(state.chat, state.chatFailed, viewModel::setChat)
+}
+
+/** The switches for how chats look and behave. */
+@Composable
+private fun ChatSwitches(chat: ChatChoices, failed: Boolean, onChange: (ChatChoices) -> Unit) {
+    val desktop = Nadi2Theme.isDesktop
+    val enter = stringResource(Res.string.settings_chat_enter)
+    val picker = stringResource(Res.string.settings_chat_model_picker)
+    val stream = stringResource(Res.string.settings_chat_stream)
+    val tools = stringResource(Res.string.settings_chat_tools)
+    val images = stringResource(Res.string.settings_chat_web_images)
+    Column {
+        SettingsSection(stringResource(Res.string.settings_chat)) {
+            row(enter, trailing = SettingsTrailing.Switch(chat.enterSends ?: desktop) { onChange(chat.copy(enterSends = it)) })
+            row(picker, trailing = SettingsTrailing.Switch(chat.modelPicker) { onChange(chat.copy(modelPicker = it)) })
+            row(stream, trailing = SettingsTrailing.Switch(chat.streamReplies) { onChange(chat.copy(streamReplies = it)) })
+            row(tools, trailing = SettingsTrailing.Switch(chat.toolActivity) { onChange(chat.copy(toolActivity = it)) })
+            row(images, trailing = SettingsTrailing.Switch(chat.webImages) { onChange(chat.copy(webImages = it)) })
+        }
+        if (failed) ErrorLine(stringResource(Res.string.settings_chat_failed), Modifier.padding(start = if (desktop) 0.dp else Nadi2Spacing.lg, end = if (desktop) 0.dp else Nadi2Spacing.lg, top = Nadi2Spacing.sm))
     }
 }
 

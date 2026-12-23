@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -17,18 +19,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.icons.Nadi2Icons
-import com.nadi2.client.ui.theme.Nadi2Radius
-import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_attach
 import com.nadi2.client.ui.resources.chat_dictate
 import com.nadi2.client.ui.resources.chat_send
 import com.nadi2.client.ui.resources.chat_stop
+import com.nadi2.client.ui.theme.Nadi2Radius
+import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -51,6 +54,8 @@ fun Composer(
     streaming: Boolean = false,
     onStop: () -> Unit = {},
     hasFiles: Boolean = false,
+    /** The on-screen keyboard's return key sends. */
+    returnSends: Boolean = false,
     attachMenu: @Composable () -> Unit = {},
     /** The button that shows and changes the bot's model; a group has none. */
     model: @Composable () -> Unit = {},
@@ -82,6 +87,8 @@ fun Composer(
                     .padding(horizontal = if (desktop) 8.dp else 10.dp)
                     .padding(top = if (desktop) 6.dp else 7.dp, bottom = if (desktop) 2.dp else 4.dp),
                 singleLine = false,
+                keyboardOptions = if (returnSends) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
+                onKeyboardAction = if (returnSends) KeyboardActionHandler { onSend() } else null,
             )
             Box {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
