@@ -13,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.bots.BotModel
+import com.nadi2.client.data.bots.MAX_ROLE_BACKUPS
 import com.nadi2.client.data.models.ConnectionKind
 import com.nadi2.client.data.models.ModelRole
 import com.nadi2.client.data.models.ProviderConnection
@@ -127,6 +129,21 @@ class SpaceModelsUiTest {
         onNodeWithText("Flux OpenRouter (Work)").performClick()
         waitForIdle()
         assertEquals(roles.otherImage, roles.shownMedia.image.chosen)
+    }
+
+    @Test
+    fun aRoleOffersASixthFallbackAndStopsAtTen() = runComposeUiTest {
+        fun with(count: Int) = roles.roles.getValue(ModelRole.MAIN).let { it.copy(chosen = it.chosen.copy(backups = List(count) { n -> BotModel("openrouter", "m$n") }, maxBackups = MAX_ROLE_BACKUPS)) }
+        roles.roles[ModelRole.MAIN] = with(9)
+        show(Nadi2FormFactor.DESKTOP)
+        onNodeWithText("9 fallbacks").performClick()
+        onNodeWithText("Fallbacks, 9 of 10").assertExists()
+        onNodeWithText("Add fallback").performClick()
+        waitForIdle()
+        onNodeWithText("Claude Opus 5.5").performClick()
+        waitForIdle()
+        assertEquals(10, main.backups.size)
+        onNodeWithText("Add fallback").assertDoesNotExist()
     }
 
     @Test

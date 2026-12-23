@@ -55,7 +55,7 @@ class ModelRolesTest {
             """{"primary":{"provider":"anthropic","modelId":"sonnet","thinkingLevel":"high","creditOfferingId":"o1"},
                 "backups":[{"provider":"openrouter","modelId":"haiku","thinkingLevel":null,"credentialId":"c1"}],"deploymentPrimary":null,"seesImages":true,"later":1}""",
         ).role(ModelRole.MAIN).getOrNull()!!
-        assertEquals(BotModels(sonnet, listOf(haiku)), role.chosen)
+        assertEquals(BotModels(sonnet, listOf(haiku), maxBackups = 10), role.chosen)
         assertEquals(true, role.seesImages)
         assertEquals(listOf("GET /models/roles/main"), sent)
     }

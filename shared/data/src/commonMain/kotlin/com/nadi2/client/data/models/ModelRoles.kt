@@ -7,6 +7,7 @@ import com.nadi2.client.core.map
 import com.nadi2.client.data.bots.AppApiBotRepository.Companion.toChoices
 import com.nadi2.client.data.bots.BotModel
 import com.nadi2.client.data.bots.BotModels
+import com.nadi2.client.data.bots.MAX_ROLE_BACKUPS
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.bots.canonicalProvider
@@ -145,7 +146,7 @@ class AppApiModelRoles(private val transport: AppApiTransport) : ModelRolesApi {
 
     @Serializable
     private class RoleView(val primary: Choice?, val backups: List<Choice>, val deploymentPrimary: Choice? = null, val seesImages: Boolean? = null) {
-        fun toModels() = RoleModels(BotModels(primary?.toModel(), backups.map { it.toModel() }), deploymentPrimary?.toModel(), seesImages)
+        fun toModels() = RoleModels(BotModels(primary?.toModel(), backups.map { it.toModel() }, maxBackups = MAX_ROLE_BACKUPS), deploymentPrimary?.toModel(), seesImages)
     }
 
     @Serializable

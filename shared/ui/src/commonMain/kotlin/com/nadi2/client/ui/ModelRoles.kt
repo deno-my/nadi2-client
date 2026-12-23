@@ -49,6 +49,7 @@ import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.*
 import com.nadi2.client.ui.resources.bot_thinking_default
+import com.nadi2.client.ui.resources.role_fallbacks_of
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -142,7 +143,7 @@ internal fun RoleSetting(viewModel: SpaceModelsViewModel, state: SpaceModelsUiSt
                 Modifier.padding(start = if (desktop) Nadi2Spacing.lg else 0.dp, end = if (desktop) Nadi2Spacing.lg else 0.dp, top = if (desktop) 0.dp else 10.dp, bottom = Nadi2Spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(if (desktop) 6.dp else 0.dp),
             ) {
-                Text(stringResource(Res.string.role_fallbacks), Modifier.padding(start = if (desktop) 0.dp else Nadi2Spacing.lg), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption)
+                Text(stringResource(Res.string.role_fallbacks_of, models.backups.size, models.maxBackups), Modifier.padding(start = if (desktop) 0.dp else Nadi2Spacing.lg), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption)
                 models.backups.forEachIndexed { index, fallback ->
                     val target = ModelTarget.Backup(index)
                     Box {

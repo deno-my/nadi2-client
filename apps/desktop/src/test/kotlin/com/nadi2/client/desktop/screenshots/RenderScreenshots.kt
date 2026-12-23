@@ -238,8 +238,9 @@ fun main(args: Array<String>) {
             val billing = { scene: ImageComposeScene -> scene.press("Billing") }
             shot("2a-trial", ready = inSettings, setup = withCredit(""","state":"trialing","trialEndsAt":"${Clock.System.now() + 5.days}""""), interact = billing) { Home(Destination.SETTINGS) }
             shot("2d-credit-cards", ready = inSettings, setup = withCredit(""","bonusCredit":{"usd":0.99,"expiresAt":"2026-12-31T04:00:00Z"}"""), interact = billing) { Home(Destination.SETTINGS) }
-            if (phone) shot("2c-two-plans", ready = inSettings, setup = withCredit(""","subscriptionStore":"app_store""""), interact = { it.press("Billing") }) {
-                Home(Destination.SETTINGS)
+            // Over the chats: a real dialog covers the Settings sheet, which here would cover it.
+            if (phone) shot("2c-two-plans", ready = loaded) {
+                Home()
                 DialogScrim(onDismiss = {}) { TwoPlansContent({}, {}) }
             }
             val withRoles = { server.providers = FakeProviders(roles = true) }
@@ -263,6 +264,12 @@ fun main(args: Array<String>) {
                 scene.pressNamed("Claude Sonnet 5.5 options")
                 scene.press("Remove")
                 scene.settle(millis = 800)
+            }) { Home(Destination.SETTINGS) }
+            shot("4d-fallbacks-of-ten", ready = inSettings, setup = withRoles, interact = { scene ->
+                scene.press("Models")
+                scene.settle(millis = 800)
+                scene.reveal("Default models")
+                scene.press("2 fallbacks")
             }) { Home(Destination.SETTINGS) }
             if (!phone) shot("settings-models", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { scene ->
                 scene.press("Models")
