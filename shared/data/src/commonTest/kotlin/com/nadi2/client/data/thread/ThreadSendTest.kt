@@ -488,6 +488,39 @@ class ThreadSendTest {
         )
         val store = ThreadStore(server.api, target, backgroundScope)
         store.load()
-        assertEquals(listOf("one", "one\ntwo", null), store.state.value.messages.map { it.reply?.text })
+        assertEquals(listOf("one", null, null), store.state.value.messages.map { it.reply?.text })
+        assertEquals(listOf(emptyList(), listOf("one", "two"), emptyList()), store.state.value.messages.map { m -> m.quotes.map { it.text } })
+    }
+
+    @Test
+    fun severalQuotesGoWithTheirCommentsAndComeBackWithoutThemInTheText() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+        val quotes = listOf(QuotedPassage("m2", "the early ferry", "Is it full?"), QuotedPassage("m3", "Areca"))
+        assertTrue(store.send("Thanks", ReplyQuote("m9", "x"), quotes = quotes))
+        runCurrent()
+        val sent = body(server.bodies.single())
+        assertEquals("""[{"messageId":"m2","text":"the early ferry","comment":"Is it full?"},{"messageId":"m3","text":"Areca"}]""", sent["replyQuotes"].toString())
+        assertFalse("replyToMessageId" in sent || "replyQuote" in sent)
+
+        store.apply(decode(event(11, "thread.message.created", """{"seq":4,"role":"user","messageId":"m4","replyToMessageId":"m2","replyQuote":"the early ferry","replyQuotes":[{"messageId":"m2","quote":"the early ferry","comment":"Is it full?"},{"messageId":"m3","quote":"Areca"}],"blocks":[{"kind":"text","text":"Is it full?\n\nThanks"}]}""")))
+        val message = store.state.value.messages.single()
+        assertEquals("Thanks", message.plainText)
+        assertEquals(quotes, message.quotes)
+        assertEquals("> the early ferry\n\nIs it full?\n\n> Areca\n\nThanks", message.copyText)
+    }
+
+    @Test
+    fun quotesAloneAreAMessage() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+        assertTrue(store.send("", quotes = listOf(QuotedPassage("m2", "the early ferry", "Is it full?"))))
+        runCurrent()
+        assertFalse("text" in body(server.bodies.single()))
+        assertFalse(store.state.value.messages.single().isEmpty)
+        store.apply(decode(event(11, "thread.message.created", """{"seq":4,"role":"user","messageId":"m4","replyQuotes":[{"messageId":"m2","quote":"the early ferry","comment":"Is it full?"}],"blocks":[{"kind":"text","text":"Is it full?"}]}""")))
+        assertEquals("" to 1, store.state.value.messages.single().let { it.plainText to it.quotes.size })
     }
 }

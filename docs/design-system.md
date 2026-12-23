@@ -111,6 +111,8 @@ The pages before the chat list use `components/Forms.kt`: `SkyCard` (the card on
 
 `MenuRequest` describes a menu once; a computer draws it at the pointer, 188 wide with a second menu beside it, and a phone draws it as a card 262 wide that goes to the second menu in place. Groups are parted by a line, the choice in force has a check, and one that deletes for good is red. `ConfirmDialog` asks before archiving, clearing and deleting. `NameDialog` asks for a name.
 
+A quoted passage in the composer (`CiteTextField`) is a chip in the bot's colour at 15%, 22 high on a computer and 26 on touch, its label on the words' own line. A press opens the passage over it, with Show in chat and Remove. In a sent bubble each passage is one line with the quote mark, opened by a press, and its comment stands under it.
+
 The list for `/` and `@` (`ComposerPicker`) lies over the composer and is as wide. It never takes the focus. On a computer the row the keys or the pointer are on is white on blue; a phone lights none.
 
 ## Pages and videos

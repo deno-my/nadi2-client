@@ -103,19 +103,23 @@ fun UnreadDivider(modifier: Modifier = Modifier) {
 /**
  * Your own message: right-aligned, in [colors] (the bot's colour in a bot's chat, the neutral
  * grey in a group, see [com.nadi2.client.ui.theme.userBubbleColors]), at most 82% of the width
- * on touch and 70% on desktop. [copyText] gives it the message menu, which copies that.
+ * on touch and 70% on desktop, with what it quotes [above] its text. [copyText] gives it the message menu, which copies that.
  */
 @Composable
-fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier, copyText: String? = null) {
+fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier, copyText: String? = null, above: (@Composable () -> Unit)? = null) {
     val dimens = Nadi2Theme.dimens
     BubbleSlot(dimens.userBubbleMaxFraction, atEnd = true, copyText, modifier) {
-        Box(
+        Column(
             Modifier
                 .jumpRing()
                 .clip(RoundedCornerShape(Nadi2Radius.bubble))
                 .background(colors.background)
                 .padding(horizontal = 14.dp, vertical = 9.dp),
-        ) { Text(AnnotatedString(text).findMarked(0), color = colors.foreground, style = Nadi2Theme.type.body) }
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            above?.invoke()
+            if (above == null || text.isNotBlank()) Text(AnnotatedString(text).findMarked(0), color = colors.foreground, style = Nadi2Theme.type.body)
+        }
     }
 }
 

@@ -354,8 +354,8 @@ class ThreadStore(
                 val older = result.value.messages.map {
                     ChatMessage.from(
                         it.id, it.seq, it.role, it.blocks, it.createdAt, it.botId, it.author?.name, it.runId,
-                        it.replyToMessageId, it.replyQuotes?.map { q -> q.quote } ?: listOf(it.replyQuote),
-                        hasReplyQuotes = !it.replyQuotes.isNullOrEmpty(), authorId = it.author?.id,
+                        it.replyToMessageId, it.replyQuote, it.replyQuotes.orEmpty().map { q -> QuotedPassage(q.messageId, q.quote, q.comment) },
+                        authorId = it.author?.id,
                     )
                 }
                 mutableState.update { s ->
@@ -409,8 +409,10 @@ class ThreadStore(
                     authorId = (payload["author"] as? JsonObject)?.string("id"),
                     runId = event.runId,
                     replyToMessageId = payload.string("replyToMessageId"),
-                    quotes = (payload["replyQuotes"] as? JsonArray)?.map { (it as? JsonObject)?.string("quote") } ?: listOf(payload.string("replyQuote")),
-                    hasReplyQuotes = (payload["replyQuotes"] as? JsonArray)?.isNotEmpty() == true,
+                    replyQuote = payload.string("replyQuote"),
+                    quotes = (payload["replyQuotes"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { q ->
+                        q.string("quote")?.let { QuotedPassage(q.string("messageId").orEmpty(), it, q.string("comment")) }
+                    },
                 )
                 mutableState.update { s ->
                     // Sent from another device to a bot at work here.
@@ -541,12 +543,13 @@ class ThreadStore(
      * the server's copy replaces it when it arrives. While a bot works it is queued until the bot
      * takes it, between two steps of its turn or after it. Files still uploading are waited for, and
      * a failed one is tried once more. [connectionIds] are the connections the message names with
-     * `@`. Returns false when there is neither text nor a file.
+     * `@`, and [quotes] the passages it answers one by one, in place of [reply]. Returns false when there is
+     * neither text, a file nor a quote.
      */
-    fun send(text: String, reply: ReplyQuote? = null, connectionIds: List<String> = emptyList()): Boolean {
+    fun send(text: String, reply: ReplyQuote? = null, connectionIds: List<String> = emptyList(), quotes: List<QuotedPassage> = emptyList()): Boolean {
         val body = text.trim()
         val attached = if (files?.state?.value?.files.isNullOrEmpty()) emptyList() else files!!.take()
-        if (body.isEmpty() && attached.isEmpty()) return false
+        if (body.isEmpty() && attached.isEmpty() && quotes.isEmpty()) return false
         val nonce = secureRandomBytes(16).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         val busy = busyRuns()
         val message = ChatMessage(
@@ -559,7 +562,8 @@ class ThreadStore(
             createdAt = Clock.System.now(),
             delivery = Delivery.SENDING,
             clientNonce = nonce,
-            reply = reply,
+            reply = reply.takeIf { quotes.isEmpty() },
+            quotes = quotes,
             sentDuring = busy,
             queued = busy.isNotEmpty(),
         )
@@ -618,6 +622,7 @@ class ThreadStore(
             mentions = outgoingConnections[message.id]?.map { id -> JsonObject(mapOf("kind" to JsonPrimitive("connector"), "id" to JsonPrimitive(id))) },
             replyToMessageId = message.reply?.messageId,
             replyQuote = message.reply?.sent,
+            replyQuotes = message.quotes.mapNotNull { q -> q.sent?.let { ThreadsSendRequest.ReplyQuotesItem(q.messageId, it, q.comment?.ifBlank { null }) } }.ifEmpty { null },
             clientNonce = message.clientNonce,
         )
         when (val result = api.threadsSend(request)) {
@@ -967,9 +972,9 @@ class ThreadStore(
             }
         }
 
-        /** Whether the server's [stored] message is the copy of [sending]: the same text and as many files. */
+        /** Whether the server's [stored] message is the copy of [sending]: the same text, and as many files and quotes. */
         private fun sameMessage(sending: ChatMessage, stored: ChatMessage): Boolean =
-            sending.plainText.trim() == stored.plainText.trim() && sending.fileCount == stored.fileCount
+            sending.plainText.trim() == stored.plainText.trim() && sending.fileCount == stored.fileCount && sending.quotes.size == stored.quotes.size
 
         private val ChatMessage.fileCount: Int get() = parts.count { it is MessagePart.Image || it is MessagePart.File }
 
@@ -992,4 +997,4 @@ class ThreadStore(
 }
 
 internal fun ThreadsGetResponse.MessagesItem.toChatMessage() =
-    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuotes?.map { it.quote } ?: listOf(replyQuote), hasReplyQuotes = !replyQuotes.isNullOrEmpty(), authorId = author?.id)
+    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id)

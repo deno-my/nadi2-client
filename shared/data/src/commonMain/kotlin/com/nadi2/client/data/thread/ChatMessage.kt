@@ -216,13 +216,18 @@ enum class Delivery { SENT, SENDING, FAILED }
 /** What a message answers: the [text] of message [messageId], a passage picked in it or, when [whole], its first line. */
 data class ReplyQuote(val messageId: String, val text: String, val whole: Boolean = false) {
     /** [text] as the server takes it: at most 2,000 characters, and no half of a surrogate pair at the end. */
-    internal val sent: String?
-        get() = if (whole) null else text.trim().take(MAX_LENGTH).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }.ifEmpty { null }
-
-    private companion object {
-        const val MAX_LENGTH = 2_000
-    }
+    internal val sent: String? get() = if (whole) null else quoted(text)
 }
+
+/** One of the passages a message quotes, and what it says about that one. */
+data class QuotedPassage(val messageId: String, val text: String, val comment: String? = null) {
+    internal val sent: String? get() = quoted(text)
+}
+
+private const val QUOTE_MAX_LENGTH = 2_000
+
+private fun quoted(text: String): String? =
+    text.trim().take(QUOTE_MAX_LENGTH).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }.ifEmpty { null }
 
 /** One message of a chat. */
 data class ChatMessage(
@@ -244,12 +249,12 @@ data class ChatMessage(
     val clientNonce: String? = null,
     /** For a message that could not be sent: why. */
     val sendError: String? = null,
-    /** The passage this message answers. */
+    /** The message, or the passage of it, this message answers. */
     val reply: ReplyQuote? = null,
+    /** The passages it quotes, each with its comment; [parts] do not repeat those. */
+    val quotes: List<QuotedPassage> = emptyList(),
     /** The message this one answers or reacts to, as the server links them. */
     val replyToMessageId: String? = null,
-    /** It quotes one or more passages, so even one emoji is a message and not a reaction. */
-    val hasReplyQuotes: Boolean = false,
     /** What the transcript's rules read from the raw blocks, which [parts] leave out. */
     val blocks: BlockFacts = BlockFacts(),
     /** For a message of yours: the runs at work when it was sent that have not taken it, by run id. */
@@ -265,7 +270,14 @@ data class ChatMessage(
     /** The message's text parts joined, for matching and previews. */
     val plainText: String get() = parts.filterIsInstance<MessagePart.Text>().joinToString("\n") { it.text }
 
-    val isEmpty: Boolean get() = parts.isEmpty()
+    /** It quotes one or more passages, so even one emoji is a message and not a reaction. */
+    val hasReplyQuotes: Boolean get() = quotes.isNotEmpty()
+
+    val isEmpty: Boolean get() = parts.isEmpty() && quotes.isEmpty()
+
+    /** What copying it takes: each passage as a Markdown quote with its comment, then the rest. */
+    val copyText: String
+        get() = (quotes.map { q -> listOfNotNull(q.text.asMarkdownQuote(), q.comment).joinToString("\n\n") } + parts.copyText()).filter { it.isNotBlank() }.joinToString("\n\n")
 
     companion object {
         /** Builds a message from the App API's message fields; [blocks] are the raw blocks. */
@@ -279,24 +291,23 @@ data class ChatMessage(
             authorName: String? = null,
             runId: String? = null,
             replyToMessageId: String? = null,
-            /** The passages it answers, one or several. */
-            quotes: List<String?> = emptyList(),
-            /** The server sent `replyQuotes` with at least one quote. */
-            hasReplyQuotes: Boolean = false,
+            /** The one passage an older message answers. */
+            replyQuote: String? = null,
+            quotes: List<QuotedPassage> = emptyList(),
             authorId: String? = null,
         ): ChatMessage = ChatMessage(
             id = id,
             seq = seq,
             role = MessageRole.of(role),
-            parts = blocks.mapNotNull(::partOf),
+            parts = blocks.mapNotNull(::partOf).withoutComments(quotes),
             createdAt = createdAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
             botId = botId,
             authorName = authorName,
             authorId = authorId,
             runId = runId,
-            reply = quotes.filterNot { it.isNullOrBlank() }.joinToString("\n").takeIf { it.isNotEmpty() }?.let { ReplyQuote(replyToMessageId.orEmpty(), it) },
+            reply = replyQuote?.takeIf { it.isNotBlank() && quotes.isEmpty() }?.let { ReplyQuote(replyToMessageId.orEmpty(), it) },
+            quotes = quotes,
             replyToMessageId = replyToMessageId?.takeIf { it.isNotEmpty() },
-            hasReplyQuotes = hasReplyQuotes,
             blocks = BlockFacts.of(blocks),
         )
 
@@ -377,6 +388,20 @@ data class ChatMessage(
 
         /** Reads the blocks of an event payload, which hold the same shapes as messages. */
         fun blocksOf(payload: JsonObject): List<JsonElement> = (payload["blocks"] as? JsonArray)?.toList().orEmpty()
+    }
+}
+
+/** [this] with a `>` before each line. */
+fun String.asMarkdownQuote(): String = trim().lineSequence().joinToString("\n") { "> $it".trimEnd() }
+
+/** The server stores the comments ahead of a message's own words, for older apps and search; here each shows under its passage. */
+private fun List<MessagePart>.withoutComments(quotes: List<QuotedPassage>): List<MessagePart> {
+    val first = firstOrNull() as? MessagePart.Text ?: return this
+    val comments = quotes.mapNotNull { it.comment }.joinToString("\n\n").ifEmpty { return this }
+    return when {
+        first.text == comments -> drop(1)
+        first.text.startsWith("$comments\n\n") -> listOf(MessagePart.Text(first.text.removePrefix("$comments\n\n"))) + drop(1)
+        else -> this
     }
 }
 

@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.KeyboardActionHandler
-import androidx.compose.foundation.text.input.OutputTransformation
-import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -24,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
@@ -56,12 +51,10 @@ fun Composer(
     streaming: Boolean = false,
     onStop: () -> Unit = {},
     hasFiles: Boolean = false,
-    /** The on-screen keyboard's return key sends. */
-    returnSends: Boolean = false,
-    /** Sees every edit of the text before it is made. */
-    inputTransformation: InputTransformation? = null,
-    /** Styles the text as shown, such as the names of picked apps. */
-    outputTransformation: OutputTransformation? = null,
+    /** Another text field in place of the plain one, given its modifier: the chat's, with quoted passages in it. */
+    field: (@Composable (Modifier) -> Unit)? = null,
+    /** Just before the send button, such as how much of a limit is used. */
+    beforeSend: @Composable () -> Unit = {},
     attachMenu: @Composable () -> Unit = {},
     /** The button that shows and changes the bot's model; a group has none. */
     model: @Composable () -> Unit = {},
@@ -85,19 +78,12 @@ fun Composer(
                 .padding(if (desktop) 6.dp else 5.dp),
             verticalArrangement = Arrangement.spacedBy(if (desktop) 2.dp else 0.dp),
         ) {
-            PlainTextField(
-                state, placeholder, Nadi2Theme.type.body,
-                Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focus)
-                    .padding(horizontal = if (desktop) 8.dp else 10.dp)
-                    .padding(top = if (desktop) 6.dp else 7.dp, bottom = if (desktop) 2.dp else 4.dp),
-                singleLine = false,
-                inputTransformation = inputTransformation,
-                outputTransformation = outputTransformation,
-                keyboardOptions = if (returnSends) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
-                onKeyboardAction = if (returnSends) KeyboardActionHandler { onSend() } else null,
-            )
+            val fieldModifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focus)
+                .padding(horizontal = if (desktop) 8.dp else 10.dp)
+                .padding(top = if (desktop) 6.dp else 7.dp, bottom = if (desktop) 2.dp else 4.dp)
+            if (field != null) field(fieldModifier) else PlainTextField(state, placeholder, Nadi2Theme.type.body, fieldModifier, singleLine = false)
             Box {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (onAttach != null) {
@@ -116,6 +102,7 @@ fun Composer(
                             size = if (desktop) 32.dp else 34.dp, iconSize = if (desktop) 17.dp else 19.dp,
                         )
                     }
+                    beforeSend()
                     // Send stays beside Stop, so a message can go to a bot while it works.
                     if (streaming) SendButton(Nadi2Icons.Square, stringResource(Res.string.chat_stop), onStop, iconSize = 18.dp, filledIcon = true, quiet = true)
                     SendButton(

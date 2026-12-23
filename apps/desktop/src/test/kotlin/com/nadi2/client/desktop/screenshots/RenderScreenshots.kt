@@ -630,6 +630,15 @@ fun main(args: Array<String>) {
             }
             chatShot("composer-mention", wideTable) { it.typeInto("", "Find the hotel notes in @") }
             chatShot("chat-new-line", NEW_LINE, setup = { server.unreadAfterSeq = 2 })
+            val quoteTwo = { scene: ImageComposeScene ->
+                scene.quote("The 6:30 ferry", phone)
+                scene.typeOn("Is there an earlier one?")
+                scene.quote("The last one back", phone)
+                scene.typeOn("Book it")
+            }
+            chatShot("chat-quotes", NEW_LINE, interact = quoteTwo)
+            chatShot("chat-quotes-open", NEW_LINE) { quoteTwo(it); it.pressNamed("Quote: The 6:30 ferry") }
+            chatShot("chat-quotes-sent", QUOTES_SENT) { it.pressNamed("Quote: The 6:30 ferry") }
             for ((screen, steps) in STEP_SCREENS) {
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = steps.json() }, interact = { scene ->
                     if (steps.open) scene.press(steps.line)
@@ -1048,6 +1057,33 @@ private fun ImageComposeScene.typeInto(label: String, text: String) {
     config[SemanticsActions.RequestFocus].action?.invoke()
     config[SemanticsActions.SetText].action?.invoke(AnnotatedString(text))
     settle(millis = 200)
+}
+
+/** Types [text] at the cursor of the last field. */
+private fun ImageComposeScene.typeOn(text: String) {
+    nodes().last { n -> SemanticsActions.InsertTextAtCursor in n.config }.config[SemanticsActions.InsertTextAtCursor].action?.invoke(AnnotatedString(text))
+    settle(millis = 200)
+}
+
+/** Selects the text of the message that starts with [text] and quotes it. */
+private fun ImageComposeScene.quote(text: String, touch: Boolean) {
+    if (touch) {
+        openMessageMenu(text, touch = true)
+        press("Select text")
+    } else {
+        val at = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }.boundsInRoot
+        val primary = PointerButtons(isPrimaryPressed = true)
+        sendPointerEvent(PointerEventType.Move, at.centerLeft)
+        sendPointerEvent(PointerEventType.Press, at.centerLeft + Offset(1f, 0f), buttons = primary)
+        for (i in 1..10) {
+            sendPointerEvent(PointerEventType.Move, at.centerLeft + Offset((at.width - 2f) * i / 10, 0f), buttons = primary)
+            render(clock)
+        }
+        sendPointerEvent(PointerEventType.Release, at.centerRight - Offset(2f, 0f))
+        settle(millis = 200)
+        openMessageMenu(text, touch = false)
+    }
+    press("Quote")
 }
 
 /** The mockup on the left, the render on the right, on a neutral grey, same scale. */

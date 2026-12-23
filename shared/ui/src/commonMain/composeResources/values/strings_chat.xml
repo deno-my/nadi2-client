@@ -142,4 +142,16 @@
     <string name="side_chat_needs_message">Send a message before starting a side chat.</string>
     <string name="side_chat_text_only">Open Side chat first to attach files or reply.</string>
     <string name="side_chat_not_started">Couldn’t start the side chat.</string>
+    <string name="quote_chip">Quote: %1$s</string>
+    <string name="quote_chip_open">Show the passage</string>
+    <string name="quote_show_in_chat">Show in chat</string>
+    <string name="quote_remove">Remove</string>
+    <string name="quote_open">Open</string>
+    <string name="quote_closed">Closed</string>
+    <string name="quote_too_many">A reply can quote up to %1$d passages.</string>
+    <string name="quote_too_long">What you say about a quote can be up to %1$d characters.</string>
+    <plurals name="quote_count">
+        <item quantity="one">%1$d quote</item>
+        <item quantity="other">%1$d quotes</item>
+    </plurals>
 </resources>

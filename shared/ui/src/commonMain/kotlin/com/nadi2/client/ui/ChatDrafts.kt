@@ -14,12 +14,18 @@ import com.nadi2.client.data.thread.FileUploader
 import com.nadi2.client.data.thread.MentionApp
 import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.Skill
+import com.nadi2.client.ui.quotes.CiteDraft
 import kotlinx.coroutines.CoroutineScope
 
-/** What waits in one chat's composer: the text typed, the [files] attached and the passage quoted. */
+/** What waits in one chat's composer: the text typed, the passages quoted in it and the [files] attached. */
 @Stable
 class ChatDraft(val files: ComposerFiles? = null) {
     val text = TextFieldState()
+
+    /** The passages quoted in [text], where each stands as a chip. */
+    val cites = CiteDraft()
+
+    /** The whole message the next one answers. */
     var quote: ReplyQuote? by mutableStateOf(null)
 
     /** The skills picked with `/`, sent before the text. */

@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
-import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
@@ -121,7 +120,6 @@ internal fun PlainTextField(
     inputTransformation: InputTransformation? = null,
     label: String? = null,
     onKeyboardAction: KeyboardActionHandler? = null,
-    outputTransformation: OutputTransformation? = null,
 ) {
     val colors = Nadi2Theme.colors
     // Derived, so typing recomposes the field only when it becomes empty or stops being empty.
@@ -132,7 +130,6 @@ internal fun PlainTextField(
             state = state,
             enabled = enabled,
             inputTransformation = inputTransformation,
-            outputTransformation = outputTransformation,
             lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
             keyboardOptions = keyboardOptions,
             onKeyboardAction = onKeyboardAction,

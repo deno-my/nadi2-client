@@ -61,6 +61,13 @@ internal val NEW_LINE = CardScreen(
     listOf(said("I will tell you when they change."), said("The 6:30 ferry now leaves at 6:45."), said("The last one back is at 23:10 on weekends.")), status = null,
 )
 
+/** The same replies, with a message that quotes two of them. */
+internal val QUOTES_SENT = CardScreen(
+    FakeBots.TRAVEL, "Watch the ferry times for me.", NEW_LINE.blocks, status = null,
+    after = """"replyToMessageId":"c3","replyQuotes":[{"messageId":"c3","quote":"The 6:30 ferry now leaves at 6:45, and the one after it at 7:20 from the same pier.","comment":"Is there an earlier one?"},""" +
+        """{"messageId":"c4","quote":"The last one back is at 23:10 on weekends."}],"blocks":[{"kind":"text","text":"Is there an earlier one?\n\nThanks, book both for me."}]""",
+)
+
 private const val FLOW = """Here is how the refund goes:
 
 ```mermaid

@@ -134,4 +134,15 @@
     <string name="side_chat_needs_message">Hantar mesej sebelum memulakan chat sampingan.</string>
     <string name="side_chat_text_only">Buka Chat sampingan dahulu untuk melampirkan fail atau membalas.</string>
     <string name="side_chat_not_started">Tidak dapat memulakan chat sampingan.</string>
+    <string name="quote_chip">Petikan: %1$s</string>
+    <string name="quote_chip_open">Tunjuk petikan</string>
+    <string name="quote_show_in_chat">Tunjuk dalam chat</string>
+    <string name="quote_remove">Buang</string>
+    <string name="quote_open">Dibuka</string>
+    <string name="quote_closed">Ditutup</string>
+    <string name="quote_too_many">Satu balasan boleh memetik sehingga %1$d petikan.</string>
+    <string name="quote_too_long">Komen anda pada satu petikan boleh sehingga %1$d aksara.</string>
+    <plurals name="quote_count">
+        <item quantity="other">%1$d petikan</item>
+    </plurals>
 </resources>

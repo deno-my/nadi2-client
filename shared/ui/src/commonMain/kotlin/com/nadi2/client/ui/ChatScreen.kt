@@ -23,7 +23,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -55,23 +58,25 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.data.bots.isBotPhoto
+import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatMessage
@@ -81,15 +86,15 @@ import com.nadi2.client.data.thread.LiveCalls
 import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
+import com.nadi2.client.data.thread.OutgoingText
 import com.nadi2.client.data.thread.PeerLine
 import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.ReactionCount
 import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.RunFailure
-import com.nadi2.client.data.thread.ThreadState
-import com.nadi2.client.data.thread.OutgoingText
 import com.nadi2.client.data.thread.SideChat
 import com.nadi2.client.data.thread.SlashAction
+import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.data.thread.copyText
@@ -137,14 +142,15 @@ import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
 import com.nadi2.client.ui.components.PageCard
 import com.nadi2.client.ui.components.PaneHeader
+import com.nadi2.client.ui.components.QueuedLine
 import com.nadi2.client.ui.components.ReactionChips
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.UnreadDivider
 import com.nadi2.client.ui.components.UserBubble
 import com.nadi2.client.ui.components.WorkingRow
+import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.components.rememberAwayFromNewest
-import com.nadi2.client.ui.components.QueuedLine
 import com.nadi2.client.ui.files.ChatFileHost
 import com.nadi2.client.ui.files.FileCard
 import com.nadi2.client.ui.files.ImageViewerHost
@@ -162,12 +168,13 @@ import com.nadi2.client.ui.pages.LocalPagePreviews
 import com.nadi2.client.ui.pages.PageContent
 import com.nadi2.client.ui.pages.PagePreviewCard
 import com.nadi2.client.ui.pages.PhonePageBar
+import com.nadi2.client.ui.quotes.ANSWER_COUNTER_FROM
+import com.nadi2.client.ui.quotes.ANSWER_LIMIT
+import com.nadi2.client.ui.quotes.CiteTextField
+import com.nadi2.client.ui.quotes.MAX_CITES
+import com.nadi2.client.ui.quotes.Passage
+import com.nadi2.client.ui.quotes.citeInto
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.side_chat_text_only
-import com.nadi2.client.ui.resources.side_chat_not_started
-import com.nadi2.client.ui.resources.side_chat_needs_message
-import com.nadi2.client.ui.resources.side_chat_close
-import com.nadi2.client.ui.resources.composer_side_chat
 import com.nadi2.client.ui.resources.billing_resubscribe
 import com.nadi2.client.ui.resources.card_waiting_for_you
 import com.nadi2.client.ui.resources.chat_attachment_file
@@ -192,9 +199,16 @@ import com.nadi2.client.ui.resources.chat_open_bot_profile
 import com.nadi2.client.ui.resources.chat_say_hello
 import com.nadi2.client.ui.resources.chat_sending
 import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.composer_side_chat
 import com.nadi2.client.ui.resources.home_back_unread
 import com.nadi2.client.ui.resources.home_working
 import com.nadi2.client.ui.resources.pins_gone
+import com.nadi2.client.ui.resources.quote_too_long
+import com.nadi2.client.ui.resources.quote_too_many
+import com.nadi2.client.ui.resources.side_chat_close
+import com.nadi2.client.ui.resources.side_chat_needs_message
+import com.nadi2.client.ui.resources.side_chat_not_started
+import com.nadi2.client.ui.resources.side_chat_text_only
 import com.nadi2.client.ui.resources.viewer_by
 import com.nadi2.client.ui.resources.viewer_you
 import com.nadi2.client.ui.theme.Nadi2Layout
@@ -486,6 +500,8 @@ fun ChatScreen(
     val enterSends = choices.enterSends ?: wide
     // Why `/btw` did not start a side chat, until the next send.
     var sideNotice by remember(store) { mutableStateOf<String?>(null) }
+    // Why a passage or what was typed about one was not taken, until the next.
+    var quoteNotice by remember(store) { mutableStateOf<String?>(null) }
     var sideStarting by remember(store) { mutableStateOf(false) }
     val sideTexts = listOf(Res.string.side_chat_needs_message, Res.string.side_chat_text_only, Res.string.side_chat_not_started).map { stringResource(it) }
     val startSideChat: (OutgoingText) -> Unit = { question ->
@@ -493,7 +509,7 @@ fun ChatScreen(
         sideNotice = null
         if (at == null) {
             sideNotice = sideTexts[0]
-        } else if (question.text.isNotEmpty() && (draft.quote != null || store.files?.state?.value?.files?.isNotEmpty() == true)) {
+        } else if (question.text.isNotEmpty() && (draft.quote != null || draft.cites.chipCount(draft.text.text) > 0 || store.files?.state?.value?.files?.isNotEmpty() == true)) {
             sideNotice = sideTexts[1]
         } else if (sideChats != null && !sideStarting) {
             sideStarting = true
@@ -510,14 +526,16 @@ fun ChatScreen(
     LaunchedEffect(sideChats) { sideChats?.store?.load() }
     val send: () -> Unit = send@{
         sideNotice = null
+        quoteNotice = null
         val asked = if (sideChats == null) null else sideChatQuestion(draft.text.text.toString())
         if (asked != null) {
             startSideChat(outgoingText(asked, draft.skills, draft.apps))
             if (asked.isEmpty()) draft.text.clearText()
             return@send
         }
-        val outgoing = outgoingText(draft.text.text.toString(), draft.skills, draft.apps)
-        if (store.send(outgoing.text, draft.quote, outgoing.connectionIds)) {
+        val cited = draft.cites.serialise(draft.text.text)
+        val outgoing = outgoingText(cited.text, draft.skills, draft.apps, cited.quotes.mapNotNull { it.comment })
+        if (store.send(outgoing.text, draft.quote, outgoing.connectionIds, cited.quotes)) {
             draft.sent()
         }
     }
@@ -529,9 +547,25 @@ fun ChatScreen(
     }
     val composerPicker = rememberComposerPicker(draft, allOffers)
     val composerFocus = remember { FocusRequester() }
+    val tooManyQuotes = stringResource(Res.string.quote_too_many, MAX_CITES)
+    val tooLongComment = stringResource(Res.string.quote_too_long, ANSWER_LIMIT)
     val onQuote: ((ReplyQuote) -> Unit)? = if (readOnlyBanner != null) null else { quote ->
-        draft.quote = quote
+        quoteNotice = null
+        val text = draft.text.text
+        if (quote.whole) {
+            // A reply to a whole message quotes nothing, so it takes the place of any quotes. What was typed stays.
+            if (draft.cites.chipCount(text) > 0) draft.text.setTextAndPlaceCursorAtEnd(draft.cites.withoutChips(text))
+            draft.quote = quote
+        } else if (draft.cites.spans(text).none { draft.cites.passage(it.chip)?.let { p -> p.messageId == quote.messageId && p.text == quote.text } == true }) {
+            if (citeInto(draft.text, draft.cites, Passage(quote.text, quote.messageId, pinDetail(quote.messageId).orEmpty()))) draft.quote = null else quoteNotice = tooManyQuotes
+        }
         composerFocus.requestFocus()
+    }
+    val showInChat: (String) -> Unit = { id ->
+        scope.launch {
+            pinNotice = null
+            if (store.reveal(id)) jumpTo = id else pinNotice = goneNotice
+        }
     }
     val files = store.files
     val filesState by (files?.state ?: remember { MutableStateFlow(ComposerFilesState()) }).collectAsState()
@@ -771,6 +805,7 @@ fun ChatScreen(
                                                         MessageRow(
                                                             item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold, onReact = onReact,
                                                             onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
+                                                            onShowInChat = showInChat,
                                                             sideChats = sideLines[item.message.id].orEmpty(), onOpenSideChat = { sideChats?.open(it) },
                                                         )
                                                     }
@@ -813,7 +848,7 @@ fun ChatScreen(
                 Modifier.onSizeChanged { composerHeight = it.height }.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide && !narrow) 18.dp else if (wide) 12.dp else 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                (state.notice ?: sideNotice ?: pinsState?.notice ?: pinNotice ?: modelNotice)?.let {
+                (state.notice ?: sideNotice ?: quoteNotice ?: pinsState?.notice ?: pinNotice ?: modelNotice)?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
                 if (botsPaused) BotsPausedCard(onResubscribe, Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified))
@@ -823,9 +858,18 @@ fun ChatScreen(
                         draft.text,
                         placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
                         onSend = send,
-                        returnSends = enterSends && !wide,
-                        inputTransformation = pasteWatch,
-                        outputTransformation = if (picked.isEmpty()) null else MentionColors(picked, colors.link),
+                        field = { modifier ->
+                            CiteTextField(
+                                draft.text, draft.cites, stringResource(Res.string.chat_composer_placeholder, header.title), modifier,
+                                tint = quoteTint(header), onShowInChat = { showInChat(it.messageId) }, onTooLong = { quoteNotice = tooLongComment },
+                                inputTransformation = pasteWatch,
+                                outputTransformation = if (picked.isEmpty()) null else MentionColors(picked, colors.link),
+                                // The on-screen keyboard's return key sends.
+                                keyboardOptions = if (enterSends && !wide) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
+                                onKeyboardAction = if (enterSends && !wide) KeyboardActionHandler { send() } else null,
+                            )
+                        },
+                        beforeSend = { CommentCounter(draft) },
                         modifier = Modifier
                             .onPreviewKeyEvent { event ->
                                 when {
@@ -903,6 +947,20 @@ fun ChatScreen(
         if (windowViewer == null) ImageViewerLayer(paneViewer)
     }
     }
+}
+
+/** What marks a quoted passage in the composer: the bot's own colour, or the link colour in a group. */
+@Composable
+private fun quoteTint(header: ChatHeader): Color =
+    if (header.group || header.botColor == null || isBotPhoto(header.botColor)) Nadi2Theme.colors.link else botLook(header.botColor, id = "").color
+
+/** How much of the comment being typed on a quote is used, near its limit. */
+@Composable
+private fun CommentCounter(draft: ChatDraft) {
+    val length by remember(draft) { derivedStateOf { draft.cites.spanAt(draft.text.text, draft.text.selection.max)?.answerLength ?: 0 } }
+    if (length < ANSWER_COUNTER_FROM) return
+    val colors = Nadi2Theme.colors
+    Text("$length/$ANSWER_LIMIT", Modifier.padding(end = 6.dp), color = if (length >= ANSWER_LIMIT) colors.destructive else colors.mutedForeground, style = Nadi2Theme.type.caption)
 }
 
 /** A short line after opening or saving a file or copying a message, over the bottom of the chat. */
@@ -1084,6 +1142,8 @@ private fun MessageRow(
     /** The side chats started at this message. */
     sideChats: List<SideChat> = emptyList(),
     onOpenSideChat: (String) -> Unit = {},
+    /** Shows the message a quoted passage is from. */
+    onShowInChat: (String) -> Unit = {},
 ) {
     val message = item.message
     // A message the server does not have yet cannot be answered, or reacted to.
@@ -1101,9 +1161,9 @@ private fun MessageRow(
             if (peer != null) {
                 PeerLineRow(peer, members[peer.exchange.peerBotId], onToggle = { onToggleFold(peer.lineId) })
                 // Anything else in a receipt's message shows under its line.
-                if (!message.isEmpty) MessageBody(item, header, members, onResend, onDiscard)
+                if (!message.isEmpty) MessageBody(item, header, members, onResend, onDiscard, onShowInChat)
             } else {
-                MessageBody(item, header, members, onResend, onDiscard)
+                MessageBody(item, header, members, onResend, onDiscard, onShowInChat)
             }
             // The person's reactions sit under the message, on its side; never under a bot's line.
             if (!message.isPeerReceipt) {
@@ -1122,11 +1182,12 @@ private fun MessageBody(
     members: Map<String, ChatMember>,
     onResend: (String) -> Unit,
     onDiscard: (String) -> Unit,
+    onShowInChat: (String) -> Unit,
 ) {
     val message = item.message
     when (message.role) {
         MessageRole.USER -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-            UserMessage(message, header)
+            UserMessage(message, header, onShowInChat)
             when {
                 message.delivery == Delivery.FAILED -> NotSent(message, onResend, onDiscard)
                 message.delivery == Delivery.SENDING && !message.queued -> MessageStatus(stringResource(Res.string.chat_sending))
@@ -1167,20 +1228,22 @@ private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard:
             style = Nadi2Theme.type.caption,
         )
         message.sendError?.let { Text(it, Modifier.padding(end = 4.dp), color = colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = TextAlign.End) }
-        if (message.plainText.isBlank()) {
+        if (message.plainText.isBlank() && message.quotes.isEmpty()) {
             Nadi2Button(stringResource(Res.string.chat_delete), { onDiscard(message.id) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
         }
     }
 }
 
 @Composable
-internal fun UserMessage(message: ChatMessage, header: ChatHeader) {
+internal fun UserMessage(message: ChatMessage, header: ChatHeader, onShowInChat: ((String) -> Unit)? = null) {
     val bubble = userBubbleColors(Nadi2Theme.colors, header.botColor, header.group)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         message.reply?.let { AnsweredQuote(it.text, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End)) }
         val text = message.plainText
-        Attachments(message.parts, Alignment.CenterEnd, arrow = text.isBlank())
-        if (text.isNotBlank()) UserBubble(text, bubble, copyText = text)
+        Attachments(message.parts, Alignment.CenterEnd, arrow = text.isBlank() && message.quotes.isEmpty())
+        val quotes = message.quotes
+        if (quotes.isNotEmpty()) UserBubble(text, bubble, copyText = message.copyText, above = { QuotedPassages(quotes, bubble.foreground, onShowInChat) })
+        else if (text.isNotBlank()) UserBubble(text, bubble, copyText = text)
     }
 }
 

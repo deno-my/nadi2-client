@@ -99,10 +99,16 @@ data class OutgoingText(val text: String, val connectionIds: List<String> = empt
  * [draft] with its picked [skills] as leading `/name` lines and its [apps] taken out of the text:
  * the server names a connection to the bot, and the message itself names any other app.
  */
-fun outgoingText(draft: String, skills: List<Skill> = emptyList(), apps: List<MentionApp> = emptyList()): OutgoingText {
+fun outgoingText(
+    draft: String,
+    skills: List<Skill> = emptyList(),
+    apps: List<MentionApp> = emptyList(),
+    /** What it says about the passages it quotes, which may name apps too and stays as written. */
+    comments: List<String> = emptyList(),
+): OutgoingText {
     val prefix = skills.joinToString("\n") { "/${it.name}" }
     var text = draft.trimStart()
-    val named = apps.distinctBy { it.id }.filter { text.mentionAt(it.name) >= 0 }
+    val named = apps.distinctBy { it.id }.filter { app -> text.mentionAt(app.name) >= 0 || comments.any { it.mentionAt(app.name) >= 0 } }
     // The longest name first, so "Google Drive" is not taken for "Google".
     for (app in named.sortedByDescending { it.name.length }) {
         while (true) {
@@ -117,7 +123,7 @@ fun outgoingText(draft: String, skills: List<Skill> = emptyList(), apps: List<Me
         val line = "Use these connectors if relevant: ${others.map { it.name }.distinct().joinToString(", ")}."
         text = if (text.isEmpty()) line else "$text\n\n$line"
     }
-    if (text.isEmpty() && known.isNotEmpty()) text = known.joinToString(" ") { "@${it.name}" }
+    if (text.isEmpty() && known.isNotEmpty() && comments.isEmpty()) text = known.joinToString(" ") { "@${it.name}" }
     return OutgoingText(listOf(prefix, text).filter { it.isNotEmpty() }.joinToString("\n"), known.mapNotNull { it.connectionId })
 }
 

@@ -265,16 +265,19 @@ private fun SelectionButtons(selection: SelectionState, onDone: () -> Unit) {
     }
     // Read at the press: a button may take the focus, which drops the selection.
     var selected by remember { mutableStateOf("") }
+    // A screen reader presses without a pointer.
+    val picked = { selected.ifEmpty { selection.text } }
     Row(Modifier.padding(top = 4.dp).beforePress { selected = selection.text }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (onQuote != null) {
             Nadi2Button(stringResource(Res.string.chat_quote), {
-                onQuote(selected)
+                onQuote(picked())
                 onDone()
             }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
         }
         Nadi2Button(stringResource(Res.string.chat_copy), {
-            if (selected.isNotEmpty()) {
-                clipboard.setText(AnnotatedString(selected))
+            val text = picked()
+            if (text.isNotEmpty()) {
+                clipboard.setText(AnnotatedString(text))
                 onCopied()
             }
             onDone()

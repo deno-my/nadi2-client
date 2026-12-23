@@ -16,8 +16,8 @@ class TranscriptTest {
     private fun message(id: String, runId: String?, blocks: String, role: String = "bot", replyTo: String? = null, quotes: Boolean = false) =
         ChatMessage.from(
             id = id, seq = 1, role = role, blocks = Json.parseToJsonElement(blocks).jsonArray.toList(),
-            createdAt = "2026-08-30T22:00:00.000Z", runId = runId, replyToMessageId = replyTo, hasReplyQuotes = quotes,
-            quotes = if (quotes) listOf("Hello") else emptyList(),
+            createdAt = "2026-08-30T22:00:00.000Z", runId = runId, replyToMessageId = replyTo,
+            quotes = if (quotes) listOf(QuotedPassage("parent", "Hello")) else emptyList(),
         )
 
     private fun List<ChatMessage>.ids() = map { it.id }

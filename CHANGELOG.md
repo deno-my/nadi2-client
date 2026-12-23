@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A message can quote several passages, each with its own comment: Quote puts a chip where you are typing, and what you type after it belongs to that passage. A press on a chip shows the passage, where it is from, and a way to take it off.
 - `/btw` and a question starts a side chat: the bot knows the chat so far, and nothing said there goes into it. It opens beside the chat on a computer and over it on a phone, and a line under the message it started from opens it again.
 - Typing `/` lists your skills and a few places in the app, and `@` your connected apps. On a Mac the arrow keys, Return, Tab and Escape work in the list.
 - Diagrams (Mermaid) and maths in replies are drawn. What cannot be drawn is shown as its source.

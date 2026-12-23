@@ -89,6 +89,7 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.menuSurface
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.quotes.isChipChar
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.account_status_connected
 import com.nadi2.client.ui.resources.account_status_needs_sign_in
@@ -162,7 +163,7 @@ internal class ComposerPicker(private val draft: ChatDraft) {
     /** The sign Escape or a press outside closed the menu for; it stays closed until that sign is gone. */
     private var dismissed by mutableStateOf<Pair<Boolean, Int>?>(null)
 
-    private val mention: MenuQuery? by derivedStateOf { typed { text, caret -> mentionQuery(text, caret, draft.apps.map { it.name }) } }
+    private val mention: MenuQuery? by derivedStateOf { typed { text, caret -> mentionQuery(text.map { if (isChipChar(it)) ' ' else it }.joinToString(""), caret, draft.apps.map { it.name }) } }
     private val slash: MenuQuery? by derivedStateOf { if (mention != null) null else typed { text, caret -> slashQuery(text, caret) } }
     private val query: MenuQuery? get() = mention ?: slash
 
