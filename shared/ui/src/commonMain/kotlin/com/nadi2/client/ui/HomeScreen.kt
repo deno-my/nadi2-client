@@ -96,6 +96,8 @@ import com.nadi2.client.data.memory.AppApiMemory
 import com.nadi2.client.data.memory.AppApiMemoryProvider
 import com.nadi2.client.data.models.AppApiModelRoles
 import com.nadi2.client.data.models.AppApiProviderRepository
+import com.nadi2.client.data.models.OwnModel
+import com.nadi2.client.data.models.OwnModelsReader
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.onboarding.FirstStep
@@ -522,6 +524,16 @@ private fun HomeContent(
             onMainChanged = { for (space in store.state.value.list.spaces.map { it.spaceId } + null) botsIn(space).mainModelChanged() },
         )
     }
+    // The place a bot's or a routine's own model is set, which needs what is remembered further down.
+    val openOwnModel = remember { arrayOf<(OwnModel) -> Unit>({}) }
+    val ownModels = viewModel(key = "own-models") {
+        val reader = OwnModelsReader(
+            spaces = { store.state.value.list.spaces.map { it.spaceId to it.title } },
+            apiIn = { space -> session.appApi { space } },
+            modelsIn = { space -> botsIn(space).models() },
+        )
+        OwnModelsViewModel(reader::read, onOpen = { openOwnModel[0](it) })
+    }
     val billing = viewModel(key = "billing") {
         BillingViewModel(
             AppApiOnboarding(session.appTransport()),
@@ -891,6 +903,16 @@ private fun HomeContent(
             }
         }, modifier = Modifier.padding(horizontal = if (Nadi2Theme.isDesktop) 9.dp else Nadi2Spacing.lg, vertical = Nadi2Spacing.sm))
     }
+    SideEffect {
+        openOwnModel[0] = { own ->
+            state.list.botRow(own.botId)?.let { row ->
+                openRow(row)
+                if (own.routineId != null) routinesOf = row.id
+                profileBot = row.id
+                destination = Destination.CHATS
+            }
+        }
+    }
     // The person's link for a friend, read again each time the place that offers it opens.
     var referral by remember { mutableStateOf<Referral?>(null) }
     var inviting by remember { mutableStateOf(false) }
@@ -937,7 +959,7 @@ private fun HomeContent(
         val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = {
             usage.turnTo(UsagePage.CREDIT)
             destination = Destination.USAGE
-        }, areas = settingsAreas)
+        }, areas = settingsAreas, ownModels = ownModels)
         SettingsScreen(settingsModels, space?.spaceId, onClose = { destination = Destination.CHATS })
     }
 
@@ -1224,7 +1246,7 @@ private fun HomeContent(
                 // A saved page open in the chat goes back to the chat first.
                 swipes = pages?.request == null || phonePages.last().id != open?.key,
             )
-            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas) {
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels) {
                 PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
             }
             // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.

@@ -145,6 +145,8 @@ class SettingsModels(
     val onInvite: (() -> Unit)? = null,
     /** The sections of [ServedSettingsPages] this server has. */
     val areas: Map<SettingsPage, SettingsArea> = emptyMap(),
+    /** Every bot and routine with a model of its own, under Models. */
+    val ownModels: OwnModelsViewModel? = null,
     /** A phone's Artifacts page, in the sheet. */
     val artifacts: (@Composable () -> Unit)? = null,
 )
@@ -211,7 +213,7 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, onClose: () -> Unit
                 title = providerPageTitle(providersState),
                 page = providersState.page,
                 onBack = if (providersState.atRoot) null else ({ providers.back() }),
-            ) { ProviderPageContent(providers, providersState, addCredit.takeIf { billingState.canAddCredit }) { SpaceModelsContent(spaceModels, spaceModelsState, remember(providers) { ManageModels(providers) }) } },
+            ) { ProviderPageContent(providers, providersState, addCredit.takeIf { billingState.canAddCredit }, models.ownModels) { SpaceModelsContent(spaceModels, spaceModelsState, remember(providers) { ManageModels(providers) }) } },
             billing = SettingsPages(billingPageTitle(billingState), billingState.page, if (billingState.page != BillingPage.PLAN) ({ billing.back() }) else null) {
                 BillingPageContent(billing, billingState, models.showCredit, state.account.email.orEmpty(), onClose)
             },

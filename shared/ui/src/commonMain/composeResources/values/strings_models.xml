@@ -89,4 +89,8 @@
     <string name="own_models_keep_many">%1$s keep their own model</string>
     <string name="role_fallbacks_of">Fallbacks, %1$d of %2$d</string>
     <string name="role_computer_more">Computer-use model…</string>
+    <string name="own_models_all">Own models</string>
+    <string name="own_models_all_detail">Bots and routines with their own model, in all your spaces</string>
+    <string name="own_models_all_none">No bot or routine has its own model</string>
+    <string name="own_models_routine_of">Routine of %1$s, %2$s</string>
 </resources>

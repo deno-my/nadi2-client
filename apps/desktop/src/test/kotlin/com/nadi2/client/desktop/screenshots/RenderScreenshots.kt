@@ -726,6 +726,16 @@ fun main(args: Array<String>) {
                     scene.press("Models")
                     interact(scene)
                 }) { Home(Destination.SETTINGS) }
+            providerShot("5i-own-models-row", interact = { it.reveal("Own models") })
+            providerShot("5i-own-models", interact = { it.press("Own models") })
+            providerShot("5i-own-models-open-bot", interact = { scene ->
+                scene.press("Own models")
+                scene.press("Researcher")
+            })
+            providerShot("5i-own-models-open-routine", interact = { scene ->
+                scene.press("Own models")
+                scene.press("Morning briefing")
+            })
             fun connectShot(screen: String, name: String?, setup: FakeProviders.() -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
                 providerShot(screen, setup) { scene ->
                     scene.press("Connect provider")

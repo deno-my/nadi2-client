@@ -266,7 +266,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
             val shown = providersState.copy(pages = providersState.pages.take(index + 1))
             add(
                 PhonePage(page) {
-                    SheetPage(providerPageTitle(shown), onBack = back, onClose = close) { ProviderPageContent(providers, shown, onCredit = { viewModel.openPage(SettingsPage.BILLING) }) { SpaceModelsContent(models.spaceModels, spaceModelsState, remember(providers) { ManageModels(providers) }) } }
+                    SheetPage(providerPageTitle(shown), onBack = back, onClose = close) { ProviderPageContent(providers, shown, onCredit = { viewModel.openPage(SettingsPage.BILLING) }, ownModels = models.ownModels) { SpaceModelsContent(models.spaceModels, spaceModelsState, remember(providers) { ManageModels(providers) }) } }
                 },
             )
         }

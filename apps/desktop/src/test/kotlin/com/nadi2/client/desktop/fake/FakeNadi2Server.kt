@@ -277,8 +277,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     bots[id] = bot
                     respond(bot.json(), HttpStatusCode.OK, json)
                 } else {
-                    respond(bots.values.joinToString(",", "[", "]") { it.json() }, HttpStatusCode.OK, json)
+                    val here = if (request.headers["x-nadi2-space-id"] == "work") WORK_BOTS else bots.values
+                    respond(here.joinToString(",", "[", "]") { it.json() }, HttpStatusCode.OK, json)
                 }
+                "/api/app/routines" -> respond(OWN_MODEL_ROUTINES.filter { it.first in request.url.parameters["botIds"].orEmpty().split(',') }.joinToString(",", "[", "]") { (bot, routine) -> """{"botId":"$bot","routines":[$routine]}""" }, HttpStatusCode.OK, json)
                 "/api/app/notifications/events" -> {
                     eventsAsked.incrementAndGet()
                     if (offline) return@addHandler respond("", HttpStatusCode.ServiceUnavailable)
@@ -321,6 +323,8 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     val id = request.url.encodedPath.removePrefix("/api/app/bot-sections/").substringBefore('/')
                     if (request.url.encodedPath.endsWith("/remove")) sections.remove(id) else sections[id] = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("name").jsonPrimitive.content
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
+                } else if (request.method.value == "GET" && request.url.encodedPath.endsWith("/routines")) {
+                    respond(OWN_MODEL_ROUTINES.filter { "/${it.first}/" in request.url.encodedPath }.joinToString(",", "[", "]") { it.second }, HttpStatusCode.OK, json)
                 } else if (request.url.encodedPath == "/api/app/vault-bots") {
                     respond(FakeVault.BOTS, HttpStatusCode.OK, json)
                 } else if (request.url.encodedPath == "/api/app/bots/email-addresses") {
@@ -469,6 +473,17 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     }
 
     companion object {
+        private val WORK_BOTS = listOf(FakeBotProfile("work-bot-0", "Invoices", "Sends and follows up invoices", "", FakeBots.TRAVEL_COLOR, modelProvider = "openrouter", modelId = "anthropic/claude-opus-5.5"))
+
+        private fun routineOf(bot: String, id: String, name: String, provider: String, model: String) = bot to
+            """{"id":"$id","botId":"$bot","name":"$name","prompt":"Do it.","crons":["0 7 * * *"],"timezone":"UTC","active":true,"notify":true,"webhookEnabled":false,"githubEnabled":false,"nextRunAt":null,"createdAt":"2026-12-01T00:00:00.000Z","modelProvider":"$provider","modelId":"$model"}"""
+
+        /** Routines with a model of their own, by their bot. */
+        private val OWN_MODEL_ROUTINES = listOf(
+            routineOf(FakeBots.WRITER, "own-1", "Morning briefing", "anthropic", "claude-haiku-5-5"),
+            routineOf("work-bot-0", "own-2", "Chase late payments", "anthropic", "claude-opus-5-5"),
+        )
+
         private const val SKILLS = """[{"id":"s1","name":"weekly-report","description":"Writes the Friday summary from this week's chats"},""" +
             """{"id":"s2","name":"trip-planner","description":"Plans a trip day by day, with times, prices and a map"},""" +
             """{"id":"s3","name":"pdf","description":"Reads, fills in and creates PDF files"}]"""

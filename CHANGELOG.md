@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Settings, Models has one list of every bot and routine with its own model, in all your spaces. Each one opens where its model is set.
 - The chart in Usage shows runs, tokens or cost, as you choose.
 - Settings has the Activity log: what you and your bots did, by day, with filters for the person, the action and the dates, everything recorded about one event, and an export of the whole log.
 - Settings has the Vault: logins, cards, contacts, API keys and variables your bots can use, which bots may use each one, and its latest uses. A saved value shows only after you confirm it's you, and hides again after 30 seconds. Logins can be brought in from another password manager's CSV file.
