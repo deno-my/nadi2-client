@@ -173,7 +173,7 @@ private fun SpaceMemory(viewModel: MemoryViewModel, state: MemoryState) {
     when {
         documents == null && state.loadFailed -> RetryLine(stringResource(Res.string.memory_load_failed), viewModel::load)
         documents == null -> Spinner()
-        documents.isEmpty() -> EmptyState(stringResource(Res.string.memory_nothing), "", icon = Nadi2Icons.Brain)
+        documents.isEmpty() -> EmptyState(stringResource(Res.string.memory_nothing), "", Modifier.fillMaxWidth(), icon = Nadi2Icons.Brain)
         else -> {
             val nothing = stringResource(Res.string.memory_nothing)
             val titles = documents.map { memoryTitle(it, documents) }

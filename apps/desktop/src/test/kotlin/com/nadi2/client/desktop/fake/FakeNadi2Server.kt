@@ -325,6 +325,8 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond(FakeVault.BOTS, HttpStatusCode.OK, json)
                 } else if (request.url.encodedPath == "/api/app/bots/email-addresses") {
                     respond(FakeVault.ADDRESSES, HttpStatusCode.OK, json)
+                } else if (request.url.encodedPath == "/api/app/audit-events") {
+                    respond(FakeActivityLog.page(request.url.parameters["action"], request.url.parameters["cursor"]), HttpStatusCode.OK, json)
                 } else if (request.url.encodedPath.startsWith("/api/app/vault")) {
                     val (status, answer) = vault.answer(request.url.encodedPath.removePrefix("/api/app/vault").trim('/'), request.method.value == "POST", bodyText(request))
                     respond(answer, HttpStatusCode.fromValue(status), json)

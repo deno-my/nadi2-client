@@ -31,7 +31,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nadi2.client.data.approvals.ApprovalMode
@@ -54,6 +53,7 @@ import com.nadi2.client.ui.Spinner
 import com.nadi2.client.ui.chatTimeLabels
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.Chip
 import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.ErrorLine
 import com.nadi2.client.ui.components.Nadi2Button
@@ -306,15 +306,6 @@ private fun ApprovalRule.facts(): String = listOfNotNull(
         ?: if (isSentence) stringResource(Res.string.approvals_unused) else null,
 ).joinToString("\n")
 
-@Composable
-private fun Chip(text: String, icon: ImageVector? = null, color: Color = Nadi2Theme.colors.mutedForeground) = Row(
-    Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.12f)).padding(horizontal = 7.dp, vertical = 2.dp),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs),
-) {
-    if (icon != null) Nadi2Icon(icon, 12.dp, color)
-    Text(text, color = color, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-}
-
 /** One rule: its words to write, or for one that cannot be changed to read, and Delete. */
 @Composable
 private fun RulePage(viewModel: ApprovalsViewModel, state: ApprovalsState, editor: RuleEditor) {
@@ -464,7 +455,7 @@ private fun LogPage(viewModel: ApprovalsViewModel, state: ApprovalsState, log: R
     val labels = chatTimeLabels()
     val computers = state.rules.orEmpty().mapNotNull { rule -> rule.deviceId?.let { id -> rule.deviceName?.let { id to it } } }.toMap()
     log.error?.let { ErrorLine(it.text()) }
-    if (log.uses.isEmpty() && !log.loading && log.error == null) EmptyState(stringResource(Res.string.approvals_log_empty), stringResource(Res.string.approvals_log_empty_body), icon = Nadi2Icons.History)
+    if (log.uses.isEmpty() && !log.loading && log.error == null) EmptyState(stringResource(Res.string.approvals_log_empty), stringResource(Res.string.approvals_log_empty_body), Modifier.fillMaxWidth(), icon = Nadi2Icons.History)
     val byDay = log.uses.entries().groupBy { entry -> Instant.parseOrNull(entry.parts.first().createdAt)?.toLocalDateTime(zone)?.date }
     for (entries in byDay.values) {
         val first = Instant.parseOrNull(entries.first().parts.first().createdAt)

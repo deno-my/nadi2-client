@@ -66,6 +66,7 @@ import com.nadi2.client.data.apps.AppsApi
 import com.nadi2.client.data.apps.AppsStore
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactsApi
+import com.nadi2.client.data.audit.AppApiActivityLog
 import com.nadi2.client.data.auth.AppApiAccountAccess
 import com.nadi2.client.data.auth.AppApiAccountData
 import com.nadi2.client.data.auth.AppApiAccountSettings
@@ -141,6 +142,8 @@ import com.nadi2.client.ui.artifacts.ArtifactsViewModel
 import com.nadi2.client.ui.artifacts.PhoneArtifactViewer
 import com.nadi2.client.ui.artifacts.PhoneArtifactsContent
 import com.nadi2.client.ui.artifacts.PhoneBotArtifactsPage
+import com.nadi2.client.ui.audit.ActivityLogArea
+import com.nadi2.client.ui.audit.ActivityLogViewModel
 import com.nadi2.client.ui.cards.ChatCards
 import com.nadi2.client.ui.cards.HelperActions
 import com.nadi2.client.ui.cards.HelperPane
@@ -920,11 +923,13 @@ private fun HomeContent(
     val vault = viewModel(key = "vault") {
         VaultViewModel(AppApiVault(session.appTransport()), identity = { scope -> AccountDataViewModel(AppApiAccountData(session.appTransport()), session::signInAgain, openUrl = {}, scope) })
     }
-    val settingsAreas = remember(routes, memorySettings, approvals, vault, accountModel) {
+    val activityLog = viewModel(key = "activity-log") { ActivityLogViewModel(AppApiActivityLog(session.appTransport())) }
+    val settingsAreas = remember(routes, memorySettings, approvals, vault, activityLog, accountModel) {
         buildMap<SettingsPage, SettingsArea> {
             if (ServerRoute.APPROVAL_RULES in routes) put(SettingsPage.APPROVALS, ApprovalsArea(approvals))
             if (ServerRoute.VAULT in routes) put(SettingsPage.VAULT, VaultArea(vault, accountModel))
             if (ServerRoute.MEMORY in routes) put(SettingsPage.MEMORY, MemorySettingsArea(memorySettings))
+            if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
         }
     }
     LaunchedEffect(settingsAreas) { settingsModel.serve(settingsAreas.keys) }

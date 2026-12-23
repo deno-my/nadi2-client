@@ -936,6 +936,12 @@ fun main(args: Array<String>) {
                 scene.press("Used 10 Dec by Writer")
             }
             shot("5g-vault-import", ready = { true }, setup = server.vault::reset) { ImportReviewShot(phone) }
+            sectionShot("5h-activity", "Activity log")
+            sectionShot("5h-activity-event", "Activity log") { it.press("Called Gmail") }
+            sectionShot("5h-activity-none", "Activity log") { scene ->
+                scene.pressNamed("Action")
+                scene.press("Paired a device")
+            }
             shot("botprofile", ready = { loaded() && server.botsServed.get() > 0 }) {
                 Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
             }

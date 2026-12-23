@@ -310,7 +310,7 @@ private fun ItemsPage(viewModel: VaultViewModel, state: VaultState) {
             }
             row(add, icon = Nadi2Icons.Plus, onClick = viewModel::chooseNew)
         }
-        if (rows.isEmpty() && typed.isNotEmpty()) EmptyState(stringResource(Res.string.vault_no_matches), "", icon = Nadi2Icons.SearchX, compact = true)
+        if (rows.isEmpty() && typed.isNotEmpty()) EmptyState(stringResource(Res.string.vault_no_matches), "", Modifier.fillMaxWidth(), icon = Nadi2Icons.SearchX, compact = true)
     }
     if (state.addresses.isNotEmpty()) Addresses(state.addresses)
 }
