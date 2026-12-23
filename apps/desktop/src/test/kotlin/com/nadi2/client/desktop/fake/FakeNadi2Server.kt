@@ -229,6 +229,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     changeChat(body["botId"]?.jsonPrimitive?.contentOrNull) { it.copy(section = id) }
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 }
+                "/api/app/skills" -> respond(SKILLS, HttpStatusCode.OK, json)
+                "/api/app/apps/catalog" -> respond(APP_CATALOG, HttpStatusCode.OK, json)
+                "/api/app/apps/accounts" -> respond(APP_ACCOUNTS, HttpStatusCode.OK, json)
                 "/api/app/spaces" -> if (request.method.value == "POST") {
                     val id = "space-${seq.incrementAndGet()}"
                     spaces = spaces + FakeSpace(id, Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("name").jsonPrimitive.content)
@@ -403,6 +406,14 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     }
 
     companion object {
+        private const val SKILLS = """[{"id":"s1","name":"weekly-report","description":"Writes the Friday summary from this week's chats"},""" +
+            """{"id":"s2","name":"trip-planner","description":"Plans a trip day by day, with times, prices and a map"},""" +
+            """{"id":"s3","name":"pdf","description":"Reads, fills in and creates PDF files"}]"""
+        private const val APP_CATALOG = """{"categories":[{"id":"work","name":"Work"}],"apps":[{"id":"notion","name":"Notion","category":"work","connect":"sign_in"},""" +
+            """{"id":"linear","name":"Linear","category":"work","connect":"sign_in"},{"id":"outlook","name":"Outlook","category":"work","connect":"microsoft"}]}"""
+        private const val APP_ACCOUNTS = """{"accounts":[{"id":"a1","appId":"notion","name":"Notion","allBots":true,"kind":"sign_in"},""" +
+            """{"id":"a2","appId":"linear","name":"Linear","allBots":true,"kind":"sign_in","status":"needs_sign_in"},""" +
+            """{"id":"a3","appId":"outlook","name":"Outlook","allBots":true,"kind":"microsoft"}]}"""
         private const val CANNED_STEPS = """{"kind":"steps","durationMs":9000,"steps":[{"label":"Web search","count":1,"outcomes":{"succeeded":1}},""" +
             """{"label":"Web fetch","count":2,"outcomes":{"succeeded":1,"failed":1}}]}"""
         private val CANNED_REPLY = """Here is a relaxed day in **George Town**:

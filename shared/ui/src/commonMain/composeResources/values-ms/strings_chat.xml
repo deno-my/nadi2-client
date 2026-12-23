@@ -125,4 +125,9 @@
     <string name="pins_you">Anda</string>
     <string name="pins_detail">%1$s, %2$s</string>
     <string name="chat_bots_paused">Langganan anda telah tamat, jadi bot anda dijeda. Langgan semula untuk terus menjalankan bot.</string>
+    <string name="composer_chat_settings">Tetapan Chat</string>
+    <string name="composer_settings_general">Tetapan: Umum</string>
+    <string name="composer_settings_usage">Tetapan: Penggunaan</string>
+    <string name="composer_side_chat">Chat sampingan</string>
+    <string name="composer_remove_skill">Buang skill %1$s</string>
 </resources>

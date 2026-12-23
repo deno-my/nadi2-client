@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Typing `/` lists your skills and a few places in the app, and `@` your connected apps. On a Mac the arrow keys, Return, Tab and Escape work in the list.
 - Diagrams (Mermaid) and maths in replies are drawn. What cannot be drawn is shown as its source.
 - A table in a reply has Copy rows and Expand table. Expanded, it can also be downloaded as a CSV file.
 - Pasting a text of more than 4,000 characters offers to attach it as a file or keep it in the message.

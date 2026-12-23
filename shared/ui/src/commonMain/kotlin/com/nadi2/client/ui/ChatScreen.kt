@@ -90,6 +90,7 @@ import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.data.thread.copyText
 import com.nadi2.client.data.thread.isPeerReceipt
 import com.nadi2.client.data.thread.isSettled
+import com.nadi2.client.data.thread.outgoingText
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.data.thread.unreadDividerId
 import com.nadi2.client.ui.attach.AttachSource
@@ -393,6 +394,8 @@ fun ChatScreen(
     /** A message to show as the chat opens, such as a routine run's reply; [onJumpHandled] runs once it was looked for. */
     jumpRequest: String? = null,
     onJumpHandled: () -> Unit = {},
+    /** What `/` and `@` offer in the composer. */
+    offers: ComposerOffers = ComposerOffers(),
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page lies over the messages.
@@ -466,12 +469,16 @@ fun ChatScreen(
     val retry: () -> Unit = { scope.launch { store.load(userInitiated = true) } }
     val enterSends = choices.enterSends ?: wide
     val send: () -> Unit = {
-        if (store.send(draft.text.text.toString(), draft.quote)) {
+        val outgoing = outgoingText(draft.text.text.toString(), draft.skills, draft.apps)
+        if (store.send(outgoing.text, draft.quote, outgoing.connectionIds)) {
             draft.text.clearText()
+            draft.skills.clear()
+            draft.apps.clear()
             draft.quote = null
             draft.largePaste = null
         }
     }
+    val composerPicker = rememberComposerPicker(draft, offers)
     val composerFocus = remember { FocusRequester() }
     val onQuote: ((ReplyQuote) -> Unit)? = if (readOnlyBanner != null) null else { quote ->
         draft.quote = quote
@@ -755,16 +762,18 @@ fun ChatScreen(
                 }
                 if (botsPaused) BotsPausedCard(onResubscribe, Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified))
                 val composer = @Composable {
-                    Composer(
+                    val picked = draft.apps.map { it.name }
+                    WithComposerPicker(composerPicker, Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)) { Composer(
                         draft.text,
                         placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
                         onSend = send,
                         returnSends = enterSends && !wide,
                         inputTransformation = pasteWatch,
+                        outputTransformation = if (picked.isEmpty()) null else MentionColors(picked, colors.link),
                         modifier = Modifier
-                            .widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)
                             .onPreviewKeyEvent { event ->
                                 when {
+                                    composerPicker.press(event) -> true
                                     // Shift+Return always starts a new line. Command sends when Return alone does not.
                                     event.type == KeyEventType.KeyDown && event.key == Key.Enter && !event.isShiftPressed &&
                                         (enterSends || (wide && (event.isMetaPressed || event.isCtrlPressed))) -> {
@@ -784,7 +793,7 @@ fun ChatScreen(
                         onDictate = null,
                         streaming = state.working,
                         onStop = { if (!state.stopping) scope.launch { store.stopReplies() } },
-                        hasFiles = filesState.files.isNotEmpty(),
+                        hasFiles = filesState.files.isNotEmpty() || draft.skills.isNotEmpty(),
                         attachMenu = {
                             AttachMenu(
                                 attachMenuOpen,
@@ -798,6 +807,7 @@ fun ChatScreen(
                         model = modelButton,
                         modelMenu = modelMenu,
                         above = {
+                            ComposerSkills(draft.skills, onRemove = { draft.skills.remove(it) })
                             draft.quote?.let { ComposerQuote(it.text, onRemove = { draft.quote = null }) }
                             draft.largePaste?.let { paste ->
                                 LargePasteChoice(
@@ -822,7 +832,7 @@ fun ChatScreen(
                                 SkippedFilesNote(filesState.skipped, filesState.limits, onDismiss = files::dismissSkipped)
                             }
                         },
-                    )
+                    ) }
                 }
                 when {
                     readOnlyBanner != null -> Unit

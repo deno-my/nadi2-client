@@ -102,6 +102,8 @@ import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.serverRoutes
 import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.data.thread.ChatApi
+import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatFileCache
@@ -659,6 +661,22 @@ private fun HomeContent(
             knownBots = remember(state.list, row.spaceId) { state.list.botsOf(row.spaceId) },
             onAddCredit = if (notices.canAddCredit) addCredit else null,
             onResubscribe = if (notices.canManagePlan) openBilling else null,
+            onSlashAction = { action ->
+                when (action) {
+                    SlashAction.CHAT_SETTINGS -> profileBot = row.id
+                    SlashAction.USAGE -> if (wide) {
+                        usage.turnTo(UsagePage.ACTIVITY)
+                        destination = Destination.USAGE
+                    } else {
+                        settingsModel.openPage(SettingsPage.USAGE)
+                        destination = Destination.SETTINGS
+                    }
+                    else -> {
+                        settingsModel.openPage(SettingsPage.GENERAL)
+                        destination = Destination.SETTINGS
+                    }
+                }
+            },
             draft = drafts.of(row),
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
@@ -1256,6 +1274,8 @@ private fun OpenChat(
     /** A message to show as the chat opens; [onJumpHandled] clears it. */
     jumpRequest: String? = null,
     onJumpHandled: () -> Unit = {},
+    /** Does what the `/` menu's Chat Settings and Settings lines say. */
+    onSlashAction: ((SlashAction) -> Unit)? = null,
 ) {
     key(row.key) {
         val scope = rememberCoroutineScope()
@@ -1277,6 +1297,14 @@ private fun OpenChat(
             onDispose { onPins(null) }
         }
         val appCards = LocalAppCards.current
+        val offers = if (readOnlyBanner != null) ComposerOffers() else rememberComposerOffers(
+            remember { ChatApi(session.appTransport { row.spaceId }) }.takeIf { ServerRoute.SKILLS in routes },
+            appCards?.model, row.target.botId,
+            actions = if (onSlashAction == null) emptyList() else SlashAction.entries.filter {
+                it != SlashAction.SIDE_CHAT && (it != SlashAction.CHAT_SETTINGS || row.kind == ChatRow.Kind.BOT)
+            },
+            onAction = { onSlashAction?.invoke(it) },
+        )
         val pages = LocalPageHost.current
         DisposableEffect(pages) { onDispose { pages?.close() } }
         val openPage: ((String, String) -> Unit)? = if (pages != null && canReadPages) ({ id, title -> pages.open(PageRequest(id, title, row.spaceId)) }) else null
@@ -1304,6 +1332,7 @@ private fun OpenChat(
                                 onResubscribe = onResubscribe,
                                 jumpRequest = jumpRequest,
                                 onJumpHandled = onJumpHandled,
+                                offers = offers,
                                 onConnectApp = { message, card -> appCards?.connect(card.appId, message.botId ?: row.target.botId, message.id) },
                             )
                         }

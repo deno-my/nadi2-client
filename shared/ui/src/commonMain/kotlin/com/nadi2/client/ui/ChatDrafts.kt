@@ -3,13 +3,16 @@ package com.nadi2.client.ui
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ComposerFiles
 import com.nadi2.client.data.thread.FileUploader
+import com.nadi2.client.data.thread.MentionApp
 import com.nadi2.client.data.thread.ReplyQuote
+import com.nadi2.client.data.thread.Skill
 import kotlinx.coroutines.CoroutineScope
 
 /** What waits in one chat's composer: the text typed, the [files] attached and the passage quoted. */
@@ -17,6 +20,12 @@ import kotlinx.coroutines.CoroutineScope
 class ChatDraft(val files: ComposerFiles? = null) {
     val text = TextFieldState()
     var quote: ReplyQuote? by mutableStateOf(null)
+
+    /** The skills picked with `/`, sent before the text. */
+    val skills = mutableStateListOf<Skill>()
+
+    /** The apps picked with `@`; one whose name is deleted from the text is left out when it is sent. */
+    val apps = mutableStateListOf<MentionApp>()
 
     /** The long text pasted last, until the text changes again. */
     internal var largePaste: LargePaste? by mutableStateOf(null)

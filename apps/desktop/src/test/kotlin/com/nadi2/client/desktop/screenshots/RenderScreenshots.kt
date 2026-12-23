@@ -613,6 +613,13 @@ fun main(args: Array<String>) {
             chatShot("chat-table-expanded", wideTable) { it.press("Expand table") }
             for ((screen, cards) in DRAWING_SCREENS) chatShot(screen, cards, interact = { it.settle(millis = 4_000) })
             chatShot("chat-large-paste", wideTable) { it.typeInto("", PASTED) }
+            chatShot("composer-slash", wideTable) { it.typeInto("", "/") }
+            chatShot("composer-skill", wideTable) {
+                it.typeInto("", "/trip")
+                it.press("trip-planner")
+                it.typeInto("", "Three days in Ipoh")
+            }
+            chatShot("composer-mention", wideTable) { it.typeInto("", "Find the hotel notes in @") }
             chatShot("chat-new-line", NEW_LINE, setup = { server.unreadAfterSeq = 2 })
             for ((screen, steps) in STEP_SCREENS) {
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = steps.json() }, interact = { scene ->

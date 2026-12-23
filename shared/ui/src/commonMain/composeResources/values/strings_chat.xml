@@ -133,4 +133,9 @@
     <string name="pins_you">You</string>
     <string name="pins_detail">%1$s, %2$s</string>
     <string name="chat_bots_paused">Your subscription has ended, so your bots are paused. Resubscribe to keep running bots.</string>
+    <string name="composer_chat_settings">Chat Settings</string>
+    <string name="composer_settings_general">Settings: General</string>
+    <string name="composer_settings_usage">Settings: Usage</string>
+    <string name="composer_side_chat">Side chat</string>
+    <string name="composer_remove_skill">Remove skill %1$s</string>
 </resources>

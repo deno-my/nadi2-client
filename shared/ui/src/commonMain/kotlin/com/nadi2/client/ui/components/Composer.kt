@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
@@ -59,6 +60,8 @@ fun Composer(
     returnSends: Boolean = false,
     /** Sees every edit of the text before it is made. */
     inputTransformation: InputTransformation? = null,
+    /** Styles the text as shown, such as the names of picked apps. */
+    outputTransformation: OutputTransformation? = null,
     attachMenu: @Composable () -> Unit = {},
     /** The button that shows and changes the bot's model; a group has none. */
     model: @Composable () -> Unit = {},
@@ -91,6 +94,7 @@ fun Composer(
                     .padding(top = if (desktop) 6.dp else 7.dp, bottom = if (desktop) 2.dp else 4.dp),
                 singleLine = false,
                 inputTransformation = inputTransformation,
+                outputTransformation = outputTransformation,
                 keyboardOptions = if (returnSends) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
                 onKeyboardAction = if (returnSends) KeyboardActionHandler { onSend() } else null,
             )

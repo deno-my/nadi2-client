@@ -200,6 +200,8 @@ class ThreadStore(
     private val takenBefore = HashMap<String, Long>()
     /** The files of messages being sent, by message id, until the server has the message. */
     private val outgoingFiles = HashMap<String, List<OutgoingFile>>()
+    /** The connections messages being sent name, by message id, until the server has the message. */
+    private val outgoingConnections = HashMap<String, List<String>>()
     /** Ends the live connection's wait between tries. */
     private val wake = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -538,9 +540,10 @@ class ThreadStore(
      * Sends [text] as your message, with the composer's [files]. It shows at once as being sent;
      * the server's copy replaces it when it arrives. While a bot works it is queued until the bot
      * takes it, between two steps of its turn or after it. Files still uploading are waited for, and
-     * a failed one is tried once more. Returns false when there is neither text nor a file.
+     * a failed one is tried once more. [connectionIds] are the connections the message names with
+     * `@`. Returns false when there is neither text nor a file.
      */
-    fun send(text: String, reply: ReplyQuote? = null): Boolean {
+    fun send(text: String, reply: ReplyQuote? = null, connectionIds: List<String> = emptyList()): Boolean {
         val body = text.trim()
         val attached = if (files?.state?.value?.files.isNullOrEmpty()) emptyList() else files!!.take()
         if (body.isEmpty() && attached.isEmpty()) return false
@@ -561,6 +564,7 @@ class ThreadStore(
             queued = busy.isNotEmpty(),
         )
         if (attached.isNotEmpty()) outgoingFiles[message.id] = attached
+        if (connectionIds.isNotEmpty()) outgoingConnections[message.id] = connectionIds
         caughtUp()
         mutableState.update { it.copy(messages = it.messages + message, notice = null) }
         scope.launch { deliver(message) }
@@ -582,6 +586,7 @@ class ThreadStore(
     fun discard(messageId: String) {
         if (state.value.messages.any { it.id == messageId && it.delivery == Delivery.FAILED }) {
             outgoingFiles.remove(messageId)?.forEach { it.discard() }
+            outgoingConnections.remove(messageId)
         }
         mutableState.update { s -> s.copy(messages = s.messages.filterNot { it.id == messageId && it.delivery == Delivery.FAILED }) }
     }
@@ -610,6 +615,7 @@ class ThreadStore(
             groupId = target.groupId,
             text = message.plainText.takeIf { it.isNotBlank() },
             artifactIds = fileIds.takeIf { it.isNotEmpty() },
+            mentions = outgoingConnections[message.id]?.map { id -> JsonObject(mapOf("kind" to JsonPrimitive("connector"), "id" to JsonPrimitive(id))) },
             replyToMessageId = message.reply?.messageId,
             replyQuote = message.reply?.sent,
             clientNonce = message.clientNonce,
@@ -617,6 +623,7 @@ class ThreadStore(
         when (val result = api.threadsSend(request)) {
             is Nadi2Result.Success -> {
                 outgoingFiles.remove(message.id)?.forEach { it.discard() }
+                outgoingConnections.remove(message.id)
                 val runIds = result.value.runIds?.takeIf { it.isNotEmpty() } ?: listOf(result.value.runId)
                 // Runs an earlier message had started already, even when both were sent before the first answer.
                 // Not those that have taken this message since.
