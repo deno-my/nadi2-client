@@ -89,9 +89,12 @@ internal fun spendOrder(index: Int, count: Int): StringResource? = when {
     else -> Res.string.billing_order_next
 }
 
+/** Computers use their allowance first, so while some is left, low credit does not stop them. */
+internal val PlanStatus.hasComputerAllowance: Boolean get() = (allowances?.computer?.leftUsd ?: 0.0) > 0
+
 /** What a computer needs to start, when [balanceUsd] is less; null when there is enough, some computer allowance is left, or the server does not say the price. */
 internal fun PlanStatus.neededToStart(balanceUsd: Double): Double? =
-    computerPricing?.smallestHourUsd?.takeIf { balanceUsd < it && (allowances?.computer?.leftUsd ?: 0.0) <= 0 }
+    computerPricing?.smallestHourUsd?.takeIf { balanceUsd < it && !hasComputerAllowance }
 
 /** Billing's credit: a card for each source, in the order they are spent. On a computer all but the allowance share one row. */
 @Composable

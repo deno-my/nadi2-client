@@ -252,6 +252,12 @@ fun main(args: Array<String>) {
             shot("2d-credit-cards-low", ready = inSettings, setup = {
                 server.account = FakeAccount(planWithCredit = FakeCredit.plan(FakeCredit.CARDS + ""","monthlyCredit":{"usd":0.0,"totalUsd":5,"expiresAt":"2027-01-16T04:00:00Z"},"bonusCredit":null,"purchasedCreditUsd":0.12,"allowances":{"voice":{"leftUsd":0.8,"limitUsd":1},"computer":{"leftUsd":0,"limitUsd":2},"endsAt":"2027-01-16T04:00:00Z","oneTime":false}"""), balance = 0.12)
             }, interact = toCredit) { Home(Destination.SETTINGS) }
+            // The banner over the chats, which stays away while computer allowance is left.
+            for ((name, left) in listOf("2d-low-credit-banner" to 0.0, "2d-low-credit-banner-allowance-left" to 1.1)) {
+                shot(name, ready = loaded, setup = {
+                    server.account = FakeAccount(planWithCredit = FakeCredit.plan(""","allowances":{"voice":null,"computer":{"leftUsd":$left,"limitUsd":2},"endsAt":"2027-01-16T04:00:00Z","oneTime":false}"""), balance = 0.12)
+                }) { Home() }
+            }
             shot("2d-credit-cards-free", ready = inSettings, setup = withCredit(""","state":"none","freePlan":true,"interval":null,"monthlyCredit":null,"allowances":{"voice":null,"computer":{"leftUsd":0.4,"limitUsd":1},"endsAt":"2027-01-16T04:00:00Z","oneTime":true}"""), interact = toCredit) { Home(Destination.SETTINGS) }
             // Over the chats: a real dialog covers the Settings sheet, which here would cover it.
             if (phone) shot("2c-two-plans", ready = loaded) {

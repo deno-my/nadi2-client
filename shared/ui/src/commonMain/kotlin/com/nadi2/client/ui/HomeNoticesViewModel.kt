@@ -3,6 +3,7 @@ package com.nadi2.client.ui
 import androidx.lifecycle.ViewModel
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.settings.ZoneStep
 import com.nadi2.client.data.settings.keptZones
@@ -47,7 +48,7 @@ data class HomeNotices(
     val place: String? = null,
     val switching: Boolean = false,
     val zoneFailed: Boolean = false,
-    /** Credit is low; null otherwise or where the server could not say. */
+    /** Credit is low and no computer allowance is left; null otherwise or where the server could not say. */
     val lowCredit: LowCredit? = null,
     /** The person manages the space's billing, so credit can be added from a chat's credit notice. */
     val canAddCredit: Boolean = false,
@@ -64,6 +65,8 @@ class HomeNoticesViewModel(
     private val preferences: LocalPreferences,
     /** Reads the space's credit; null where the app does not show credit. */
     private val loadCredit: (suspend () -> Nadi2Result<CreditStatus>)? = null,
+    /** Reads the plan, which alone says what is left of the computer allowance. Asked only when credit is low. */
+    private val loadPlan: (suspend () -> Nadi2Result<PlanStatus>)? = null,
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
@@ -92,7 +95,16 @@ class HomeNoticesViewModel(
         scope.launch {
             // A failed read keeps what was shown.
             val status = (load() as? Nadi2Result.Success)?.value ?: return@launch
-            mutableState.update { it.copy(lowCredit = lowCredit(status), canAddCredit = status.canManage && status.purchasesEnabled != false, canManagePlan = status.canManage) }
+            mutableState.update { it.copy(canAddCredit = status.canManage && status.purchasesEnabled != false, canManagePlan = status.canManage) }
+            var low = lowCredit(status)
+            if (low != null && loadPlan != null) {
+                when (val plan = loadPlan()) {
+                    is Nadi2Result.Success -> if (plan.value.hasComputerAllowance) low = null
+                    // An older server has no plan to read, so no allowance either.
+                    is Nadi2Result.Failure -> if ((plan.error as? Nadi2Error.Http)?.status != 404) return@launch
+                }
+            }
+            mutableState.update { it.copy(lowCredit = low) }
         }
     }
 

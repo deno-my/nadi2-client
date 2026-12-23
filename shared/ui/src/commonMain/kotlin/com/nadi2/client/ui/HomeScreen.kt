@@ -382,6 +382,7 @@ private fun HomeContent(
             deviceZone = { TimeZone.currentSystemDefault().id },
             preferences = preferences,
             loadCredit = { session.appTransport().creditBalance().map { CreditStatus(it.balanceUsd, it.access, it.canManage == true, it.creditPurchasesEnabled) } },
+            loadPlan = { AppApiOnboarding(session.appTransport()).plan() },
         )
     }
     val notices by noticesModel.state.collectAsStateWithLifecycle()
