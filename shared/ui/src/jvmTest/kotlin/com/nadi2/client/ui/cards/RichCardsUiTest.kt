@@ -159,7 +159,7 @@ class RichCardsUiTest {
 
     @Test
     fun cardsTheAppCannotUseYetPointToTheWeb() = runComposeUiTest {
-        message("""[{"kind":"skill_install","name":"x"},{"kind":"child_bot","botId":"b9","name":"Scout","status":"created"},{"kind":"import_setup","items":[{"kind":"routine","routineId":"r","name":"Daily digest"}]}]""", desktop = false)
+        message("""[{"kind":"voice_call","name":"x"},{"kind":"child_bot","botId":"b9","name":"Scout","status":"created"},{"kind":"import_setup","items":[{"kind":"routine","routineId":"r","name":"Daily digest"}]}]""", desktop = false)
         onNodeWithText("Open Nadi Bot on the web to use this.").assertExists()
         onNodeWithText("Made Scout").assertExists()
         onNodeWithText("Finish setting up").assertExists()

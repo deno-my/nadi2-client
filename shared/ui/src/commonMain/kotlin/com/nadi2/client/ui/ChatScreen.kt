@@ -112,8 +112,10 @@ import com.nadi2.client.ui.attach.clipboardAttachments
 import com.nadi2.client.ui.attach.clipboardHoldsAttachments
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
 import com.nadi2.client.ui.cards.CardHost
+import com.nadi2.client.ui.cards.ChatCards
 import com.nadi2.client.ui.cards.DraftFormState
 import com.nadi2.client.ui.cards.LocalCardHost
+import com.nadi2.client.ui.cards.LocalChatCards
 import com.nadi2.client.ui.cards.LocalRichCardHost
 import com.nadi2.client.ui.cards.LoginFormHost
 import com.nadi2.client.ui.cards.MessageCards
@@ -413,6 +415,8 @@ fun ChatScreen(
     offers: ComposerOffers = ComposerOffers(),
     /** The side chats beside this chat, which `/btw` starts; null where there are none. */
     sideChats: SideChatHost? = null,
+    /** What the cards about skills, tool servers and the bot's computer do; null in a chat that is only read. */
+    cards: ChatCards? = null,
     /** This chat is itself a side chat. */
     sidePane: SidePane? = null,
 ) {
@@ -691,7 +695,7 @@ fun ChatScreen(
     }
     CompositionLocalProvider(
         LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied,
-        LocalRichCardHost provides richCards, LocalExpandTable provides { table = it },
+        LocalRichCardHost provides richCards, LocalChatCards provides cards, LocalExpandTable provides { table = it },
     ) {
     Box(
         Modifier

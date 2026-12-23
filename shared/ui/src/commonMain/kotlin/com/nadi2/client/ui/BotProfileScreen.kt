@@ -1,49 +1,33 @@
 package com.nadi2.client.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.wrapContentHeight
-import com.nadi2.client.ui.resources.routines_title
-import com.nadi2.client.ui.openwork.OpenWorkPages
-import com.nadi2.client.ui.openwork.OpenWorkSection
-import com.nadi2.client.ui.openwork.OpenWorkSheets
-import com.nadi2.client.ui.openwork.OpenWorkUndoToast
-import com.nadi2.client.ui.openwork.OpenWorkViewModel
-import com.nadi2.client.ui.openwork.rememberOpenWorkNav
-import com.nadi2.client.ui.artifacts.BotArtifactsSection
-import com.nadi2.client.ui.routines.ProfileStep
-import com.nadi2.client.ui.routines.RoutineListContent
-import com.nadi2.client.ui.routines.RoutinePages
-import com.nadi2.client.ui.routines.RoutineStartedToast
-import com.nadi2.client.ui.routines.RoutinesAddButton
-import com.nadi2.client.ui.routines.RoutinesSection
-import com.nadi2.client.ui.routines.RoutinesViewModel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
-import com.nadi2.client.ui.components.hairline
-import androidx.compose.runtime.remember
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -56,6 +40,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.ui.apps.AppsViewModel
+import com.nadi2.client.ui.apps.BotAppsContent
+import com.nadi2.client.ui.apps.BotAppsSection
+import com.nadi2.client.ui.artifacts.BotArtifactsSection
+import com.nadi2.client.ui.cards.NewRoutine
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
@@ -66,8 +56,18 @@ import com.nadi2.client.ui.components.PaneHeader
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.TopBar
+import com.nadi2.client.ui.components.TopBarTitle
+import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.openwork.OpenWorkPages
+import com.nadi2.client.ui.openwork.OpenWorkSection
+import com.nadi2.client.ui.openwork.OpenWorkSheets
+import com.nadi2.client.ui.openwork.OpenWorkUndoToast
+import com.nadi2.client.ui.openwork.OpenWorkViewModel
+import com.nadi2.client.ui.openwork.rememberOpenWorkNav
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.backups_title
+import com.nadi2.client.ui.resources.bot_apps_row
 import com.nadi2.client.ui.resources.bot_create
 import com.nadi2.client.ui.resources.bot_edit
 import com.nadi2.client.ui.resources.bot_edit_title
@@ -78,19 +78,20 @@ import com.nadi2.client.ui.resources.bot_notifications
 import com.nadi2.client.ui.resources.bot_profile_title
 import com.nadi2.client.ui.resources.bot_save
 import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.routines_title
+import com.nadi2.client.ui.routines.ProfileStep
+import com.nadi2.client.ui.routines.RoutineListContent
+import com.nadi2.client.ui.routines.RoutinePages
+import com.nadi2.client.ui.routines.RoutineStartedToast
+import com.nadi2.client.ui.routines.RoutinesAddButton
+import com.nadi2.client.ui.routines.RoutinesSection
+import com.nadi2.client.ui.routines.RoutinesViewModel
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.resources.backups_title
-import com.nadi2.client.ui.components.TopBarTitle
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import org.jetbrains.compose.resources.stringResource
-import com.nadi2.client.data.chats.ChatRow
-import com.nadi2.client.ui.apps.AppsViewModel
-import com.nadi2.client.ui.apps.BotAppsContent
-import com.nadi2.client.ui.apps.BotAppsSection
-import com.nadi2.client.ui.resources.bot_apps_row
 
 /**
  * The bot profile, wired to its [BotProfileViewModel]: the inspector at the right of the wide
@@ -111,6 +112,9 @@ fun BotProfilePane(
     /** Opens the bot's routines at once, then [onRoutinesOpened] runs. */
     openRoutines: Boolean = false,
     onRoutinesOpened: () -> Unit = {},
+    /** Opens a new routine with these words at once, then [onNewRoutineOpened] runs. */
+    newRoutine: NewRoutine? = null,
+    onNewRoutineOpened: () -> Unit = {},
     /** Fires when the server says a routine or a run changed, so open routine lists read again. */
     routineChanges: Flow<Unit> = emptyFlow(),
     /** Opens a group chat, for a routine run that went to one; null hides Open chat. */
@@ -145,6 +149,12 @@ fun BotProfilePane(
         if (openRoutines) {
             pages = listOf(ProfileStep.Routines)
             onRoutinesOpened()
+        }
+    }
+    LaunchedEffect(newRoutine) {
+        if (newRoutine != null) {
+            pages = listOf(ProfileStep.Editor(null, start = newRoutine))
+            onNewRoutineOpened()
         }
     }
     val botName = state.profile?.name.orEmpty()

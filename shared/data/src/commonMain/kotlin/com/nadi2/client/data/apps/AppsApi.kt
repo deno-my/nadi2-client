@@ -164,6 +164,9 @@ private data class ClientBody(val client: String)
 private data class UseBody(val threadId: String? = null, val messageId: String? = null)
 
 @Serializable
+private data class CardSignInBody(val threadId: String?, val messageId: String, val client: String)
+
+@Serializable
 private data class Connected(val connected: List<String> = emptyList())
 
 @Serializable
@@ -245,6 +248,13 @@ class AppsApi(private val transport: AppApiTransport) {
         transport.send(
             "POST", "/bots/${botId.encodeURLPathPart()}/apps/${accountId.encodeURLPathPart()}/use", emptyList(),
             UseBody(threadId, messageId), UseBody.serializer(), AppAccount.serializer(),
+        )
+
+    /** Starts the sign-in to the server a card in [botId]'s chat asks about. */
+    suspend fun signInToServer(botId: String, serverId: String, client: SignInClient, threadId: String?, messageId: String): Nadi2Result<AppSignInStart> =
+        transport.send(
+            "POST", "/bots/${botId.encodeURLPathPart()}/apps/${serverId.encodeURLPathPart()}/sign-in", emptyList(),
+            CardSignInBody(threadId, messageId, client.wire), CardSignInBody.serializer(), AppSignInStart.serializer(),
         )
 
     /** A logo's bytes, from the path the catalog gives. */

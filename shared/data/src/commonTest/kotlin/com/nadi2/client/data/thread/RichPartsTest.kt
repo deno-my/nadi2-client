@@ -76,10 +76,40 @@ class RichPartsTest {
                 MessagePart.ChildBot("b9", "Scout", "created"),
                 MessagePart.ImportSetup(listOf("DeepSeek V4", "Daily digest")),
                 null,
-                MessagePart.WebOnly("mcp_approval"),
+                MessagePart.ServerApproval("s", "Linear", "stdio (http)", signIn = true, ServerCardStatus.PENDING),
                 MessagePart.WebOnly("voice_call"),
             ),
             got,
+        )
+    }
+
+    @Test
+    fun readsTheCardsOfSkillsAndTheBotsComputer() {
+        val playbook = """{"whenToUse":"Mondays","inputs":["Week"],"steps":["Open the sheet","Send it"],"howToCheck":"Totals match","whatToReturn":"A link","approvalBoundaries":"Before sending","failureHandling":"Tell me"}"""
+        val got = parts(
+            """[
+              {"kind":"skill_install","name":"xlsx"},
+              {"kind":"skill_draft","skillId":"k","name":"Weekly report","goal":"Send the report","playbook":$playbook,"status":"saved"},
+              {"kind":"computer","state":"Needs you","text":"Sign in"},
+              {"kind":"computer","state":"Skipped","text":"Sign in"},
+              {"kind":"mcp_approval","name":"Docs","serverId":"d","transport":"http","endpoint":"https://docs.test/mcp","needsOAuth":false,"status":"dismissed"}
+            ]""",
+        )
+        val skill = SkillPlaybook("Mondays", listOf("Week"), listOf("Open the sheet", "Send it"), "Totals match", "A link", "Before sending", "Tell me")
+        assertEquals(
+            listOf(
+                MessagePart.SkillInstall("xlsx"),
+                MessagePart.SkillDraft("k", "Weekly report", "Send the report", skill, saved = true),
+                MessagePart.Computer(ComputerRequest.WAITING, "Needs you", "Sign in"),
+                MessagePart.Computer(ComputerRequest.SKIPPED, "Skipped", "Sign in"),
+                MessagePart.ServerApproval("d", "Docs", "https://docs.test/mcp", signIn = false, ServerCardStatus.DISMISSED),
+            ),
+            got,
+        )
+        assertEquals(
+            "Run taught skill: Weekly report\nWhen to use: Mondays\nInputs: Week\nSteps:\n1. Open the sheet\n2. Send it\n" +
+                "How to check: Totals match\nReturn: A link\nApproval boundaries: Before sending\nFailure handling: Tell me",
+            skillRunPrompt("Weekly report", skill),
         )
     }
 

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A skill you taught a bot shows as a card to change, save, try once or put in a routine, and a ready-made skill installs from its card. A tool server a bot asks for is approved in the chat, and a bot that needs you at its computer shows its screen, with I'm done and Skip.
 - A helper's card opens its work: what it was asked, the tools it used and what it says. From there it can be answered, also while it works, stopped, and its files shown in the chat.
 - An email, message or post a bot wants to send shows as a draft you can change before it goes, with Copy for an email and Always allow for an address or a channel.
 - A reply that failed says why in plain words, with the one thing that fixes it: another model when a usage limit is hit, a new key, credit or the plan. Try again shows only where it can help.

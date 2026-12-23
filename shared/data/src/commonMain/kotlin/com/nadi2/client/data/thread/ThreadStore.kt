@@ -144,7 +144,7 @@ data class ThreadState(
 
     /** A request for permission, or for a login, key or code, waits for this person. */
     val waitingForApproval: Boolean
-        get() = messages.any { m -> m.parts.any { ((it is MessagePart.Ask && it.approval && !it.answered) || (it is MessagePart.Secret && !it.answered)) && cardAccess(m, it) == CardAccess.OPEN } }
+        get() = messages.any { m -> m.parts.any { ((it is MessagePart.Ask && it.approval && !it.answered) || (it is MessagePart.Secret && !it.answered) || (it is MessagePart.Computer && it.request == ComputerRequest.WAITING)) && cardAccess(m, it) == CardAccess.OPEN } }
 
     /**
      * Whether [card], a part of [message] without an answer yet, can take one. A question waits
@@ -189,6 +189,10 @@ class ThreadStore(
     private val mutableState = MutableStateFlow(ThreadState())
     private val loadLock = Mutex()
     private var olderCursor: Long? = null
+
+    /** The server's id of this chat, known once it has loaded. */
+    var threadId: String? = null
+        private set
     private var cursor: Long? = null
     private var job: Job? = null
     private var readJob: Job? = null
@@ -247,6 +251,7 @@ class ThreadStore(
                 val thread = result.value
                 if (cursor == null || thread.cursor > cursor!!) cursor = thread.cursor
                 olderCursor = thread.olderCursor
+                threadId = thread.threadId
                 val (live, saved) = thread.messages.partition { LiveRow.isLive(it.id) }
                 val loaded = saved.map { it.toChatMessage() }
                 val liveRows = live.associate { it.id to LiveRow(it.blocks) }
@@ -269,7 +274,7 @@ class ThreadStore(
                         members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color, isLogoAvatarSet(it.avatarSet)) },
                         runs = active.map { run ->
                             caughtUp(s.runs.firstOrNull { it.runId == run.id }, LiveRun(run.id, run.botId), liveRows[LiveRow.idOf(run.id)], loaded, thread.cursor)
-                                .copy(waiting = run.status == WAITING, userId = run.userId)
+                                .copy(waiting = run.status in WAITING, userId = run.userId)
                         },
                         failures = thread.run?.takeIf { it.status == "failed" }
                             ?.let { listOf(RunFailure(it.id, it.botId, it.error ?: FAILED_REPLY, it.retryable == true)) }
@@ -444,9 +449,9 @@ class ThreadStore(
                     s.copy(messages = s.messages.map { if (it.id == id) it.copy(parts = parts, blocks = facts) else it })
                 }
             }
-            "run.started", "run.waiting_input" -> {
+            "run.started", "run.waiting_input", "computer.takeover.requested" -> {
                 val runId = event.runId ?: return
-                val waiting = event.type == "run.waiting_input"
+                val waiting = event.type != "run.started"
                 mutableState.update { s ->
                     val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
                     val next = run.copy(botId = run.botId ?: event.botId, waiting = waiting, userId = payload.string("userId") ?: run.userId)
@@ -887,10 +892,11 @@ class ThreadStore(
         const val EVENTS_READ = 1_000L
         const val EVENTS_WAIT_MILLIS = 1_000L
 
-        const val WAITING = "waiting_input"
+        /** Stopped until the person answers, or does something at the bot's computer. */
+        val WAITING = setOf("waiting_input", "waiting_takeover")
 
         private val ChatMessage.hasOpenCard: Boolean
-            get() = parts.any { (it is MessagePart.Ask && !it.answered) || (it is MessagePart.Secret && !it.answered) || (it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING) }
+            get() = parts.any { (it is MessagePart.Ask && !it.answered) || (it is MessagePart.Secret && !it.answered) || (it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING) || (it is MessagePart.Computer && it.request == ComputerRequest.WAITING) }
 
         private val ChatMessage.hasSteps: Boolean get() = parts.any { it is MessagePart.Steps }
 

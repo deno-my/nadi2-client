@@ -128,9 +128,25 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
                     formOf = { zone -> host?.forms?.getOrPut(message.id) { ToolFormState(card.fields, zone) } ?: ToolFormState(card.fields, zone) },
                     onAnswer = { host?.onToolAnswer?.invoke(message.id, it) },
                 )
+                is MessagePart.SkillInstall, is MessagePart.SkillDraft, is MessagePart.ServerApproval, is MessagePart.Computer -> WorkCard(card, message, access, "${message.id}:$index")
                 else -> Unit
             }
         }
+    }
+}
+
+/** A card about a skill, a tool server or the bot's computer, or, on a server that has not what it needs, that the web has it. */
+@Composable
+private fun WorkCard(card: MessagePart, message: ChatMessage, access: CardAccess, key: String) {
+    val work = LocalChatCards.current
+    val botId = message.botId ?: LocalChatBot.current
+    if (work != null && !work.can(card)) return UseWebRow()
+    when (card) {
+        is MessagePart.SkillInstall -> SkillInstallCard(card, message.id, work)
+        is MessagePart.SkillDraft -> SkillDraftCard(card, message.id, botId, work)
+        is MessagePart.ServerApproval -> ServerApprovalCard(card, message, botId, work)
+        is MessagePart.Computer -> ComputerCard(card, message, botId, access, work, key)
+        else -> Unit
     }
 }
 

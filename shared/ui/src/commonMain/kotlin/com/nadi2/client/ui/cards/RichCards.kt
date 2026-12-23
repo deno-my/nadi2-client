@@ -129,10 +129,14 @@ fun RichCard(part: MessagePart, messageId: String, modifier: Modifier = Modifier
         is MessagePart.CreditNotice -> CreditNoticeRow(part, modifier)
         is MessagePart.ChildBot -> ChildBotChip(part, modifier)
         is MessagePart.ImportSetup -> InfoCard(Nadi2Icons.Wrench, stringResource(Res.string.card_import_setup), part.items.joinToString("\n") { "• $it" }, modifier)
-        is MessagePart.WebOnly -> MutedRow(Nadi2Icons.Globe, stringResource(Res.string.card_use_web), modifier, center = false)
+        is MessagePart.WebOnly -> UseWebRow(modifier)
         else -> Unit
     }
 }
+
+/** In the place of a card that only the web can show. */
+@Composable
+internal fun UseWebRow(modifier: Modifier = Modifier) = MutedRow(Nadi2Icons.Globe, stringResource(Res.string.card_use_web), modifier, center = false)
 
 private val cardShape @Composable get() = RoundedCornerShape(Nadi2Radius.card)
 

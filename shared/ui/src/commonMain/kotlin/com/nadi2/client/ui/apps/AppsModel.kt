@@ -142,6 +142,10 @@ class AppsViewModel(
 
     fun signInAgain(account: AppAccount, onDone: (ConnectOutcome) -> Unit = {}) = run(onDone) { store.signInAgain(account) }
 
+    /** Signs in to the server a card in [botId]'s chat asks about. */
+    fun signInToServer(botId: String, serverId: String, threadId: String?, messageId: String, onDone: (ConnectOutcome) -> Unit) =
+        run(onDone) { store.signInToServer(botId, serverId, threadId, messageId) }
+
     fun updateKey(account: AppAccount, key: String, onDone: (ConnectOutcome) -> Unit) = run(onDone) { store.updateKey(account, key) }
 
     /** Stops waiting for a sign-in in the computer's browser. */

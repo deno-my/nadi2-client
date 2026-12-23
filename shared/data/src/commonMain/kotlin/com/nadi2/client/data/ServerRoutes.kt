@@ -49,6 +49,10 @@ enum class ServerRoute(val method: String, val path: String) {
     MODEL_ROLES("GET", "/models/roles/{role}/options"),
     SKILLS("GET", "/skills"),
     SIDE_CHATS("POST", "/thread/side-chats"),
+    CURATED_SKILLS("GET", "/skills/curated"),
+    SKILL_DRAFTS("POST", "/skill-drafts/{skillId}"),
+    CARD_SIGN_IN("POST", "/bots/{botId}/apps/{serverId}/sign-in"),
+    COMPUTER_ANSWER("POST", "/bots/{botId}/computer/release"),
 }
 
 /** The routes this server has, or null when it could not be asked. A server with no description has none of them. */

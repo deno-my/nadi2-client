@@ -85,6 +85,24 @@ internal val DRAFT_SCREENS = mapOf(
     ),
 )
 
+private const val REPORT = """{"kind":"skill_draft","skillId":"k","name":"Weekly sales report","goal":"Send the team last week's sales every Monday.","playbook":{"whenToUse":"Every Monday morning, before the 9 am call.",""" +
+    """"inputs":["The week to report"],"steps":["Open the sales sheet","Filter it to last week","Add up each region","Compare with the week before","Write three short lines","Email the team","Save a copy in Drive"],""" +
+    """"howToCheck":"The totals match the sheet.","whatToReturn":"A link to the sheet and the three lines.","approvalBoundaries":"Sending the email.","failureHandling":"Tell me which step failed."},"status":"STATUS"}"""
+private const val SERVER = """{"kind":"mcp_approval","serverId":"s1","name":"Trip docs","transport":"streamable_http","endpoint":"https://docs.example.com/mcp","needsOAuth":true,"status":"""
+private const val COMPUTER = """{"kind":"computer","text":"Sign in to Penang Hotels so I can change the booking.","state":"""
+
+/** Cards about skills, tool servers and the bot's computer. */
+internal val WORK_CARDS = mapOf(
+    "card-skill" to CardScreen(FakeBots.NADI, "That is how I do the weekly report.", listOf(REPORT.replace("STATUS", "draft")), status = null),
+    "card-skill-install" to CardScreen(FakeBots.NADI, "Can you work with spreadsheets?", listOf("""{"kind":"skill_install","name":"xlsx"}""", """{"kind":"skill_install","name":"pdf"}"""), status = null),
+    "card-server" to CardScreen(
+        FakeBots.NADI, "Connect our trip docs.",
+        listOf("""$SERVER"pending"}""", """$SERVER"connected"}""", """$SERVER"dismissed"}""".replace("true", "false")), status = null,
+    ),
+    "card-computer" to CardScreen(FakeBots.TRAVEL, "Move our booking to Sunday.", listOf("""$COMPUTER"Needs you"}"""), status = "waiting_takeover"),
+    "card-computer-done" to CardScreen(FakeBots.TRAVEL, "Move our booking to Sunday.", listOf("""$COMPUTER"Done"}""", """$COMPUTER"Skipped"}""", said("The booking is now for Sunday.")), status = null),
+)
+
 /** A helper at work beside its bot's chat. */
 internal val HELPER = CardScreen(
     FakeBots.TRAVEL, "Find us a hotel in George Town.",

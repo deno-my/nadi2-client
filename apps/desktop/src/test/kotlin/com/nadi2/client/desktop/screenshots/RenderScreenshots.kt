@@ -651,6 +651,12 @@ fun main(args: Array<String>) {
                 it.press("Reply")
                 it.settle(millis = 1_500)
             }
+            for ((screen, card) in WORK_CARDS) chatShot(screen, card) {
+                it.settle(millis = 800)
+                if (screen == "card-computer-done") it.press("Computer")
+            }
+            chatShot("card-skill-edit", WORK_CARDS.getValue("card-skill")) { it.press("Edit"); it.settle(millis = 800) }
+            chatShot("card-skill-routine", WORK_CARDS.getValue("card-skill")) { it.press("Add to routine"); it.settle(millis = 1_500) }
             for ((screen, failed) in LIMIT_SCREENS) chatShot(screen, failed, setup = { server.account = FakeAccount(planWithCredit = FakeCredit.plan()) })
             chatShot("chat-limit-picker", LIMIT_SCREENS.getValue("chat-limit-credit")) { it.press("Choose a model"); it.settle(millis = 800) }
             for ((screen, steps) in STEP_SCREENS) {

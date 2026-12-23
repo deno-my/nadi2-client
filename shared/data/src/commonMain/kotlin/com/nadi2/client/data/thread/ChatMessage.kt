@@ -27,7 +27,8 @@ enum class MessageRole {
 /** One piece of a message, as the chat shows it. Block kinds the app does not show yet are left out. */
 sealed interface MessagePart {
     /** Shown as a card of its own under the message's bubble. */
-    val isCard: Boolean get() = this is Ask || this is Secret || this is ToolQuestion || this is Choice || this is AppConnect
+    val isCard: Boolean get() = this is Ask || this is Secret || this is ToolQuestion || this is Choice || this is AppConnect ||
+        this is SkillInstall || this is SkillDraft || this is ServerApproval || this is Computer
 
     /** Markdown text. */
     data class Text(val text: String) : MessagePart
@@ -163,7 +164,19 @@ sealed interface MessagePart {
     /** What is left to set up after a bot was brought in from elsewhere: the names of the things to finish. */
     data class ImportSetup(val items: List<String>) : MessagePart
 
-    /** A card this app cannot show yet (skills, connected app views, computers, calls). [kind] is the block's kind. */
+    /** A ready-made skill the bot offers, by the name the server knows it by. */
+    data class SkillInstall(val name: String) : MessagePart
+
+    /** A skill the person taught the bot, to look over and save. */
+    data class SkillDraft(val skillId: String, val name: String, val goal: String, val playbook: SkillPlaybook, val saved: Boolean) : MessagePart
+
+    /** A tool server the bot wants to use. [address] is where it is, and with [signIn] the person signs in to it first. */
+    data class ServerApproval(val serverId: String, val name: String, val address: String, val signIn: Boolean, val status: ServerCardStatus) : MessagePart
+
+    /** A bot that needs the person at its computer, for what [text] says. [state] is the server's word for how it stands. */
+    data class Computer(val request: ComputerRequest, val state: String, val text: String) : MessagePart
+
+    /** A card this app cannot show yet (connected app views, calls). [kind] is the block's kind. */
     data class WebOnly(val kind: String) : MessagePart
 
     /** A small form a connected tool asks to have filled in while it works. */
@@ -198,7 +211,7 @@ internal const val CREDIT_PAUSED_NOTICE = "Out of credit. Your computer was save
 internal val CREDIT_LOW_NOTICE = Regex("""^Credit runs out in about (\d+) minutes? \((\$\d+\.\d\d) left\)\. The computer will save and pause then\.$""")
 
 /** Cards that need what this app does not have yet: they say to use the web. */
-internal val WEB_ONLY_KINDS = setOf("skill_install", "skill_draft", "mcp_approval", "app", "computer", "voice_call", "call_request")
+internal val WEB_ONLY_KINDS = setOf("app", "voice_call", "call_request")
 
 private fun productOf(element: JsonElement): Product? {
     val o = element as? JsonObject ?: return null
@@ -377,6 +390,7 @@ data class ChatMessage(
                     val i = item as? JsonObject ?: return@mapNotNull null
                     ((i["title"] ?: i["name"]) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
                 }?.takeIf { it.isNotEmpty() }?.let { MessagePart.ImportSetup(it) }
+                "skill_install", "skill_draft", "mcp_approval", "computer" -> chatCardPart(o)
                 in WEB_ONLY_KINDS -> MessagePart.WebOnly(str("kind")!!)
                 "meta" -> str("text")?.takeIf { it.isNotBlank() }?.let { text ->
                     when {

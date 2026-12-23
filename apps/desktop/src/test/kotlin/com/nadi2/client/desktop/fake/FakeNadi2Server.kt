@@ -237,6 +237,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 }
                 "/api/app/thread/side-chats" -> if (request.method.value == "POST") respond("""{"id":"side-2"}""", HttpStatusCode.OK, json) else respond(sideChats, HttpStatusCode.OK, json)
                 "/api/app/skills" -> respond(SKILLS, HttpStatusCode.OK, json)
+                "/api/app/skills/curated" -> respond(CURATED_SKILLS, HttpStatusCode.OK, json)
                 "/api/app/apps/catalog" -> respond(APP_CATALOG, HttpStatusCode.OK, json)
                 "/api/app/apps/accounts" -> respond(APP_ACCOUNTS, HttpStatusCode.OK, json)
                 "/api/app/spaces" -> if (request.method.value == "POST") {
@@ -327,6 +328,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                         removedGroups += going
                         return@addHandler respond("""{"ok":true,"removedGroupIds":[${going.joinToString(",") { "\"$it\"" }}]}""", HttpStatusCode.OK, json)
                     }
+                    if (request.url.encodedPath.endsWith("/computer/preview")) return@addHandler respond("""{"image":"${fakeScreen()}"}""", HttpStatusCode.OK, json)
                     val bot = bots[id] ?: return@addHandler respond("""{"code":"BOT_NOT_FOUND","status":404,"message":"No such bot"}""", HttpStatusCode.NotFound, json)
                     if (action == "duplicate") {
                         val copy = bot.copy(id = botIdFor(null), createdAt = Clock.System.now())
@@ -637,4 +639,33 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
         "groups":[${if (space.id == "work" && FakeGroups.LAUNCH !in removedGroups) launch else ""}],"externalConversations":[],"botSections":[]}"""
     }
     return """{"current":{"id":"personal","name":"Personal","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[${(listOf(personal) + others).joinToString(",")}]}"""
+}
+
+private const val CURATED_SKILLS = """[{"name":"xlsx","mark":"XL","line":"Read, change and make spreadsheets.","added":false},{"name":"pdf","mark":"PDF","line":"Read, fill and join PDF files.","added":true}]"""
+
+/** A sign-in page on a bot's screen, as `GET /bots/{botId}/computer/preview` sends it. */
+internal fun fakeScreen(): String {
+    val image = java.awt.image.BufferedImage(1280, 800, java.awt.image.BufferedImage.TYPE_INT_RGB)
+    val g = image.createGraphics()
+    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+    fun box(rgb: Int, x: Int, y: Int, w: Int, h: Int) {
+        g.color = java.awt.Color(rgb)
+        g.fillRoundRect(x, y, w, h, 16, 16)
+    }
+    box(0xEEF1F5, -20, -20, 1320, 840)
+    box(0xD5DBE4, -20, -20, 1320, 84)
+    box(0xFFFFFF, 160, 14, 900, 36)
+    box(0xFFFFFF, 400, 180, 480, 440)
+    box(0xF4F6F9, 440, 330, 400, 56)
+    box(0xF4F6F9, 440, 410, 400, 56)
+    box(0x0B6E4F, 440, 500, 400, 60)
+    g.color = java.awt.Color(0x1F2933)
+    g.font = java.awt.Font("SansSerif", java.awt.Font.BOLD, 34)
+    g.drawString("Penang Hotels", 440, 260)
+    g.font = java.awt.Font("SansSerif", java.awt.Font.PLAIN, 22)
+    g.drawString("Sign in to see your booking", 440, 300)
+    g.dispose()
+    val out = java.io.ByteArrayOutputStream()
+    javax.imageio.ImageIO.write(image, "png", out)
+    return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(out.toByteArray())
 }

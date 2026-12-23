@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="skill_install">Install</string>
+    <string name="skill_installing">Installing…</string>
+    <string name="skill_installed">Installed</string>
+    <string name="skill_install_failed">Could not add the skill. Try again.</string>
+    <string name="skill_name">Name</string>
+    <string name="skill_when">When to use it</string>
+    <string name="skill_inputs">What it needs</string>
+    <string name="skill_steps">Steps</string>
+    <string name="skill_check">How to know it worked</string>
+    <string name="skill_return">What you get back</string>
+    <string name="skill_approval">Check with me before</string>
+    <string name="skill_failure">If something goes wrong</string>
+    <string name="skill_use_when">Use it when: %1$s</string>
+    <string name="skill_save">Save skill</string>
+    <string name="skill_saving">Saving…</string>
+    <string name="skill_saved">Saved</string>
+    <string name="skill_try">Try it</string>
+    <string name="skill_edit">Edit</string>
+    <string name="skill_edit_done">Done</string>
+    <string name="skill_add_routine">Add to routine</string>
+    <string name="skill_save_failed">Could not save the skill. Try again.</string>
+    <string name="server_title">Connect MCP server “%1$s”</string>
+    <string name="server_authorize_line">Sign in to this server so your bots can use its tools. Its own page opens.</string>
+    <string name="server_approve_line">Approve this server to let your bot use its tools.</string>
+    <string name="server_authorize">Authorize</string>
+    <string name="server_approve">Approve</string>
+    <string name="server_connecting">Connecting…</string>
+    <string name="server_not_now">Not now</string>
+    <string name="server_dismissed">Dismissed. You can connect it from App Connect at any time.</string>
+    <string name="server_failed">Could not do that. Check your connection and try again.</string>
+    <string name="computer_title">Computer</string>
+    <string name="computer_needs_you">Needs you</string>
+    <string name="computer_waiting">Waiting</string>
+    <string name="computer_done">Done</string>
+    <string name="computer_skipped">Skipped</string>
+    <string name="computer_control">Take control on the web</string>
+    <string name="computer_answer_done">I’m done</string>
+    <string name="computer_answer_skip">Skip</string>
+    <string name="computer_screen">The bot’s screen</string>
+    <string name="computer_failed">Could not continue. Try again.</string>
+    <plurals name="skill_more_steps">
+        <item quantity="one">and %1$d more</item>
+        <item quantity="other">and %1$d more</item>
+    </plurals>
+</resources>

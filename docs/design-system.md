@@ -125,6 +125,8 @@ A side chat (`SideChatPane`) takes the page's place at the right, 380 wide, with
 
 A helper's work (`HelperPane`) opens the same way from its card (`HelperCard`): the task as a grey message at the right, the tools as in a reply, and what it says as the bot's message, with Reply, Stop and View files in chat under them. In a side chat it opens under the card.
 
+Cards about skills, tool servers and the bot's computer (`WorkCards.kt`) are `CardShell`s whose state and calls live in `ChatCards`, one for each open chat, so scrolling away loses nothing. A card whose route the server lacks keeps the line that says to use the web, as calls and connected app views do. A computer card shows a picture of the screen; controlling it opens the bot's chat on the web. Once answered it is one quiet line (`SettledRow`), like an answered permission.
+
 A video shows its first picture, its length, name and size, and plays over the window (`VideoStage`). Space plays and pauses, the left and right arrows skip 5 seconds and Escape closes. At full screen the controls go away while it plays. macOS (Apple silicon) and iOS play videos in the app; elsewhere a video is a file card.
 
 ## Tables, diagrams and maths

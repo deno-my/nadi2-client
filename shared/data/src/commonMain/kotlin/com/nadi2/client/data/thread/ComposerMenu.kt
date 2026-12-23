@@ -6,8 +6,12 @@ import com.nadi2.client.api.app.ThreadsSendRequest
 import com.nadi2.client.api.app.ThreadsSendResponse
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
+import io.ktor.http.encodeURLPathPart
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -168,6 +172,46 @@ class ChatApi(private val transport: AppApiTransport) {
         "POST", "/thread/side-chats", emptyList(), StartSideChat(botId, messageId, clientNonce), StartSideChat.serializer(), StartedSideChat.serializer(),
     ).map { it.id }
 
+    /** The ready-made skills a bot can offer, and which are added. */
+    suspend fun curatedSkills(): Nadi2Result<List<CuratedSkill>> = transport.get("/skills/curated", emptyList(), ListSerializer(CuratedSkill.serializer()))
+
+    suspend fun addCuratedSkill(name: String): Nadi2Result<Unit> = post("/skills/curated/${name.encodeURLPathPart()}/add")
+
+    /** Changes a taught skill. A blank [name] keeps the one it has. */
+    suspend fun updateSkillDraft(skillId: String, name: String, playbook: SkillPlaybook): Nadi2Result<Unit> = transport.send(
+        "POST", skillDraft(skillId), emptyList(), SkillDraftBody(name, playbook), SkillDraftBody.serializer(), JsonElement.serializer(),
+    ).map { }
+
+    suspend fun saveSkillDraft(skillId: String, name: String): Nadi2Result<Unit> = post("${skillDraft(skillId)}/save", "name" to name)
+
+    /** Runs the skill once in its bot's chat. */
+    suspend fun trySkillDraft(skillId: String): Nadi2Result<Unit> = post("${skillDraft(skillId)}/try")
+
+    /** Lets [botId] use the server a card asks about. */
+    suspend fun approveServer(botId: String, serverId: String, threadId: String?, messageId: String): Nadi2Result<Unit> =
+        post("${server(botId, serverId)}/use", "threadId" to threadId, "messageId" to messageId)
+
+    suspend fun dismissServer(botId: String, serverId: String, threadId: String?, messageId: String): Nadi2Result<Unit> =
+        post("${server(botId, serverId)}/dismiss", "threadId" to threadId, "messageId" to messageId)
+
+    /** Answers the bot whose reply [runId] waits for the person at its computer. */
+    suspend fun answerComputer(botId: String, runId: String, skipped: Boolean): Nadi2Result<Unit> =
+        post("/bots/${botId.encodeURLPathPart()}/computer/release", "runId" to runId, "reason" to if (skipped) "skipped" else "done")
+
+    /** A picture of the bot's screen while [runId] waits; null when there is none. */
+    @OptIn(ExperimentalEncodingApi::class)
+    suspend fun computerScreen(botId: String, runId: String): Nadi2Result<ByteArray?> =
+        transport.get("/bots/${botId.encodeURLPathPart()}/computer/preview", listOf("runId" to runId), ScreenPicture.serializer())
+            .map { it.image?.substringAfter("base64,", "")?.ifEmpty { null }?.let { data -> runCatching { Base64.decode(data) }.getOrNull() } }
+
+    private suspend fun post(path: String, vararg fields: Pair<String, String?>): Nadi2Result<Unit> = transport.send(
+        "POST", path, emptyList(), JsonObject(fields.mapNotNull { (k, v) -> v?.let { k to JsonPrimitive(it) } }.toMap()), JsonObject.serializer(), JsonElement.serializer(),
+    ).map { }
+
+    private fun skillDraft(id: String) = "/skill-drafts/${id.encodeURLPathPart()}"
+
+    private fun server(botId: String, serverId: String) = "/bots/${botId.encodeURLPathPart()}/apps/${serverId.encodeURLPathPart()}"
+
     /** Sends [message], the answer to a helper at work, to that helper. The server refuses it once the helper has ended. */
     suspend fun sendToHelper(message: ThreadsSendRequest): Nadi2Result<ThreadsSendResponse> = transport.send(
         "POST", "/thread/send", emptyList(),
@@ -181,3 +225,9 @@ private data class StartSideChat(val botId: String, val messageId: String, val c
 
 @Serializable
 private data class StartedSideChat(val id: String)
+
+@Serializable
+private data class SkillDraftBody(val name: String, val playbook: SkillPlaybook)
+
+@Serializable
+private data class ScreenPicture(val image: String? = null)

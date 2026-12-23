@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -61,18 +62,22 @@ const val SETTLED_DETAIL_TAG = "settled-approval-detail"
  */
 @Composable
 fun SettledApprovalRow(ask: MessagePart.Ask, key: String, modifier: Modifier = Modifier) {
-    val colors = Nadi2Theme.colors
-    val desktop = Nadi2Theme.isDesktop
-    val type = Nadi2Theme.type.secondary
-    var open by rememberSaveable(key) { mutableStateOf(false) }
     val computer = ask.computer
     val title = when {
         computer?.app != null -> stringResource(Res.string.card_computer_app, computer.toBot, computer.app!!, computer.computer)
         computer != null -> stringResource(Res.string.card_computer_run, computer.toBot, computer.computer)
         else -> settledApprovalTitle(ask.text)
     }
-    val outcome = approvalOutcome(ask)
-    val detail = ask.detail
+    SettledRow(title, approvalOutcome(ask), ask.detail, if (ask.accepted) Nadi2Icons.Check else Nadi2Icons.X, key, modifier, code = ask.detailIsCode)
+}
+
+/** Something settled as one quiet line: [icon], [title] and in grey its [outcome]. Pressed, it opens to [detail]. */
+@Composable
+internal fun SettledRow(title: String, outcome: String, detail: String?, icon: ImageVector, key: String, modifier: Modifier = Modifier, code: Boolean = false) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val type = Nadi2Theme.type.secondary
+    var open by rememberSaveable(key) { mutableStateOf(false) }
     val iconSize = if (desktop) 14.dp else 16.dp
     Column(modifier.widthIn(max = 576.dp).testTag(SETTLED_APPROVAL_TAG)) {
         val line = Modifier
@@ -95,7 +100,7 @@ fun SettledApprovalRow(ask: MessagePart.Ask, key: String, modifier: Modifier = M
             Box(Modifier.clearAndSetSemantics {}) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (detail != null) Nadi2Icon(if (open) Nadi2Icons.ChevronDown else Nadi2Icons.ChevronRight, iconSize, colors.mutedForeground)
-                    Nadi2Icon(if (ask.accepted) Nadi2Icons.Check else Nadi2Icons.X, iconSize, colors.mutedForeground)
+                    Nadi2Icon(icon, iconSize, colors.mutedForeground)
                 }
             }
             // Folded, a long title ends in an ellipsis on its one line; opened, it wraps.
@@ -122,7 +127,7 @@ fun SettledApprovalRow(ask: MessagePart.Ask, key: String, modifier: Modifier = M
                     .padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
                     .testTag(SETTLED_DETAIL_TAG),
                 color = colors.mutedForeground,
-                style = if (ask.detailIsCode) Nadi2Theme.type.mono else type,
+                style = if (code) Nadi2Theme.type.mono else type,
             )
         }
     }
