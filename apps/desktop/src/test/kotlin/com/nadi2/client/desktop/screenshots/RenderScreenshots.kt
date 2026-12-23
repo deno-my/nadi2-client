@@ -71,6 +71,7 @@ import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeCredit
+import com.nadi2.client.desktop.fake.FakeMemory
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.FakeProviders
 import com.nadi2.client.desktop.fake.FakeSpace
@@ -868,6 +869,25 @@ fun main(args: Array<String>) {
                 scene.press("Edit")
                 scene.press("Instruction history")
             }
+            /** A section of Settings, and what is pressed in it. */
+            fun sectionShot(screen: String, section: String, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = inSettings, setup = {
+                    server.memory.connected = null
+                    setup()
+                }, interact = { scene ->
+                    scene.press(section)
+                    scene.settle(millis = 600)
+                    interact(scene)
+                }) { Home(Destination.SETTINGS) }
+            shot("5k-settings", ready = inSettings) { Home(Destination.SETTINGS) }
+            sectionShot("5e-memory", "Memory")
+            sectionShot("5e-memory-note", "Memory") { it.press("Personal") }
+            sectionShot("5e-memory-connect", "Memory") { scene ->
+                scene.press("Connect")
+                scene.press("Self-hosted")
+                scene.press("Advanced")
+            }
+            sectionShot("5e-memory-connected", "Memory", setup = { server.memory.connected = FakeMemory.CONNECTED })
             shot("botprofile", ready = { loaded() && server.botsServed.get() > 0 }) {
                 Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
             }

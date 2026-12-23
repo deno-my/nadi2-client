@@ -21,16 +21,16 @@ import kotlin.test.assertTrue
 class MemoryApiTest {
     private val asked = mutableListOf<String>()
 
-    private fun api(status: HttpStatusCode, answer: String) = AppApiMemory(
-        AppApiTransport(
-            Nadi2Config("https://example.test"), { "t" },
-            engine = MockEngine { request ->
-                val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
-                asked += "${request.method.value} ${request.url.encodedPathAndQuery} $body".trim()
-                respond(answer, status, headersOf(HttpHeaders.ContentType, "application/json"))
-            },
-        ),
+    private fun transport(status: HttpStatusCode, answer: String) = AppApiTransport(
+        Nadi2Config("https://example.test"), { "t" },
+        engine = MockEngine { request ->
+            val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
+            asked += "${request.method.value} ${request.url.encodedPathAndQuery} $body".trim()
+            respond(answer, status, headersOf(HttpHeaders.ContentType, "application/json"))
+        },
     )
+
+    private fun api(status: HttpStatusCode, answer: String) = AppApiMemory(transport(status, answer))
 
     @Test
     fun aBotsNotesAreReadAndSavedOverWhatWasRead() = runTest {
@@ -67,5 +67,22 @@ class MemoryApiTest {
         assertEquals("Likes tea", note("# Writer\n\nLikes tea\nand scones").preview)
         assertNull(note("# Writer").preview)
         assertEquals("a".repeat(160) + "\u2026", note("a".repeat(200)).preview)
+    }
+
+    @Test
+    fun aProviderIsConnectedForTheWholeAccount() = runTest {
+        assertNull(assertIs<Nadi2Result.Success<MemoryProviderConfig?>>(AppApiMemoryProvider(transport(HttpStatusCode.OK, "null")).connected()).value)
+        val config = """{"provider":"p","settings":{"url":"https://a.test"},"defaultMemoryScope":"shared","updatedAt":"2026-12-10T08:15:00Z"}"""
+        val connected = AppApiMemoryProvider(transport(HttpStatusCode.OK, config)).connect("p", ProviderSubmission(mapOf("url" to "https://a.test"), mapOf("key" to "k")), "shared")
+        assertEquals("shared", assertIs<Nadi2Result.Success<MemoryProviderConfig?>>(connected).value?.defaultMemoryScope)
+        assertIs<Nadi2Result.Success<Unit>>(AppApiMemoryProvider(transport(HttpStatusCode.OK, """{"ok":true}""")).disconnect())
+        assertEquals(
+            listOf(
+                "GET /api/app/memory-provider?scope=account",
+                """POST /api/app/memory-provider {"scope":"account","provider":"p","defaultMemoryScope":"shared","settings":{"url":"https://a.test"},"credentials":{"key":"k"}}""",
+                """POST /api/app/memory-provider/disconnect {"scope":"account"}""",
+            ),
+            asked,
+        )
     }
 }

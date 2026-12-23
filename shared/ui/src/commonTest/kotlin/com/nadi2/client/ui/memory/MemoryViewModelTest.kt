@@ -87,6 +87,23 @@ class MemoryViewModelTest {
     }
 
     @Test
+    fun anOpenNoteFollowsTheBotUntilSomethingIsTyped() = runTest {
+        val api = FakeMemoryApi(main)
+        val vm = loaded(api)
+        vm.open(main)
+        api.notes[0] = main.copy(content = "Likes coffee", revision = 2)
+        vm.load()
+        advanceUntilIdle()
+        assertEquals("Likes coffee", vm.draft.text.toString())
+        vm.draft.setTextAndPlaceCursorAtEnd("Likes cocoa")
+        api.notes[0] = main.copy(content = "Likes milk", revision = 3)
+        vm.load()
+        advanceUntilIdle()
+        assertEquals("Likes cocoa", vm.draft.text.toString())
+        assertEquals(2, vm.state.value.open?.revision)
+    }
+
+    @Test
     fun theMainNoteStaysAndAnotherCanGo() = runTest {
         val api = FakeMemoryApi(main, tone)
         val vm = loaded(api)

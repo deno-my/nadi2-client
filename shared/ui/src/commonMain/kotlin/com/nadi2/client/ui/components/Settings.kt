@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -71,8 +72,10 @@ class SettingsSectionScope internal constructor() {
         trailing: SettingsTrailing? = null,
         onClick: (() -> Unit)? = null,
         leading: (@Composable () -> Unit)? = null,
+        /** Cuts a subtitle that is a taste of something longer. */
+        subtitleLines: Int = Int.MAX_VALUE,
     ) {
-        entries += Entry(icon != null) { SettingsRow(title, icon, subtitle, titleColor, iconTint, trailing, onClick, leading) }
+        entries += Entry(icon != null) { SettingsRow(title, icon, subtitle, titleColor, iconTint, trailing, onClick, leading, subtitleLines = subtitleLines) }
     }
 
     /** One choice of a list where exactly one is chosen, such as the app's language: a check marks it. */
@@ -160,6 +163,7 @@ private fun SettingsRow(
     onClick: (() -> Unit)?,
     leading: (@Composable () -> Unit)?,
     rowModifier: Modifier = Modifier,
+    subtitleLines: Int = Int.MAX_VALUE,
 ) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
@@ -183,7 +187,7 @@ private fun SettingsRow(
                 color = titleColor ?: colors.foreground,
                 style = if (subtitle != null) type.control.copy(fontWeight = FontWeight.SemiBold) else type.control,
             )
-            if (subtitle != null) Text(subtitle, color = colors.mutedForeground, style = type.caption)
+            if (subtitle != null) Text(subtitle, color = colors.mutedForeground, style = type.caption, maxLines = subtitleLines, overflow = TextOverflow.Ellipsis)
         }
         when (trailing) {
             null -> Unit

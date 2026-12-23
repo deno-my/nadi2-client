@@ -90,6 +90,8 @@ import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.links.LinkPreference
 import com.nadi2.client.data.links.TrustedLinks
+import com.nadi2.client.data.memory.AppApiMemory
+import com.nadi2.client.data.memory.AppApiMemoryProvider
 import com.nadi2.client.data.models.AppApiModelRoles
 import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.notify.AppNotifications
@@ -155,6 +157,9 @@ import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.LocalImageViewerHost
 import com.nadi2.client.ui.files.platformFileCacheDisk
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.memory.MemorySettingsArea
+import com.nadi2.client.ui.memory.MemorySettingsViewModel
+import com.nadi2.client.ui.memory.MemorySpace
 import com.nadi2.client.ui.pages.ChatPagePreviews
 import com.nadi2.client.ui.pages.ChatWidthBesidePage
 import com.nadi2.client.ui.pages.CoversNativeViews
@@ -199,9 +204,6 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.video.LocalVideoHost
 import com.nadi2.client.ui.video.VideoHost
 import com.nadi2.client.ui.video.VideoLayer
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -214,6 +216,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The places of the signed-in home: a computer's icon bar has them all. On a phone Settings is a
@@ -898,11 +903,24 @@ private fun HomeContent(
             } != null
         }
     }
+    val memorySettings = viewModel(key = "memory-settings") {
+        MemorySettingsViewModel(
+            spaces = { store.state.value.list.spaces.map { MemorySpace(it.spaceId, it.title) } },
+            memoryIn = { space -> AppApiMemory(session.appTransport { space }) },
+            provider = AppApiMemoryProvider(session.appTransport()),
+        )
+    }
+    val settingsAreas = remember(routes, memorySettings) {
+        buildMap<SettingsPage, SettingsArea> {
+            if (ServerRoute.MEMORY in routes) put(SettingsPage.MEMORY, MemorySettingsArea(memorySettings))
+        }
+    }
+    LaunchedEffect(settingsAreas) { settingsModel.serve(settingsAreas.keys) }
     val settingsPage: @Composable () -> Unit = {
         val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = {
             usage.turnTo(UsagePage.CREDIT)
             destination = Destination.USAGE
-        })
+        }, areas = settingsAreas)
         SettingsScreen(settingsModels, space?.spaceId, onClose = { destination = Destination.CHATS })
     }
 
@@ -1105,6 +1123,8 @@ private fun HomeContent(
                                     // Models, pressed while one of its pages is open, goes back to its list.
                                     if (it == SettingsPage.MODELS && settingsState.shownPage == it) providers.toRoot()
                                     if (it == SettingsPage.BILLING) billing.back()
+                                    // The same for a section with pages of its own.
+                                    settingsAreas[it]?.let { area -> if (settingsState.shownPage == it) while (area.back()) Unit }
                                     settingsModel.openPage(it)
                                 })
                             },
@@ -1187,7 +1207,7 @@ private fun HomeContent(
                 // A saved page open in the chat goes back to the chat first.
                 swipes = pages?.request == null || phonePages.last().id != open?.key,
             )
-            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite) {
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas) {
                 PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
             }
             // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.

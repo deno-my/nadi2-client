@@ -5,17 +5,17 @@ import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.Appearance
 import com.nadi2.client.data.settings.ChatChoices
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 private val AINA = Account("Aina Rahman", "aina@example.com", "127.0.0.1:3100")
 
@@ -320,6 +320,18 @@ class SettingsViewModelTest {
         assertEquals(SettingsPage.MODELS, vm.state.value.openPage)
         assertEquals(null, vm.state.value.openSoon)
     }
+
+    @Test
+    fun aSectionShowsOnlyWhereTheServerHasIt() = runTest {
+        val vm = model()
+        assertEquals(listOf(SettingsPage.GENERAL, SettingsPage.MODELS, SettingsPage.BILLING), vm.state.value.pages)
+        vm.serve(setOf(SettingsPage.MEMORY, SettingsPage.VAULT))
+        assertEquals(listOf(SettingsPage.GENERAL, SettingsPage.MODELS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.BILLING), vm.state.value.pages)
+        vm.openRow(PhoneSettingsRow.VAULT)
+        assertEquals(SettingsPage.VAULT, vm.state.value.openPage)
+        vm.openRow(PhoneSettingsRow.APPROVALS)
+        assertEquals(PhoneSettingsRow.APPROVALS, vm.state.value.openSoon)
+    }
 }
 
 class PhoneSettingsRowTest {
@@ -327,9 +339,9 @@ class PhoneSettingsRowTest {
     fun theListHasItsGroupsInOrder() {
         assertEquals(
             listOf(
-                listOf("USAGE", "ARTIFACTS"),
                 listOf("GENERAL", "MODEL", "APPROVALS", "VAULT", "SPACES", "MEMORY", "VOICE", "COMPUTERS"),
-                listOf("BILLING", "ACTIVITY_LOG"),
+                listOf("USAGE", "BILLING", "ACTIVITY_LOG"),
+                listOf("ARTIFACTS"),
             ),
             PhoneSettingsGroups.map { group -> group.map { it.name } },
         )
@@ -338,7 +350,7 @@ class PhoneSettingsRowTest {
     @Test
     fun theRowsWithAPageOpenIt() {
         assertEquals(
-            mapOf(PhoneSettingsRow.USAGE to SettingsPage.USAGE, PhoneSettingsRow.ARTIFACTS to SettingsPage.ARTIFACTS, PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS, PhoneSettingsRow.BILLING to SettingsPage.BILLING, PhoneSettingsRow.PROFILE to SettingsPage.ACCOUNT),
+            mapOf(PhoneSettingsRow.USAGE to SettingsPage.USAGE, PhoneSettingsRow.ARTIFACTS to SettingsPage.ARTIFACTS, PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS, PhoneSettingsRow.BILLING to SettingsPage.BILLING, PhoneSettingsRow.PROFILE to SettingsPage.ACCOUNT, PhoneSettingsRow.APPROVALS to SettingsPage.APPROVALS, PhoneSettingsRow.VAULT to SettingsPage.VAULT, PhoneSettingsRow.MEMORY to SettingsPage.MEMORY, PhoneSettingsRow.ACTIVITY_LOG to SettingsPage.ACTIVITY_LOG),
             PhoneSettingsRow.entries.mapNotNull { row -> row.page?.let { row to it } }.toMap(),
         )
     }

@@ -11,11 +11,13 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_account
+import com.nadi2.client.ui.resources.settings_activity_log
+import com.nadi2.client.ui.resources.settings_approvals
 import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_general
+import com.nadi2.client.ui.resources.settings_memory
 import com.nadi2.client.ui.resources.settings_models
-import kotlin.uuid.ExperimentalUuidApi
-import kotlin.uuid.Uuid
+import com.nadi2.client.ui.resources.settings_vault
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +32,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 /** The chat switches kept in the account. Null in one says it was never chosen, or, when saving, that it stays. */
 @Immutable
@@ -72,7 +76,11 @@ data class Account(
 enum class SettingsPage(val title: StringResource) {
     GENERAL(Res.string.settings_general),
     MODELS(Res.string.settings_models),
+    APPROVALS(Res.string.settings_approvals),
+    VAULT(Res.string.settings_vault),
+    MEMORY(Res.string.settings_memory),
     BILLING(Res.string.settings_billing),
+    ACTIVITY_LOG(Res.string.settings_activity_log),
 
     /** A phone's only; on a computer it is part of General. */
     ACCOUNT(Res.string.settings_account),
@@ -87,6 +95,9 @@ enum class SettingsPage(val title: StringResource) {
 /** A computer's sections, in the order listed. */
 val DesktopSettingsPages: List<SettingsPage> = SettingsPage.entries - setOf(SettingsPage.ACCOUNT, SettingsPage.USAGE, SettingsPage.ARTIFACTS)
 
+/** The sections only a server that has them for an app can show; [SettingsUiState.served] are those. */
+val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.ACTIVITY_LOG)
+
 /** A page over a phone's General. */
 enum class GeneralPage { LANGUAGE, TIME_ZONE }
 
@@ -99,7 +110,9 @@ data class SettingsUiState(
     /** The languages on offer, in the order shown. */
     val languages: List<AppLanguage> = AppLanguage.entries,
     /** The sections, in the order listed. */
-    val pages: List<SettingsPage> = DesktopSettingsPages,
+    val pages: List<SettingsPage> = DesktopSettingsPages - ServedSettingsPages,
+    /** The [ServedSettingsPages] this server has. */
+    val served: Set<SettingsPage> = emptySet(),
     /**
      * The section open on a phone, where the sections list is a page of its own; null shows the
      * list. A computer always shows a section beside the list: this one, or the first.
@@ -336,8 +349,14 @@ class SettingsViewModel(
 
     fun openPage(page: SettingsPage) = mutableState.update { it.copy(openPage = page, openSoon = null, generalPage = null) }
 
+    /** The server has these of the [ServedSettingsPages]. */
+    fun serve(pages: Set<SettingsPage>) = mutableState.update { it.copy(served = pages, pages = DesktopSettingsPages.filter { page -> page !in ServedSettingsPages || page in pages }) }
+
     /** Opens what a row of the phone's list leads to. */
-    fun openRow(row: PhoneSettingsRow) = mutableState.update { it.copy(openPage = row.page, openSoon = row.takeIf { row.page == null }, generalPage = null) }
+    fun openRow(row: PhoneSettingsRow) = mutableState.update {
+        val page = row.page?.takeIf { page -> page !in ServedSettingsPages || page in it.served }
+        it.copy(openPage = page, openSoon = row.takeIf { page == null }, generalPage = null)
+    }
 
     /** Back from a section to the sections list. */
     fun closePage() = mutableState.update { it.copy(openPage = null, openSoon = null, generalPage = null) }

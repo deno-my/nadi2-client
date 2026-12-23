@@ -61,7 +61,14 @@ class MemoryViewModel(
     }
 
     private suspend fun read() = when (val read = api.documents(owner, botId)) {
-        is Nadi2Result.Success -> mutableState.update { it.copy(documents = read.value, loadFailed = false, shown = it.shown || read.value.any { document -> !document.isEmpty }) }
+        is Nadi2Result.Success -> {
+            mutableState.update { it.copy(documents = read.value, loadFailed = false, shown = it.shown || read.value.any { document -> !document.isEmpty }) }
+            // The open note follows what was read while nothing was typed in it.
+            val open = state.value.open
+            val latest = read.value.firstOrNull { it.id == open?.id }
+            if (open != null && latest != null && latest.revision != open.revision && !state.value.busy && !state.value.conflict && draft.text.toString() == open.content) open(latest)
+            Unit
+        }
         is Nadi2Result.Failure -> mutableState.update { it.copy(loadFailed = true) }
     }
 

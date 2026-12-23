@@ -1,6 +1,7 @@
 package com.nadi2.client.desktop.fake
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -39,7 +40,32 @@ class FakeMemory {
         return saved.json()
     }
 
+    /** The connected provider, as `GET /memory-provider` answers it. */
+    @Volatile
+    var connected: String? = null
+
+    fun provider(path: String, post: Boolean, body: String): String {
+        if (path == "options") return OPTIONS
+        if (post) connected = if (path == "disconnect") null else {
+            val sent = Json.parseToJsonElement(body).jsonObject
+            val before = connected?.let { Json.parseToJsonElement(it).jsonObject }.orEmpty()
+            JsonObject(before + sent.filterKeys { it in listOf("provider", "settings", "defaultMemoryScope") } + mapOf("connectionLabel" to JsonPrimitive("https://api.example.test"))).toString()
+        }
+        return connected ?: if (path == "disconnect") """{"ok":true}""" else "null"
+    }
+
     companion object {
+        const val OPTIONS = """[{"id":"notebook","displayName":"Notebook","fields":[
+            {"key":"connection","label":"Connection","kind":"select","required":true,"default":"cloud","scopesSecrets":true,"options":[{"value":"cloud","label":"Cloud"},{"value":"self","label":"Self-hosted"}]},
+            {"key":"url","label":"Base URL","kind":"url","required":true,"placeholder":"https://memory.example.com","visibleWhen":{"key":"connection","equals":"self"},"scopesSecrets":true},
+            {"key":"apiKey","label":"API key","kind":"secret","required":true},
+            {"key":"workspace","label":"Workspace","kind":"text","required":false,"placeholder":"default","description":"Use up to 512 letters, digits, _ or -.","maxLength":512,"checks":[{"pattern":"^[A-Za-z0-9_-]+$","message":"Use up to 512 letters, digits, _ or -."}]},
+            {"key":"learn","label":"Learn from conversations","kind":"toggle","required":false,"default":"true","advanced":true},
+            {"key":"depth","label":"Recall depth","kind":"select","required":false,"default":"medium","advanced":true,"options":[{"value":"low","label":"Low"},{"value":"medium","label":"Medium"},{"value":"high","label":"High"}]}
+        ]},{"id":"shelf","displayName":"Shelf","fields":[{"key":"token","label":"Bearer token","kind":"secret","required":true}]}]"""
+
+        const val CONNECTED = """{"provider":"notebook","settings":{"connection":"cloud","workspace":"bakery"},"defaultMemoryScope":"shared","connectionLabel":"https://memory.example.test"}"""
+
         const val BUDGET = """{"limitBytes":32768,"usedBytes":4000,"documents":[{"scope":"bot","path":"MEMORY.md","revision":1,"totalBytes":4000,"includedBytes":4000,"truncated":false}],"omitted":[]}"""
     }
 }

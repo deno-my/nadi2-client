@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -96,18 +97,18 @@ import org.jetbrains.compose.resources.stringResource
 
 /** A row of the phone's Settings list. It opens [page], or the Coming soon page where there is none yet. */
 enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, val page: SettingsPage? = null) {
-    USAGE(Res.string.rail_usage, Nadi2Icons.Gauge, SettingsPage.USAGE),
-    ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers, SettingsPage.ARTIFACTS),
     GENERAL(Res.string.settings_general, Nadi2Icons.Settings, SettingsPage.GENERAL),
     MODEL(Res.string.settings_models, Nadi2Icons.Cpu, SettingsPage.MODELS),
-    APPROVALS(Res.string.settings_approvals, Nadi2Icons.ShieldCheck),
-    VAULT(Res.string.settings_vault, Nadi2Icons.KeyRound),
+    APPROVALS(Res.string.settings_approvals, Nadi2Icons.ShieldCheck, SettingsPage.APPROVALS),
+    VAULT(Res.string.settings_vault, Nadi2Icons.KeyRound, SettingsPage.VAULT),
     SPACES(Res.string.home_spaces, Nadi2Icons.LayoutGrid),
-    MEMORY(Res.string.settings_memory, Nadi2Icons.Brain),
+    MEMORY(Res.string.settings_memory, Nadi2Icons.Brain, SettingsPage.MEMORY),
     VOICE(Res.string.settings_voice, Nadi2Icons.Volume),
     COMPUTERS(Res.string.settings_computers, Nadi2Icons.Monitor),
+    USAGE(Res.string.rail_usage, Nadi2Icons.Gauge, SettingsPage.USAGE),
     BILLING(Res.string.settings_billing, Nadi2Icons.CreditCard, SettingsPage.BILLING),
-    ACTIVITY_LOG(Res.string.settings_activity_log, Nadi2Icons.FileText),
+    ACTIVITY_LOG(Res.string.settings_activity_log, Nadi2Icons.FileText, SettingsPage.ACTIVITY_LOG),
+    ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers, SettingsPage.ARTIFACTS),
 
     /** The person's own row, over the groups. */
     PROFILE(Res.string.home_profile, Nadi2Icons.CircleUser, SettingsPage.ACCOUNT),
@@ -115,9 +116,9 @@ enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, va
 
 /** The groups of the phone's Settings, under the profile row, in order. */
 val PhoneSettingsGroups: List<List<PhoneSettingsRow>> = listOf(
-    PhoneSettingsRow.USAGE..PhoneSettingsRow.ARTIFACTS,
     PhoneSettingsRow.GENERAL..PhoneSettingsRow.COMPUTERS,
-    PhoneSettingsRow.BILLING..PhoneSettingsRow.ACTIVITY_LOG,
+    PhoneSettingsRow.USAGE..PhoneSettingsRow.ACTIVITY_LOG,
+    PhoneSettingsRow.ARTIFACTS..PhoneSettingsRow.ARTIFACTS,
 ).map { range -> PhoneSettingsRow.entries.filter { it in range } }
 
 /** The space between the status bar and the sheet. */
@@ -147,7 +148,14 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
             else -> Unit
         }
     }
-    DisposableEffect(state.openPage) { onDispose { models.account.leave() } }
+    val area = models.areas[state.openPage]
+    LaunchedEffect(area) { area?.open() }
+    DisposableEffect(state.openPage) {
+        onDispose {
+            models.account.leave()
+            area?.leave()
+        }
+    }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val close: () -> Unit = { scope.launch { sheet.hide() }.invokeOnCompletion { if (!sheet.isVisible) onClosed() } }
@@ -163,10 +171,11 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
                     SettingsPage.USAGE -> models.usage.back()
                     SettingsPage.ACCOUNT -> models.account.close()
                     SettingsPage.GENERAL -> viewModel.closeGeneral()
-                    else -> false
+                    else -> area?.back() == true
                 }
                 if (!within) viewModel.closePage()
             }
+            area?.Questions()
             PhonePages(phoneSettingsPages(models, state, providersState, back, close), onBack = back, inSheet = true)
             if (state.openPage == SettingsPage.MODELS && providersState.atRoot) {
                 val spaceModelsState by models.spaceModels.state.collectAsStateWithLifecycle()
@@ -187,6 +196,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
     val accountState by account.state.collectAsStateWithLifecycle()
     val usage = models.usage
     val usageState by usage.state.collectAsStateWithLifecycle()
+    val areaPages = models.areas[state.openPage]?.let { area -> key(area) { area.pages() } }
     // Over Usage, and over Billing, which leads to it.
     val creditPage = PhonePage(UsagePage.CREDIT) { SheetPage(stringResource(Res.string.usage_credit), onBack = back, onClose = close) { CreditContent(usage, usageState) } }
     add(
@@ -273,6 +283,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
                 SheetFrame(stringResource(SettingsPage.ARTIFACTS.title), onBack = back, onClose = close) { models.artifacts.invoke() }
             },
         )
+        areaPages != null -> for (page in areaPages) add(PhonePage(page.id) { SheetPage(page.title, onBack = back, onClose = close) { page.content() } })
         state.openPage == SettingsPage.USAGE -> {
             add(PhonePage(SettingsPage.USAGE) { SheetPage(stringResource(SettingsPage.USAGE.title), onBack = back, onClose = close) { PhoneUsageContent(usage, usageState) } })
             if (usageState.page == UsagePage.CREDIT) add(creditPage)
