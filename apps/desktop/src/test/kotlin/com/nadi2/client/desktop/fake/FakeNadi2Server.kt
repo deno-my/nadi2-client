@@ -334,6 +334,14 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     }
                     if (request.url.encodedPath.endsWith("/computer/preview")) return@addHandler respond("""{"image":"${fakeScreen()}"}""", HttpStatusCode.OK, json)
                     val bot = bots[id] ?: return@addHandler respond("""{"code":"BOT_NOT_FOUND","status":404,"message":"No such bot"}""", HttpStatusCode.NotFound, json)
+                    if (action == "email") {
+                        if (request.method.value == "POST") {
+                            val address = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("name").jsonPrimitive.content + "@example.test"
+                            bots[id] = bot.copy(email = address)
+                            return@addHandler respond("""{"address":"$address"}""", HttpStatusCode.OK, json)
+                        }
+                        return@addHandler respond("""{"domain":"example.test","address":${bot.email?.let { "\"$it\"" }}}""", HttpStatusCode.OK, json)
+                    }
                     if (action == "duplicate") {
                         val copy = bot.copy(id = botIdFor(null), createdAt = Clock.System.now())
                         bots[copy.id] = copy
@@ -496,6 +504,8 @@ data class FakeBotProfile(
     val createdAt: kotlin.time.Instant? = null,
     /** Its last message, as the archived list shows it. */
     val preview: String = "",
+    /** The address claimed for it. */
+    val email: String? = null,
 ) {
     fun json(): String {
         fun q(value: String?) = value?.let { JsonPrimitive(it).toString() } ?: "null"
@@ -513,6 +523,7 @@ data class FakeBotProfile(
             FakeBotProfile(
                 FakeBots.WRITER, "Writer", "Drafts emails, posts and notes in your voice",
                 "Write in a warm, plain voice. Keep emails under 150 words. Sign off with my first name, Aina.", FakeBots.WRITER_COLOR,
+                email = "writer@example.test",
             ),
             FakeBotProfile(
                 FakeBots.RESEARCHER, "Researcher", "Finds good sources and sums them up", "Cite every source with a link.", FakeBots.RESEARCHER_COLOR,

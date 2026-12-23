@@ -46,7 +46,7 @@ private val CATALOG = ModelCatalog(
 )
 
 /** Answers from memory; [writeError] makes every create, update, archive and restore fail. */
-private class FakeBots : BotRepository {
+internal class FakeBots : BotRepository {
     var profile: Nadi2Result<BotProfile> = Nadi2Result.Success(WRITER)
     var writeError: Nadi2Error? = null
     val updates = mutableListOf<BotChanges>()

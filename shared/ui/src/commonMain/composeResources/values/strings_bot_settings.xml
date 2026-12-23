@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bot profile's settings: its email address, switches, tools, knowledge and instruction history. Malay is in values-ms. -->
+<resources>
+    <string name="bot_email">Email address</string>
+    <string name="bot_email_claim">Claim</string>
+    <string name="bot_email_copy">Copy %1$s</string>
+    <string name="bot_email_unverified">Verify your email to claim an address.</string>
+    <string name="bot_email_length">Use 2 to 64 characters</string>
+    <string name="bot_email_taken">That address isn't available</string>
+    <string name="bot_email_characters">Use letters, numbers, dots, dashes or underscores</string>
+</resources>

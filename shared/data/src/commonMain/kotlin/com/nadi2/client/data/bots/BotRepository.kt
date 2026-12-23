@@ -19,6 +19,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -370,12 +372,18 @@ interface BotRepository {
 
     /** A bot photo the server serves at [path] (under [BOT_PHOTO_PATH]), read with the session's token. */
     suspend fun photo(path: String): Nadi2Result<ByteArray>
+
+    /** The bot's email address; null for a bot that is not the person's own, and on a server that receives no email. */
+    suspend fun email(botId: String): Nadi2Result<BotEmail?> = Nadi2Result.Success(null)
+
+    /** Claims an address with this [name] for good, and answers it whole. */
+    suspend fun claimEmail(botId: String, name: String): Nadi2Result<String> = Nadi2Result.Failure(Nadi2Error.Unexpected("No server to ask."))
 }
 
 /**
  * Bots over the App API: `GET /bots/{botId}`, `GET /models`, `GET /models/credentials` and `GET /me` to read; `POST /bots`,
  * `POST /bots/{botId}`, `/archive` and `/restore` to change; `GET /bots/archived`;
- * `GET /bots/{botId}/remove-preview` and `POST /bots/{botId}/remove` to delete. The bodies of
+ * `GET /bots/{botId}/remove-preview` and `POST /bots/{botId}/remove` to delete; `/bots/{botId}/email` for its address. The bodies of
  * creating and updating are built by hand, because a change sends `null` to clear a model and leaves out
  * what does not change, which the generated request classes cannot tell apart.
  */
@@ -521,6 +529,19 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
         if (((this as? Nadi2Result.Failure)?.error as? Nadi2Error.Http)?.status == 404) Nadi2Result.Success(value) else this
 
     override suspend fun photo(path: String): Nadi2Result<ByteArray> = transport.bytes(path)
+
+    override suspend fun email(botId: String): Nadi2Result<BotEmail?> = transport.get("/bots/${botId.encodeURLPathPart()}/email", emptyList(), EmailAnswer.serializer().nullable).map { answer ->
+        answer?.let { BotEmail(it.domain, it.address, canClaim = it.address != null || (api.me() as? Nadi2Result.Success)?.value?.emailVerified != false) }
+    }
+
+    override suspend fun claimEmail(botId: String, name: String): Nadi2Result<String> =
+        transport.send("POST", "/bots/${botId.encodeURLPathPart()}/email", emptyList(), JsonObject(mapOf("name" to JsonPrimitive(emailName(name)))), JsonObject.serializer(), ClaimedEmail.serializer()).map { it.address }
+
+    @Serializable
+    private class EmailAnswer(val domain: String, val address: String? = null)
+
+    @Serializable
+    private class ClaimedEmail(val address: String)
 
     companion object {
         private val CATALOG_AGE = 1.minutes

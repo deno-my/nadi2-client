@@ -134,6 +134,7 @@ fun BotProfilePane(
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val models = viewModel(key = "bot-models-$botId") { BotModelsViewModel(repository, botId) }
+    val email = state.profile?.let { bot -> viewModel(key = "bot-email-$botId") { BotEmailViewModel(repository, botId, bot.name) } }
     val modelsState by models.state.collectAsStateWithLifecycle()
     val routinesApi = remember(repository) { repository.routines() }
     val artifactsApi = remember(repository) { repository.artifacts() }
@@ -216,6 +217,7 @@ fun BotProfilePane(
         apps = apps?.let { model ->
             { BotAppsSection(model, botId, botName, label = { ProfileSectionLabel(it) }) { open(ProfileStep.Apps) } }
         },
+        email = email?.let { { BotEmailSection(it) } },
         onNotifications = viewModel::setNotifications,
         onRetry = viewModel::load,
     )
@@ -285,6 +287,8 @@ fun BotProfileContent(
     artifacts: (@Composable () -> Unit)? = null,
     /** The Apps section, which puts its own label. */
     apps: (@Composable () -> Unit)? = null,
+    /** The Email address section, which puts its own label and hides where the bot can have none. */
+    email: (@Composable () -> Unit)? = null,
     onNotifications: (Boolean) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -323,6 +327,7 @@ fun BotProfileContent(
                     openWork?.invoke()
                     artifacts?.invoke()
                     apps?.invoke()
+                    email?.invoke()
                     SettingsSection(null) {
                         row(
                             title = notificationsTitle,

@@ -356,4 +356,19 @@ class AppApiBotRepositoryTest {
             "modelProvider":${modelProvider?.let { "\"$it\"" }},"modelId":${modelId?.let { "\"$it\"" }},"thinkingLevel":null,
             "teamChatAmbientEnabled":false,"teamChatRules":"","webhookConfigured":false}"""
     }
+
+    @Test
+    fun aBotsAddressIsReadAndClaimed() = runTest {
+        routes["GET /api/app/bots/b1/email"] = HttpStatusCode.OK to """{"domain":"example.test","address":null}"""
+        routes["POST /api/app/bots/b1/email"] = HttpStatusCode.OK to """{"address":"writer@example.test"}"""
+        assertEquals(BotEmail("example.test", null), assertIs<Nadi2Result.Success<BotEmail?>>(repository.email("b1")).value)
+        assertEquals("writer@example.test", assertIs<Nadi2Result.Success<String>>(repository.claimEmail("b1", " Writer ")).value)
+        assertEquals("writer", bodies.single()["name"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun aBotThatCanHaveNoAddressSaysSo() = runTest {
+        routes["GET /api/app/bots/b1/email"] = HttpStatusCode.OK to "null"
+        assertNull(assertIs<Nadi2Result.Success<BotEmail?>>(repository.email("b1")).value)
+    }
 }

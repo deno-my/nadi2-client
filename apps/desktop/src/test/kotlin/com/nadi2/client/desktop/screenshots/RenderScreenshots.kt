@@ -822,6 +822,19 @@ fun main(args: Array<String>) {
                     }
                 }
             }
+            // Round 2, group 5: the bot's own settings.
+            fun botShot(screen: String, bot: String = FakeBots.WRITER, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { loaded() && server.botsServed.get() > 0 }, setup = setup, interact = { scene ->
+                    scene.settle(millis = 600)
+                    interact(scene)
+                }) { Home(HomeStart(chatWithBot = if (phone) null else bot, profileOfBot = bot)) }
+            botShot("5a-bot-email") { it.reveal("Email address") }
+            botShot("5a-bot-email-claim", FakeBots.TRAVEL) { it.reveal("Email address") }
+            botShot("5a-bot-email-taken", FakeBots.TRAVEL) { scene ->
+                scene.reveal("Email address")
+                scene.typeInto("Email address", "support")
+                scene.press("Claim")
+            }
             shot("botprofile", ready = { loaded() && server.botsServed.get() > 0 }) {
                 Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
             }

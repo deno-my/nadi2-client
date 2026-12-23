@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_email">Alamat e-mel</string>
+    <string name="bot_email_claim">Tuntut</string>
+    <string name="bot_email_copy">Salin %1$s</string>
+    <string name="bot_email_unverified">Sahkan e-mel anda untuk menuntut alamat.</string>
+    <string name="bot_email_length">Gunakan 2 hingga 64 aksara</string>
+    <string name="bot_email_taken">Alamat itu tidak tersedia</string>
+    <string name="bot_email_characters">Gunakan huruf, nombor, titik, sengkang atau garis bawah</string>
+</resources>
