@@ -118,6 +118,7 @@ import com.nadi2.client.ui.cards.LoginFormHost
 import com.nadi2.client.ui.cards.MessageCards
 import com.nadi2.client.ui.cards.RichCard
 import com.nadi2.client.ui.cards.RichCardHost
+import com.nadi2.client.ui.cards.DraftFormState
 import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.cards.isRich
 import com.nadi2.client.ui.components.AvatarMember
@@ -593,6 +594,7 @@ fun ChatScreen(
     val botsPaused = readOnlyBanner == null && state.failures.any { it.message.trim() == PLAN_ENDED }
     val failures = if (botsPaused) state.failures.filter { it.message.trim() != PLAN_ENDED } else state.failures
     val toolForms = remember(store) { HashMap<String, ToolFormState>() }
+    val draftForms = remember(store) { HashMap<String, DraftFormState>() }
     val openSteps = remember(store) { OpenSteps() }
     // The login card whose form is open. The form is drawn here, not in the list, so a row leaving the screen does not close it.
     var loginFor by remember(store) { mutableStateOf<String?>(null) }
@@ -607,7 +609,7 @@ fun ChatScreen(
         onToolAnswer = { id, values -> scope.launch { store.answerToolQuestion(id, values) } },
         onSecret = { id, value -> scope.launch { store.answerSecret(id, value) } },
         onOpenLogin = { loginFor = it },
-        forms = toolForms,
+        forms = toolForms, drafts = draftForms,
     )
     val loginMessage = loginFor?.let { id -> state.messages.firstOrNull { it.id == id } }
     val loginCard = loginMessage?.parts?.firstNotNullOfOrNull { it as? MessagePart.Secret }

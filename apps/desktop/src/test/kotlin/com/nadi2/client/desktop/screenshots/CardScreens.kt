@@ -60,6 +60,31 @@ internal val SECRET_SCREENS = linkedMapOf(
     ),
 )
 
+private const val DRAFT = """{"kind":"ask","text":"Send this email?","approvalEffectId":"e",$ACTIONS,"outgoingDraft":{"source":"Gmail","keys":{"to":"to","body":"body"},"""
+
+/** Drafts a bot wants to send: an email, a reply to several people, one that went out, and a post. */
+internal val DRAFT_SCREENS = mapOf(
+    "draft-email" to CardScreen(
+        FakeBots.NADI, "Email the Penang plan to the team.",
+        listOf("""$DRAFT"values":{"kind":"email","to":"team@example.com","subject":"Penang trip plan","body":"Hi all,\n\nHere is the plan for Saturday: the jetties at 8, then lunch on Penang Road.\n\nAina"},"allowable":["team@example.com"]}}"""),
+    ),
+    "draft-reply" to CardScreen(
+        FakeBots.NADI, "Answer Farid about lunch.",
+        listOf(
+            """$DRAFT"values":{"kind":"email","to":"farid@example.com","subject":"Re: Lunch","body":"One o'clock works for us."},""" +
+                """"fixed":[{"key":"to","role":"to","values":["farid@example.com","mei@example.com"]},{"key":"cc","role":"cc","values":["team@example.com"]},{"key":"id","role":"original","values":["1"],"shown":"Lunch (farid@example.com)"}]}}""",
+        ),
+    ),
+    "draft-sent" to CardScreen(
+        FakeBots.NADI, "Email the Penang plan to the team.",
+        listOf("""$DRAFT"values":{"kind":"email","to":"team@example.com","subject":"Penang trip plan","body":"Hi all, here is the plan for Saturday."}},"status":"answered","answer":"allow"}"""), status = null,
+    ),
+    "draft-post" to CardScreen(
+        FakeBots.NADI, "Tell the channel we are late.",
+        listOf("""$DRAFT"values":{"kind":"post","body":"We are 20 minutes behind. See you at 9."},"allowDestination":{"service":"slack","id":"C1","label":"#trips","wholeChannel":true}}}""".replace("Gmail", "Slack")),
+    ),
+)
+
 /** The mockups' card screens, by mockup name. */
 internal val CARD_SCREENS = linkedMapOf(
     "ask-approval" to CardScreen(FakeBots.NADI, "Email the Penang plan to the team.", listOf("$EMAIL}")),

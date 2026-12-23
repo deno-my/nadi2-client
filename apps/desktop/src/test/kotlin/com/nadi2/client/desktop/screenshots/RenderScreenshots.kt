@@ -639,6 +639,7 @@ fun main(args: Array<String>) {
             chatShot("chat-quotes", NEW_LINE, interact = quoteTwo)
             chatShot("chat-quotes-open", NEW_LINE) { quoteTwo(it); it.pressNamed("Quote: The 6:30 ferry") }
             chatShot("chat-quotes-sent", QUOTES_SENT) { it.pressNamed("Quote: The 6:30 ferry") }
+            for ((screen, draft) in DRAFT_SCREENS) chatShot(screen, draft)
             for ((screen, failed) in LIMIT_SCREENS) chatShot(screen, failed, setup = { server.account = FakeAccount(planWithCredit = FakeCredit.plan()) })
             chatShot("chat-limit-picker", LIMIT_SCREENS.getValue("chat-limit-credit")) { it.press("Choose a model"); it.settle(millis = 800) }
             for ((screen, steps) in STEP_SCREENS) {

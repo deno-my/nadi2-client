@@ -76,11 +76,7 @@ sealed interface MessagePart {
         val receipt: AskReceipt? = null,
         val computer: ComputerAsk? = null,
         val readOutsideContent: Boolean = false,
-    ) : MessagePart {
-        /** What to send for [action]: its id, or for a drafted email or message the draft itself, which is what the server takes as its approval. */
-        fun answerFor(action: AskAction): String =
-            if (draft != null && action.id == ANSWER_ALLOW) JsonObject(mapOf("outgoingDraft" to draft.values)).toString() else action.id
-    }
+    ) : MessagePart
 
     /**
      * A request for a login, an API key or a one-time code. What is typed goes only to the server's

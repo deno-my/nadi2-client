@@ -47,9 +47,6 @@
     <string name="card_computer_run">%1$s mahu menjalankan ini pada %2$s</string>
     <string name="card_computer_from">Sebahagian daripada tugas %1$s</string>
     <string name="card_outside">Bertanya kerana balasan ini membaca kandungan luar.</string>
-    <string name="card_draft_to">Kepada: %1$s</string>
-    <string name="card_draft_subject">Subjek: %1$s</string>
-    <string name="card_draft_body">Kandungan: %1$s</string>
     <string name="card_receipt_total">Jumlah</string>
     <string name="card_receipt_more">Dan %1$d lagi</string>
     <string name="card_routine_status">Status</string>
@@ -130,4 +127,19 @@
         <item quantity="other">%1$d baris lagi</item>
     </plurals>
     <string name="card_products_show_photos">Tunjukkan foto</string>
+    <string name="draft_title">Draf %1$s</string>
+    <string name="draft_reply">Balasan %1$s</string>
+    <string name="draft_to">Kepada</string>
+    <string name="draft_cc">Sk</string>
+    <string name="draft_bcc">Skt</string>
+    <string name="draft_original">Mesej asal</string>
+    <string name="draft_subject">Subjek</string>
+    <string name="draft_message">Mesej</string>
+    <string name="draft_allow_address">Sentiasa benarkan penghantaran kepada %1$s</string>
+    <string name="draft_allow_channel">Sentiasa benarkan siaran dalam saluran ini</string>
+    <string name="draft_send">Hantar</string>
+    <string name="draft_post">Siarkan</string>
+    <string name="draft_discard">Buang</string>
+    <string name="draft_discarded">Dibuang</string>
+    <string name="draft_view_post">Lihat siaran</string>
 </resources>

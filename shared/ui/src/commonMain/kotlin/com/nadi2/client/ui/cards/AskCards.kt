@@ -86,6 +86,7 @@ class CardHost(
     val onOpenLogin: (messageId: String) -> Unit,
     /** What is filled in so far, kept while a card is scrolled out of view. */
     val forms: MutableMap<String, ToolFormState>,
+    val drafts: MutableMap<String, DraftFormState>,
 )
 
 /** The open chat's [CardHost]; null in previews and chats that can only be read, where cards take no answer. */
@@ -104,6 +105,11 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
             when (card) {
                 // Once answered, a permission is one quiet line that opens to what it covered.
                 is MessagePart.Ask if card.isSettled -> SettledApprovalRow(card, key = "${message.id}:$index")
+                is MessagePart.Ask if card.draft != null -> DraftCard(
+                    card, card.draft!!, access, sent,
+                    formOf = { host?.drafts?.getOrPut(message.id) { DraftFormState(card.draft!!) } ?: DraftFormState(card.draft!!) },
+                    onAnswer = { host?.onAnswer?.invoke(message.id, it) },
+                )
                 is MessagePart.Ask -> AskCard(card, access, sent, onAnswer = { host?.onAnswer?.invoke(message.id, it) }, onDismiss = { host?.onDismiss?.invoke(message.id) })
                 is MessagePart.Secret -> SecretCard(
                     card, access, sent,
@@ -161,8 +167,7 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
             ask.approval -> {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                     val main = if (ask.actions.any { it.id == ANSWER_ALLOW_RUN }) ANSWER_ALLOW_RUN else ANSWER_ALLOW
-                    // A draft is approved as it stands, once: there is no standing answer for it.
-                    for (action in ask.actions.filter { ask.draft == null || it.id == ANSWER_ALLOW || it.id == ANSWER_DENY }) {
+                    for (action in ask.actions) {
                         CardButton(
                             approvalLabel(ask, action),
                             when (action.id) {
@@ -171,7 +176,7 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
                                 else -> ButtonVariant.OUTLINE
                             },
                             enabled = !busy,
-                        ) { onAnswer(ask.answerFor(action)) }
+                        ) { onAnswer(action.id) }
                     }
                 }
                 CardSendLine(sent)
@@ -320,23 +325,12 @@ private fun approvalLabel(ask: MessagePart.Ask, action: AskAction): String = whe
     else -> stringResource(Res.string.card_deny)
 }
 
-/** What the person is asked to agree to: a draft, a purchase, a routine's changes, or the tool's details. */
+/** What the person is asked to agree to: a purchase, a routine's changes, or the tool's details. */
 @Composable
 private fun AskReview(ask: MessagePart.Ask, hideDetail: Boolean) {
-    val draft = ask.draft
     val receipt = ask.receipt
     ask.computer?.ownerRequest?.takeIf { it.isNotBlank() }?.let { CardText(it, muted = true) }
     when {
-        draft != null -> {
-            ask.detail?.let { CardText(it, muted = true) }
-            MonoBlock(
-                listOfNotNull(
-                    stringResource(Res.string.card_draft_to, draft.to),
-                    draft.subject?.let { stringResource(Res.string.card_draft_subject, it) },
-                    stringResource(Res.string.card_draft_body, draft.body),
-                ).joinToString("\n"),
-            )
-        }
         ask.routine.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
             for (change in ask.routine) {
                 Column {
