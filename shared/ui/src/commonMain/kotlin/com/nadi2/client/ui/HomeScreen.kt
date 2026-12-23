@@ -663,6 +663,11 @@ private fun HomeContent(
             knownBots = remember(state.list, row.spaceId) { state.list.botsOf(row.spaceId) },
             onAddCredit = if (notices.canAddCredit) addCredit else null,
             onResubscribe = if (notices.canManagePlan) openBilling else null,
+            onConnectModel = {
+                providers.toRoot()
+                settingsModel.openPage(SettingsPage.MODELS)
+                destination = Destination.SETTINGS
+            },
             onSlashAction = { action ->
                 when (action) {
                     SlashAction.CHAT_SETTINGS -> profileBot = row.id
@@ -1273,6 +1278,7 @@ private fun OpenChat(
     onAddCredit: (() -> Unit)? = null,
     /** Opens the billing page to take the plan again; null for someone who does not manage billing. */
     onResubscribe: (() -> Unit)? = null,
+    onConnectModel: (() -> Unit)? = null,
     /** Reads and changes the bot's models; null when the chat is only read. */
     bots: BotRepository? = null,
     commands: AppCommands? = null,
@@ -1332,7 +1338,7 @@ private fun OpenChat(
         LaunchedEffect(pages?.request, profileOpen) { if (wide && (pages?.request != null || profileOpen)) sideChats?.close() }
         val sideChat: @Composable (OpenSideChat, narrow: Boolean) -> Unit = { open, narrow ->
             key(open.id) {
-                SideChatPane(session, signedIn, row, open, sideChats!!, sideDraft(open.id), wide, narrow, offers, routes, knownBots, onAddCredit, onResubscribe, onOpenBot)
+                SideChatPane(session, signedIn, row, open, sideChats!!, sideDraft(open.id), wide, narrow, offers, routes, knownBots, onAddCredit, onResubscribe, onOpenBot, chooseModel = onOpenProfile?.let { { _: String? -> it() } }, onConnectModel)
             }
         }
         val openPage: ((String, String) -> Unit)? = if (pages != null && canReadPages) ({ id, title -> pages.open(PageRequest(id, title, row.spaceId)) }) else null
@@ -1346,7 +1352,7 @@ private fun OpenChat(
                 val fits = maxWidth >= ChatWidthBesidePage + PageMinWidth
                 val main: @Composable () -> Unit = {
                         val chatDraft = draft ?: remember { ChatDraft() }
-                        WithBotModels(row, bots, commands) { modelButton, modelMenu, modelNotice ->
+                        WithBotModels(row, bots, commands) { modelButton, modelMenu, modelNotice, pickModel ->
                             ChatScreen(
                                 store, row.header(), wide, onBack, unreadElsewhere, chatDraft,
                                 onOpenProfile = onOpenProfile, showHeader = !wide, narrow = beside && fits, readOnlyBanner = readOnlyBanner,
@@ -1358,6 +1364,9 @@ private fun OpenChat(
                                 knownBots = knownBots,
                                 onAddCredit = onAddCredit,
                                 onResubscribe = onResubscribe,
+                                // The picker, or the profile where the message box has none. In a group, the bot's own chat.
+                                onChooseModel = (pickModel ?: onOpenProfile)?.let { { _: String? -> it() } } ?: onOpenBot?.let { { id: String? -> if (id != null) it(id) } },
+                                onConnectModel = onConnectModel,
                                 jumpRequest = jumpRequest,
                                 onJumpHandled = onJumpHandled,
                                 offers = offers,
@@ -1413,6 +1422,8 @@ private fun SideChatPane(
     onAddCredit: (() -> Unit)?,
     onResubscribe: (() -> Unit)?,
     onOpenBot: ((String) -> Unit)?,
+    chooseModel: ((String?) -> Unit)?,
+    onConnectModel: (() -> Unit)?,
 ) {
     val scope = rememberCoroutineScope()
     val store = remember {
@@ -1440,7 +1451,7 @@ private fun SideChatPane(
         store, row.header(), wide, onBack = host::close, draft = draft, narrow = narrow,
         canReact = ServerRoute.REACT in routes, canStopHelpers = ServerRoute.STOP_HELPER in routes,
         onOpenBot = onOpenBot, knownBots = knownBots, onAddCredit = onAddCredit, onResubscribe = onResubscribe,
-        offers = offers, sidePane = SidePane(host::close),
+        onChooseModel = chooseModel, onConnectModel = onConnectModel, offers = offers, sidePane = SidePane(host::close),
     )
 }
 
@@ -1453,11 +1464,11 @@ private fun WithBotModels(
     row: ChatRow,
     bots: BotRepository?,
     commands: AppCommands?,
-    content: @Composable (modelButton: @Composable () -> Unit, modelMenu: @Composable () -> Unit, modelNotice: String?) -> Unit,
+    content: @Composable (modelButton: @Composable () -> Unit, modelMenu: @Composable () -> Unit, modelNotice: String?, pickModel: (() -> Unit)?) -> Unit,
 ) {
     // Turned off in Settings, its shortcuts go with it.
     if (bots == null || row.kind != ChatRow.Kind.BOT || !LocalChatChoices.current.modelPicker) {
-        content({}, {}, null)
+        content({}, {}, null, null)
         return
     }
     val models = viewModel(key = "bot-models-${row.id}") { BotModelsViewModel(bots, row.id) }
@@ -1478,6 +1489,7 @@ private fun WithBotModels(
         { ModelChip(modelsState.modelName ?: stringResource(Res.string.bot_model), onClick = { picking = true }) },
         { if (picking) BotModelPicker(models, modelsState, row.name, ModelTarget.Main, onDismiss = { picking = false }, above = true, showShortcuts = true) },
         modelsState.notice.takeUnless { picking }?.text(),
+        { picking = true },
     )
 }
 

@@ -61,6 +61,16 @@ internal val NEW_LINE = CardScreen(
     listOf(said("I will tell you when they change."), said("The 6:30 ferry now leaves at 6:45."), said("The last one back is at 23:10 on weekends.")), status = null,
 )
 
+private fun failed(asked: String, error: String) = CardScreen(FakeBots.TRAVEL, asked, emptyList(), status = "failed", error = error)
+
+/** Replies that failed at a limit, and what each offers. */
+internal val LIMIT_SCREENS = mapOf(
+    "chat-limit-credit" to failed("Find a flight for Friday.", """402: {'error':{'message':'Insufficient credits. Your monthly credit limit resets 2099-01-01','metadata':{'provider_name':'OpenAI'}}}""".replace('\'', '"')),
+    "chat-limit-key" to failed("Find a flight for Friday.", """403: {'message':'Key limit exceeded (weekly limit).','metadata':{'limit_source':'openrouter_key_limit'}}""".replace('\'', '"')),
+    "chat-limit-connect" to failed("Find a flight for Friday.", "Not enough model credits. Add credits in Billing or connect your own API key."),
+    "chat-limit-busy" to failed("Find a flight for Friday.", "503: The model is overloaded"),
+)
+
 /** The same replies, with a message that quotes two of them. */
 internal val QUOTES_SENT = CardScreen(
     FakeBots.TRAVEL, "Watch the ferry times for me.", NEW_LINE.blocks, status = null,

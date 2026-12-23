@@ -47,6 +47,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 
 @OptIn(ExperimentalTestApi::class)
@@ -193,6 +194,52 @@ class ChatScreenUiTest {
         onNodeWithText("The reply didn’t finish").assertDoesNotExist()
         onNodeWithText("Resubscribe").performClick()
         assertEquals(1, opened)
+    }
+
+    private fun failed(error: String) = ""","run":{"id":"r1","userId":"u1","botId":"${FakeChat.BOT}","threadId":"t","taskId":"k","status":"failed","trigger":"user","createdAt":"2026-12-09T10:00:00.000Z","retryable":true,"error":${JsonPrimitive(error)}}"""
+
+    private fun ComposeUiTest.showFailed(error: String, fixes: RunErrorFixes) {
+        val store = FakeChat(trip, failed(error)).store(scope).also { it.start() }
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                ChatScreen(
+                    store, row.header(), wide = true, onBack = {},
+                    onAddCredit = fixes.onAddCredit, onChooseModel = fixes.onChooseModel, onConnectModel = fixes.onConnect,
+                )
+            }
+        }
+        waitFor("Details")
+    }
+
+    @Test
+    fun aReplyStoppedByALimitOffersAnotherModelAndNoRetry() = runComposeUiTest {
+        var chosen: String? = null
+        showFailed("""402: {"message":"Insufficient credits"}""", RunErrorFixes(onChooseModel = { chosen = it }))
+        onNodeWithText("Your model provider reached its credit limit.").assertExists()
+        onNodeWithText("Try again").assertDoesNotExist()
+        onNodeWithText("Choose a model").performClick()
+        assertEquals(FakeChat.BOT, chosen)
+        onNodeWithText("Insufficient credits", substring = true).assertDoesNotExist()
+        onNodeWithText("Details").performClick()
+        onNodeWithText("Insufficient credits", substring = true).assertExists()
+    }
+
+    @Test
+    fun aRejectedKeyIsReplacedAndNoCreditLeadsToTwoWays() = runComposeUiTest {
+        var connected = 0
+        var credit = 0
+        showFailed("Not enough model credits. Add credits in Billing or connect your own API key.", RunErrorFixes(onConnect = { connected++ }, onAddCredit = { credit++ }))
+        onNodeWithText("Connect your AI to start chatting.").assertExists()
+        onNodeWithText("Connect AI").performClick()
+        onNodeWithText("Add credit").performClick()
+        assertEquals(1 to 1, connected to credit)
+    }
+
+    @Test
+    fun aBusyProviderOffersBothAnotherModelAndAnotherTry() = runComposeUiTest {
+        showFailed("503: overloaded", RunErrorFixes(onChooseModel = {}))
+        onNodeWithText("Choose a model").assertExists()
+        onNodeWithText("Try again").assertExists()
     }
 
     @Test

@@ -16,7 +16,6 @@
     <string name="chat_delete">Delete</string>
     <string name="chat_bot_fallback_name">Bot</string>
     <string name="chat_failure_unreachable_title">Could not reach the model</string>
-    <string name="chat_failure_unreachable_text">Check your connection, then try again.</string>
     <string name="chat_failure_stopped_title">Reply stopped</string>
     <string name="chat_failure_stopped_text">You can ask again, or try again.</string>
     <string name="chat_failure_unfinished_title">The reply did not finish</string>

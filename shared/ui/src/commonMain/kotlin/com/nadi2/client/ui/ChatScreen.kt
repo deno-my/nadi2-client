@@ -187,11 +187,6 @@ import com.nadi2.client.ui.resources.chat_bots_paused
 import com.nadi2.client.ui.resources.chat_composer_placeholder
 import com.nadi2.client.ui.resources.chat_copied
 import com.nadi2.client.ui.resources.chat_delete
-import com.nadi2.client.ui.resources.chat_failure_stopped_text
-import com.nadi2.client.ui.resources.chat_failure_stopped_title
-import com.nadi2.client.ui.resources.chat_failure_unfinished_title
-import com.nadi2.client.ui.resources.chat_failure_unreachable_text
-import com.nadi2.client.ui.resources.chat_failure_unreachable_title
 import com.nadi2.client.ui.resources.chat_not_sent
 import com.nadi2.client.ui.resources.chat_offline
 import com.nadi2.client.ui.resources.chat_offline_empty
@@ -330,12 +325,6 @@ private fun Modifier.pulledUp(by: Dp): Modifier = if (by <= 0.dp) this else layo
     layout(placeable.width, placeable.height - pull) { placeable.place(0, -pull) }
 }
 
-/**
- * What an error card says for a failed reply: a title, and a line of our own, or null when the
- * card shows the server's error text as it is.
- */
-data class FailureCopy(val title: StringResource, val text: StringResource?)
-
 /** The server's words for a run it did not start because the subscription ended. */
 private const val PLAN_ENDED = "Your subscription has ended, so your bots are paused. Resubscribe to keep running bots."
 
@@ -352,17 +341,6 @@ internal fun BotsPausedCard(onResubscribe: (() -> Unit)?, modifier: Modifier = M
     ) {
         Text(stringResource(Res.string.chat_bots_paused), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.foreground, style = Nadi2Theme.type.secondary)
         if (onResubscribe != null) Nadi2Button(stringResource(Res.string.billing_resubscribe), onResubscribe, size = ButtonSize.SMALL, height = if (desktop) null else 44.dp)
-    }
-}
-
-/** Picks the [FailureCopy] for the server's error text. */
-fun failureCopy(error: String): FailureCopy {
-    val lower = error.lowercase()
-    return when {
-        "connection" in lower || "unreachable" in lower || "timed out" in lower || "timeout" in lower ->
-            FailureCopy(Res.string.chat_failure_unreachable_title, Res.string.chat_failure_unreachable_text)
-        "cancel" in lower || "stopped" in lower -> FailureCopy(Res.string.chat_failure_stopped_title, Res.string.chat_failure_stopped_text)
-        else -> FailureCopy(Res.string.chat_failure_unfinished_title, null)
     }
 }
 
@@ -417,6 +395,10 @@ fun ChatScreen(
     onAddCredit: (() -> Unit)? = null,
     /** Opens where the plan is taken again, for someone who manages billing; null for anyone else. */
     onResubscribe: (() -> Unit)? = null,
+    /** Shows the models of the bot whose reply failed, to pick another one. */
+    onChooseModel: ((botId: String?) -> Unit)? = null,
+    /** Opens the model connections. */
+    onConnectModel: (() -> Unit)? = null,
     /** A message to show as the chat opens, such as a routine run's reply; [onJumpHandled] runs once it was looked for. */
     jumpRequest: String? = null,
     onJumpHandled: () -> Unit = {},
@@ -607,6 +589,7 @@ fun ChatScreen(
     // A reply that waits for an answer shows as its card, not as being written.
     val writing = remember(state.writing, choices) { state.writing.map { it.shown(choices) } }
     // A plan that ended is told over the message box, once, and not as a failed reply.
+    val fixes = RunErrorFixes(onChooseModel, onConnectModel, onAddCredit, onResubscribe)
     val botsPaused = readOnlyBanner == null && state.failures.any { it.message.trim() == PLAN_ENDED }
     val failures = if (botsPaused) state.failures.filter { it.message.trim() != PLAN_ENDED } else state.failures
     val toolForms = remember(store) { HashMap<String, ToolFormState>() }
@@ -789,7 +772,7 @@ fun ChatScreen(
                                             Box(Modifier.pulledUp(pull)) { WorkingRow(workingBots(row.runs, header, members), names = names) }
                                         }
                                         is ChatRowItem.Live -> SwipedRow(swipe, row.key, time = { null }) { LiveReply(row.run, header, members) }
-                                        is ChatRowItem.Failed -> FailedReply(row.failure, onRetry = { scope.launch { store.retry(row.failure.runId) } })
+                                        is ChatRowItem.Failed -> FailedReply(row.failure, if (readOnlyBanner == null) fixes else RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } })
                                         is ChatRowItem.Item -> when (val item = row.item) {
                                             is ChatItem.Separator -> DateSeparator(item.text)
                                             is ChatItem.Unread -> UnreadDivider()
@@ -1096,26 +1079,6 @@ private fun LoadOlderWhenAtTop(listState: LazyListState, store: ThreadStore, sta
     }
     LaunchedEffect(listState, state.hasOlder) {
         snapshotFlow { atTop }.distinctUntilChanged().filter { it && state.hasOlder }.collect { store.loadOlder() }
-    }
-}
-
-/** An error card for a reply that failed, with the server's own words behind Details. */
-@Composable
-private fun FailedReply(failure: RunFailure, onRetry: () -> Unit) {
-    val copy = failureCopy(failure.message)
-    val title = stringResource(copy.title)
-    val text = copy.text?.let { stringResource(it) } ?: failure.message
-    var details by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ErrorCard(
-            title,
-            text,
-            onRetry = if (failure.retryable) onRetry else null,
-            onDetails = if (text != failure.message) ({ details = !details }) else null,
-        )
-        if (details) {
-            Text(failure.message, Modifier.padding(horizontal = Nadi2Spacing.lg), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption)
-        }
     }
 }
 

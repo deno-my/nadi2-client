@@ -4,11 +4,6 @@ import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.chat_failure_stopped_text
-import com.nadi2.client.ui.resources.chat_failure_stopped_title
-import com.nadi2.client.ui.resources.chat_failure_unfinished_title
-import com.nadi2.client.ui.resources.chat_failure_unreachable_text
-import com.nadi2.client.ui.resources.chat_failure_unreachable_title
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -95,19 +90,5 @@ class ChatScreenTest {
         assertEquals("Imej", describe("image/", null, image = true, malay))
         assertEquals("Teks, 820 B", describe("text/plain", 820, image = false, malay))
         assertEquals("Fail", describe("", null, image = false, malay))
-    }
-
-    @Test
-    fun errorCardsSayWhatWentWrong() {
-        assertEquals(
-            FailureCopy(Res.string.chat_failure_unreachable_title, Res.string.chat_failure_unreachable_text),
-            failureCopy("Connection error."),
-        )
-        assertEquals(
-            FailureCopy(Res.string.chat_failure_stopped_title, Res.string.chat_failure_stopped_text),
-            failureCopy("Run cancelled."),
-        )
-        // Anything else keeps the server's own text, so the card has no line of ours.
-        assertEquals(FailureCopy(Res.string.chat_failure_unfinished_title, null), failureCopy("Out of credit."))
     }
 }

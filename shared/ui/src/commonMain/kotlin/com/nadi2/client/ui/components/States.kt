@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -143,7 +144,7 @@ fun OfflineBanner(message: String, modifier: Modifier = Modifier, onRetry: (() -
 }
 
 /**
- * Something went wrong with a reply or a load: a warning icon, what happened, what to do, and
+ * Something went wrong with a reply or a load: a warning icon, what happened, what fixes it, and
  * Try again (with an optional Details).
  */
 @Composable
@@ -154,6 +155,8 @@ fun ErrorCard(
     onRetry: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onDetails: (() -> Unit)? = null,
+    /** What else fixes it, each a label and what it does, ahead of Try again. */
+    actions: List<Pair<String, () -> Unit>> = emptyList(),
 ) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
@@ -170,9 +173,11 @@ fun ErrorCard(
             Text(title, color = colors.foreground, style = type.secondary.copy(fontWeight = FontWeight.SemiBold))
             Spacer(Modifier.height(Nadi2Spacing.xxs))
             Text(message, color = colors.mutedForeground, style = type.caption)
+            if (onRetry == null && onDetails == null && actions.isEmpty()) return@Column
             Spacer(Modifier.height(Nadi2Spacing.md))
-            Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                if (onRetry != null) Nadi2Button(stringResource(Res.string.home_try_again), onRetry, size = ButtonSize.SMALL, icon = Nadi2Icons.RefreshCw)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                actions.forEachIndexed { i, (label, act) -> Nadi2Button(label, act, variant = if (i == 0) ButtonVariant.PRIMARY else ButtonVariant.SECONDARY, size = ButtonSize.SMALL) }
+                if (onRetry != null) Nadi2Button(stringResource(Res.string.home_try_again), onRetry, variant = if (actions.isEmpty()) ButtonVariant.PRIMARY else ButtonVariant.SECONDARY, size = ButtonSize.SMALL, icon = Nadi2Icons.RefreshCw)
                 if (onDetails != null) Nadi2Button(stringResource(Res.string.home_details), onDetails, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
             }
         }

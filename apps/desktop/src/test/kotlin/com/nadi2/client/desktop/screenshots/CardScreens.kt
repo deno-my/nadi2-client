@@ -16,7 +16,7 @@ internal class CardScreen(val bot: String, val asked: String?, val blocks: List<
             blocks.mapIndexed { i, block -> message(i + 2, "bot", block, "r") } +
             listOfNotNull(after?.let { """{"id":"after","threadId":"t","seq":${blocks.size + 2},"role":"user","botId":"$bot","runId":"r2","createdAt":"$now",$it}""" })
         val run = status?.let {
-            """{"id":"r","userId":"u1","botId":"$bot","threadId":"t","taskId":"k","status":"$it","trigger":"user","createdAt":"$now"${error?.let { ",\"error\":\"$it\"" }.orEmpty()}}"""
+            """{"id":"r","userId":"u1","botId":"$bot","threadId":"t","taskId":"k","status":"$it","trigger":"user","createdAt":"$now"${error?.let { ",\"retryable\":true,\"error\":${JsonPrimitive(it)}" }.orEmpty()}}"""
         }.orEmpty()
         return """{"threadId":"t","botId":"$bot","cursor":9,"olderCursor":null,"messages":[${messages.joinToString(",")}],${if (error == null) "\"activeRuns\":[$run]" else "\"activeRuns\":[],\"run\":$run"}}"""
     }
