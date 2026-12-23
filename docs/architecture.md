@@ -69,6 +69,26 @@ Compose Multiplatform code: the `Nadi2Theme` (light and dark, with the colours, 
 
 Every user-facing string is a Compose resource in `shared/ui/src/commonMain/composeResources`: English in `values/`, Malay in `values-ms/`, one file per area (`strings.xml` for Settings and shared words, then `strings_chat.xml`, `strings_bot.xml`, `strings_home.xml`, `strings_signin.xml`). Keep the keys of both languages in step. View models carry `StringResource`s or typed values, never finished text. `ProvideAppLanguage` sets the platform locale that Compose resources read and changes a static composition local, so a new language applies at once without screens losing their state (the web build follows the browser's language).
 
+### Diagrams and maths in messages
+
+A reply can hold Mermaid diagrams and TeX maths. `ui/drawings` draws them with Mermaid and KaTeX, the scripts and versions the web app uses, in a web view out of sight, and shows the picture. The other way was a native renderer in Kotlin. We compared them in December 2026:
+
+| | Web view with bundled scripts | Native Kotlin renderer |
+|:--|:--|:--|
+| Same drawing as the web | Yes, the same code | No, each has its own parser and layout |
+| App size | 3.8 MB in the app, about 1 MB to download | Smaller, not measured |
+| Safety | The script runs apart from the app, in a page with no network, files or session | No script at all |
+| Upkeep | Two files to update with the web | Young libraries that must follow our Kotlin and Compose versions |
+
+The web view won because a diagram that draws on the web must draw here too, and the app already had such a view for page previews. The rules:
+
+- The scripts are files of the app (`composeResources/files/drawings`). Nothing is loaded from the internet: the page's policy allows only its own scripts, by a random nonce, and blocks every request.
+- Mermaid runs with `securityLevel: "strict"` and KaTeX with `trust: false`. Links in a hidden view go nowhere, and it keeps no storage.
+- What is not finished, cannot be drawn or takes over 15 seconds is shown as its source. So is everything where there is no such web view: the web, Windows, Linux and Intel Macs.
+- Formulas are drawn black on white and coloured by the app, so one picture serves light and dark. A colour set inside a formula is lost.
+
+To update a script, copy the web's version over the file and change the version in `NOTICE`.
+
 ## Dependency direction
 
 Dependencies only point toward `core`:

@@ -135,6 +135,9 @@ import com.nadi2.client.ui.pages.PagePanel
 import com.nadi2.client.ui.pages.PagePreviews
 import com.nadi2.client.ui.pages.PageReads
 import com.nadi2.client.ui.pages.PageRequest
+import com.nadi2.client.ui.drawings.LocalMessageDrawings
+import com.nadi2.client.ui.drawings.MessageDrawings
+import com.nadi2.client.ui.pages.rememberHiddenWebs
 import com.nadi2.client.ui.pages.rememberPagePreviewRenderer
 import com.nadi2.client.ui.photo.BotPhotos
 import com.nadi2.client.ui.photo.LocalBotPhotos
@@ -280,6 +283,9 @@ fun HomeScreen(
     val pages = remember(pageReads) { PageHost(pageReads) }
     val previewRenderer = rememberPagePreviewRenderer()
     val pagePreviews = remember(pageReads, previewRenderer) { previewRenderer?.let { PagePreviews(pageReads, it) } }
+    val webs = rememberHiddenWebs()
+    val drawingsScope = rememberCoroutineScope()
+    val drawings = remember(webs) { webs?.let { MessageDrawings(it, drawingsScope) } }
     val menus = remember(signedIn) { MenuHost() }
     val connect = remember(signedIn) { ProviderConnect(AppApiProviderRepository(session.appTransport(), currentClientKind().removeSuffix("-native"))) }
     // App Connect: the person's apps and accounts, and the catalog's logos kept on disk.
@@ -301,6 +307,7 @@ fun HomeScreen(
         LocalVideoHost provides videos,
         LocalPageHost provides pages,
         LocalAllPagePreviews provides pagePreviews,
+        LocalMessageDrawings provides drawings,
         LocalMenuHost provides menus,
         LocalProviderConnect provides connect,
         LocalAppCards provides appCards,

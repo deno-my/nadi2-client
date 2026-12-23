@@ -34,6 +34,8 @@
     <string name="chat_table_expand">Kembangkan jadual</string>
     <string name="chat_table_download">Muat turun CSV</string>
     <string name="chat_table_close">Tutup jadual</string>
+    <string name="chat_diagram">Rajah</string>
+    <string name="chat_diagram_copy">Salin sumber rajah</string>
     <string name="chat_tool_done">Selesai</string>
     <string name="chat_tool_failed">Gagal</string>
     <plurals name="chat_steps_count">

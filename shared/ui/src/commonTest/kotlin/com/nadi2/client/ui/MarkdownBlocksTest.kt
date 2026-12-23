@@ -45,7 +45,7 @@ class MarkdownBlocksTest {
     @Test
     fun anUnclosedFenceRunsToTheEnd() {
         assertEquals(
-            listOf(MdBlock.Paragraph("Run this:"), MdBlock.Code("", "ls -la\npwd")),
+            listOf(MdBlock.Paragraph("Run this:"), MdBlock.Code("", "ls -la\npwd", closed = false)),
             parseMarkdown("Run this:\n```\nls -la\npwd"),
         )
     }

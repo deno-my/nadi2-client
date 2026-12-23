@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.ui.drawings.formulaContent
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -67,11 +68,13 @@ fun BubbleTable(
                     rows.forEach { _ -> Box(Modifier.background(colors.border)) }
                     (listOf(header) + rows).forEachIndexed { row, cells ->
                         cells.forEachIndexed { column, cell ->
+                            val shown = if (row == 0) style.copy(fontWeight = FontWeight.SemiBold) else style
                             Text(
                                 cell,
                                 Modifier.padding(horizontal = Nadi2Spacing.md, vertical = Nadi2Spacing.sm),
                                 color = colors.foreground,
-                                style = if (row == 0) style.copy(fontWeight = FontWeight.SemiBold) else style,
+                                style = shown,
+                                inlineContent = formulaContent(cell, shown, colors.foreground),
                                 textAlign = alignments[column],
                             )
                         }

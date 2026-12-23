@@ -54,3 +54,54 @@ internal val NEW_LINE = CardScreen(
     FakeBots.TRAVEL, "Watch the ferry times for me.",
     listOf(said("I will tell you when they change."), said("The 6:30 ferry now leaves at 6:45."), said("The last one back is at 23:10 on weekends.")), status = null,
 )
+
+private const val FLOW = """Here is how the refund goes:
+
+```mermaid
+graph TD
+  A[Customer asks] --> B{Within 14 days?}
+  B -->|Yes| C[Refund in full]
+  B -->|No| D[Offer credit]
+  C --> E[Send receipt]
+  D --> E
+```
+
+The shop replies within a day."""
+
+private const val CHATTER = """```mermaid
+sequenceDiagram
+  participant You
+  participant Bot
+  participant Bank
+  You->>Bot: Pay the invoice
+  Bot->>Bank: Send RM 120
+  Bank-->>Bot: Paid
+  Bot-->>You: Receipt attached
+```"""
+
+private const val BROKEN = """This one has a mistake in it:
+
+```mermaid
+graph TD
+  A[Start --> B
+```"""
+
+private val MATHS = """The area under the curve ~y = x^2~ from ~0~ to ~a~ is ~\frac{a^3}{3}~, which costs \~5 to print.
+
+~~\int_0^{a} x^2\,dx = \left[\frac{x^3}{3}\right]_0^{a} = \frac{a^3}{3}~~
+
+- The sum ~\sum_{i=1}^{n} i = \frac{n(n+1)}{2}~ grows fast
+- **Euler:** \(e^{i\pi} + 1 = 0\)
+
+\[
+A = \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}, \quad \det A = -2
+\]
+
+This is not maths I can read: ~\notacommand{x}~.""".replace('~', '$')
+
+/** Replies with diagrams and maths. */
+internal val DRAWING_SCREENS = linkedMapOf(
+    "chat-diagram" to CardScreen(FakeBots.TRAVEL, "Draw the refund steps.", listOf(said(FLOW)), status = null),
+    "chat-diagram-sequence" to CardScreen(FakeBots.TRAVEL, "And who talks to whom?", listOf(said(CHATTER), said(BROKEN)), status = null),
+    "chat-maths" to CardScreen(FakeBots.TRAVEL, "Show me the maths.", listOf(said(MATHS)), status = null),
+)

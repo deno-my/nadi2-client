@@ -64,6 +64,8 @@ import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeBots
+import com.nadi2.client.desktop.fake.OffscreenWebs
+import com.nadi2.client.ui.pages.LocalHiddenWebs
 import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeNadi2Server
@@ -609,6 +611,7 @@ fun main(args: Array<String>) {
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = cards.json(); setup() }, interact = interact) { Home(HomeStart(chatWithBot = cards.bot)) }
             val wideTable = MESSAGE_SCREENS.getValue("table-wide")
             chatShot("chat-table-expanded", wideTable) { it.press("Expand table") }
+            for ((screen, cards) in DRAWING_SCREENS) chatShot(screen, cards, interact = { it.settle(millis = 4_000) })
             chatShot("chat-large-paste", wideTable) { it.typeInto("", PASTED) }
             chatShot("chat-new-line", NEW_LINE, setup = { server.unreadAfterSeq = 2 })
             for ((screen, steps) in STEP_SCREENS) {
@@ -956,7 +959,7 @@ private fun render(out: File, shot: Shot): File? {
         height = (height * DENSITY).toInt(),
         density = Density(DENSITY),
     ) {
-        CompositionLocalProvider(LocalAvatarClock provides { AVATAR_TIME }) {
+        CompositionLocalProvider(LocalAvatarClock provides { AVATAR_TIME }, LocalHiddenWebs provides OffscreenWebs.shared) {
             Nadi2Theme(darkTheme = shot.dark, formFactor = shot.device.formFactor, reduceMotion = shot.reduceMotion) {
                 Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                     when {

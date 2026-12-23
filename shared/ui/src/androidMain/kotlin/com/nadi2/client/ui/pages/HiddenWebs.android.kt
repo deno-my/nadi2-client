@@ -17,24 +17,26 @@ import androidx.compose.ui.platform.LocalView
 import kotlin.math.roundToInt
 
 @Composable
-actual fun rememberPagePreviewRenderer(): PagePreviewRenderer? {
+internal actual fun rememberPlatformHiddenWebs(): HiddenWebs? {
     val view = LocalView.current
-    return remember(view) {
-        PagePreviewRenderer { html, size ->
-            val root = view.rootView as? ViewGroup ?: return@PagePreviewRenderer null
-            val web = AndroidPreviewWeb(root, html, size)
-            try {
-                takePreview(web, size)
-            } finally {
-                web.close()
-            }
+    return remember(view) { AndroidHiddenWebs(view) }
+}
+
+private class AndroidHiddenWebs(private val view: View) : HiddenWebs {
+    override suspend fun <T> open(html: String, width: Float, height: Float, density: Float, work: suspend (PreviewWeb) -> T): T? {
+        val root = view.rootView as? ViewGroup ?: return null
+        val web = AndroidPreviewWeb(root, html, width, height, density)
+        try {
+            return work(web)
+        } finally {
+            web.close()
         }
     }
 }
 
 /** A web view behind the app's own views, as one outside a window does not draw. */
 @SuppressLint("SetJavaScriptEnabled")
-private class AndroidPreviewWeb(private val root: ViewGroup, html: String, private val size: PagePreviewSize) : PreviewWeb {
+private class AndroidPreviewWeb(private val root: ViewGroup, html: String, width: Float, height: Float, private val density: Float) : PreviewWeb {
     private val web = WebView(root.context).apply {
         settings.javaScriptEnabled = true
         settings.allowFileAccess = false
@@ -49,24 +51,27 @@ private class AndroidPreviewWeb(private val root: ViewGroup, html: String, priva
     }
 
     init {
-        root.addView(web, 0, ViewGroup.LayoutParams(pixels(size.pageWidth), pixels(size.visible / size.scale)))
-        web.loadDataWithBaseURL(null, measured(html), "text/html", "utf-8", null)
+        root.addView(web, 0, ViewGroup.LayoutParams(pixels(width), pixels(height)))
+        web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
     }
 
-    private fun pixels(points: Float) = (points * size.density).roundToInt()
+    private fun pixels(points: Float) = (points * density).roundToInt()
 
     override suspend fun title(): String? = web.title
 
-    override fun resize(height: Float) {
-        web.layoutParams = web.layoutParams.also { it.height = pixels(height) }
+    override fun resize(width: Float, height: Float) {
+        web.layoutParams = web.layoutParams.also {
+            it.width = pixels(width)
+            it.height = pixels(height)
+        }
     }
 
-    override suspend fun picture(): ImageBitmap? {
+    override suspend fun picture(scale: Float): ImageBitmap? {
         if (web.width == 0 || web.height == 0) return null
-        val bitmap = Bitmap.createBitmap(pixels(size.width.toFloat()), (web.height * size.scale).roundToInt(), Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap((web.width * scale).roundToInt(), (web.height * scale).roundToInt(), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.WHITE)
-        canvas.scale(size.scale, size.scale)
+        canvas.scale(scale, scale)
         web.draw(canvas)
         return bitmap.asImageBitmap()
     }

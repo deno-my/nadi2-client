@@ -61,6 +61,9 @@ import com.nadi2.client.ui.resources.chat_tool_done
 import com.nadi2.client.ui.resources.chat_tool_failed
 import com.nadi2.client.ui.resources.page_open
 import com.nadi2.client.ui.resources.page_updated
+import com.nadi2.client.ui.drawings.appendFormula
+import com.nadi2.client.ui.drawings.formulaContent
+import com.nadi2.client.ui.drawings.mathAt
 import com.nadi2.client.ui.theme.BubbleColors
 import com.nadi2.client.ui.theme.Nadi2Colors
 import com.nadi2.client.ui.theme.Nadi2Layout
@@ -169,7 +172,9 @@ fun MessageSlot(fraction: Float, alignment: Alignment, modifier: Modifier = Modi
 /** A paragraph of a message. */
 @Composable
 fun BubbleText(text: AnnotatedString, modifier: Modifier = Modifier) {
-    Text(text, modifier, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.body)
+    val color = Nadi2Theme.colors.foreground
+    val style = Nadi2Theme.type.body
+    Text(text, modifier, color = color, style = style, inlineContent = formulaContent(text, style, color))
 }
 
 /** A bulleted or numbered list inside a message: faint markers in an 18-point gutter. */
@@ -207,15 +212,26 @@ fun inlineMarkdown(source: String): AnnotatedString {
 
 /**
  * The inline marks a message line uses: `**bold**`, `` `code` `` (with a space either side, which
- * pads its grey background) and `[label](url)`. A mark without its closing half stays as text.
+ * pads its grey background), `[label](url)` and maths ([mathAt]), which keeps its source as its
+ * text. A mark without its closing half stays as text.
  */
 internal fun parseInlineMarkdown(source: String, colors: Nadi2Colors, mono: FontFamily): AnnotatedString = buildAnnotatedString {
     var i = 0
     while (i < source.length) {
+        val math = mathAt(source, i)
         when {
+            math != null -> {
+                appendFormula(math, source.substring(i, math.end))
+                i = math.end
+            }
+            // How a price is written so that it is not read as maths.
+            source.startsWith("\\$", i) -> {
+                append('$')
+                i += 2
+            }
             source.startsWith("**", i) && source.indexOf("**", i + 2) > 0 -> {
                 val end = source.indexOf("**", i + 2)
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(source.substring(i + 2, end)) }
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(parseInlineMarkdown(source.substring(i + 2, end), colors, mono)) }
                 i = end + 2
             }
             source[i] == '`' && source.indexOf('`', i + 1) > 0 -> {

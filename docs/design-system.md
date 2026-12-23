@@ -119,6 +119,10 @@ On a computer a page opens at the right of the chat, which narrows to 380, with 
 
 A video shows its first picture, its length, name and size, and plays over the window (`VideoStage`). Space plays and pauses, the left and right arrows skip 5 seconds and Escape closes. At full screen the controls go away while it plays. macOS (Apple silicon) and iOS play videos in the app; elsewhere a video is a file card.
 
+## Tables, diagrams and maths
+
+A table and a diagram in a reply have the same bar over them as a code block: what it is at the left, Copy at the right, and for a table Expand. A diagram takes its colours from the tokens, shrinks to fit its bubble down to 80% and then scrolls sideways. A formula in a line sits on the line's baseline; one of its own is centred. All are shown as their source until they are drawn.
+
 ## Avatars
 
 A bot is drawn from its stored avatar value with the web app's rules (`botLook` in `BotLook.kt`), so the same bot looks the same everywhere. `#RRGGBB` is the body its id picks, one of ten (cloud, drop, round, star and others), with its own wobble and eye tilt. `#RRGGBB::shape_N` is one of eight chosen shapes. A photo is shown as it is. A bot whose `avatarSet` is `nadi2` is the Nadi2 tile, unless it has a shape or a photo. A colour from the palette's earlier version shows as today's. The eyes are cut-outs in the page's colour, or ink on a pale body. Group avatars stack two or three members, or show `+N`.
