@@ -89,4 +89,15 @@
     <string name="credit_call_in">Token masuk</string>
     <string name="credit_call_out">Token keluar</string>
     <string name="credit_balance_note">Jumlah berwarna kelabu ialah baki anda selepas setiap transaksi.</string>
+    <string name="usage_point">%1$s: %2$s token, %3$s</string>
+    <string name="usage_grey_day">Bar kelabu ialah hari dengan larian yang tokennya tidak dilaporkan oleh penyedia.</string>
+    <string name="usage_grey_month">Bar kelabu ialah bulan dengan larian yang tokennya tidak dilaporkan oleh penyedia.</string>
+    <string name="usage_in_out">Masuk %1$s, cache %2$s, keluar %3$s</string>
+    <string name="account_menu">Menu akaun</string>
+    <string name="limit_name">%1$s, %2$s</string>
+    <string name="limit_session">sesi</string>
+    <string name="limit_week">mingguan</string>
+    <string name="limit_month">bulanan</string>
+    <string name="limit_used">%1$d% digunakan</string>
+    <string name="limit_used_resets">%1$d% digunakan, set semula %2$s</string>
 </resources>

@@ -92,4 +92,15 @@
     <string name="credit_call_in">Tokens in</string>
     <string name="credit_call_out">Tokens out</string>
     <string name="credit_balance_note">The grey amount is your balance after each one.</string>
+    <string name="usage_point">%1$s: %2$s tokens, %3$s</string>
+    <string name="usage_grey_day">A grey bar is a day with runs whose tokens the provider did not report.</string>
+    <string name="usage_grey_month">A grey bar is a month with runs whose tokens the provider did not report.</string>
+    <string name="usage_in_out">In %1$s, cached %2$s, out %3$s</string>
+    <string name="account_menu">Account menu</string>
+    <string name="limit_name">%1$s, %2$s</string>
+    <string name="limit_session">session</string>
+    <string name="limit_week">weekly</string>
+    <string name="limit_month">monthly</string>
+    <string name="limit_used">%1$d% used</string>
+    <string name="limit_used_resets">%1$d% used, resets %2$s</string>
 </resources>
