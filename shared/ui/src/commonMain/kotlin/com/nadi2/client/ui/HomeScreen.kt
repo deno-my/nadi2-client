@@ -170,6 +170,8 @@ import com.nadi2.client.ui.components.LocalMenuHost
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.ListOffline
+import com.nadi2.client.ui.components.LocalListOffline
 import com.nadi2.client.ui.components.OfflineBanner
 import com.nadi2.client.ui.components.ServerUnreachable
 import com.nadi2.client.ui.components.cannotReach
@@ -1487,7 +1489,8 @@ private fun HomeContent(
                                 }
                             },
                             {
-                                when {
+                                val listOffline = if (state.offline) ListOffline(state.trying) { scope.launch { store.refresh(userInitiated = true) } } else null
+                                CompositionLocalProvider(LocalListOffline provides listOffline) { when {
                                     readingArchived != null -> askingLinks { OpenChat(
                                         session, signedIn, readingArchived.toChatRow(), wide = true,
                                         onBack = { archivedOpen = null },
@@ -1515,7 +1518,7 @@ private fun HomeContent(
                                         onFromTemplate = openTemplates,
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                }
+                                } }
                             },
                         )
                         destination == Destination.ARTIFACTS -> ArtifactsPage(artifacts, artifactBots, onOpenBot = openBotOfArtifact, modifier = page.panel())

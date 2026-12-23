@@ -1,37 +1,17 @@
 package com.nadi2.client.ui.components
 
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import com.nadi2.client.ui.resources.offline_check
-import com.nadi2.client.ui.resources.offline_title
-import com.nadi2.client.ui.resources.offline_title_host
-import com.nadi2.client.ui.resources.offline_trying
-import kotlinx.coroutines.delay
-import org.jetbrains.compose.resources.stringResource
-import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.home_try_now
-import com.nadi2.client.ui.resources.home_try_again
-import com.nadi2.client.ui.resources.home_details
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -40,18 +20,40 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.home_details
+import com.nadi2.client.ui.resources.home_try_again
+import com.nadi2.client.ui.resources.home_try_now
+import com.nadi2.client.ui.resources.offline_check
+import com.nadi2.client.ui.resources.offline_title
+import com.nadi2.client.ui.resources.offline_title_host
+import com.nadi2.client.ui.resources.offline_trying
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * A screen with nothing in it yet: an icon in a muted circle, a title, a line saying what will
@@ -128,6 +130,13 @@ fun EmptyState(
 
 /** The server this session is on, when it is not Nadi Bot's own, as the messages about it name it. */
 val LocalServerHost = staticCompositionLocalOf<String?> { null }
+
+/** The chat list's connection is down: it is [trying] again, or [retry] does so now. */
+@Immutable
+class ListOffline(val trying: Boolean, val retry: () -> Unit)
+
+/** Set where the chat list stands beside a chat: the chat's side says for both that the server is out of reach. */
+val LocalListOffline = compositionLocalOf<ListOffline?> { null }
 
 /** "Can’t reach Nadi Bot", or the address of a server of one's own. */
 @Composable

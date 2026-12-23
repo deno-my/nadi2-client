@@ -152,6 +152,7 @@ import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.LocalListOffline
 import com.nadi2.client.ui.components.OfflineBanner
 import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.components.PageCard
@@ -838,11 +839,16 @@ fun ChatScreen(
                     val inset = if (wide) Nadi2Spacing.lg else Nadi2Spacing.md
                     Box(Modifier.fillMaxWidth().padding(start = inset, end = inset, top = Nadi2Spacing.md)) { readOnlyBanner() }
                 }
-                if (state.offline) {
+                val neverLoaded = state.messages.isEmpty() && state.unreachable
+                val listOffline = LocalListOffline.current
+                if (state.offline || listOffline != null) {
                     OfflineBanner(
-                        stringResource(if (state.messages.isEmpty() && state.unreachable) Res.string.chat_offline_empty else Res.string.home_offline, cannotReach()),
-                        trying = state.trying,
-                        onRetry = retry,
+                        stringResource(if (neverLoaded) Res.string.chat_offline_empty else Res.string.home_offline, cannotReach()),
+                        trying = state.trying || listOffline?.trying == true,
+                        onRetry = {
+                            if (state.offline) retry()
+                            listOffline?.retry?.invoke()
+                        },
                     )
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {

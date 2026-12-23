@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -106,6 +107,7 @@ import com.nadi2.client.ui.OnboardingUiState
 import com.nadi2.client.ui.PlanChoice
 import com.nadi2.client.ui.PlanOffer
 import com.nadi2.client.ui.PlanSale
+import com.nadi2.client.ui.ProvideAppLanguage
 import com.nadi2.client.ui.SidebarViewModel
 import com.nadi2.client.ui.SignInScreen
 import com.nadi2.client.ui.TwoPlansContent
@@ -135,6 +137,7 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
+import java.util.Locale
 
 /**
  * Renders the app's screens and the design-system components offscreen and writes PNGs, at the
@@ -637,6 +640,11 @@ fun main(args: Array<String>) {
             shot("empty", ready = loaded, setup = { server.empty = true }) { Home() }
             shot("offline", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home() }
             shot("offline-start", ready = { server.eventsAsked.get() > 0 }, setup = { server.offline = true; server.down = true }, interact = { it.settle(millis = 1_500) }) { Home() }
+            shot("offline-malay", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { InMalay { Home() } }
+            if (!phone) {
+                shot("offline-chat", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home(HomeStart(chatWithBot = FakeBots.WRITER)) }
+                shot("offline-list-collapsed", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home(listOpen = false, start = HomeStart(chatWithBot = FakeBots.WRITER)) }
+            }
 
             shot("chat", ready = if (phone) ({ true }) else loaded) {
                 ChatScreen(phone, alignBottom = false) { ChatHistory() }
@@ -1280,6 +1288,14 @@ private enum class Bot(val id: String, val title: String, val color: String) {
 private fun Home(start: HomeStart, commands: AppCommands = AppCommands()) = Home(Destination.CHATS, start = start, commands = commands)
 
 private val linkCommands = AppCommands()
+
+/** [content] in Malay; the pictures after it are in English again. */
+@Composable
+private fun InMalay(content: @Composable () -> Unit) {
+    val before = remember { Locale.getDefault() }
+    DisposableEffect(Unit) { onDispose { Locale.setDefault(before) } }
+    ProvideAppLanguage("ms", content)
+}
 
 @Composable
 private fun Home(

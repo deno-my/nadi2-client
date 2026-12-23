@@ -471,8 +471,8 @@ fun ChatListPane(
                     Nadi2IconButton(Nadi2Icons.Plus, label, open, tint = colors.mutedForeground, iconSize = 18.dp, square = true)
                 }
             }
+            // The chat's side says when the server is out of reach.
             tabs()
-            if (offline && !nothingLoaded) OfflineBanner(stringResource(Res.string.home_offline, cannotReach()), Modifier.padding(vertical = Nadi2Spacing.xs), state.trying, retry)
         } else {
             LocalWindowChrome.current.let { chrome ->
                 chrome.dragArea(Modifier.fillMaxWidth()) {
