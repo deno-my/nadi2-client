@@ -30,7 +30,7 @@ class FilesTest {
     private suspend fun read(path: String, more: String = "") = computer.ask("""{"method":"readFile","botId":"bot","path":"$path"$more}""")
 
     @Test
-    fun aBotsFilesAreWrittenReadAndListed() = runBlocking {
+    fun aBotsFilesAreWrittenReadAndListed() = runBlocking<Unit> {
         computer.provision()
         write("/home-less/notes.txt", "long first text")
         write("home-less/notes.txt", "short")
@@ -43,7 +43,7 @@ class FilesTest {
     }
 
     @Test
-    fun aBotsFilePathCannotLeaveItsFolder() = runBlocking {
+    fun aBotsFilePathCannotLeaveItsFolder() = runBlocking<Unit> {
         computer.provision()
         Files.writeString(home.resolve("private.txt"), "private")
         Files.createSymbolicLink(computer.botHome.resolve("out"), home)
@@ -59,7 +59,7 @@ class FilesTest {
     }
 
     @Test
-    fun aFileOverTheLimitIsNotRead() = runBlocking {
+    fun aFileOverTheLimitIsNotRead() = runBlocking<Unit> {
         computer.provision()
         write("big", "12345")
         assertEquals("computer file exceeds 4 bytes", read("big", ""","maxBytes":4""").error)
@@ -69,7 +69,7 @@ class FilesTest {
     }
 
     @Test
-    fun theFoldersForBotsAreMadeListedAndRemoved() = runBlocking {
+    fun theFoldersForBotsAreMadeListedAndRemoved() = runBlocking<Unit> {
         computer.provision()
         computer.ask("""{"method":"workspaceDirectories","botId":"bot","directories":{"action":"ensure","paths":["bots/b1","bots/b2","other"]}}""")
         Files.createSymbolicLink(computer.botHome.resolve("bots/b1/link"), home)
@@ -83,7 +83,7 @@ class FilesTest {
     }
 
     @Test
-    fun aSavedCopyLeavesOutCaches() = runBlocking {
+    fun aSavedCopyLeavesOutCaches() = runBlocking<Unit> {
         computer.provision()
         for (path in listOf("src/a.kt", "src/node_modules/x.js", ".cache/y", "build.log", "go/pkg/mod/z", "src/go/pkg/mod/kept", ".browser-profiles/p/Cache/c", ".browser-profiles/p/Cookies", "made/x")) write(path, "x")
         write("made/CACHEDIR.TAG", "Signature: 8a477f597d28d172789f06886806bc55\n")
@@ -92,7 +92,7 @@ class FilesTest {
     }
 
     @Test
-    fun oneOfThePersonsFilesIsReadInPieces() = runBlocking {
+    fun oneOfThePersonsFilesIsReadInPieces() = runBlocking<Unit> {
         val file = home.resolve("Report.txt")
         Files.writeString(file, "one two three")
         val stat = computer.ask("""{"method":"statUserFile","botId":"bot","path":"~/Report.txt","hashMaxBytes":100}""").fields
@@ -107,7 +107,7 @@ class FilesTest {
     }
 
     @Test
-    fun anotherFileThanTheApprovedOneIsNotRead() = runBlocking {
+    fun anotherFileThanTheApprovedOneIsNotRead() = runBlocking<Unit> {
         val (approved, other) = listOf("approved.txt", "other.txt").map { Files.writeString(home.resolve(it), it) }
         val link = home.resolve("link")
         Files.createSymbolicLink(link, other)
@@ -128,7 +128,7 @@ class FilesTest {
     private fun left(): List<String> = Files.walk(home).use { all -> all.filter(Files::isRegularFile).map { home.relativize(it).toString() }.sorted().toList() }
 
     @Test
-    fun aCopyAppearsOnlyWhenItIsComplete() = runBlocking {
+    fun aCopyAppearsOnlyWhenItIsComplete() = runBlocking<Unit> {
         val path = "$home/new/folder/copy.txt"
         assertEquals("That folder does not exist on this computer. Pass createParents: true to create it.", computer.ask("""{"method":"resolveUserFileTarget","botId":"bot","path":"$path","createParents":false}""").error)
         val target = computer.ask("""{"method":"resolveUserFileTarget","botId":"bot","path":"$path","createParents":true}""").fields
@@ -143,7 +143,7 @@ class FilesTest {
     }
 
     @Test
-    fun aFileThatIsThereIsReplacedOnlyWhenAskedTo() = runBlocking {
+    fun aFileThatIsThereIsReplacedOnlyWhenAskedTo() = runBlocking<Unit> {
         val path = "$home/there.txt"
         Files.writeString(Path.of(path), "before")
         val exists = "A file already exists there. Pass overwrite: true to replace it, or pick another destination."
@@ -157,7 +157,7 @@ class FilesTest {
     }
 
     @Test
-    fun aCopyThatWentWrongLeavesNothing() = runBlocking {
+    fun aCopyThatWentWrongLeavesNothing() = runBlocking<Unit> {
         val path = "$home/copy.txt"
         computer.ask(piece(path, 0, "one"))
         assertEquals("The copy arrived out of order. Try again.", computer.ask(piece(path, 9, "two")).error)
@@ -172,7 +172,7 @@ class FilesTest {
     }
 
     @Test
-    fun aFolderChangedForALinkIsNotWrittenTo() = runBlocking {
+    fun aFolderChangedForALinkIsNotWrittenTo() = runBlocking<Unit> {
         Files.createDirectory(home.resolve("other"))
         Files.createSymbolicLink(home.resolve("docs"), home.resolve("other"))
         assertEquals("The destination changed after you approved it. Nothing was written.", computer.ask(piece("$home/docs/copy.txt", 0, "one")).error)
@@ -180,7 +180,7 @@ class FilesTest {
     }
 
     @Test
-    fun turningItOffRemovesAHalfCopiedFile() = runBlocking {
+    fun turningItOffRemovesAHalfCopiedFile() = runBlocking<Unit> {
         computer.ask(piece("$home/copy.txt", 0, "one"))
         assertEquals(1, left().size)
         computer.runner.close()

@@ -12,6 +12,12 @@ dependencies {
     implementation(libs.jna)
 
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.ktor.client.mock)
+}
+
+// Most tests wait for a program of their own, so they run side by side.
+tasks.test {
+    maxParallelForks = 3
 }
 
 // The helper program in helper/, for the pilot only. Needs Rust; nothing else in the build does.

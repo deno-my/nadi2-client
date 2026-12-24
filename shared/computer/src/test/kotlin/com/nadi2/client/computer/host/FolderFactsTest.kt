@@ -29,7 +29,7 @@ class FolderFactsTest {
     }
 
     @Test
-    fun aRepositoryIsDescribed() = runBlocking {
+    fun aRepositoryIsDescribed() = runBlocking<Unit> {
         git("init", "-b", "main")
         git("remote", "add", "origin", "https://someone:token@example.com/team/app.git?x=1")
         assertEquals(repository.toString(), fact("realPath"))
@@ -40,7 +40,7 @@ class FolderFactsTest {
     }
 
     @Test
-    fun aRepositoryThatRunsAProgramIsNotCalledSafe() = runBlocking {
+    fun aRepositoryThatRunsAProgramIsNotCalledSafe() = runBlocking<Unit> {
         git("init")
         git("config", "filter.x.clean", "touch ran")
         assertNull(fact("repositoryPrograms"))
@@ -51,7 +51,7 @@ class FolderFactsTest {
     }
 
     @Test
-    fun whatCannotBeToldIsNull() = runBlocking {
+    fun whatCannotBeToldIsNull() = runBlocking<Unit> {
         assertNull(fact("branch"))
         assertNull(fact("realPath", "~/none"))
         assertNull(fact("realPath", "~other"))

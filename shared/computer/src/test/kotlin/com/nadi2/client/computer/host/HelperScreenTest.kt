@@ -48,7 +48,7 @@ class HelperScreenTest {
     private suspend fun act(vararg actions: ScreenAction, app: String = "Notes") = screen.act(app, actions.toList())
 
     @Test
-    fun aBotSeesTheElementsAndThePictureOfOneWindow() = runBlocking {
+    fun aBotSeesTheElementsAndThePictureOfOneWindow() = runBlocking<Unit> {
         val seen = screen.observe("notes", null)
         assertEquals("Notes", seen.at("app"))
         assertEquals("com.apple.Notes", seen.at("bundleId"))
@@ -60,7 +60,7 @@ class HelperScreenTest {
     }
 
     @Test
-    fun elementsAreUsedByNumberAndPlacesByPicture() = runBlocking {
+    fun elementsAreUsedByNumberAndPlacesByPicture() = runBlocking<Unit> {
         screen.observe("Notes", null)
         driver.done.clear()
         val result = act(
@@ -83,7 +83,7 @@ class HelperScreenTest {
     }
 
     @Test
-    fun aWindowThatIsNotInFrontIsNeverBroughtThere() = runBlocking {
+    fun aWindowThatIsNotInFrontIsNeverBroughtThere() = runBlocking<Unit> {
         screen.observe("Notes", null)
         driver.refuse = ComputerUseException.Refused("The window is not in front", RefusalReason.NotInFront)
         val result = act(ScreenAction.Click(element = 0), ScreenAction.Type("secret"), ScreenAction.Click(element = 0))
@@ -95,7 +95,7 @@ class HelperScreenTest {
     }
 
     @Test
-    fun numbersNeedALookAtThatWindowFirst() = runBlocking {
+    fun numbersNeedALookAtThatWindowFirst() = runBlocking<Unit> {
         assertEquals("Observe Notes before using element numbers.", act(ScreenAction.Click(element = 0)).at("error"))
         screen.observe("Mail", null)
         // The helper forgot the first window's picture.
@@ -104,7 +104,7 @@ class HelperScreenTest {
     }
 
     @Test
-    fun onlyTheExactNameIsTaken() = runBlocking {
+    fun onlyTheExactNameIsTaken() = runBlocking<Unit> {
         val near = assertFailsWith<HostRefusal> { screen.observe("Note", null) }
         assertEquals("No app is named exactly \"Note\". Installed apps with similar names: Notes.", near.message)
         val none = assertFailsWith<HostRefusal> { screen.observe("../Evil", null) }
@@ -113,7 +113,7 @@ class HelperScreenTest {
     }
 
     @Test
-    fun ourOwnWindowIsNeverUsed() = runBlocking {
+    fun ourOwnWindowIsNeverUsed() = runBlocking<Unit> {
         for (window in listOf(window(30, 1, "Something"), window(31, 7, "Nadi Bot"))) {
             driver.windows = listOf(window)
             assertEquals("Nadi Bot can't use its own window.", assertFailsWith<HostRefusal> { screen.observe(window.app, null) }.message)
@@ -122,7 +122,7 @@ class HelperScreenTest {
     }
 
     @Test
-    fun anAppThatIsNotRunningIsStarted() = runBlocking {
+    fun anAppThatIsNotRunningIsStarted() = runBlocking<Unit> {
         apps.shows["Maps"] = window(40, 40, "Maps")
         assertEquals("Maps", screen.observe("Maps", null).at("app"))
         assertEquals(listOf("Maps"), apps.opened)
@@ -130,7 +130,7 @@ class HelperScreenTest {
     }
 
     @Test
-    fun aDialogInFrontIsWhatThePictureShows() = runBlocking {
+    fun aDialogInFrontIsWhatThePictureShows() = runBlocking<Unit> {
         screen.observe("Notes", null)
         driver.windows = listOf(window(11, 5, "Notes").copy(belongsToTarget = true, dialog = true)) + driver.windows
         driver.done.clear()
@@ -140,7 +140,7 @@ class HelperScreenTest {
     }
 
     @Test
-    fun withoutPermissionNothingIsSeen() = runBlocking {
+    fun withoutPermissionNothingIsSeen() = runBlocking<Unit> {
         allowed.accessibility = false
         driver.allowed = ComputerUsePermissions(screenRecording = true, accessibility = false)
         assertContains(assertFailsWith<HostRefusal> { screen.observe("Notes", null) }.message.orEmpty(), "Settings > Computers")
@@ -153,14 +153,14 @@ class HelperScreenTest {
     }
 
     @Test
-    fun aLockedScreenIsLeftAlone() = runBlocking {
+    fun aLockedScreenIsLeftAlone() = runBlocking<Unit> {
         allowed.locked = true
         assertContains(assertFailsWith<HostRefusal> { screen.observe("Notes", null) }.message.orEmpty(), "screen is locked")
         assertEquals(0, starts)
     }
 
     @Test
-    fun aHelperThatCrashedIsStartedAgainForTheNextCall() = runBlocking {
+    fun aHelperThatCrashedIsStartedAgainForTheNextCall() = runBlocking<Unit> {
         screen.observe("Notes", null)
         driver.refuse = ComputerUseException.NotRunning("The driver stopped by itself (code 1).")
         val result = act(ScreenAction.Type("text"))
@@ -173,7 +173,7 @@ class HelperScreenTest {
     }
 
     @Test
-    fun turningItOffEndsTheHelper() = runBlocking {
+    fun turningItOffEndsTheHelper() = runBlocking<Unit> {
         screen.observe("Notes", null)
         screen.close()
         assertTrue(driver.closed)
@@ -182,7 +182,7 @@ class HelperScreenTest {
     }
 
     @Test
-    fun anUnusedHelperIsEnded() = runBlocking {
+    fun anUnusedHelperIsEnded() = runBlocking<Unit> {
         val short = HelperScreen(scope, apps, allowed, { starts++; driver.also { it.closed = false } }, ownProcess = 1, idleMillis = 50)
         short.observe("Notes", null)
         eventually("the helper is ended") { driver.closed }
@@ -201,7 +201,7 @@ class HelperScreenTest {
 
     /** The real helper on its made-up desktop. Skipped unless NADI2_HELPER_DEMO names one built with `--features demo`. */
     @Test
-    fun theHelperItselfDoesWhatABotAsks() = runBlocking {
+    fun theHelperItselfDoesWhatABotAsks() = runBlocking<Unit> {
         val binary = System.getenv("NADI2_HELPER_DEMO")
         assumeTrue("NADI2_HELPER_DEMO is not set", binary != null)
         val real = HelperScreen(scope, FakeApps(driver), allowed, { HelperBackend.start(listOf(binary, "--demo")) })

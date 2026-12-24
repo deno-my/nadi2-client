@@ -69,6 +69,9 @@ internal class HostRunner(
     private val active = mutableSetOf<Work>()
     private var closed = false
 
+    /** Whether anything is being done for a bot. */
+    val working: Boolean get() = synchronized(active) { active.any { it.pool == HostPool.WORK } }
+
     /**
      * Answers one request through [send], which may take its time. Cancelling this stops the request, and then
      * nothing more is sent.
@@ -109,6 +112,9 @@ internal class HostRunner(
         terminal.close()
         files.abortAll()
     }
+
+    /** Removes copies that are not complete, once nobody can finish them. */
+    fun dropCopies() = files.abortAll()
 
     private suspend fun done(request: HostRequest, work: Work, send: suspend (HostFrame) -> Unit): HostFrame = try {
         dispatch(request, work) { value ->

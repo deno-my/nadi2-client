@@ -61,3 +61,9 @@ internal object FakeHelperMain {
         """{"window":12,"pid":100,"started_ms":1700000000000,"app":"Notes","title":"","bounds":[1,2,3,4],"belongs_as":"menu"},""" +
         """{"window":11,"pid":100,"started_ms":1700000000000,"app":"Notes","title":"Plan","bounds":[-5,0,30,40],"belongs_as":null}]}"""
 }
+
+/** Starts the stand-in, which behaves as [behaviour] says. */
+internal fun fakeHelper(behaviour: String): List<String> {
+    val log = kotlin.io.path.createTempFile("nadi2-helper").also { it.toFile().deleteOnExit() }
+    return listOf(ProcessHandle.current().info().command().get(), "-cp", System.getProperty("java.class.path"), "com.nadi2.client.computer.helper.FakeHelperMain", behaviour, log.toString())
+}

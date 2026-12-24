@@ -46,7 +46,7 @@ class HostRequestTest {
     }
 
     @Test
-    fun theScreenIsAskedOnlyForWhatThisAppHas() = runBlocking {
+    fun theScreenIsAskedOnlyForWhatThisAppHas() = runBlocking<Unit> {
         val none = "Select the app again to start live control."
         assertEquals(none, computer.ask("""{"method":"screenObserve","botId":"b","app":"Notes","liveGrant":"x"}""").error)
         assertEquals(none, computer.ask("""{"method":"screenAct","botId":"b","app":"Notes","actions":[{"kind":"fill","label":"a","value":"b"}]}""").error)
@@ -60,7 +60,7 @@ class HostRequestTest {
     }
 
     @Test
-    fun turningItOffStopsABotAtTheScreen() = runBlocking {
+    fun turningItOffStopsABotAtTheScreen() = runBlocking<Unit> {
         computer.screen.hold = true
         val looking = async(Dispatchers.Default) { computer.ask("""{"method":"screenObserve","botId":"b","app":"Notes"}""") }
         eventually("it looks") { computer.screen.asked.isNotEmpty() }
@@ -69,7 +69,7 @@ class HostRequestTest {
     }
 
     @Test
-    fun aQuietRequestSaysThatItStillRuns() = runBlocking {
+    fun aQuietRequestSaysThatItStillRuns() = runBlocking<Unit> {
         val home = computer.home
         val runner = HostRunner(computer.root, home, Terminal(home, computer.shellPath, computer.environment), UserFiles(home), FolderFacts(home) { computer.environment }, computer.screen, aliveMillis = 50)
         val frames = mutableListOf<HostFrame>()

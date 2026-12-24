@@ -23,7 +23,7 @@ class TerminalTest {
     fun tearDown() = computer.delete()
 
     @Test
-    fun aCommandRunsInTheBotsFolderAndTellsItsEnd() = runBlocking {
+    fun aCommandRunsInTheBotsFolderAndTellsItsEnd() = runBlocking<Unit> {
         computer.provision()
         val ran = computer.shell("pwd; echo oops >&2; exit 3")
         assertEquals("${computer.botHome}\n", ran.out)
@@ -33,7 +33,7 @@ class TerminalTest {
     }
 
     @Test
-    fun theHomeOfAServersOwnComputerMeansTheBotsFolder() = runBlocking {
+    fun theHomeOfAServersOwnComputerMeansTheBotsFolder() = runBlocking<Unit> {
         computer.provision()
         for (cwd in listOf("/home/nadi2", "/home/user", "")) assertEquals("${computer.botHome}\n", computer.shell("pwd", ""","cwd":"$cwd"""").out)
         assertEquals("${computer.botHome}/a/b\n", computer.shell("pwd", ""","cwd":"a/b"""").out)
@@ -41,7 +41,7 @@ class TerminalTest {
     }
 
     @Test
-    fun aCommandDoesNotStartOutsideTheTwoHomes() = runBlocking {
+    fun aCommandDoesNotStartOutsideTheTwoHomes() = runBlocking<Unit> {
         computer.provision()
         for (cwd in listOf("/etc", "../../../..", "${computer.home}/../..")) {
             val ran = computer.shell("echo ran", ""","cwd":"$cwd"""")
@@ -52,7 +52,7 @@ class TerminalTest {
     }
 
     @Test
-    fun aCommandGetsOnlyTheSettingsAShellNeeds() = runBlocking {
+    fun aCommandGetsOnlyTheSettingsAShellNeeds() = runBlocking<Unit> {
         computer.provision()
         val ran = computer.shell("env", ""","env":{"GIVEN":"yes","DROPPED":"x"},"unsetEnv":["DROPPED"]""")
         assertTrue("GIVEN=yes" in ran.out.lines())
@@ -61,7 +61,7 @@ class TerminalTest {
     }
 
     @Test
-    fun textAcrossPiecesStaysWhole() = runBlocking {
+    fun textAcrossPiecesStaysWhole() = runBlocking<Unit> {
         computer.provision()
         // Three bytes each, so the pieces read end in the middle of one.
         val ran = computer.shell("i=0; while [ \$i -lt 20000 ]; do printf '%s' '你好世界'; i=\$((i+1)); done")
@@ -69,7 +69,7 @@ class TerminalTest {
     }
 
     @Test
-    fun aCommandThatTakesTooLongIsEnded() = runBlocking {
+    fun aCommandThatTakesTooLongIsEnded() = runBlocking<Unit> {
         computer.provision()
         val ran = computer.shell("echo \$\$; sleep 60", ""","timeoutMs":400""")
         assertEquals("command timed out after 400 ms\n", ran.errors)
@@ -78,7 +78,7 @@ class TerminalTest {
     }
 
     @Test
-    fun aProgramThatIsNotThereIsSaid() = runBlocking {
+    fun aProgramThatIsNotThereIsSaid() = runBlocking<Unit> {
         computer.provision()
         val ran = Ran(computer.ask("""{"method":"execute","botId":"bot","command":{"argv":["no-such-tool"]}}"""))
         assertEquals("spawn no-such-tool ENOENT", ran.errors)
@@ -86,7 +86,7 @@ class TerminalTest {
     }
 
     @Test
-    fun aCommandEndedByASignalSaysWhich() = runBlocking {
+    fun aCommandEndedByASignalSaysWhich() = runBlocking<Unit> {
         computer.provision()
         val ran = computer.shell("kill -TERM \$\$")
         assertEquals("command terminated by SIGTERM\n", ran.errors)
@@ -94,7 +94,7 @@ class TerminalTest {
     }
 
     @Test
-    fun turningItOffEndsARunningCommandWithAllItStarted() = runBlocking {
+    fun turningItOffEndsARunningCommandWithAllItStarted() = runBlocking<Unit> {
         computer.provision()
         val frames = CopyOnWriteArrayList<HostFrame>()
         val running = async(Dispatchers.Default) { computer.shell("sleep 100 & echo \$!; echo \$\$; wait", frames = frames) }
@@ -108,7 +108,7 @@ class TerminalTest {
     }
 
     @Test
-    fun turningItOffEndsWhatACommandLeftInTheBackground() = runBlocking {
+    fun turningItOffEndsWhatACommandLeftInTheBackground() = runBlocking<Unit> {
         computer.provision()
         val left = computer.shell("sleep 100 >/dev/null 2>&1 & echo \$!").out
         assertTrue(runs(left))
@@ -117,7 +117,7 @@ class TerminalTest {
     }
 
     @Test
-    fun stoppingOneRunLeavesTheOthers() = runBlocking {
+    fun stoppingOneRunLeavesTheOthers() = runBlocking<Unit> {
         computer.provision()
         val one = computer.shell("sleep 100 >/dev/null 2>&1 & echo \$!", run = "one").out
         val two = computer.shell("sleep 100 >/dev/null 2>&1 & echo \$!", run = "two").out
@@ -127,7 +127,7 @@ class TerminalTest {
     }
 
     @Test
-    fun aRequestThatIsCancelledEndsItsCommandAndSaysNothingMore() = runBlocking {
+    fun aRequestThatIsCancelledEndsItsCommandAndSaysNothingMore() = runBlocking<Unit> {
         computer.provision()
         val frames = CopyOnWriteArrayList<HostFrame>()
         val running: Job = launch(Dispatchers.Default) { computer.shell("echo \$\$; sleep 100", frames = frames) }
@@ -140,7 +140,7 @@ class TerminalTest {
     }
 
     @Test
-    fun aStoppedComputerRunsNothingUntilItIsMadeReadyAgain() = runBlocking {
+    fun aStoppedComputerRunsNothingUntilItIsMadeReadyAgain() = runBlocking<Unit> {
         computer.provision()
         computer.ask("""{"method":"writeFile","botId":"bot","file":{"path":"kept.txt","content":"${"kept".base64()}"}}""")
         computer.ask("""{"method":"stop","botId":"bot"}""")
@@ -151,7 +151,7 @@ class TerminalTest {
     }
 
     @Test
-    fun theSeventeenthCommandIsRefusedAndStoppingStillGetsThrough() = runBlocking {
+    fun theSeventeenthCommandIsRefusedAndStoppingStillGetsThrough() = runBlocking<Unit> {
         computer.provision()
         val running = List(16) { async(Dispatchers.Default) { computer.shell("sleep 100 & echo \$!; wait") } }
         eventually("all have started") { ProcessHandle.current().children().filter { it.info().command().orElse("").endsWith("sh") }.count() >= 16 }
@@ -161,7 +161,7 @@ class TerminalTest {
     }
 
     @Test
-    fun theShellsOwnPathIsUsed() = runBlocking {
+    fun theShellsOwnPathIsUsed() = runBlocking<Unit> {
         val tools = Files.createDirectory(computer.home.resolve("tools"))
         val shell = computer.home.resolve("sh-with-noise")
         Files.writeString(shell, "#!/bin/sh\necho 'Welcome back'\nPATH=$tools:/bin\nexport PATH\nshift\neval \"\$1\"\n")

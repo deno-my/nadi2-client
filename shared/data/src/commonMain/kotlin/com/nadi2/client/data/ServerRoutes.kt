@@ -70,6 +70,9 @@ enum class ServerRoute(val method: String, val path: String) {
     ACTIVITY_LOG("GET", "/audit-events"),
     TRANSCRIBE("POST", "/voice/transcribe"),
     VOICE_SETTINGS("GET", "/voice/settings"),
+
+    /** A server with it takes this app's own computer for the bots to use. */
+    PAIR_COMPUTER("POST", "/devices/pair"),
 }
 
 /** The routes this server has, or null when it could not be asked. A server with no description has none of them. */
