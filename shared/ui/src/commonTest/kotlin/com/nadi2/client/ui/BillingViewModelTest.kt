@@ -18,10 +18,6 @@ import com.nadi2.client.data.onboarding.StorePurchase
 import com.nadi2.client.data.onboarding.StuckSubscription
 import com.nadi2.client.ui.OnboardingViewModelTest.FakeApi
 import com.nadi2.client.ui.OnboardingViewModelTest.FakeStore
-import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.billing_order_first
-import com.nadi2.client.ui.resources.billing_order_last
-import com.nadi2.client.ui.resources.billing_order_next
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -80,10 +76,14 @@ class BillingViewModelTest {
     }
 
     @Test
-    fun aCardSaysItsTurnUnlessItIsTheOnlyOne() {
-        assertEquals(null, spendOrder(0, 1))
-        assertEquals(listOf(Res.string.billing_order_first, Res.string.billing_order_last), List(2) { spendOrder(it, 2) })
-        assertEquals(listOf(Res.string.billing_order_first, Res.string.billing_order_next, Res.string.billing_order_next, Res.string.billing_order_last), List(4) { spendOrder(it, 4) })
+    fun anOlderServersPurchasedCreditIsWhatTheOtherSourcesLeaveOfTheBalance() {
+        val ends = Instant.parse("2027-01-16T00:00:00Z")
+        val plan = active.copy(monthlyCredit = DatedCredit(3.4, ends), bonusCredit = DatedCredit(1.0, ends), purchasedCreditUsd = 15.0)
+        assertEquals(15.0, plan.purchasedLeft(19.4))
+        assertEquals(15.0, plan.copy(purchasedCreditUsd = null).purchasedLeft(19.4), 0.001)
+        assertEquals(18.4, active.purchasedLeft(18.4))
+        // Computers can take the balance a little under nothing.
+        assertEquals(0.0, plan.copy(purchasedCreditUsd = null).purchasedLeft(-0.2))
     }
 
     @Test

@@ -58,10 +58,7 @@ import com.nadi2.client.ui.resources.billing_ended_credit
 import com.nadi2.client.ui.resources.billing_ended_credit_monthly
 import com.nadi2.client.ui.resources.billing_ended_detail
 import com.nadi2.client.ui.resources.billing_ended_on
-import com.nadi2.client.ui.resources.billing_ends
 import com.nadi2.client.ui.resources.billing_failed
-import com.nadi2.client.ui.resources.billing_first_charge
-import com.nadi2.client.ui.resources.billing_first_charge_amount
 import com.nadi2.client.ui.resources.billing_first_charge_on
 import com.nadi2.client.ui.resources.billing_forfeited
 import com.nadi2.client.ui.resources.billing_free
@@ -70,12 +67,14 @@ import com.nadi2.client.ui.resources.billing_free_months_detail
 import com.nadi2.client.ui.resources.billing_free_months_next
 import com.nadi2.client.ui.resources.billing_free_months_off
 import com.nadi2.client.ui.resources.billing_given
+import com.nadi2.client.ui.resources.billing_line_first_charge
+import com.nadi2.client.ui.resources.billing_line_first_charge_amount
+import com.nadi2.client.ui.resources.billing_line_renews
 import com.nadi2.client.ui.resources.billing_manage
 import com.nadi2.client.ui.resources.billing_manage_web
 import com.nadi2.client.ui.resources.billing_month_price
 import com.nadi2.client.ui.resources.billing_owner_only
 import com.nadi2.client.ui.resources.billing_plans_title
-import com.nadi2.client.ui.resources.billing_renews
 import com.nadi2.client.ui.resources.billing_renews_on
 import com.nadi2.client.ui.resources.billing_resubscribe
 import com.nadi2.client.ui.resources.billing_resubscribe_month
@@ -213,6 +212,27 @@ internal fun PlanStatus.trialDaysLeft(now: Instant): Int? =
 @Composable
 private fun PlanStatus.trialText(): String? = trialDaysLeft(Clock.System.now())?.let { pluralStringResource(Res.plurals.billing_trial_left, it, it) }
 
+/** "Monthly, renews 16 Jan 2027". A plan that is ending or unpaid says only its interval, as its status says the rest. */
+@Composable
+private fun PlanStatus.billingLine(): String? {
+    val interval = billedEvery
+    val every = interval?.let { stringResource(if (it == PlanInterval.YEAR) Res.string.plan_yearly else Res.string.plan_monthly) }
+    if (cancelAtPeriodEnd) return every
+    return when (standing) {
+        PlanStanding.ACTIVE -> currentPeriodEndsAt?.day()?.let { if (every != null) stringResource(Res.string.billing_line_renews, every, it) else stringResource(Res.string.billing_renews_on, it) }
+        PlanStanding.TRIAL -> trialEndsAt?.day()?.let {
+            // The server's prices are the web's. A store charges its own, which its page to manage the plan says.
+            val price = interval?.takeIf { !soldByStore }?.let(::priceOf)
+            when {
+                every == null -> stringResource(Res.string.billing_first_charge_on, it)
+                price != null -> stringResource(Res.string.billing_line_first_charge_amount, every, price, it)
+                else -> stringResource(Res.string.billing_line_first_charge, every, it)
+            }
+        }
+        else -> null
+    } ?: every
+}
+
 /** What the plan bills each time, for every seat; null where the server gives no prices. */
 internal fun PlanStatus.priceOf(interval: PlanInterval): String? = subscriptionPrices?.let { priceText(it.of(interval) * seats.coerceAtLeast(1)) }
 
@@ -328,12 +348,12 @@ private fun PhoneSubscription(viewModel: BillingViewModel, state: BillingUiState
     val colors = Nadi2Theme.colors
     val standing = plan.standing
     val name = stringResource(Res.string.billing_subscription_name, AppInfo.NAME)
-    val status = plan.statusText()
+    val status = plan.trialText() ?: plan.statusText()
     val ink = plan.statusInk()
     val detail = when (standing) {
         PlanStanding.ENDED -> stringResource(Res.string.billing_ended_detail)
         PlanStanding.FREE -> stringResource(Res.string.plan_free_detail)
-        else -> plan.trialText() ?: plan.billedEvery?.takeIf { plan.subscribed }?.let { stringResource(if (it == PlanInterval.YEAR) Res.string.plan_yearly else Res.string.plan_monthly) }
+        else -> if (plan.subscribed) plan.billingLine() else null
     }
     val billedBy = stringResource(Res.string.billing_by)
     val seller = stringResource(
@@ -343,11 +363,6 @@ private fun PhoneSubscription(viewModel: BillingViewModel, state: BillingUiState
             else -> Res.string.billing_by_web
         },
     )
-    // The server's prices are the web's. A store charges its own, which its page to manage the plan says.
-    val firstCharge = plan.billedEvery?.takeIf { standing == PlanStanding.TRIAL && !plan.cancelAtPeriodEnd && !plan.soldByStore }?.let(plan::priceOf)
-    val next = (if (standing == PlanStanding.TRIAL) plan.trialEndsAt else plan.currentPeriodEndsAt)?.day()
-        ?.let { if (firstCharge != null) stringResource(Res.string.billing_first_charge_amount, firstCharge, it) else it }
-    val nextLabel = stringResource(if (plan.cancelAtPeriodEnd) Res.string.billing_ends else if (standing == PlanStanding.TRIAL) Res.string.billing_first_charge else Res.string.billing_renews)
     val subscribe = stringResource(if (standing == PlanStanding.ENDED) Res.string.billing_resubscribe else Res.string.billing_upgrade)
     val manage = stringResource(Res.string.billing_manage)
     val cancel = stringResource(Res.string.billing_cancel)
@@ -359,12 +374,13 @@ private fun PhoneSubscription(viewModel: BillingViewModel, state: BillingUiState
         plan.subscribed && !state.soldHere && state.soldInStore -> stringResource(Res.string.billing_elsewhere_phone)
         else -> null
     }
+    // A screen reader says what a row is and its value together.
+    val asOne = Modifier.semantics(mergeDescendants = true) {}
     Column {
         SettingsSection(stringResource(Res.string.billing_subscription), footer = footer) {
-            row(name, subtitle = detail, trailing = SettingsTrailing.Custom { Text(status, Modifier.widthIn(max = 150.dp), color = ink, style = Nadi2Theme.type.secondary) })
-            if (plan.subscribed && !state.soldHere) row(billedBy, trailing = SettingsTrailing.Value(seller))
-            if (next != null && plan.subscribed && standing != PlanStanding.PAYMENT_FAILED) row(nextLabel, trailing = SettingsTrailing.Value(next))
-            if (months != null) row(months.first, subtitle = months.second)
+            row(name, modifier = asOne, subtitle = detail, trailing = SettingsTrailing.Custom { Text(status, Modifier.widthIn(max = 150.dp), color = ink, style = Nadi2Theme.type.secondary) })
+            if (plan.subscribed && !state.soldHere) row(billedBy, modifier = asOne, trailing = SettingsTrailing.Value(seller))
+            if (months != null) row(months.first, modifier = asOne, subtitle = months.second)
             if (state.canSubscribe) row(subscribe, titleColor = colors.link, trailing = SettingsTrailing.Chevron, onClick = viewModel::openPlans)
             if (state.canManage) row(manage, trailing = SettingsTrailing.Chevron, onClick = viewModel::manage)
             if (state.canCancel) {

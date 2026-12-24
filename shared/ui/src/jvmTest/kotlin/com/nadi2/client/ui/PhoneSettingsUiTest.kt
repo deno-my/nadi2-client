@@ -14,6 +14,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -370,8 +371,11 @@ class PhoneSettingsUiTest {
         openSettings()
         onNodeWithText("Billing").performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { shows("Free") && shows("Upgrade") && shows("Show all") }
-        onNodeWithText("Purchased credit").performScrollTo().assertIsDisplayed()
-        onNodeWithText("$18.40").assertExists()
+        onNodeWithText("Purchased").performScrollTo().assertIsDisplayed()
+        // The total, and its only source.
+        onNode(hasText("Credit left") and hasText("$18.40")).assertExists()
+        onNode(hasText("Purchased") and hasText("$18.40")).assertExists()
+        onNodeWithText("Credit is used from top to bottom.").assertDoesNotExist()
         onNodeWithText("Add credit").assertDoesNotExist()
         onNodeWithText("Coming soon").assertDoesNotExist()
         onNodeWithText("Show all").performScrollTo().performClick()

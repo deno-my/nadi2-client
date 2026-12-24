@@ -5,9 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
@@ -25,6 +29,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.ServerRoute
@@ -82,13 +89,15 @@ class DesktopBillingUiTest {
     @AfterTest
     fun resetMain() = Dispatchers.resetMain()
 
-    private fun page(plan: PlanStatus, formFactor: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, sale: PlanSale = PlanSale.Browser, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
-        val model = BillingViewModel(FakeApi(Nadi2Result.Success(plan), plan), billing, { Nadi2Result.Success(18.4) }, { ServerRoute.entries.toSet() }, sale, { opened += it }, { null }, CoroutineScope(Dispatchers.Unconfined), signedInAs = {})
+    private fun page(plan: PlanStatus, formFactor: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, sale: PlanSale = PlanSale.Browser, balance: Double = 18.4, size: DpSize = DpSize(900.dp, 768.dp), fontScale: Float = 1f, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+        val model = BillingViewModel(FakeApi(Nadi2Result.Success(plan), plan), billing, { Nadi2Result.Success(balance) }, { ServerRoute.entries.toSet() }, sale, { opened += it }, { null }, CoroutineScope(Dispatchers.Unconfined), signedInAs = {})
         model.open()
         setContent {
             val state by model.state.collectAsState()
             Nadi2Theme(darkTheme = false, formFactor = formFactor) {
-                Box(Modifier.requiredSize(900.dp, 768.dp)) { Column(Modifier.verticalScroll(rememberScrollState())) { BillingPageContent(model, state, {}) } }
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                    Box(Modifier.requiredSize(size)) { Column(Modifier.verticalScroll(rememberScrollState())) { BillingPageContent(model, state, {}) } }
+                }
             }
         }
         test()
@@ -96,7 +105,7 @@ class DesktopBillingUiTest {
 
     @Test
     fun addsAnAmountOfCreditInTheBrowser() = page(plan) {
-        for (text in listOf("$5 / month", "Renews on", "1. Used first", "$3.40", "Refills on 16 Jan. Does not carry over.", "2. Used last", "$15.00", "Never expires.", "Top-up, $20.00 credit")) onNodeWithText(text, substring = true).assertExists()
+        for (text in listOf("$5 / month", "Renews on", "Credit left", "$18.40", "$3.40", "Refills 16 Jan, does not carry over", "$15.00", "Never expires", "Top-up, $20.00 credit")) onNodeWithText(text, substring = true).assertExists()
         onNodeWithText("Add credit").performClick()
         onNodeWithText("$21.10").assertExists()
         onNodeWithText("Other").performClick()
@@ -116,7 +125,7 @@ class DesktopBillingUiTest {
 
     @Test
     fun aPhoneNeverOffersToRedeemACode() = page(plan, Nadi2FormFactor.TOUCH) {
-        onNodeWithText("Never expires.", substring = true).assertExists()
+        onNodeWithText("Never expires").assertExists()
         onNodeWithText("Redeem a code").assertDoesNotExist()
     }
 
@@ -205,29 +214,105 @@ class DesktopBillingUiTest {
     @Test
     fun aPlanThatEndedSaysWhatIsLeft() = page(plan.copy(access = false, state = "canceled", endedAt = ends, currentPeriodEndsAt = null, monthlyCredit = null)) {
         for (text in listOf("Ended", "Your bots are paused.", "Resubscribe to use it.", "Resubscribe to add credit.")) onNodeWithText(text, substring = true).assertExists()
-        onNodeWithText("Add credit").assertDoesNotExist()
+        // It shows, but the browser sells credit only with a plan that runs.
+        onNodeWithText("Add credit").assertIsNotEnabled()
         onNodeWithText("Resubscribe, $5 / month").assertExists()
     }
 
+    private val soon = Instant.parse("2026-12-31T04:00:00Z")
+    private val allSources = plan.copy(bonusCredit = DatedCredit(0.99, soon), allowances = Allowances(computer = AllowanceUsage(1.1, 2.0), endsAt = ends))
+    private val topToBottom = "Credit is used from top to bottom."
+
+    /** The rows are read as one item each, from top to bottom in this order. */
+    private fun ComposeUiTest.assertRows(vararg rows: List<String>) {
+        val tops = rows.map { row -> onNode(row.map { hasText(it) }.reduce { all, each -> all and each }).fetchSemanticsNode().positionInRoot.y }
+        assertEquals(tops.sorted(), tops)
+        assertEquals(tops.size, tops.distinct().size, "$tops")
+    }
+
     @Test
-    fun creditHasACardForEachSourceInTheOrderItIsSpent() = page(
-        plan.copy(
-            monthlyCredit = DatedCredit(3.4, ends, totalUsd = 5.0), bonusCredit = DatedCredit(0.99, Instant.parse("2026-12-31T04:00:00Z")),
-            allowances = Allowances(AllowanceUsage(0.8, 1.0), AllowanceUsage(0.0, 2.0), ends),
-            computerPricing = ComputerPricing(sizes = mapOf("s" to ComputerRate(20_000_000, 20_000_000))),
-        ),
-    ) {
-        val marks = listOf("Allowance", "1. Used first", "Bonus credit", "2. Then this", "Monthly credit", "3. Then this", "Purchased credit", "4. Used last", "Add credit")
-        val at = marks.associateWith { onNodeWithText(it).fetchSemanticsNode().positionInRoot }
-        // The allowance is on top, and the others share a row under it.
-        for (row in listOf(listOf("Bonus credit", "Monthly credit", "Purchased credit"), listOf("2. Then this", "3. Then this", "4. Used last"))) {
-            assertEquals(1, row.map { at.getValue(it).y }.distinct().size, "$row")
-            assertTrue(at.getValue(row[0]).y > at.getValue("Allowance").y)
-            // Equal columns.
-            assertEquals(at.getValue(row[1]).x - at.getValue(row[0]).x, at.getValue(row[2]).x - at.getValue(row[1]).x, 3f)
+    fun allCreditSharesACardInTheOrderItIsSpentUnderTheAllowance() {
+        for (formFactor in Nadi2FormFactor.entries) {
+            page(allSources, formFactor, balance = 19.39) {
+                assertRows(
+                    listOf("Allowance", "Used first"), listOf("Computers", "$1.10 of $2.00 left"), listOf("Refills on 16 Jan."),
+                    // The total leaves the allowance out.
+                    listOf("Credit left", "$19.39"),
+                    listOf("Bonus", "Expires 31 Dec", "$0.99"), listOf("Monthly", "Refills 16 Jan, does not carry over", "$3.40"), listOf("Purchased", "Never expires", "$15.00"),
+                    listOf(topToBottom),
+                )
+                onNodeWithText("Live voice").assertDoesNotExist()
+            }
+            // The other way round, when the monthly credit is the first to go.
+            page(allSources.copy(monthlyCredit = DatedCredit(3.4, soon), bonusCredit = DatedCredit(0.99, ends)), formFactor, balance = 19.39) {
+                assertRows(listOf("Credit left", "$19.39"), listOf("Monthly", "$3.40"), listOf("Bonus", "$0.99"), listOf("Purchased", "$15.00"))
+            }
         }
-        assertEquals(at.getValue("Purchased credit").x, at.getValue("Add credit").x, 40f)
-        for (text in listOf("$0.80 of $1.00 left", "$0.00 of $2.00 left", "Expires 31 Dec.", "of $5.00 left. Refills on 16 Jan. Does not carry over.", "Low credit. A computer needs $20.00 to start.")) onNodeWithText(text, substring = true).assertExists()
+    }
+
+    @Test
+    fun aSourceThatIsMissingHasNoRowAndOneAloneHasNoOrder() {
+        page(plan.copy(monthlyCredit = null), balance = 15.0) {
+            for (text in listOf("Allowance", "Used first", "Bonus", "Monthly", topToBottom)) onNodeWithText(text).assertDoesNotExist()
+            assertRows(listOf("Credit left", "$15.00"), listOf("Purchased", "$15.00"))
+        }
+        // The allowance is in its own card, so it does not make an order.
+        page(allSources.copy(monthlyCredit = null, bonusCredit = null), balance = 15.0) {
+            onNodeWithText("Allowance").assertExists()
+            onNodeWithText(topToBottom).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun monthlyCreditUsedUpStaysAndOneThatDoesNotRefillSaysWhenItExpires() {
+        page(plan.copy(monthlyCredit = DatedCredit(0.0, ends)), balance = 15.0) { assertRows(listOf("Monthly", "Refills 16 Jan, does not carry over", "$0.00"), listOf("Purchased", "$15.00")) }
+        for (ending in listOf(plan.copy(cancelAtPeriodEnd = true), plan.copy(access = false, state = "canceled", lapsed = true))) {
+            page(ending) { assertRows(listOf("Monthly", "Expires 16 Jan", "$3.40"), listOf("Purchased", "$15.00")) }
+        }
+    }
+
+    @Test
+    fun lowCreditIsSaidUnderTheTotal() = page(
+        plan.copy(purchasedCreditUsd = 0.12, monthlyCredit = null, computerPricing = ComputerPricing(sizes = mapOf("s" to ComputerRate(200_000, 200_000)))), balance = 0.12,
+    ) {
+        assertRows(listOf("Credit left", "$0.12"), listOf("Low credit. A computer needs $0.20 to start."), listOf("Purchased", "$0.12"))
+    }
+
+    @Test
+    fun onANarrowPhoneWithLargeTextNothingIsCutOff() = page(allSources, Nadi2FormFactor.TOUCH, PlanSale.Store(OnboardingViewModelTest.FakeStore()), balance = 19.39, size = DpSize(320.dp, 768.dp), fontScale = 2f) {
+        val left = onNodeWithText("Credit left").fetchSemanticsNode().boundsInRoot
+        val add = onNodeWithText("Add credit").fetchSemanticsNode().boundsInRoot
+        assertTrue(add.top >= left.bottom, "Add credit goes under the total: $left, $add")
+        for (text in listOf("Used first", "Computers", "Credit left", "Add credit", "Bonus", "Monthly", "Purchased", topToBottom)) {
+            for (each in textLayouts(text)) {
+                val cut = each.didOverflowHeight || (0..<each.lineCount).any { each.isLineEllipsized(it) || each.getLineRight(it) - each.getLineLeft(it) > each.size.width + 1 }
+                assertTrue(!cut, "${each.layoutInput.text} is cut off")
+            }
+        }
+        // Amounts stay on one line.
+        for (text in listOf("Credit left", "Bonus", "Monthly", "Purchased")) for (each in textLayouts(text)) if (each.layoutInput.text.startsWith("$")) assertEquals(1, each.lineCount, "${each.layoutInput.text}")
+    }
+
+    private fun ComposeUiTest.textLayouts(text: String): List<TextLayoutResult> = onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().flatMap { it.parent?.children ?: listOf(it) }
+        .flatMap { node -> mutableListOf<TextLayoutResult>().also { found -> node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(found) } }
+
+    @Test
+    fun aPlanBoughtOnTheWebSaysSoInAnIphoneThatSellsItsOwn() = page(plan, Nadi2FormFactor.TOUCH, PlanSale.Store(OnboardingViewModelTest.FakeStore())) {
+        assertRows(listOf("Nadi Bot Subscription", "Monthly, renews 16 Jan 2027", "Active"), listOf("Billed by", "Subscribed on web"))
+        onNodeWithText("This plan was bought outside the App Store", substring = true).assertExists()
+    }
+
+    @Test
+    fun aPhoneSaysThePlanInOneRow() {
+        fun row(plan: PlanStatus, vararg texts: String) = page(plan, Nadi2FormFactor.TOUCH) { assertRows(listOf("Nadi Bot Subscription", *texts)) }
+        row(plan, "Monthly, renews 16 Jan 2027", "Active")
+        row(plan.copy(interval = "year"), "Yearly, renews 16 Jan 2027", "Active")
+        row(plan.copy(cancelAtPeriodEnd = true), "Monthly", "Cancels on 16 Jan 2027")
+        row(plan.copy(access = false, state = "past_due"), "Monthly", "Payment failed, retrying")
+        row(plan.copy(access = false, state = "canceled", lapsed = true, endedAt = ends), "Your bots are paused.", "Ended 16 Jan 2027")
+        row(plan.copy(state = "none", freePlan = true, interval = null), "Free")
+        row(plan.copy(state = "none", complimentary = true, interval = null), "Complimentary")
+        row(plan.copy(state = "trialing", trialEndsAt = Clock.System.now() + 4.days + 12.hours), "Trial, 5 days left")
     }
 
     @Test
@@ -238,12 +323,12 @@ class DesktopBillingUiTest {
 
     @Test
     fun onAPhoneATrialPaidOnTheWebSaysTheWebsPrice() = page(plan.copy(state = "trialing", trialEndsAt = ends), Nadi2FormFactor.TOUCH) {
-        onNodeWithText("$5 on", substring = true).assertExists()
+        onNodeWithText("Monthly, first charge $5 on 16 Jan 2027").assertExists()
     }
 
     @Test
     fun aTrialFromTheStoreSaysOnlyItsDayAsTheStoreHasItsOwnPrice() = page(plan.copy(state = "trialing", trialEndsAt = ends, subscriptionStore = "app_store"), Nadi2FormFactor.TOUCH) {
-        onNodeWithText("First charge").assertExists()
+        onNodeWithText("Monthly, first charge on 16 Jan 2027").assertExists()
         onNodeWithText("$5", substring = true).assertDoesNotExist()
     }
 

@@ -75,12 +75,13 @@ class SettingsSectionScope internal constructor() {
         leading: (@Composable () -> Unit)? = null,
         /** Cuts a subtitle that is a taste of something longer. */
         subtitleLines: Int = Int.MAX_VALUE,
+        modifier: Modifier = Modifier,
         /** A [Nadi2Dropdown] that hangs from the row. */
         menu: (@Composable () -> Unit)? = null,
     ) {
         entries += Entry(icon != null) {
             Box {
-                SettingsRow(title, icon, subtitle, titleColor, iconTint, trailing, onClick, leading, subtitleLines = subtitleLines)
+                SettingsRow(title, icon, subtitle, titleColor, iconTint, trailing, onClick, leading, modifier, subtitleLines)
                 menu?.invoke()
             }
         }
