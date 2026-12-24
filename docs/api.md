@@ -40,8 +40,21 @@ The API accepts two kinds of credentials.
 with its app token and `{ name, platform, pairingKey, machineIdHash }`, and gets `{ deviceId, userId, token }`.
 That token is the computer's own. It opens a WebSocket at `wss://<server>/api/devices/connect`, on which the
 server sends the work, and `DELETE /api/devices/self` gives it back. The token ends with the sign-in it was
-made with: the server then answers 401 with `x-nadi2-device-revoked: session-ended`, or `revoked` when the
-person removed the computer. No server has `/devices/pair` yet, and Settings has no Computers page until one does.
+made with. The server then closes the line with `{ type: "revoked", reason: "session-ended" }`, or refuses it
+with 401 and `x-nadi2-device-revoked: session-ended`, and the app pairs again with the next sign-in. Without
+that reason the person removed the computer, and the switch goes off.
+
+`pairingKey` is 32 random bytes as hex. The app sends the same one until an answer arrives, so a lost answer
+adds no computer, and a new one for each pairing and each sign-in. A pairing is refused with `409` and a `code`:
+
+| `code` | What the app does |
+| --- | --- |
+| `USER_DEVICE_LIMIT` | Says to remove a computer first |
+| `UNVERIFIED_USER_DEVICE_LIMIT` | Says to verify the email first |
+| `PAIRING_KEY_TAKEN` | Drops the key and asks once more at once, with a new one |
+
+Whatever else goes wrong is tried again after a pause that grows to a minute. A server that does not describe
+`/devices/pair` has no Computers page in Settings.
 
 A server may not have these routes yet. The app reads `GET /openapi.json` and leaves out what the
 server cannot do, see `ServerRoute`. The first steps of a new account (the survey, the plan, the AI
