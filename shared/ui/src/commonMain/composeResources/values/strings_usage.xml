@@ -103,4 +103,6 @@
     <string name="limit_month">monthly</string>
     <string name="limit_used">%1$d% used</string>
     <string name="limit_used_resets">%1$d% used, resets %2$s</string>
+    <string name="usage_grey_cost_day">A grey bar is a day with runs whose cost is not known.</string>
+    <string name="usage_grey_cost_month">A grey bar is a month with runs whose cost is not known.</string>
 </resources>

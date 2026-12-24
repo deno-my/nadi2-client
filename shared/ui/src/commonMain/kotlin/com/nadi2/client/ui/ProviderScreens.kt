@@ -68,8 +68,8 @@ import com.nadi2.client.data.models.ProviderOffer
 import com.nadi2.client.data.models.ProviderRepository
 import com.nadi2.client.data.models.RoutingField
 import com.nadi2.client.data.models.ServerProtocol
-import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.BusyIcon
+import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CheckRow
 import com.nadi2.client.ui.components.ConfirmContent
@@ -108,14 +108,16 @@ internal fun providerPageTitle(state: ProvidersUiState): String = when (val page
     is ProviderPage.Detail -> state.connection(page.connectionId)?.name.orEmpty()
     is ProviderPage.ReplaceKey -> stringResource(Res.string.provider_replace_key)
     is ProviderPage.Limits -> page.model.label
+    ProviderPage.OwnModels -> stringResource(Res.string.own_models_all)
 }
 
 /**
  * The shown provider page without its title, and the question over it. [underConnected] follows the list of what is connected.
+ * [ownModels] is the list of every bot and routine with a model of its own.
  * [onCredit] adds credit on a computer, and opens it on a phone.
  */
 @Composable
-internal fun ProviderPageContent(viewModel: ProvidersViewModel, state: ProvidersUiState, onCredit: (() -> Unit)? = null, underConnected: @Composable () -> Unit = {}) {
+internal fun ProviderPageContent(viewModel: ProvidersViewModel, state: ProvidersUiState, onCredit: (() -> Unit)? = null, ownModels: OwnModelsViewModel? = null, underConnected: @Composable () -> Unit = {}) {
     val desktop = Nadi2Theme.isDesktop
     val catalog = state.catalog
     if (catalog == null) {
@@ -123,7 +125,7 @@ internal fun ProviderPageContent(viewModel: ProvidersViewModel, state: Providers
         return
     }
     val page = state.page
-    val wide = page == ProviderPage.Connected || page == ProviderPage.Choose
+    val wide = page == ProviderPage.Connected || page == ProviderPage.Choose || page == ProviderPage.OwnModels
     val gap = when (page) {
         ProviderPage.Choose -> 16.dp
         is ProviderPage.Detail -> if (desktop) 20.dp else 16.dp
@@ -137,6 +139,7 @@ internal fun ProviderPageContent(viewModel: ProvidersViewModel, state: Providers
                 ProviderPage.Connected -> {
                     ConnectedProvidersPage(viewModel, catalog, onCredit)
                     underConnected()
+                    ownModels?.let { OwnModelsRow(it, viewModel::openOwnModels) }
                 }
                 ProviderPage.Choose -> ChooseProviderPage(viewModel, catalog)
                 is ProviderPage.Connect -> ConnectPage(viewModel, state, page.form)
@@ -145,6 +148,7 @@ internal fun ProviderPageContent(viewModel: ProvidersViewModel, state: Providers
                 is ProviderPage.Detail -> state.connection(page.connectionId)?.let { DetailPage(viewModel, state, it, page.form) }
                 is ProviderPage.ReplaceKey -> state.connection(page.connectionId)?.let { ReplaceKeyPage(viewModel, it, page.form) }
                 is ProviderPage.Limits -> state.connection(page.connectionId)?.let { LimitsPage(viewModel, it, page) }
+                ProviderPage.OwnModels -> ownModels?.let { OwnModelsPage(it) }
             }
         }
     }

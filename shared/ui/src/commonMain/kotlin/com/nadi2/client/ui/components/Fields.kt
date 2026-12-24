@@ -86,6 +86,8 @@ fun Nadi2TextField(
     inputTransformation: InputTransformation? = null,
     /** The field's name for screen readers, when its label is drawn apart from it. */
     label: String? = null,
+    /** How many lines of a longer text it grows to before it scrolls. */
+    maxLines: Int = FIELD_LINES,
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -99,7 +101,7 @@ fun Nadi2TextField(
             .padding(Nadi2Theme.dimens.fieldPadding)
             .alpha(if (enabled) 1f else 0.6f),
     ) {
-        PlainTextField(state, placeholder, textStyle, Modifier.fillMaxWidth(), enabled, singleLine, keyboardOptions, inputTransformation = inputTransformation, label = label)
+        PlainTextField(state, placeholder, textStyle, Modifier.fillMaxWidth(), enabled, singleLine, keyboardOptions, inputTransformation = inputTransformation, label = label, maxLines = maxLines)
     }
 }
 
@@ -120,6 +122,7 @@ internal fun PlainTextField(
     inputTransformation: InputTransformation? = null,
     label: String? = null,
     onKeyboardAction: KeyboardActionHandler? = null,
+    maxLines: Int = FIELD_LINES,
 ) {
     val colors = Nadi2Theme.colors
     // Derived, so typing recomposes the field only when it becomes empty or stops being empty.
@@ -130,7 +133,7 @@ internal fun PlainTextField(
             state = state,
             enabled = enabled,
             inputTransformation = inputTransformation,
-            lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
+            lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = maxLines),
             keyboardOptions = keyboardOptions,
             onKeyboardAction = onKeyboardAction,
             textStyle = style.copy(color = colors.foreground),
@@ -139,3 +142,5 @@ internal fun PlainTextField(
         )
     }
 }
+
+private const val FIELD_LINES = 8

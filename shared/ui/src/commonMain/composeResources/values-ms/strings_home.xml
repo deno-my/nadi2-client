@@ -70,7 +70,7 @@
     <string name="home_delete_section_title">Padam %1$s?</string>
     <string name="home_delete_section_body">Sembangnya kekal dalam Ruang ini, di bawah Tanpa bahagian.</string>
     <string name="home_clear_title">Kosongkan perbualan dengan %1$s?</string>
-    <string name="home_clear_body">Semua mesej dipadam selama-lamanya. %1$s dan ingatannya kekal.</string>
+    <string name="home_clear_body">Semua mesej dipadam selama-lamanya. %1$s dan memorinya kekal.</string>
     <string name="home_clear_confirm">Kosongkan</string>
     <string name="home_export_failed">Sembang tidak dapat dieksport. Cuba lagi.</string>
     <string name="home_unread_jump">%1$d belum dibaca</string>

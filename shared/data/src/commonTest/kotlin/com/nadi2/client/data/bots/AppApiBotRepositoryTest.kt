@@ -356,4 +356,70 @@ class AppApiBotRepositoryTest {
             "modelProvider":${modelProvider?.let { "\"$it\"" }},"modelId":${modelId?.let { "\"$it\"" }},"thinkingLevel":null,
             "teamChatAmbientEnabled":false,"teamChatRules":"","webhookConfigured":false}"""
     }
+
+    @Test
+    fun aBotsAddressIsReadAndClaimed() = runTest {
+        routes["GET /api/app/bots/b1/email"] = HttpStatusCode.OK to """{"domain":"example.test","address":null}"""
+        routes["POST /api/app/bots/b1/email"] = HttpStatusCode.OK to """{"address":"writer@example.test"}"""
+        assertEquals(BotEmail("example.test", null), assertIs<Nadi2Result.Success<BotEmail?>>(repository.email("b1")).value)
+        assertEquals("writer@example.test", assertIs<Nadi2Result.Success<String>>(repository.claimEmail("b1", " Writer ")).value)
+        assertEquals("writer", bodies.single()["name"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun aBotThatCanHaveNoAddressSaysSo() = runTest {
+        routes["GET /api/app/bots/b1/email"] = HttpStatusCode.OK to "null"
+        assertNull(assertIs<Nadi2Result.Success<BotEmail?>>(repository.email("b1")).value)
+    }
+
+    @Test
+    fun theSwitchesAreReadAndSentOneByOne() = runTest {
+        val bot = bot("b1", "Writer").trimEnd().removeSuffix("}")
+        routes["GET /api/app/bots/b1"] = HttpStatusCode.OK to """$bot,"canEdit":false,"access":"selected","replyMode":"messages","dailyCheckIns":true,"conversationMode":"private"}"""
+        routes["POST /api/app/bots/b1"] = HttpStatusCode.OK to """$bot,"fleetManagement":false}"""
+        routes["POST /api/app/bots/b1/computer/mode"] = HttpStatusCode.OK to """$bot,"access":"space"}"""
+        val settings = assertIs<Nadi2Result.Success<BotProfile>>(repository.profile("b1")).value.settings
+        assertFalse(settings.canEdit)
+        assertEquals("selected", settings.access)
+        assertEquals(listOf<Boolean?>(true, true, null), listOf(settings.isOn(BotSwitch.SHORT_TEXTS), settings.isOn(BotSwitch.CHECK_INS), settings.isOn(BotSwitch.CROSS_SPACE)))
+        assertTrue(settings.privateChats)
+
+        val saved = assertIs<Nadi2Result.Success<BotProfile>>(repository.setSwitch("b1", SwitchChange(BotSwitch.OTHER_BOTS, false)))
+        assertEquals(false, saved.value.settings.isOn(BotSwitch.OTHER_BOTS))
+        repository.setSwitch("b1", SwitchChange(BotSwitch.SHORT_TEXTS, true))
+        repository.setSwitch("b1", SwitchChange(BotSwitch.OWN_COMPUTER, true))
+        repository.update("b1", BotChanges(privateChats = false))
+        assertEquals(
+            listOf("""{"botId":"b1","fleetManagement":false}""", """{"botId":"b1","replyMode":"messages"}""", """{"mode":"dedicated"}""", """{"botId":"b1","conversationMode":"shared"}"""),
+            bodies.map { it.toString() },
+        )
+        assertEquals("/api/app/bots/b1/computer/mode", requests[requests.size - 2].url.encodedPath)
+    }
+
+    @Test
+    fun theToolsThatAreOffAreSentWithWhatWasOffBefore() = runTest {
+        val bot = bot("b1", "Writer").trimEnd().removeSuffix("}")
+        routes["GET /api/app/bots/b1"] = HttpStatusCode.OK to """$bot,"disabledBuiltinTools":["web_search","skill:s1","a_newer_tool"]}"""
+        routes["POST /api/app/bots/b1"] = HttpStatusCode.OK to "$bot}"
+        val settings = assertIs<Nadi2Result.Success<BotProfile>>(repository.profile("b1")).value.settings
+        assertEquals(listOf("web_search"), settings.toolsOff)
+        assertEquals("Web search", toolTitle("web_search"))
+        val before = settings.disabledBuiltinTools.orEmpty()
+        repository.update("b1", BotChanges(tools = ToolsChange(before - "web_search", expected = before)))
+        assertEquals(
+            """{"botId":"b1","disabledBuiltinTools":["skill:s1","a_newer_tool"],"expectedDisabledBuiltinTools":["web_search","skill:s1","a_newer_tool"]}""",
+            bodies.single().toString(),
+        )
+    }
+
+    @Test
+    fun earlierInstructionsAreReadAndPutBack() = runTest {
+        val bot = bot("b1", "Writer").trimEnd().removeSuffix("}")
+        routes["GET /api/app/bots/b1"] = HttpStatusCode.OK to """$bot,"instructionHistory":[{"id":"v1","instructions":"Be brief.","reason":"Manual edit","createdAt":"2026-12-10T08:15:00Z"}]}"""
+        routes["POST /api/app/bots/b1/instructions/restore"] = HttpStatusCode.OK to "$bot}"
+        val version = assertIs<Nadi2Result.Success<BotProfile>>(repository.profile("b1")).value.settings.instructionHistory.single()
+        assertEquals("Be brief.", version.instructions)
+        assertIs<Nadi2Result.Success<BotProfile>>(repository.restoreInstructions("b1", version.id, expected = "Write in a warm, plain voice."))
+        assertEquals("""{"versionId":"v1","expectedInstructions":"Write in a warm, plain voice."}""", bodies.single().toString())
+    }
 }

@@ -37,12 +37,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.nadi2.client.api.BytesUploadBody
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.auth.AppApiAccountData
+import com.nadi2.client.data.auth.AppApiAccountSettings
 import com.nadi2.client.data.auth.DevicePasskeys
 import com.nadi2.client.data.auth.PasskeyCreation
 import com.nadi2.client.data.auth.PasskeyRequest
@@ -62,16 +70,20 @@ import com.nadi2.client.data.onboarding.TeamSize
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.ListDensity
+import com.nadi2.client.data.vault.AppApiVault
 import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeBots
-import com.nadi2.client.desktop.fake.OffscreenWebs
-import com.nadi2.client.ui.pages.LocalHiddenWebs
 import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeCredit
+import com.nadi2.client.desktop.fake.FakeMemory
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.FakeProviders
 import com.nadi2.client.desktop.fake.FakeSpace
+import com.nadi2.client.desktop.fake.FakeVault
+import com.nadi2.client.desktop.fake.OffscreenWebs
 import com.nadi2.client.desktop.fake.Showcase
+import com.nadi2.client.ui.AccountDataViewModel
+import com.nadi2.client.ui.AccountViewModel
 import com.nadi2.client.ui.BotForm
 import com.nadi2.client.ui.BotFormActions
 import com.nadi2.client.ui.BotFormCard
@@ -98,13 +110,12 @@ import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.SheetSurface
 import com.nadi2.client.ui.components.WindowChrome
+import com.nadi2.client.ui.pages.LocalHiddenWebs
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
-import java.io.File
-import kotlin.io.encoding.Base64
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
+import com.nadi2.client.ui.vault.VaultArea
+import com.nadi2.client.ui.vault.VaultViewModel
 import kotlinx.datetime.TimeZone
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.EncodedImageFormat
@@ -112,6 +123,10 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
+import java.io.File
+import kotlin.io.encoding.Base64
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 
 /**
  * Renders the app's screens and the design-system components offscreen and writes PNGs, at the
@@ -334,6 +349,8 @@ fun main(args: Array<String>) {
                 interact(scene)
             } }
             shot("2f-usage-chart", ready = inSettings, setup = withCredit(""), interact = used { it.pressNamed("tokens") }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            shot("2f-usage-runs", ready = inSettings, setup = withCredit(""), interact = used { it.press("Runs") }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            shot("2f-usage-cost", ready = inSettings, setup = withCredit(""), interact = used { it.press("Cost") }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
             shot("2g-account-limits", ready = inSettings, setup = withCredit(""), interact = { if (!phone) it.press("Aina Rahman") }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
             shot("2g-invite", ready = inSettings, setup = withCredit(""), interact = { scene ->
                 if (!phone) scene.press("Aina Rahman") else scene.reveal("Sign out")
@@ -456,7 +473,7 @@ fun main(args: Array<String>) {
                 shot("settings-account", ready = inSettings, interact = { it.press("Aina Rahman") }) { Home(Destination.SETTINGS) }
                 shot("settings-general", ready = inSettings, interact = { it.press("General") }) { Home(Destination.SETTINGS) }
                 shot("settings-model", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { it.press("Models") }) { Home(Destination.SETTINGS) }
-                shot("settings-soon", ready = inSettings, interact = { it.press("Memory") }) { Home(Destination.SETTINGS) }
+                shot("settings-soon", ready = inSettings, interact = { it.press("Voice") }) { Home(Destination.SETTINGS) }
                 // A chat part of the way back to the list, under a finger that came in from the left edge.
                 shot("back-swipe", ready = { loaded() && server.threadsServed.get() > 0 }, interact = { it.dragFromEdge(170f) }) { Home(HomeStart(chatWithBot = FakeBots.NADI)) }
             }
@@ -709,6 +726,16 @@ fun main(args: Array<String>) {
                     scene.press("Models")
                     interact(scene)
                 }) { Home(Destination.SETTINGS) }
+            providerShot("5i-own-models-row", interact = { it.reveal("Own models") })
+            providerShot("5i-own-models", interact = { it.press("Own models") })
+            providerShot("5i-own-models-open-bot", interact = { scene ->
+                scene.press("Own models")
+                scene.press("Researcher")
+            })
+            providerShot("5i-own-models-open-routine", interact = { scene ->
+                scene.press("Own models")
+                scene.press("Morning briefing")
+            })
             fun connectShot(screen: String, name: String?, setup: FakeProviders.() -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
                 providerShot(screen, setup) { scene ->
                     scene.press("Connect provider")
@@ -822,13 +849,118 @@ fun main(args: Array<String>) {
                     }
                 }
             }
+            // Round 2, group 5: the bot's own settings.
+            fun botShot(screen: String, bot: String = FakeBots.WRITER, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { loaded() && server.botsServed.get() > 0 }, setup = setup, interact = { scene ->
+                    scene.settle(millis = 600)
+                    interact(scene)
+                }) { Home(HomeStart(chatWithBot = if (phone) null else bot, profileOfBot = bot)) }
+            botShot("5a-bot-email") { it.reveal("Email address") }
+            botShot("5a-bot-email-claim", FakeBots.TRAVEL) { it.reveal("Email address") }
+            botShot("5a-bot-email-taken", FakeBots.TRAVEL) { scene ->
+                scene.reveal("Email address")
+                scene.typeInto("Email address", "support")
+                scene.press("Claim")
+            }
+            val toSwitches = { scene: ImageComposeScene -> scene.reveal("Notifications") }
+            botShot("5b-bot-switches", interact = toSwitches)
+            botShot("5b-bot-switches-changed", setup = {
+                server.bots.computeIfPresent(FakeBots.WRITER) { _, bot ->
+                    bot.copy(settings = bot.settings + mapOf("computerMode" to "\"dedicated\"", "replyMode" to "\"messages\"", "crossSpaceCommunication" to "false", "conversationMode" to "\"private\"", "meetingVoiceAvailable" to "true", "speakInInternalMeetings" to "true"))
+                }
+            }, interact = toSwitches)
+            botShot("5b-bot-switches-private") { scene ->
+                toSwitches(scene)
+                scene.press("Make private")
+            }
+            val toMemory = { scene: ImageComposeScene -> scene.reveal("Memory") }
+            botShot("5c-bot-memory", interact = toMemory)
+            botShot("5c-bot-memory-note") { scene ->
+                toMemory(scene)
+                scene.press("tone-of-voice")
+            }
+            botShot("5c-bot-tools", setup = {
+                server.bots.computeIfPresent(FakeBots.WRITER) { _, bot -> bot.copy(settings = bot.settings + ("disabledBuiltinTools" to """["web_search","skill:x","create_group"]""")) }
+            }) { scene ->
+                scene.reveal("Tools")
+                scene.press("Tools")
+            }
+            botShot("5d-bot-edit") { it.press("Edit") }
+            botShot("5d-bot-history") { scene ->
+                scene.press("Edit")
+                scene.press("Instruction history")
+            }
+            /** A section of Settings, and what is pressed in it. */
+            fun sectionShot(screen: String, section: String, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = inSettings, setup = {
+                    server.memory.connected = null
+                    server.approvals.reset()
+                    server.vault.reset()
+                    setup()
+                }, interact = { scene ->
+                    scene.press(section)
+                    scene.settle(millis = 600)
+                    interact(scene)
+                }) { Home(Destination.SETTINGS) }
+            shot("5k-settings", ready = inSettings) { Home(Destination.SETTINGS) }
+            sectionShot("5e-memory", "Memory")
+            sectionShot("5e-memory-note", "Memory") { it.press("Personal") }
+            sectionShot("5e-memory-connect", "Memory") { scene ->
+                scene.press("Connect")
+                scene.press("Self-hosted")
+                scene.press("Advanced")
+            }
+            sectionShot("5e-memory-connected", "Memory", setup = { server.memory.connected = FakeMemory.CONNECTED })
+            sectionShot("5f-approvals", "Approvals")
+            sectionShot("5f-approvals-ask", "Approvals", setup = { server.approvals.mode = "ask" })
+            sectionShot("5f-approvals-empty", "Approvals", setup = { server.approvals.rules.clear() })
+            sectionShot("5f-approvals-rule", "Approvals") { scene ->
+                scene.press("Always allow git pull in ~/codes/bakery-site")
+                scene.settle(millis = 900)
+            }
+            sectionShot("5f-approvals-limit", "Approvals") { it.press("Spending limit") }
+            sectionShot("5f-approvals-log", "Approvals") { it.press("Auto-approvals") }
+            sectionShot("5g-vault", "Vault")
+            sectionShot("5g-vault-empty", "Vault", setup = { server.vault.items.clear() })
+            sectionShot("5g-vault-login", "Vault") { it.press("Flour & Co") }
+            sectionShot("5g-vault-shown", "Vault") { scene ->
+                scene.press("Flour & Co")
+                scene.press("Show")
+            }
+            sectionShot("5g-vault-confirm", "Vault", setup = { server.vault.known = false }) { scene ->
+                scene.press("Flour & Co")
+                scene.press("Show")
+            }
+            sectionShot("5g-vault-card", "Vault") { it.press("Visa 4242") }
+            sectionShot("5g-vault-edit", "Vault") { scene ->
+                scene.press("Flour & Co")
+                scene.press("Edit")
+            }
+            sectionShot("5g-vault-add", "Vault") { it.press("Add item") }
+            for ((shot, kind) in listOf("5g-vault-new-login" to "Login", "5g-vault-new-card" to "Card", "5g-vault-new-contact" to "Contact", "5g-vault-new-key" to "API key", "5g-vault-new-variable" to "Variable")) {
+                sectionShot(shot, "Vault") { scene ->
+                    scene.press("Add item")
+                    scene.press(kind)
+                }
+            }
+            sectionShot("5g-vault-uses", "Vault") { scene ->
+                scene.press("Flour & Co")
+                scene.press("Used 10 Dec by Writer")
+            }
+            shot("5g-vault-import", ready = { true }, setup = server.vault::reset) { ImportReviewShot(phone) }
+            sectionShot("5h-activity", "Activity log")
+            sectionShot("5h-activity-event", "Activity log") { it.press("Called Gmail") }
+            sectionShot("5h-activity-none", "Activity log") { scene ->
+                scene.pressNamed("Action")
+                scene.press("Paired a device")
+            }
             shot("botprofile", ready = { loaded() && server.botsServed.get() > 0 }) {
                 Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
             }
             shot("botedit", ready = { loaded() && server.botsServed.get() > 0 }) {
                 val form = remember {
                     val writer = server.bots.getValue(FakeBots.WRITER)
-                    BotForm(writer.name, writer.instructions, writer.color, look = null)
+                    BotForm(writer.name, writer.instructions, writer.color, look = null, description = writer.description)
                 }
                 Box(Modifier.fillMaxSize()) {
                     Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
@@ -943,6 +1075,25 @@ private fun Home(
     HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
 }
 
+/** The review of an export. The file dialog before it is the system's, so the page is drawn on its own, in a plain frame. */
+@Composable
+private fun ImportReviewShot(phone: Boolean) {
+    val session = remember { server.session(signedIn = true) }
+    val area = remember {
+        val transport = session.appTransport()
+        val vault = VaultViewModel(AppApiVault(transport), { scope -> AccountDataViewModel(AppApiAccountData(transport), { Nadi2Result.Success(null) }, {}, scope) })
+        vault.load()
+        vault.chooseNew()
+        vault.review(BytesUploadBody(FakeVault.EXPORT.encodeToByteArray())) { }
+        VaultArea(vault, AccountViewModel(AppApiAccountSettings(transport), { emptySet() }, { Nadi2Result.Success(null) }, {}, {}, {}))
+    }
+    val page = area.pages().last()
+    Column(Modifier.fillMaxSize().background(Nadi2Theme.colors.background).padding(horizontal = 16.dp, vertical = if (phone) 60.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Text(page.title, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.headline)
+        page.content()
+    }
+}
+
 /** A chat specimen: the whole phone screen, or the Mac home with the specimen in its chat pane. */
 @Composable
 private fun ChatScreen(
@@ -1013,7 +1164,7 @@ private fun render(out: File, shot: Shot): File? {
         height = (height * DENSITY).toInt(),
         density = Density(DENSITY),
     ) {
-        CompositionLocalProvider(LocalAvatarClock provides { AVATAR_TIME }, LocalHiddenWebs provides OffscreenWebs.shared) {
+        CompositionLocalProvider(LocalAvatarClock provides { AVATAR_TIME }, LocalHiddenWebs provides OffscreenWebs.shared, LocalLifecycleOwner provides remember { ShownLifecycle() }) {
             Nadi2Theme(darkTheme = shot.dark, formFactor = shot.device.formFactor, reduceMotion = shot.reduceMotion) {
                 Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                     when {
@@ -1047,6 +1198,22 @@ private fun render(out: File, shot: Shot): File? {
         throw e
     } finally {
         scene.close()
+    }
+}
+
+/**
+ * A screen that is always in front. The app's flows watch it from the main thread while the scene is
+ * composed on this one, and the usual lifecycle, made for one thread, can then loop for ever.
+ */
+private class ShownLifecycle : LifecycleOwner {
+    private val registry = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+
+    override val lifecycle = object : Lifecycle() {
+        override val currentState: State get() = synchronized(registry) { registry.currentState }
+
+        override fun addObserver(observer: LifecycleObserver) = synchronized(registry) { registry.addObserver(observer) }
+
+        override fun removeObserver(observer: LifecycleObserver) = synchronized(registry) { registry.removeObserver(observer) }
     }
 }
 

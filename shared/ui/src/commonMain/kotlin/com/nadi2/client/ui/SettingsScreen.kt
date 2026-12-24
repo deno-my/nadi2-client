@@ -143,6 +143,10 @@ class SettingsModels(
     val showCredit: () -> Unit,
     /** Opens the invitation for a friend; null while there is nobody to invite. */
     val onInvite: (() -> Unit)? = null,
+    /** The sections of [ServedSettingsPages] this server has. */
+    val areas: Map<SettingsPage, SettingsArea> = emptyMap(),
+    /** Every bot and routine with a model of its own, under Models. */
+    val ownModels: OwnModelsViewModel? = null,
     /** A phone's Artifacts page, in the sheet. */
     val artifacts: (@Composable () -> Unit)? = null,
 )
@@ -171,14 +175,22 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, onClose: () -> Unit
                 billing.load()
             }
             SettingsPage.BILLING -> billing.open()
-            SettingsPage.USAGE, SettingsPage.ARTIFACTS -> Unit
+            SettingsPage.USAGE, SettingsPage.ARTIFACTS, SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.ACTIVITY_LOG -> Unit
             SettingsPage.GENERAL, SettingsPage.ACCOUNT -> {
                 viewModel.readAccount()
                 models.account.load()
             }
         }
     }
-    DisposableEffect(shown) { onDispose { models.account.leave() } }
+    val area = models.areas[shown]
+    LaunchedEffect(area) { area?.open() }
+    DisposableEffect(shown) {
+        onDispose {
+            models.account.leave()
+            area?.leave()
+        }
+    }
+    val areaPage = area?.let { key(it) { it.pages() } }
     val addCredit = {
         billing.askForCreditOnOpening()
         viewModel.openPage(SettingsPage.BILLING)
@@ -201,11 +213,13 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, onClose: () -> Unit
                 title = providerPageTitle(providersState),
                 page = providersState.page,
                 onBack = if (providersState.atRoot) null else ({ providers.back() }),
-            ) { ProviderPageContent(providers, providersState, addCredit.takeIf { billingState.canAddCredit }) { SpaceModelsContent(spaceModels, spaceModelsState, remember(providers) { ManageModels(providers) }) } },
+            ) { ProviderPageContent(providers, providersState, addCredit.takeIf { billingState.canAddCredit }, models.ownModels) { SpaceModelsContent(spaceModels, spaceModelsState, remember(providers) { ManageModels(providers) }) } },
             billing = SettingsPages(billingPageTitle(billingState), billingState.page, if (billingState.page != BillingPage.PLAN) ({ billing.back() }) else null) {
                 BillingPageContent(billing, billingState, models.showCredit, state.account.email.orEmpty(), onClose)
             },
+            area = areaPage?.let { pages -> SettingsPages(pages.last().title, pages.last().id, if (pages.size > 1) ({ area.back() }) else null, pages.last().content) },
         )
+        area?.Questions()
         if (shown == SettingsPage.MODELS && providersState.atRoot) KeepOwnNotice(spaceModels, spaceModelsState, Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -248,12 +262,15 @@ fun SettingsContent(
     onDensityChange: (ListDensity) -> Unit = {},
     onUnifiedInboxChange: (Boolean) -> Unit = {},
     onCustomStyle: () -> Unit = {},
+    /** The shown one of [ServedSettingsPages]. */
+    area: SettingsPages? = null,
 ) {
     val ownPages: @Composable (SettingsPages) -> Unit = { key(it.page) { DesktopSettingsPage(it.title, modifier, it.onBack) { it.content() } } }
     when (val shown = state.shownPage) {
         SettingsPage.GENERAL, SettingsPage.ACCOUNT -> DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onOpenLinksChange, onDensityChange, onUnifiedInboxChange, onCustomStyle) }
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
+        SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.ACTIVITY_LOG -> area?.let { ownPages(it) }
         // A place of its own here, outside Settings.
         SettingsPage.USAGE, SettingsPage.ARTIFACTS -> Unit
     }

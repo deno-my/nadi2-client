@@ -13,7 +13,6 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeStringUtf8
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,8 +20,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -36,7 +37,6 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
-import kotlinx.serialization.json.JsonArray
 
 /**
  * In-memory stand-in for the Nadi2 server: the account, the spaces list with
@@ -142,6 +142,13 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
 
     /** The bots, as their profiles show them; a bot made with New bot joins them. */
     val bots = ConcurrentHashMap(FakeBotProfile.initial().associateBy { it.id })
+
+    /** What the bots remember. */
+    val memory = FakeMemory()
+
+    val approvals = FakeApprovals()
+
+    val vault = FakeVault()
     /** The groups deleted with a bot, by name. */
     private val removedGroups = ConcurrentHashMap.newKeySet<String>()
     private val seededBotIds = FakeBotProfile.initial().map { it.id }.toSet()
@@ -270,8 +277,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     bots[id] = bot
                     respond(bot.json(), HttpStatusCode.OK, json)
                 } else {
-                    respond(bots.values.joinToString(",", "[", "]") { it.json() }, HttpStatusCode.OK, json)
+                    val here = if (request.headers["x-nadi2-space-id"] == "work") WORK_BOTS else bots.values
+                    respond(here.joinToString(",", "[", "]") { it.json() }, HttpStatusCode.OK, json)
                 }
+                "/api/app/routines" -> respond(OWN_MODEL_ROUTINES.filter { it.first in request.url.parameters["botIds"].orEmpty().split(',') }.joinToString(",", "[", "]") { (bot, routine) -> """{"botId":"$bot","routines":[$routine]}""" }, HttpStatusCode.OK, json)
                 "/api/app/notifications/events" -> {
                     eventsAsked.incrementAndGet()
                     if (offline) return@addHandler respond("", HttpStatusCode.ServiceUnavailable)
@@ -314,9 +323,38 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     val id = request.url.encodedPath.removePrefix("/api/app/bot-sections/").substringBefore('/')
                     if (request.url.encodedPath.endsWith("/remove")) sections.remove(id) else sections[id] = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("name").jsonPrimitive.content
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
+                } else if (request.method.value == "GET" && request.url.encodedPath.endsWith("/routines")) {
+                    respond(OWN_MODEL_ROUTINES.filter { "/${it.first}/" in request.url.encodedPath }.joinToString(",", "[", "]") { it.second }, HttpStatusCode.OK, json)
+                } else if (request.url.encodedPath == "/api/app/vault-bots") {
+                    respond(FakeVault.BOTS, HttpStatusCode.OK, json)
+                } else if (request.url.encodedPath == "/api/app/bots/email-addresses") {
+                    respond(FakeVault.ADDRESSES, HttpStatusCode.OK, json)
+                } else if (request.url.encodedPath == "/api/app/audit-events") {
+                    respond(FakeActivityLog.page(request.url.parameters["action"], request.url.parameters["cursor"]), HttpStatusCode.OK, json)
+                } else if (request.url.encodedPath.startsWith("/api/app/vault")) {
+                    val (status, answer) = vault.answer(request.url.encodedPath.removePrefix("/api/app/vault").trim('/'), request.method.value == "POST", bodyText(request))
+                    respond(answer, HttpStatusCode.fromValue(status), json)
+                } else if (request.url.encodedPath.startsWith("/api/app/approvals/")) {
+                    approvals.answer(request.url.encodedPath.removePrefix("/api/app/approvals/"), request.method.value == "POST", bodyText(request))
+                        ?.let { respond(it, HttpStatusCode.OK, json) } ?: respond("", HttpStatusCode.NotFound)
+                } else if (request.url.encodedPath.startsWith("/api/app/memory-provider")) {
+                    respond(memory.provider(request.url.encodedPath.removePrefix("/api/app/memory-provider").trim('/'), request.method.value == "POST", bodyText(request)), HttpStatusCode.OK, json)
+                } else if (request.url.encodedPath.startsWith("/api/app/memory")) {
+                    memory.answer(request.url.encodedPath.removePrefix("/api/app/memory").trim('/'), request.url.parameters["scope"], request.url.parameters["botId"], bodyText(request))
+                        ?.let { respond(it, HttpStatusCode.OK, json) } ?: respond("""{"code":"CONFLICT","status":409,"message":"Memory changed"}""", HttpStatusCode.Conflict, json)
                 } else if (request.url.encodedPath.startsWith("/api/app/bots/")) {
                     val id = request.url.encodedPath.removePrefix("/api/app/bots/").substringBefore('/')
                     val action = request.url.encodedPath.substringAfterLast('/')
+                    if (request.url.encodedPath.endsWith("/instructions/restore")) {
+                        val old = bots.getValue(id)
+                        val wanted = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("versionId").jsonPrimitive.content
+                        val history = Json.parseToJsonElement(old.settings.getValue("instructionHistory")).jsonArray
+                        val back = history.first { it.jsonObject.getValue("id").jsonPrimitive.content == wanted }.jsonObject.getValue("instructions").jsonPrimitive.content
+                        val now = FakeBotProfile.version("v-${seq.incrementAndGet()}", old.instructions, "Restore", Clock.System.now().toString())
+                        val restored = old.copy(instructions = back, settings = old.settings + ("instructionHistory" to (listOf(now) + history.map { it.toString() }).joinToString(",", "[", "]")))
+                        bots[id] = restored
+                        return@addHandler respond(restored.json(), HttpStatusCode.OK, json)
+                    }
                     if (action == "archive" || action == "restore") {
                         changeChat(id) { it.copy(archived = action == "archive") }
                         return@addHandler respond("""{"ok":true}""", HttpStatusCode.OK, json)
@@ -334,6 +372,21 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     }
                     if (request.url.encodedPath.endsWith("/computer/preview")) return@addHandler respond("""{"image":"${fakeScreen()}"}""", HttpStatusCode.OK, json)
                     val bot = bots[id] ?: return@addHandler respond("""{"code":"BOT_NOT_FOUND","status":404,"message":"No such bot"}""", HttpStatusCode.NotFound, json)
+                    if (action == "email") {
+                        if (request.method.value == "POST") {
+                            val address = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("name").jsonPrimitive.content + "@example.test"
+                            bots[id] = bot.copy(email = address)
+                            return@addHandler respond("""{"address":"$address"}""", HttpStatusCode.OK, json)
+                        }
+                        return@addHandler respond("""{"domain":"example.test","address":${bot.email?.let { "\"$it\"" }}}""", HttpStatusCode.OK, json)
+                    }
+                    if (action == "memory-budget") return@addHandler respond(FakeMemory.BUDGET, HttpStatusCode.OK, json)
+                    if (action == "mode") {
+                        val mode = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("mode").jsonPrimitive.content
+                        val changed = bot.copy(settings = bot.settings + ("computerMode" to "\"$mode\""))
+                        bots[id] = changed
+                        return@addHandler respond(changed.json(), HttpStatusCode.OK, json)
+                    }
                     if (action == "duplicate") {
                         val copy = bot.copy(id = botIdFor(null), createdAt = Clock.System.now())
                         bots[copy.id] = copy
@@ -359,6 +412,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                             modelProvider = if ("modelProvider" in body) text("modelProvider") else bot.modelProvider,
                             modelId = if ("modelId" in body) text("modelId") else bot.modelId,
                             thinkingLevel = if ("thinkingLevel" in body) text("thinkingLevel") else bot.thinkingLevel,
+                            settings = bot.settings + body.filterKeys { it in FakeBotProfile.SETTINGS }.mapValues { it.value.toString() },
                         )
                         bots[id] = updated
                         text("pinned")?.toBooleanStrictOrNull()?.let { pinned -> changeChat(id) { it.copy(pinned = pinned) } }
@@ -419,6 +473,17 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     }
 
     companion object {
+        private val WORK_BOTS = listOf(FakeBotProfile("work-bot-0", "Invoices", "Sends and follows up invoices", "", FakeBots.TRAVEL_COLOR, modelProvider = "openrouter", modelId = "anthropic/claude-opus-5.5"))
+
+        private fun routineOf(bot: String, id: String, name: String, provider: String, model: String) = bot to
+            """{"id":"$id","botId":"$bot","name":"$name","prompt":"Do it.","crons":["0 7 * * *"],"timezone":"UTC","active":true,"notify":true,"webhookEnabled":false,"githubEnabled":false,"nextRunAt":null,"createdAt":"2026-12-01T00:00:00.000Z","modelProvider":"$provider","modelId":"$model"}"""
+
+        /** Routines with a model of their own, by their bot. */
+        private val OWN_MODEL_ROUTINES = listOf(
+            routineOf(FakeBots.WRITER, "own-1", "Morning briefing", "anthropic", "claude-haiku-5-5"),
+            routineOf("work-bot-0", "own-2", "Chase late payments", "anthropic", "claude-opus-5-5"),
+        )
+
         private const val SKILLS = """[{"id":"s1","name":"weekly-report","description":"Writes the Friday summary from this week's chats"},""" +
             """{"id":"s2","name":"trip-planner","description":"Plans a trip day by day, with times, prices and a map"},""" +
             """{"id":"s3","name":"pdf","description":"Reads, fills in and creates PDF files"}]"""
@@ -496,23 +561,43 @@ data class FakeBotProfile(
     val createdAt: kotlin.time.Instant? = null,
     /** Its last message, as the archived list shows it. */
     val preview: String = "",
+    /** Its switches and lists, by field, as JSON. */
+    val settings: Map<String, String> = SETTINGS,
+    /** The address claimed for it. */
+    val email: String? = null,
 ) {
     fun json(): String {
         fun q(value: String?) = value?.let { JsonPrimitive(it).toString() } ?: "null"
         return """{"id":"$id","spaceId":"personal","name":${q(name)},"title":"","description":${q(description)},"instructions":${q(instructions)},
             "color":"$color","notifyOnFinish":$notifyOnFinish,"pinned":false,"sectionId":null,"archivedAt":null,"unread":false,
-            "parentBotId":null,"memoryScope":null,"threadId":"t-$id","preview":${q(preview)},"status":"idle","computerMode":"team",
-            "updatedAt":"2026-12-10T08:15:00Z","createdAt":"2026-12-01T08:15:00Z","voiceId":null,"autoSpeak":false,
+            "parentBotId":null,"memoryScope":null,"threadId":"t-$id","preview":${q(preview)},"status":"idle",
+            "updatedAt":"2026-12-10T08:15:00Z","createdAt":"2026-12-01T08:15:00Z","voiceId":null,${settings.entries.joinToString(",") { (key, value) -> "\"$key\":$value" }},
             "modelProvider":${q(modelProvider)},"modelId":${q(modelId)},"thinkingLevel":${q(thinkingLevel)},"teamChatAmbientEnabled":false,
             "teamChatRules":"","webhookConfigured":false}"""
     }
 
     companion object {
+        /** What a new bot starts with. */
+        val SETTINGS = mapOf(
+            "computerMode" to "\"team\"", "autoSpeak" to "false", "dailyCheckIns" to "true", "replyMode" to "\"chat\"", "fleetManagement" to "true", "crossSpaceCommunication" to "true",
+            "disabledBuiltinTools" to "[]", "conversationMode" to "\"shared\"", "canChangeConversationMode" to "true", "access" to "\"space\"", "canEdit" to "true",
+        )
+
+        fun version(id: String, instructions: String, reason: String, at: String) =
+            """{"id":"$id","instructions":${JsonPrimitive(instructions)},"reason":${JsonPrimitive(reason)},"createdAt":"$at"}"""
+
+        private val writerHistory = listOf(
+            version("v3", "Write in a warm, plain voice. Keep emails under 200 words.", "Manual edit", "2026-12-08T02:10:00Z"),
+            version("v2", "Write in a warm voice.", "You asked me to keep emails shorter", "2026-12-03T07:42:00Z"),
+            version("v1", "", "Manual edit", "2026-12-01T08:15:00Z"),
+        ).joinToString(",", "[", "]")
+
         fun initial() = listOf(
             FakeBotProfile(FakeBots.NADI, "Nadi", "Your everyday helper for plans, notes and pages", "Keep answers short. Save plans as pages.", FakeBots.NADI_COLOR),
             FakeBotProfile(
                 FakeBots.WRITER, "Writer", "Drafts emails, posts and notes in your voice",
                 "Write in a warm, plain voice. Keep emails under 150 words. Sign off with my first name, Aina.", FakeBots.WRITER_COLOR,
+                email = "writer@example.test", settings = SETTINGS + ("instructionHistory" to writerHistory),
             ),
             FakeBotProfile(
                 FakeBots.RESEARCHER, "Researcher", "Finds good sources and sums them up", "Cite every source with a link.", FakeBots.RESEARCHER_COLOR,

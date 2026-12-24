@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Settings, Models has one list of every bot and routine with its own model, in all your spaces. Each one opens where its model is set.
+- The chart in Usage shows runs, tokens or cost, as you choose.
+- Settings has the Activity log: what you and your bots did, by day, with filters for the person, the action and the dates, everything recorded about one event, and an export of the whole log.
+- Settings has the Vault: logins, cards, contacts, API keys and variables your bots can use, which bots may use each one, and its latest uses. A saved value shows only after you confirm it's you, and hides again after 30 seconds. Logins can be brought in from another password manager's CSV file.
+- Settings has Approvals: when bots ask, rules in your own words with how each one is read before you save it, what the rules approved, and a spending limit with recent payments.
+- Settings has Memory: what the bots of each Space share, to read and change, and a memory provider to connect, with its default scope.
+- Edit bot has the history of its instructions: when and why each version changed, its words, and Restore. When they were changed elsewhere, Reload brings the new ones in.
+- A bot's profile shows what it remembers, to read, change, download or delete, and the built-in tools it goes without. Edit also has what other bots read about it.
+- A bot's profile has its switches: daily check-ins, short texts, reading replies aloud, a computer of its own, managing other bots, talking across Spaces, one chat for all or one for each member, and speaking in meetings.
+- A bot's profile shows its email address, with Copy, or claims one: the name is suggested from the bot's own, and what is wrong with a name is said at once.
 - With "Open links without asking" off in Settings, a link in a chat that leaves Nadi Bot asks first and shows where it really leads. Always open trusts its site. The switch is the account's, and on to start with.
 - Read aloud, in a message's menu, reads a bot's message in its voice on a Mac and an iPhone, with a button under it to stop.
 - A skill you taught a bot shows as a card to change, save, try once or put in a routine, and a ready-made skill installs from its card. A tool server a bot asks for is approved in the chat, and a bot that needs you at its computer shows its screen, with I'm done and Skip.
@@ -126,6 +136,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Settings on a phone lists its sections in a new order: General, Models, Approvals, Vault, Spaces, Memory, Voice and Computers, then Usage, Billing and Activity log. On a Mac, Approvals, Vault, Memory and Activity log are new sections.
 - The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.
 - "Continue in browser" and changing the server are only in development builds.
 - Integrations is now called App Connect, in English and Malay.

@@ -73,6 +73,9 @@ sealed interface ProviderPage {
     data class ReplaceKey(val connectionId: String, val form: ProviderForm) : ProviderPage
 
     data class Limits(val connectionId: String, val model: ProviderModel, val form: LimitsForm) : ProviderPage
+
+    /** Every bot and routine with a model of its own. */
+    data object OwnModels : ProviderPage
 }
 
 /** A header being typed. */
@@ -427,6 +430,8 @@ class ProvidersViewModel(
     }
 
     fun openChoose() = open(ProviderPage.Choose)
+
+    fun openOwnModels() = open(ProviderPage.OwnModels)
 
     fun choose(offer: ProviderOffer) = open(ProviderForm(offer).let { if (it.isServer) ProviderPage.Server(it) else ProviderPage.Connect(it) })
 

@@ -59,6 +59,8 @@ data class ChatSpace(
     val organization: SpaceOrganization? = null,
     /** People from outside the organization are in it. */
     val hasGuests: Boolean = false,
+    /** Others are in it; null when the server does not say. */
+    val shared: Boolean? = null,
 ) {
     /** How many chats have something new. A snoozed chat counts once it is back. */
     fun unread(now: Instant): Int = rows.count { it.unread && !it.isSnoozed(now) }
@@ -160,6 +162,7 @@ data class ChatList(val spaces: List<ChatSpace>) {
                     isDefault = space.isDefault,
                     organization = space.inboxOrganization?.let { SpaceOrganization(it.id, it.name) },
                     hasGuests = space.hasGuests == true,
+                    shared = space.shared,
                 )
             })
         }

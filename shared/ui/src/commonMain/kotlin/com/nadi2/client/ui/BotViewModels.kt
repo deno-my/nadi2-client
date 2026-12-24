@@ -1,36 +1,32 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.getOrNull
 import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.data.bots.BotChanges
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.bots.BotSettings
+import com.nadi2.client.data.bots.BotSwitch
+import com.nadi2.client.data.bots.InstructionVersion
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChange
 import com.nadi2.client.data.bots.NewBot
+import com.nadi2.client.data.bots.SwitchChange
+import com.nadi2.client.data.bots.ToolsChange
 import com.nadi2.client.data.bots.isBotPhoto
+import com.nadi2.client.data.memory.MemoryOwner
 import com.nadi2.client.ui.components.avatarFamily
 import com.nadi2.client.ui.components.avatarSeed
 import com.nadi2.client.ui.components.lookColor
 import com.nadi2.client.ui.components.lookWithColor
-import com.nadi2.client.ui.theme.Nadi2Brand
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.StringResource
+import com.nadi2.client.ui.memory.MemoryViewModel
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_error_network
 import com.nadi2.client.ui.resources.bot_look_cloud
@@ -38,6 +34,21 @@ import com.nadi2.client.ui.resources.bot_look_drop
 import com.nadi2.client.ui.resources.bot_look_flower
 import com.nadi2.client.ui.resources.bot_look_round
 import com.nadi2.client.ui.resources.bot_photo_refused
+import com.nadi2.client.ui.theme.Nadi2Brand
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.jetbrains.compose.resources.StringResource
 
 /** What the bot profile shows. */
 @Immutable
@@ -67,6 +78,8 @@ data class BotProfileUiState(
 class BotForm private constructor(
     val name: TextFieldState,
     val instructions: TextFieldState,
+    /** What other bots read about it; null for a new bot, which has none to change yet. */
+    val description: TextFieldState?,
     val color: String,
     /** The look's index in [AvatarLooks]; null when editing, since a bot's body comes from its id. */
     val look: Int?,
@@ -82,6 +95,8 @@ class BotForm private constructor(
     val logoAvatar: Boolean,
     /** The colours on offer, fixed when the form opens: the palette, led by the bot's own colour if it is not in it. */
     val colors: List<String>,
+    /** The instructions were changed elsewhere since the form opened; Reload brings them in. */
+    val conflict: Boolean = false,
 ) {
     constructor(
         name: String = "",
@@ -92,7 +107,8 @@ class BotForm private constructor(
         model: ModelChange.To? = null,
         thinking: String? = null,
         logoAvatar: Boolean = false,
-    ) : this(TextFieldState(name), TextFieldState(instructions), color, look, photo, model, thinking, busy = false, error = null, logoAvatar = logoAvatar, colors = colorsFor(lookColor(color)))
+        description: String? = null,
+    ) : this(TextFieldState(name), TextFieldState(instructions), description?.let { TextFieldState(it) }, color, look, photo, model, thinking, busy = false, error = null, logoAvatar = logoAvatar, colors = colorsFor(lookColor(color)))
 
     val canSubmit: Boolean get() = !busy && name.text.isNotBlank()
 
@@ -108,7 +124,8 @@ class BotForm private constructor(
         thinking: String? = this.thinking,
         busy: Boolean = this.busy,
         error: BotMessage? = this.error,
-    ): BotForm = BotForm(name, instructions, color, look, photo, model, thinking, busy, error, logoAvatar, colors)
+        conflict: Boolean = this.conflict,
+    ): BotForm = BotForm(name, instructions, description, color, look, photo, model, thinking, busy, error, logoAvatar, colors, conflict)
 
     private companion object {
         fun colorsFor(own: String): List<String> = Nadi2Brand.botColorValues.let { palette ->
@@ -176,6 +193,10 @@ class BotProfileViewModel(
 
     val state: StateFlow<BotProfileUiState> = mutableState.asStateFlow()
 
+    /** What the bot remembers, and what it keeps for this person alone. */
+    val memory: MemoryViewModel? = repository.memory()?.let { MemoryViewModel(it, MemoryOwner.BOT, botId, scope) }
+    val ownMemory: MemoryViewModel? = repository.memory()?.let { MemoryViewModel(it, MemoryOwner.MEMBER, botId, scope) }
+
     init {
         load()
     }
@@ -184,7 +205,10 @@ class BotProfileViewModel(
         mutableState.update { it.copy(loading = true, error = null) }
         scope.launch {
             when (val result = repository.profile(botId)) {
-                is Nadi2Result.Success -> mutableState.update { it.copy(loading = false, profile = result.value) }
+                is Nadi2Result.Success -> {
+                    toolsSaved = result.value.settings.disabledBuiltinTools.orEmpty()
+                    mutableState.update { it.copy(loading = false, profile = result.value) }
+                }
                 is Nadi2Result.Failure -> mutableState.update {
                     it.copy(loading = false, error = result.error.botLoadText())
                 }
@@ -198,6 +222,62 @@ class BotProfileViewModel(
         save(BotChanges(notifyOnFinish = on), optimistic = before.copy(notifyOnFinish = on))
     }
 
+    /** Turns a switch at once; one that is not saved goes back, and leaves what else changed meanwhile. */
+    fun setSwitch(switch: BotSwitch, on: Boolean) = settle(
+        { it.with(switch, on) }, saved = { settings, answer -> settings.with(switch, answer.isOn(switch) ?: on) }, back = { it.with(switch, !on) },
+    ) { repository.setSwitch(botId, SwitchChange(switch, on)) }
+
+    /** Gives each member a chat of their own with the bot, or one that all share. */
+    fun setPrivateChats(on: Boolean) = settle(
+        { it.withPrivateChats(on) }, saved = { settings, answer -> settings.withPrivateChats(answer.privateChats) }, back = { it.withPrivateChats(!on) },
+    ) { repository.update(botId, BotChanges(privateChats = on)) }
+
+    /** Turns a tool on or off. What the list held when it was last read goes with it, so a change made elsewhere is not lost. */
+    fun setTool(name: String, on: Boolean) {
+        fun List<String>.changed(on: Boolean) = if (on) this - name else this + (listOf(name) - toSet())
+        settle(
+            { it.copy(disabledBuiltinTools = it.disabledBuiltinTools.orEmpty().changed(on)) },
+            saved = { settings, answer -> settings.copy(disabledBuiltinTools = settings.disabledBuiltinTools).also { toolsSaved = answer.disabledBuiltinTools ?: toolsSaved } },
+            back = { it.copy(disabledBuiltinTools = it.disabledBuiltinTools.orEmpty().changed(!on)) },
+        ) {
+            suspend fun save() = repository.update(botId, BotChanges(tools = ToolsChange(toolsSaved.changed(on), expected = toolsSaved)))
+            val first = save()
+            val now = if ((first as? Nadi2Result.Failure)?.error?.isConflict == true) repository.profile(botId).getOrNull() else null
+            // Changed elsewhere meanwhile: this one tool goes on top of what the list holds now.
+            if (now == null) first else {
+                toolsSaved = now.settings.disabledBuiltinTools.orEmpty()
+                save().also { if (it is Nadi2Result.Success) settings { shown -> shown.copy(disabledBuiltinTools = toolsSaved.changed(on)) } }
+            }
+        }
+    }
+
+    /** What the server last said is off. */
+    private var toolsSaved: List<String> = emptyList()
+
+    /** The saves of the switches, one after another, so an answer never tells of the one before. */
+    private val switching = Mutex()
+
+    private fun settle(change: (BotSettings) -> BotSettings, saved: (BotSettings, BotSettings) -> BotSettings, back: (BotSettings) -> BotSettings, save: suspend () -> Nadi2Result<BotProfile>) {
+        settings(change)
+        mutableState.update { it.copy(notice = null) }
+        scope.launch {
+            switching.withLock {
+                when (val result = save()) {
+                    is Nadi2Result.Success -> {
+                        settings { saved(it, result.value.settings) }
+                        mutableState.update { it.copy(savedChanges = it.savedChanges + 1) }
+                    }
+                    is Nadi2Result.Failure -> {
+                        settings(back)
+                        mutableState.update { it.copy(notice = result.error.botWriteText()) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun settings(change: (BotSettings) -> BotSettings) = mutableState.update { state -> state.copy(profile = state.profile?.let { it.copy(settings = change(it.settings)) }) }
+
     fun startEdit() {
         val profile = state.value.profile ?: return
         mutableState.update {
@@ -209,6 +289,7 @@ class BotProfileViewModel(
                     look = null,
                     photo = profile.photo,
                     logoAvatar = profile.logoAvatar,
+                    description = profile.description,
                 ),
             )
         }
@@ -234,6 +315,7 @@ class BotProfileViewModel(
         val instructions = form.instructions.text.toString().trim()
         val changes = BotChanges(
             name = name.takeIf { it != profile.name },
+            description = form.description?.text?.toString()?.trim()?.takeIf { it != profile.description },
             instructions = instructions.takeIf { it != profile.instructions },
             expectedInstructions = profile.instructions.takeIf { instructions != profile.instructions },
             color = form.avatarValue.takeIf { it != profile.color },
@@ -250,8 +332,34 @@ class BotProfileViewModel(
                 }
                 is Nadi2Result.Failure -> {
                     val sentPhoto = changes.color?.let(::isBotPhoto) == true
-                    editForm { it.copy(busy = false, error = result.error.botWriteText(sentPhoto)) }
+                    val conflict = changes.instructions != null && result.error.isConflict
+                    editForm { it.copy(busy = false, error = result.error.botWriteText(sentPhoto), conflict = conflict || it.conflict) }
                 }
+            }
+        }
+    }
+
+    /** Puts earlier instructions back at once, in the open form too; what else is typed there stays. */
+    fun restoreInstructions(version: InstructionVersion) {
+        val current = state.value.profile?.instructions ?: return
+        takeInstructions { repository.restoreInstructions(botId, version.id, expected = current) }
+    }
+
+    /** Takes in instructions changed elsewhere, in place of what was typed over the old ones. */
+    fun reloadInstructions() = takeInstructions { repository.profile(botId) }
+
+    private fun takeInstructions(ask: suspend () -> Nadi2Result<BotProfile>) {
+        val form = state.value.editing ?: return
+        if (form.busy) return
+        editForm { it.copy(busy = true, error = null) }
+        scope.launch {
+            when (val result = ask()) {
+                is Nadi2Result.Success -> {
+                    form.instructions.setTextAndPlaceCursorAtEnd(result.value.instructions)
+                    mutableState.update { it.copy(profile = result.value, savedChanges = it.savedChanges + 1) }
+                    editForm { it.copy(busy = false, conflict = false) }
+                }
+                is Nadi2Result.Failure -> editForm { it.copy(busy = false, error = result.error.botWriteText(), conflict = it.conflict || result.error.isConflict) }
             }
         }
     }
@@ -442,3 +550,5 @@ class ArchivedBotsViewModel(
 
     fun dismissRestored() = mutableState.update { it.copy(restored = null) }
 }
+
+private val Nadi2Error.isConflict: Boolean get() = (this as? Nadi2Error.Http)?.status == 409

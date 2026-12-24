@@ -3,20 +3,23 @@ package com.nadi2.client.ui
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.data.bots.BotChanges
 import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.bots.BotSwitch
+import com.nadi2.client.data.bots.InstructionVersion
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChange
 import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.bots.NewBot
+import com.nadi2.client.data.bots.SwitchChange
 import com.nadi2.client.ui.components.avatarFamily
 import com.nadi2.client.ui.components.avatarSeed
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_error_network
 import com.nadi2.client.ui.resources.bot_photo_refused
-import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.ui.theme.Nadi2Brand
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -46,7 +49,7 @@ private val CATALOG = ModelCatalog(
 )
 
 /** Answers from memory; [writeError] makes every create, update, archive and restore fail. */
-private class FakeBots : BotRepository {
+internal class FakeBots : BotRepository {
     var profile: Nadi2Result<BotProfile> = Nadi2Result.Success(WRITER)
     var writeError: Nadi2Error? = null
     val updates = mutableListOf<BotChanges>()
@@ -89,8 +92,16 @@ private class FakeBots : BotRepository {
         return Nadi2Result.Success(WRITER.copy(id = "b9", name = bot.name, description = "", color = bot.color, instructions = bot.instructions))
     }
 
+    override suspend fun restoreInstructions(botId: String, versionId: String, expected: String): Nadi2Result<BotProfile> {
+        val current = (profile as Nadi2Result.Success).value
+        if (current.instructions != expected) return Nadi2Result.Failure(Nadi2Error.Http(409, "Instructions changed"))
+        return Nadi2Result.Success(current.copy(instructions = "From $versionId")).also { profile = it }
+    }
+
     override suspend fun update(botId: String, changes: BotChanges): Nadi2Result<BotProfile> {
         updates += changes
+        val off = (profile as? Nadi2Result.Success)?.value?.settings?.disabledBuiltinTools.orEmpty()
+        if (changes.tools != null && changes.tools?.expected != off) return Nadi2Result.Failure(Nadi2Error.Http(409, "Changed"))
         writeError?.let { return Nadi2Result.Failure(it) }
         val current = (profile as Nadi2Result.Success).value
         val next = current.copy(
@@ -102,6 +113,8 @@ private class FakeBots : BotRepository {
             modelProvider = when (val m = changes.model) { null -> current.modelProvider; ModelChange.Default -> null; is ModelChange.To -> m.provider },
             modelId = when (val m = changes.model) { null -> current.modelId; ModelChange.Default -> null; is ModelChange.To -> m.id },
             thinkingLevel = changes.thinking?.let { it.level } ?: current.thinkingLevel,
+            settings = current.settings.let { now -> changes.switch?.let { now.with(it.switch, it.on) } ?: now }.let { now -> changes.privateChats?.let(now::withPrivateChats) ?: now }
+                .let { now -> changes.tools?.let { now.copy(disabledBuiltinTools = it.off) } ?: now },
         )
         profile = Nadi2Result.Success(next)
         return Nadi2Result.Success(next)
@@ -132,6 +145,109 @@ class BotProfileViewModelTest {
         vm.setNotifications(false)
         advanceUntilIdle()
         assertEquals(BotMessage.Server("Name is taken"), vm.state.value.notice)
+    }
+
+    @Test
+    fun aSwitchMovesAtOnceAndGoesBackWhenItIsNotSaved() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.setSwitch(BotSwitch.OTHER_BOTS, false)
+        assertEquals(false, vm.state.value.profile?.settings?.fleetManagement)
+        advanceUntilIdle()
+        assertEquals(1, vm.state.value.savedChanges)
+        bots.writeError = REFUSED
+        vm.setSwitch(BotSwitch.READ_ALOUD, true)
+        assertEquals(true, vm.state.value.profile?.settings?.autoSpeak)
+        advanceUntilIdle()
+        assertEquals(false, vm.state.value.profile?.settings?.autoSpeak)
+        assertEquals(false, vm.state.value.profile?.settings?.fleetManagement)
+        assertEquals(REFUSED_TEXT, vm.state.value.notice)
+    }
+
+    @Test
+    fun switchesMovedInARowAreAllSaved() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.setSwitch(BotSwitch.CHECK_INS, false)
+        vm.setSwitch(BotSwitch.SHORT_TEXTS, true)
+        vm.setPrivateChats(true)
+        advanceUntilIdle()
+        assertEquals(listOf(SwitchChange(BotSwitch.CHECK_INS, false), SwitchChange(BotSwitch.SHORT_TEXTS, true), null), bots.updates.map { it.switch })
+        val settings = vm.state.value.profile!!.settings
+        assertEquals(listOf(false, true, true), listOf(settings.isOn(BotSwitch.CHECK_INS), settings.isOn(BotSwitch.SHORT_TEXTS), settings.privateChats))
+    }
+
+    @Test
+    fun aToolGoesOnTopOfWhatWasChangedElsewhere() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.setTool("web_search", false)
+        vm.setTool("web_fetch", false)
+        advanceUntilIdle()
+        assertEquals(listOf("web_search", "web_fetch"), vm.state.value.profile?.settings?.disabledBuiltinTools)
+        // Another device turned the search on again and put a skill aside.
+        val now = (bots.profile as Nadi2Result.Success).value
+        bots.profile = Nadi2Result.Success(now.copy(settings = now.settings.copy(disabledBuiltinTools = listOf("skill:s1", "web_fetch"))))
+        vm.setTool("web_fetch", true)
+        advanceUntilIdle()
+        assertEquals(listOf("skill:s1"), vm.state.value.profile?.settings?.disabledBuiltinTools)
+        assertNull(vm.state.value.notice)
+        bots.writeError = REFUSED
+        vm.setTool("web_search", false)
+        advanceUntilIdle()
+        assertEquals(listOf("skill:s1"), vm.state.value.profile?.settings?.disabledBuiltinTools)
+        assertEquals(REFUSED_TEXT, vm.state.value.notice)
+    }
+
+    @Test
+    fun theDescriptionIsSavedFromEditOnlyWhenItChanged() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.startEdit()
+        val description = assertNotNull(vm.state.value.editing?.description)
+        assertEquals(WRITER.description, description.text.toString())
+        description.setTextAndPlaceCursorAtEnd("Writes the bakery's posts ")
+        vm.saveEdit()
+        advanceUntilIdle()
+        assertEquals("Writes the bakery's posts", bots.updates.single().description)
+        assertEquals("Writes the bakery's posts", vm.state.value.profile?.description)
+    }
+
+    @Test
+    fun earlierInstructionsGoIntoTheOpenForm() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.startEdit()
+        val form = assertNotNull(vm.state.value.editing)
+        form.name.setTextAndPlaceCursorAtEnd("Scribe")
+        vm.restoreInstructions(InstructionVersion("v1", "", "Manual edit", ""))
+        advanceUntilIdle()
+        assertEquals("From v1", form.instructions.text.toString())
+        assertEquals("Scribe", form.name.text.toString())
+        vm.saveEdit()
+        advanceUntilIdle()
+        // They are the bot's already, so only the name is left to save.
+        assertEquals(BotChanges(name = "Scribe"), bots.updates.single())
+    }
+
+    @Test
+    fun instructionsChangedElsewhereAreBroughtInWithReload() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.startEdit()
+        bots.profile = Nadi2Result.Success(WRITER.copy(instructions = "Changed on the web"))
+        vm.restoreInstructions(InstructionVersion("v1", "", "Manual edit", ""))
+        advanceUntilIdle()
+        val refused = assertNotNull(vm.state.value.editing)
+        assertTrue(refused.conflict)
+        assertFalse(refused.busy)
+        assertEquals("Write in a warm voice.", refused.instructions.text.toString())
+        vm.reloadInstructions()
+        advanceUntilIdle()
+        val reloaded = assertNotNull(vm.state.value.editing)
+        assertFalse(reloaded.conflict)
+        assertNull(reloaded.error)
+        assertEquals("Changed on the web", reloaded.instructions.text.toString())
     }
 
     @Test

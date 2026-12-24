@@ -1,7 +1,7 @@
 package com.nadi2.client.data.billing
 
-import kotlin.time.Instant
 import kotlinx.serialization.Serializable
+import kotlin.time.Instant
 
 enum class UsageRange(val wire: String) { TODAY("today"), WEEK("7d"), MONTH("30d"), ALL("all") }
 
@@ -31,13 +31,16 @@ data class ModelUsage(
     val id: UsageModel get() = UsageModel(provider, model, hosted)
 }
 
-/** One bar of the chart: the day it starts on, such as `2026-12-18`, and the tokens used. */
+/** One bar of the chart: the day it starts on, such as `2026-12-18`, and what was used. */
 @Serializable
 data class UsagePoint(
     val date: String,
     /** Null when there were runs whose tokens the provider did not report. */
     val totalTokens: Long? = null,
+    /** Null when there were runs whose cost is not known. */
     val costUsd: Double? = null,
+    /** Null from a server that does not count them by day. */
+    val runs: Int? = null,
 )
 
 /** What the person's bots used. [bots] and [modelOptions] are the choices to narrow it by. */

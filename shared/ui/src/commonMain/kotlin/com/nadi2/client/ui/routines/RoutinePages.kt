@@ -21,6 +21,12 @@ sealed interface ProfileStep {
     /** The apps the bot can use. */
     data object Apps : ProfileStep
 
+    /** The tools the bot goes without. */
+    data object Tools : ProfileStep
+
+    /** The note open in the bot's memory, or with [own] in what it keeps for the person alone. */
+    data class Memory(val own: Boolean) : ProfileStep
+
     /** A routine to change, or a new one when [routineId] is null; [copyOf] starts it as a copy of another, and [start] with words of its own. */
     data class Editor(val routineId: String?, val copyOf: String? = null, val start: NewRoutine? = null) : ProfileStep
 

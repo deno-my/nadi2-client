@@ -1,8 +1,5 @@
 package com.nadi2.client.data.bots
 
-import com.nadi2.client.data.artifacts.ArtifactsApi
-import com.nadi2.client.data.openwork.OpenWorkApi
-import com.nadi2.client.data.routines.RoutinesApi
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.app.BotsGetResponse
 import com.nadi2.client.api.app.BotsModelsSaveRequest
@@ -13,12 +10,23 @@ import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
+import com.nadi2.client.data.artifacts.ArtifactsApi
+import com.nadi2.client.data.memory.AppApiMemory
+import com.nadi2.client.data.memory.MemoryApi
 import com.nadi2.client.data.models.OPENAI_COMPATIBLE
+import com.nadi2.client.data.openwork.OpenWorkApi
+import com.nadi2.client.data.routines.RoutinesApi
 import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -47,6 +55,7 @@ data class BotProfile(
     val notifyOnFinish: Boolean,
     /** The bot is in the logo avatar set (see [isLogoAvatarSet]). */
     val logoAvatar: Boolean = false,
+    val settings: BotSettings = BotSettings(),
 ) {
     val followsDefaultModel: Boolean get() = modelProvider == null || modelId == null
 
@@ -314,9 +323,17 @@ data class BotChanges(
     val section: SectionChange? = null,
     /** The instructions the editor opened, so a change made elsewhere meanwhile is not overwritten. */
     val expectedInstructions: String? = null,
+    /** Any switch but [BotSwitch.OWN_COMPUTER], which [BotRepository.setSwitch] changes on its own. */
+    val switch: SwitchChange? = null,
+    /** Every member gets a chat of their own with the bot, or all share one. */
+    val privateChats: Boolean? = null,
+    val tools: ToolsChange? = null,
 ) {
     val isEmpty: Boolean get() = this == BotChanges()
 }
+
+/** Everything that is off for the bot from now on, and what was off when the person looked. */
+data class ToolsChange(val off: List<String>, val expected: List<String>)
 
 /** Puts the bot's chat in the section [id] of its space, or in none with null. */
 data class SectionChange(val id: String?)
@@ -334,6 +351,9 @@ interface BotRepository {
     /** The space's Artifacts, or null where the app has no server to ask. */
     fun artifacts(): ArtifactsApi? = null
 
+    /** What the space's bots remember, or null where the app has no server to ask. */
+    fun memory(): MemoryApi? = null
+
     /** The models on offer, with the providers that are connected now. */
     suspend fun models(): Nadi2Result<ModelCatalog>
 
@@ -349,6 +369,12 @@ interface BotRepository {
     suspend fun create(bot: NewBot): Nadi2Result<BotProfile>
 
     suspend fun update(botId: String, changes: BotChanges): Nadi2Result<BotProfile>
+
+    /** Turns one of the bot's switches on or off. */
+    suspend fun setSwitch(botId: String, change: SwitchChange): Nadi2Result<BotProfile> = update(botId, BotChanges(switch = change))
+
+    /** Puts earlier instructions back over the [expected] ones; a conflict (409) when they changed since. */
+    suspend fun restoreInstructions(botId: String, versionId: String, expected: String): Nadi2Result<BotProfile> = Nadi2Result.Failure(Nadi2Error.Network("no server"))
 
     /** Takes the bot out of the chat list; its chat and memories are kept. */
     suspend fun archive(botId: String): Nadi2Result<Unit>
@@ -370,12 +396,18 @@ interface BotRepository {
 
     /** A bot photo the server serves at [path] (under [BOT_PHOTO_PATH]), read with the session's token. */
     suspend fun photo(path: String): Nadi2Result<ByteArray>
+
+    /** The bot's email address; null for a bot that is not the person's own, and on a server that receives no email. */
+    suspend fun email(botId: String): Nadi2Result<BotEmail?> = Nadi2Result.Success(null)
+
+    /** Claims an address with this [name] for good, and answers it whole. */
+    suspend fun claimEmail(botId: String, name: String): Nadi2Result<String> = Nadi2Result.Failure(Nadi2Error.Unexpected("No server to ask."))
 }
 
 /**
  * Bots over the App API: `GET /bots/{botId}`, `GET /models`, `GET /models/credentials` and `GET /me` to read; `POST /bots`,
  * `POST /bots/{botId}`, `/archive` and `/restore` to change; `GET /bots/archived`;
- * `GET /bots/{botId}/remove-preview` and `POST /bots/{botId}/remove` to delete. The bodies of
+ * `GET /bots/{botId}/remove-preview` and `POST /bots/{botId}/remove` to delete; `/bots/{botId}/email` for its address. The bodies of
  * creating and updating are built by hand, because a change sends `null` to clear a model and leaves out
  * what does not change, which the generated request classes cannot tell apart.
  */
@@ -389,7 +421,11 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
     override fun openWork(): OpenWorkApi = openWorkApi
     override fun artifacts(): ArtifactsApi = ArtifactsApi(transport)
 
-    override suspend fun profile(botId: String): Nadi2Result<BotProfile> = api.botsGet(botId).map { it.toProfile() }
+    private val memoryApi by lazy { AppApiMemory(transport) }
+
+    override fun memory(): MemoryApi = memoryApi
+
+    override suspend fun profile(botId: String): Nadi2Result<BotProfile> = transport.get("/bots/${botId.encodeURLPathPart()}", emptyList(), BotAnswer)
 
     private val catalogLock = Mutex()
     private var catalog: Pair<TimeMark, ModelCatalog>? = null
@@ -499,8 +535,19 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
 
     override suspend fun update(botId: String, changes: BotChanges): Nadi2Result<BotProfile> {
         val body = updateBody(botId, changes)
-        return transport.send("POST", "/bots/${botId.encodeURLPathPart()}", emptyList(), body, JsonObject.serializer(), BotsGetResponse.serializer()).map { it.toProfile() }
+        return transport.send("POST", "/bots/${botId.encodeURLPathPart()}", emptyList(), body, JsonObject.serializer(), BotAnswer)
     }
+
+    override suspend fun setSwitch(botId: String, change: SwitchChange): Nadi2Result<BotProfile> {
+        if (change.switch != BotSwitch.OWN_COMPUTER) return update(botId, BotChanges(switch = change))
+        val body = JsonObject(mapOf("mode" to JsonPrimitive(if (change.on) BotSettings.DEDICATED else BotSettings.TEAM)))
+        return transport.send("POST", "/bots/${botId.encodeURLPathPart()}/computer/mode", emptyList(), body, JsonObject.serializer(), BotAnswer)
+    }
+
+    override suspend fun restoreInstructions(botId: String, versionId: String, expected: String): Nadi2Result<BotProfile> = transport.send(
+        "POST", "/bots/${botId.encodeURLPathPart()}/instructions/restore", emptyList(),
+        JsonObject(mapOf("versionId" to JsonPrimitive(versionId), "expectedInstructions" to JsonPrimitive(expected))), JsonObject.serializer(), BotAnswer,
+    )
 
     override suspend fun archive(botId: String): Nadi2Result<Unit> = api.botsArchive(botId).map { }
 
@@ -521,6 +568,19 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
         if (((this as? Nadi2Result.Failure)?.error as? Nadi2Error.Http)?.status == 404) Nadi2Result.Success(value) else this
 
     override suspend fun photo(path: String): Nadi2Result<ByteArray> = transport.bytes(path)
+
+    override suspend fun email(botId: String): Nadi2Result<BotEmail?> = transport.get("/bots/${botId.encodeURLPathPart()}/email", emptyList(), EmailAnswer.serializer().nullable).map { answer ->
+        answer?.let { BotEmail(it.domain, it.address, canClaim = it.address != null || (api.me() as? Nadi2Result.Success)?.value?.emailVerified != false) }
+    }
+
+    override suspend fun claimEmail(botId: String, name: String): Nadi2Result<String> =
+        transport.send("POST", "/bots/${botId.encodeURLPathPart()}/email", emptyList(), JsonObject(mapOf("name" to JsonPrimitive(emailName(name)))), JsonObject.serializer(), ClaimedEmail.serializer()).map { it.address }
+
+    @Serializable
+    private class EmailAnswer(val domain: String, val address: String? = null)
+
+    @Serializable
+    private class ClaimedEmail(val address: String)
 
     companion object {
         private val CATALOG_AGE = 1.minutes
@@ -556,6 +616,23 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
                 }
             }
             changes.thinking?.let { put("thinkingLevel", it.level?.let(::JsonPrimitive) ?: JsonNull) }
+            changes.privateChats?.let { put("conversationMode", if (it) BotSettings.PRIVATE else BotSettings.SHARED) }
+            changes.tools?.let { tools ->
+                put("disabledBuiltinTools", JsonArray(tools.off.map(::JsonPrimitive)))
+                put("expectedDisabledBuiltinTools", JsonArray(tools.expected.map(::JsonPrimitive)))
+            }
+            changes.switch?.let { (switch, on) ->
+                when (switch) {
+                    BotSwitch.OWN_COMPUTER -> Unit
+                    BotSwitch.CHECK_INS -> put("dailyCheckIns", on)
+                    BotSwitch.SHORT_TEXTS -> put("replyMode", if (on) BotSettings.MESSAGES else BotSettings.CHAT)
+                    BotSwitch.READ_ALOUD -> put("autoSpeak", on)
+                    BotSwitch.OTHER_BOTS -> put("fleetManagement", on)
+                    BotSwitch.CROSS_SPACE -> put("crossSpaceCommunication", on)
+                    BotSwitch.INTERNAL_MEETINGS -> put("speakInInternalMeetings", on)
+                    BotSwitch.EXTERNAL_MEETINGS -> put("speakInExternalMeetings", on)
+                }
+            }
         }
 
         /**
@@ -595,3 +672,14 @@ internal fun BotsGetResponse.toProfile() = BotProfile(
     notifyOnFinish = notifyOnFinish,
     logoAvatar = isLogoAvatarSet(avatarSet),
 )
+
+/** A bot's answer read twice: what the pinned description names, and the newer [BotSettings]. */
+private object BotAnswer : DeserializationStrategy<BotProfile> {
+    override val descriptor = JsonObject.serializer().descriptor
+
+    override fun deserialize(decoder: Decoder): BotProfile {
+        val json = (decoder as JsonDecoder)
+        val bot = json.decodeJsonElement()
+        return json.json.decodeFromJsonElement(BotsGetResponse.serializer(), bot).toProfile().copy(settings = json.json.decodeFromJsonElement(BotSettings.serializer(), bot))
+    }
+}

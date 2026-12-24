@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bot profile's settings: its email address, switches, tools, knowledge and instruction history. Malay is in values-ms. -->
+<resources>
+    <string name="bot_email">Email address</string>
+    <string name="bot_email_claim">Claim</string>
+    <string name="bot_email_copy">Copy %1$s</string>
+    <string name="bot_email_unverified">Verify your email to claim an address.</string>
+    <string name="bot_email_length">Use 2 to 64 characters</string>
+    <string name="bot_email_taken">That address isn't available</string>
+    <string name="bot_email_characters">Use letters, numbers, dots, dashes or underscores</string>
+    <string name="bot_switch_check_ins">Daily check-ins on unfinished work</string>
+    <string name="bot_switch_short_texts">Reply in short texts</string>
+    <string name="bot_switch_read_aloud">Read replies aloud</string>
+    <string name="bot_switch_own_computer">Own computer</string>
+    <string name="bot_switch_team_computer">Uses the Space's shared Team Computer.</string>
+    <string name="bot_switch_other_bots">Manage other bots</string>
+    <string name="bot_switch_cross_space">Allow cross-space bot communication</string>
+    <string name="bot_chats">Conversations</string>
+    <string name="bot_chats_shared">Everyone in this Space shares one chat with this bot.</string>
+    <string name="bot_chats_private">Each member has their own chat, memory and computer with this bot.</string>
+    <string name="bot_chats_make_private">Make private</string>
+    <string name="bot_chats_make_shared">Make shared</string>
+    <string name="bot_chats_private_title">Make chats private?</string>
+    <string name="bot_chats_private_body">Each member gets their own chat and computer.</string>
+    <string name="bot_chats_shared_title">Make chats shared?</string>
+    <string name="bot_chats_shared_body">Private chats stay private.</string>
+    <string name="bot_meetings">Allow this bot to speak</string>
+    <string name="bot_meetings_internal">Internal meetings</string>
+    <string name="bot_meetings_external">External meetings</string>
+    <string name="bot_meetings_footer">Enable speech before the bot joins. Internal meetings invite only members of your organization. Pasted links count as external.</string>
+    <string name="bot_description">How other bots see it</string>
+    <string name="bot_description_placeholder">What this bot is for</string>
+    <string name="bot_tools">Tools</string>
+    <string name="bot_tools_all_on">All on</string>
+    <string name="bot_tools_off">%1$d off</string>
+    <string name="bot_tools_body">The bot has every built-in tool but those you turn off here.</string>
+    <string name="bot_tools_disable">Disable a tool</string>
+    <string name="bot_tools_enable">Enable %1$s</string>
+    <string name="bot_tools_search">Search tools</string>
+    <string name="bot_history">Instruction history</string>
+    <string name="bot_history_restore">Restore</string>
+    <string name="bot_history_empty">No instructions</string>
+    <string name="bot_reload">Reload</string>
+    <string name="bot_history_edited">Edited</string>
+    <string name="bot_history_restored">Restored</string>
+</resources>

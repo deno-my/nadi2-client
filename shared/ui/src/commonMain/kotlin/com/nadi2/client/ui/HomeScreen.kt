@@ -60,11 +60,13 @@ import com.nadi2.client.core.currentClientKind
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.approvals.AppApiApprovals
 import com.nadi2.client.data.apps.AppLogos
 import com.nadi2.client.data.apps.AppsApi
 import com.nadi2.client.data.apps.AppsStore
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactsApi
+import com.nadi2.client.data.audit.AppApiActivityLog
 import com.nadi2.client.data.auth.AppApiAccountAccess
 import com.nadi2.client.data.auth.AppApiAccountData
 import com.nadi2.client.data.auth.AppApiAccountSettings
@@ -90,8 +92,12 @@ import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.links.LinkPreference
 import com.nadi2.client.data.links.TrustedLinks
+import com.nadi2.client.data.memory.AppApiMemory
+import com.nadi2.client.data.memory.AppApiMemoryProvider
 import com.nadi2.client.data.models.AppApiModelRoles
 import com.nadi2.client.data.models.AppApiProviderRepository
+import com.nadi2.client.data.models.OwnModel
+import com.nadi2.client.data.models.OwnModelsReader
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.onboarding.FirstStep
@@ -115,6 +121,9 @@ import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.appApiFileUploader
 import com.nadi2.client.data.thread.sideChatStart
+import com.nadi2.client.data.vault.AppApiVault
+import com.nadi2.client.ui.approvals.ApprovalsArea
+import com.nadi2.client.ui.approvals.ApprovalsViewModel
 import com.nadi2.client.ui.apps.AppCards
 import com.nadi2.client.ui.apps.AppConnectPage
 import com.nadi2.client.ui.apps.AppLogoPainters
@@ -135,6 +144,8 @@ import com.nadi2.client.ui.artifacts.ArtifactsViewModel
 import com.nadi2.client.ui.artifacts.PhoneArtifactViewer
 import com.nadi2.client.ui.artifacts.PhoneArtifactsContent
 import com.nadi2.client.ui.artifacts.PhoneBotArtifactsPage
+import com.nadi2.client.ui.audit.ActivityLogArea
+import com.nadi2.client.ui.audit.ActivityLogViewModel
 import com.nadi2.client.ui.cards.ChatCards
 import com.nadi2.client.ui.cards.HelperActions
 import com.nadi2.client.ui.cards.HelperPane
@@ -155,6 +166,9 @@ import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.LocalImageViewerHost
 import com.nadi2.client.ui.files.platformFileCacheDisk
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.memory.MemorySettingsArea
+import com.nadi2.client.ui.memory.MemorySettingsViewModel
+import com.nadi2.client.ui.memory.MemorySpace
 import com.nadi2.client.ui.pages.ChatPagePreviews
 import com.nadi2.client.ui.pages.ChatWidthBesidePage
 import com.nadi2.client.ui.pages.CoversNativeViews
@@ -196,12 +210,11 @@ import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.vault.VaultArea
+import com.nadi2.client.ui.vault.VaultViewModel
 import com.nadi2.client.ui.video.LocalVideoHost
 import com.nadi2.client.ui.video.VideoHost
 import com.nadi2.client.ui.video.VideoLayer
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -214,6 +227,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The places of the signed-in home: a computer's icon bar has them all. On a phone Settings is a
@@ -508,6 +524,16 @@ private fun HomeContent(
             onMainChanged = { for (space in store.state.value.list.spaces.map { it.spaceId } + null) botsIn(space).mainModelChanged() },
         )
     }
+    // The place a bot's or a routine's own model is set, which needs what is remembered further down.
+    val openOwnModel = remember { arrayOf<(OwnModel) -> Unit>({}) }
+    val ownModels = viewModel(key = "own-models") {
+        val reader = OwnModelsReader(
+            spaces = { store.state.value.list.spaces.map { it.spaceId to it.title } },
+            apiIn = { space -> session.appApi { space } },
+            modelsIn = { space -> botsIn(space).models() },
+        )
+        OwnModelsViewModel(reader::read, onOpen = { openOwnModel[0](it) })
+    }
     val billing = viewModel(key = "billing") {
         BillingViewModel(
             AppApiOnboarding(session.appTransport()),
@@ -787,6 +813,8 @@ private fun HomeContent(
                     botArtifacts = botId
                 }
             },
+            routes = routes,
+            sharedSpace = state.list.spaces.firstOrNull { it.spaceId == state.list.botRow(botId)?.spaceId }?.shared != false,
             modifier = modifier,
         )
     }
@@ -875,6 +903,16 @@ private fun HomeContent(
             }
         }, modifier = Modifier.padding(horizontal = if (Nadi2Theme.isDesktop) 9.dp else Nadi2Spacing.lg, vertical = Nadi2Spacing.sm))
     }
+    SideEffect {
+        openOwnModel[0] = { own ->
+            state.list.botRow(own.botId)?.let { row ->
+                openRow(row)
+                if (own.routineId != null) routinesOf = row.id
+                profileBot = row.id
+                destination = Destination.CHATS
+            }
+        }
+    }
     // The person's link for a friend, read again each time the place that offers it opens.
     var referral by remember { mutableStateOf<Referral?>(null) }
     var inviting by remember { mutableStateOf(false) }
@@ -896,11 +934,32 @@ private fun HomeContent(
             } != null
         }
     }
+    val memorySettings = viewModel(key = "memory-settings") {
+        MemorySettingsViewModel(
+            spaces = { store.state.value.list.spaces.map { MemorySpace(it.spaceId, it.title) } },
+            memoryIn = { space -> AppApiMemory(session.appTransport { space }) },
+            provider = AppApiMemoryProvider(session.appTransport()),
+        )
+    }
+    val approvals = viewModel(key = "approvals") { ApprovalsViewModel(AppApiApprovals(session.appTransport()), preferences) }
+    val vault = viewModel(key = "vault") {
+        VaultViewModel(AppApiVault(session.appTransport()), identity = { scope -> AccountDataViewModel(AppApiAccountData(session.appTransport()), session::signInAgain, openUrl = {}, scope) })
+    }
+    val activityLog = viewModel(key = "activity-log") { ActivityLogViewModel(AppApiActivityLog(session.appTransport())) }
+    val settingsAreas = remember(routes, memorySettings, approvals, vault, activityLog, accountModel) {
+        buildMap<SettingsPage, SettingsArea> {
+            if (ServerRoute.APPROVAL_RULES in routes) put(SettingsPage.APPROVALS, ApprovalsArea(approvals))
+            if (ServerRoute.VAULT in routes) put(SettingsPage.VAULT, VaultArea(vault, accountModel))
+            if (ServerRoute.MEMORY in routes) put(SettingsPage.MEMORY, MemorySettingsArea(memorySettings))
+            if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
+        }
+    }
+    LaunchedEffect(settingsAreas) { settingsModel.serve(settingsAreas.keys) }
     val settingsPage: @Composable () -> Unit = {
         val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = {
             usage.turnTo(UsagePage.CREDIT)
             destination = Destination.USAGE
-        })
+        }, areas = settingsAreas, ownModels = ownModels)
         SettingsScreen(settingsModels, space?.spaceId, onClose = { destination = Destination.CHATS })
     }
 
@@ -1103,6 +1162,8 @@ private fun HomeContent(
                                     // Models, pressed while one of its pages is open, goes back to its list.
                                     if (it == SettingsPage.MODELS && settingsState.shownPage == it) providers.toRoot()
                                     if (it == SettingsPage.BILLING) billing.back()
+                                    // The same for a section with pages of its own.
+                                    settingsAreas[it]?.let { area -> if (settingsState.shownPage == it) while (area.back()) Unit }
                                     settingsModel.openPage(it)
                                 })
                             },
@@ -1185,7 +1246,7 @@ private fun HomeContent(
                 // A saved page open in the chat goes back to the chat first.
                 swipes = pages?.request == null || phonePages.last().id != open?.key,
             )
-            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite) {
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels) {
                 PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
             }
             // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.

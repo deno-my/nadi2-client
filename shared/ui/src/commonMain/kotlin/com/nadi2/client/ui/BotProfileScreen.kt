@@ -38,9 +38,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.memory.MemoryDocument
 import com.nadi2.client.ui.apps.AppsViewModel
 import com.nadi2.client.ui.apps.BotAppsContent
 import com.nadi2.client.ui.apps.BotAppsSection
@@ -53,12 +55,14 @@ import com.nadi2.client.ui.components.CloseButton
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.PaneHeader
-import com.nadi2.client.ui.components.SettingsSection
-import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.TopBarTitle
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.memory.BotMemorySection
+import com.nadi2.client.ui.memory.MemoryEditor
+import com.nadi2.client.ui.memory.MemoryViewModel
+import com.nadi2.client.ui.memory.memoryTitle
 import com.nadi2.client.ui.openwork.OpenWorkPages
 import com.nadi2.client.ui.openwork.OpenWorkSection
 import com.nadi2.client.ui.openwork.OpenWorkSheets
@@ -74,10 +78,13 @@ import com.nadi2.client.ui.resources.bot_edit_title
 import com.nadi2.client.ui.resources.bot_load_failed
 import com.nadi2.client.ui.resources.bot_model
 import com.nadi2.client.ui.resources.bot_new_title
-import com.nadi2.client.ui.resources.bot_notifications
 import com.nadi2.client.ui.resources.bot_profile_title
 import com.nadi2.client.ui.resources.bot_save
+import com.nadi2.client.ui.resources.bot_tools
 import com.nadi2.client.ui.resources.common_back
+import com.nadi2.client.ui.resources.memory_bot
+import com.nadi2.client.ui.resources.memory_private
+import com.nadi2.client.ui.resources.memory_title
 import com.nadi2.client.ui.resources.routines_title
 import com.nadi2.client.ui.routines.ProfileStep
 import com.nadi2.client.ui.routines.RoutineListContent
@@ -129,11 +136,16 @@ fun BotProfilePane(
     appBots: List<ChatRow> = emptyList(),
     /** Opens App Connect to connect an app for this bot, given the bot's name. */
     onConnectAnotherApp: (String) -> Unit = {},
+    /** What the server can do for an app. */
+    routes: Set<ServerRoute> = emptySet(),
+    /** Others are in the bot's space, or that is not known. */
+    sharedSpace: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val models = viewModel(key = "bot-models-$botId") { BotModelsViewModel(repository, botId) }
+    val email = state.profile?.let { bot -> viewModel(key = "bot-email-$botId") { BotEmailViewModel(repository, botId, bot.name) } }
     val modelsState by models.state.collectAsStateWithLifecycle()
     val routinesApi = remember(repository) { repository.routines() }
     val artifactsApi = remember(repository) { repository.artifacts() }
@@ -181,6 +193,18 @@ fun BotProfilePane(
         ProfileStep.Apps -> if (apps != null) ProfilePage(stringResource(Res.string.bot_apps_row, botName), wide, onClose, onBack = back) {
             BotAppsContent(apps, botId, botName, appBots, onConnectAnother = { onConnectAnotherApp(botName) })
         }
+        ProfileStep.Tools -> state.profile?.let { bot ->
+            ProfilePage(stringResource(Res.string.bot_tools), wide, onClose, onBack = back) { BotToolsContent(bot.settings, state.notice, viewModel::setTool) }
+        }
+        is ProfileStep.Memory -> (if (page.own) viewModel.ownMemory else viewModel.memory)?.let { memory ->
+            val memoryState by memory.state.collectAsStateWithLifecycle()
+            // Saved or deleted, the note closes.
+            LaunchedEffect(memoryState.open == null) { if (memoryState.open == null) back() }
+            ProfilePage(
+                memoryState.open?.let { memoryTitle(it, memoryState.documents.orEmpty()) }.orEmpty(), wide, onClose,
+                onBack = { if (!memoryState.busy) memory.close() },
+            ) { MemoryEditor(memory, canEdit = page.own || state.profile?.settings?.canEdit == true) }
+        }
         ProfileStep.Backups -> ProfilePage(stringResource(Res.string.backups_title), wide, onClose, onBack = back) {
             BackupModelsContent(models, modelsState, botName)
         }
@@ -216,6 +240,20 @@ fun BotProfilePane(
         apps = apps?.let { model ->
             { BotAppsSection(model, botId, botName, label = { ProfileSectionLabel(it) }) { open(ProfileStep.Apps) } }
         },
+        email = email?.let { { BotEmailSection(it) } },
+        memory = if (ServerRoute.MEMORY !in routes) null else ({
+            val private = state.profile?.settings?.privateChats == true
+            val openNote = { from: MemoryViewModel, own: Boolean ->
+                { note: MemoryDocument ->
+                    from.open(note)
+                    open(ProfileStep.Memory(own))
+                }
+            }
+            if (private) viewModel.ownMemory?.let { BotMemorySection(it, stringResource(Res.string.memory_private), openNote(it, true)) }
+            viewModel.memory?.let { BotMemorySection(it, stringResource(if (private) Res.string.memory_bot else Res.string.memory_title), openNote(it, false)) }
+        }),
+        onTools = if (ServerRoute.BOT_SWITCHES in routes) ({ open(ProfileStep.Tools) }) else null,
+        switches = BotSwitchActions(ServerRoute.BOT_SWITCHES in routes, sharedSpace, viewModel::setSwitch, viewModel::setPrivateChats),
         onNotifications = viewModel::setNotifications,
         onRetry = viewModel::load,
     )
@@ -256,6 +294,9 @@ fun BotProfilePane(
                 onConfirm = viewModel::saveEdit,
                 onDismiss = viewModel::cancelEdit,
                 onArchive = viewModel::askArchive,
+                history = state.profile?.settings?.instructionHistory.orEmpty(),
+                onRestore = if (state.profile?.settings?.canEdit == true) viewModel::restoreInstructions else null,
+                onReload = viewModel::reloadInstructions,
             ),
         )
     }
@@ -285,6 +326,13 @@ fun BotProfileContent(
     artifacts: (@Composable () -> Unit)? = null,
     /** The Apps section, which puts its own label. */
     apps: (@Composable () -> Unit)? = null,
+    /** The Email address section, which puts its own label and hides where the bot can have none. */
+    email: (@Composable () -> Unit)? = null,
+    /** What the bot remembers, which puts its own labels and hides while there is nothing. */
+    memory: (@Composable () -> Unit)? = null,
+    /** Opens the bot's tools; null where the server does not save them for an app. */
+    onTools: (() -> Unit)? = null,
+    switches: BotSwitchActions = BotSwitchActions(),
     onNotifications: (Boolean) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -313,8 +361,6 @@ fun BotProfileContent(
                         textAlign = TextAlign.Center,
                     )
                 }
-                // The section rows are built outside composition, so their words are read here.
-                val notificationsTitle = stringResource(Res.string.bot_notifications)
                 Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
                     ProfileSection(stringResource(Res.string.bot_model)) {
                         models()
@@ -323,13 +369,10 @@ fun BotProfileContent(
                     openWork?.invoke()
                     artifacts?.invoke()
                     apps?.invoke()
-                    SettingsSection(null) {
-                        row(
-                            title = notificationsTitle,
-                            icon = Nadi2Icons.Bell,
-                            trailing = SettingsTrailing.Switch(profile.notifyOnFinish, onNotifications),
-                        )
-                    }
+                    email?.invoke()
+                    memory?.invoke()
+                    if (onTools != null && profile.settings.disabledBuiltinTools != null) BotToolsRow(profile.settings, onTools)
+                    BotSwitches(profile, switches, onNotifications)
                 }
             }
         }
