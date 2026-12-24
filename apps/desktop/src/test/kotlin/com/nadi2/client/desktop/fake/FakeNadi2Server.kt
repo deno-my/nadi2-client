@@ -268,6 +268,14 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
             }
             voice.answer(request.url.encodedPath.removePrefix("/api/app/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            val space = request.headers["x-nadi2-space-id"]
+            val fileId = request.url.encodedPath.removePrefix("/api/app/files/")
+            if (showcase && (request.url.encodedPath == "/api/app/artifacts" || FakeArtifacts.isOne(fileId))) {
+                if (!FakeArtifacts.has(space, spaces)) return@addHandler respond("""{"code":"UNAUTHORIZED","status":401,"message":"Sign in first."}""", HttpStatusCode.Unauthorized, json)
+                if (request.url.encodedPath == "/api/app/artifacts") return@addHandler respond(FakeArtifacts.page(space, query["botId"]), HttpStatusCode.OK, json)
+                val (bytes, type) = FakeArtifacts.file(fileId, space) ?: return@addHandler respond("""{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
+                return@addHandler respond(bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, type))
+            }
             when (request.url.encodedPath) {
                 "/api/app/thread" -> respond(
                     withWritten(

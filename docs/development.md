@@ -93,7 +93,7 @@ To look at the app without a server or an account, run the demo. It opens the re
 ./gradlew :apps:desktop:runDemo
 ```
 
-The demo can start in other places: `NADI2_DEMO_START=new` is signed out, and whoever signs in has a new account with its first steps; `signin` is signed out of the usual account. `NADI2_DEMO_UNVERIFIED=true` shows the email banner, `NADI2_DEMO_ZONE=America/New_York` the time zone question, `NADI2_DEMO_PLAN=paid` (or another `plan` of the demo server, below) gives it credit and a plan, `NADI2_DEMO_THEME=light` or `dark` sets the theme and `NADI2_DEMO_LANGUAGE=en` or `ms` the language. Any email works, and any password but `wrong`.
+The demo can start in other places: `NADI2_DEMO_START=new` is signed out, and whoever signs in has a new account with its first steps; `signin` is signed out of the usual account. `NADI2_DEMO_UNVERIFIED=true` shows the email banner, `NADI2_DEMO_ZONE=America/New_York` the time zone question, `NADI2_DEMO_PLAN=paid` (or another `plan` of the demo server, below) gives it credit and a plan, `NADI2_DEMO_SPACE=<id>` has that space as the one shown last (any made-up id is one the person has left), `NADI2_DEMO_THEME=light` or `dark` sets the theme and `NADI2_DEMO_LANGUAGE=en` or `ms` the language. Any email works, and any password but `wrong`.
 
 For the iPhone app, serve the same made-up data on this computer and start the simulator's app against it:
 

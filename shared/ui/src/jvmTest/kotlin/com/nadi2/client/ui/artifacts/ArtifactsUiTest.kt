@@ -37,6 +37,7 @@ import com.nadi2.client.data.artifacts.ArtifactVersion
 import com.nadi2.client.data.artifacts.ArtifactsApi
 import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.MemoryFileCacheDisk
+import com.nadi2.client.data.thread.SpaceFiles
 import com.nadi2.client.ui.files.ChatFiles
 import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.theme.Nadi2FormFactor
@@ -181,7 +182,7 @@ class ArtifactsUiTest {
     @Test
     fun eachVersionIsOneButtonThatPicksIt() = runComposeUiTest {
         val file = Artifact(id = "a1", botId = "b1", name = "Penang day plan.md", mimeType = "text/markdown", version = 3, versionCount = 3, createdAt = "2026-12-19T02:00:00.000Z", latestId = "a1_v3")
-        val view = ArtifactView(file)
+        val view = ArtifactView(file, SpaceFiles(Server("").api))
         view.versions = (3 downTo 1).map { ArtifactVersion(id = "a1_v$it", name = file.name, mimeType = file.mimeType, version = it, createdAt = "2026-12-1${it}T02:00:00.000Z") }
         view.picked = view.versions.first()
         var open by mutableStateOf(true)

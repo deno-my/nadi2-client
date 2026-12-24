@@ -204,6 +204,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A file in Artifacts opens again when the Space shown last on this device is one you have left or belongs to another account. The list came from the right Space, but the file was looked for in the old one and could not be loaded. This is for pictures, text, pages, PDFs and any other file, on a Mac and an iPhone.
 - A model the server no longer lists shows a name, such as DeepSeek V4.1 Flash 1017, in place of its id.
 - The bot's picture on an iPhone notification shows whole: no corner of it is cut off by the circle.
 - Billing on a phone no longer shows the web's price for the first charge of a trial from the App Store, which has its own. It shows the day; the App Store's page shows the price.

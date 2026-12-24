@@ -2,7 +2,7 @@ package com.nadi2.client.ui.files
 
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.ImageBitmap
-import com.nadi2.client.data.thread.ChatTarget
+import com.nadi2.client.data.thread.FileSource
 import com.nadi2.client.data.thread.ComposerFiles
 import com.nadi2.client.data.thread.ComposerFilesState
 import com.nadi2.client.ui.photo.decodePhoto
@@ -22,15 +22,15 @@ internal interface ViewerPictures {
     suspend fun thumbnail(id: String): ImageBitmap?
 }
 
-/** The pictures of a chat's messages, or with a null [target] of the Space's Artifacts. */
-internal class SentPictures(private val files: ChatFiles, private val target: ChatTarget?) : ViewerPictures {
+/** The pictures of a chat's messages or of the Space's Artifacts. */
+internal class SentPictures(private val files: ChatFiles, private val source: FileSource?) : ViewerPictures {
     override fun cachedImage(id: String) = files.cachedImage(id)
 
-    override suspend fun image(id: String) = files.image(id, target)
+    override suspend fun image(id: String) = files.image(id, source)
 
     override fun cachedThumbnail(id: String) = files.cachedThumbnail(id)
 
-    override suspend fun thumbnail(id: String) = files.thumbnail(id, target)
+    override suspend fun thumbnail(id: String) = files.thumbnail(id, source)
 }
 
 /**
@@ -77,5 +77,5 @@ internal fun ComposerFilesState.viewerImages(): List<ViewerImage> = files.filter
 internal fun ImageViewerHost.openUnsent(files: ComposerFiles, id: String) {
     val images = files.state.value.viewerImages()
     val start = images.indexOfFirst { it.artifactId == id }
-    if (start >= 0) open(ViewerRequest(images, start, target = null, unsent = UnsentPictures(files)))
+    if (start >= 0) open(ViewerRequest(images, start, source = null, unsent = UnsentPictures(files)))
 }

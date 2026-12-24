@@ -99,7 +99,7 @@ class ChatFilesUiTest {
         val request = ViewerRequest(
             listOf(ViewerImage("art_1", "IMG_2040.jpg"), ViewerImage("art_2", "IMG_2041.jpg"), ViewerImage("art_3", "IMG_2042.jpg")),
             start = 1,
-            target = target,
+            source = target,
         )
         val chatFiles = files()
         setContent {

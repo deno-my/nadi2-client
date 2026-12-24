@@ -53,6 +53,7 @@ import java.util.prefs.Preferences
  * NADI2_DEMO_PLAN gives it credit and a plan in a state [FakeCredit.planIn] names.
  * NADI2_DEMO_PACE is how many milliseconds each thing a bot does before it writes its reply takes.
  * NADI2_DEMO_WRITES=between has a bot write the start of its reply between two of its tools.
+ * NADI2_DEMO_SPACE is the space shown last on this device, such as one the person has since left.
  * NADI2_DEMO_UPLOADS=hold keeps every upload from ending.
  * NADI2_DEMO_STEPS names a file whose lines work the window, for screenshots (see [followSteps]).
  *
@@ -82,6 +83,7 @@ fun main() {
         ?: InMemoryLocalPreferences()
     // `light` or `dark`, whatever the computer is set to.
     System.getenv("NADI2_DEMO_THEME")?.let { preferences.setString(AppSettingsStore.KEY_APPEARANCE, it) }
+    System.getenv("NADI2_DEMO_SPACE")?.let { preferences.setString("spaces.shown", it) }
     // `en` or `ms`.
     System.getenv("NADI2_DEMO_LANGUAGE")?.let { preferences.setString(AppSettingsStore.KEY_LANGUAGE, it) }
 

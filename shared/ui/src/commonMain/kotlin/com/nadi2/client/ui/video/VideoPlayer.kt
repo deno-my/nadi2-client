@@ -8,7 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import com.nadi2.client.data.thread.ChatTarget
+import com.nadi2.client.data.thread.FileSource
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.ui.files.isVideoFile
 
@@ -65,8 +65,8 @@ class VideoHost {
     var request: VideoRequest? by mutableStateOf(null)
         private set
 
-    fun open(file: MessagePart.File, target: ChatTarget?) {
-        request = VideoRequest(file, target)
+    fun open(file: MessagePart.File, source: FileSource?) {
+        request = VideoRequest(file, source)
     }
 
     fun close() {
@@ -74,7 +74,7 @@ class VideoHost {
     }
 }
 
-data class VideoRequest(val file: MessagePart.File, val target: ChatTarget?)
+data class VideoRequest(val file: MessagePart.File, val source: FileSource?)
 
 /** The window's video player; null where there is none, and a video is then a file card. */
 val LocalVideoHost = staticCompositionLocalOf<VideoHost?> { null }

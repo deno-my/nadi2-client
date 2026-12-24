@@ -12,8 +12,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.thread.ChatFileCache
-import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.FileCacheDisk
+import com.nadi2.client.data.thread.FileSource
 import com.nadi2.client.ui.photo.decodePhoto
 import com.nadi2.client.ui.video.VideoPoster
 import com.nadi2.client.ui.video.videoPoster
@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * The chat files of the signed-in session: each file read once and kept on disk by id
- * ([ChatFileCache]; a null target reads a file of the Space's Artifacts, which has no chat), and pictures decoded for the chat (small) and the viewer (whole), the most
+ * ([ChatFileCache]), and pictures decoded for the chat (small) and the viewer (whole), the most
  * recent kept in memory.
  */
 @Stable
@@ -43,18 +43,18 @@ class ChatFiles(val cache: ChatFileCache) {
     fun cachedImage(artifactId: String): ImageBitmap? = whole[artifactId]
 
     /** The picture for a chat bubble; null when it cannot be read or is not a picture. */
-    suspend fun thumbnail(artifactId: String, target: ChatTarget?): ImageBitmap? {
+    suspend fun thumbnail(artifactId: String, source: FileSource?): ImageBitmap? {
         small[artifactId]?.let { return it }
-        val image = whole[artifactId] ?: decoded(artifactId, target) ?: return null
+        val image = whole[artifactId] ?: decoded(artifactId, source) ?: return null
         val thumb = withContext(Dispatchers.Default) { shrink(image, THUMBNAIL_EDGE) }
         small[artifactId] = thumb
         return thumb
     }
 
     /** The whole picture for the viewer, at most [VIEWER_EDGE] pixels on its longest edge. */
-    suspend fun image(artifactId: String, target: ChatTarget?): ImageBitmap? {
+    suspend fun image(artifactId: String, source: FileSource?): ImageBitmap? {
         whole[artifactId]?.let { return it }
-        val image = decoded(artifactId, target) ?: return null
+        val image = decoded(artifactId, source) ?: return null
         whole[artifactId] = image
         return image
     }
@@ -63,14 +63,14 @@ class ChatFiles(val cache: ChatFileCache) {
     fun cachedPoster(artifactId: String): VideoPoster? = posters[artifactId]
 
     /** The first picture and length of the video [name]; null when it cannot be read or played here. */
-    suspend fun poster(artifactId: String, name: String, mimeType: String, target: ChatTarget?): VideoPoster? {
+    suspend fun poster(artifactId: String, name: String, mimeType: String, source: FileSource?): VideoPoster? {
         posters[artifactId]?.let { return it }
-        val path = (cache.file(artifactId, target) as? Nadi2Result.Success)?.value ?: return null
+        val path = (cache.file(artifactId, source) as? Nadi2Result.Success)?.value ?: return null
         return videoPoster(path, openFileName(name, mimeType, fallback = "video"))?.also { posters[artifactId] = it }
     }
 
     /** Where the file is on this device, reading it first when needed. */
-    suspend fun path(artifactId: String, target: ChatTarget?): Nadi2Result<String> = cache.file(artifactId, target)
+    suspend fun path(artifactId: String, source: FileSource?): Nadi2Result<String> = cache.file(artifactId, source)
 
     /** The name to open, save or share the file stored at [path] under, see [openFileName]. */
     suspend fun openName(path: String, name: String, mimeType: String): String {
@@ -86,8 +86,8 @@ class ChatFiles(val cache: ChatFileCache) {
         cache.clear()
     }
 
-    private suspend fun decoded(artifactId: String, target: ChatTarget?): ImageBitmap? {
-        val path = (cache.file(artifactId, target) as? Nadi2Result.Success)?.value ?: return null
+    private suspend fun decoded(artifactId: String, source: FileSource?): ImageBitmap? {
+        val path = (cache.file(artifactId, source) as? Nadi2Result.Success)?.value ?: return null
         // One big decode at a time keeps memory steady when a chat opens with many pictures.
         return decodeLock.withLock {
             withContext(Dispatchers.Default) {

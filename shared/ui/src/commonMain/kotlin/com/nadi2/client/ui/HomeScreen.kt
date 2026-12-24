@@ -65,6 +65,8 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.api.app.PreferencesUpdateRequest
 import com.nadi2.client.api.downloadFile
+import com.nadi2.client.core.AppMessages
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.currentClientKind
 import com.nadi2.client.core.getOrNull
@@ -131,12 +133,14 @@ import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatApi
 import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ChatMember
+import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.HelperStatus
 import com.nadi2.client.data.thread.MemoryFileCacheDisk
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.SideChatsStore
 import com.nadi2.client.data.thread.SlashAction
+import com.nadi2.client.data.thread.SpaceFiles
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ThreadStores
 import com.nadi2.client.data.thread.appApiFileUploader
@@ -394,13 +398,17 @@ private fun OrganizationHome(
         BotPhotos(transport::bytes)
     }
     // Chat files are read with this session's token and kept on disk by id; signing out empties the store.
-    // A file of the Artifacts page names no chat, so it is read in the space whose files show.
     val chatFiles = remember(signedIn) {
         val transport = session.appTransport()
-        val shownSpace = session.appTransport { preferences.string(SPACE_KEY) }
         platformFileCacheDisk()?.let { disk ->
             ChatFiles(
-                ChatFileCache(disk, { id, target, onChunk -> (if (target == null) shownSpace else transport).downloadFile(id, target?.botId, target?.groupId, onChunk = onChunk) }),
+                ChatFileCache(disk, { id, source, onChunk ->
+                    when (source) {
+                        is SpaceFiles -> source.api.download(id, onChunk)
+                        is ChatTarget -> transport.downloadFile(id, source.botId, source.groupId, onChunk = onChunk)
+                        null -> Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.FILE_CANNOT_OPEN))
+                    }
+                }),
             )
         }
     }

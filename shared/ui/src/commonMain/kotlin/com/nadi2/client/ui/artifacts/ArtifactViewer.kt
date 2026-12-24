@@ -64,12 +64,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactVersion
 import com.nadi2.client.data.artifacts.ArtifactsState
 import com.nadi2.client.data.artifacts.ArtifactsStore
 import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.data.thread.SpaceFiles
 import com.nadi2.client.ui.MarkdownContent
 import com.nadi2.client.ui.RetryLine
 import com.nadi2.client.ui.Spinner
@@ -135,7 +137,7 @@ fun Artifact.newest(): ArtifactVersion = ArtifactVersion(openId, botId, groupId,
 
 /** One open file: its versions, newest first, the one picked, and that one read to this device. */
 @Stable
-class ArtifactView(val artifact: Artifact) {
+class ArtifactView(val artifact: Artifact, internal val source: SpaceFiles) {
     var versions: List<ArtifactVersion> by mutableStateOf(listOf(artifact.newest()))
     var picked: ArtifactVersion by mutableStateOf(artifact.newest())
     var file: FileLoad by mutableStateOf(FileLoad.Loading)
@@ -163,10 +165,10 @@ class ArtifactView(val artifact: Artifact) {
 /** Files larger than this are not shown as words; they open in another app. */
 private const val TEXT_MAX_BYTES = 2L * 1024 * 1024
 
-/** The file [artifact], read without a chat: its newest version first ([Artifact.openId]), its versions when there are more. */
+/** The file [artifact], read as [store] lists it: its newest version first ([Artifact.openId]), its versions when there are more. */
 @Composable
 fun rememberArtifactView(artifact: Artifact, store: ArtifactsStore): ArtifactView {
-    val view = remember(artifact.id, artifact.openId) { ArtifactView(artifact) }
+    val view = remember(artifact.id, artifact.openId) { ArtifactView(artifact, SpaceFiles(store.api)) }
     val files = LocalChatFiles.current
     LaunchedEffect(view) {
         if (artifact.versionCount <= 1) return@LaunchedEffect
@@ -183,8 +185,11 @@ fun rememberArtifactView(artifact: Artifact, store: ArtifactsStore): ArtifactVie
             view.file = FileLoad.Failed
             return@LaunchedEffect
         }
-        view.file = when (val result = files.path(version.id, null)) {
-            is Nadi2Result.Failure -> FileLoad.Failed
+        view.file = when (val result = files.path(version.id, view.source)) {
+            is Nadi2Result.Failure -> {
+                println("Nadi Bot: a file could not be loaded: ${loadFailure(result.error)}")
+                FileLoad.Failed
+            }
             is Nadi2Result.Success -> {
                 val words = artifactKind(version.mimeType, version.name).let { it == ArtifactKind.MARKDOWN || it == ArtifactKind.TEXT || it == ArtifactKind.HTML }
                 val text = if (words && version.size <= TEXT_MAX_BYTES) withContext(Dispatchers.Default) { files.cache.read(result.value)?.decodeToString() } else null
@@ -193,6 +198,14 @@ fun rememberArtifactView(artifact: Artifact, store: ArtifactsStore): ArtifactVie
         }
     }
     return view
+}
+
+/** Why a file did not load, for the log: the kind of error with the server's status and code, never its words, which may name the file. */
+internal fun loadFailure(error: Nadi2Error): String = when (error) {
+    is Nadi2Error.Http -> listOfNotNull("HTTP ${error.status}", error.code?.filter { it.isLetterOrDigit() || it == '_' }?.take(40)).joinToString(" ")
+    is Nadi2Error.Unauthorized -> "HTTP 401"
+    is Nadi2Error.Network -> "no answer from the server"
+    is Nadi2Error.Unexpected -> "not read or not stored"
 }
 
 /** What can be done with the open version: share, save, open in another app and copy its words. */
@@ -292,7 +305,7 @@ private fun PictureBody(view: ArtifactView) {
     val files = LocalChatFiles.current
     val viewer = LocalImageViewerHost.current
     val id = view.picked.id
-    val picture by produceState<ImageBitmap?>(files?.cachedImage(id), id) { if (value == null) value = files?.image(id, null) }
+    val picture by produceState<ImageBitmap?>(files?.cachedImage(id), id) { if (value == null) value = files?.image(id, view.source) }
     val image = picture
     Box(Modifier.fillMaxSize().padding(Nadi2Spacing.xl), contentAlignment = Alignment.Center) {
         if (image == null) {
@@ -300,7 +313,7 @@ private fun PictureBody(view: ArtifactView) {
         } else {
             Image(
                 image, view.picked.name,
-                Modifier.fillMaxSize().clickable(role = Role.Image) { viewer?.open(ViewerRequest(listOf(ViewerImage(id, view.picked.name)), 0, null)) },
+                Modifier.fillMaxSize().clickable(role = Role.Image) { viewer?.open(ViewerRequest(listOf(ViewerImage(id, view.picked.name)), 0, view.source)) },
                 contentScale = ContentScale.Fit,
             )
         }
@@ -312,8 +325,8 @@ private fun VideoBody(view: ArtifactView) {
     val files = LocalChatFiles.current
     val videos = LocalVideoHost.current
     val version = view.picked
-    val poster by produceState(files?.cachedPoster(version.id), version.id) { if (value == null) value = files?.poster(version.id, version.name, version.mimeType, null) }
-    val play = { videos?.open(MessagePart.File(version.id, version.name, version.mimeType, version.size), null) }
+    val poster by produceState(files?.cachedPoster(version.id), version.id) { if (value == null) value = files?.poster(version.id, version.name, version.mimeType, view.source) }
+    val play = { videos?.open(MessagePart.File(version.id, version.name, version.mimeType, version.size), view.source) }
     Box(Modifier.fillMaxSize().padding(Nadi2Spacing.xl), contentAlignment = Alignment.Center) {
         Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black).clickable(role = Role.Button) { play() }, contentAlignment = Alignment.Center) {
             poster?.let { Image(it.image, null, Modifier.widthIn(max = 720.dp), contentScale = ContentScale.Fit) } ?: Spacer(Modifier.size(320.dp, 180.dp))
