@@ -36,13 +36,23 @@ The API accepts two kinds of credentials.
 | `POST /auth/sign-in/apple` | Apple's identity token from the system's own sheet (iPhone, Mac) |
 | `POST /auth/sign-in/google` | The code from Google's page, with its PKCE verifier |
 
-**This computer (Mac app).** When the person lets bots use their Mac, the app calls `POST /devices/pair`
-with its app token and `{ name, platform, pairingKey, machineIdHash }`, and gets `{ deviceId, userId, token }`.
+**This computer (Mac app).** When the person lets bots use their Mac, and also at sign-in while they have not
+chosen either way, the app calls `POST /devices/pair` with its app token and `{ name, platform, pairingKey, machineIdHash }`, and gets `{ deviceId, userId, token }`.
 That token is the computer's own. It opens a WebSocket at `wss://<server>/api/devices/connect`, on which the
 server sends the work, and `DELETE /api/devices/self` gives it back. The token ends with the sign-in it was
 made with. The server then closes the line with `{ type: "revoked", reason: "session-ended" }`, or refuses it
 with 401 and `x-nadi2-device-revoked: session-ended`, and the app pairs again with the next sign-in. Without
 that reason the person removed the computer, and the switch goes off.
+
+Before the person chose, the line is open so that a bot can ask, but nothing runs. A bot's request waits for
+their answer to one question, and sends `{ heartbeat: true }` every 30 seconds meanwhile, which does not move
+the server's own time limit for that request. Allow lets it through on the same line. Cancel answers
+`{ error: "The person did not let bots use this computer." }`, saves off and gives the pairing back with
+`DELETE /api/devices/self`. A question closed without an answer, or a request whose time ran out, gets
+`{ error: "The person did not answer whether bots may use this computer." }`. What cannot exist yet
+(`isRunning`, `stop`, `destroy`, `cancelRunWork`) and what the server asks by itself (`factProbe`,
+`browserEgressStatus`, `browserEgress`, `screenCheck`, `screenSession`, `screenWatch`) are answered at once,
+as by an app with nothing set up, and ask nothing. A choice of off is kept: then there is no line.
 
 `pairingKey` is 32 random bytes as hex. The app sends the same one until an answer arrives, so a lost answer
 adds no computer, and a new one for each pairing and each sign-in. A pairing is refused with `409` and a `code`:
@@ -56,7 +66,8 @@ adds no computer, and a new one for each pairing and each sign-in. A pairing is 
 A `401` means that the app's own sign-in may have ended elsewhere. The app asks for the account, and signs the
 person out if that is refused too.
 
-Whatever else goes wrong is tried again after a pause that grows to a minute. A server that does not describe
+Whatever else goes wrong is tried again after a pause that grows to a minute. Before the person chose, none of
+this is shown: the switch stays off. A server that does not describe
 `/devices/pair` has no Computers page in Settings.
 
 A server may not have these routes yet. The app reads `GET /openapi.json` and leaves out what the

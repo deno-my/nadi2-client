@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- On a Mac, Settings has Computers, where you can let your bots use this computer: the terminal, files and the screen, with one switch. It is off until you turn it on, and says what bots can do each time. Turning it off, signing out or quitting stops a bot at once. Approvals work as before. The page shows once the server can connect a computer this way.
+- On a Mac, Settings has Computers, where you can let your bots use this computer: the terminal, files and the screen, with one switch. Nothing runs until you allow it, and it says what bots can do each time. Until you choose, a bot that needs this computer asks you, over whatever is open, and its work waits. Allow lets it go ahead; Cancel turns it off for good, and bots cannot ask again; closing the question only refuses what waited. Turning it off, signing out or quitting stops a bot at once. Approvals work as before. The page shows once the server can connect a computer this way.
 - On a Mac, two fingers to the right on the trackpad over a message answer it, as a swipe does on a phone. A mouse does not swipe.
 - On a computer, a message has a Reply button beside its "..." button while the pointer is over it. One click answers the whole message. The message's time of day stands beside them. Quote is no longer in that menu.
 - On a computer, text selected in a message with the mouse has a Quote button right over it. One click puts those words in the message box as a quote. Copying the selection works as before.
