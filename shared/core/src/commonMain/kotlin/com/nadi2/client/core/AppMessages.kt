@@ -16,6 +16,7 @@ object AppMessages {
     const val NO_SIGN_IN_PAGE: String = "This app cannot open a sign-in page here."
     const val MICROSOFT_UNFINISHED: String = "The Microsoft sign-in did not finish."
     const val BROWSER_NOT_OPENED: String = "The browser could not open."
+    const val COULD_NOT_CONNECT: String = "Could not connect"
     const val SIGN_IN_NOT_STARTED: String = "The server did not start the sign-in."
     const val SIGN_OUT_FIRST: String = "Sign out before you change the server."
     const val SERVER_ADDRESS: String = "Enter an https:// address, or http:// for a server on this computer."

@@ -395,7 +395,7 @@ class AppApiTransport(
         private const val DOWNLOAD_CHUNK = 64 * 1024
 
         /** Where [bytes] may read: the bot photos the roster links to, and the logos of the apps catalog. */
-        val FILE_PATHS: List<String> = listOf("/api/v1/bot-avatars/", "/api/app/apps/logos/")
+        val FILE_PATHS: List<String> = listOf("/api/v1/bot-avatars/", "/api/app/apps/logos/", "/api/app/apps/more/logos/")
 
         internal suspend fun errorFor(response: HttpResponse): Nadi2Error {
             val body = runCatching { response.bodyAsText() }.getOrNull()
