@@ -88,8 +88,7 @@ data class LiveCalls(
 
     /** With a call of [toolName] (its raw name). One that goes on after waiting for an answer is announced again with the same [id]. */
     internal fun called(toolName: String, id: String?): LiveCalls {
-        // A question to the person shows as its own card.
-        if (toolName.isBlank() || toolName == ASK_USER) return this
+        if (!isStep(toolName)) return this
         if (id != null && calls.any { it.id == id }) return this
         return copy(calls = calls + LiveCall(stepLabel(toolName), id, failed = id?.let { results[it] }))
     }
@@ -116,6 +115,9 @@ data class LiveCalls(
 
 private const val ASK_USER = "ask_user"
 
+/** Whether a call of [toolName] is a step. A question to the person shows as its own card. */
+internal fun isStep(toolName: String): Boolean = toolName.isNotBlank() && toolName != ASK_USER
+
 /** `web_search` as "Web search": the label the server gives the step in the saved reply. */
 private fun stepLabel(toolName: String): String =
     toolName.replace('_', ' ').trim().lowercase().replaceFirstChar { it.uppercase() }.ifEmpty { toolName }
@@ -131,16 +133,24 @@ internal class LiveRow(blocks: List<JsonElement>, /** The newest event it was to
     val activity: String?
     val wait: ModelWait?
 
+    /** As in [LiveRun]: how much of [text] came before the last tool, and whether one waits for the sentence to end. */
+    val textAtStep: Int
+    val stepWaits: Boolean
+
     init {
         val objects = blocks.mapNotNull { it as? JsonObject }
         val saved = objects.filter { it.text("kind") == "steps" }.flatMap { stepsPart(it)?.steps.orEmpty() }
         val progress = objects.filter { it.text("kind") == "progress" }
         // Tools called in the middle of a sentence wait here until it ends.
         val waiting = progress.flatMap { (it["pendingToolNames"] as? JsonArray).orEmpty() }.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-        calls = saved.flatMap { step -> List(step.count) { step.label } } + waiting.filter { it.isNotBlank() && it != ASK_USER }.map(::stepLabel)
+        calls = saved.flatMap { step -> List(step.count) { step.label } } + waiting.filter(::isStep).map(::stepLabel)
         val (doing, writing) = objects.filter { it.text("kind") == "text" || it.text("kind") == "progress" }
             .partition { (it["activity"] as? JsonPrimitive)?.contentOrNull == "true" }
         text = writing.joinToString("") { it.text("text").orEmpty() }
+        // The text it is at is the newest block, or the one under what it says it is doing.
+        val newest = objects.lastOrNull { it !in doing }?.takeIf { it.text("kind") == "progress" }
+        textAtStep = text.length - newest?.text("text").orEmpty().length
+        stepWaits = (newest?.get("pendingToolNames") as? JsonArray).orEmpty().isNotEmpty()
         activity = doing.lastOrNull()?.text("text")?.takeIf { it.isNotBlank() }
         wait = doing.lastOrNull()?.takeIf { activity != null }?.let(::modelWait)
     }

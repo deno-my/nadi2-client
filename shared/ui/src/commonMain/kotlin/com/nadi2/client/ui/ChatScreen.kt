@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -725,8 +726,8 @@ fun ChatScreen(
     var dragging by remember { mutableStateOf(false) }
     // A reply that waits for an answer shows as its card, not as being written.
     val writing = remember(state.writing, choices) { state.writing.map { it.shown(choices) } }
-    // From all of what the bots do, also what Settings leaves out of the reply, as on the web.
-    val workingLine = remember(state.writing) { workingLine(state.writing) }
+    // From all of what the bots do, also what Settings leaves out of the reply, as on the web. Null while a reply is written in sight.
+    val workingLine = remember(state.writing, choices.streamReplies) { workingLine(state.writing, streamed = choices.streamReplies) }
     // A plan that ended is told over the message box, once, and not as a failed reply.
     val fixes = RunErrorFixes(onChooseModel, onConnectModel, onAddCredit, onResubscribe)
     val botsPaused = readOnlyBanner == null && state.failures.any { it.message.trim() == PLAN_ENDED }
@@ -760,7 +761,8 @@ fun ChatScreen(
             onClose = { loginFor = null },
         )
     }
-    val rows = remember(items, failures, writing) { chatRows(items, failures, writing) }
+    val rows = remember(items, failures, writing, workingLine != null) { chatRows(items, failures, writing, atWork = workingLine != null) }
+    StayWhereReading(listState, workingRow = writing.isNotEmpty() && workingLine != null, writing = writing.isNotEmpty())
     // Failed replies, then replies being written.
     val liveKeys = failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
 
@@ -935,7 +937,7 @@ fun ChatScreen(
                             items(rows.asReversed(), key = { it.key }) { row ->
                                 Box(width) {
                                     when (row) {
-                                        is ChatRowItem.Working -> {
+                                        is ChatRowItem.Working -> if (workingLine != null) {
                                             // Close under a reply being written, a message's distance from anything else.
                                             val pull = if (writing.none { it.isWritten }) 0.dp else Nadi2Theme.dimens.messageGap - 6.dp
                                             val names = if (header.group) row.runs.mapNotNull { run -> run.botId?.let { members[it] }?.name }.distinct().joinToString().ifEmpty { null } else null
@@ -1285,6 +1287,24 @@ private fun OlderMessages(loading: Boolean, offline: String?, modifier: Modifier
 }
 
 private val OLDER_HEIGHT = 48.dp
+
+/**
+ * Holds the chat still as the [workingRow] goes and comes back in the middle of a reply. The list
+ * keeps its place by the row at its end, so the row coming back would stay out of sight for whoever
+ * is at the bottom, and the row going would leave them a little above it. Anyone further up is not moved.
+ */
+@Composable
+private fun StayWhereReading(listState: LazyListState, workingRow: Boolean, writing: Boolean) {
+    val before = remember(listState) { booleanArrayOf(workingRow, writing) }
+    // Before the list is measured with the new rows, so the place read here is still the old one.
+    SideEffect {
+        val changed = before[0] != workingRow && before[1] && writing
+        before[0] = workingRow
+        before[1] = writing
+        if (!changed || listState.isScrollInProgress || listState.firstVisibleItemIndex > 0) return@SideEffect
+        if (!workingRow || listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
+    }
+}
 
 @Composable
 private fun LoadOlderWhenAtTop(listState: LazyListState, store: ThreadStore, state: ThreadState) {

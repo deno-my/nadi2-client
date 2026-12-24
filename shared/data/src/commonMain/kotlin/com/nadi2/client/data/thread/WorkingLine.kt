@@ -48,10 +48,15 @@ private val SPACES = Regex("\\s+")
 /**
  * What the one row for all of [runs], the bots at work in a chat, says. As in the web app, the run
  * heard from last speaks, except that a model request that waits is told of whichever run it is.
+ *
+ * Null when there is no row: the reply one of them is writing says enough. Only a request that
+ * waits is told of then too. With [streamed] off the reply is not shown as it is written, and the
+ * row stays.
  */
-fun workingLine(runs: List<LiveRun>): WorkingLine {
+fun workingLine(runs: List<LiveRun>, streamed: Boolean = true): WorkingLine? {
     val heard = runs.filter { it.heardSeq >= 0 }.sortedByDescending { it.heardSeq }
     heard.firstNotNullOfOrNull { it.wait }?.let { return WorkingLine.Waiting(it) }
+    if (streamed && runs.any { it.composing || it.justSaved }) return null
     val speaker = heard.firstOrNull()
     speaker?.activity?.trim()?.replace(SPACES, " ")?.takeIf { it.isNotEmpty() }?.let { return WorkingLine.Activity(it) }
     routineAtWork(runs)?.let { return WorkingLine.Routine(it) }

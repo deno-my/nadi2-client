@@ -89,10 +89,35 @@ data class LiveRun(
     val queued: Boolean = false,
     /** The newest event that told what it is doing; -1 before the first and once that is saved as a message. */
     val heardSeq: Long = -1,
+    /** How much of [text] it had written when it last went on to a tool. */
+    val textAtStep: Int = 0,
+    /** It called a tool in the middle of a sentence, and is still finishing that sentence. */
+    val stepWaits: Boolean = false,
+    /** The text it was writing was just saved as a message. It ends next, or goes on to a step. */
+    val justSaved: Boolean = false,
 ) {
     /** The tools it used so far, in order, with how each call ended as soon as the server says. */
     val steps: List<ToolStep> get() = calls.steps
+
+    /** It is writing its reply right now: text is the newest thing from it, with no activity and no tool after it. */
+    val composing: Boolean get() = activity == null && !stepWaits && text.drop(textAtStep).isNotBlank()
+
+    /** With the reply so far as [text], which ends any activity. */
+    internal fun wrote(text: String): LiveRun {
+        val next = copy(text = text, activity = null, wait = null, textAtStep = minOf(textAtStep, text.length))
+        return if (stepWaits && endsSentence(text.drop(next.textAtStep))) next.copy(textAtStep = text.length, stepWaits = false) else next
+    }
+
+    /** Gone on to a tool. In the middle of a sentence the tool comes after the rest of it. */
+    internal fun wentOnToStep(): LiveRun {
+        val whole = endsSentence(text.drop(textAtStep))
+        return copy(textAtStep = if (whole) text.length else textAtStep, stepWaits = !whole, justSaved = false)
+    }
 }
+
+private val SENTENCE_END = Regex("""[.!?]["'”’)\]]*\s*$""")
+
+private fun endsSentence(text: String): Boolean = text.isBlank() || SENTENCE_END.containsMatchIn(text)
 
 /** A reply that failed, shown as an error card; [retryable] (as the server marked it) offers Try again. */
 data class RunFailure(val runId: String, val botId: String?, val message: String, val retryable: Boolean = false)
@@ -219,6 +244,7 @@ class ThreadStore(
     private var cursor: Long? = null
     private var job: Job? = null
     private var readJob: Job? = null
+    private var settling: Job? = null
     /** The first answer of this visit says where the unread messages start; later ones do not. */
     private var readBoundaryKnown = false
     /** Runs the stream has seen end, so a late send or retry answer does not bring them back. */
@@ -523,6 +549,18 @@ class ThreadStore(
         }
     }
 
+    /**
+     * A saved reply's run ends at once. One that is still going a moment later saved a message on
+     * its way, and shows as at work again also when nothing more is heard from it.
+     */
+    private fun settleSaved() {
+        settling?.cancel()
+        settling = scope.launch {
+            delay(SAVED_ENDS_MILLIS)
+            mutableState.update { s -> s.copy(runs = s.runs.map { if (it.justSaved) it.copy(justSaved = false) else it }) }
+        }
+    }
+
     /** After a reconnect the stream first tells what was missed, which is old news: finds out where the new begins. */
     private suspend fun learnMissed() {
         val head = api.threadsHead(target.botId, target.groupId).getOrNull()
@@ -569,6 +607,7 @@ class ThreadStore(
                         failures = if (message.role == MessageRole.USER) emptyList() else s.failures,
                     )
                 }
+                if (state.value.runs.any { it.justSaved }) settleSaved()
                 if (message.role == MessageRole.BOT) scheduleRead()
                 if (message.replyToMessageId != null && state.value.pendingReactions.isNotEmpty()) settleReactions()
                 if (message.hasOpenCard && state.value.userId == null) scope.launch { learnUser() }
@@ -594,10 +633,11 @@ class ThreadStore(
                         userId = payload.string("userId") ?: run.userId,
                         queued = false,
                         routineName = if (trigger == null) run.routineName else payload.string("routineName").takeIf { trigger == ROUTINE },
+                        justSaved = false,
                     ).let {
                         when {
                             // What it was doing ends when it stops for an answer.
-                            waiting -> it.copy(activity = null, wait = null, heardSeq = -1)
+                            waiting -> it.copy(activity = null, wait = null, heardSeq = -1, textAtStep = it.text.length, stepWaits = false)
                             // The wait for the usage limit is over.
                             it.wait is ModelWait.Quota -> it.copy(activity = null, wait = null).heard(it.heardSeq)
                             else -> it
@@ -615,7 +655,7 @@ class ThreadStore(
                 val runId = event.runId ?: return
                 mutableState.update { s ->
                     val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
-                    val next = progressed(run, payload).copy(waiting = false).heard(event.seq, thinking = payload.string("thinkingDelta") != null)
+                    val next = progressed(run, payload).copy(waiting = false, justSaved = false).heard(event.seq, thinking = payload.string("thinkingDelta") != null)
                     s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
                 }
             }
@@ -624,8 +664,10 @@ class ThreadStore(
                 val name = payload.string("name").orEmpty()
                 mutableState.update { s ->
                     val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
-                    if (runId in endedRuns || event.seq <= run.stepsSeq) return@update s
-                    val next = run.copy(calls = run.calls.called(name, payload.string("executionId")), stepsSeq = event.seq).heard(event.seq)
+                    if (runId in endedRuns) return@update s
+                    val at = if (isStep(name)) run.wentOnToStep() else run
+                    // A load can have counted the call already. The text around it still comes in order.
+                    val next = if (event.seq <= run.stepsSeq) at else at.copy(calls = run.calls.called(name, payload.string("executionId")), stepsSeq = event.seq).heard(event.seq)
                     s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
                 }
             }
@@ -642,7 +684,7 @@ class ThreadStore(
                 mutableState.update { s ->
                     if (runId in endedRuns) return@update s
                     val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
-                    val next = run.copy(calls = run.calls.ended(payload.string("name").orEmpty(), id, failed))
+                    val next = run.copy(calls = run.calls.ended(payload.string("name").orEmpty(), id, failed), justSaved = false)
                     s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
                 }
             }
@@ -1132,6 +1174,9 @@ class ThreadStore(
         const val EVENTS_READ = 1_000L
         const val EVENTS_WAIT_MILLIS = 1_000L
 
+        /** How long after its message is saved a reply may take to end. */
+        const val SAVED_ENDS_MILLIS = 1_000L
+
         /** Stopped until the person answers, or does something at the bot's computer. */
         val WAITING = setOf("waiting_input", "waiting_takeover")
 
@@ -1147,7 +1192,7 @@ class ThreadStore(
          * either side can be ahead.
          */
         private fun caughtUp(known: LiveRun?, fresh: LiveRun, row: LiveRow?, loaded: List<ChatMessage>, cursor: Long): LiveRun {
-            val run = (known ?: fresh.copy(text = row?.text.orEmpty(), activity = row?.activity, wait = row?.wait)).let { it.copy(heardSeq = maxOf(it.heardSeq, row?.seq ?: -1)) }
+            val run = (known ?: fresh.copy(text = row?.text.orEmpty(), activity = row?.activity, wait = row?.wait, textAtStep = row?.textAtStep ?: 0, stepWaits = row?.stepWaits == true)).let { it.copy(heardSeq = maxOf(it.heardSeq, row?.seq ?: -1)) }
             return when {
                 row != null && row.calls.size >= run.calls.calls.size -> run.copy(calls = run.calls.caughtUp(row.calls), stepsSeq = maxOf(run.stepsSeq, cursor))
                 // The reply is saved with its steps; the run only has to end.
@@ -1172,7 +1217,10 @@ class ThreadStore(
         /** After the bot's message that replaces what streamed in, [withSteps] when it holds the steps too. */
         private fun LiveRun.saved(withSteps: Boolean): LiveRun {
             val calls = if (withSteps) LiveCalls() else calls
-            return copy(text = "", activity = null, wait = null, calls = calls, heardSeq = if (calls.steps.isEmpty()) -1 else heardSeq)
+            return copy(
+                text = "", activity = null, wait = null, calls = calls, heardSeq = if (calls.steps.isEmpty()) -1 else heardSeq,
+                textAtStep = 0, stepWaits = false, justSaved = composing || justSaved,
+            )
         }
 
         /**
@@ -1185,10 +1233,10 @@ class ThreadStore(
             val delta = payload.string("delta")
             val streaming = payload.bool("streaming")
             val activity = payload.bool("activity")
-            val base = if (payload.bool("reset")) run.copy(text = "", activity = null, wait = null) else run
+            val base = if (payload.bool("reset")) run.copy(text = "", activity = null, wait = null, textAtStep = 0, stepWaits = false) else run
             return when {
-                delta != null -> base.copy(text = base.text + delta, activity = null, wait = null)
-                text != null && streaming && !activity -> base.copy(text = text, activity = null, wait = null)
+                delta != null -> base.wrote(base.text + delta)
+                text != null && streaming && !activity -> base.wrote(text)
                 text != null -> base.copy(activity = text.takeIf { it.isNotBlank() }, wait = if (activity && text.isNotBlank()) modelWait(payload) else null)
                 else -> base
             }

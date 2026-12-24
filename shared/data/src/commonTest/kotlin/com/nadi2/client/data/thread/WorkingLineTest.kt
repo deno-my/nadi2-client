@@ -1,9 +1,12 @@
 package com.nadi2.client.data.thread
 
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.time.Instant
 
 /** What the row under a chat says while bots work there, from the server's events and from a load. */
@@ -131,7 +134,7 @@ class WorkingLineTest {
         val server = FakeThreadServer(this)
         val store = store(server)
         val routine = activeRun("r1", trigger = "routine", routine = "Morning brief")
-        suspend fun lineWith(vararg runs: String): WorkingLine {
+        suspend fun lineWith(vararg runs: String): WorkingLine? {
             server.json("/api/app/thread", FakeThreadServer.thread(emptyList(), extra = ""","activeRuns":[${runs.joinToString(",")}]"""))
             store.load()
             return store.line
@@ -172,12 +175,15 @@ class WorkingLineTest {
         // The model answers.
         store.on(5, "thread.progress", """{"delta":"Here","streaming":true}""")
         store.activity(6, "Searching the web: trains", runId = "r2")
-        assertEquals(WorkingLine.Activity("Searching the web: trains"), store.line)
+        assertNull(store.line, "the other's reply is being written")
 
         store.activity(7, "Waiting for model usage limit", more = ""","quotaRetryAt":1798086600000""")
         store.activity(8, "Searching the web: buses", runId = "r2")
         assertEquals(WorkingLine.Waiting(ModelWait.Quota(Instant.fromEpochMilliseconds(1_798_086_600_000))), store.line)
+        // It goes on where it was: in the middle of its reply.
         store.on(9, "run.started")
+        assertNull(store.line)
+        store.on(10, "run.completed")
         assertEquals(WorkingLine.Activity("Searching the web: buses"), store.line)
     }
 
@@ -215,5 +221,213 @@ class WorkingLineTest {
         assertEquals(WorkingLine.Waiting(ModelWait.Retry), store.line)
         store.on(21, "run.completed")
         assertEquals(WorkingLine.Activity("Searching the web: ferries"), store.line)
+    }
+
+    private suspend fun ThreadStore.write(seq: Long, words: String, runId: String = "r1") =
+        on(seq, "thread.progress", """{"delta":"$words","streaming":true}""", runId)
+
+    private suspend fun ThreadStore.saved(seq: Long, words: String, runId: String = "r1") =
+        on(seq, "thread.message.created", """{"role":"bot","messageId":"m$seq","blocks":[{"kind":"text","text":"$words"}]}""", runId)
+
+    @Test
+    fun theRowGoesWhileTheReplyIsWrittenAndComesBackForAStep() = runTest {
+        val store = store()
+        store.on(1, "run.started")
+        store.tool(2, "web_search")
+        assertEquals(step(StepKind.WEB_SEARCH), store.line)
+        store.write(3, "  ")
+        assertEquals(step(StepKind.WEB_SEARCH), store.line, "blank text says nothing yet")
+        store.write(4, "Found")
+        assertNull(store.line)
+        store.write(5, " two ferries.")
+        assertNull(store.line)
+        // What it does next is told before its call is, and stays told after that.
+        store.activity(6, "Reading a page: timetable")
+        assertEquals(WorkingLine.Activity("Reading a page: timetable"), store.line)
+        store.tool(7, "web_fetch")
+        assertEquals(WorkingLine.Activity("Reading a page: timetable"), store.line)
+        store.activity(8, "")
+        assertEquals(step(StepKind.WEB_PAGE), store.line, "the text is older than the step")
+        store.write(9, " The first is at 6.")
+        assertNull(store.line)
+        store.tool(10, "shell")
+        assertEquals(step(StepKind.COMMAND), store.line)
+    }
+
+    @Test
+    fun aReplyGoesOnWhereItWasWhenOnlyTheActivityEnds() = runTest {
+        val store = store()
+        store.on(1, "run.started")
+        store.write(2, "Found two ferries.")
+        store.on(3, "thread.progress", """{"thinkingDelta":"Hmm"}""")
+        assertNull(store.line)
+        store.activity(4, "Checking")
+        store.activity(5, "")
+        assertNull(store.line)
+        // A question to the person is a card, not a step.
+        store.tool(6, "ask_user")
+        assertNull(store.line)
+        store.on(7, "thread.progress", """{"reset":true}""")
+        assertEquals(WorkingLine.Thinking, store.line)
+    }
+
+    @Test
+    fun aToolCalledInTheMiddleOfASentenceWaitsForItsEnd() = runTest {
+        val store = store()
+        store.on(1, "run.started")
+        store.write(2, "Let me check the")
+        store.tool(3, "web_search")
+        assertEquals(step(StepKind.WEB_SEARCH), store.line)
+        store.write(4, " timetable")
+        assertEquals(step(StepKind.WEB_SEARCH), store.line)
+        store.write(5, " first.")
+        assertEquals(step(StepKind.WEB_SEARCH), store.line)
+        store.write(6, " It leaves at 6")
+        assertNull(store.line)
+    }
+
+    @Test
+    fun textSentWholeCountsFromTheLastStep() = runTest {
+        val store = store()
+        suspend fun whole(seq: Long, text: String) = store.on(seq, "thread.progress", """{"text":"$text","streaming":true}""")
+        store.on(1, "run.started")
+        whole(2, "Found two.")
+        assertNull(store.line)
+        store.tool(3, "web_search")
+        whole(4, "Found two.")
+        assertEquals(step(StepKind.WEB_SEARCH), store.line, "nothing new was written")
+        whole(5, "Found two. The first")
+        assertNull(store.line)
+        store.tool(6, "web_search")
+        whole(7, "No")
+        store.write(8, " ferries")
+        assertNull(store.line)
+    }
+
+    @Test
+    fun oneOfTwoWritingHidesTheRowOfBoth() = runTest {
+        val store = store()
+        store.on(1, "run.started")
+        store.on(2, "run.started", runId = "r2")
+        store.write(3, "Found two ferries.")
+        store.activity(4, "Searching the web: trains", runId = "r2")
+        assertNull(store.line)
+        store.tool(5, "write_file", runId = "r2")
+        assertNull(store.line)
+        // The one that writes goes on to a step, then ends.
+        store.tool(6, "shell")
+        assertEquals(step(StepKind.COMMAND), store.line)
+        store.write(7, " The first is at 6.")
+        assertNull(store.line)
+        store.on(8, "run.completed")
+        assertEquals(WorkingLine.Activity("Searching the web: trains"), store.line)
+    }
+
+    @Test
+    fun aRequestThatWaitsIsToldOfWhileTextShows() = runTest {
+        val store = store()
+        store.on(1, "run.started")
+        store.on(2, "run.started", runId = "r2")
+        store.write(3, "Found two")
+        store.activity(4, "Retrying the model request…", more = ""","modelRetry":true""")
+        assertEquals(WorkingLine.Waiting(ModelWait.Retry), store.line)
+        store.write(5, " ferries", runId = "r2")
+        assertEquals(WorkingLine.Waiting(ModelWait.Retry), store.line, "also while another writes")
+        store.activity(6, "Waiting for model usage limit", more = ""","quotaRetryAt":1798086600000""")
+        assertEquals(WorkingLine.Waiting(ModelWait.Quota(Instant.fromEpochMilliseconds(1_798_086_600_000))), store.line)
+        store.write(7, " ferries")
+        assertNull(store.line)
+    }
+
+    @Test
+    fun nothingShowsBetweenTheLastWordsAndTheFinishedMessage() = runTest {
+        val store = store()
+        store.on(1, "run.started")
+        store.tool(2, "web_search")
+        store.write(3, "Found two.")
+        store.saved(4, "Found two.")
+        assertNull(store.line)
+        assertEquals(1, store.state.value.writing.size)
+        advanceTimeBy(500)
+        assertNull(store.line)
+        store.on(5, "run.completed")
+        assertEquals(emptyList(), store.state.value.writing)
+    }
+
+    @Test
+    fun aMessageOnTheWayIsFollowedByTheRowAgain() = runTest {
+        val store = store()
+        store.on(1, "run.started")
+        store.write(2, "I will look.")
+        store.saved(3, "I will look.")
+        assertNull(store.line)
+        store.tool(4, "web_search")
+        assertEquals(step(StepKind.WEB_SEARCH), store.line)
+        // Also when nothing more is heard of it.
+        store.write(5, "One more.")
+        store.saved(6, "One more.")
+        assertNull(store.line)
+        advanceTimeBy(1_001)
+        runCurrent()
+        assertEquals(step(StepKind.WEB_SEARCH), store.line)
+    }
+
+    @Test
+    fun aReplyThatStoppedForAnAnswerIsNotBeingWrittenWhenItGoesOn() = runTest {
+        val store = store()
+        store.on(1, "run.started")
+        store.write(2, "Which one")
+        store.on(3, "run.waiting_input")
+        store.on(4, "run.started")
+        assertEquals(WorkingLine.Thinking, store.line)
+        store.write(5, "The early one")
+        assertNull(store.line)
+    }
+
+    @Test
+    fun theRowStaysWhereRepliesAreNotShownAsTheyAreWritten() = runTest {
+        val store = store()
+        store.on(1, "run.started")
+        store.write(2, "Found two.")
+        assertEquals(WorkingLine.Thinking, workingLine(store.state.value.writing, streamed = false))
+        store.saved(3, "Found two.")
+        assertEquals(WorkingLine.Thinking, workingLine(store.state.value.writing, streamed = false))
+    }
+
+    @Test
+    fun aChatOpenedMidwayKnowsWhetherTheReplyIsBeingWritten() = runTest {
+        val steps = """{"kind":"steps","steps":[{"label":"Web search","count":1}]}"""
+        suspend fun opened(blocks: String): ThreadStore {
+            val server = FakeThreadServer(this)
+            server.json("/api/app/thread", FakeThreadServer.thread(listOf(liveRow("r1", 9, "[$blocks]")), extra = ""","activeRuns":[${activeRun("r1")}]"""))
+            return store(server).also { it.load() }
+        }
+        assertNull(opened("""$steps,{"kind":"progress","text":"Found two"}""").line)
+        assertEquals(step(StepKind.WEB_SEARCH), opened("""{"kind":"text","text":"I will look."},$steps""").line)
+        val waits = opened("""{"kind":"progress","text":"Let me","pendingToolNames":["web_search"]}""")
+        assertEquals(step(StepKind.WEB_SEARCH), waits.line)
+        waits.write(21, " look.")
+        assertEquals(step(StepKind.WEB_SEARCH), waits.line)
+        waits.write(22, " Found two")
+        assertNull(waits.line)
+        val busy = opened("""{"kind":"text","text":"I will look."},$steps,{"kind":"progress","text":"Found two"},{"kind":"progress","text":"Checking","activity":true}""")
+        assertEquals(WorkingLine.Activity("Checking"), busy.line)
+        busy.activity(21, "")
+        assertNull(busy.line, "back at the text under it")
+    }
+
+    /** A load is ahead of the stream after a reconnect, which then tells of the same call. */
+    @Test
+    fun aStepALoadKnewOfFirstStillEndsTheText() = runTest {
+        val server = FakeThreadServer(this)
+        val store = store(server)
+        store.on(1, "run.started")
+        store.write(2, "I will look.")
+        val row = liveRow("r1", 5, """[{"kind":"text","text":"I will look."},{"kind":"steps","steps":[{"label":"Web search","count":1}]}]""")
+        server.json("/api/app/thread", FakeThreadServer.thread(listOf(row), extra = ""","activeRuns":[${activeRun("r1")}]"""))
+        store.load()
+        store.tool(3, "web_search")
+        assertEquals(step(StepKind.WEB_SEARCH), store.line)
+        assertEquals(1, store.state.value.runs.single().steps.single().count)
     }
 }
