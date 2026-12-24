@@ -50,12 +50,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -68,12 +66,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
@@ -154,15 +152,18 @@ private fun menuWidth(): androidx.compose.ui.unit.Dp {
     return if (Nadi2Theme.isDesktop) (if (react) REACT_MENU_WIDTH else MENU_WIDTH) else (if (react) TOUCH_REACT_MENU_WIDTH else TOUCH_MENU_WIDTH)
 }
 
-/** Between the menu and the button or bubble it opens from. */
+/** Between the menu on touch and the bubble it opens from. */
 private val MENU_GAP = 8.dp
+
+/** Between the menu on a computer and the button it opens from, and around it in the window. */
+private val MENU_BUTTON_GAP = 2.dp
+private val MENU_MARGIN = 8.dp
 
 /**
  * A bubble on its side of the transcript, no wider than [fraction] of it, with the message menu
  * when there is [copyText]. On a computer the text can be selected, and Copy then takes only the
- * selection, as Quote does. The menu opens beside the bubble (under it when the window has no room there, so it
- * never covers the message) from a right-click or from the button that shows while the pointer is
- * over the message. On touch it opens under the bubble from a long press; Select text in it lets
+ * selection, as Quote does. The menu opens under the button that shows while the pointer is over
+ * the message, or at the pointer from a right-click. On touch it opens under the bubble from a long press; Select text in it lets
  * the text be selected, with a menu beside it.
  */
 @Composable
@@ -189,6 +190,8 @@ internal fun BubbleSlot(
 @Composable
 private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bubble: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }
+    // Where in the bubble the right-click was that opened the menu; null when the button did.
+    var clicked by remember { mutableStateOf<IntOffset?>(null) }
     val selection = rememberSelectionState()
     // Read at the press: the button and the menu both take the focus, which drops the selection.
     var selected by remember { mutableStateOf(emptyList<AnnotatedString>()) }
@@ -210,10 +213,10 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     var focused by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val window = LocalWindowInfo.current
-    val menuWide = menuWidth()
-    val menuRoom = with(LocalDensity.current) { (menuWide + MENU_GAP).toPx() }
-    var roomBeside by remember { mutableStateOf(true) }
+    val density = LocalDensity.current
+    val position = remember(density, atEnd, clicked) {
+        with(density) { PointerMenuPosition(atEnd, clicked, gap = MENU_BUTTON_GAP.roundToPx(), margin = MENU_MARGIN.roundToPx()) }
+    }
     // Level with the first line of the message.
     val lineHeight = with(LocalDensity.current) { Nadi2Theme.type.body.lineHeight.toDp() }
     val moreTop = Nadi2Theme.dimens.bubblePadding.calculateTopPadding() + (lineHeight - Nadi2Layout.controlHeightSm) / 2
@@ -223,25 +226,24 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
                 .padding(top = moreTop.coerceAtLeast(0.dp))
                 .alpha(if (hovered || focused || open) 1f else 0f)
                 .beforePress(readSelection)
-                .onFocusChanged { focused = it.hasFocus }
-                .onGloballyPositioned {
-                    val button = it.boundsInWindow(clipBounds = false)
-                    roomBeside = if (atEnd) button.left >= menuRoom else button.right + menuRoom <= window.containerSize.width
-                },
+                .onFocusChanged { focused = it.hasFocus },
         ) {
-            MoreButton(onClick = { open = true })
-            val beside = if (atEnd) -(menuWide + MENU_GAP) else Nadi2Layout.controlHeightSm + MENU_GAP
-            MessageMenu(open && roomBeside, copyText, selected, DpOffset(beside, -Nadi2Layout.controlHeightSm), onDismiss = close)
+            MoreButton(onClick = {
+                clicked = null
+                open = true
+            })
+            MessageMenu(open && clicked == null, copyText, selected, position, onDismiss = close)
         }
     }
     Row(Modifier.hoverable(interaction), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (atEnd) more()
-        Box(Modifier.weight(1f, fill = false).then(width).testTag(BUBBLE_TAG).onSecondaryPress {
+        Box(Modifier.weight(1f, fill = false).then(width).testTag(BUBBLE_TAG).onSecondaryPress { at ->
             readSelection()
+            clicked = at.round()
             open = true
         }) {
             SelectionContainer(selection) { bubble() }
-            MessageMenu(open && !roomBeside, copyText, selected, DpOffset(0.dp, MENU_GAP), onDismiss = close)
+            MessageMenu(open && clicked != null, copyText, selected, position, onDismiss = close)
         }
         if (!atEnd) more()
     }
@@ -270,7 +272,9 @@ private fun TouchBubble(copyText: String, atEnd: Boolean, width: Modifier, bubbl
     ) {
         bubble()
         ReplyArrow()
-        MessageMenu(open, copyText, emptyList(), DpOffset(0.dp, MENU_GAP), onSelectText = { selecting.start(message) }) { open = false }
+        // It stays clear of the status bar and the home indicator.
+        val position = with(LocalDensity.current) { MenuPosition(IntOffset(0, MENU_GAP.roundToPx()), margin = 48.dp.roundToPx()) }
+        MessageMenu(open, copyText, emptyList(), position, onSelectText = { selecting.start(message) }) { open = false }
     }
 }
 
@@ -356,19 +360,13 @@ private fun MoreButton(onClick: () -> Unit) {
  */
 @Suppress("DEPRECATION") // LocalClipboard needs a platform ClipEntry; the text clipboard works on every target.
 @Composable
-private fun MessageMenu(expanded: Boolean, copyText: String, selected: List<AnnotatedString>, offset: DpOffset, onSelectText: (() -> Unit)? = null, onDismiss: () -> Unit) {
+private fun MessageMenu(expanded: Boolean, copyText: String, selected: List<AnnotatedString>, position: PopupPositionProvider, onSelectText: (() -> Unit)? = null, onDismiss: () -> Unit) {
     if (!expanded) return
-    val desktop = Nadi2Theme.isDesktop
     val clipboard = LocalClipboardManager.current
     val onCopied = LocalOnCopied.current
     val onQuote = LocalOnQuote.current
     val actions = LocalMessageActions.current
     val width = menuWidth()
-    val density = LocalDensity.current
-    // On touch the menu also stays clear of the status bar and the home indicator.
-    val position = with(density) {
-        MenuPosition(IntOffset(offset.x.roundToPx(), offset.y.roundToPx()), margin = (if (desktop) 8.dp else 48.dp).roundToPx())
-    }
     Popup(popupPositionProvider = position, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         // The menu takes the focus to hear Escape and the arrow keys: Android's Popup has no key handler of its own.
         val focus = LocalFocusManager.current
@@ -448,6 +446,29 @@ internal class MenuPosition(private val offset: IntOffset, private val margin: I
             x.coerceIn(0, (windowSize.width - width).coerceAtLeast(0)),
             y.coerceIn(margin, (windowSize.height - margin - height).coerceAtLeast(margin)),
         )
+    }
+}
+
+/**
+ * The message menu on a computer: [gap] under its button, on the side of it that is away from the
+ * bubble, or at [clicked] in the bubble. Without room underneath it goes above; it stays [margin]
+ * inside the window.
+ */
+internal class PointerMenuPosition(private val atEnd: Boolean, private val clicked: IntOffset?, private val gap: Int, private val margin: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val (width, height) = popupContentSize
+        val right = windowSize.width - margin
+        val bottom = windowSize.height - margin
+        val from = if (clicked == null) anchorBounds else IntRect(anchorBounds.topLeft + clicked, IntSize.Zero)
+        val between = if (clicked == null) gap else 0
+        val x = when {
+            clicked != null -> if (from.left + width <= right) from.left else from.left - width
+            atEnd -> from.right - width
+            else -> from.left
+        }
+        val under = from.bottom + between
+        val y = if (under + height <= bottom) under else from.top - between - height
+        return IntOffset(x.coerceIn(margin, (right - width).coerceAtLeast(margin)), y.coerceIn(margin, (bottom - height).coerceAtLeast(margin)))
     }
 }
 

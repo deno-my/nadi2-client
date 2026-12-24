@@ -207,6 +207,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On a computer, a message's menu opens at its "..." button, under it or over it when there is no room below. In a narrow window it opened at the other end of the message. A right-click opens it at the pointer.
 - A file in Artifacts opens again when the Space shown last on this device is one you have left or belongs to another account. The list came from the right Space, but the file was looked for in the old one and could not be loaded. This is for pictures, text, pages, PDFs and any other file, on a Mac and an iPhone.
 - A model the server no longer lists shows a name, such as DeepSeek V4.1 Flash 1017, in place of its id.
 - The bot's picture on an iPhone notification shows whole: no corner of it is cut off by the circle.

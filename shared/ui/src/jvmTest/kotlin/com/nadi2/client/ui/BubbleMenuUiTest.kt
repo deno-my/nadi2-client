@@ -31,6 +31,7 @@ import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -46,6 +47,12 @@ import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -53,6 +60,7 @@ import com.nadi2.client.ui.components.BUBBLE_TAG
 import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.MENU_TAG
+import com.nadi2.client.ui.components.PointerMenuPosition
 import com.nadi2.client.ui.components.UserBubble
 import com.nadi2.client.ui.theme.BubbleColors
 import com.nadi2.client.ui.theme.Nadi2FormFactor
@@ -109,12 +117,12 @@ class BubbleMenuUiTest {
     }
 
     @Test
-    fun rightClickOnYourMessageCopiesItAndLeavesItInView() = runComposeUiTest {
+    fun yourMessageIsCopiedTooAndTheButtonsMenuLeavesItInView() = runComposeUiTest {
         show(Nadi2FormFactor.DESKTOP) { UserBubble("Plan *my* week", BubbleColors(Color.Black, Color.White), copyText = "Plan *my* week") }
         onNodeWithText("Plan *my* week").performMouseInput { rightClick() }
-        val menu = onNodeWithText("Copy").getUnclippedBoundsInRoot()
-        assertTrue(menu.right <= onNodeWithTag(BUBBLE_TAG).getUnclippedBoundsInRoot().left)
         copyFromTheMenu("Plan *my* week")
+        onNodeWithContentDescription("Message options").performClick()
+        assertTrue(menu().right <= onNodeWithTag(BUBBLE_TAG).getUnclippedBoundsInRoot().left)
     }
 
     @Test
@@ -187,17 +195,79 @@ class BubbleMenuUiTest {
         assertEquals("First line\nSecond line\na\nb\none\ntwo", selectionClipboard.copied)
     }
 
-    @Test
-    fun withNoRoomBesideTheReplyTheMenuOpensUnderIt() = runComposeUiTest {
-        val long = "A long reply that fills its bubble to the edge. ".repeat(8).trim()
-        setContent {
-            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
-                Box(Modifier.fillMaxWidth().padding(start = 300.dp)) { BotBubble(copyText = long) { MarkdownContent(long) } }
+    private val long = "A long reply that fills its bubble to the edge. ".repeat(8).trim()
+
+    /** A message of each side in a window that has no room beside a long one, [from] the top. */
+    private fun ComposeUiTest.showLong(atEnd: Boolean, from: Dp = 100.dp) = setContent {
+        Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+            Box(Modifier.fillMaxWidth().padding(top = from).then(if (atEnd) Modifier.padding(end = 300.dp) else Modifier.padding(start = 300.dp))) {
+                if (atEnd) UserBubble(long, BubbleColors(Color.Black, Color.White), copyText = long) else BotBubble(copyText = long) { MarkdownContent(long) }
             }
         }
-        onNodeWithText(long).performMouseInput { rightClick() }
+    }
+
+    private fun ComposeUiTest.menu() = onNodeWithTag(MENU_TAG).getUnclippedBoundsInRoot()
+
+    private fun ComposeUiTest.openFromTheButton() = onNodeWithContentDescription("Message options").run {
+        performClick()
+        getUnclippedBoundsInRoot()
+    }
+
+    private fun ComposeUiTest.assertInWindow(menu: DpRect) {
+        val window = onAllNodes(isRoot())[0].getUnclippedBoundsInRoot()
+        assertTrue(menu.left >= 8.dp && menu.top >= 8.dp && menu.right <= window.right - 8.dp && menu.bottom <= window.bottom - 8.dp, "menu $menu in $window")
+    }
+
+    /** With no room beside the bubble it used to open under it, far from the button. */
+    @Test
+    fun theMenuOpensRightUnderItsButtonAlsoInANarrowWindow() {
+        for (atEnd in listOf(false, true)) runComposeUiTest {
+            showLong(atEnd)
+            val button = openFromTheButton()
+            val menu = menu()
+            assertEquals(button.bottom + 2.dp, menu.top)
+            assertTrue(menu.left < button.right && menu.right > button.left, "menu $menu, button $button")
+            assertInWindow(menu)
+        }
+    }
+
+    @Test
+    fun nearTheBottomTheMenuOpensAboveItsButton() {
+        for (atEnd in listOf(false, true)) runComposeUiTest {
+            showLong(atEnd, from = 740.dp)
+            val button = openFromTheButton()
+            val menu = menu()
+            assertEquals(button.top - 2.dp, menu.bottom)
+            assertTrue(menu.left < button.right && menu.right > button.left, "menu $menu, button $button")
+            assertInWindow(menu)
+        }
+    }
+
+    @Test
+    fun aRightClickOpensTheMenuAtThePointer() = runComposeUiTest {
+        showLong(atEnd = false)
+        onNodeWithTag(BUBBLE_TAG).performMouseInput { rightClick(Offset(40.dp.toPx(), 30.dp.toPx())) }
         val bubble = onNodeWithTag(BUBBLE_TAG).getUnclippedBoundsInRoot()
-        assertTrue(onNodeWithText("Copy").getUnclippedBoundsInRoot().top >= bubble.bottom)
+        assertEquals(bubble.left + 40.dp to bubble.top + 30.dp, menu().let { it.left to it.top })
+    }
+
+    @Test
+    fun theMenuGoesToTheSideWithRoom() {
+        val place = { atEnd: Boolean, clicked: IntOffset?, button: IntRect ->
+            PointerMenuPosition(atEnd, clicked, gap = 2, margin = 8).calculatePosition(button, IntSize(400, 300), LayoutDirection.Ltr, IntSize(200, 120))
+        }
+        val button = IntRect(IntOffset(100, 50), IntSize(28, 28))
+        assertEquals(IntOffset(100, 80), place(false, null, button))
+        assertEquals(IntOffset(192, 80), place(false, null, button.translate(200, 0)))
+        // Your own message is on the button's right.
+        assertEquals(IntOffset(128, 80), place(true, null, button.translate(200, 0)))
+        assertEquals(IntOffset(8, 80), place(true, null, button))
+        assertEquals(IntOffset(100, 78), place(false, null, button.translate(0, 150)))
+        // A pointer has the menu at it, on whichever side has room.
+        assertEquals(IntOffset(110, 60), place(false, IntOffset(10, 10), button))
+        assertEquals(IntOffset(110, 100), place(false, IntOffset(210, 170), button))
+        // A window too low for it shows its top.
+        assertEquals(8, PointerMenuPosition(false, null, 2, 8).calculatePosition(button, IntSize(400, 100), LayoutDirection.Ltr, IntSize(200, 120)).y)
     }
 
     private val message = "First line\n\nSecond line"
