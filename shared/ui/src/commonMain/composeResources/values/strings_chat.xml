@@ -7,13 +7,15 @@
     <string name="chat_offline">You are offline. New messages will show when you are back online.</string>
     <string name="chat_say_hello">Say hello to %1$s.</string>
     <string name="chat_composer_placeholder">Message %1$s</string>
+    <!-- The line where the unread messages start; the longer words are for screen readers. -->
+    <string name="chat_new">New</string>
+    <string name="chat_new_messages">New messages</string>
     <string name="chat_sending">Sending</string>
     <string name="chat_queued">Queued</string>
     <string name="chat_not_sent">Not sent. Tap to retry</string>
     <string name="chat_delete">Delete</string>
     <string name="chat_bot_fallback_name">Bot</string>
     <string name="chat_failure_unreachable_title">Could not reach the model</string>
-    <string name="chat_failure_unreachable_text">Check your connection, then try again.</string>
     <string name="chat_failure_stopped_title">Reply stopped</string>
     <string name="chat_failure_stopped_text">You can ask again, or try again.</string>
     <string name="chat_failure_unfinished_title">The reply did not finish</string>
@@ -25,6 +27,14 @@
     <string name="chat_remove_quote">Remove quote</string>
     <string name="chat_message_options">Message options</string>
     <string name="chat_copy_code">Copy code</string>
+    <!-- A table in a reply. -->
+    <string name="chat_table">Table</string>
+    <string name="chat_table_copy">Copy rows</string>
+    <string name="chat_table_expand">Expand table</string>
+    <string name="chat_table_download">Download CSV</string>
+    <string name="chat_table_close">Close table</string>
+    <string name="chat_diagram">Diagram</string>
+    <string name="chat_diagram_copy">Copy diagram source</string>
     <string name="chat_tool_done">Done</string>
     <string name="chat_tool_failed">Failed</string>
     <!-- The tools a reply used: "5 steps, 1 failed, 12s" over the reply, then one row for each tool. -->
@@ -54,6 +64,10 @@
     <string name="chat_step_stopped">Stopped</string>
     <string name="chat_step_some_failed">%1$d of %2$d failed</string>
     <string name="chat_page">Page</string>
+    <!-- After a long paste: the first line is for screen readers. -->
+    <string name="chat_paste_large">Large text pasted inline</string>
+    <string name="chat_paste_as_file">Attach as file</string>
+    <string name="chat_paste_inline">Keep inline</string>
     <string name="chat_uploading">Uploading</string>
     <string name="chat_attach">Attach</string>
     <string name="chat_stop">Stop</string>
@@ -118,4 +132,25 @@
     <string name="pins_you">You</string>
     <string name="pins_detail">%1$s, %2$s</string>
     <string name="chat_bots_paused">Your subscription has ended, so your bots are paused. Resubscribe to keep running bots.</string>
+    <string name="composer_chat_settings">Chat Settings</string>
+    <string name="composer_settings_general">Settings: General</string>
+    <string name="composer_settings_usage">Settings: Usage</string>
+    <string name="composer_side_chat">Side chat</string>
+    <string name="composer_remove_skill">Remove skill %1$s</string>
+    <string name="side_chat_close">Close side chat</string>
+    <string name="side_chat_needs_message">Send a message before starting a side chat.</string>
+    <string name="side_chat_text_only">Open Side chat first to attach files or reply.</string>
+    <string name="side_chat_not_started">Couldn’t start the side chat.</string>
+    <string name="quote_chip">Quote: %1$s</string>
+    <string name="quote_chip_open">Show the passage</string>
+    <string name="quote_show_in_chat">Show in chat</string>
+    <string name="quote_remove">Remove</string>
+    <string name="quote_open">Open</string>
+    <string name="quote_closed">Closed</string>
+    <string name="quote_too_many">A reply can quote up to %1$d passages.</string>
+    <string name="quote_too_long">What you say about a quote can be up to %1$d characters.</string>
+    <plurals name="quote_count">
+        <item quantity="one">%1$d quote</item>
+        <item quantity="other">%1$d quotes</item>
+    </plurals>
 </resources>

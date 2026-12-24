@@ -21,7 +21,10 @@ import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.CardError
 import com.nadi2.client.data.thread.CardSend
 import com.nadi2.client.data.thread.ChoiceOption
+import com.nadi2.client.data.thread.DraftEdit
+import com.nadi2.client.data.thread.DraftKind
 import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.data.thread.OutgoingDraft
 import com.nadi2.client.data.thread.ToolField
 import com.nadi2.client.data.thread.ToolQuestionStatus
 import com.nadi2.client.ui.ChatTimeLabels
@@ -63,6 +66,37 @@ class CardsUiTest {
         onNodeWithText("Deny").performClick()
         onNodeWithText("Allow once").performClick()
         assertEquals(listOf("always", "deny", "allow"), answers)
+    }
+
+    private val email = OutgoingDraft("Gmail", DraftKind.EMAIL, DraftEdit("team@example.com", "Penang trip plan", "Hi all"), allowChoices = listOf("team@example.com"))
+
+    @Test
+    fun aDraftIsChangedBeforeItIsSent() = runComposeUiTest {
+        val answers = mutableListOf<String>()
+        val ask = MessagePart.Ask("Send it?", approval = true, actions = approval.actions, draft = email)
+        show { DraftCard(ask, email, CardAccess.OPEN, null, { DraftFormState(email) }, { answers += it }) }
+        onNodeWithText("Gmail draft").assertExists()
+        onNodeWithContentDescription("To").performTextReplacement("team@")
+        onNodeWithText("Send").assertIsNotEnabled()
+        onNodeWithContentDescription("To").performTextReplacement("aina@example.com")
+        onNodeWithContentDescription("Message").performTextReplacement("Hi Aina")
+        onNodeWithText("Always allow sending to team@example.com").performClick()
+        onNodeWithText("Send").performClick()
+        assertEquals(
+            """{"outgoingDraft":{"kind":"email","to":"aina@example.com","subject":"Penang trip plan","body":"Hi Aina"},"alwaysAllow":["team@example.com"]}""",
+            answers.single(),
+        )
+        onNodeWithText("Discard").performClick()
+        assertEquals("deny", answers.last())
+    }
+
+    @Test
+    fun anAnsweredDraftShowsWhatWentAndTakesNoChange() = runComposeUiTest {
+        show { DraftCard(MessagePart.Ask("Send it?", approval = true, answered = true, answer = "allow", draft = email), email, CardAccess.CLOSED, null, { DraftFormState(email) }, {}) }
+        onNodeWithText("Hi all").assertExists()
+        onNodeWithText("Approved").assertExists()
+        onNodeWithText("Send").assertDoesNotExist()
+        onNode(hasSetTextAction()).assertDoesNotExist()
     }
 
     @Test

@@ -89,8 +89,31 @@ class CardsTest {
         val ask = assertIs<MessagePart.Ask>(
             part("""$approval,"outgoingDraft":{"source":"Gmail","values":{"kind":"email","to":"t@example.com","subject":"Hi","body":"B"},"keys":{"to":"to","body":"body"}}}"""),
         )
-        assertEquals("""{"outgoingDraft":{"kind":"email","to":"t@example.com","subject":"Hi","body":"B"}}""", ask.answerFor(ask.actions.first()))
-        assertEquals("deny", ask.answerFor(ask.actions.last()))
+        val draft = ask.draft!!
+        assertEquals("""{"outgoingDraft":{"kind":"email","to":"t@example.com","subject":"Hi","body":"B"}}""", draft.answer(draft.written))
+        assertTrue(draft.takes(draft.written))
+        assertFalse(draft.takes(draft.written.copy(to = "t@example")))
+        assertFalse(draft.takes(draft.written.copy(subject = " ", body = "")))
+    }
+
+    @Test
+    fun aDraftsAnswerRepeatsWhatTheCardShowsAndWhatIsTicked() {
+        val fixed = """[{"key":"to","role":"to","values":["a@example.com","b@example.com"]},{"key":"thread_id","role":"original","values":["id1"]}]"""
+        val email = assertIs<MessagePart.Ask>(
+            part("""$approval,"outgoingDraft":{"source":"Gmail","values":{"kind":"email","to":"a@example.com","subject":"Hi","body":"B"},"keys":{"body":"body"},"fixed":$fixed,"allowable":["a@example.com","b@example.com"]}}"""),
+        ).draft!!
+        // The message it answers has only an id, which says nothing to a person.
+        assertEquals(listOf(DraftField(DraftField.Role.TO, "a@example.com, b@example.com")), email.fixed)
+        assertEquals(
+            """{"outgoingDraft":{"kind":"email","to":"a@example.com","subject":"Hi","body":"New"},"fixed":$fixed,"alwaysAllow":["b@example.com"]}""",
+            email.answer(email.written.copy(body = "New"), setOf("b@example.com")),
+        )
+
+        val post = assertIs<MessagePart.Ask>(
+            part("""$approval,"outgoingDraft":{"source":"Slack","values":{"kind":"post","replyTo":"p1","body":"B"},"keys":{"body":"body"},"allowDestination":{"service":"slack","id":"C1","label":"#trips","wholeChannel":true}}}"""),
+        ).draft!!
+        assertEquals("""{"outgoingDraft":{"kind":"post","replyTo":"p1","body":"B"},"alwaysAllowDestination":true}""", post.answer(post.written, setOf("#trips")))
+        assertFalse(post.takes(post.written.copy(body = " ")))
     }
 
     @Test

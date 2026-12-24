@@ -20,9 +20,6 @@ import kotlin.time.Instant
 /** One button or option of an ask card. [outcome] is `created` or `cancelled` where the server names one. */
 data class AskAction(val id: String, val label: String, val outcome: String? = null)
 
-/** An email or message a bot wants to send. The server takes [values] back as the approval. */
-data class OutgoingDraft(val source: String, val to: String, val subject: String?, val body: String, val values: JsonObject)
-
 /** One change to a routine, as the server names its [field]. */
 data class RoutineChange(val field: String, val before: JsonPrimitive?, val after: JsonPrimitive?)
 
@@ -230,11 +227,6 @@ internal fun unescaped(text: String): String = text.replace(ESCAPED, "$1")
 
 private val ESCAPED = Regex("""\\([\\`*_{}\[\]()#+\-.!|>~<])""")
 
-private fun draftOf(o: JsonObject): OutgoingDraft? {
-    val values = o["values"] as? JsonObject ?: return null
-    return OutgoingDraft(o.str("source").orEmpty(), values.str("to").orEmpty(), values.str("subject"), values.str("body").orEmpty(), values)
-}
-
 /** A `tool_question` block as a card, or null when its form holds a field this app does not know. */
 internal fun toolQuestionPart(o: JsonObject): MessagePart.ToolQuestion? {
     val question = o["question"] as? JsonObject ?: return null
@@ -276,8 +268,8 @@ private fun plainNumber(value: JsonPrimitive): String? = value.doubleOrNull?.let
     if (number % 1.0 == 0.0 && number > -1e15 && number < 1e15) number.toLong().toString() else value.contentOrNull
 }
 
-private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
-private fun JsonObject.bool(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull == true
+internal fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+internal fun JsonObject.bool(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull == true
 private fun JsonObject.objects(key: String): List<JsonObject> = (this[key] as? JsonArray).orEmpty().mapNotNull { it: JsonElement -> it as? JsonObject }
 
 /** Why an answer did not go through. */

@@ -52,12 +52,12 @@ import com.nadi2.client.data.thread.toolFormValues
 import com.nadi2.client.ui.ChatTimeLabels
 import com.nadi2.client.ui.chatTimeLabels
 import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.CheckRow
 import com.nadi2.client.ui.components.DropdownChoice
 import com.nadi2.client.ui.components.Nadi2Dropdown
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.Nadi2TextField
-import com.nadi2.client.ui.components.CheckRow
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.*

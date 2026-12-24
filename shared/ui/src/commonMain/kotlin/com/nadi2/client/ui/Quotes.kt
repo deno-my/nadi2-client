@@ -1,8 +1,10 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -13,21 +15,37 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.ChatMessage
+import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
+import com.nadi2.client.data.thread.QuotedPassage
 import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.copyText
-import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_remove_quote
+import com.nadi2.client.ui.resources.quote_chip
+import com.nadi2.client.ui.resources.quote_closed
+import com.nadi2.client.ui.resources.quote_open
+import com.nadi2.client.ui.resources.quote_show_in_chat
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -41,7 +59,9 @@ private val MARKS = Regex("""\*\*|__|[*`]""")
 /** Quotes [selected], or the message itself when nothing in it is selected. Null when it says nothing. */
 internal fun ChatMessage.quote(selected: String?): ReplyQuote? {
     if (!selected.isNullOrBlank()) return ReplyQuote(id, selected.trim())
-    val line = parts.copyText().lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return null
+    val said = parts.copyText().ifBlank { quotes.firstOrNull()?.let { it.comment ?: it.text }.orEmpty() }
+        .ifBlank { parts.firstNotNullOfOrNull { it as? MessagePart.Helper }?.name.orEmpty() }
+    val line = said.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return null
     val shown = if (role == MessageRole.BOT) line.trimStart('#', '>', ' ').replace(LINK, "$1").replace(MARKS, "") else line
     return ReplyQuote(id, shown, whole = true)
 }
@@ -60,6 +80,41 @@ internal fun ComposerQuote(text: String, onRemove: () -> Unit) {
         Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.chat_remove_quote), onRemove, tint = colors.mutedForeground, iconSize = 15.dp, size = if (Nadi2Theme.isDesktop) 28.dp else 40.dp)
     }
 }
+
+/** In a sent message's bubble: each passage it quotes, opened by a press, with its comment under it. */
+@Composable
+internal fun QuotedPassages(quotes: List<QuotedPassage>, ink: Color, onShowInChat: ((messageId: String) -> Unit)?) {
+    val type = Nadi2Theme.type
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (quote in quotes) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            var open by remember(quote) { mutableStateOf(false) }
+            val state = stringResource(if (open) Res.string.quote_open else Res.string.quote_closed)
+            val said = stringResource(Res.string.quote_chip, quote.text)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.weight(1f, fill = false).clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button) { open = !open }.semantics {
+                        contentDescription = said
+                        stateDescription = state
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Nadi2Icon(Nadi2Icons.Quote, 13.dp, ink.copy(alpha = 0.85f), Modifier.padding(top = 3.dp))
+                    Text(
+                        if (open) quote.text else quote.text.replace(SPACES, " "), Modifier.weight(1f, fill = false).testTag(QUOTE_TAG),
+                        color = ink.copy(alpha = 0.9f), style = type.secondary, maxLines = if (open) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Nadi2Icon(if (open) Nadi2Icons.ChevronUp else Nadi2Icons.ChevronDown, 13.dp, ink.copy(alpha = 0.85f), Modifier.padding(top = 3.dp))
+                }
+                if (open && onShowInChat != null) {
+                    Nadi2IconButton(Nadi2Icons.CornerUpLeft, stringResource(Res.string.quote_show_in_chat), { onShowInChat(quote.messageId) }, tint = ink, iconSize = 14.dp, size = 22.dp)
+                }
+            }
+            quote.comment?.let { Text(AnnotatedString(it).findMarked(0), color = ink, style = type.body) }
+        }
+    }
+}
+
+private val SPACES = Regex("""\s+""")
 
 /** Over a sent message: the passage it answers. */
 @Composable

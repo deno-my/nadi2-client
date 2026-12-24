@@ -111,13 +111,29 @@ The pages before the chat list use `components/Forms.kt`: `SkyCard` (the card on
 
 `MenuRequest` describes a menu once; a computer draws it at the pointer, 188 wide with a second menu beside it, and a phone draws it as a card 262 wide that goes to the second menu in place. Groups are parted by a line, the choice in force has a check, and one that deletes for good is red. `ConfirmDialog` asks before archiving, clearing and deleting. `NameDialog` asks for a name.
 
+A quoted passage in the composer (`CiteTextField`) is a chip in the bot's colour at 15%, 22 high on a computer and 26 on touch, its label on the words' own line. A press opens the passage over it, with Show in chat and Remove. In a sent bubble each passage is one line with the quote mark, opened by a press, and its comment stands under it.
+
+The list for `/` and `@` (`ComposerPicker`) lies over the composer and is as wide. It never takes the focus. On a computer the row the keys or the pointer are on is white on blue; a phone lights none.
+
 ## Pages and videos
 
 A saved page is a card in the chat (`PagePreviewCard`), up to 560 wide, with the top of the page over a footer with its icon, title and time. The preview is 630/1200 of the width high; the page is laid out at the card's width divided by 0.75 on a computer and 0.6 on touch, and fades out at the bottom while there is more. On a computer the wheel scrolls it, down to 1200 points; on touch it does not scroll. While it loads, grey shapes hold the card's final size. Pages are light in both themes for now. The preview is a picture: `PagePreviews` draws the page once in a web view out of sight and keeps the last 24. The web, Windows, Linux and Intel Macs have no preview, and the card is one line (`PageCard`).
 
 On a computer a page opens at the right of the chat, which narrows to 380, with Download, Share, full size and close in a bar 44 high; with no room for both it covers the chat. On a phone it takes the messages' place, with the composer still there. The page is drawn by the system's web view with no session of the app's (`PageWeb`). On a Mac that view lies over the window, so anything drawn over the page must call `CoversNativeViews`.
 
+A side chat (`SideChatPane`) takes the page's place at the right, 380 wide, with its name and a close button in a bar as high as the chat's. The profile, a page, a side chat and a helper's work close one another. On a phone it slides over the chat.
+
+A helper's work (`HelperPane`) opens the same way from its card (`HelperCard`): the task as a grey message at the right, the tools as in a reply, and what it says as the bot's message, with Reply, Stop and View files in chat under them. In a side chat it opens under the card.
+
+Cards about skills, tool servers and the bot's computer (`WorkCards.kt`) are `CardShell`s whose state and calls live in `ChatCards`, one for each open chat, so scrolling away loses nothing. A card whose route the server lacks keeps the line that says to use the web, as calls and connected app views do. A computer card shows a picture of the screen; controlling it opens the bot's chat on the web. Once answered it is one quiet line (`SettledRow`), like an answered permission.
+
+A link from a chat goes through `LinkPrompt`: the server's own pages, mail and phone links open at once, a trusted site too, and anything else asks first, with the host in full ink and look-alike letters shown as `xn--` names. The button that trusts the site names it and never cuts the name off. Things in a chat open links with `LocalUriHandler`, so they need nothing of their own.
+
 A video shows its first picture, its length, name and size, and plays over the window (`VideoStage`). Space plays and pauses, the left and right arrows skip 5 seconds and Escape closes. At full screen the controls go away while it plays. macOS (Apple silicon) and iOS play videos in the app; elsewhere a video is a file card.
+
+## Tables, diagrams and maths
+
+A table and a diagram in a reply have the same bar over them as a code block: what it is at the left, Copy at the right, and for a table Expand. A diagram takes its colours from the tokens, shrinks to fit its bubble down to 80% and then scrolls sideways. A formula in a line sits on the line's baseline; one of its own is centred. All are shown as their source until they are drawn.
 
 ## Avatars
 

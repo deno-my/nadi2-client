@@ -3,6 +3,7 @@ package com.nadi2.client.ui
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.thread.ChatApi
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.ComposerFiles
 import com.nadi2.client.data.thread.PinsStore
@@ -36,7 +37,13 @@ internal class FakeChat(
     var pins: String = "[]",
     /** The status `POST /thread/pin` answers with, and its body. */
     var pinAnswer: Pair<HttpStatusCode, String> = HttpStatusCode.OK to """{"ok":true}""",
+    /** The seq read up to before the chat was opened, as `POST /thread/read` answers. */
+    private val unreadAfterSeq: Int? = null,
 ) {
+    /** What other paths answer, in place of `{"ok":true}`; a status other than 200 is a refusal. */
+    val answers = java.util.concurrent.ConcurrentHashMap<String, Pair<HttpStatusCode, String>>()
+    /** Paths that never answer. */
+    val silent = CopyOnWriteArrayList<String>()
     val pinCalls = CopyOnWriteArrayList<JsonObject>()
     /** Other requests with a body: their path and body. */
     val posted = CopyOnWriteArrayList<Pair<String, String>>()
@@ -62,6 +69,7 @@ internal class FakeChat(
                 pinCalls += Json.parseToJsonElement((request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()).jsonObject
                 respond(pinAnswer.second, pinAnswer.first, json)
             }
+            "/api/app/thread/read" -> respond("""{"ok":true,"unreadAfterSeq":$unreadAfterSeq}""", HttpStatusCode.OK, json)
             "/api/app/thread/events" -> respond(events, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             "/api/app/thread/send" -> {
                 sent += Json.parseToJsonElement((request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()).jsonObject
@@ -71,12 +79,18 @@ internal class FakeChat(
             }
             else -> {
                 (request.body as? OutgoingContent.ByteArrayContent)?.let { posted += request.url.encodedPath to it.bytes().decodeToString() }
-                respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                if (request.url.encodedPath in silent) kotlinx.coroutines.awaitCancellation()
+                val (status, body) = answers[request.url.encodedPath] ?: (HttpStatusCode.OK to """{"ok":true}""")
+                respond(body, status, json)
             }
         }
     }
 
-    private val api = Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine))
+    private val transport = AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)
+    private val api = Nadi2AppApi(transport)
+
+    /** The calls the chat's cards make. */
+    fun chatApi() = ChatApi(transport)
 
     fun store(scope: CoroutineScope, botId: String = BOT, files: ComposerFiles? = null): ThreadStore =
         ThreadStore(api, ChatTarget(botId = botId), scope, files = files)

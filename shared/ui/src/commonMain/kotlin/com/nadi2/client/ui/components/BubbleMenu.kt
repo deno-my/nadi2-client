@@ -1,5 +1,7 @@
 package com.nadi2.client.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -10,29 +12,35 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.text.selection.rememberSelectionState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -50,7 +58,13 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.DpOffset
@@ -59,38 +73,26 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.unit.sp
 import com.nadi2.client.data.thread.MESSAGE_REACTIONS
-import com.nadi2.client.ui.resources.chat_reaction_add
-import com.nadi2.client.ui.resources.chat_pin
-import com.nadi2.client.ui.resources.chat_unpin
-import com.nadi2.client.ui.resources.chat_reaction_remove
-import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.ReplyArrow
+import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy
 import com.nadi2.client.ui.resources.chat_delete
 import com.nadi2.client.ui.resources.chat_done
-import com.nadi2.client.ui.resources.chat_quote
-import com.nadi2.client.ui.resources.chat_select_text
 import com.nadi2.client.ui.resources.chat_message_options
+import com.nadi2.client.ui.resources.chat_pin
+import com.nadi2.client.ui.resources.chat_quote
+import com.nadi2.client.ui.resources.chat_reaction_add
+import com.nadi2.client.ui.resources.chat_reaction_remove
+import com.nadi2.client.ui.resources.chat_select_text
+import com.nadi2.client.ui.resources.chat_unpin
+import com.nadi2.client.ui.resources.read_aloud
+import com.nadi2.client.ui.resources.read_stop
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
@@ -110,6 +112,9 @@ internal class MessageActions(
     /** Pins the message or unpins it; null where the chat takes no pins. */
     val onPin: (() -> Unit)? = null,
     val pinned: Boolean = false,
+    /** Reads the message aloud, or stops; null where it is not read. */
+    val onRead: (() -> Unit)? = null,
+    val reading: Boolean = false,
     /** Deletes a message that could not be sent; null for any other. */
     val onDelete: (() -> Unit)? = null,
 )
@@ -265,16 +270,19 @@ private fun SelectionButtons(selection: SelectionState, onDone: () -> Unit) {
     }
     // Read at the press: a button may take the focus, which drops the selection.
     var selected by remember { mutableStateOf("") }
+    // A screen reader presses without a pointer.
+    val picked = { selected.ifEmpty { selection.text } }
     Row(Modifier.padding(top = 4.dp).beforePress { selected = selection.text }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (onQuote != null) {
             Nadi2Button(stringResource(Res.string.chat_quote), {
-                onQuote(selected)
+                onQuote(picked())
                 onDone()
             }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
         }
         Nadi2Button(stringResource(Res.string.chat_copy), {
-            if (selected.isNotEmpty()) {
-                clipboard.setText(AnnotatedString(selected))
+            val text = picked()
+            if (text.isNotEmpty()) {
+                clipboard.setText(AnnotatedString(text))
                 onCopied()
             }
             onDone()
@@ -357,6 +365,12 @@ private fun MessageMenu(expanded: Boolean, copyText: String, selected: String, o
                 MenuChoice(Nadi2Icons.Pin, stringResource(if (actions.pinned) Res.string.chat_unpin else Res.string.chat_pin)) {
                     onDismiss()
                     pin()
+                }
+            }
+            actions.onRead?.let { read ->
+                MenuChoice(if (actions.reading) Nadi2Icons.Square else Nadi2Icons.Volume, stringResource(if (actions.reading) Res.string.read_stop else Res.string.read_aloud)) {
+                    onDismiss()
+                    read()
                 }
             }
             if (onSelectText != null) {

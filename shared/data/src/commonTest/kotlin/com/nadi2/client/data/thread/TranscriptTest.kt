@@ -16,8 +16,8 @@ class TranscriptTest {
     private fun message(id: String, runId: String?, blocks: String, role: String = "bot", replyTo: String? = null, quotes: Boolean = false) =
         ChatMessage.from(
             id = id, seq = 1, role = role, blocks = Json.parseToJsonElement(blocks).jsonArray.toList(),
-            createdAt = "2026-08-30T22:00:00.000Z", runId = runId, replyToMessageId = replyTo, hasReplyQuotes = quotes,
-            quotes = if (quotes) listOf("Hello") else emptyList(),
+            createdAt = "2026-08-30T22:00:00.000Z", runId = runId, replyToMessageId = replyTo,
+            quotes = if (quotes) listOf(QuotedPassage("parent", "Hello")) else emptyList(),
         )
 
     private fun List<ChatMessage>.ids() = map { it.id }
@@ -438,5 +438,32 @@ class TranscriptTest {
         val delivery = message("delivery", "run-1", """[{"kind":"delivery"},{"kind":"text","text":"Run routine"}]""", role = "user")
         assertTrue(delivery.isDelivery)
         assertEquals(listOf("delivery", "text"), delivery.blocks.kinds)
+    }
+
+    private fun said(id: String, seq: Long, role: MessageRole = MessageRole.BOT, author: String? = null, delivery: Delivery = Delivery.SENT, facts: BlockFacts = BlockFacts()) =
+        ChatMessage(id, seq, role, listOf(MessagePart.Text(id)), null, authorId = author, delivery = delivery, blocks = facts)
+
+    @Test
+    fun theNewLineGoesAboveTheFirstUnreadMessageOfSomeoneElse() {
+        val chat = listOf(said("m1", 1, MessageRole.USER), said("m2", 2), said("m3", 3, MessageRole.USER), said("m4", 4))
+        assertEquals("m4", unreadDividerId(chat, 2, null))
+        assertEquals("m2", unreadDividerId(chat, 1, null))
+        assertEquals(null, unreadDividerId(chat, null, null))
+        assertEquals(null, unreadDividerId(chat, 4, null))
+        // Another member's message is new; your own and one with an unknown author are not.
+        val group = listOf(said("m1", 1), said("m2", 2, MessageRole.USER, author = "me"), said("m3", 3, MessageRole.USER, author = "her"))
+        assertEquals("m3", unreadDividerId(group, 1, null, me = "me"))
+        assertEquals(null, unreadDividerId(group, 1, null, me = null))
+    }
+
+    @Test
+    fun theNewLineIsNeverAboveTheStartOfTheChatNorWithTheReadPlaceUnloaded() {
+        val chat = listOf(said("m5", 5), said("m6", 6))
+        assertEquals(null, unreadDividerId(chat, 0, null))
+        // Older messages are loaded no further than 5, and 4 is the last one read: the line fits.
+        assertEquals("m5", unreadDividerId(chat, 4, 5))
+        assertEquals(null, unreadDividerId(chat, 2, 5))
+        val receipt = said("m7", 7, facts = BlockFacts(kinds = listOf("bot_message_sent"), markUnread = true))
+        assertEquals("m7", unreadDividerId(listOf(said("m6", 6, MessageRole.USER), receipt), 2, 5))
     }
 }

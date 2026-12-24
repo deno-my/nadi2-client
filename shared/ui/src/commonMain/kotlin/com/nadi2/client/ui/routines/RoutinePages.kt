@@ -2,8 +2,9 @@ package com.nadi2.client.ui.routines
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import com.nadi2.client.data.bots.ModelCatalog
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.bots.ModelCatalog
+import com.nadi2.client.ui.cards.NewRoutine
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
@@ -20,8 +21,8 @@ sealed interface ProfileStep {
     /** The apps the bot can use. */
     data object Apps : ProfileStep
 
-    /** A routine to change, or a new one when [routineId] is null; [copyOf] starts it as a copy of another. */
-    data class Editor(val routineId: String?, val copyOf: String? = null) : ProfileStep
+    /** A routine to change, or a new one when [routineId] is null; [copyOf] starts it as a copy of another, and [start] with words of its own. */
+    data class Editor(val routineId: String?, val copyOf: String? = null, val start: NewRoutine? = null) : ProfileStep
 
     data class History(val routineId: String) : ProfileStep
 }

@@ -15,8 +15,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +52,8 @@ import com.nadi2.client.data.thread.ChoiceOption
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.RoutineChange
 import com.nadi2.client.data.thread.isSettled
+import com.nadi2.client.ui.apps.LocalAppCards
+import com.nadi2.client.ui.apps.LocalChatBot
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.Nadi2Button
@@ -58,8 +61,8 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
-import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.*
+import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -67,9 +70,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import org.jetbrains.compose.resources.stringResource
-import androidx.compose.runtime.collectAsState
-import com.nadi2.client.ui.apps.LocalAppCards
-import com.nadi2.client.ui.apps.LocalChatBot
 
 /** What the cards of an open chat need from it: how each one stands, and where its answer goes. */
 class CardHost(
@@ -86,6 +86,7 @@ class CardHost(
     val onOpenLogin: (messageId: String) -> Unit,
     /** What is filled in so far, kept while a card is scrolled out of view. */
     val forms: MutableMap<String, ToolFormState>,
+    val drafts: MutableMap<String, DraftFormState>,
 )
 
 /** The open chat's [CardHost]; null in previews and chats that can only be read, where cards take no answer. */
@@ -104,6 +105,11 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
             when (card) {
                 // Once answered, a permission is one quiet line that opens to what it covered.
                 is MessagePart.Ask if card.isSettled -> SettledApprovalRow(card, key = "${message.id}:$index")
+                is MessagePart.Ask if card.draft != null -> DraftCard(
+                    card, card.draft!!, access, sent,
+                    formOf = { host?.drafts?.getOrPut(message.id) { DraftFormState(card.draft!!) } ?: DraftFormState(card.draft!!) },
+                    onAnswer = { host?.onAnswer?.invoke(message.id, it) },
+                )
                 is MessagePart.Ask -> AskCard(card, access, sent, onAnswer = { host?.onAnswer?.invoke(message.id, it) }, onDismiss = { host?.onDismiss?.invoke(message.id) })
                 is MessagePart.Secret -> SecretCard(
                     card, access, sent,
@@ -122,9 +128,25 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
                     formOf = { zone -> host?.forms?.getOrPut(message.id) { ToolFormState(card.fields, zone) } ?: ToolFormState(card.fields, zone) },
                     onAnswer = { host?.onToolAnswer?.invoke(message.id, it) },
                 )
+                is MessagePart.SkillInstall, is MessagePart.SkillDraft, is MessagePart.ServerApproval, is MessagePart.Computer -> WorkCard(card, message, access, "${message.id}:$index")
                 else -> Unit
             }
         }
+    }
+}
+
+/** A card about a skill, a tool server or the bot's computer, or, on a server that has not what it needs, that the web has it. */
+@Composable
+private fun WorkCard(card: MessagePart, message: ChatMessage, access: CardAccess, key: String) {
+    val work = LocalChatCards.current
+    val botId = message.botId ?: LocalChatBot.current
+    if (work != null && !work.can(card)) return UseWebRow()
+    when (card) {
+        is MessagePart.SkillInstall -> SkillInstallCard(card, message.id, work)
+        is MessagePart.SkillDraft -> SkillDraftCard(card, message.id, botId, work)
+        is MessagePart.ServerApproval -> ServerApprovalCard(card, message, botId, work)
+        is MessagePart.Computer -> ComputerCard(card, message, botId, access, work, key)
+        else -> Unit
     }
 }
 
@@ -161,8 +183,7 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
             ask.approval -> {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                     val main = if (ask.actions.any { it.id == ANSWER_ALLOW_RUN }) ANSWER_ALLOW_RUN else ANSWER_ALLOW
-                    // A draft is approved as it stands, once: there is no standing answer for it.
-                    for (action in ask.actions.filter { ask.draft == null || it.id == ANSWER_ALLOW || it.id == ANSWER_DENY }) {
+                    for (action in ask.actions) {
                         CardButton(
                             approvalLabel(ask, action),
                             when (action.id) {
@@ -171,7 +192,7 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
                                 else -> ButtonVariant.OUTLINE
                             },
                             enabled = !busy,
-                        ) { onAnswer(ask.answerFor(action)) }
+                        ) { onAnswer(action.id) }
                     }
                 }
                 CardSendLine(sent)
@@ -320,23 +341,12 @@ private fun approvalLabel(ask: MessagePart.Ask, action: AskAction): String = whe
     else -> stringResource(Res.string.card_deny)
 }
 
-/** What the person is asked to agree to: a draft, a purchase, a routine's changes, or the tool's details. */
+/** What the person is asked to agree to: a purchase, a routine's changes, or the tool's details. */
 @Composable
 private fun AskReview(ask: MessagePart.Ask, hideDetail: Boolean) {
-    val draft = ask.draft
     val receipt = ask.receipt
     ask.computer?.ownerRequest?.takeIf { it.isNotBlank() }?.let { CardText(it, muted = true) }
     when {
-        draft != null -> {
-            ask.detail?.let { CardText(it, muted = true) }
-            MonoBlock(
-                listOfNotNull(
-                    stringResource(Res.string.card_draft_to, draft.to),
-                    draft.subject?.let { stringResource(Res.string.card_draft_subject, it) },
-                    stringResource(Res.string.card_draft_body, draft.body),
-                ).joinToString("\n"),
-            )
-        }
         ask.routine.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
             for (change in ask.routine) {
                 Column {

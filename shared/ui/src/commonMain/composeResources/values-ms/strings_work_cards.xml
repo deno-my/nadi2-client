@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="skill_install">Pasang</string>
+    <string name="skill_installing">Memasang…</string>
+    <string name="skill_installed">Dipasang</string>
+    <string name="skill_install_failed">Tidak dapat menambah skill. Cuba lagi.</string>
+    <string name="skill_name">Nama</string>
+    <string name="skill_when">Bila hendak digunakan</string>
+    <string name="skill_inputs">Apa yang diperlukan</string>
+    <string name="skill_steps">Langkah</string>
+    <string name="skill_check">Cara mengetahui ia berjaya</string>
+    <string name="skill_return">Apa yang anda dapat</string>
+    <string name="skill_approval">Tanya saya sebelum</string>
+    <string name="skill_failure">Jika ada masalah</string>
+    <string name="skill_use_when">Gunakan apabila: %1$s</string>
+    <string name="skill_save">Simpan skill</string>
+    <string name="skill_saving">Menyimpan…</string>
+    <string name="skill_saved">Disimpan</string>
+    <string name="skill_try">Cuba</string>
+    <string name="skill_edit">Edit</string>
+    <string name="skill_edit_done">Selesai</string>
+    <string name="skill_add_routine">Tambah ke rutin</string>
+    <string name="skill_save_failed">Tidak dapat menyimpan skill. Cuba lagi.</string>
+    <string name="server_title">Sambungkan server MCP “%1$s”</string>
+    <string name="server_authorize_line">Log masuk ke server ini supaya bot anda boleh menggunakan alatnya. Halamannya sendiri akan dibuka.</string>
+    <string name="server_approve_line">Luluskan server ini supaya bot anda boleh menggunakan alatnya.</string>
+    <string name="server_authorize">Benarkan</string>
+    <string name="server_approve">Luluskan</string>
+    <string name="server_connecting">Menyambung…</string>
+    <string name="server_not_now">Bukan sekarang</string>
+    <string name="server_dismissed">Diabaikan. Anda boleh menyambungkannya dari App Connect pada bila-bila masa.</string>
+    <string name="server_failed">Tidak dapat melakukannya. Semak sambungan anda dan cuba lagi.</string>
+    <string name="computer_title">Komputer</string>
+    <string name="computer_needs_you">Perlukan anda</string>
+    <string name="computer_waiting">Menunggu</string>
+    <string name="computer_done">Selesai</string>
+    <string name="computer_skipped">Dilangkau</string>
+    <string name="computer_control">Ambil alih kawalan di web</string>
+    <string name="computer_answer_done">Saya sudah selesai</string>
+    <string name="computer_answer_skip">Langkau</string>
+    <string name="computer_screen">Skrin bot</string>
+    <string name="computer_failed">Tidak dapat meneruskan. Cuba lagi.</string>
+    <plurals name="skill_more_steps">
+        <item quantity="other">dan %1$d lagi</item>
+    </plurals>
+</resources>

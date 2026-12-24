@@ -79,8 +79,8 @@ import com.nadi2.client.data.thread.SecretKind
 import com.nadi2.client.data.thread.isOneTimeCode
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
-import com.nadi2.client.ui.components.DialogSurface
 import com.nadi2.client.ui.components.CloseButton
+import com.nadi2.client.ui.components.DialogSurface
 import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dialog
@@ -88,8 +88,8 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2Switch
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
-import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.*
+import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme

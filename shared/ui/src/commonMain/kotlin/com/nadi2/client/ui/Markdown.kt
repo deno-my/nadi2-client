@@ -22,14 +22,17 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.components.BubbleList
-import com.nadi2.client.ui.components.BubbleTable
 import com.nadi2.client.ui.components.BubbleText
 import com.nadi2.client.ui.components.CodeBlock
 import com.nadi2.client.ui.components.inlineMarkdown
 import com.nadi2.client.ui.components.parseInlineMarkdown
+import com.nadi2.client.ui.drawings.DiagramBlock
+import com.nadi2.client.ui.drawings.FormulaBlock
+import com.nadi2.client.ui.drawings.formulaContent
+import com.nadi2.client.ui.drawings.isDiagram
+import com.nadi2.client.ui.drawings.mathAt
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -41,7 +44,11 @@ sealed interface MdBlock {
     data class Heading(val level: Int, val text: String) : MdBlock
     data class Bullets(val items: List<String>) : MdBlock
     data class Numbered(val items: List<String>) : MdBlock
-    data class Code(val language: String, val code: String) : MdBlock
+    /** Not [closed] while its closing fence is still to be written. */
+    data class Code(val language: String, val code: String, val closed: Boolean = true) : MdBlock
+
+    /** A formula on lines of its own; null [tex] while what closes it is still to be written. */
+    data class Math(val tex: String?, val source: String) : MdBlock
     data class Quote(val text: String) : MdBlock
     data object Rule : MdBlock
 
@@ -56,6 +63,7 @@ private val HEADING = Regex("^(#{1,6})\\s+(.*?)\\s*#*\\s*$")
 private val BULLET = Regex("^\\s{0,3}[-*+]\\s+(.*)$")
 private val NUMBERED = Regex("^\\s{0,3}\\d{1,9}[.)]\\s+(.*)$")
 private val FENCE = Regex("^\\s{0,3}(```+|~~~+)\\s*([\\w+#.-]*).*$")
+private val MATH_FENCE = Regex("^\\s{0,3}\\$\\$\\s*$")
 private val RULE = Regex("^\\s{0,3}([-*_])(\\s*\\1){2,}\\s*$")
 private val QUOTE = Regex("^\\s{0,3}>\\s?(.*)$")
 private val TABLE_RULE_CELL = Regex("^:?-+:?$")
@@ -100,6 +108,48 @@ private fun tableAlignments(header: String, rule: String?): List<MdAlign>? {
     }
 }
 
+/** Where the lines of the `\\[...\\]` formula that starts at [from] end; null when none does. No blank line is inside one. */
+private fun mathLines(lines: List<String>, from: Int): Int? {
+    if (!lines[from].trimStart().startsWith("\\[")) return null
+    var end = from
+    while (end < lines.size && lines[end].isNotBlank()) {
+        end++
+        val source = lines.subList(from, end).joinToString("\n").trim()
+        if (mathAt(source, 0)?.end == source.length) return end
+    }
+    return null
+}
+
+/** [text] with each formula that has a line of its own taken out of it. */
+private fun paragraphBlocks(text: String): List<MdBlock> {
+    val blocks = mutableListOf<MdBlock>()
+    var from = 0
+    var i = 0
+    fun keep(to: Int) {
+        val words = text.substring(from, to).trim('\n', ' ')
+        if (words.isNotEmpty()) blocks += MdBlock.Paragraph(words)
+    }
+    while (i < text.length) {
+        // Nothing in code is maths.
+        val code = if (text[i] == '`') text.indexOf('`', i + 1) else -1
+        val math = mathAt(text, i)
+        when {
+            code > 0 -> i = code + 1
+            math == null -> i++
+            !math.display -> i = math.end
+            else -> {
+                keep(i)
+                blocks += MdBlock.Math(math.tex, text.substring(i, math.end))
+                i = math.end
+                from = i
+            }
+        }
+    }
+    if (from == 0) return listOf(MdBlock.Paragraph(text))
+    keep(text.length)
+    return blocks
+}
+
 private fun startsOtherBlock(line: String): Boolean =
     line.isBlank() || listOf(FENCE, RULE, HEADING, BULLET, NUMBERED, QUOTE).any { it.matches(line) }
 
@@ -115,7 +165,7 @@ fun parseMarkdown(source: String): List<MdBlock> {
     var i = 0
 
     fun flushParagraph() {
-        if (paragraph.isNotEmpty()) blocks += MdBlock.Paragraph(paragraph.joinToString("\n"))
+        if (paragraph.isNotEmpty()) blocks += paragraphBlocks(paragraph.joinToString("\n"))
         paragraph.clear()
     }
 
@@ -129,7 +179,22 @@ fun parseMarkdown(source: String): List<MdBlock> {
                 val code = mutableListOf<String>()
                 i++
                 while (i < lines.size && !lines[i].trimStart().startsWith(marker)) code += lines[i++]
-                blocks += MdBlock.Code(fence.groupValues[2], code.joinToString("\n"))
+                blocks += MdBlock.Code(fence.groupValues[2], code.joinToString("\n"), closed = i < lines.size)
+            }
+            MATH_FENCE.matches(line) -> {
+                flushParagraph()
+                val from = i++
+                while (i < lines.size && !MATH_FENCE.matches(lines[i])) i++
+                val tex = lines.subList(from + 1, i).joinToString("\n").trim()
+                blocks += MdBlock.Math(tex.takeIf { i < lines.size && it.isNotEmpty() }, lines.subList(from, minOf(i + 1, lines.size)).joinToString("\n"))
+            }
+            mathLines(lines, i) != null -> {
+                flushParagraph()
+                val end = mathLines(lines, i)!!
+                val source = lines.subList(i, end).joinToString("\n").trim()
+                blocks += MdBlock.Math(mathAt(source, 0)!!.tex, source)
+                i = end
+                continue
             }
             line.isBlank() -> flushParagraph()
             RULE.matches(line) -> {
@@ -200,7 +265,7 @@ private fun findSources(block: MdBlock): List<String> = when (block) {
     is MdBlock.Numbered -> block.items
     is MdBlock.Quote -> listOf(block.text)
     is MdBlock.Table -> block.header + block.rows.flatten()
-    is MdBlock.Code, MdBlock.Rule -> emptyList()
+    is MdBlock.Code, is MdBlock.Math, MdBlock.Rule -> emptyList()
 }
 
 /** The words of [source] as the bubble shows them, one string for each piece of text that find searches. */
@@ -238,35 +303,23 @@ fun MarkdownContent(source: String, findFrom: Int = 0) {
         val at = starts[index]
         when (block) {
             is MdBlock.Paragraph -> BubbleText(marked(listOf(block.text), at).single())
-            is MdBlock.Heading -> Text(
-                marked(listOf(block.text), at).single(),
-                color = colors.foreground,
-                style = (if (block.level <= 2) type.cardTitle else type.body).copy(fontWeight = FontWeight.SemiBold),
-            )
+            is MdBlock.Heading -> {
+                val style = (if (block.level <= 2) type.cardTitle else type.body).copy(fontWeight = FontWeight.SemiBold)
+                val text = marked(listOf(block.text), at).single()
+                Text(text, color = colors.foreground, style = style, inlineContent = formulaContent(text, style, colors.foreground))
+            }
             is MdBlock.Bullets -> BubbleList(marked(block.items, at))
             is MdBlock.Numbered -> BubbleList(marked(block.items, at), ordered = true)
-            is MdBlock.Code -> CodeBlock(block.code, block.language.ifBlank { "text" }, onCopy = { clipboard.setText(AnnotatedString(block.code)) })
+            is MdBlock.Math -> if (block.tex == null) BubbleText(AnnotatedString(block.source)) else FormulaBlock(block.tex, block.source)
+            is MdBlock.Code -> if (block.closed && isDiagram(block.language)) DiagramBlock(block.code) else CodeBlock(block.code, block.language.ifBlank { "text" }, onCopy = { clipboard.setText(AnnotatedString(block.code)) })
             is MdBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                 Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(colors.border))
                 Column(Modifier.fillMaxWidth()) {
-                    Text(marked(listOf(block.text), at).single(), color = colors.mutedForeground, style = type.body)
+                    val text = marked(listOf(block.text), at).single()
+                    Text(text, color = colors.mutedForeground, style = type.body, inlineContent = formulaContent(text, type.body, colors.mutedForeground))
                 }
             }
-            is MdBlock.Table -> {
-                val cells = marked(block.header + block.rows.flatten(), at)
-                val width = block.header.size
-                BubbleTable(
-                cells.take(width),
-                cells.drop(width).chunked(width.coerceAtLeast(1)),
-                block.alignments.map {
-                    when (it) {
-                        MdAlign.START -> TextAlign.Start
-                        MdAlign.CENTER -> TextAlign.Center
-                        MdAlign.END -> TextAlign.End
-                    }
-                },
-                )
-            }
+            is MdBlock.Table -> MessageTable(block, marked(block.header + block.rows.flatten(), at))
             MdBlock.Rule -> HorizontalDivider(Modifier.padding(vertical = Nadi2Spacing.xs), thickness = Nadi2Layout.hairline, color = colors.border)
         }
     }

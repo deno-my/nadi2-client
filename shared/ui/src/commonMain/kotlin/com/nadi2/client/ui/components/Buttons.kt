@@ -1,12 +1,10 @@
 package com.nadi2.client.ui.components
 
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.LinearEasing
-import com.nadi2.client.ui.icons.Nadi2Icons
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -36,16 +35,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -97,6 +99,8 @@ fun Nadi2Button(
     ink: Color? = null,
     /** Work is under way: a turning circle takes the icon's place and it cannot be pressed. */
     busy: Boolean = false,
+    /** Long words go on to more lines, where cutting them off would hide what the button does. */
+    wrap: Boolean = false,
 ) {
     val colors = Nadi2Theme.colors
     val dimens = Nadi2Theme.dimens
@@ -119,20 +123,20 @@ fun Nadi2Button(
     val textStyle = (if (small) type.controlSmall else type.control).copy(fontWeight = if (plain) FontWeight.Normal else FontWeight.Medium)
     Row(
         modifier
-            .height(height ?: if (small) dimens.buttonSmallHeight else dimens.buttonHeight)
+            .then((height ?: if (small) dimens.buttonSmallHeight else dimens.buttonHeight).let { if (wrap) Modifier.heightIn(min = it) else Modifier.height(it) })
             .clip(shape)
             .background(animatedFill)
             .then(if (variant == ButtonVariant.OUTLINE) Modifier.hairline(colors.cardOutline, shape) else Modifier)
             .hoverable(interaction, enabled)
             .clickable(interaction, indication = null, enabled = enabled && !busy, role = Role.Button, onClick = onClick)
-            .padding(horizontal = if (small) dimens.buttonSmallPadding else dimens.buttonPadding)
+            .padding(horizontal = if (small) dimens.buttonSmallPadding else dimens.buttonPadding, vertical = if (wrap) 4.dp else 0.dp)
             .alpha(if (enabled || variant == ButtonVariant.PRIMARY) 1f else 0.5f),
         horizontalArrangement = Arrangement.spacedBy(com.nadi2.client.ui.theme.Nadi2Spacing.sm, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val iconSize = if (small) dimens.buttonIcon - (if (Nadi2Theme.isDesktop) 1.dp else 3.dp) else dimens.buttonIcon
         if (busy) BusyIcon(iconSize, textInk) else if (icon != null) Nadi2Icon(icon, iconSize, textInk)
-        Text(text, color = textInk, style = textStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, color = textInk, style = textStyle, textAlign = if (wrap) TextAlign.Center else null, maxLines = if (wrap) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -373,3 +373,28 @@ fun transcriptView(
     }
     return TranscriptView(shown, reactions.reactions, peerLines)
 }
+
+/**
+ * The message the "New" line goes above: the first of [shown] after [readUpTo], where the person
+ * had read up to as they opened the chat, that is new to them. Their own messages never start it,
+ * and it is never above the start of the chat, where nothing read comes before it. [oldestLoaded]
+ * is the seq of the oldest message loaded, or null when the chat has no older ones: with the place
+ * read up to still further back, there is no line, unless a receipt was saved as unread.
+ */
+fun unreadDividerId(shown: List<ChatMessage>, readUpTo: Long?, oldestLoaded: Long?, me: String? = null): String? {
+    if (readUpTo == null) return null
+    val sent = shown.filter { it.delivery == Delivery.SENT }
+    val missing = oldestLoaded != null && oldestLoaded > readUpTo + 1
+    if (missing && sent.none { it.seq > readUpTo && it.blocks.markUnread }) return null
+    val first = sent.firstOrNull { message ->
+        when {
+            message.seq <= readUpTo -> false
+            missing && message.blocks.has("bot_message_sent") -> message.blocks.markUnread
+            message.role == MessageRole.BOT -> true
+            message.role != MessageRole.USER -> false
+            message.authorId != null -> me != null && message.authorId != me
+            else -> message.blocks.markUnread
+        }
+    } ?: return null
+    return first.id.takeUnless { oldestLoaded == null && first === sent.first() }
+}

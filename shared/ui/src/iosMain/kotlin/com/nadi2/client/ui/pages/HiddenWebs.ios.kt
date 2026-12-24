@@ -34,12 +34,14 @@ import platform.darwin.NSObject
 import platform.posix.memcpy
 
 @Composable
-actual fun rememberPagePreviewRenderer(): PagePreviewRenderer? = remember {
-    PagePreviewRenderer { html, size ->
-        val window = UIApplication.sharedApplication.keyWindow ?: return@PagePreviewRenderer null
-        val web = IosPreviewWeb(window, html, size)
+internal actual fun rememberPlatformHiddenWebs(): HiddenWebs? = remember { IosHiddenWebs }
+
+private object IosHiddenWebs : HiddenWebs {
+    override suspend fun <T> open(html: String, width: Float, height: Float, density: Float, work: suspend (PreviewWeb) -> T): T? {
+        val window = UIApplication.sharedApplication.keyWindow ?: return null
+        val web = IosPreviewWeb(window, html, width, height)
         try {
-            takePreview(web, size)
+            return work(web)
         } finally {
             web.close()
         }
@@ -50,13 +52,13 @@ actual fun rememberPagePreviewRenderer(): PagePreviewRenderer? = remember {
  * A web view behind the app's own view, as one outside a window does not draw. It starts under the
  * status bar: iOS blurs the top of what scrolls behind that, and the blur would be in the picture.
  */
-private class IosPreviewWeb(window: UIWindow, html: String, private val size: PagePreviewSize) : PreviewWeb {
+private class IosPreviewWeb(window: UIWindow, html: String, private var width: Float, height: Float) : PreviewWeb {
     private val top = window.safeAreaInsets.useContents { top }
 
     // The web view holds its delegate weakly.
     private val stay = StaysOnPage()
     private val web = WKWebView(
-        CGRectMake(0.0, top, size.pageWidth.toDouble(), (size.visible / size.scale).toDouble()),
+        CGRectMake(0.0, top, width.toDouble(), height.toDouble()),
         WKWebViewConfiguration().apply { websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore() },
     ).apply {
         navigationDelegate = stay
@@ -68,16 +70,19 @@ private class IosPreviewWeb(window: UIWindow, html: String, private val size: Pa
 
     init {
         window.insertSubview(web, atIndex = 0)
-        web.loadHTMLString(measured(html), baseURL = null)
+        web.loadHTMLString(html, baseURL = null)
     }
 
     override suspend fun title(): String? = web.title
 
-    override fun resize(height: Float) = web.setFrame(CGRectMake(0.0, top, size.pageWidth.toDouble(), height.toDouble()))
+    override fun resize(width: Float, height: Float) {
+        this.width = width
+        web.setFrame(CGRectMake(0.0, top, width.toDouble(), height.toDouble()))
+    }
 
-    override suspend fun picture(): ImageBitmap? {
+    override suspend fun picture(scale: Float): ImageBitmap? {
         val image = suspendCancellableCoroutine<UIImage?> { waiting ->
-            val configuration = WKSnapshotConfiguration().apply { snapshotWidth = NSNumber.numberWithDouble(size.width.toDouble()) }
+            val configuration = WKSnapshotConfiguration().apply { snapshotWidth = NSNumber.numberWithDouble((width * scale).toDouble()) }
             web.takeSnapshotWithConfiguration(configuration) { image, _ -> waiting.resume(image) }
         } ?: return null
         return withContext(Dispatchers.Default) {
@@ -96,7 +101,7 @@ private class IosPreviewWeb(window: UIWindow, html: String, private val size: Pa
     }
 }
 
-/** Nobody presses a link in a preview, so nothing leaves the page. */
+/** Nobody presses a link in a hidden view, so nothing leaves the page. */
 private class StaysOnPage : NSObject(), WKNavigationDelegateProtocol {
     override fun webView(webView: WKWebView, decidePolicyForNavigationAction: WKNavigationAction, decisionHandler: (WKNavigationActionPolicy) -> Unit) {
         val inFrame = decidePolicyForNavigationAction.targetFrame?.mainFrame == false

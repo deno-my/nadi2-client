@@ -51,6 +51,39 @@ class ThreadSendTest {
         assertEquals(Delivery.SENT, message.delivery)
     }
 
+    private fun helper(status: String) =
+        """{"id":"h1","threadId":"t1","seq":3,"role":"bot","botId":"b1","blocks":[{"kind":"subagent","agentId":"a","name":"Hotel prices","task":"Compare","status":"$status"}],"createdAt":"2026-12-07T10:00:00.000Z"}"""
+
+    @Test
+    fun anAnswerToAHelperAtWorkGoesToTheHelperAlone() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", thread(listOf(helper("running"))))
+        server.json("/api/app/thread/send", """{"defined":false,"code":"CONFLICT","status":409,"message":"This helper is no longer working. Check the chat for updates."}""", HttpStatusCode.Conflict)
+        val store = ThreadStore(server.api, target, backgroundScope, chat = server.chat)
+        store.load()
+        store.send("Only near the beach", ReplyQuote("h1", "Hotel prices", whole = true))
+        runCurrent()
+        assertEquals("true", body(server.bodies.last { "Only near" in it })["helperReply"].toString())
+        val failed = store.state.value.messages.last()
+        assertEquals("This helper is no longer working. Check the chat for updates.", failed.sendError)
+
+        // Sent again it is still for the helper, even once that has ended: it must not start a reply of the bot's.
+        server.json("/api/app/thread", thread(listOf(helper("completed"))))
+        store.load()
+        server.json("/api/app/thread/send", """{"taskId":"k1","runId":"helper-run","seq":4}""")
+        store.resend(failed.id)
+        runCurrent()
+        assertEquals("true", body(server.bodies.last { "Only near" in it })["helperReply"].toString())
+        assertEquals(Delivery.SENT, store.state.value.messages.last().delivery)
+        assertFalse(store.state.value.working)
+
+        store.send("Thanks", ReplyQuote("h1", "Hotel prices", whole = true))
+        runCurrent()
+        val plain = body(server.bodies.last { "Thanks" in it })
+        assertNull(plain["helperReply"])
+        assertEquals("\"h1\"", plain["replyToMessageId"].toString())
+    }
+
     /** The bot is at work on r1, which this device did not start. */
     private fun busyServer(scope: kotlinx.coroutines.test.TestScope) = FakeThreadServer(scope).also {
         it.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
@@ -488,6 +521,39 @@ class ThreadSendTest {
         )
         val store = ThreadStore(server.api, target, backgroundScope)
         store.load()
-        assertEquals(listOf("one", "one\ntwo", null), store.state.value.messages.map { it.reply?.text })
+        assertEquals(listOf("one", null, null), store.state.value.messages.map { it.reply?.text })
+        assertEquals(listOf(emptyList(), listOf("one", "two"), emptyList()), store.state.value.messages.map { m -> m.quotes.map { it.text } })
+    }
+
+    @Test
+    fun severalQuotesGoWithTheirCommentsAndComeBackWithoutThemInTheText() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+        val quotes = listOf(QuotedPassage("m2", "the early ferry", "Is it full?"), QuotedPassage("m3", "Areca"))
+        assertTrue(store.send("Thanks", ReplyQuote("m9", "x"), quotes = quotes))
+        runCurrent()
+        val sent = body(server.bodies.single())
+        assertEquals("""[{"messageId":"m2","text":"the early ferry","comment":"Is it full?"},{"messageId":"m3","text":"Areca"}]""", sent["replyQuotes"].toString())
+        assertFalse("replyToMessageId" in sent || "replyQuote" in sent)
+
+        store.apply(decode(event(11, "thread.message.created", """{"seq":4,"role":"user","messageId":"m4","replyToMessageId":"m2","replyQuote":"the early ferry","replyQuotes":[{"messageId":"m2","quote":"the early ferry","comment":"Is it full?"},{"messageId":"m3","quote":"Areca"}],"blocks":[{"kind":"text","text":"Is it full?\n\nThanks"}]}""")))
+        val message = store.state.value.messages.single()
+        assertEquals("Thanks", message.plainText)
+        assertEquals(quotes, message.quotes)
+        assertEquals("> the early ferry\n\nIs it full?\n\n> Areca\n\nThanks", message.copyText)
+    }
+
+    @Test
+    fun quotesAloneAreAMessage() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+        assertTrue(store.send("", quotes = listOf(QuotedPassage("m2", "the early ferry", "Is it full?"))))
+        runCurrent()
+        assertFalse("text" in body(server.bodies.single()))
+        assertFalse(store.state.value.messages.single().isEmpty)
+        store.apply(decode(event(11, "thread.message.created", """{"seq":4,"role":"user","messageId":"m4","replyQuotes":[{"messageId":"m2","quote":"the early ferry","comment":"Is it full?"}],"blocks":[{"kind":"text","text":"Is it full?"}]}""")))
+        assertEquals("" to 1, store.state.value.messages.single().let { it.plainText to it.quotes.size })
     }
 }

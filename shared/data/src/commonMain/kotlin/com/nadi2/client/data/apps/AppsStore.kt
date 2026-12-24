@@ -209,6 +209,13 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
         return finish(account.appId, start)
     }
 
+    /** Signs in to the server a card in [botId]'s chat asks about. */
+    suspend fun signInToServer(botId: String, serverId: String, threadId: String?, messageId: String): ConnectOutcome =
+        when (val result = api.signInToServer(botId, serverId, mode?.client ?: SignInClient.MOBILE, threadId, messageId)) {
+            is Nadi2Result.Success -> finish(null, result.value)
+            is Nadi2Result.Failure -> refused(result.error)
+        }
+
     /** Puts a new key on [account]. A key the app refuses changes nothing. */
     suspend fun updateKey(account: AppAccount, key: String): ConnectOutcome = when (val result = api.updateKey(account.id, key.trim())) {
         is Nadi2Result.Success -> {

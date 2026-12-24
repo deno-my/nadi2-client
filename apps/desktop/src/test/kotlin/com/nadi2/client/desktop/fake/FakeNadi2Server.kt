@@ -70,6 +70,16 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     /** A chat to serve in place of the usual opening exchange, as `GET /thread` JSON. */
     @Volatile
     var thread: String? = null
+
+    /** What a chat says was read before it was opened; null for nothing unread. */
+    @Volatile
+    var unreadAfterSeq: Int? = null
+
+    /** The side chats beside every bot's chat, and what one of them holds. */
+    @Volatile
+    var sideChats: String = "[]"
+    @Volatile
+    var sideThread: String = """{"threadId":"side-1","cursor":0,"olderCursor":null,"messages":[]}"""
     val threadsServed = AtomicInteger()
     val spacesServed = AtomicInteger()
     val live = AtomicInteger()
@@ -78,6 +88,8 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
 
     fun reset() {
         thread = null
+        unreadAfterSeq = null
+        sideChats = "[]"
         today = false
         spaces = FakeSpace.TWO
         sections.clear()
@@ -177,7 +189,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 providers.answer(request.method.value, path, body)?.let { return@addHandler respond(it.body, HttpStatusCode.fromValue(it.status), json) }
             }
             when (request.url.encodedPath) {
-                "/api/app/thread" -> if (query["botId"].let { it != null && it in clearedChats }) respond(threadJson(query["botId"], null, fresh = true), HttpStatusCode.OK, json) else if (showcase && query["botId"] in Showcase.threads) respond(Showcase.thread(query["botId"]!!), HttpStatusCode.OK, json) else respond(thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)
+                "/api/app/thread" -> if (query["sideThreadId"] != null) respond(sideThread, HttpStatusCode.OK, json) else if (query["botId"].let { it != null && it in clearedChats }) respond(threadJson(query["botId"], null, fresh = true), HttpStatusCode.OK, json) else if (showcase && query["botId"] in Showcase.threads) respond(Showcase.thread(query["botId"]!!), HttpStatusCode.OK, json) else respond(thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)
                 "/api/app/thread/messages" -> respond("""{"threadId":"t","olderCursor":null,"messages":[]}""", HttpStatusCode.OK, json)
                 "/api/app/thread/events" -> {
                     val channel = ByteChannel()
@@ -203,7 +215,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     val unread = request.url.encodedPath.endsWith("/unread")
                     changeChat(Json.parseToJsonElement(bodyText(request)).jsonObject["botId"]?.jsonPrimitive?.contentOrNull) { it.copy(unread = unread) }
                     rosterChanged()
-                    respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                    respond("""{"ok":true,"unreadAfterSeq":$unreadAfterSeq}""", HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/snooze" -> {
                     val body = Json.parseToJsonElement(bodyText(request)).jsonObject
@@ -224,6 +236,14 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     changeChat(body["botId"]?.jsonPrimitive?.contentOrNull) { it.copy(section = id) }
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 }
+                "/api/app/thread/side-chats" -> if (request.method.value == "POST") respond("""{"id":"side-2"}""", HttpStatusCode.OK, json) else respond(sideChats, HttpStatusCode.OK, json)
+                "/api/app/skills" -> respond(SKILLS, HttpStatusCode.OK, json)
+                "/api/app/voice/prepare" -> respond("""{"ready":true,"utterances":["Hello."]}""", HttpStatusCode.OK, json)
+                // The voice never comes, so pictures of a message being read make no sound.
+                "/api/app/voice/speak" -> kotlinx.coroutines.awaitCancellation()
+                "/api/app/skills/curated" -> respond(CURATED_SKILLS, HttpStatusCode.OK, json)
+                "/api/app/apps/catalog" -> respond(APP_CATALOG, HttpStatusCode.OK, json)
+                "/api/app/apps/accounts" -> respond(APP_ACCOUNTS, HttpStatusCode.OK, json)
                 "/api/app/spaces" -> if (request.method.value == "POST") {
                     val id = "space-${seq.incrementAndGet()}"
                     spaces = spaces + FakeSpace(id, Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("name").jsonPrimitive.content)
@@ -312,6 +332,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                         removedGroups += going
                         return@addHandler respond("""{"ok":true,"removedGroupIds":[${going.joinToString(",") { "\"$it\"" }}]}""", HttpStatusCode.OK, json)
                     }
+                    if (request.url.encodedPath.endsWith("/computer/preview")) return@addHandler respond("""{"image":"${fakeScreen()}"}""", HttpStatusCode.OK, json)
                     val bot = bots[id] ?: return@addHandler respond("""{"code":"BOT_NOT_FOUND","status":404,"message":"No such bot"}""", HttpStatusCode.NotFound, json)
                     if (action == "duplicate") {
                         val copy = bot.copy(id = botIdFor(null), createdAt = Clock.System.now())
@@ -398,6 +419,14 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     }
 
     companion object {
+        private const val SKILLS = """[{"id":"s1","name":"weekly-report","description":"Writes the Friday summary from this week's chats"},""" +
+            """{"id":"s2","name":"trip-planner","description":"Plans a trip day by day, with times, prices and a map"},""" +
+            """{"id":"s3","name":"pdf","description":"Reads, fills in and creates PDF files"}]"""
+        private const val APP_CATALOG = """{"categories":[{"id":"work","name":"Work"}],"apps":[{"id":"notion","name":"Notion","category":"work","connect":"sign_in"},""" +
+            """{"id":"linear","name":"Linear","category":"work","connect":"sign_in"},{"id":"outlook","name":"Outlook","category":"work","connect":"microsoft"}]}"""
+        private const val APP_ACCOUNTS = """{"accounts":[{"id":"a1","appId":"notion","name":"Notion","allBots":true,"kind":"sign_in"},""" +
+            """{"id":"a2","appId":"linear","name":"Linear","allBots":true,"kind":"sign_in","status":"needs_sign_in"},""" +
+            """{"id":"a3","appId":"outlook","name":"Outlook","allBots":true,"kind":"microsoft"}]}"""
         private const val CANNED_STEPS = """{"kind":"steps","durationMs":9000,"steps":[{"label":"Web search","count":1,"outcomes":{"succeeded":1}},""" +
             """{"label":"Web fetch","count":2,"outcomes":{"succeeded":1,"failed":1}}]}"""
         private val CANNED_REPLY = """Here is a relaxed day in **George Town**:
@@ -614,4 +643,33 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
         "groups":[${if (space.id == "work" && FakeGroups.LAUNCH !in removedGroups) launch else ""}],"externalConversations":[],"botSections":[]}"""
     }
     return """{"current":{"id":"personal","name":"Personal","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[${(listOf(personal) + others).joinToString(",")}]}"""
+}
+
+private const val CURATED_SKILLS = """[{"name":"xlsx","mark":"XL","line":"Read, change and make spreadsheets.","added":false},{"name":"pdf","mark":"PDF","line":"Read, fill and join PDF files.","added":true}]"""
+
+/** A sign-in page on a bot's screen, as `GET /bots/{botId}/computer/preview` sends it. */
+internal fun fakeScreen(): String {
+    val image = java.awt.image.BufferedImage(1280, 800, java.awt.image.BufferedImage.TYPE_INT_RGB)
+    val g = image.createGraphics()
+    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+    fun box(rgb: Int, x: Int, y: Int, w: Int, h: Int) {
+        g.color = java.awt.Color(rgb)
+        g.fillRoundRect(x, y, w, h, 16, 16)
+    }
+    box(0xEEF1F5, -20, -20, 1320, 840)
+    box(0xD5DBE4, -20, -20, 1320, 84)
+    box(0xFFFFFF, 160, 14, 900, 36)
+    box(0xFFFFFF, 400, 180, 480, 440)
+    box(0xF4F6F9, 440, 330, 400, 56)
+    box(0xF4F6F9, 440, 410, 400, 56)
+    box(0x0B6E4F, 440, 500, 400, 60)
+    g.color = java.awt.Color(0x1F2933)
+    g.font = java.awt.Font("SansSerif", java.awt.Font.BOLD, 34)
+    g.drawString("Penang Hotels", 440, 260)
+    g.font = java.awt.Font("SansSerif", java.awt.Font.PLAIN, 22)
+    g.drawString("Sign in to see your booking", 440, 300)
+    g.dispose()
+    val out = java.io.ByteArrayOutputStream()
+    javax.imageio.ImageIO.write(image, "png", out)
+    return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(out.toByteArray())
 }

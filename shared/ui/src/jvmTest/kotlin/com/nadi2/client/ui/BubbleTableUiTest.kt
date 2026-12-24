@@ -8,7 +8,14 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.ui.components.LocalOnCopied
 import androidx.compose.ui.unit.height
 import com.nadi2.client.ui.components.BUBBLE_TAG
 import com.nadi2.client.ui.components.BotBubble
@@ -48,5 +55,30 @@ class BubbleTableUiTest {
         assertEquals(expected(note), rowHeight("first", "second"))
         assertEquals(expected("second"), rowHeight("second", "third"))
         assertEquals(expected("third"), rowHeight("third", "last"))
+    }
+
+    @Test
+    fun aTableIsCopiedAndOpenedLarge() = runComposeUiTest {
+        var copied = 0
+        @Suppress("DEPRECATION")
+        val clipboard = object : ClipboardManager {
+            var text: String? = null
+            override fun setText(annotatedString: AnnotatedString) { text = annotatedString.text }
+            override fun getText(): AnnotatedString? = text?.let(::AnnotatedString)
+        }
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                @Suppress("DEPRECATION")
+                CompositionLocalProvider(LocalClipboardManager provides clipboard, LocalOnCopied provides { copied++ }) {
+                    BotBubble { MarkdownContent("| Day | Plan |\n|---|---|\n| Mon | **Ferry** |") }
+                }
+            }
+        }
+        onNodeWithContentDescription("Copy rows").performClick()
+        assertEquals("Day\tPlan\nMon\tFerry", clipboard.text)
+        assertEquals(1, copied)
+        onNodeWithContentDescription("Expand table").performClick()
+        onNodeWithContentDescription("Close table").performClick()
+        onNodeWithContentDescription("Close table").assertDoesNotExist()
     }
 }

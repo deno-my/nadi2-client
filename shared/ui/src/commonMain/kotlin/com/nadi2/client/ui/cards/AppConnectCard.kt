@@ -17,20 +17,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.apps.BotAppState
 import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.ui.apps.AppLogo
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.app_line_notion
+import com.nadi2.client.ui.resources.card_use_in_bot
 import com.nadi2.client.ui.resources.provider_connect
 import com.nadi2.client.ui.resources.provider_connected
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
-import com.nadi2.client.data.apps.BotAppState
-import com.nadi2.client.ui.apps.AppLogo
-import com.nadi2.client.ui.resources.card_use_in_bot
 
 /**
  * An app the bot suggests connecting: its logo or first letter, its name and what it does, and

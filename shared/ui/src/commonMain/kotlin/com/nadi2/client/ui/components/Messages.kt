@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import com.nadi2.client.ui.findMarked
 import androidx.compose.ui.text.SpanStyle
@@ -52,11 +54,16 @@ import androidx.compose.ui.unit.sp
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy_code
+import com.nadi2.client.ui.resources.chat_new
+import com.nadi2.client.ui.resources.chat_new_messages
 import com.nadi2.client.ui.resources.chat_page
 import com.nadi2.client.ui.resources.chat_tool_done
 import com.nadi2.client.ui.resources.chat_tool_failed
 import com.nadi2.client.ui.resources.page_open
 import com.nadi2.client.ui.resources.page_updated
+import com.nadi2.client.ui.drawings.appendFormula
+import com.nadi2.client.ui.drawings.formulaContent
+import com.nadi2.client.ui.drawings.mathAt
 import com.nadi2.client.ui.theme.BubbleColors
 import com.nadi2.client.ui.theme.Nadi2Colors
 import com.nadi2.client.ui.theme.Nadi2Layout
@@ -73,22 +80,46 @@ fun DateSeparator(text: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** The line over the first message that is new since the chat was last read. */
+@Composable
+fun UnreadDivider(modifier: Modifier = Modifier) {
+    val color = Nadi2Theme.colors.unread
+    val said = stringResource(Res.string.chat_new_messages)
+    Row(
+        modifier.fillMaxWidth().padding(vertical = 6.dp).clearAndSetSemantics { contentDescription = said },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = color.copy(alpha = 0.5f))
+        Text(
+            stringResource(Res.string.chat_new).uppercase(),
+            color = color,
+            style = Nadi2Theme.type.footnote.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp),
+        )
+        HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = color.copy(alpha = 0.5f))
+    }
+}
+
 /**
  * Your own message: right-aligned, in [colors] (the bot's colour in a bot's chat, the neutral
  * grey in a group, see [com.nadi2.client.ui.theme.userBubbleColors]), at most 82% of the width
- * on touch and 70% on desktop. [copyText] gives it the message menu, which copies that.
+ * on touch and 70% on desktop, with what it quotes [above] its text. [copyText] gives it the message menu, which copies that.
  */
 @Composable
-fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier, copyText: String? = null) {
+fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier, copyText: String? = null, above: (@Composable () -> Unit)? = null) {
     val dimens = Nadi2Theme.dimens
     BubbleSlot(dimens.userBubbleMaxFraction, atEnd = true, copyText, modifier) {
-        Box(
+        Column(
             Modifier
                 .jumpRing()
                 .clip(RoundedCornerShape(Nadi2Radius.bubble))
                 .background(colors.background)
                 .padding(horizontal = 14.dp, vertical = 9.dp),
-        ) { Text(AnnotatedString(text).findMarked(0), color = colors.foreground, style = Nadi2Theme.type.body) }
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            above?.invoke()
+            if (above == null || text.isNotBlank()) Text(AnnotatedString(text).findMarked(0), color = colors.foreground, style = Nadi2Theme.type.body)
+        }
     }
 }
 
@@ -145,7 +176,9 @@ fun MessageSlot(fraction: Float, alignment: Alignment, modifier: Modifier = Modi
 /** A paragraph of a message. */
 @Composable
 fun BubbleText(text: AnnotatedString, modifier: Modifier = Modifier) {
-    Text(text, modifier, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.body)
+    val color = Nadi2Theme.colors.foreground
+    val style = Nadi2Theme.type.body
+    Text(text, modifier, color = color, style = style, inlineContent = formulaContent(text, style, color))
 }
 
 /** A bulleted or numbered list inside a message: faint markers in an 18-point gutter. */
@@ -183,15 +216,26 @@ fun inlineMarkdown(source: String): AnnotatedString {
 
 /**
  * The inline marks a message line uses: `**bold**`, `` `code` `` (with a space either side, which
- * pads its grey background) and `[label](url)`. A mark without its closing half stays as text.
+ * pads its grey background), `[label](url)` and maths ([mathAt]), which keeps its source as its
+ * text. A mark without its closing half stays as text.
  */
 internal fun parseInlineMarkdown(source: String, colors: Nadi2Colors, mono: FontFamily): AnnotatedString = buildAnnotatedString {
     var i = 0
     while (i < source.length) {
+        val math = mathAt(source, i)
         when {
+            math != null -> {
+                appendFormula(math, source.substring(i, math.end))
+                i = math.end
+            }
+            // How a price is written so that it is not read as maths.
+            source.startsWith("\\$", i) -> {
+                append('$')
+                i += 2
+            }
             source.startsWith("**", i) && source.indexOf("**", i + 2) > 0 -> {
                 val end = source.indexOf("**", i + 2)
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(source.substring(i + 2, end)) }
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(parseInlineMarkdown(source.substring(i + 2, end), colors, mono)) }
                 i = end + 2
             }
             source[i] == '`' && source.indexOf('`', i + 1) > 0 -> {

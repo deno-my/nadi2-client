@@ -64,6 +64,8 @@ import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeBots
+import com.nadi2.client.desktop.fake.OffscreenWebs
+import com.nadi2.client.ui.pages.LocalHiddenWebs
 import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeNadi2Server
@@ -604,6 +606,59 @@ fun main(args: Array<String>) {
                     if (open != null) scene.press(open)
                 }) { Home(opsChat()) }
             }
+            // Chat, round 2: the New line, tables, diagrams, the composer's menus and the cards.
+            fun chatShot(screen: String, cards: CardScreen, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = cards.json(); setup() }, interact = interact) { Home(HomeStart(chatWithBot = cards.bot)) }
+            val wideTable = MESSAGE_SCREENS.getValue("table-wide")
+            chatShot("chat-table-expanded", wideTable) { it.press("Expand table") }
+            for ((screen, cards) in DRAWING_SCREENS) chatShot(screen, cards, interact = { it.settle(millis = 4_000) })
+            chatShot("chat-large-paste", wideTable) { it.typeInto("", PASTED) }
+            val aside = {
+                server.sideChats = """[{"id":"side-1","messageId":"c2","question":"Is breakfast worth it at Areca?"}]"""
+                server.sideThread = SIDE_CHAT.json()
+            }
+            chatShot("side-chat-line", MESSAGE_SCREENS.getValue("table-narrow"), setup = aside)
+            chatShot("side-chat", MESSAGE_SCREENS.getValue("table-narrow"), setup = aside) {
+                it.press("Side chat")
+                it.settle(millis = 1_500)
+            }
+            chatShot("composer-slash", wideTable) { it.typeInto("", "/") }
+            chatShot("composer-skill", wideTable) {
+                it.typeInto("", "/trip")
+                it.press("trip-planner")
+                it.typeInto("", "Three days in Ipoh")
+            }
+            chatShot("composer-mention", wideTable) { it.typeInto("", "Find the hotel notes in @") }
+            chatShot("chat-new-line", NEW_LINE, setup = { server.unreadAfterSeq = 2 })
+            val quoteTwo = { scene: ImageComposeScene ->
+                scene.quote("The 6:30 ferry", phone)
+                scene.typeOn("Is there an earlier one?")
+                scene.quote("The last one back", phone)
+                scene.typeOn("Book it")
+            }
+            chatShot("chat-quotes", NEW_LINE, interact = quoteTwo)
+            chatShot("chat-quotes-open", NEW_LINE) { quoteTwo(it); it.pressNamed("Quote: The 6:30 ferry") }
+            chatShot("chat-quotes-sent", QUOTES_SENT) { it.pressNamed("Quote: The 6:30 ferry") }
+            for ((screen, draft) in DRAFT_SCREENS) chatShot(screen, draft)
+            chatShot("helper-card", HELPER)
+            chatShot("helper-work", HELPER) {
+                it.press("Hotel prices")
+                it.settle(millis = 1_500)
+            }
+            chatShot("helper-reply", HELPER) {
+                it.press("Hotel prices")
+                it.settle(millis = 1_500)
+                it.press("Reply")
+                it.settle(millis = 1_500)
+            }
+            for ((screen, card) in WORK_CARDS) chatShot(screen, card) {
+                it.settle(millis = 800)
+                if (screen == "card-computer-done") it.press("Computer")
+            }
+            chatShot("card-skill-edit", WORK_CARDS.getValue("card-skill")) { it.press("Edit"); it.settle(millis = 800) }
+            chatShot("card-skill-routine", WORK_CARDS.getValue("card-skill")) { it.press("Add to routine"); it.settle(millis = 1_500) }
+            for ((screen, failed) in LIMIT_SCREENS) chatShot(screen, failed, setup = { server.account = FakeAccount(planWithCredit = FakeCredit.plan()) })
+            chatShot("chat-limit-picker", LIMIT_SCREENS.getValue("chat-limit-credit")) { it.press("Choose a model"); it.settle(millis = 800) }
             for ((screen, steps) in STEP_SCREENS) {
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = steps.json() }, interact = { scene ->
                     if (steps.open) scene.press(steps.line)
@@ -736,6 +791,15 @@ fun main(args: Array<String>) {
                             scene.settle(millis = 100)
                         }
                         "message-menu-yours" -> scene.openMessageMenu("Draft a short", touch = phone)
+                        "link-question" -> {
+                            scene.pressLink("The hotel takes", "its own page")
+                            scene.settle(millis = 800)
+                        }
+                        "message-read" -> {
+                            scene.openMessageMenu("Thank you for all", touch = phone)
+                            scene.press("Read aloud")
+                            scene.settle(millis = 300)
+                        }
                         "message-copied" -> {
                             scene.openMessageMenu("Thank you for all", touch = phone)
                             scene.press("Copy")
@@ -949,7 +1013,7 @@ private fun render(out: File, shot: Shot): File? {
         height = (height * DENSITY).toInt(),
         density = Density(DENSITY),
     ) {
-        CompositionLocalProvider(LocalAvatarClock provides { AVATAR_TIME }) {
+        CompositionLocalProvider(LocalAvatarClock provides { AVATAR_TIME }, LocalHiddenWebs provides OffscreenWebs.shared) {
             Nadi2Theme(darkTheme = shot.dark, formFactor = shot.device.formFactor, reduceMotion = shot.reduceMotion) {
                 Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                     when {
@@ -1001,6 +1065,18 @@ private fun ImageComposeScene.press(text: String) {
     settle(millis = 700)
 }
 
+/** Presses the link [words] in the text that starts with [text]. */
+private fun ImageComposeScene.pressLink(text: String, words: String) {
+    val node = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }
+    val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+    node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+    val at = node.boundsInRoot.topLeft + layouts.first().getBoundingBox(layouts.first().layoutInput.text.text.indexOf(words) + 1).center
+    sendPointerEvent(PointerEventType.Move, at)
+    sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = true))
+    settle(millis = 50)
+    sendPointerEvent(PointerEventType.Release, at)
+}
+
 /** Scrolls the page until the last [text] on it is near its top, or as far as the page goes. */
 private fun ImageComposeScene.reveal(text: String) {
     val at = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
@@ -1022,6 +1098,33 @@ private fun ImageComposeScene.typeInto(label: String, text: String) {
     config[SemanticsActions.RequestFocus].action?.invoke()
     config[SemanticsActions.SetText].action?.invoke(AnnotatedString(text))
     settle(millis = 200)
+}
+
+/** Types [text] at the cursor of the last field. */
+private fun ImageComposeScene.typeOn(text: String) {
+    nodes().last { n -> SemanticsActions.InsertTextAtCursor in n.config }.config[SemanticsActions.InsertTextAtCursor].action?.invoke(AnnotatedString(text))
+    settle(millis = 200)
+}
+
+/** Selects the text of the message that starts with [text] and quotes it. */
+private fun ImageComposeScene.quote(text: String, touch: Boolean) {
+    if (touch) {
+        openMessageMenu(text, touch = true)
+        press("Select text")
+    } else {
+        val at = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }.boundsInRoot
+        val primary = PointerButtons(isPrimaryPressed = true)
+        sendPointerEvent(PointerEventType.Move, at.centerLeft)
+        sendPointerEvent(PointerEventType.Press, at.centerLeft + Offset(1f, 0f), buttons = primary)
+        for (i in 1..10) {
+            sendPointerEvent(PointerEventType.Move, at.centerLeft + Offset((at.width - 2f) * i / 10, 0f), buttons = primary)
+            render(clock)
+        }
+        sendPointerEvent(PointerEventType.Release, at.centerRight - Offset(2f, 0f))
+        settle(millis = 200)
+        openMessageMenu(text, touch = false)
+    }
+    press("Quote")
 }
 
 /** The mockup on the left, the render on the right, on a neutral grey, same scale. */

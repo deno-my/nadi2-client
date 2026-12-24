@@ -55,7 +55,9 @@ class FakeThreadServer(private val scope: TestScope) {
         }
     }
 
-    val api = Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine))
+    private val transport = AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)
+    val api = Nadi2AppApi(transport)
+    val chat = ChatApi(transport)
 
     fun json(path: String, body: String, status: HttpStatusCode = HttpStatusCode.OK) {
         routes[path] = { respond(body, status, JSON) }
@@ -108,6 +110,28 @@ class ThreadStoreTest {
         assertEquals("""{"botId":"b1"}""", server.bodies.single())
         assertEquals("botId=b1&cursor=7", server.paths("/api/app/thread/events").single().url.encodedQuery)
         store.stop()
+    }
+
+    @Test
+    fun theFirstReadAnswerSaysWhereTheUnreadMessagesStartUntilThePersonWrites() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 1, "user", "Hi"), FakeThreadServer.message("m2", 2, "bot", "Hello", "b1"))))
+        server.json("/api/app/thread/read", """{"ok":true,"unreadAfterSeq":1}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+
+        store.load()
+        assertEquals(1, store.state.value.readUpTo)
+
+        // Read by now, so the next answer has none; the line stays where it was.
+        server.json("/api/app/thread/read", """{"ok":true,"unreadAfterSeq":null}""")
+        store.load()
+        assertEquals(1, store.state.value.readUpTo)
+
+        store.send("Thanks")
+        assertEquals(null, store.state.value.readUpTo)
+        server.json("/api/app/thread/read", """{"ok":true,"unreadAfterSeq":2}""")
+        store.load()
+        assertEquals(null, store.state.value.readUpTo)
     }
 
     @Test

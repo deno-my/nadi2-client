@@ -1,22 +1,50 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ComposerFiles
 import com.nadi2.client.data.thread.FileUploader
+import com.nadi2.client.data.thread.MentionApp
 import com.nadi2.client.data.thread.ReplyQuote
+import com.nadi2.client.data.thread.Skill
+import com.nadi2.client.ui.quotes.CiteDraft
 import kotlinx.coroutines.CoroutineScope
 
-/** What waits in one chat's composer: the text typed, the [files] attached and the passage quoted. */
+/** What waits in one chat's composer: the text typed, the passages quoted in it and the [files] attached. */
 @Stable
 class ChatDraft(val files: ComposerFiles? = null) {
     val text = TextFieldState()
+
+    /** The passages quoted in [text], where each stands as a chip. */
+    val cites = CiteDraft()
+
+    /** The whole message the next one answers. */
     var quote: ReplyQuote? by mutableStateOf(null)
+
+    /** The skills picked with `/`, sent before the text. */
+    val skills = mutableStateListOf<Skill>()
+
+    /** The apps picked with `@`; one whose name is deleted from the text is left out when it is sent. */
+    val apps = mutableStateListOf<MentionApp>()
+
+    /** The long text pasted last, until the text changes again. */
+    internal var largePaste: LargePaste? by mutableStateOf(null)
+
+    /** The message is on its way: the composer is empty again. Its [files] were taken with it. */
+    internal fun sent() {
+        text.clearText()
+        skills.clear()
+        apps.clear()
+        quote = null
+        largePaste = null
+    }
 }
 
 /**
@@ -26,15 +54,19 @@ class ChatDraft(val files: ComposerFiles? = null) {
 @Stable
 class ChatDrafts(private val scope: CoroutineScope, private val uploader: (ChatRow) -> FileUploader) {
     private val drafts = HashMap<ChatKey, ChatDraft>()
+    private val sides = HashMap<String, ChatDraft>()
 
     /** The server's limits for attached files. */
     var limits: AttachmentLimits = AttachmentLimits()
         set(value) {
             field = value
-            drafts.values.forEach { it.files?.refreshLimits() }
+            (drafts.values + sides.values).forEach { it.files?.refreshLimits() }
         }
 
-    fun of(row: ChatRow): ChatDraft = drafts.getOrPut(row.key) {
-        ChatDraft(ComposerFiles(row.target, scope, uploader(row), limits = { limits }))
-    }
+    fun of(row: ChatRow): ChatDraft = drafts.getOrPut(row.key) { draft(row) }
+
+    /** The draft of a side chat beside [row]'s chat. */
+    fun ofSide(row: ChatRow, sideChatId: String): ChatDraft = sides.getOrPut(sideChatId) { draft(row) }
+
+    private fun draft(row: ChatRow) = ChatDraft(ComposerFiles(row.target, scope, uploader(row), limits = { limits }))
 }

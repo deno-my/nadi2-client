@@ -91,10 +91,14 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * What the chat lets rich cards do: stop a helper (null where the server has no route for it),
- * add credit (null for someone who does not manage billing), and open another bot.
+ * open its work beside the chat (null where there is no room for that), answer a message, show
+ * another one, add credit (null for someone who does not manage billing), and open another bot.
  */
 class RichCardHost(
     val onStopHelper: ((messageId: String) -> Unit)? = null,
+    val onOpenHelper: ((OpenHelper) -> Unit)? = null,
+    val onReply: ((messageId: String) -> Unit)? = null,
+    val onShowInChat: ((messageId: String) -> Unit)? = null,
     val onAddCredit: (() -> Unit)? = null,
     val onOpenBot: ((botId: String) -> Unit)? = null,
 )
@@ -125,20 +129,35 @@ fun RichCard(part: MessagePart, messageId: String, modifier: Modifier = Modifier
         is MessagePart.CreditNotice -> CreditNoticeRow(part, modifier)
         is MessagePart.ChildBot -> ChildBotChip(part, modifier)
         is MessagePart.ImportSetup -> InfoCard(Nadi2Icons.Wrench, stringResource(Res.string.card_import_setup), part.items.joinToString("\n") { "• $it" }, modifier)
-        is MessagePart.WebOnly -> MutedRow(Nadi2Icons.Globe, stringResource(Res.string.card_use_web), modifier, center = false)
+        is MessagePart.WebOnly -> UseWebRow(modifier)
         else -> Unit
     }
 }
 
+/** In the place of a card that only the web can show. */
+@Composable
+internal fun UseWebRow(modifier: Modifier = Modifier) = MutedRow(Nadi2Icons.Globe, stringResource(Res.string.card_use_web), modifier, center = false)
+
 private val cardShape @Composable get() = RoundedCornerShape(Nadi2Radius.card)
 
-/** A white card with an icon tile, a title and lines under it, and something at its right. */
+/** A white card with an icon tile, a title and lines under it, and something at its right. With [onClick] it opens what [clickLabel] says. */
 @Composable
-private fun InfoCard(icon: ImageVector, title: String, detail: String?, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) {
+internal fun InfoCard(
+    icon: ImageVector,
+    title: String,
+    detail: String?,
+    modifier: Modifier = Modifier,
+    detailLines: Int = Int.MAX_VALUE,
+    onClick: (() -> Unit)? = null,
+    clickLabel: String? = null,
+    end: @Composable () -> Unit = {},
+) {
     val colors = Nadi2Theme.colors
     val shape = cardShape
     Row(
-        modifier.widthIn(max = 520.dp).fillMaxWidth().clip(shape).background(colors.card).hairline(colors.border, shape).padding(12.dp),
+        modifier.widthIn(max = 520.dp).fillMaxWidth().clip(shape).background(colors.card).hairline(colors.border, shape)
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick) else Modifier)
+            .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
     ) {
         Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(colors.muted), contentAlignment = Alignment.Center) {
@@ -146,7 +165,7 @@ private fun InfoCard(icon: ImageVector, title: String, detail: String?, modifier
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = colors.foreground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.SemiBold))
-            if (!detail.isNullOrBlank()) Text(detail, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+            if (!detail.isNullOrBlank()) Text(detail, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = detailLines, overflow = TextOverflow.Ellipsis)
         }
         end()
     }
@@ -167,35 +186,11 @@ private fun MutedRow(icon: ImageVector, text: String, modifier: Modifier = Modif
 }
 
 @Composable
-private fun StatusLine(text: String, color: Color, icon: ImageVector? = null, spinning: Boolean = false) {
+internal fun StatusLine(text: String, color: Color, icon: ImageVector? = null, spinning: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         if (spinning) WorkingSpinner(12.dp, color, 1.5.dp)
         icon?.let { Nadi2Icon(it, 13.dp, color) }
         Text(text, color = color, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.Medium), maxLines = 1)
-    }
-}
-
-@Composable
-private fun HelperCard(helper: MessagePart.Helper, messageId: String, modifier: Modifier) {
-    val colors = Nadi2Theme.colors
-    val stop = LocalRichCardHost.current.onStopHelper
-    var stopping by remember(helper.status) { mutableStateOf(false) }
-    val detail = listOf(helper.task, helper.body).filter { it.isNotBlank() }.distinct().joinToString("\n")
-    InfoCard(Nadi2Icons.Bot, helper.name, detail, modifier) {
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            when (helper.status) {
-                HelperStatus.RUNNING -> StatusLine(stringResource(Res.string.card_helper_running), colors.mutedForeground, spinning = true)
-                HelperStatus.COMPLETED -> StatusLine(stringResource(Res.string.card_helper_completed), colors.success, Nadi2Icons.CircleCheck)
-                HelperStatus.FAILED -> StatusLine(stringResource(Res.string.card_helper_failed), colors.destructive, Nadi2Icons.CircleAlert)
-                HelperStatus.STOPPED -> StatusLine(stringResource(Res.string.card_helper_stopped), colors.mutedForeground)
-            }
-            if (helper.status == HelperStatus.RUNNING && stop != null) {
-                Nadi2Button(
-                    stringResource(Res.string.card_helper_stop), { stopping = true; stop(messageId) },
-                    variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, enabled = !stopping,
-                )
-            }
-        }
     }
 }
 

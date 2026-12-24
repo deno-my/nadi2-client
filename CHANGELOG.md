@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- With "Open links without asking" off in Settings, a link in a chat that leaves Nadi Bot asks first and shows where it really leads. Always open trusts its site. The switch is the account's, and on to start with.
+- Read aloud, in a message's menu, reads a bot's message in its voice on a Mac and an iPhone, with a button under it to stop.
+- A skill you taught a bot shows as a card to change, save, try once or put in a routine, and a ready-made skill installs from its card. A tool server a bot asks for is approved in the chat, and a bot that needs you at its computer shows its screen, with I'm done and Skip.
+- A helper's card opens its work: what it was asked, the tools it used and what it says. From there it can be answered, also while it works, stopped, and its files shown in the chat.
+- An email, message or post a bot wants to send shows as a draft you can change before it goes, with Copy for an email and Always allow for an address or a channel.
+- A reply that failed says why in plain words, with the one thing that fixes it: another model when a usage limit is hit, a new key, credit or the plan. Try again shows only where it can help.
+- A message can quote several passages, each with its own comment: Quote puts a chip where you are typing, and what you type after it belongs to that passage. A press on a chip shows the passage, where it is from, and a way to take it off.
+- `/btw` and a question starts a side chat: the bot knows the chat so far, and nothing said there goes into it. It opens beside the chat on a computer and over it on a phone, and a line under the message it started from opens it again.
+- Typing `/` lists your skills and a few places in the app, and `@` your connected apps. On a Mac the arrow keys, Return, Tab and Escape work in the list.
+- Diagrams (Mermaid) and maths in replies are drawn. What cannot be drawn is shown as its source.
+- A table in a reply has Copy rows and Expand table. Expanded, it can also be downloaded as a CSV file.
+- Pasting a text of more than 4,000 characters offers to attach it as a file or keep it in the message.
+- A chat opened with unread messages has a "New" line where they start, until you write in it.
 - Billing on a Mac: redeem a credit code. An account whose email is not verified enters the code emailed to it first. iPhone and Android phones do not offer it, because of Apple's rules.
 - Account: add a passkey, link Apple or your organization's sign-in, make API keys, export and import your data, and sign in again to delete an account without a password. A new account is offered a passkey once.
 - Sign in with a code sent by email, by leaving the password empty, and with a passkey once the app is tied to the server's domain.

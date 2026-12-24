@@ -20,19 +20,21 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
-import io.ktor.http.content.OutgoingContent
 import io.ktor.http.takeFrom
 import io.ktor.utils.io.ByteWriteChannel
-import io.ktor.utils.io.writeFully
 import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readLine
+import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.withTimeout
+import kotlinx.io.readByteArray
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.SerializationStrategy
@@ -134,6 +136,8 @@ class AppApiTransport(
     private val idleTimeoutMillis: Long = DEFAULT_IDLE_TIMEOUT_MILLIS,
     /** Where paths start. The sign-in routes lie beside the App API. */
     private val baseUrl: String = config.appApiUrl,
+    /** Sent with every request: in the address of a GET and in a JSON body. */
+    private val always: List<Pair<String, String>> = emptyList(),
 ) {
     private val client: HttpClient = HttpClient(engine ?: defaultHttpClientEngine()) {
         expectSuccess = false
@@ -146,7 +150,7 @@ class AppApiTransport(
         deserializer: DeserializationStrategy<T>,
     ): Nadi2Result<T> = call(deserializer) {
         method = HttpMethod.Get
-        target(path, query)
+        target(path, query + always)
     }
 
     /** Sends a request with a JSON body and decodes the JSON answer. */
@@ -161,7 +165,10 @@ class AppApiTransport(
         this.method = HttpMethod.parse(method)
         target(path, query)
         contentType(ContentType.Application.Json)
-        setBody(Nadi2Json.encodeToString(bodySerializer, body))
+        setBody(
+            if (always.isEmpty()) Nadi2Json.encodeToString(bodySerializer, body)
+            else JsonObject((Nadi2Json.encodeToJsonElement(bodySerializer, body) as JsonObject) + always.map { (name, value) -> name to JsonPrimitive(value) }).toString(),
+        )
     }
 
     /**
@@ -205,7 +212,7 @@ class AppApiTransport(
         try {
             client.prepareRequest {
                 method = HttpMethod.Get
-                target(path, query)
+                target(path, query + always)
                 header(HttpHeaders.Accept, "text/event-stream")
                 header(HttpHeaders.CacheControl, "no-cache")
             }.execute { response ->
@@ -307,6 +314,25 @@ class AppApiTransport(
                 onChunk(buffer, n)
             }
             Nadi2Result.Success(response.headers[HttpHeaders.ContentType])
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Nadi2Result.Failure(Nadi2Error.Network(e.message ?: e::class.simpleName ?: "Network error"))
+    }
+
+    /** Sends a request with a JSON body and reads the raw bytes it answers, at most [maxBytes], with their content type. */
+    suspend fun <B> sendForBytes(path: String, body: B, bodySerializer: SerializationStrategy<B>, maxBytes: Long): Nadi2Result<Pair<ByteArray, String?>> = try {
+        client.prepareRequest {
+            method = HttpMethod.Post
+            target(path, emptyList())
+            contentType(ContentType.Application.Json)
+            setBody(Nadi2Json.encodeToString(bodySerializer, body))
+        }.execute { response ->
+            if (!response.status.isSuccess()) return@execute Nadi2Result.Failure(errorFor(response))
+            val bytes = response.bodyAsChannel().readRemaining(maxBytes + 1).readByteArray()
+            if (bytes.size > maxBytes) Nadi2Result.Failure(Nadi2Error.Unexpected("The answer is too large."))
+            else Nadi2Result.Success(bytes to response.headers[HttpHeaders.ContentType])
         }
     } catch (e: CancellationException) {
         throw e

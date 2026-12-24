@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="read_aloud">Baca kuat</string>
+    <string name="read_stop">Berhenti membaca</string>
+    <string name="read_no_voice">Bot ini belum ada suara. Pilih satu dalam tetapan Suara di web.</string>
+    <string name="read_cannot_play">Tidak dapat memainkan suara. Cuba lagi.</string>
+    <string name="read_offline">Tidak dapat mendapatkan suara. Semak sambungan anda dan cuba lagi.</string>
+    <string name="read_no_credit">Tiada lagi kredit untuk suara.</string>
+</resources>

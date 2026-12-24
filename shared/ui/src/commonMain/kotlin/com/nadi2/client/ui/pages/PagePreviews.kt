@@ -3,6 +3,7 @@ package com.nadi2.client.ui.pages
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import com.nadi2.client.core.Nadi2Result
@@ -32,9 +33,16 @@ fun interface PagePreviewRenderer {
     suspend fun render(html: String, size: PagePreviewSize): PagePreview?
 }
 
-/** The platform's renderer; null where pages have no preview and their card is one line. */
+/** Draws pages in the platform's hidden web views; null where pages have no preview and their card is one line. */
 @Composable
-expect fun rememberPagePreviewRenderer(): PagePreviewRenderer?
+fun rememberPagePreviewRenderer(): PagePreviewRenderer? {
+    val webs = rememberHiddenWebs() ?: return null
+    return remember(webs) {
+        PagePreviewRenderer { html, size ->
+            webs.open(measured(html), size.pageWidth, size.visible / size.scale, size.density) { takePreview(it, size) }
+        }
+    }
+}
 
 /** The pictures of the pages in the chats, drawn when their cards show and the latest of them kept. Main thread only. */
 @Stable
@@ -88,16 +96,6 @@ internal val LocalAllPagePreviews = staticCompositionLocalOf<PagePreviews?> { nu
 /** The open chat's previews; null where a page's card is one line. */
 val LocalPagePreviews = staticCompositionLocalOf<ChatPagePreviews?> { null }
 
-/** A web view out of sight, for [takePreview]. Sizes are in the page's own points. */
-internal interface PreviewWeb {
-    /** The title of the document it shows, where [measured] leaves the page's height. */
-    suspend fun title(): String?
-
-    fun resize(height: Float)
-
-    suspend fun picture(): ImageBitmap?
-}
-
 /** Waits until the page in [web], opened at the card's visible height, has drawn, then takes its picture. */
 internal suspend fun takePreview(web: PreviewWeb, size: PagePreviewSize): PagePreview? {
     suspend fun height() = measuredHeight(web.title())
@@ -121,15 +119,15 @@ internal suspend fun takePreview(web: PreviewWeb, size: PagePreviewSize): PagePr
     }
     val high = (page * size.scale).coerceIn(size.visible.toFloat(), size.tallest.toFloat())
     if (high > size.visible) {
-        web.resize(high / size.scale)
+        web.resize(size.pageWidth, high / size.scale)
         delay(RESIZED_MS)
     }
-    return web.picture()?.let { PagePreview(it, cut = (page * size.scale).roundToInt() > high.roundToInt() + 1) }
+    return web.picture(size.scale)?.let { PagePreview(it, cut = (page * size.scale).roundToInt() > high.roundToInt() + 1) }
 }
 
 private const val LOAD_MS = 10_000L
 private const val SETTLE_MS = 2_000L
-private const val RESIZED_MS = 200L
+internal const val RESIZED_MS = 200L
 private const val POLL_MS = 60L
 private const val RESTED_POLLS = 4
 

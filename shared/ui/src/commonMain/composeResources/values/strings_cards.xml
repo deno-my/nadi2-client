@@ -47,9 +47,6 @@
     <string name="card_computer_run">%1$s wants to run this on %2$s</string>
     <string name="card_computer_from">Part of a task from %1$s</string>
     <string name="card_outside">Asking because this reply read outside content.</string>
-    <string name="card_draft_to">To: %1$s</string>
-    <string name="card_draft_subject">Subject: %1$s</string>
-    <string name="card_draft_body">Body: %1$s</string>
     <string name="card_receipt_total">Total</string>
     <string name="card_receipt_more">And %1$d more</string>
     <string name="card_routine_status">Status</string>
@@ -108,7 +105,12 @@
     <string name="card_helper_completed">Completed</string>
     <string name="card_helper_failed">Failed</string>
     <string name="card_helper_stopped">Stopped</string>
+    <string name="card_helper_reply">Reply</string>
     <string name="card_helper_stop">Stop</string>
+    <string name="card_helper_open">Open its work</string>
+    <string name="card_helper_hide">Hide its work</string>
+    <string name="card_helper_files">View files in chat</string>
+    <string name="card_helper_close">Close panel</string>
     <string name="card_status_done">Done</string>
     <string name="card_status_cancelled">Cancelled</string>
     <string name="card_status_expired">Expired</string>
@@ -131,4 +133,19 @@
         <item quantity="other">%1$d more rows</item>
     </plurals>
     <string name="card_products_show_photos">Show photos</string>
+    <string name="draft_title">%1$s draft</string>
+    <string name="draft_reply">%1$s reply</string>
+    <string name="draft_to">To</string>
+    <string name="draft_cc">Cc</string>
+    <string name="draft_bcc">Bcc</string>
+    <string name="draft_original">Original message</string>
+    <string name="draft_subject">Subject</string>
+    <string name="draft_message">Message</string>
+    <string name="draft_allow_address">Always allow sending to %1$s</string>
+    <string name="draft_allow_channel">Always allow posting in this channel</string>
+    <string name="draft_send">Send</string>
+    <string name="draft_post">Post</string>
+    <string name="draft_discard">Discard</string>
+    <string name="draft_discarded">Discarded</string>
+    <string name="draft_view_post">View post</string>
 </resources>

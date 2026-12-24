@@ -6,16 +6,17 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
 /** A chat whose last reply waits on a card, as the server sends it. */
-internal class CardScreen(val bot: String, val asked: String?, val blocks: List<String>, val status: String? = "waiting_input", val error: String? = null) {
+internal class CardScreen(val bot: String, val asked: String?, val blocks: List<String>, val status: String? = "waiting_input", val error: String? = null, val after: String? = null) {
     fun json(): String {
         val now = Clock.System.now()
         fun message(seq: Int, role: String, block: String, run: String) =
             """{"id":"c$seq","threadId":"t","seq":$seq,"role":"$role","botId":"$bot","runId":"$run","createdAt":"$now",""" +
                 """"blocks":[${block.replace("EXPIRES", (now + 10.minutes).toString())}]}"""
         val messages = listOfNotNull(asked?.let { message(1, "user", """{"kind":"text","text":${JsonPrimitive(it)}}""", "r") }) +
-            blocks.mapIndexed { i, block -> message(i + 2, "bot", block, "r") }
+            blocks.mapIndexed { i, block -> message(i + 2, "bot", block, "r") } +
+            listOfNotNull(after?.let { """{"id":"after","threadId":"t","seq":${blocks.size + 2},"role":"user","botId":"$bot","runId":"r2","createdAt":"$now",$it}""" })
         val run = status?.let {
-            """{"id":"r","userId":"u1","botId":"$bot","threadId":"t","taskId":"k","status":"$it","trigger":"user","createdAt":"$now"${error?.let { ",\"error\":\"$it\"" }.orEmpty()}}"""
+            """{"id":"r","userId":"u1","botId":"$bot","threadId":"t","taskId":"k","status":"$it","trigger":"user","createdAt":"$now"${error?.let { ",\"retryable\":true,\"error\":${JsonPrimitive(it)}" }.orEmpty()}}"""
         }.orEmpty()
         return """{"threadId":"t","botId":"$bot","cursor":9,"olderCursor":null,"messages":[${messages.joinToString(",")}],${if (error == null) "\"activeRuns\":[$run]" else "\"activeRuns\":[],\"run\":$run"}}"""
     }
@@ -57,6 +58,60 @@ internal val SECRET_SCREENS = linkedMapOf(
         FakeBots.TRAVEL, "Check my booking on Penang Hotels.",
         listOf("$LOGIN,$ANSWERED}", "$API_KEY,$ANSWERED}", "$CODE,$ANSWERED}", "$LOGIN,$ANSWERED,\"dismissed\":true}"), status = null,
     ),
+)
+
+private const val DRAFT = """{"kind":"ask","text":"Send this email?","approvalEffectId":"e",$ACTIONS,"outgoingDraft":{"source":"Gmail","keys":{"to":"to","body":"body"},"""
+
+/** Drafts a bot wants to send: an email, a reply to several people, one that went out, and a post. */
+internal val DRAFT_SCREENS = mapOf(
+    "draft-email" to CardScreen(
+        FakeBots.NADI, "Email the Penang plan to the team.",
+        listOf("""$DRAFT"values":{"kind":"email","to":"team@example.com","subject":"Penang trip plan","body":"Hi all,\n\nHere is the plan for Saturday: the jetties at 8, then lunch on Penang Road.\n\nAina"},"allowable":["team@example.com"]}}"""),
+    ),
+    "draft-reply" to CardScreen(
+        FakeBots.NADI, "Answer Farid about lunch.",
+        listOf(
+            """$DRAFT"values":{"kind":"email","to":"farid@example.com","subject":"Re: Lunch","body":"One o'clock works for us."},""" +
+                """"fixed":[{"key":"to","role":"to","values":["farid@example.com","mei@example.com"]},{"key":"cc","role":"cc","values":["team@example.com"]},{"key":"id","role":"original","values":["1"],"shown":"Lunch (farid@example.com)"}]}}""",
+        ),
+    ),
+    "draft-sent" to CardScreen(
+        FakeBots.NADI, "Email the Penang plan to the team.",
+        listOf("""$DRAFT"values":{"kind":"email","to":"team@example.com","subject":"Penang trip plan","body":"Hi all, here is the plan for Saturday."}},"status":"answered","answer":"allow"}"""), status = null,
+    ),
+    "draft-post" to CardScreen(
+        FakeBots.NADI, "Tell the channel we are late.",
+        listOf("""$DRAFT"values":{"kind":"post","body":"We are 20 minutes behind. See you at 9."},"allowDestination":{"service":"slack","id":"C1","label":"#trips","wholeChannel":true}}}""".replace("Gmail", "Slack")),
+    ),
+)
+
+private const val REPORT = """{"kind":"skill_draft","skillId":"k","name":"Weekly sales report","goal":"Send the team last week's sales every Monday.","playbook":{"whenToUse":"Every Monday morning, before the 9 am call.",""" +
+    """"inputs":["The week to report"],"steps":["Open the sales sheet","Filter it to last week","Add up each region","Compare with the week before","Write three short lines","Email the team","Save a copy in Drive"],""" +
+    """"howToCheck":"The totals match the sheet.","whatToReturn":"A link to the sheet and the three lines.","approvalBoundaries":"Sending the email.","failureHandling":"Tell me which step failed."},"status":"STATUS"}"""
+private const val SERVER = """{"kind":"mcp_approval","serverId":"s1","name":"Trip docs","transport":"streamable_http","endpoint":"https://docs.example.com/mcp","needsOAuth":true,"status":"""
+private const val COMPUTER = """{"kind":"computer","text":"Sign in to Penang Hotels so I can change the booking.","state":"""
+
+/** Cards about skills, tool servers and the bot's computer. */
+internal val WORK_CARDS = mapOf(
+    "card-skill" to CardScreen(FakeBots.NADI, "That is how I do the weekly report.", listOf(REPORT.replace("STATUS", "draft")), status = null),
+    "card-skill-install" to CardScreen(FakeBots.NADI, "Can you work with spreadsheets?", listOf("""{"kind":"skill_install","name":"xlsx"}""", """{"kind":"skill_install","name":"pdf"}"""), status = null),
+    "card-server" to CardScreen(
+        FakeBots.NADI, "Connect our trip docs.",
+        listOf("""$SERVER"pending"}""", """$SERVER"connected"}""", """$SERVER"dismissed"}""".replace("true", "false")), status = null,
+    ),
+    "card-computer" to CardScreen(FakeBots.TRAVEL, "Move our booking to Sunday.", listOf("""$COMPUTER"Needs you"}"""), status = "waiting_takeover"),
+    "card-computer-done" to CardScreen(FakeBots.TRAVEL, "Move our booking to Sunday.", listOf("""$COMPUTER"Done"}""", """$COMPUTER"Skipped"}""", said("The booking is now for Sunday.")), status = null),
+)
+
+/** A helper at work beside its bot's chat. */
+internal val HELPER = CardScreen(
+    FakeBots.TRAVEL, "Find us a hotel in George Town.",
+    listOf(
+        """{"kind":"subagent","agentId":"a","name":"Hotel prices","task":"Compare the price of three hotels in George Town for 2 adults, 19 to 21 December.","status":"running",""" +
+            """"activity":[{"label":"Web search","count":3},{"label":"Read page","count":2}],"filesMessageId":"m1",""" +
+            """"progress":"Two of three are done.\n\n- **Areca Hotel**: RM 310 a night\n- **Seven Terraces**: RM 890 a night\n\nI am reading the page of the third."}""",
+    ),
+    status = null,
 )
 
 /** The mockups' card screens, by mockup name. */

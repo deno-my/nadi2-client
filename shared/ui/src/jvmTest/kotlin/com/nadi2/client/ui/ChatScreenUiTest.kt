@@ -3,6 +3,7 @@ package com.nadi2.client.ui
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -45,6 +47,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 
 @OptIn(ExperimentalTestApi::class)
@@ -72,6 +75,17 @@ class ChatScreenUiTest {
     }
 
     private fun ComposeUiTest.composer() = onNode(hasSetTextAction())
+
+    @Test
+    fun aLineShowsWhereTheNewMessagesStartUntilThePersonWrites() = runComposeUiTest {
+        show(FakeChat(trip, unreadAfterSeq = 1))
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("New messages").fetchSemanticsNodes().isNotEmpty() }
+        val line = onNodeWithContentDescription("New messages").fetchSemanticsNode().boundsInRoot
+        assertTrue(top("Plan a day in Penang") < line.top && line.bottom <= top("Take the early ferry"))
+        composer().performTextInput("Thanks")
+        onNodeWithContentDescription("Send").performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("New messages").fetchSemanticsNodes().isEmpty() }
+    }
 
     private fun ComposeUiTest.startWork(chat: FakeChat) {
         composer().performTextInput("Plan my day")
@@ -182,6 +196,52 @@ class ChatScreenUiTest {
         assertEquals(1, opened)
     }
 
+    private fun failed(error: String) = ""","run":{"id":"r1","userId":"u1","botId":"${FakeChat.BOT}","threadId":"t","taskId":"k","status":"failed","trigger":"user","createdAt":"2026-12-09T10:00:00.000Z","retryable":true,"error":${JsonPrimitive(error)}}"""
+
+    private fun ComposeUiTest.showFailed(error: String, fixes: RunErrorFixes) {
+        val store = FakeChat(trip, failed(error)).store(scope).also { it.start() }
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                ChatScreen(
+                    store, row.header(), wide = true, onBack = {},
+                    onAddCredit = fixes.onAddCredit, onChooseModel = fixes.onChooseModel, onConnectModel = fixes.onConnect,
+                )
+            }
+        }
+        waitFor("Details")
+    }
+
+    @Test
+    fun aReplyStoppedByALimitOffersAnotherModelAndNoRetry() = runComposeUiTest {
+        var chosen: String? = null
+        showFailed("""402: {"message":"Insufficient credits"}""", RunErrorFixes(onChooseModel = { chosen = it }))
+        onNodeWithText("Your model provider reached its credit limit.").assertExists()
+        onNodeWithText("Try again").assertDoesNotExist()
+        onNodeWithText("Choose a model").performClick()
+        assertEquals(FakeChat.BOT, chosen)
+        onNodeWithText("Insufficient credits", substring = true).assertDoesNotExist()
+        onNodeWithText("Details").performClick()
+        onNodeWithText("Insufficient credits", substring = true).assertExists()
+    }
+
+    @Test
+    fun aRejectedKeyIsReplacedAndNoCreditLeadsToTwoWays() = runComposeUiTest {
+        var connected = 0
+        var credit = 0
+        showFailed("Not enough model credits. Add credits in Billing or connect your own API key.", RunErrorFixes(onConnect = { connected++ }, onAddCredit = { credit++ }))
+        onNodeWithText("Connect your AI to start chatting.").assertExists()
+        onNodeWithText("Connect AI").performClick()
+        onNodeWithText("Add credit").performClick()
+        assertEquals(1 to 1, connected to credit)
+    }
+
+    @Test
+    fun aBusyProviderOffersBothAnotherModelAndAnotherTry() = runComposeUiTest {
+        showFailed("503: overloaded", RunErrorFixes(onChooseModel = {}))
+        onNodeWithText("Choose a model").assertExists()
+        onNodeWithText("Try again").assertExists()
+    }
+
     @Test
     fun aMemberIsToldTheBotsArePausedWithoutTheButton() = runComposeUiTest {
         show(FakeChat(trip, ended))
@@ -199,17 +259,56 @@ class ChatScreenUiTest {
         onNodeWithText("Take the early ferry").performMouseInput { doubleClick(Offset(8f, centerY)) }
         onNodeWithText("Take the early ferry").performMouseInput { rightClick() }
         onNodeWithText("Quote").performClick()
-        onNodeWithTag(QUOTE_TAG).assertTextContains("Take")
+        onNodeWithContentDescription("Quote: Take").assertExists()
 
         composer().assertIsFocused()
         composer().performTextInput("When is it?")
+        // The same passage again changes nothing.
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("Take the early ferry").performMouseInput { doubleClick(Offset(8f, centerY)) }
+        onNodeWithText("Take the early ferry").performMouseInput { rightClick() }
+        onNodeWithText("Quote").performClick()
         onNodeWithContentDescription("Send").performClick()
         waitUntil(timeoutMillis = 5_000) { chat.sent.size == 1 }
-        assertEquals("m2", chat.sent[0].getValue("replyToMessageId").jsonPrimitive.content)
-        assertEquals("Take", chat.sent[0].getValue("replyQuote").jsonPrimitive.content)
+        assertEquals("""[{"messageId":"m2","text":"Take","comment":"When is it?"}]""", chat.sent[0].getValue("replyQuotes").toString())
+        assertFalse("text" in chat.sent[0] || "replyQuote" in chat.sent[0])
+        // The composer is empty, and the sent message shows what it answers.
+        assertEquals("", composer().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        onNodeWithTag(QUOTE_TAG, useUnmergedTree = true).assertTextContains("Take")
+        onNodeWithText("When is it?").assertExists()
+    }
+
+    @Test
+    fun aReplyToAWholeMessageAndQuotesTakeEachOthersPlace() = runComposeUiTest {
+        val chat = FakeChat(trip)
+        show(chat)
+        waitFor("Take the early ferry")
+        onNodeWithText("Plan a day in Penang").performMouseInput { rightClick() }
+        onNodeWithText("Quote").performClick()
+        onNodeWithTag(QUOTE_TAG).assertExists()
+        onNodeWithText("Take the early ferry").performMouseInput { doubleClick(Offset(8f, centerY)) }
+        onNodeWithText("Take the early ferry").performMouseInput { rightClick() }
+        onNodeWithText("Quote").performClick()
         onNodeWithTag(QUOTE_TAG).assertDoesNotExist()
-        // The sent message shows what it answers.
-        onNodeWithText("Take").assertExists()
+        composer().performTextInput("Hm")
+        onNodeWithText("Plan a day in Penang").performMouseInput { rightClick() }
+        onNodeWithText("Quote").performClick()
+        onNodeWithContentDescription("Quote: Take").assertDoesNotExist()
+        onNodeWithTag(QUOTE_TAG).assertTextContains("Plan a day in Penang")
+        assertEquals("Hm", composer().fetchSemanticsNode().config[SemanticsProperties.EditableText].text.trim())
+    }
+
+    @Test
+    fun aSentMessagesQuotesOpenAndLeadToTheirMessage() = runComposeUiTest {
+        val quoting = FakeChat.message("m3", 3, "user", "Why?\\n\\nThanks", """"replyQuotes":[{"messageId":"m2","quote":"the early\nferry","comment":"Why?"}],""")
+        show(FakeChat(trip + quoting))
+        waitFor("Thanks")
+        onNodeWithText("Why?").assertExists()
+        onNodeWithContentDescription("Show in chat").assertDoesNotExist()
+        onNodeWithContentDescription("Quote: the early", substring = true).performClick()
+        onNodeWithTag(QUOTE_TAG, useUnmergedTree = true).assertTextContains("the early\nferry")
+        onNodeWithContentDescription("Show in chat").performClick()
+        waitForIdle()
     }
 
     @Test
@@ -241,7 +340,7 @@ class ChatScreenUiTest {
             longClick(center)
         }
         onNodeWithText("Quote").performClick()
-        onNodeWithTag(QUOTE_TAG).assertTextContains("early")
+        onNodeWithContentDescription("Quote: early").assertExists()
         onNodeWithText("Done").assertDoesNotExist()
     }
 

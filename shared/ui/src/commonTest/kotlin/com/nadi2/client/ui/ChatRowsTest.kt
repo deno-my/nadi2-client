@@ -50,4 +50,12 @@ class ChatRowsTest {
         val items = chatItems(listOf(asked, reply, waited), Instant.parse("2026-12-11T10:00:00Z"), TimeZone.UTC, group = false)
         assertEquals(listOf("sep-m1", "msg-m1", "sep-b1", "msg-b1", "msg-m2"), items.map { it.key })
     }
+
+    @Test
+    fun theNewLineGoesUnderTheDayAndAFailedReplyOverBoth() {
+        val reply = ChatMessage("b1", 3, MessageRole.BOT, listOf(MessagePart.Text("b1")), Instant.parse("2026-12-11T00:10:00Z"), sentDuring = setOf("r1"))
+        val items = chatItems(listOf(mine("m1", 1), reply), Instant.parse("2026-12-11T10:00:00Z"), TimeZone.UTC, group = true, unreadFrom = "b1")
+        assertEquals(listOf("sep-m1", "msg-m1", "sep-b1", "unread-b1", "msg-b1"), items.map { it.key })
+        assertEquals(listOf("sep-m1", "msg-m1", "fail-r1", "sep-b1", "unread-b1", "msg-b1"), chatRows(items, listOf(RunFailure("r1", null, "x")), emptyList()).map { it.key })
+    }
 }

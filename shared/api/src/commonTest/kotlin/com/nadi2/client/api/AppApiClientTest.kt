@@ -38,6 +38,7 @@ class AppApiClientTest {
         token: String? = "session-token",
         spaceId: String? = null,
         idleTimeoutMillis: Long = AppApiTransport.DEFAULT_IDLE_TIMEOUT_MILLIS,
+        always: List<Pair<String, String>> = emptyList(),
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
     ) = Nadi2AppApi(
         AppApiTransport(
@@ -50,6 +51,7 @@ class AppApiClientTest {
                 addHandler(handler)
             },
             idleTimeoutMillis = idleTimeoutMillis,
+            always = always,
         ),
     )
 
@@ -121,6 +123,19 @@ class AppApiClientTest {
         assertIs<Nadi2Result.Success<*>>(result)
         assertEquals("""{"botId":"b1"}""", body)
         assertEquals("application/json", contentType)
+    }
+
+    @Test
+    fun whatIsAlwaysSentGoesInTheAddressOrTheBody() = runTest {
+        val seen = mutableListOf<HttpRequestData>()
+        val api = api(always = listOf("sideThreadId" to "s 1")) { request ->
+            seen += request
+            respond("""{"ok":true}""", HttpStatusCode.OK, json)
+        }
+        api.threadsMarkRead(ThreadsMarkReadRequest(botId = "b1"))
+        api.threadsPins(botId = "b1")
+        assertEquals("""{"botId":"b1","sideThreadId":"s 1"}""", (seen[0].body as OutgoingContent.ByteArrayContent).bytes().decodeToString())
+        assertEquals("botId=b1&sideThreadId=s+1", seen[1].url.encodedQuery)
     }
 
     @Test

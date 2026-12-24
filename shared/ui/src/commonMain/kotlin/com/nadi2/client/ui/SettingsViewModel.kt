@@ -40,6 +40,8 @@ data class AccountChat(
     val sounds: Boolean? = null,
     /** The chat list shows every organization's chats together. Null in one read says there is nothing to put together. */
     val unifiedInbox: Boolean? = null,
+    /** Links in chats open without a question first. Null in one read says the server does not keep it. */
+    val openLinks: Boolean? = null,
 )
 
 /** Who is signed in, as far as the app knows yet. */
@@ -120,6 +122,8 @@ data class SettingsUiState(
     val chatFailed: Boolean = false,
     /** The same for the sound of alerts. */
     val soundsFailed: Boolean = false,
+    /** The same for opening links. */
+    val linksFailed: Boolean = false,
     /** The same for the unified inbox. */
     val inboxFailed: Boolean = false,
     val density: ListDensity = ListDensity.COMFORTABLE,
@@ -246,7 +250,7 @@ class SettingsViewModel(
             // A zone chosen meanwhile is newer than the one read.
             mutableState.update {
                 var read = if (zoneChanges == before) account else account.copy(timeZone = it.account.timeZone)
-                if (switchChanges != switchesBefore) read = read.copy(chat = read.chat?.copy(sounds = it.account.chat?.sounds, unifiedInbox = it.account.chat?.unifiedInbox))
+                if (switchChanges != switchesBefore) read = read.copy(chat = read.chat?.copy(sounds = it.account.chat?.sounds, unifiedInbox = it.account.chat?.unifiedInbox, openLinks = it.account.chat?.openLinks))
                 it.copy(account = read)
             }
             accountRead = true
@@ -291,6 +295,9 @@ class SettingsViewModel(
 
     /** Whether alerts that need attention make a sound. */
     fun setSounds(on: Boolean) = setAccountSwitch(on, { it.sounds }, { chat, value -> chat.copy(sounds = value) }) { s, failed -> s.copy(soundsFailed = failed) }
+
+    /** Whether links in chats open without a question first. */
+    fun setOpenLinks(on: Boolean) = setAccountSwitch(on, { it.openLinks }, { chat, value -> chat.copy(openLinks = value) }) { s, failed -> s.copy(linksFailed = failed) }
 
     /** Whether the chat list shows the chats of every organization together. */
     fun setUnifiedInbox(on: Boolean) = setAccountSwitch(on, { it.unifiedInbox }, { chat, value -> chat.copy(unifiedInbox = value) }) { s, failed -> s.copy(inboxFailed = failed) }

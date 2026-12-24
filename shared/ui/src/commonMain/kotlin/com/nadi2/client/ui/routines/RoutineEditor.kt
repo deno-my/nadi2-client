@@ -131,9 +131,11 @@ fun RoutineEditorPage(
             else -> RoutineDraft.new(zone)
         }
     }
+    // Words it was started with are not saved yet, so leaving asks about them.
+    val filled = remember(step) { step.start?.let { start.copy(name = it.name, prompt = it.prompt) } ?: start }
     var original by remember(step) { mutableStateOf(opened) }
     var baseline by remember(step) { mutableStateOf(start) }
-    var draft by remember(step) { mutableStateOf(start) }
+    var draft by remember(step) { mutableStateOf(filled) }
     var message by remember(step) { mutableStateOf<String?>(null) }
     var saving by remember(step) { mutableStateOf(false) }
     var discarding by remember(step) { mutableStateOf(false) }

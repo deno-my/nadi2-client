@@ -166,11 +166,11 @@ class PagePreviewUiTest {
 
         override suspend fun title() = titles[minOf(asked++, titles.lastIndex)]
 
-        override fun resize(height: Float) {
+        override fun resize(width: Float, height: Float) {
             this.height = height
         }
 
-        override suspend fun picture() = blank(1, 1)
+        override suspend fun picture(scale: Float) = blank(1, 1)
     }
 
     @Test
