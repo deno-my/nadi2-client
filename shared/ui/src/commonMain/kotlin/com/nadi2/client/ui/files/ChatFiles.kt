@@ -132,8 +132,10 @@ fun shrink(image: ImageBitmap, edge: Int): ImageBitmap {
 }
 
 /** A small map that forgets its least recently used entry past [capacity]. */
-private class Lru<K, V>(private val capacity: Int) {
+internal class Lru<K, V>(private val capacity: Int) {
     private val map = LinkedHashMap<K, V>()
+
+    val size: Int get() = map.size
 
     operator fun get(key: K): V? = map.remove(key)?.also { map[key] = it }
 

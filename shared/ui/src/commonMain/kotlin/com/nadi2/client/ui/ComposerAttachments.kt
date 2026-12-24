@@ -4,6 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +25,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,10 +40,12 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,6 +81,7 @@ import com.nadi2.client.ui.resources.attach_skipped_too_large
 import com.nadi2.client.ui.resources.attach_skipped_too_many
 import com.nadi2.client.ui.resources.attach_skipped_type
 import com.nadi2.client.ui.resources.attach_uploading_name
+import com.nadi2.client.ui.resources.attach_view
 import com.nadi2.client.ui.resources.chat_remove_attachment
 import com.nadi2.client.ui.resources.chat_uploading
 import com.nadi2.client.ui.theme.Nadi2Radius
@@ -90,7 +98,8 @@ private val chipHeight: Dp @Composable get() = if (Nadi2Theme.isDesktop) 42.dp e
 /**
  * The files waiting in the composer, as chips that wrap: a picture as its thumbnail, any other
  * file as a card with its name, kind and size. A chip uploading shows a progress ring; a failed
- * one is outlined in red with Retry. Each has a remove badge at its corner.
+ * one is outlined in red with Retry. Each has a remove badge at its corner. A press on a picture
+ * goes to [onOpen].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -99,6 +108,7 @@ fun ComposerFileChips(
     onRemove: (String) -> Unit,
     onRetry: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpen: ((String) -> Unit)? = null,
     thumbnail: @Composable (PendingFile) -> ImageBitmap? = { rememberThumbnail(it) },
 ) {
     if (files.isEmpty()) return
@@ -110,10 +120,39 @@ fun ComposerFileChips(
         for (file in files) {
             Box(Modifier.padding(top = 7.dp, end = 7.dp)) {
                 val picture = if (file.image && file.status !is UploadStatus.Failed) thumbnail(file) else null
-                if (picture != null) PictureChip(file, picture) else FileChip(file, onRetry = { onRetry(file.id) })
-                RemoveBadge(file.name, { onRemove(file.id) }, Modifier.align(Alignment.TopEnd).offset(7.dp, (-7).dp))
+                val open: (() -> Unit)? = if (onOpen == null || !file.image || file.status is UploadStatus.Failed) null else { { onOpen(file.id) } }
+                if (picture != null) PictureChip(file, picture, named = open == null) else FileChip(file, onRetry = { onRetry(file.id) })
+                if (open != null) OpenPicture(file, open, Modifier.matchParentSize())
+                RemoveBadge(file.name, { onRemove(file.id) }, Modifier.align(Alignment.TopEnd).offset(BADGE_OUT, -BADGE_OUT))
             }
         }
+    }
+}
+
+/** The badge's size, and how far it stands out of the chip's corner. */
+private val BADGE = 20.dp
+private val BADGE_OUT = 7.dp
+
+/**
+ * The button over a picture's chip that opens it. It is the part under the remove badge, so that the
+ * two never share a place; a press beside the badge opens the picture too.
+ */
+@Composable
+private fun OpenPicture(file: PendingFile, onOpen: () -> Unit, modifier: Modifier) {
+    val label = stringResource(Res.string.attach_view, file.name)
+    val uploading = if (file.status is UploadStatus.Uploading) stringResource(Res.string.chat_uploading) else null
+    val open by rememberUpdatedState(onOpen)
+    val under = BADGE - BADGE_OUT
+    Column(modifier) {
+        Box(Modifier.fillMaxWidth().padding(end = under).height(under).pointerInput(Unit) { detectTapGestures { open() } })
+        Box(
+            Modifier.fillMaxWidth().weight(1f)
+                .clickable(onClickLabel = label, role = Role.Button, onClick = onOpen)
+                .semantics {
+                    contentDescription = label
+                    uploading?.let { stateDescription = it }
+                },
+        )
     }
 }
 
@@ -128,12 +167,12 @@ fun rememberThumbnail(file: PendingFile): ImageBitmap? {
 }
 
 @Composable
-private fun PictureChip(file: PendingFile, picture: ImageBitmap) {
+private fun PictureChip(file: PendingFile, picture: ImageBitmap, named: Boolean) {
     val shape = RoundedCornerShape(10.dp)
     val uploading = file.status as? UploadStatus.Uploading
     val label = if (uploading != null) stringResource(Res.string.attach_uploading_name, file.name) else file.name
     Box(
-        Modifier.size(chipHeight).clip(shape).hairline(Nadi2Theme.colors.border, shape).semantics { contentDescription = label },
+        Modifier.size(chipHeight).clip(shape).hairline(Nadi2Theme.colors.border, shape).then(if (named) Modifier.semantics { contentDescription = label } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -223,12 +262,13 @@ private fun RemoveBadge(name: String, onRemove: () -> Unit, modifier: Modifier =
     val label = stringResource(Res.string.chat_remove_attachment, name)
     Box(
         modifier
-            .size(20.dp)
+            .size(BADGE)
+            // Before the circle: a press in the corners around it is for the badge as well, not for what is under it.
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = label, role = Role.Button, onClick = onRemove)
+            .semantics { contentDescription = label }
             .clip(CircleShape)
             .background(colors.foreground)
-            .border(1.5.dp, colors.background, CircleShape)
-            .clickable(onClickLabel = label, role = Role.Button, onClick = onRemove)
-            .semantics { contentDescription = label },
+            .border(1.5.dp, colors.background, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Nadi2Icon(Nadi2Icons.X, 11.dp, colors.background)

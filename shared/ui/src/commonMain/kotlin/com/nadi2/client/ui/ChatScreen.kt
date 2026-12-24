@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -187,6 +188,7 @@ import com.nadi2.client.ui.files.LocalImageViewerHost
 import com.nadi2.client.ui.files.PictureGrid
 import com.nadi2.client.ui.files.ViewerImage
 import com.nadi2.client.ui.files.ViewerRequest
+import com.nadi2.client.ui.files.openUnsent
 import com.nadi2.client.ui.haptics.HapticMoment
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -692,6 +694,9 @@ fun ChatScreen(
     val windowViewer = LocalImageViewerHost.current
     val paneViewer = remember { ImageViewerHost() }
     val viewer = windowViewer ?: paneViewer
+    // On a computer the keyboard is the composer's again once a picture waiting in it is closed.
+    val viewsUnsent = viewer.request?.unsent?.files === store.files && viewer.request?.unsent != null
+    if (keyboard && viewsUnsent) DisposableEffect(Unit) { onDispose { runCatching { composerFocus.requestFocus() } } }
     val you = stringResource(Res.string.viewer_you)
     val captionFormat = stringResource(Res.string.viewer_by)
     val latestHeader by rememberUpdatedState(header)
@@ -1071,7 +1076,7 @@ fun ChatScreen(
                                 )
                             }
                             if (files != null) {
-                                ComposerFileChips(filesState.files, onRemove = files::remove, onRetry = files::retry)
+                                ComposerFileChips(filesState.files, onRemove = files::remove, onRetry = files::retry, onOpen = { viewer.openUnsent(files, it) })
                                 SkippedFilesNote(filesState.skipped, filesState.limits, onDismiss = files::dismissSkipped)
                             }
                         },

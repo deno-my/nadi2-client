@@ -11,11 +11,13 @@ import com.nadi2.client.core.secureRandomBytes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 
 /**
  * A file picked to send. [body] reads it from disk (or memory, for a pasted picture) while it
@@ -175,6 +177,35 @@ class ComposerFiles(
         start(entry)
     }
 
+    /**
+     * All of a waiting file, read from this device: it does not matter how far its upload is. Null
+     * when it is no longer here or cannot be read.
+     */
+    suspend fun read(id: String): ByteArray? {
+        val body = entries[id]?.file?.body ?: return null
+        return withContext(Dispatchers.Default) { readAll(body) }
+    }
+
+    private fun readAll(body: UploadBody): ByteArray? =
+        try {
+            val bytes = ByteArray(body.length.toInt())
+            var at = 0
+            body.open().use { reader ->
+                val buffer = ByteArray(minOf(READ_CHUNK, bytes.size).coerceAtLeast(1))
+                while (at < bytes.size) {
+                    val read = reader.read(buffer)
+                    if (read < 0) break
+                    val kept = minOf(read, bytes.size - at)
+                    buffer.copyInto(bytes, at, 0, kept)
+                    at += kept
+                }
+            }
+            bytes.takeIf { at == it.size }
+        } catch (_: Exception) {
+            // The app's copy went with the file, or the system took the original away.
+            null
+        }
+
     /** Hides the note about skipped files. */
     fun dismissSkipped() = mutableState.update { it.copy(skipped = emptyList()) }
 
@@ -225,4 +256,8 @@ class ComposerFiles(
     }
 
     private fun newId(): String = secureRandomBytes(8).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+
+    private companion object {
+        const val READ_CHUNK = 64 * 1024
+    }
 }

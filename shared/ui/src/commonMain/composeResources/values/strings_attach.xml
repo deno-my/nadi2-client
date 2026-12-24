@@ -20,4 +20,6 @@
     <string name="attach_skipped_too_many">Skipped %1$s (up to %2$d files a message)</string>
     <string name="attach_skipped_empty">Skipped %1$s (the file is empty)</string>
     <string name="attach_dismiss">Dismiss</string>
+    <!-- For screen readers, on a picture that waits to be sent: %1$s is its file name. -->
+    <string name="attach_view">View %1$s</string>
 </resources>
