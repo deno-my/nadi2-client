@@ -7,8 +7,8 @@ package com.nadi2.client.data.thread
  * - What woke a bot (a routine, a webhook, an email, a chat app's message) is stored as a message
  *   with a `delivery` block. It is the bot's prompt and never shows; only what the bot does does.
  * - A background run (such as ticket work) shows only the cards that need the person.
- * - Another bot's run shows as "Messaged X" and "X replied" lines, with that bot's replies folded
- *   under the second until it is opened.
+ * - Another bot's run shows as "Messaged X" and "Message from X" lines, with that bot's replies
+ *   folded under the second. Lines with the same bot in a row are one "N messages with X" line.
  * - A reply of one emoji to a message is a reaction: a chip under that message, not a bubble.
  */
 
@@ -57,9 +57,6 @@ val ChatMessage.isPeerReceipt: Boolean get() = blocks.kinds.any { it in PEER_REC
 fun isBackgroundInputKind(kind: String): Boolean = kind in BACKGROUND_INPUT_KINDS
 
 private val BACKGROUND_INPUT_KINDS = setOf("ask", "computer", "mcp_approval", "app_connect", "skill_install", "curated_app_connect", "tool_question")
-
-/** What another bot's run says to the person: words, files, pictures, charts, products, pages. */
-private val PEER_REPLY_KINDS = setOf("text", "file", "image", "chart", "products", "page")
 
 /** Cards another bot's run stays in the chat for: the person has to act on them. */
 private fun isPeerInputKind(kind: String) = isBackgroundInputKind(kind) || kind == "choice"
@@ -129,7 +126,7 @@ fun foldPeerReplies(messages: List<ChatMessage>, options: TranscriptOptions = Tr
                     kinds.any { if (includePeerReceipts) isPeerInputKind(it) else it == "ask" } -> true
                     message.blocks.peerInlineText || (includePeerReceipts && message.blocks.peerInlineSteps) -> true
                     // A relay is the bot's own reply to the person, so previews show it too.
-                    (!options.includeDelegatedReplyText && runId !in relayRunIds) || kinds.none { it in PEER_REPLY_KINDS || it == "app" } -> false
+                    (!options.includeDelegatedReplyText && runId !in relayRunIds) || kinds.none { it in PEER_REPLY_BLOCK_KINDS || it == "app" } -> false
                     // Only a bot's replies fold: a person's answer, steering or reaction stays in place.
                     message.role != MessageRole.BOT -> true
                     runId in relayRunIds -> true
@@ -218,22 +215,127 @@ fun projectMessageReactions(messages: List<ChatMessage>, me: String? = null, pen
     )
 }
 
-/** What an open chat draws: its messages, the reaction chips under them, and what folds under each line. */
+/** The longest text one bot sends another; a longer one is cut, and its echo with it. */
+const val BOT_MESSAGE_MAX_LENGTH = 8_000
+
+/** A bot message as it is sent: trimmed, and cut to [BOT_MESSAGE_MAX_LENGTH] with an ellipsis. */
+fun clampBotMessage(text: String): String {
+    val trimmed = text.trim()
+    if (trimmed.length <= BOT_MESSAGE_MAX_LENGTH) return trimmed
+    var end = BOT_MESSAGE_MAX_LENGTH - 1
+    // Never half of a surrogate pair.
+    if (trimmed[end - 1].isHighSurrogate()) end--
+    return trimmed.substring(0, end).trimEnd() + "…"
+}
+
+/** One line for peer receipts in a row with one bot: "Messaged X", "Message from X" or "N messages with X". */
+data class PeerExchange(
+    val peerBotId: String,
+    /** The bot's name in the latest receipt, so a renamed bot shows its new name. */
+    val peerBotName: String,
+    /** The receipts, and the bot's replies that were not sent back as this bot's own words. */
+    val count: Int,
+    /** The first receipt was one this bot sent. */
+    val sent: Boolean,
+)
+
+/** The peer lines of a transcript: each by the id of its first receipt, and the line each receipt is in. */
+data class PeerExchanges(val lines: Map<String, PeerExchange> = emptyMap(), val lineOf: Map<String, String> = emptyMap())
+
+/**
+ * The replies folded under each received line that were not sent back to the other bot word for
+ * word in the same run: those are the ones its line counts. An echo counts once, and only for a
+ * reply of text alone.
+ */
+fun unreturnedPeerReplies(transcript: FoldedTranscript): Map<String, List<ChatMessage>> {
+    // By run, then by bot: how many times each text was sent.
+    val echoes = HashMap<String, HashMap<String, HashMap<String, Int>>>()
+    for (message in transcript.messages) {
+        val runId = message.runId ?: continue
+        for ((botId, text) in message.blocks.sentToPeers) {
+            val counts = echoes.getOrPut(runId) { HashMap() }.getOrPut(botId) { HashMap() }
+            val clamped = clampBotMessage(text)
+            counts[clamped] = (counts[clamped] ?: 0) + 1
+        }
+    }
+    val result = LinkedHashMap<String, List<ChatMessage>>()
+    for (marker in transcript.messages) {
+        val peer = marker.blocks.peerReceipt ?: continue
+        val replies = transcript.folded[marker.id] ?: continue
+        val counts = marker.runId?.let { echoes[it]?.get(peer.botId) }
+        result[marker.id] = replies.filter { reply ->
+            if (reply.role != MessageRole.BOT) return@filter false
+            val content = reply.blocks.peerReplyTexts
+            if (content.isEmpty()) return@filter false
+            // A file or a picture is never in a text echo.
+            if (content.any { it == null }) return@filter true
+            val text = clampBotMessage(content.joinToString("\n"))
+            val count = counts?.get(text) ?: 0
+            if (count == 0) return@filter true
+            counts!![text] = count - 1
+            false
+        }
+    }
+    return result
+}
+
+/**
+ * Groups the receipts of [transcript]'s messages: receipts in a row with the same bot are one
+ * line, unless the later one was saved unread. Any other message between them ends the line, so
+ * pass only the messages that show.
+ */
+fun peerExchangeLines(transcript: FoldedTranscript): PeerExchanges {
+    val lines = LinkedHashMap<String, PeerExchange>()
+    val lineOf = LinkedHashMap<String, String>()
+    val unreturned = unreturnedPeerReplies(transcript)
+    var firstId: String? = null
+    for (message in transcript.messages) {
+        val receipt = message.blocks.peerReceipt
+        if (receipt == null) {
+            firstId = null
+            continue
+        }
+        val count = message.blocks.peerReceiptBlocks + (unreturned[message.id]?.size ?: 0)
+        val previous = firstId?.let { lines[it] }
+        if (previous != null && previous.peerBotId == receipt.botId && !message.blocks.markUnread) {
+            lines[firstId!!] = previous.copy(peerBotName = receipt.botName, count = previous.count + count)
+        } else {
+            firstId = message.id
+            lines[message.id] = PeerExchange(receipt.botId, receipt.botName, count, receipt.sent)
+        }
+        lineOf[message.id] = firstId!!
+    }
+    return PeerExchanges(lines, lineOf)
+}
+
+/** How a receipt shows: its [exchange], and whether a tap opens ([opens]) or closes ([open]) its line. */
+data class PeerLine(
+    val exchange: PeerExchange,
+    /** The id of the line's first receipt, which opening and closing go by. */
+    val lineId: String,
+    /** A tap shows more: the line's other receipts, or the replies folded under it. */
+    val opens: Boolean,
+    /** The line is open: each of its receipts shows, with the replies folded under it. */
+    val open: Boolean,
+)
+
+/** What an open chat draws: its messages, the reaction chips under them, and how each peer receipt shows. */
 data class TranscriptView(
     val messages: List<ChatMessage>,
     val reactions: Map<String, List<ReactionCount>> = emptyMap(),
-    /** How many replies (not reactions) fold under each "X replied" line, by its message id. */
-    val foldedCounts: Map<String, Int> = emptyMap(),
+    /** Each peer receipt that shows, by its message id. */
+    val peerLines: Map<String, PeerLine> = emptyMap(),
 )
 
 /**
- * The chat as the person sees it: [messages] with the rules above applied, the lines in
- * [expandedMarkerIds] opened, and reactions as chips. [runTriggers] says what started each run.
+ * The chat as the person sees it: [messages] with the rules above applied, the peer lines in
+ * [openPeerLines] (by their first receipt's id) opened, and reactions as chips. [runTriggers] says
+ * what started each run.
  */
 fun transcriptView(
     messages: List<ChatMessage>,
     runTriggers: Map<String, String> = emptyMap(),
-    expandedMarkerIds: Set<String> = emptySet(),
+    openPeerLines: Set<String> = emptySet(),
     me: String? = null,
     pendingReactions: Map<ReactionKey, Boolean> = emptyMap(),
 ): TranscriptView {
@@ -245,6 +347,29 @@ fun transcriptView(
             backgroundRunIds = runTriggers.filterValues { it in BACKGROUND_RUN_TRIGGERS }.keys,
         ),
     )
-    val reactions = projectMessageReactions(expandPeerReplies(transcript, expandedMarkerIds), me, pendingReactions)
-    return TranscriptView(reactions.visibleMessages, reactions.reactions, transcript.folded.mapValues { (_, replies) -> replies.count { messageReaction(it) == null } }.filterValues { it > 0 })
+    // Lines are made of what shows with every line closed; a message that draws nothing ends none.
+    val closed = projectMessageReactions(transcript.messages, me, pendingReactions).visibleMessages
+    val exchanges = peerExchangeLines(transcript.copy(messages = closed.filter { !it.isEmpty || it.isPeerReceipt || it.hasReplyQuotes }))
+    val open = openPeerLines.filterTo(HashSet()) { it in exchanges.lines }
+    val openReceipts = exchanges.lineOf.filterValues { it in open }.keys
+    val reactions = projectMessageReactions(expandPeerReplies(transcript, openReceipts), me, pendingReactions)
+    val shown = reactions.visibleMessages.filter { message ->
+        val line = exchanges.lineOf[message.id]
+        line == null || line == message.id || line in open
+    }
+    val receiptsOf = exchanges.lineOf.entries.groupBy({ it.value }, { it.key })
+    val peerLines = LinkedHashMap<String, PeerLine>()
+    for (message in shown) {
+        val lineId = exchanges.lineOf[message.id] ?: continue
+        val receipt = message.blocks.peerReceipt ?: continue
+        val receipts = receiptsOf[lineId].orEmpty()
+        val opens = receipts.size > 1 || receipts.any { id -> transcript.folded[id].orEmpty().any { messageReaction(it) == null } }
+        peerLines[message.id] = if (lineId in open) {
+            // Open, each receipt says its own: its replies show under it.
+            PeerLine(PeerExchange(receipt.botId, receipt.botName, message.blocks.peerReceiptBlocks, receipt.sent), lineId, opens = true, open = true)
+        } else {
+            PeerLine(exchanges.lines.getValue(lineId), lineId, opens, open = false)
+        }
+    }
+    return TranscriptView(shown, reactions.reactions, peerLines)
 }

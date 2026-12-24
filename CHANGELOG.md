@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- App Connect: connect the apps your bots use. On a Mac it is one page with the apps as cards by category, See all, search and a Connected table, and an app opens in a sheet over it. On an iPhone it opens from the chat list, with the same parts as grouped rows and pages. An app connects with its own sign-in page (the system sign-in sheet on an iPhone, the browser on a Mac), with an API key the app checks before it is saved, or with nothing to sign in to. Each account shows how it stands and which bots can use it, with Check connection, Rename, Sign in again or Update key, and Disconnect. A bot's profile lists the apps it can use with a switch for each, and a chat's app card connects the app, offers Use in the bot, or says Connected.
 - Artifacts: the files your bots make, in one place. On a Mac it is a page of its own with search, filters by bot, date and maker, a card or list view, and a preview with versions, Copy, Share, Download and Delete. On an iPhone it opens from Settings, and a file opens full screen with Share, Save to Files and its versions. Markdown and text show as in chat, pictures and videos in their viewers, PDFs in QuickLook or the system viewer, and HTML in an isolated web view with no access to your account. A bot's profile counts the files it made and lists them. Delete shows only to those who may change the file's bot, and a refused delete says why. On an iPhone, VoiceOver reads each version in the Versions sheet as one button.
 - Sign-in through the system browser (the flow the Nadi2 mobile app uses) and with a code sent by email, and sign-out. The session token is kept in the Keychain on iOS, an Android Keystore key on Android and the OS keyring on the desktop.
 - An App API client generated at build time from a pinned copy of the OpenAPI description (`shared/api/openapi/app-api.json`). Every request sends `x-nadi2-client-build`.
@@ -78,6 +79,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A bot's profile has an Open work section under Routines: what the bot took on that needs more than one step, three at a time with "Show more" for the rest, parked items last with Reopen. A + adds an item (a sheet on a phone, a row at the top on a computer). Tapping an item opens it to change what needs doing, its notes and its status. Ticking an item marks it done, and removing one (a swipe on a phone, the X on a computer, or Remove in the item) needs no confirm: both show a toast with Undo. Someone who cannot edit the bot can add items but sees the boxes dimmed. An empty list keeps the section with a line saying what shows there. The list reads again when the profile opens, when the app comes back and when a run ends.
 
+- Messages between two bots show as on the web: a small grey line on the right, "Messaged" or "Message from" with the other bot's avatar and name, in place of what one bot said to the other. Lines in a row with one bot are one "3 messages with" line, and a tap opens it, with the replies folded under it.
+
 ### Changed
 
 - The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.
@@ -93,6 +96,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Send stays beside Stop while a bot works, so you can write to it without stopping it.
 - The message box has the text on a row of its own, over the buttons.
 - A bot's model is changed in its profile, no longer in Edit bot.
+- A bot's profile no longer has a Message button.
+- A bot's profile no longer shows its instructions. They are read and changed in Edit.
 - An archived chat on a computer has its banner with Restore at the top. The chat is loaded without following it live, which the server refuses for archived bots, so it no longer shows as offline.
 - Changes to a chat or a bot name the space they are in, so they also work outside the default space.
 - On a Mac, the light theme is a soft grey: grey window, light grey panels, and Settings groups with a visible outline. The Settings sections open 290 wide, and a Settings page is up to 990 wide, left-aligned with room before it, shrinking to 480 in a narrow window.
@@ -108,6 +113,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A bot that helps in another bot's chat has its own picture there, on the Working row and on the lines between bots.
+- On a phone, a swipe back from a saved page open in a chat leads to the chat, and the page follows the finger. Before, it left the chat too.
+- On an iPhone, dragging the messages down takes the keyboard down with the finger, as in Messages.
+- Paste in the message box attaches what was copied: pictures, videos and any other files, several at once. Words still paste as words. On a Mac both Cmd+V and the right-click Paste do it, also for files copied in Finder. The + menu has no Paste of its own.
+- A PDF, a video or another file whose name has no ending, as bots often write them, opens and plays. Its kind, or else its first bytes, tells the viewer what it is. A very long name keeps its ending.
+- A bot at work with a helper shows one "Working" row, with both avatars in one as on the web, instead of a row for each.
 - On an iPhone a dialog dims the whole screen, behind the status bar too, and a sheet pulled down closes instead of sometimes springing back.
 - On a Mac, a video the system cannot play, such as one cut short, sound alone or in a format it does not read, says it cannot be played instead of closing the app. A video filmed on a phone held upright still plays upright.
 - On a computer, a menu's submenu, such as a chat's Move to, opens beside the row it comes from and against the menu, on its left when there is no room on the right.

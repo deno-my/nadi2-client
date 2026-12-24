@@ -84,14 +84,14 @@ class ChatListActionsUiTest {
         """{"id":"$id","spaceId":"home","name":"$name","title":"","color":"#2A92FE","notifyOnFinish":true,"pinned":$pinned,"sectionId":${section?.let { "\"$it\"" }},"unread":$unread,
             "snoozedUntil":${if (snoozed) "\"${Clock.System.now() + 30.days}\"" else "null"},"parentBotId":null,"preview":"hi","status":"idle","updatedAt":"2026-12-10T01:00:00Z"}"""
 
-    private fun ComposeUiTest.show(form: Nadi2FormFactor, reduceMotion: Boolean = false, server: Set<ServerRoute> = emptySet(), sections: Boolean = false, dark: Boolean = false, pinned: Boolean = false) {
+    private fun ComposeUiTest.show(form: Nadi2FormFactor, reduceMotion: Boolean = false, server: Set<ServerRoute> = emptySet(), sections: Boolean = false, dark: Boolean = false, pinned: Boolean = false, extraBots: String = "") {
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         val engine = MockEngine { request ->
             val path = request.url.encodedPath.removePrefix("/api/app")
             if (path == "/spaces" && request.method == HttpMethod.Get) {
                 respond(
                     """{"current":{"id":"home","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[{"id":"home","name":"Home","isDefault":true,
-                        "hasContent":true,"groups":[],"externalConversations":[],"botSections":[${if (sections) TRIPS else ""}],"bots":[${bot("writer", "Writer", true, section = if (sections) "trips" else null, pinned = pinned)},${bot("coach", "Coach", false, snoozed = true)}]}]}""",
+                        "hasContent":true,"groups":[],"externalConversations":[],"botSections":[${if (sections) TRIPS else ""}],"bots":[${bot("writer", "Writer", true, section = if (sections) "trips" else null, pinned = pinned)},${bot("coach", "Coach", false, snoozed = true)}$extraBots]}]}""",
                     HttpStatusCode.OK, json,
                 )
             } else if (path == "/openapi.json") {
@@ -124,6 +124,17 @@ class ChatListActionsUiTest {
                     }
                 }
             }
+        }
+    }
+
+    /** Otto was made by another bot (it has a parentBotId) and sits in a section, as on the web. */
+    @Test
+    fun aBotAnotherBotCreatedShowsInItsSection() {
+        for (form in Nadi2FormFactor.entries) runComposeUiTest {
+            show(form, sections = true, extraBots = "," + bot("otto", "Otto", false, section = "trips").replace("\"parentBotId\":null", "\"parentBotId\":\"writer\""))
+            waitForIdle()
+            val heading = onNodeWithText("Trips", ignoreCase = true).getUnclippedBoundsInRoot()
+            assertTrue(onNodeWithText("Otto").getUnclippedBoundsInRoot().top >= heading.bottom - 2.dp, "$form")
         }
     }
 

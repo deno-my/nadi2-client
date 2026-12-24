@@ -7,7 +7,7 @@ import com.nadi2.client.data.thread.AttachmentFile
 
 /** Attaching files is not built for this platform yet, so the composer offers no attach button. */
 @Composable
-actual fun rememberAttachmentPicker(onPicked: (List<AttachmentFile>) -> Unit, onNothing: () -> Unit): AttachmentPicker = remember {
+actual fun rememberAttachmentPicker(onPicked: (List<AttachmentFile>) -> Unit): AttachmentPicker = remember {
     object : AttachmentPicker {
         override val sources = emptyList<AttachSource>()
 
@@ -20,3 +20,6 @@ actual fun Modifier.attachmentDropTarget(onHover: (Boolean) -> Unit, onDrop: (Li
 actual suspend fun clipboardAttachments(): List<AttachmentFile>? = null
 
 actual fun clipboardHoldsAttachments(): Boolean = false
+
+@Composable
+actual fun PasteMenuAttaches(onFiles: (List<AttachmentFile>) -> Unit, content: @Composable () -> Unit) = content()

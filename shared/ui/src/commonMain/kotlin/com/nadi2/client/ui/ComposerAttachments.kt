@@ -66,7 +66,6 @@ import com.nadi2.client.ui.resources.attach_drop_limits
 import com.nadi2.client.ui.resources.attach_drop_title
 import com.nadi2.client.ui.resources.attach_failed
 import com.nadi2.client.ui.resources.attach_file
-import com.nadi2.client.ui.resources.attach_paste
 import com.nadi2.client.ui.resources.attach_photo_library
 import com.nadi2.client.ui.resources.attach_photos
 import com.nadi2.client.ui.resources.attach_retry
@@ -278,7 +277,6 @@ private fun attachChoice(source: AttachSource, desktop: Boolean): AttachChoice =
     }
     AttachSource.PHOTOS -> AttachChoice(source, if (desktop) Res.string.attach_photos else Res.string.attach_photo_library, Nadi2Icons.Images)
     AttachSource.CAMERA -> AttachChoice(source, Res.string.attach_camera, Nadi2Icons.Camera)
-    AttachSource.PASTE -> AttachChoice(source, Res.string.attach_paste, Nadi2Icons.Clipboard, "⌘V")
 }
 
 /**
@@ -296,8 +294,8 @@ fun AttachMenu(
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     // The Mac menu lists Choose files first; the phone's starts with the photo library.
-    val order = if (desktop) listOf(AttachSource.FILES, AttachSource.PHOTOS, AttachSource.CAMERA, AttachSource.PASTE)
-    else listOf(AttachSource.PHOTOS, AttachSource.CAMERA, AttachSource.FILES, AttachSource.PASTE)
+    val order = if (desktop) listOf(AttachSource.FILES, AttachSource.PHOTOS, AttachSource.CAMERA)
+    else listOf(AttachSource.PHOTOS, AttachSource.CAMERA, AttachSource.FILES)
     val choices = order.filter { it in sources }.map { attachChoice(it, desktop) }
     Nadi2Dropdown(expanded, onDismiss, minWidth = if (desktop) 188.dp else 230.dp) {
         choices.forEach { choice ->

@@ -63,14 +63,20 @@ class ChatFiles(val cache: ChatFileCache) {
     fun cachedPoster(artifactId: String): VideoPoster? = posters[artifactId]
 
     /** The first picture and length of the video [name]; null when it cannot be read or played here. */
-    suspend fun poster(artifactId: String, name: String, target: ChatTarget?): VideoPoster? {
+    suspend fun poster(artifactId: String, name: String, mimeType: String, target: ChatTarget?): VideoPoster? {
         posters[artifactId]?.let { return it }
         val path = (cache.file(artifactId, target) as? Nadi2Result.Success)?.value ?: return null
-        return videoPoster(path, safeFileName(name, "video.mp4"))?.also { posters[artifactId] = it }
+        return videoPoster(path, openFileName(name, mimeType, fallback = "video"))?.also { posters[artifactId] = it }
     }
 
     /** Where the file is on this device, reading it first when needed. */
     suspend fun path(artifactId: String, target: ChatTarget?): Nadi2Result<String> = cache.file(artifactId, target)
+
+    /** The name to open, save or share the file stored at [path] under, see [openFileName]. */
+    suspend fun openName(path: String, name: String, mimeType: String): String {
+        val head = if (needsBytesToName(name, mimeType)) withContext(Dispatchers.Default) { cache.read(path, FILE_HEAD_BYTES) } else null
+        return openFileName(name, mimeType, head)
+    }
 
     /** Forgets every file and picture, as signing out does. */
     fun clear() {
@@ -186,11 +192,18 @@ expect fun rememberFileActions(): FileActions
 @Composable
 expect fun DarkSystemBars()
 
+private const val MAX_FILE_NAME = 120
+private const val MAX_FILE_NAME_BYTES = 200
+
 /** A safe file name from [name]: no folders, no control characters, not empty. */
 fun safeFileName(name: String, fallback: String = "file"): String {
     val clean = name.substringAfterLast('/').substringAfterLast('\\')
         .filter { it >= ' ' && it != ':' && it.code != 0x7f }
         .trim().trimStart('.')
-        .take(120)
-    return clean.ifEmpty { fallback }
+    if (clean.isEmpty()) return fallback
+    // A long name is cut before its ending, which says what the file is. The disk counts a name's bytes, not its letters.
+    val ending = clean.substringAfterLast('.', "").takeIf { it.length in 1..8 }?.let { ".$it" }.orEmpty()
+    var base = clean.removeSuffix(ending).take(MAX_FILE_NAME - ending.length)
+    while (base.encodeToByteArray().size > MAX_FILE_NAME_BYTES) base = base.dropLast(if (base.last().isLowSurrogate()) 2 else 1)
+    return base + ending
 }

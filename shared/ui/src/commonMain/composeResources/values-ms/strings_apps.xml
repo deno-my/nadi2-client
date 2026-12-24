@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App Connect: the catalog, one app's page, its accounts, a bot's apps and the chat card. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="apps_all">Semua apl</string>
+    <string name="apps_connected_tab">Disambungkan</string>
+    <string name="apps_search">Cari apl</string>
+    <string name="apps_search_in">Cari %1$s</string>
+    <string name="apps_intro">Sambungkan apl yang digunakan oleh bot anda. Anda log masuk di halaman apl itu sendiri, kemudian pilih bot yang boleh menggunakannya.</string>
+    <string name="apps_see_all">Lihat semua</string>
+    <plurals name="apps_count">
+        <item quantity="one">%1$d apl</item>
+        <item quantity="other">%1$d apl</item>
+    </plurals>
+    <string name="apps_no_match">Tiada apl yang sepadan dengan “%1$s”</string>
+    <string name="apps_no_match_text">Semak ejaan, atau tanya bot anda dalam sembang. Ia boleh mencari dan menyambungkan apl yang tiada dalam senarai ini.</string>
+    <string name="apps_load_failed">Apl tidak dapat dimuatkan</string>
+    <string name="apps_load_failed_text">Semak sambungan anda dan cuba lagi.</string>
+    <string name="apps_try_again">Cuba lagi</string>
+    <string name="apps_mark_connected">Disambungkan</string>
+    <string name="apps_mark_needs_you">Perlukan anda</string>
+
+    <string name="app_connect">Sambungkan</string>
+    <string name="app_add_account">Tambah akaun lain</string>
+    <string name="app_sign_in_note">Anda log masuk di halaman %1$s sendiri. Nadi Bot tidak pernah melihat kata laluan anda.</string>
+    <string name="app_microsoft_note">Anda log masuk dengan akaun Microsoft anda di halaman Microsoft sendiri. Nadi Bot tidak pernah melihat kata laluan anda.</string>
+    <string name="app_open_note">%1$s tidak memerlukan log masuk. Sambungkannya dan bot anda boleh menggunakannya.</string>
+    <string name="app_web_note">%1$s disambungkan dalam apl web, kerana ia memerlukan lebih daripada log masuk.</string>
+    <string name="app_about">Perihal</string>
+    <string name="app_abilities">Apa yang boleh dilakukan oleh bot</string>
+    <string name="app_account">Akaun</string>
+    <string name="app_accounts">Akaun</string>
+    <string name="app_signing_in">Sedang log masuk…</string>
+    <string name="app_browser_title">Teruskan dalam pelayar anda</string>
+    <string name="app_browser_text">Selesaikan log masuk ke %1$s di sana. Halaman ini dikemas kini apabila anda selesai.</string>
+    <string name="app_sign_in_cancelled">Log masuk dibatalkan. Tiada apa yang disambungkan.</string>
+    <string name="app_connected_toast">%1$s telah disambungkan.</string>
+    <string name="app_connected_for_bot">%1$s telah disambungkan. %2$s boleh menggunakannya sekarang.</string>
+
+    <string name="app_key_title">Sambungkan %1$s</string>
+    <string name="app_key_account_name">Nama akaun</string>
+    <string name="app_key_account_hint">Kerja</string>
+    <string name="app_key_label">API key</string>
+    <string name="app_key_get">Dapatkan API key %1$s</string>
+    <string name="app_key_note">Kunci ini disimpan secara tersulit dan hanya digunakan untuk permintaan bot anda kepada %1$s.</string>
+    <string name="app_key_show">Tunjukkan kunci</string>
+    <string name="app_key_hide">Sembunyikan kunci</string>
+    <string name="app_key_use">Gunakan API key</string>
+    <string name="app_key_sign_in_instead">Log masuk sahaja</string>
+    <string name="app_key_refused_hint">Pastikan anda menyalin keseluruhannya.</string>
+    <string name="app_update_key">Kemas kini kunci</string>
+    <string name="app_update_key_title">Kunci baharu untuk %1$s</string>
+    <string name="app_save">Simpan</string>
+
+    <string name="account_status_connected">Disambungkan</string>
+    <plurals name="account_status_tools">
+        <item quantity="one">Disambungkan, %1$d alat</item>
+        <item quantity="other">Disambungkan, %1$d alat</item>
+    </plurals>
+    <plurals name="account_tools">
+        <item quantity="one">%1$d alat</item>
+        <item quantity="other">%1$d alat</item>
+    </plurals>
+    <string name="account_status_needs_sign_in">Perlu log masuk</string>
+    <string name="account_status_not_working">Tidak berfungsi</string>
+    <string name="account_status_off">Dimatikan</string>
+    <string name="account_needs_sign_in_text">%1$s meminta log masuk baharu, jadi bot tidak boleh menggunakan akaun %2$s sehingga anda log masuk semula.</string>
+    <string name="account_key_refused_text">%1$s tidak menerima kunci itu. Ia mungkin telah tamat tempoh atau dibatalkan.</string>
+    <string name="account_needs_web_text">Akaun ini perlu diubah dalam apl web sebelum bot boleh menggunakannya.</string>
+    <string name="account_sign_in">Log masuk</string>
+    <string name="account_bots_label">Bot yang boleh menggunakannya</string>
+    <string name="account_all_bots">Semua bot</string>
+    <string name="account_no_bots">Tiada bot</string>
+    <plurals name="account_bots_count">
+        <item quantity="one">%1$d bot</item>
+        <item quantity="other">%1$d bot</item>
+    </plurals>
+    <string name="account_more">Lagi untuk %1$s</string>
+    <string name="account_check">Semak sambungan</string>
+    <string name="app_account_rename">Namakan semula</string>
+    <string name="account_rename_title">Namakan semula akaun</string>
+    <string name="account_rename_label">Nama akaun</string>
+    <string name="account_sign_in_again">Log masuk semula</string>
+    <string name="account_disconnect">Putuskan sambungan</string>
+    <string name="account_disconnect_title">Putuskan sambungan %1$s?</string>
+    <string name="account_disconnect_text">Bot anda berhenti menggunakan akaun ini, dan log masuknya dipadam daripada Nadi Bot. Anda boleh menyambungkannya semula pada bila-bila masa.</string>
+    <string name="account_managed">Diurus oleh organisasi anda.</string>
+    <string name="account_checked">%1$s berfungsi.</string>
+
+    <string name="bots_title">Bot yang boleh menggunakan %1$s</string>
+    <string name="bots_all">Semua bot</string>
+    <string name="bots_all_text">Apabila Semua bot dihidupkan, bot yang anda buat kemudian juga boleh menggunakannya.</string>
+
+    <string name="connected_apps">Apl</string>
+    <string name="connected_summary">%1$s, %2$s</string>
+    <plurals name="connected_accounts">
+        <item quantity="one">%1$d akaun</item>
+        <item quantity="other">%1$d akaun</item>
+    </plurals>
+    <string name="connected_col_app">Apl</string>
+    <string name="connected_col_account">Akaun</string>
+    <string name="connected_col_status">Status</string>
+    <string name="connected_col_bots">Bot</string>
+    <string name="connected_col_tools">Alat</string>
+    <string name="connected_custom">Tersuai</string>
+    <string name="connected_custom_server">Pelayan tersuai</string>
+    <string name="connected_custom_note">Pelayan tersuai ditambah dan diedit dalam apl web. Di sini anda boleh memilih botnya atau memutuskan sambungannya.</string>
+    <string name="connected_custom_row">Pelayan tersuai, ditambah dalam apl web</string>
+    <string name="connected_one_all">1 akaun, semua bot</string>
+    <string name="connected_empty">Belum ada yang disambungkan</string>
+    <string name="connected_empty_text">Apl yang anda sambungkan dipaparkan di sini, bersama bot yang boleh menggunakannya.</string>
+    <string name="connected_browse">Layari apl</string>
+
+    <string name="bot_apps_section">Apl</string>
+    <string name="bot_apps_row">Apl yang boleh digunakan oleh %1$s</string>
+    <string name="bot_apps_text">Hidupkan apl untuk membenarkan %1$s menggunakannya dalam sembang dan rutin.</string>
+    <string name="bot_apps_all_note">Mematikan apl yang dihidupkan untuk semua bot mengekalkannya untuk bot anda yang lain.</string>
+    <string name="bot_apps_on_for_all">Dihidupkan untuk semua bot</string>
+    <string name="bot_apps_connect_another">Sambungkan apl lain</string>
+    <string name="bot_apps_none">Belum ada apl yang disambungkan. Sambungkan satu dan %1$s boleh menggunakannya.</string>
+
+    <string name="card_use_in_bot">Guna dalam %1$s</string>
+</resources>

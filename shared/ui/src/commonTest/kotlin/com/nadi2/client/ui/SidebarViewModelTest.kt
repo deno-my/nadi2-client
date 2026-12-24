@@ -77,11 +77,6 @@ class AppRailTest {
     }
 
     @Test
-    fun connectIsComingSoon() {
-        assertEquals(setOf(Destination.CONNECT), Destination.entries.filter { it.comingSoon }.toSet())
-    }
-
-    @Test
     fun everyPlaceIsInTheBarOnce() {
         val all = (RailTopItems + RailBottomItems).map { it.destination }
         assertEquals(Destination.entries.toSet(), all.toSet())

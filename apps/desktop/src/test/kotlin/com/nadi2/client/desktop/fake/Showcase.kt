@@ -1,5 +1,6 @@
 package com.nadi2.client.desktop.fake
 
+import com.nadi2.client.data.thread.attachmentMimeType
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.GradientPaint
@@ -25,16 +26,20 @@ internal object Showcase {
     private const val GUIDE = "bot-guide-1"
     const val OPS = "bot-ops-1"
 
-    val threads = setOf(PLANNER, FakeBots.TRAVEL, OPS)
+    /** A bot that Planner made, kept in a section of the chat list. */
+    private const val OTTO = "bot-otto-1"
+
+    val threads: Set<String> get() = setOf(PLANNER, FakeBots.TRAVEL, OPS) + (if (files.isEmpty()) emptySet() else setOf(GUIDE))
 
     private fun ago(time: Duration) = (Clock.System.now() - time).toString()
 
-    private fun bot(id: String, name: String, color: String, preview: String, time: Duration, status: String = "idle", extra: String = "") =
-        """{"id":"$id","spaceId":"personal","name":"$name","title":"","color":"$color","notifyOnFinish":false,"pinned":false,"sectionId":null,
-            "unread":false,"parentBotId":null,"preview":"$preview","status":"$status",$extra"updatedAt":"${ago(time)}"}"""
+    private fun bot(id: String, name: String, color: String, preview: String, time: Duration, status: String = "idle", extra: String = "", section: String? = null, parent: String? = null) =
+        """{"id":"$id","spaceId":"personal","name":"$name","title":"","color":"$color","notifyOnFinish":false,"pinned":false,"sectionId":${section?.let { "\"$it\"" }},
+            "unread":false,"parentBotId":${parent?.let { "\"$it\"" }},"preview":"$preview","status":"$status",$extra"updatedAt":"${ago(time)}"}"""
 
     fun bots() = listOf(
         bot(PLANNER, "Planner", "#00C972::shape_3", "", 2.minutes, status = "running"),
+        bot(OTTO, "Otto", "#5E5CE6::shape_5", "The disk is 62% full.", 5.hours, section = "writing", parent = PLANNER),
         bot(SCOUT, "Scout", "#FF2D55::shape_6", "Two flats match your list.", 3.hours),
         bot(GUIDE, "Guide", "#2A92FE", "Ask me how anything works.", 40.days, extra = "\"avatarSet\":\"nadi2\","),
         bot(OPS, "Ops", "#FF9500::shape_2", "Run on your computer?", 1.minutes, status = "waiting_input"),
@@ -50,7 +55,13 @@ internal object Showcase {
         fun text(value: String) = """{"kind":"text","text":${JsonPrimitive(value)}}"""
         fun photo(n: Int, name: String) = """{"kind":"image","artifactId":"art_$n","name":"$name","mimeType":"image/jpeg"}"""
         val messages = if (botId == PLANNER) {
-            listOf(message("user", 4.minutes, text("Plan my week around the two deadlines, please.")))
+            listOf(
+                message("user", 9.minutes, text("Ask Otto how full the disk is.")),
+                message("bot", 9.minutes, """{"kind":"bot_message_sent","toBotId":"$OTTO","toBotName":"Otto","text":"How full is the disk?"}"""),
+                message("bot", 8.minutes, """{"kind":"bot_message_received","fromBotId":"$OTTO","fromBotName":"Otto","text":"62%","intent":"result"}"""),
+                message("bot", 8.minutes, text("Otto says the disk is 62% full.")),
+                message("user", 4.minutes, text("Plan my week around the two deadlines, please. Otto can help.")),
+            )
         } else {
             listOf(
                 message("user", 40.days, text("Where should we stay in Penang?")),
@@ -64,8 +75,12 @@ internal object Showcase {
                 message("user", 20.minutes, text("Put the plan on a page.")),
                 message("bot", 19.minutes, text("The page is ready. I can change the times if you like."), """{"kind":"page","pageId":"page-penang","version":1,"title":"Penang weekend"}"""),
             )
+        } + if (botId != GUIDE) emptyList() else files.map {
+            message("bot", 1.minutes, """{"kind":"file","artifactId":"${fileId(it)}","name":${JsonPrimitive(it.name)},"mimeType":"${fileType(it)}","size":${it.length()}}""")
         }
-        val runs = if (botId == PLANNER) ""","activeRuns":[{"id":"run-planner","botId":"$PLANNER","threadId":"t","taskId":"k","status":"running","trigger":"user","createdAt":"${ago(3.minutes)}","updatedAt":"${ago(3.minutes)}"}]""" else ""
+        fun run(id: String, bot: String) =
+            """{"id":"$id","botId":"$bot","threadId":"t","taskId":"k","status":"running","trigger":"user","createdAt":"${ago(3.minutes)}","updatedAt":"${ago(3.minutes)}"}"""
+        val runs = if (botId == PLANNER) ""","activeRuns":[${run("run-planner", PLANNER)},${run("run-otto", OTTO)}]""" else ""
         return """{"threadId":"t","botId":"$botId","cursor":$seq,"olderCursor":null,"messages":[${messages.joinToString(",")}]$runs}"""
     }
 
@@ -152,6 +167,17 @@ internal object Showcase {
 
     /** The video's name in the chat, which says what kind of video it is. */
     val videoName: String get() = videoFile?.name ?: "Jetty walk.mp4"
+
+    /** NADI2_DEMO_FILES names a folder whose files Guide sent in its chat, to try opening them. */
+    private val files: List<File> = System.getenv("NADI2_DEMO_FILES")?.takeIf { it.isNotBlank() }?.let { File(it).listFiles() }.orEmpty().filter { it.isFile && !it.isHidden }.sorted()
+
+    private fun fileId(file: File) = "art_file_${file.absolutePath.hashCode().toUInt()}_${file.lastModified()}"
+
+    /** The type the server gives a bot's file: by its name alone, so one without an ending has none. */
+    private fun fileType(file: File) = attachmentMimeType(file.name) ?: "application/octet-stream"
+
+    /** The chosen file with [id] and its type; null when there is none. */
+    fun file(id: String): Pair<ByteArray, String>? = files.firstOrNull { fileId(it) == id }?.let { it.readBytes() to fileType(it) }
 
     /** A drawn jetty at sunset with a boat going by, 42 seconds long, or the file NADI2_DEMO_VIDEO names. */
     fun video(): ByteArray = videoFile?.readBytes() ?: resource("jetty-walk.mp4")

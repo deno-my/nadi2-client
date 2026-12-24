@@ -99,6 +99,13 @@ private class StreamedBody(private val body: UploadBody, private val onProgress:
     }
 }
 
+/** A GET answer that may be unchanged since the tag the client sent. */
+sealed interface Tagged<out T> {
+    data class Fresh<out T>(val value: T, val etag: String?) : Tagged<T>
+
+    data object NotModified : Tagged<Nothing>
+}
+
 /** A failure inside a [Flow] from the App API, carrying the error to show. */
 class AppApiException(val error: Nadi2Error) : Exception(error.message)
 
@@ -156,6 +163,34 @@ class AppApiTransport(
         target(path, query)
         contentType(ContentType.Application.Json)
         setBody(Nadi2Json.encodeToString(bodySerializer, body))
+    }
+
+    /**
+     * Sends a GET request that the server may answer 304 when [etag] still matches, and decodes a
+     * fresh answer with the tag it came with.
+     */
+    suspend fun <T> getTagged(
+        path: String,
+        query: List<Pair<String, String?>>,
+        etag: String?,
+        deserializer: DeserializationStrategy<T>,
+    ): Nadi2Result<Tagged<T>> = try {
+        val response = client.request {
+            method = HttpMethod.Get
+            target(path, query)
+            etag?.let { header(HttpHeaders.IfNoneMatch, it) }
+        }
+        when {
+            response.status == HttpStatusCode.NotModified -> Nadi2Result.Success(Tagged.NotModified)
+            response.status.isSuccess() -> Nadi2Result.Success(Tagged.Fresh(decode(deserializer, response.bodyAsText()), response.headers[HttpHeaders.ETag]))
+            else -> Nadi2Result.Failure(errorFor(response))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: AppApiException) {
+        Nadi2Result.Failure(e.error)
+    } catch (e: Exception) {
+        Nadi2Result.Failure(Nadi2Error.Network(e.message ?: e::class.simpleName ?: "Network error"))
     }
 
     /**
@@ -327,8 +362,8 @@ class AppApiTransport(
         const val DEFAULT_IDLE_TIMEOUT_MILLIS: Long = 45_000
         private const val DOWNLOAD_CHUNK = 64 * 1024
 
-        /** Where [bytes] may read: the bot photos the roster links to. */
-        val FILE_PATHS: List<String> = listOf("/api/v1/bot-avatars/")
+        /** Where [bytes] may read: the bot photos the roster links to, and the logos of the apps catalog. */
+        val FILE_PATHS: List<String> = listOf("/api/v1/bot-avatars/", "/api/app/apps/logos/")
 
         internal suspend fun errorFor(response: HttpResponse): Nadi2Error {
             val body = runCatching { response.bodyAsText() }.getOrNull()

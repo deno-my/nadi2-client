@@ -126,7 +126,8 @@ sealed interface FileLoad {
 
     data object Failed : FileLoad
 
-    class Ready(val path: String, val text: String?) : FileLoad
+    /** Read to [path]; [name] is what to open, save or share it under. */
+    class Ready(val path: String, val name: String, val text: String?) : FileLoad
 }
 
 /** The newest version of a file, as its list row describes it. */
@@ -145,7 +146,7 @@ class ArtifactView(val artifact: Artifact) {
     val isLatest: Boolean get() = picked.id == versions.first().id
 
     /** The name the file gets in Files, a save dialog or the share sheet. */
-    val fileName: String get() = safeFileName(picked.name)
+    val fileName: String get() = (file as? FileLoad.Ready)?.name ?: safeFileName(picked.name)
 
     val path: String? get() = (file as? FileLoad.Ready)?.path
 
@@ -187,7 +188,7 @@ fun rememberArtifactView(artifact: Artifact, store: ArtifactsStore): ArtifactVie
             is Nadi2Result.Success -> {
                 val words = artifactKind(version.mimeType, version.name).let { it == ArtifactKind.MARKDOWN || it == ArtifactKind.TEXT || it == ArtifactKind.HTML }
                 val text = if (words && version.size <= TEXT_MAX_BYTES) withContext(Dispatchers.Default) { files.cache.read(result.value)?.decodeToString() } else null
-                FileLoad.Ready(result.value, text)
+                FileLoad.Ready(result.value, files.openName(result.value, version.name, version.mimeType), text)
             }
         }
     }
@@ -311,7 +312,7 @@ private fun VideoBody(view: ArtifactView) {
     val files = LocalChatFiles.current
     val videos = LocalVideoHost.current
     val version = view.picked
-    val poster by produceState(files?.cachedPoster(version.id), version.id) { if (value == null) value = files?.poster(version.id, version.name, null) }
+    val poster by produceState(files?.cachedPoster(version.id), version.id) { if (value == null) value = files?.poster(version.id, version.name, version.mimeType, null) }
     val play = { videos?.open(MessagePart.File(version.id, version.name, version.mimeType, version.size), null) }
     Box(Modifier.fillMaxSize().padding(Nadi2Spacing.xl), contentAlignment = Alignment.Center) {
         Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black).clickable(role = Role.Button) { play() }, contentAlignment = Alignment.Center) {

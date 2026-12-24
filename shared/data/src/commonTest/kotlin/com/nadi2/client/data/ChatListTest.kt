@@ -74,12 +74,25 @@ class ChatListTest {
         assertEquals(listOf("Work", "Home"), list.spaces.map { it.title })
         assertTrue(list.spaces[0].isCurrent)
         val rows = list.spaces[0].rows
-        assertEquals(listOf("Pinned Bot", "Customer Care", "Launch team", "Chief of Staff"), rows.map { it.name })
-        assertEquals(ChatRow.Kind.GROUP, rows[2].kind)
-        assertEquals(listOf("#F5A03C"), rows[2].memberColors)
-        assertEquals(listOf("b1"), rows[2].memberIds)
-        assertEquals("daily plan sent, Oakridge brief", rows[3].preview)
-        // Helper bots started by another bot stay out of the list and the menu.
+        assertEquals(listOf("Pinned Bot", "Sub agent", "Customer Care", "Launch team", "Chief of Staff"), rows.map { it.name })
+        assertEquals(ChatRow.Kind.GROUP, rows[3].kind)
+        assertEquals(listOf("#F5A03C"), rows[3].memberColors)
+        assertEquals(listOf("b1"), rows[3].memberIds)
+        assertEquals("daily plan sent, Oakridge brief", rows[4].preview)
+        // A bot another bot created (it has a parentBotId) is listed like any other bot, by pin and recency.
+    }
+
+    @Test
+    fun aBotAnotherBotCreatedKeepsItsSection() {
+        val json = """
+            {"current":{"id":"work","name":"Work","bots":[],"groups":[],"externalConversations":[],"botSections":[]},
+             "spaces":[{"id":"work","name":"Personal","isDefault":true,"hasContent":true,"groups":[],"externalConversations":[],
+               "bots":[${bot("b1", "Chief", "2026-12-09T07:42:00Z")},${bot("otto", "Otto", "2026-12-09T10:00:00Z", parent = "b1").replace("\"sectionId\":null", "\"sectionId\":\"sec-work\"")}],
+               "botSections":[{"id":"sec-work","name":"Work","position":0,"createdAt":"2026-12-01T00:00:00Z","updatedAt":"2026-12-01T00:00:00Z"}]}]}
+        """.trimIndent()
+        val space = ChatList.from(Nadi2Json.decodeFromString(SpacesListResponse.serializer(), json)).spaces.single()
+        assertEquals(listOf("Work"), space.sections.map { it.name })
+        assertEquals("sec-work", space.rows.single { it.name == "Otto" }.sectionId)
     }
 
     private fun spacesWith(status: String) = """
@@ -168,7 +181,7 @@ class ChatListTest {
         runCurrent()
 
         assertEquals(2, spacesCalls)
-        assertEquals(4, store.state.value.list.spaces[0].rows.size)
+        assertEquals(5, store.state.value.list.spaces[0].rows.size)
         assertEquals(false, store.state.value.loading)
         store.stop()
     }
@@ -220,7 +233,7 @@ class ChatListTest {
         assertEquals(false, state.refreshing)
         assertEquals(null, state.error)
         // The list loaded before is still shown.
-        assertEquals(4, state.list.spaces[0].rows.size)
+        assertEquals(5, state.list.spaces[0].rows.size)
         assertEquals(false, state.empty)
     }
 
@@ -241,7 +254,7 @@ class ChatListTest {
         assertEquals(false, state.unreachable)
         assertTrue(state.live)
         assertEquals(false, state.offline)
-        assertEquals(4, state.list.spaces[0].rows.size)
+        assertEquals(5, state.list.spaces[0].rows.size)
         store.stop()
     }
 

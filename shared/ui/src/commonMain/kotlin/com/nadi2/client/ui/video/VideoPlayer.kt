@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.ui.files.isVideoFile
 
 /** Whether videos play in the app here. Elsewhere a video is a file like any other. */
 expect val videoPlaybackAvailable: Boolean
@@ -78,7 +79,7 @@ data class VideoRequest(val file: MessagePart.File, val target: ChatTarget?)
 /** The window's video player; null where there is none, and a video is then a file card. */
 val LocalVideoHost = staticCompositionLocalOf<VideoHost?> { null }
 
-val MessagePart.File.isVideo: Boolean get() = mimeType.startsWith("video/", ignoreCase = true)
+val MessagePart.File.isVideo: Boolean get() = isVideoFile(name, mimeType)
 
 /** [millis] as a player writes it: `0:42`, `12:05`, `1:02:03`. */
 fun clock(millis: Long): String {

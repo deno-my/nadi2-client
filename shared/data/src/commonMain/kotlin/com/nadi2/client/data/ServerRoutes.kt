@@ -37,6 +37,7 @@ enum class ServerRoute(val method: String, val path: String) {
     REACT("POST", "/thread/react"),
     PINS("GET", "/thread/pins"),
     STOP_HELPER("POST", "/thread/stop-helper"),
+    APPS_CATALOG("GET", "/apps/catalog"),
 }
 
 /** The routes this server has, or null when it could not be asked. A server with no description has none of them. */

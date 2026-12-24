@@ -4,13 +4,10 @@
     <string name="bot_profile_title">Profil bot</string>
     <string name="bot_load_failed">Tidak dapat memuatkan bot ini.</string>
     <string name="bot_error_network">Tidak dapat menghubungi pelayan. Semak sambungan anda.</string>
-    <string name="bot_message">Mesej</string>
     <string name="bot_edit">Sunting</string>
     <string name="bot_model">Model</string>
     <string name="bot_model_default">Lalai</string>
     <string name="bot_instructions">Arahan</string>
-    <string name="bot_instructions_empty">Belum ada arahan. Beritahu bot cara bekerja, contohnya nada penulisan.</string>
-    <string name="bot_edit_instructions">Sunting arahan</string>
     <string name="bot_notifications">Pemberitahuan</string>
     <string name="bot_edit_title">Sunting bot</string>
     <string name="bot_save">Simpan</string>

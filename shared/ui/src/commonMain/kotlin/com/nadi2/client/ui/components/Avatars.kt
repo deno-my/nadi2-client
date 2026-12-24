@@ -2,6 +2,7 @@ package com.nadi2.client.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +43,8 @@ fun BotAvatar(
     working: Boolean = false,
     /** The bot is in the logo avatar set: the logo's tile in its colour, unless it has a shape or photo. */
     logo: Boolean = false,
+    /** The green dot of a [working] bot; off where one dot stands for several bots. */
+    dot: Boolean = working,
 ) {
     val colors = Nadi2Theme.colors
     val look = remember(color, id, logo) { botLook(color, id, logo) }
@@ -58,19 +61,23 @@ fun BotAvatar(
         } else {
             DrawnBot(look, id, size, working)
         }
-        if (working) {
-            val dot = maxOf(10.dp, size * 0.24f)
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(2.dp, 2.dp)
-                    .size(dot)
-                    .background(colors.background, CircleShape)
-                    .padding(2.dp)
-                    .background(colors.workingDot, CircleShape),
-            )
-        }
+        if (dot) WorkingDot(size)
     }
+}
+
+/** The small green dot at the bottom right of a bot, or of bots together, at work. [size] is the avatar's. */
+@Composable
+private fun BoxScope.WorkingDot(size: Dp) {
+    val colors = Nadi2Theme.colors
+    Box(
+        Modifier
+            .align(Alignment.BottomEnd)
+            .offset(2.dp, 2.dp)
+            .size(maxOf(10.dp, size * 0.24f))
+            .background(colors.background, CircleShape)
+            .padding(2.dp)
+            .background(colors.workingDot, CircleShape),
+    )
 }
 
 /** One member of a group, for [GroupAvatar]. */
@@ -78,26 +85,32 @@ data class AvatarMember(val id: String, val color: String?, val logo: Boolean = 
 
 /**
  * A group: two members on a diagonal, three in a triangle, and past three the first two beside a
- * "+N" count, as the other Nadi2 apps lay it out.
+ * "+N" count, as the other Nadi2 apps lay it out. With [working] each moves, and one green dot
+ * stands for them all.
  */
 @Composable
-fun GroupAvatar(members: List<AvatarMember>, size: Dp, modifier: Modifier = Modifier) {
+fun GroupAvatar(members: List<AvatarMember>, size: Dp, modifier: Modifier = Modifier, working: Boolean = false) {
     val colors = Nadi2Theme.colors
+    @Composable
+    fun member(index: Int, sub: Dp, place: Modifier) {
+        val member = members[index]
+        BotAvatar(member.color, member.id, sub, place, working = working, logo = member.logo, dot = false)
+    }
     Box(modifier.size(size)) {
         when {
             members.isEmpty() -> Box(Modifier.size(size).clip(CircleShape).background(colors.secondary))
-            members.size == 1 -> BotAvatar(members[0].color, members[0].id, size, logo = members[0].logo)
+            members.size == 1 -> member(0, size, Modifier)
             members.size == 2 -> {
                 val sub = size * 0.65f
-                BotAvatar(members[0].color, members[0].id, sub, Modifier.align(Alignment.TopStart), logo = members[0].logo)
-                BotAvatar(members[1].color, members[1].id, sub, Modifier.align(Alignment.BottomEnd), logo = members[1].logo)
+                member(0, sub, Modifier.align(Alignment.TopStart))
+                member(1, sub, Modifier.align(Alignment.BottomEnd))
             }
             else -> {
                 val sub = size * 0.54f
-                BotAvatar(members[0].color, members[0].id, sub, Modifier.align(Alignment.TopCenter), logo = members[0].logo)
-                BotAvatar(members[1].color, members[1].id, sub, Modifier.align(Alignment.BottomStart), logo = members[1].logo)
+                member(0, sub, Modifier.align(Alignment.TopCenter))
+                member(1, sub, Modifier.align(Alignment.BottomStart))
                 if (members.size == 3) {
-                    BotAvatar(members[2].color, members[2].id, sub, Modifier.align(Alignment.BottomEnd), logo = members[2].logo)
+                    member(2, sub, Modifier.align(Alignment.BottomEnd))
                 } else {
                     Box(
                         Modifier.align(Alignment.BottomEnd).size(sub).clip(CircleShape).background(colors.secondary),
@@ -114,6 +127,7 @@ fun GroupAvatar(members: List<AvatarMember>, size: Dp, modifier: Modifier = Modi
                 }
             }
         }
+        if (working && members.isNotEmpty()) WorkingDot(size)
     }
 }
 

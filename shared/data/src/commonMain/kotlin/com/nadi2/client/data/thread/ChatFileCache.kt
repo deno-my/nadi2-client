@@ -20,6 +20,9 @@ interface FileCacheDisk {
     /** The bytes of a stored file, or null when it cannot be read. */
     fun read(path: String): ByteArray?
 
+    /** The first [count] bytes of a stored file, or fewer when it is shorter. */
+    fun read(path: String, count: Int): ByteArray? = read(path)?.let { it.copyOf(minOf(count, it.size)) }
+
     /** Removes the oldest files until the store holds at most [maxBytes]. */
     fun trim(maxBytes: Long)
 
@@ -94,6 +97,9 @@ class ChatFileCache(
 
     /** The bytes of a stored file. */
     fun read(path: String): ByteArray? = disk.read(path)
+
+    /** The first [count] bytes of a stored file. */
+    fun read(path: String, count: Int): ByteArray? = disk.read(path, count)
 
     /** Forgets every file, as signing out does. */
     fun clear() = disk.clear()

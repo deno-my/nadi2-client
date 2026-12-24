@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App Connect: the catalog, one app's page, its accounts, a bot's apps and the chat card. Malay is in values-ms. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="apps_all">All apps</string>
+    <string name="apps_connected_tab">Connected</string>
+    <string name="apps_search">Search apps</string>
+    <string name="apps_search_in">Search %1$s</string>
+    <string name="apps_intro">Connect the apps your bots use. You sign in on the app's own page, then choose which bots can use it.</string>
+    <string name="apps_see_all">See all</string>
+    <plurals name="apps_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <string name="apps_no_match">No app matches “%1$s”</string>
+    <string name="apps_no_match_text">Check the spelling, or ask your bot in a chat. It can find and connect apps that are not listed here.</string>
+    <string name="apps_load_failed">Could not load apps</string>
+    <string name="apps_load_failed_text">Check your connection and try again.</string>
+    <string name="apps_try_again">Try again</string>
+    <string name="apps_mark_connected">Connected</string>
+    <string name="apps_mark_needs_you">Needs you</string>
+
+    <string name="app_connect">Connect</string>
+    <string name="app_add_account">Add another account</string>
+    <string name="app_sign_in_note">You sign in on %1$s's own page. Nadi Bot never sees your password.</string>
+    <string name="app_microsoft_note">You sign in with your Microsoft account on Microsoft's own page. Nadi Bot never sees your password.</string>
+    <string name="app_open_note">%1$s needs no sign-in. Connect it and your bots can use it.</string>
+    <string name="app_web_note">%1$s is connected in the web app, as it needs more than a sign-in.</string>
+    <string name="app_about">About</string>
+    <string name="app_abilities">What bots can do</string>
+    <string name="app_account">Account</string>
+    <string name="app_accounts">Accounts</string>
+    <string name="app_signing_in">Signing in…</string>
+    <string name="app_browser_title">Continue in your browser</string>
+    <string name="app_browser_text">Finish signing in to %1$s there. This page updates when you are done.</string>
+    <string name="app_sign_in_cancelled">Sign-in cancelled. Nothing was connected.</string>
+    <string name="app_connected_toast">%1$s is connected.</string>
+    <string name="app_connected_for_bot">%1$s is connected. %2$s can use it now.</string>
+
+    <string name="app_key_title">Connect %1$s</string>
+    <string name="app_key_account_name">Account name</string>
+    <string name="app_key_account_hint">Work</string>
+    <string name="app_key_label">API key</string>
+    <string name="app_key_get">Get a %1$s API key</string>
+    <string name="app_key_note">The key is stored encrypted and only used for your bots' requests to %1$s.</string>
+    <string name="app_key_show">Show key</string>
+    <string name="app_key_hide">Hide key</string>
+    <string name="app_key_use">Use an API key</string>
+    <string name="app_key_sign_in_instead">Sign in instead</string>
+    <string name="app_key_refused_hint">Check that you copied all of it.</string>
+    <string name="app_update_key">Update key</string>
+    <string name="app_update_key_title">New key for %1$s</string>
+    <string name="app_save">Save</string>
+
+    <string name="account_status_connected">Connected</string>
+    <plurals name="account_status_tools">
+        <item quantity="one">Connected, %1$d tool</item>
+        <item quantity="other">Connected, %1$d tools</item>
+    </plurals>
+    <plurals name="account_tools">
+        <item quantity="one">%1$d tool</item>
+        <item quantity="other">%1$d tools</item>
+    </plurals>
+    <string name="account_status_needs_sign_in">Needs sign-in</string>
+    <string name="account_status_not_working">Not working</string>
+    <string name="account_status_off">Turned off</string>
+    <string name="account_needs_sign_in_text">%1$s asked for a new sign-in, so bots cannot use the %2$s account until you sign in again.</string>
+    <string name="account_key_refused_text">%1$s did not accept the key. It may have expired or been revoked.</string>
+    <string name="account_needs_web_text">This account needs a change in the web app before bots can use it.</string>
+    <string name="account_sign_in">Sign in</string>
+    <string name="account_bots_label">Bots that can use it</string>
+    <string name="account_all_bots">All bots</string>
+    <string name="account_no_bots">No bots</string>
+    <plurals name="account_bots_count">
+        <item quantity="one">%1$d bot</item>
+        <item quantity="other">%1$d bots</item>
+    </plurals>
+    <string name="account_more">More for %1$s</string>
+    <string name="account_check">Check connection</string>
+    <string name="app_account_rename">Rename</string>
+    <string name="account_rename_title">Rename account</string>
+    <string name="account_rename_label">Account name</string>
+    <string name="account_sign_in_again">Sign in again</string>
+    <string name="account_disconnect">Disconnect</string>
+    <string name="account_disconnect_title">Disconnect %1$s?</string>
+    <string name="account_disconnect_text">Your bots stop using this account, and the sign-in is deleted from Nadi Bot. You can connect it again at any time.</string>
+    <string name="account_managed">Managed by your organization.</string>
+    <string name="account_checked">%1$s is working.</string>
+
+    <string name="bots_title">Bots that can use %1$s</string>
+    <string name="bots_all">All bots</string>
+    <string name="bots_all_text">With All bots on, bots you make later can use it too.</string>
+
+    <string name="connected_apps">Apps</string>
+    <string name="connected_summary">%1$s, %2$s</string>
+    <plurals name="connected_accounts">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d accounts</item>
+    </plurals>
+    <string name="connected_col_app">App</string>
+    <string name="connected_col_account">Account</string>
+    <string name="connected_col_status">Status</string>
+    <string name="connected_col_bots">Bots</string>
+    <string name="connected_col_tools">Tools</string>
+    <string name="connected_custom">Custom</string>
+    <string name="connected_custom_server">Custom server</string>
+    <string name="connected_custom_note">Custom servers are added and edited in the web app. Here you can choose their bots or disconnect them.</string>
+    <string name="connected_custom_row">Custom server, added in the web app</string>
+    <string name="connected_one_all">1 account, all bots</string>
+    <string name="connected_empty">Nothing connected yet</string>
+    <string name="connected_empty_text">Apps you connect show here, with the bots that can use them.</string>
+    <string name="connected_browse">Browse apps</string>
+
+    <string name="bot_apps_section">Apps</string>
+    <string name="bot_apps_row">Apps %1$s can use</string>
+    <string name="bot_apps_text">Switch an app on to let %1$s use it in chats and routines.</string>
+    <string name="bot_apps_all_note">Turning off an app that is on for all bots keeps it on for your other bots.</string>
+    <string name="bot_apps_on_for_all">On for all bots</string>
+    <string name="bot_apps_connect_another">Connect another app</string>
+    <string name="bot_apps_none">No apps connected yet. Connect one and %1$s can use it.</string>
+
+    <string name="card_use_in_bot">Use in %1$s</string>
+</resources>

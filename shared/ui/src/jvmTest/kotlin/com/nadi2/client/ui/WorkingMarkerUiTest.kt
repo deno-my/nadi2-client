@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -24,30 +25,42 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.ToolStep
+import com.nadi2.client.ui.components.AvatarMember
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ChatRowItem
 import com.nadi2.client.ui.components.LocalAvatarClock
+import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.WorkingWord
 import com.nadi2.client.ui.photo.BotPhotos
 import com.nadi2.client.ui.photo.LocalBotPhotos
 import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import java.io.File
+import javax.imageio.ImageIO
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
@@ -155,39 +168,80 @@ class WorkingMarkerUiTest {
     }
 
     @Test
-    fun theDotIsBesideAReplyBeingWritten() = runComposeUiTest {
-        var color by mutableStateOf("#FF781C")
+    fun theWorkingRowHasOneDotForOneBotOrSeveral() = runComposeUiTest {
         val (photos, photo) = redPhoto()
-        val green = green {
-            CompositionLocalProvider(LocalBotPhotos provides photos) {
-                LiveReply(LiveRun(runId = "r1", botId = "bot-nadi-225"), ChatHeader(title = "Nadi", botColor = color, group = false, avatar = {}), members = emptyMap())
+        var bots by mutableStateOf(listOf(AvatarMember("bot-nadi-225", "#FF781C")))
+        val green = green { CompositionLocalProvider(LocalBotPhotos provides photos) { WorkingRow(bots) } }
+        val one = green()
+        assertTrue(one > 10, "a drawn bot")
+        bots = listOf(AvatarMember("bot-nadi-225", photo))
+        assertEquals(one, green(), "a photo bot")
+        bots = listOf(AvatarMember("bot-nadi-225", "#FF781C"), AvatarMember("helper", "#2A92FE"))
+        assertEquals(one, green(), "a bot and its helper")
+    }
+
+    private fun run(id: String, bot: String) =
+        """{"id":"$id","botId":"$bot","threadId":"t","taskId":"k","status":"running","trigger":"user","createdAt":"2026-12-09T10:05:00.000Z","updatedAt":"2026-12-09T10:05:00.000Z"}"""
+
+    @Test
+    fun aBotAndItsHelperShareOneWorkingRow() {
+        for (phone in listOf(false, true)) runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val chat = FakeChat(listOf(FakeChat.message("m1", 1, "user", "Ask your helper.")), threadExtra = ""","activeRuns":[${run("r1", FakeChat.BOT)},${run("r2", "helper")}]""")
+            val store = chat.store(scope).also { it.start() }
+            setContent {
+                Nadi2Theme(darkTheme = false, formFactor = if (phone) Nadi2FormFactor.TOUCH else Nadi2FormFactor.DESKTOP) {
+                    ChatScreen(store, ChatHeader(title = "Nadi", botColor = "#FF781C", group = false, avatar = {}), wide = !phone, onBack = {})
+                }
             }
+            waitUntil(timeoutMillis = 5_000) { store.state.value.writing.size == 2 }
+            waitForIdle()
+            onAllNodesWithText("Working").assertCountEquals(1)
+            System.getenv("NADI2_PEER_SHOTS")?.takeIf { it.isNotBlank() }?.let { folder ->
+                File(folder).mkdirs()
+                ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(folder, "working-together-${if (phone) "iphone" else "mac"}.png"))
+            }
+            scope.cancel()
         }
-        assertTrue(green() > 10, "a drawn bot")
-        color = photo
-        assertTrue(green() > 10, "a photo bot")
     }
 
     @Test
-    fun theStepsAreOverTheBotAndTheWordWorking() = runComposeUiTest {
+    fun anotherBotAtWorkHasItsOwnLook() = runComposeUiTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val chat = FakeChat(listOf(FakeChat.message("m1", 1, "user", "Ask Otto.")), threadExtra = ""","activeRuns":[${run("r1", "helper")}]""")
+        val store = chat.store(scope).also { it.start() }
+        setContent {
+            Nadi2Theme(darkTheme = false) {
+                ChatScreen(
+                    store, ChatHeader(title = "Nadi", botColor = "#FF0000", group = false, avatar = {}), wide = true, onBack = {},
+                    knownBots = listOf(ChatMember("helper", "Otto", "#0000FF")),
+                )
+            }
+        }
+        waitUntil(timeoutMillis = 5_000) { store.state.value.writing.size == 1 }
+        waitForIdle()
+        val pixels = onRoot().captureToImage().toPixelMap()
+        val row = (0 until pixels.height).flatMap { y -> (0 until pixels.width).map { x -> pixels[x, y] } }
+        // The person's own bubble is in the chat bot's red, on the right; the row's avatar is in Otto's blue.
+        assertTrue(row.any { it.blue > 0.6f && it.red < 0.35f && it.green < 0.45f }, "Otto's blue")
+        scope.cancel()
+    }
+
+    @Test
+    fun theStepsAndTheReplyAreOverTheWorkingRow() = runComposeUiTest {
         var text by mutableStateOf("")
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
-                val run = LiveRun(
-                    runId = "r1", botId = "bot-nadi-225", text = text, activity = "Still working on it",
-                )
+                val run = LiveRun(runId = "r1", botId = "bot-nadi-225", text = text, activity = "Still working on it")
                 LiveReply(run, ChatHeader(title = "Nadi", botColor = "#FF781C", group = false, avatar = {}), members = emptyMap(), steps = listOf(ToolStep("Web search", 1, running = 1)))
             }
         }
         val steps = onNodeWithContentDescription("1 step, Web search, Running").getUnclippedBoundsInRoot()
-        val word = onNodeWithText("Working").getUnclippedBoundsInRoot()
-        assertTrue(steps.bottom <= word.top + 4.dp, "steps $steps over $word")
-        assertTrue(steps.left < word.left, "the avatar is before the word, with the steps from the edge")
         onNodeWithText("Still working on it").assertDoesNotExist()
+        onNodeWithText("Working").assertDoesNotExist()
 
         text = "Here is the plan."
-        val bubble = onNodeWithText("Here is the plan.").getUnclippedBoundsInRoot()
-        assertTrue(bubble.bottom < onNodeWithText("Working").getUnclippedBoundsInRoot().top)
+        assertTrue(onNodeWithText("Here is the plan.").getUnclippedBoundsInRoot().top >= steps.bottom - 4.dp)
     }
 
     @Test

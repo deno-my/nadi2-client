@@ -26,6 +26,8 @@ import java.util.concurrent.Executors
  * `curl -X POST '127.0.0.1:3199/demo?account=new'` changes the account: `account` is `new` or
  * `usual`, `verified`, `paid`, `verifyFirst` and `firstBotFails` are `true` or `false`, and `zone` is a time zone.
  *
+ * NADI2_DEMO_FILES names a folder whose files Guide sent in its chat, to try opening them.
+ *
  * Dev only, like [main] of the demo. Run: `./gradlew :apps:desktop:runDemoServer`
  */
 fun main() {

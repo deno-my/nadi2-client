@@ -36,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -45,8 +44,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
@@ -97,6 +94,7 @@ import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.serverRoutes
 import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ThreadStore
@@ -135,8 +133,6 @@ import com.nadi2.client.ui.photo.LocalBotPhotos
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_model
 import com.nadi2.client.ui.resources.chat_bot_profile
-import com.nadi2.client.ui.resources.coming_soon_body
-import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.home_chats
 import com.nadi2.client.ui.resources.home_choose_chat
 import com.nadi2.client.ui.resources.home_new_bot
@@ -172,10 +168,28 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import com.nadi2.client.data.apps.AppLogos
+import com.nadi2.client.data.apps.AppsApi
+import com.nadi2.client.data.apps.AppsStore
+import com.nadi2.client.data.thread.MemoryFileCacheDisk
+import com.nadi2.client.ui.apps.AppCards
+import com.nadi2.client.ui.apps.AppConnectPage
+import com.nadi2.client.ui.apps.AppLogoPainters
+import com.nadi2.client.ui.apps.AppsTab
+import com.nadi2.client.ui.apps.AppsViewModel
+import com.nadi2.client.ui.apps.LocalAppCards
+import com.nadi2.client.ui.apps.LocalAppLogos
+import com.nadi2.client.ui.apps.LocalChatBot
+import com.nadi2.client.ui.apps.PhoneAppCategoryPage
+import com.nadi2.client.ui.apps.PhoneAppConnectPage
+import com.nadi2.client.ui.apps.PhoneAppPage
+import com.nadi2.client.ui.apps.appSignInMode
+import com.nadi2.client.ui.apps.toastText
+import com.nadi2.client.ui.artifacts.ArtifactNotice
 
 /**
  * The places of the signed-in home: a computer's icon bar has them all. On a phone Settings is a
- * sheet over the chat list. Those not built yet show a Coming soon page.
+ * sheet over the chat list.
  */
 enum class Destination(val title: StringResource) {
     CHATS(Res.string.home_chats),
@@ -184,9 +198,6 @@ enum class Destination(val title: StringResource) {
     CONNECT(Res.string.rail_connect),
     SETTINGS(Res.string.settings_title),
     ;
-
-    /** Not built yet: shows the Coming soon page. */
-    val comingSoon: Boolean get() = this == CONNECT
 
     /** On a computer, has a second sidebar beside the icon bar: the chat list, or the pages of Usage or Settings. */
     val hasSecondSidebar: Boolean get() = this == CHATS || this == USAGE || this == SETTINGS
@@ -262,6 +273,16 @@ fun HomeScreen(
     val pagePreviews = remember(pageReads, previewRenderer) { previewRenderer?.let { PagePreviews(pageReads, it) } }
     val menus = remember(signedIn) { MenuHost() }
     val connect = remember(signedIn) { ProviderConnect(AppApiProviderRepository(session.appTransport(), currentClientKind().removeSuffix("-native"))) }
+    // App Connect: the person's apps and accounts, and the catalog's logos kept on disk.
+    val appsScope = rememberCoroutineScope()
+    val browser = LocalUriHandler.current
+    val appCards = remember(signedIn) {
+        val api = AppsApi(session.appTransport())
+        AppCards(AppsViewModel(AppsStore(api, appSignInMode { url -> runCatching { browser.openUri(url) }.isSuccess }), appsScope))
+    }
+    val appLogos = remember(signedIn) {
+        AppLogoPainters(AppLogos(AppsApi(session.appTransport()), platformFileCacheDisk() ?: MemoryFileCacheDisk()))
+    }
     CompositionLocalProvider(
         LocalViewModelStoreOwner provides owner,
         LocalBotPhotos provides photos,
@@ -272,6 +293,8 @@ fun HomeScreen(
         LocalAllPagePreviews provides pagePreviews,
         LocalMenuHost provides menus,
         LocalProviderConnect provides connect,
+        LocalAppCards provides appCards,
+        LocalAppLogos provides appLogos,
     ) {
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
@@ -475,6 +498,21 @@ private fun HomeContent(
     val artifactsSpace = space?.spaceId
     val artifacts = viewModel(key = "artifacts-$artifactsSpace") { ArtifactsViewModel(ArtifactsApi(session.appTransport { artifactsSpace })) }
     val artifactBots = remember(space) { ArtifactBots(space?.rows.orEmpty().filter { it.kind == ChatRow.Kind.BOT }) }
+    // App Connect, opened from the icon bar, the chat list, a bot's apps or a chat card.
+    val appCards = LocalAppCards.current!!
+    val apps = appCards.model
+    val appsOpen by apps.open.collectAsState()
+    val appsCategory by apps.category.collectAsState()
+    LaunchedEffect(destination) { if (destination != Destination.CONNECT) apps.forBot(null) }
+    SideEffect {
+        appCards.openApp = { appId ->
+            apps.showTab(AppsTab.ALL)
+            apps.open(appId)
+            destination = Destination.CONNECT
+        }
+        appCards.openWeb = { botId -> runCatching { browser.openUri(signedIn.config.webChatUrl(botId)) } }
+        appCards.botName = { botId -> state.list.botRow(botId)?.name }
+    }
     // On a phone: the file open full screen, from the list it was opened in, and the bot whose files its profile opened.
     var phoneArtifact by remember { mutableStateOf<Pair<ArtifactsViewModel, Artifact>?>(null) }
     var botArtifacts by remember { mutableStateOf<String?>(null) }
@@ -554,6 +592,7 @@ private fun HomeContent(
             routes = routes,
             onPins = { chatPins = it },
             onOpenBot = { id -> state.list.botRow(id)?.let(openRow) },
+            knownBots = remember(state.list, row.spaceId) { state.list.botsOf(row.spaceId) },
             onAddCredit = if (notices.canAddCredit) addCredit else null,
             draft = drafts.of(row),
             onBack = { openChat = null },
@@ -587,11 +626,6 @@ private fun HomeContent(
             botId,
             wide,
             onClose = { profileBot = null },
-            onMessage = { bot ->
-                openRow(state.list.botRow(bot.id) ?: bot.toChatRow())
-                destination = Destination.CHATS
-                if (!wide) profileBot = null
-            },
             onChanged = { scope.launch { store.refresh() } },
             onArchived = { onArchived(botId) },
             openEdit = editBot == botId,
@@ -612,6 +646,13 @@ private fun HomeContent(
                     destination = Destination.CHATS
                     if (!wide) profileBot = null
                 }
+            },
+            apps = apps,
+            appBots = artifactBots.rows,
+            onConnectAnotherApp = { name ->
+                apps.showTab(AppsTab.ALL)
+                destination = Destination.CONNECT
+                apps.forBot(botId to name)
             },
             onOpenArtifacts = {
                 if (wide) {
@@ -851,7 +892,7 @@ private fun HomeContent(
                             },
                         )
                         destination == Destination.ARTIFACTS -> ArtifactsPage(artifacts, artifactBots, onOpenBot = openBotOfArtifact, modifier = page.panel())
-                        destination.comingSoon -> ComingSoonPane(stringResource(destination.title), destination.railIcon, page.panel())
+                        destination == Destination.CONNECT -> AppConnectPage(apps, artifactBots.rows, page.panel())
                         destination == Destination.USAGE -> split(SplitScreen.USAGE, page, null, { UsageSidebar(usageState, usage::open) }, { UsageScreen(usage, usageState) })
                         else -> split(
                             SplitScreen.SETTINGS,
@@ -919,9 +960,10 @@ private fun HomeContent(
                 phoneArtifact?.let { (model, file) ->
                     add(page("artifact ${file.id}") { PhoneArtifactViewer(model, file, artifactBots, onBack = { phoneArtifact = null }, onOpenBot = openBotOfArtifact) })
                 }
-                if (destination.comingSoon) {
-                    val place = destination
-                    add(page(place) { PhoneComingSoonPage(stringResource(place.title), if (place == Destination.CONNECT) Nadi2Icons.Blocks else place.railIcon, onBack = { destination = Destination.CHATS }) })
+                if (destination == Destination.CONNECT) {
+                    add(page("connect") { PhoneAppConnectPage(apps, artifactBots.rows, onBack = { destination = Destination.CHATS }) })
+                    appsCategory?.let { id -> add(page("connect category $id") { PhoneAppCategoryPage(apps, id, onBack = { apps.showCategory(null) }) }) }
+                    appsOpen?.let { key -> add(page("connect app $key") { PhoneAppPage(apps, key, artifactBots.rows, onBack = { apps.open(null) }) }) }
                 }
             }
             PhonePages(
@@ -929,13 +971,17 @@ private fun HomeContent(
                 onBack = {
                     when {
                         phoneArtifact != null -> phoneArtifact = null
-                        destination.comingSoon -> destination = Destination.CHATS
+                        destination == Destination.CONNECT && appsOpen != null -> apps.open(null)
+                        destination == Destination.CONNECT && appsCategory != null -> apps.showCategory(null)
+                        destination == Destination.CONNECT -> destination = Destination.CHATS
                         botArtifacts != null -> botArtifacts = null
                         profileBot != null -> profileBot = null
                         openChat != null -> openChat = null
                         else -> closeArchived()
                     }
                 },
+                // A saved page open in the chat goes back to the chat first.
+                swipes = pages?.request == null || phonePages.last().id != open?.key,
             )
             val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }) {
                 PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
@@ -1051,6 +1097,8 @@ private fun OpenChat(
     onPins: (PinsStore?) -> Unit = {},
     /** Opens another bot's chat. */
     onOpenBot: ((String) -> Unit)? = null,
+    /** The bots of the chat's space. */
+    knownBots: List<ChatMember> = emptyList(),
     /** Opens the billing page to add credit; null for someone who does not manage billing. */
     onAddCredit: (() -> Unit)? = null,
     /** Reads and changes the bot's models; null when the chat is only read. */
@@ -1079,13 +1127,13 @@ private fun OpenChat(
             onPins(pins)
             onDispose { onPins(null) }
         }
-        val browser = LocalUriHandler.current
+        val appCards = LocalAppCards.current
         val pages = LocalPageHost.current
         DisposableEffect(pages) { onDispose { pages?.close() } }
         val openPage: ((String, String) -> Unit)? = if (pages != null && canReadPages) ({ id, title -> pages.open(PageRequest(id, title, row.spaceId)) }) else null
         val allPreviews = LocalAllPagePreviews.current
         val previews = remember(allPreviews) { allPreviews?.let { ChatPagePreviews(it, row.spaceId) } }
-        CompositionLocalProvider(LocalOpenPage provides openPage, LocalPagePreviews provides previews) {
+        CompositionLocalProvider(LocalOpenPage provides openPage, LocalPagePreviews provides previews, LocalChatBot provides row.target.botId) {
             BoxWithConstraints {
                 val beside = wide && pages?.request != null
                 val fits = maxWidth >= ChatWidthBesidePage + PageMinWidth
@@ -1102,11 +1150,11 @@ private fun OpenChat(
                                 pins = pins,
                                 canStopHelpers = ServerRoute.STOP_HELPER in routes,
                                 onOpenBot = onOpenBot,
+                                knownBots = knownBots,
                                 onAddCredit = onAddCredit,
                                 jumpRequest = jumpRequest,
                                 onJumpHandled = onJumpHandled,
-                                // The app has no page of its own for connecting apps yet.
-                                onConnectApp = { row.target.botId?.let { bot -> runCatching { browser.openUri(signedIn.config.webChatUrl(bot)) } } },
+                                onConnectApp = { message, card -> appCards?.connect(card.appId, message.botId ?: row.target.botId, message.id) },
                             )
                         }
                     }
@@ -1117,6 +1165,11 @@ private fun OpenChat(
                 }
                 // With no room beside the chat, the page covers it.
                 if (beside && !fits && !pages.fullSize) NoticedPage(pages, Modifier.fillMaxSize())
+                // "Linear is connected. Nadi can use it now.", after a card's sign-in.
+                if (appCards != null) {
+                    val toast = toastText(appCards.model)
+                    ArtifactNotice(toast.first, toast.second, Modifier.align(Alignment.TopCenter).padding(top = if (wide) 16.dp else 64.dp))
+                }
             }
         }
     }
@@ -1181,23 +1234,6 @@ private fun ChatPane(empty: Boolean, offline: Boolean, onRetry: () -> Unit, onNe
     }
 }
 
-/** A computer's place not built yet: its name as the page's large title, and that it is coming soon. */
-@Composable
-fun ComingSoonPane(title: String, icon: ImageVector, modifier: Modifier = Modifier) {
-    val colors = Nadi2Theme.colors
-    Box(modifier.fillMaxSize().background(colors.background)) {
-        Text(
-            title,
-            Modifier.padding(start = Nadi2Spacing.xxl, end = Nadi2Spacing.xxl, top = PanelTitleTop).semantics { heading() },
-            color = colors.foreground,
-            style = Nadi2Theme.type.title,
-        )
-        Box(Modifier.align(Alignment.Center)) {
-            EmptyState(stringResource(Res.string.coming_soon_title), stringResource(Res.string.coming_soon_body), icon = icon)
-        }
-    }
-}
-
 /** Where [HomeScreen] starts. Each field is optional; the default is the chat list. */
 @Immutable
 data class HomeStart(
@@ -1217,6 +1253,10 @@ internal const val SPACE_KEY = "spaces.shown"
 
 /** The list's row for a bot's chat, if the list has it yet. */
 private fun ChatList.botRow(botId: String): ChatRow? = row(ChatRow.Kind.BOT, botId)
+
+/** How the bots of a space look, for a chat that another of them works in. */
+private fun ChatList.botsOf(spaceId: String?): List<ChatMember> = spaces.firstOrNull { it.spaceId == spaceId }?.rows.orEmpty()
+    .filter { it.kind == ChatRow.Kind.BOT }.map { ChatMember(it.id, it.name, it.color.orEmpty(), it.logoAvatar) }
 
 /** An archived bot as a chat row, for its read-only chat. */
 internal fun ArchivedBot.toChatRow() = ChatRow(

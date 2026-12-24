@@ -16,20 +16,28 @@ class ChatRowsTest {
 
     private fun rows(messages: List<ChatMessage>, vararg runs: String, failures: List<RunFailure> = emptyList()): List<String> {
         val items = chatItems(messages, Instant.parse("2026-12-10T10:00:00Z"), TimeZone.UTC, group = false)
-        return chatRows(items, failures, runs.map { LiveRun(it) }).map { it.key.removePrefix("msg-") }.filterNot { it.startsWith("sep-") }
+        return chatRows(items, failures, runs.map { LiveRun(it, text = "so far") }).map { it.key.removePrefix("msg-") }.filterNot { it.startsWith("sep-") }
     }
 
     @Test
     fun repliesBeingWrittenStayLastWhateverIsSentMeanwhile() {
         val messages = listOf(mine("m1", 1), mine("m2", 2, "r1"))
-        assertEquals(listOf("m1", "m2", "run-r1"), rows(messages, "r1"))
-        assertEquals(listOf("m1", "m2", "m3", "run-r1", "run-r2"), rows(messages + mine("m3", 3, "r1", "r2"), "r1", "r2"))
+        assertEquals(listOf("m1", "m2", "run-r1", "working"), rows(messages, "r1"))
+        assertEquals(listOf("m1", "m2", "m3", "run-r1", "run-r2", "working"), rows(messages + mine("m3", 3, "r1", "r2"), "r1", "r2"))
+    }
+
+    /** Bots at work together share the last row, and one with nothing written yet has no other. */
+    @Test
+    fun botsAtWorkShareOneRowAtTheEnd() {
+        val rows = chatRows(emptyList(), emptyList(), listOf(LiveRun("r1"), LiveRun("r2", text = "so far")))
+        assertEquals(listOf("run-r2", "working"), rows.map { it.key })
+        assertEquals(listOf("r1", "r2"), (rows.last() as ChatRowItem.Working).runs.map { it.runId })
     }
 
     @Test
     fun aFailedReplyGoesAboveTheMessagesThatWaitedForIt() {
         val failed = listOf(RunFailure("r1", null, "x"))
-        assertEquals(listOf("m1", "fail-r1", "m2", "run-r2"), rows(listOf(mine("m1", 1), mine("m2", 2, "r1")), "r2", failures = failed))
+        assertEquals(listOf("m1", "fail-r1", "m2", "run-r2", "working"), rows(listOf(mine("m1", 1), mine("m2", 2, "r1")), "r2", failures = failed))
         assertEquals(listOf("m1", "fail-r1"), rows(listOf(mine("m1", 1)), failures = failed))
     }
 

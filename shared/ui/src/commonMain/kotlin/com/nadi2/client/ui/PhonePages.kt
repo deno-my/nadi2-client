@@ -110,10 +110,10 @@ private class PagesState {
  * back button of a page, or a swipe from the left edge that the page follows, leads back:
  * [onBack] takes the last page away. The pages under it stay, so a list keeps its place. With
  * Reduce Motion a page appears and goes at once, and still follows the finger. [inSheet] is true where
- * the pages are in a sheet, see [SheetBackSwipe].
+ * the pages are in a sheet, see [SheetBackSwipe]. Without [swipes] the edge is left to pages inside the top one.
  */
 @Composable
-fun PhonePages(pages: List<PhonePage>, onBack: () -> Unit, modifier: Modifier = Modifier, inSheet: Boolean = false) {
+fun PhonePages(pages: List<PhonePage>, onBack: () -> Unit, modifier: Modifier = Modifier, inSheet: Boolean = false, swipes: Boolean = true) {
     val state = remember { PagesState() }
     remember(pages.map { it.id }) { state.update(pages) }
     val still by rememberUpdatedState(LocalReduceMotion.current)
@@ -148,7 +148,7 @@ fun PhonePages(pages: List<PhonePage>, onBack: () -> Unit, modifier: Modifier = 
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     val drawn = pages + listOfNotNull(state.leaving)
     Box(
-        modifier.fillMaxSize().clipToBounds().then(if (pages.size > 1) Modifier.swipesBack(state, direction, pages.last().id) { back() } else Modifier),
+        modifier.fillMaxSize().clipToBounds().then(if (pages.size > 1 && swipes) Modifier.swipesBack(state, direction, pages.last().id) { back() } else Modifier),
     ) {
         drawn.forEachIndexed { index, page ->
             key(page.id) { PageLayer(page, state, direction, depth = drawn.lastIndex - index, first = index == 0, shown = index == pages.lastIndex) }

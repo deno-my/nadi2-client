@@ -24,15 +24,21 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.home_working
 import com.nadi2.client.ui.theme.LocalReduceMotion
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.tokenColor
 import org.jetbrains.compose.resources.stringResource
 
-/** The bot at work, under what it has done so far: its moving avatar with the green dot, and "Working". */
+/**
+ * The [bots] at work in a chat, under what they have done so far: their moving avatars with the
+ * green dot, and "Working". Several, such as a bot and its helper, share one avatar and one row,
+ * as on the web. [names] says who they are to screen readers, where the chat itself does not.
+ */
 @Composable
-fun WorkingRow(color: String?, id: String, modifier: Modifier = Modifier, logo: Boolean = false) {
+fun WorkingRow(bots: List<AvatarMember>, modifier: Modifier = Modifier, names: String? = null) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BotAvatar(color, id, if (Nadi2Theme.isDesktop) 26.dp else 30.dp, working = true, logo = logo)
+        GroupAvatar(bots, if (Nadi2Theme.isDesktop) 26.dp else 30.dp, if (names == null) Modifier else Modifier.semantics { contentDescription = names }, working = true)
         WorkingWord()
     }
 }

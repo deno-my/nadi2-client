@@ -4,13 +4,10 @@
     <string name="bot_profile_title">Bot profile</string>
     <string name="bot_load_failed">Could not load this bot.</string>
     <string name="bot_error_network">Could not reach the server. Check your connection.</string>
-    <string name="bot_message">Message</string>
     <string name="bot_edit">Edit</string>
     <string name="bot_model">Model</string>
     <string name="bot_model_default">Default</string>
     <string name="bot_instructions">Instructions</string>
-    <string name="bot_instructions_empty">No instructions yet. Tell the bot how to work, for example the tone to write in.</string>
-    <string name="bot_edit_instructions">Edit instructions</string>
     <string name="bot_notifications">Notifications</string>
     <string name="bot_edit_title">Edit bot</string>
     <string name="bot_save">Save</string>
