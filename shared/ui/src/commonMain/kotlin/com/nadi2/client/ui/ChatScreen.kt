@@ -560,7 +560,8 @@ fun ChatScreen(
     val members = remember(state.members, header.members, knownBots) { (knownBots + header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
     val room = rememberChatBottomRoom(listState, wideGap = if (!wide) null else if (narrow) 12.dp else 18.dp)
-    val swipe = if (Nadi2Theme.isDesktop) null else rememberChatSwipe()
+    val swipe = rememberChatSwipe()
+    val trackpad = if (Nadi2Theme.isDesktop) rememberTrackpadReplies(swipe) else null
     val find = remember(store) { FindInChatState() }
     val findQuery = find.query.text.toString()
     val matches = remember(items, findQuery, find.open) { if (find.open) findMatches(items, findQuery) else emptyList() }
@@ -668,6 +669,8 @@ fun ChatScreen(
             }
         }
     }
+    /** What a swipe on the message does; null for one that cannot be answered. */
+    val swipeReply: (ChatMessage?) -> (() -> Unit)? = { message -> if (onQuote == null || message == null || !message.takesReply) null else message.quote()?.let { { onQuote(it) } } }
     val reply: (String) -> Unit = { id -> store.state.value.messages.firstOrNull { it.id == id }?.quote()?.let { onQuote?.invoke(it) } }
     LaunchedEffect(replyRequest) {
         if (replyRequest != null) {
@@ -933,9 +936,8 @@ fun ChatScreen(
                         )
                         else -> LazyColumn(
                             Modifier.fillMaxSize().fadesBehindBox(room, colors.background, crowded).then(
-                                if (swipe == null) Modifier else Modifier.chatSwipes(swipe, listState) { key ->
-                                    val message = items.firstNotNullOfOrNull { (it as? ChatItem.Message)?.takeIf { row -> row.key == key }?.message }
-                                    if (onQuote == null || message == null || !message.takesReply) null else message.quote()?.let { { onQuote(it) } }
+                                if (trackpad != null) Modifier else Modifier.chatSwipes(swipe, listState) { key ->
+                                    swipeReply(items.firstNotNullOfOrNull { (it as? ChatItem.Message)?.takeIf { row -> row.key == key }?.message })
                                 },
                             ),
                             state = listState,
@@ -967,7 +969,8 @@ fun ChatScreen(
                                                 }
                                                 val time = { item.message.createdAt?.let { timeLabels.time(it.toLocalDateTime(zone).time) } }
                                                 CompositionLocalProvider(LocalFindMarks provides marks, LocalMessageTime provides if (keyboard) time() else null) {
-                                                    SwipedRow(swipe.takeIf { item.message.role != MessageRole.SYSTEM }, item.key, time) {
+                                                    val fingers = if (trackpad == null) Modifier else Modifier.trackpadReply(trackpad, item.key) { swipeReply(item.message) }
+                                                    SwipedRow(swipe.takeIf { item.message.role != MessageRole.SYSTEM }, item.key, time, fingers) {
                                                         MessageRow(
                                                             item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onOpenPeer = openPeerChat, onReact = onReact,
                                                             onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,

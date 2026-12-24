@@ -85,6 +85,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.nadi2.client.data.thread.MESSAGE_REACTIONS
+import com.nadi2.client.ui.LocalRowSwipe
 import com.nadi2.client.ui.ReplyArrow
 import com.nadi2.client.ui.haptics.HapticMoment
 import com.nadi2.client.ui.haptics.LocalHaptics
@@ -252,7 +253,9 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     // Level with the first line of the message.
     val lineHeight = with(LocalDensity.current) { Nadi2Theme.type.body.lineHeight.toDp() }
     val moreTop = Nadi2Theme.dimens.bubblePadding.calculateTopPadding() + (lineHeight - Nadi2Layout.controlHeightSm) / 2
-    val showsButtons = hovered || focused || open
+    // The arrow of a swipe comes where the buttons of your own message are.
+    val pulled = LocalRowSwipe.current?.pulled == true
+    val showsButtons = (hovered || focused || open) && !pulled
     val time = LocalMessageTime.current
     val buttons: @Composable () -> Unit = {
         Row(
@@ -288,9 +291,10 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
             open = true
         }) {
             CompositionLocalProvider(LocalQuotableTexts provides texts) { SelectionContainer(selection) { bubble() } }
+            ReplyArrow()
             val onQuote = quote
             val at = lines
-            if (at != null && onQuote != null && !open && selection.selectedTexts.any { it.isNotBlank() }) {
+            if (at != null && onQuote != null && !open && !pulled && selection.selectedTexts.any { it.isNotBlank() }) {
                 SelectionQuote(at, onDismiss = { released = null; lines = null }) {
                     val chosen = selection.selectedTexts
                     released = null

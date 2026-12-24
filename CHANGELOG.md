@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- On a Mac, two fingers to the right on the trackpad over a message answer it, as a swipe does on a phone. A mouse does not swipe.
 - On a computer, a message has a Reply button beside its "..." button while the pointer is over it. One click answers the whole message. The message's time of day stands beside them. Quote is no longer in that menu.
 - On a computer, text selected in a message with the mouse has a Quote button right over it. One click puts those words in the message box as a quote. Copying the selection works as before.
 - Billing on an iPhone has Add credit beside the credit left, whatever the plan, for whoever manages billing. It opens the App Store's amounts. While there is no plan, it says first that the credit can be used after subscribing.
