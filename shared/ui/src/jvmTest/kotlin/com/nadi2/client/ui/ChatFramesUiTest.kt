@@ -481,39 +481,51 @@ abstract class ChatFrames(private val device: Device) {
         onNode(hasContentDescription("Send") and hasAnyAncestor(hasTestTag(MESSAGE_BOX_TAG))).performSemanticsAction(SemanticsActions.OnClick) { it() }
     }
 
-    /** The message sent takes its place, and from there on no frame moves anything, whatever is heard of it first and also when the chat list changes in the same frame. */
-    private fun sendsInEveryOrder(sidebar: Boolean) = home(sidebar = sidebar) { server, seen ->
+    /**
+     * The message sent takes its place, and from there on no frame moves anything, whatever is heard
+     * of it first and also when the chat list changes in the same frame. Each order in a home of its
+     * own: a home may run for a minute, and all of them in one took two and a half on Linux.
+     */
+    private fun sendsInEveryOrder(sidebar: Boolean) {
+        val jumps = orders(News.entries).flatMap { order -> sendsInOrder(sidebar, order) }
+        assertTrue(jumps.isEmpty(), "${jumps.size} jumps:\n${jumps.joinToString("\n")}")
+    }
+
+    /** Where a message sent moved while [order] was heard of it, with the chat list told at once and then later. */
+    private fun sendsInOrder(sidebar: Boolean, order: List<News>): List<String> {
         val jumps = ArrayList<String>()
-        var sent = 0
-        // The chat list shows its news some 19 frames after it is told.
-        for (order in orders(News.entries)) for ((lead, apart) in listOf(0 to 4, 19 to 0)) {
-            sent++
-            val words = "nl $sent"
-            server.answer = CompletableDeferred()
-            send(words)
-            seen.frames.clear()
-            seen.step("sending", 16)
-            seen.frames.assertOnlyUp("Message 20")
-            seen.frames.clear()
-            seen.step("sent", 1)
-            server.lists(atWork = true, last = words)
-            seen.step("list told", lead)
-            for (news in order) {
-                server.tells(news, sent, words)
-                seen.step("$news", apart)
-            }
-            seen.step("heard", listRead - lead)
-            server.event("a", "run.completed", "{}", run = "s$sent")
-            server.lists(atWork = false, last = "$words.")
-            seen.step("ended", listRead)
-            val first = seen.frames.first().bubbles("nl")
-            assertTrue(first.isNotEmpty(), "no $words")
-            seen.frames.forEachIndexed { at, frame ->
-                val now = frame.bubbles("nl")
-                if (now != first) jumps += "$order, list $lead before, $apart apart: frame $at (${frame.label}) from $first to $now"
+        home(sidebar = sidebar) { server, seen ->
+            var sent = 0
+            // The chat list shows its news some 19 frames after it is told.
+            for ((lead, apart) in listOf(0 to 4, 19 to 0)) {
+                sent++
+                val words = "nl $sent"
+                server.answer = CompletableDeferred()
+                send(words)
+                seen.frames.clear()
+                seen.step("sending", 16)
+                seen.frames.assertOnlyUp("Message 20")
+                seen.frames.clear()
+                seen.step("sent", 1)
+                server.lists(atWork = true, last = words)
+                seen.step("list told", lead)
+                for (news in order) {
+                    server.tells(news, sent, words)
+                    seen.step("$news", apart)
+                }
+                seen.step("heard", listRead - lead)
+                server.event("a", "run.completed", "{}", run = "s$sent")
+                server.lists(atWork = false, last = "$words.")
+                seen.step("ended", listRead)
+                val first = seen.frames.first().bubbles("nl")
+                assertTrue(first.isNotEmpty(), "no $words")
+                seen.frames.forEachIndexed { at, frame ->
+                    val now = frame.bubbles("nl")
+                    if (now != first) jumps += "$order, list $lead before, $apart apart: frame $at (${frame.label}) from $first to $now"
+                }
             }
         }
-        assertTrue(jumps.isEmpty(), "${jumps.size} jumps:\n${jumps.joinToString("\n")}")
+        return jumps
     }
 
     @Test
