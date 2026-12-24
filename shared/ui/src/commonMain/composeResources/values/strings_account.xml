@@ -79,4 +79,25 @@
     <string name="data_imported">Imported</string>
     <string name="data_not_export">Choose the zip file that an export downloaded.</string>
     <string name="passkey_offer">Add a passkey for faster sign-in?</string>
+
+    <string name="sharing_title">AI data sharing</string>
+    <string name="sharing_needed">Review AI data sharing in Account settings before continuing.</string>
+    <string name="sharing_ask_title">Send data to %1$s?</string>
+    <string name="sharing_ask_model">Messages, files, bot instructions, memories and connected-app content are sent to run your bots.</string>
+    <string name="sharing_ask_voice">Your recordings and the text you play are sent for transcription and speech.</string>
+    <string name="sharing_ask_memory">Conversations, names and searches are sent to store and recall context.</string>
+    <string name="sharing_ask_optional">Messages, files, bot instructions, memories and connected-app content are sent when a helper or backup model uses it. Not now: bots in this Space won't use it.</string>
+    <string name="sharing_allow">Allow</string>
+    <string name="sharing_not_now">Not now</string>
+    <string name="sharing_models">AI models</string>
+    <string name="sharing_about_model">Messages, chat history, bot instructions, memories, attachments, screenshots and connected-app content are sent to run your bots, including routines.</string>
+    <string name="sharing_about_voice">Your recordings are sent for transcription, and text you play is sent to generate speech.</string>
+    <string name="sharing_about_memory">Conversations, names, memories, searches and bot and Space IDs are sent to store and recall context.</string>
+    <string name="sharing_policies">Privacy policies</string>
+    <string name="sharing_none">No AI services configured.</string>
+    <string name="sharing_load_failed">Could not load permissions.</string>
+    <string name="sharing_withdraw_all">Withdraw all permissions</string>
+    <string name="sharing_withdraw_title">Withdraw all permissions?</string>
+    <string name="sharing_withdraw">Withdraw</string>
+    <string name="sharing_withdraw_body">The app stops sending data to these services. Runs already in progress and routines keep going until you stop them.</string>
 </resources>

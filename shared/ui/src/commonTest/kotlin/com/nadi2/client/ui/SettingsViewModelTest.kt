@@ -5,17 +5,17 @@ import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.Appearance
 import com.nadi2.client.data.settings.ChatChoices
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 private val AINA = Account("Aina Rahman", "aina@example.com", "127.0.0.1:3100")
 
@@ -350,7 +350,7 @@ class PhoneSettingsRowTest {
     @Test
     fun theRowsWithAPageOpenIt() {
         assertEquals(
-            mapOf(PhoneSettingsRow.USAGE to SettingsPage.USAGE, PhoneSettingsRow.ARTIFACTS to SettingsPage.ARTIFACTS, PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS, PhoneSettingsRow.BILLING to SettingsPage.BILLING, PhoneSettingsRow.PROFILE to SettingsPage.ACCOUNT, PhoneSettingsRow.APPROVALS to SettingsPage.APPROVALS, PhoneSettingsRow.VAULT to SettingsPage.VAULT, PhoneSettingsRow.MEMORY to SettingsPage.MEMORY, PhoneSettingsRow.ACTIVITY_LOG to SettingsPage.ACTIVITY_LOG),
+            mapOf(PhoneSettingsRow.USAGE to SettingsPage.USAGE, PhoneSettingsRow.ARTIFACTS to SettingsPage.ARTIFACTS, PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS, PhoneSettingsRow.BILLING to SettingsPage.BILLING, PhoneSettingsRow.PROFILE to SettingsPage.ACCOUNT, PhoneSettingsRow.APPROVALS to SettingsPage.APPROVALS, PhoneSettingsRow.VAULT to SettingsPage.VAULT, PhoneSettingsRow.MEMORY to SettingsPage.MEMORY, PhoneSettingsRow.VOICE to SettingsPage.VOICE, PhoneSettingsRow.ACTIVITY_LOG to SettingsPage.ACTIVITY_LOG),
             PhoneSettingsRow.entries.mapNotNull { row -> row.page?.let { row to it } }.toMap(),
         )
     }

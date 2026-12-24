@@ -3,21 +3,22 @@ package com.nadi2.client.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isToggleable
-import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotSettings
+import com.nadi2.client.data.voice.VoiceOption
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.test.Test
@@ -124,6 +125,33 @@ class BotProfileUiTest {
         all[0].assertIsEnabled()
         for (index in 1 until all.fetchSemanticsNodes().size) all[index].assertIsNotEnabled()
         assertEquals(emptyList(), done)
+    }
+
+    @Test
+    fun aVoiceOfItsOwnIsChosenAndGivenBack() {
+        fun picker(voiceId: String?, check: ComposeUiTest.(MutableList<String?>) -> Unit) = runComposeUiTest {
+            val chosen = mutableListOf<String?>()
+            setContent {
+                Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                    Box(Modifier.size(420.dp, 1200.dp)) {
+                        BotSwitches(profile.copy(settings = known.copy(voiceId = voiceId)), BotSwitchActions(voices = listOf(VoiceOption("echo", "Echo")), onVoice = { chosen += it })) {}
+                    }
+                }
+            }
+            check(chosen)
+        }
+        picker(null) { chosen ->
+            onNodeWithText("Account default").performClick()
+            onNodeWithText("Echo").performClick()
+            assertEquals(listOf<String?>("echo"), chosen)
+        }
+        picker("echo") { chosen ->
+            onNodeWithText("Echo").performClick()
+            onNodeWithText("Account default").performClick()
+            assertEquals(listOf<String?>(null), chosen)
+        }
+        // With no voice to choose, nothing is asked.
+        switches(known) { onNodeWithText("Account default").assertDoesNotExist() }
     }
 
     @Test

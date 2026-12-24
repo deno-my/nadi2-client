@@ -14,6 +14,7 @@ import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
 import com.nadi2.client.data.bots.BotSettings
 import com.nadi2.client.data.bots.BotSwitch
+import com.nadi2.client.data.bots.BotVoice
 import com.nadi2.client.data.bots.InstructionVersion
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChange
@@ -228,6 +229,14 @@ class BotProfileViewModel(
     ) { repository.setSwitch(botId, SwitchChange(switch, on)) }
 
     /** Gives each member a chat of their own with the bot, or one that all share. */
+    /** Speaks in the voice [id], or in the account's with null. */
+    fun setVoice(id: String?) {
+        val before = state.value.profile?.settings?.voiceId
+        settle({ it.copy(voiceId = id) }, saved = { settings, answer -> settings.copy(voiceId = answer.voiceId) }, back = { it.copy(voiceId = before) }) {
+            repository.update(botId, BotChanges(voice = BotVoice(id)))
+        }
+    }
+
     fun setPrivateChats(on: Boolean) = settle(
         { it.withPrivateChats(on) }, saved = { settings, answer -> settings.withPrivateChats(answer.privateChats) }, back = { it.withPrivateChats(!on) },
     ) { repository.update(botId, BotChanges(privateChats = on)) }

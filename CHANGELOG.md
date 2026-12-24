@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Dictate a message on a Mac or an iPhone: the microphone in the message box writes what you say. The app asks for the microphone the first time you use it.
+- Settings has Voice: the provider that speaks and transcribes, with a key or a model connection you have, its voice and speech model, a sample to hear, and the playback speed. A bot can have a voice of its own in its profile.
+- Reading aloud has a playback speed, from 1x to 2x, which also changes what is being read. A bot with Read replies aloud on now reads each new reply by itself while its chat is open.
+- An approval card says when you already have a rule for the action, and why it asks anyway.
+- The app asks before what you write or say first goes to an AI service, and AI data sharing in the account lists every one, to allow or withdraw.
+- App Connect has Skills: yours, the ready-made ones and what you taught your bots, with what each does and which bots use it. Write one, or add one from GitHub after seeing what it holds.
+- App Connect adds your own MCP servers: with a bearer token, headers or a sign-in, tested before you save. Edit changes a server's address, what bots use it for and the rest of its settings.
+- App Connect sets up the apps that need more than a sign-in: the address of your own server, a cloud agent's key and its bots, and an OAuth client of your own. The skills that come with an app are added with it.
 - Settings, Models has one list of every bot and routine with its own model, in all your spaces. Each one opens where its model is set.
 - The chart in Usage shows runs, tokens or cost, as you choose.
 - Settings has the Activity log: what you and your bots did, by day, with filters for the person, the action and the dates, everything recorded about one event, and an export of the whole log.
@@ -167,6 +175,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On a phone, a menu opens under the button it belongs to instead of at the other side of the page.
 - A bot that helps in another bot's chat has its own picture there, on the Working row and on the lines between bots.
 - On a phone, a swipe back from a saved page open in a chat leads to the chat, and the page follows the finger. Before, it left the chat too.
 - On an iPhone, dragging the messages down takes the keyboard down with the finger, as in Messages.

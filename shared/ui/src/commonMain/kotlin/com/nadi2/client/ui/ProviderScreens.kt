@@ -697,14 +697,7 @@ private fun AdvancedServer(form: ProviderForm) {
             }
         }
     }
-    Row(
-        Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { open = !open }.heightIn(min = if (desktop) 24.dp else 44.dp).padding(end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Nadi2Icon(if (open) Nadi2Icons.ChevronDown else Nadi2Icons.ChevronRight, if (desktop) 16.dp else 18.dp, colors.mutedForeground)
-        Text(stringResource(Res.string.provider_advanced), color = colors.foreground, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium))
-    }
+    Disclosure(stringResource(Res.string.provider_advanced), open) { open = it }
     if (!open) return
     val protocol = stringResource(Res.string.provider_protocol)
     LabelledField(protocol) {

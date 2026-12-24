@@ -9,8 +9,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -32,14 +32,14 @@ import com.nadi2.client.ui.FixedDates
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.withSystemDates
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.JsonObject
 
 @OptIn(ExperimentalTestApi::class)
 class CardsUiTest {
@@ -66,6 +66,24 @@ class CardsUiTest {
         onNodeWithText("Deny").performClick()
         onNodeWithText("Allow once").performClick()
         assertEquals(listOf("always", "deny", "allow"), answers)
+    }
+
+    @Test
+    fun aWaitingApprovalSaysWhyTheRuleDidNotApply() {
+        val why = "You already have this rule, but the check wasn't sure it covers this."
+        runComposeUiTest {
+            ask(approval.copy(existingRule = "check_unsure"))
+            onNodeWithText(why).assertExists()
+        }
+        runComposeUiTest {
+            ask(approval.copy(existingRule = "check_unsure", answered = true, answer = "allow"))
+            onNodeWithText(why).assertDoesNotExist()
+        }
+        // A reason a later server names says nothing here.
+        runComposeUiTest {
+            ask(approval.copy(existingRule = "moon_phase"))
+            onNodeWithText("You already have this rule", substring = true).assertDoesNotExist()
+        }
     }
 
     private val email = OutgoingDraft("Gmail", DraftKind.EMAIL, DraftEdit("team@example.com", "Penang trip plan", "Hi all"), allowChoices = listOf("team@example.com"))

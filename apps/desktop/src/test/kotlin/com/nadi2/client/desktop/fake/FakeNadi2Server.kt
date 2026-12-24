@@ -13,6 +13,13 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeStringUtf8
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,13 +37,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.minutes
 
 /**
  * In-memory stand-in for the Nadi2 server: the account, the spaces list with
@@ -149,6 +149,8 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val approvals = FakeApprovals()
 
     val vault = FakeVault()
+    val apps = FakeApps()
+    val voice = FakeVoice()
     /** The groups deleted with a bot, by name. */
     private val removedGroups = ConcurrentHashMap.newKeySet<String>()
     private val seededBotIds = FakeBotProfile.initial().map { it.id }.toSet()
@@ -195,6 +197,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 if (providers.checking && path == "/api/app/models/credentials" && request.method.value == "POST") kotlinx.coroutines.awaitCancellation()
                 providers.answer(request.method.value, path, body)?.let { return@addHandler respond(it.body, HttpStatusCode.fromValue(it.status), json) }
             }
+            apps.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { (status, answer) ->
+                return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
+            }
+            voice.answer(request.url.encodedPath.removePrefix("/api/app/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             when (request.url.encodedPath) {
                 "/api/app/thread" -> if (query["sideThreadId"] != null) respond(sideThread, HttpStatusCode.OK, json) else if (query["botId"].let { it != null && it in clearedChats }) respond(threadJson(query["botId"], null, fresh = true), HttpStatusCode.OK, json) else if (showcase && query["botId"] in Showcase.threads) respond(Showcase.thread(query["botId"]!!), HttpStatusCode.OK, json) else respond(thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)
                 "/api/app/thread/messages" -> respond("""{"threadId":"t","olderCursor":null,"messages":[]}""", HttpStatusCode.OK, json)
@@ -247,7 +253,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 "/api/app/skills" -> respond(SKILLS, HttpStatusCode.OK, json)
                 "/api/app/voice/prepare" -> respond("""{"ready":true,"utterances":["Hello."]}""", HttpStatusCode.OK, json)
                 // The voice never comes, so pictures of a message being read make no sound.
-                "/api/app/voice/speak" -> kotlinx.coroutines.awaitCancellation()
+                "/api/app/voice/speak", "/api/app/voice/transcribe" -> kotlinx.coroutines.awaitCancellation()
                 "/api/app/skills/curated" -> respond(CURATED_SKILLS, HttpStatusCode.OK, json)
                 "/api/app/apps/catalog" -> respond(APP_CATALOG, HttpStatusCode.OK, json)
                 "/api/app/apps/accounts" -> respond(APP_ACCOUNTS, HttpStatusCode.OK, json)

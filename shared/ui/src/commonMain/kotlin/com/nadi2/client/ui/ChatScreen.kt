@@ -58,6 +58,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.data.auth.AiConsent
 import com.nadi2.client.data.bots.isBotPhoto
 import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.thread.CardAccess
@@ -106,6 +108,7 @@ import com.nadi2.client.data.thread.sideChatStart
 import com.nadi2.client.data.thread.speech
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.data.thread.unreadDividerId
+import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.apps.LocalChatBot
 import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.PasteMenuAttaches
@@ -132,6 +135,7 @@ import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.Composer
+import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.CountBadge
 import com.nadi2.client.ui.components.DateSeparator
 import com.nadi2.client.ui.components.ErrorCard
@@ -143,6 +147,7 @@ import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.MessageSlot
 import com.nadi2.client.ui.components.Nadi2Button
+import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
@@ -201,8 +206,15 @@ import com.nadi2.client.ui.resources.chat_say_hello
 import com.nadi2.client.ui.resources.chat_sending
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.composer_side_chat
+import com.nadi2.client.ui.resources.dictate_failed
+import com.nadi2.client.ui.resources.dictate_no_microphone
+import com.nadi2.client.ui.resources.dictate_no_voice
+import com.nadi2.client.ui.resources.dictate_not_allowed
+import com.nadi2.client.ui.resources.dictate_nothing
+import com.nadi2.client.ui.resources.dictate_open_settings
+import com.nadi2.client.ui.resources.dictate_open_voice
+import com.nadi2.client.ui.resources.dictate_timed_out
 import com.nadi2.client.ui.resources.home_back_unread
-import com.nadi2.client.ui.resources.home_working
 import com.nadi2.client.ui.resources.pins_gone
 import com.nadi2.client.ui.resources.quote_too_long
 import com.nadi2.client.ui.resources.quote_too_many
@@ -211,15 +223,22 @@ import com.nadi2.client.ui.resources.read_no_credit
 import com.nadi2.client.ui.resources.read_no_voice
 import com.nadi2.client.ui.resources.read_offline
 import com.nadi2.client.ui.resources.read_stop
+import com.nadi2.client.ui.resources.sharing_needed
+import com.nadi2.client.ui.resources.sharing_not_now
 import com.nadi2.client.ui.resources.side_chat_close
 import com.nadi2.client.ui.resources.side_chat_needs_message
 import com.nadi2.client.ui.resources.side_chat_not_started
 import com.nadi2.client.ui.resources.side_chat_text_only
 import com.nadi2.client.ui.resources.viewer_by
 import com.nadi2.client.ui.resources.viewer_you
+import com.nadi2.client.ui.speech.Dictation
+import com.nadi2.client.ui.speech.DictationBar
+import com.nadi2.client.ui.speech.DictationProblem
 import com.nadi2.client.ui.speech.LocalReadAloud
 import com.nadi2.client.ui.speech.ReadAloud
 import com.nadi2.client.ui.speech.ReadAloudProblem
+import com.nadi2.client.ui.speech.SpeechSpeedButton
+import com.nadi2.client.ui.speech.microphoneSettings
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -429,6 +448,10 @@ fun ChatScreen(
     cards: ChatCards? = null,
     /** Reads messages aloud; null where the server or this device cannot. */
     readAloud: ReadAloud? = null,
+    /** Types what the person says; null where the server or this device cannot. */
+    dictation: Dictation? = null,
+    /** Opens Settings' Voice. */
+    onVoiceSettings: (() -> Unit)? = null,
     /** This chat is itself a side chat. */
     sidePane: SidePane? = null,
 ) {
@@ -529,7 +552,7 @@ fun ChatScreen(
     val latestStartSide by rememberUpdatedState(startSideChat)
     val sideLines = sideChats?.store?.chats?.collectAsState()?.value?.groupBy { it.messageId }.orEmpty()
     LaunchedEffect(sideChats) { sideChats?.store?.load() }
-    val send: () -> Unit = send@{
+    val sendNow: () -> Unit = send@{
         sideNotice = null
         quoteNotice = null
         val asked = if (sideChats == null) null else sideChatQuestion(draft.text.text.toString())
@@ -544,6 +567,8 @@ fun ChatScreen(
             draft.sent()
         }
     }
+    // What is being said still belongs to the message.
+    val send: () -> Unit = { if (dictation?.active == true) dictation.finish(sendNow) else sendNow() }
     val allOffers = if (sideChats == null) offers else remember(offers) {
         offers.copy(
             actions = offers.actions + SlashAction.SIDE_CHAT,
@@ -592,6 +617,7 @@ fun ChatScreen(
             readAloud.problemShown()
         }
     }
+    if (dictation != null) DictationProblems(dictation, onVoiceSettings) { fileNotice = it }
     LaunchedEffect(fileNotice) {
         if (fileNotice != null) {
             delay(3_500)
@@ -916,7 +942,13 @@ fun ChatScreen(
                                 }
                             },
                         onAttach = if (canAttach) ({ attachMenuOpen = true }) else null,
-                        onDictate = null,
+                        onDictate = dictation?.let {
+                            {
+                                readAloud?.stop()
+                                it.start { words -> draft.text.edit { append(if (length == 0 || asCharSequence().last().isWhitespace()) words else " $words") } }
+                            }
+                        },
+                        dictation = dictation?.takeIf { it.active }?.let { { DictationBar(it) } },
                         streaming = state.working,
                         onStop = { if (!state.stopping) scope.launch { store.stopReplies() } },
                         hasFiles = filesState.files.isNotEmpty() || draft.skills.isNotEmpty(),
@@ -1125,6 +1157,46 @@ private fun LoadOlderWhenAtTop(listState: LazyListState, store: ThreadStore, sta
     }
 }
 
+/** Says why nothing was dictated: a question where the person can do something about it, else [notice]. */
+@Composable
+private fun DictationProblems(dictation: Dictation, onVoiceSettings: (() -> Unit)?, notice: (String) -> Unit) {
+    val browser = LocalUriHandler.current
+    val problem = dictation.problem ?: return
+    val settings = microphoneSettings
+    val (text, action, open) = when {
+        problem == DictationProblem.NoVoice && onVoiceSettings != null -> Triple(Res.string.dictate_no_voice, Res.string.dictate_open_voice, onVoiceSettings)
+        problem == DictationProblem.NotAllowed && settings != null -> Triple(Res.string.dictate_not_allowed, Res.string.dictate_open_settings, { runCatching { browser.openUri(settings) }; Unit })
+        else -> {
+            val why = when (problem) {
+                DictationProblem.NoVoice -> stringResource(Res.string.dictate_no_voice)
+                DictationProblem.NotAllowed -> stringResource(Res.string.dictate_not_allowed)
+                DictationProblem.NoMicrophone -> stringResource(Res.string.dictate_no_microphone)
+                DictationProblem.NothingHeard -> stringResource(Res.string.dictate_nothing)
+                is DictationProblem.Refused -> when ((problem.error as? Nadi2Error.Http)?.code) {
+                    "VOICE_OUT_OF_CREDIT" -> stringResource(Res.string.read_no_credit)
+                    VoiceApi.TIMED_OUT -> stringResource(Res.string.dictate_timed_out)
+                    else -> problem.error.userText()
+                }
+            }
+            LaunchedEffect(problem) {
+                notice(why)
+                dictation.problemShown()
+            }
+            return
+        }
+    }
+    Nadi2Dialog(dictation::problemShown) {
+        ConfirmContent(
+            stringResource(Res.string.dictate_failed), stringResource(text), stringResource(action),
+            onConfirm = {
+                dictation.problemShown()
+                open()
+            },
+            onDismiss = dictation::problemShown, dismissLabel = stringResource(Res.string.sharing_not_now),
+        )
+    }
+}
+
 @Composable
 private fun readAloudProblem(problem: ReadAloudProblem): String = when (problem) {
     ReadAloudProblem.NoVoice -> stringResource(Res.string.read_no_voice)
@@ -1187,10 +1259,10 @@ private fun MessageRow(
             }
             // While it is read, the way to stop shows without the menu.
             if (reading && read != null) {
-                Nadi2Button(
-                    stringResource(Res.string.read_stop), read, Modifier.padding(start = if (header.group) 32.dp else 0.dp, top = 6.dp),
-                    variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, icon = Nadi2Icons.Square,
-                )
+                Row(Modifier.padding(start = if (header.group) 32.dp else 0.dp, top = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                    Nadi2Button(stringResource(Res.string.read_stop), read, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, icon = Nadi2Icons.Square)
+                    SpeechSpeedButton()
+                }
             }
             // The person's reactions sit under the message, on its side; never under a bot's line.
             if (!message.isPeerReceipt) {
@@ -1254,7 +1326,7 @@ private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard:
             color = colors.destructive,
             style = Nadi2Theme.type.caption,
         )
-        message.sendError?.let { Text(it, Modifier.padding(end = 4.dp), color = colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = TextAlign.End) }
+        message.sendError?.let { Text(if (it == AiConsent.NEEDED) stringResource(Res.string.sharing_needed) else it, Modifier.padding(end = 4.dp), color = colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = TextAlign.End) }
         if (message.plainText.isBlank() && message.quotes.isEmpty()) {
             Nadi2Button(stringResource(Res.string.chat_delete), { onDiscard(message.id) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
         }

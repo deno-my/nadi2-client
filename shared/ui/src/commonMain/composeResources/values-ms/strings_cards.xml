@@ -147,4 +147,12 @@
     <string name="draft_discard">Buang</string>
     <string name="draft_discarded">Dibuang</string>
     <string name="draft_view_post">Lihat siaran</string>
+
+    <string name="card_rule_check_failed">Anda sudah ada peraturan ini, tetapi ia tidak dapat disemak kali ini.</string>
+    <string name="card_rule_check_unsure">Anda sudah ada peraturan ini, tetapi semakan tidak pasti ia meliputi perkara ini.</string>
+    <string name="card_rule_ask_rule">Anda sudah ada peraturan ini, tetapi satu daripada peraturan Tanya atau Sekat anda didahulukan.</string>
+    <string name="card_rule_ask_mode">Anda sudah ada peraturan ini, tetapi peraturan Benarkan menunggu mod Auto. Dalam mod Tanya, hanya arahan yang sama tepat dijalankan semula.</string>
+    <string name="card_rule_sensitive_file">Ini mungkin fail peribadi atau fail sistem, jadi hanya peraturan dengan laluan tepatnya membenarkannya.</string>
+    <string name="card_rule_not_covered">Anda sudah ada peraturan ini, tetapi semakan mendapati ia tidak meliputi tindakan ini.</string>
+    <string name="card_rule_not_applied">Anda sudah ada peraturan ini, tetapi tindakan ini masih memerlukan kelulusan anda di sini.</string>
 </resources>

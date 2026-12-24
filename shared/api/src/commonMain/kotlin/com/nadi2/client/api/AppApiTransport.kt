@@ -138,6 +138,8 @@ class AppApiTransport(
     private val baseUrl: String = config.appApiUrl,
     /** Sent with every request: in the address of a GET and in a JSON body. */
     private val always: List<Pair<String, String>> = emptyList(),
+    /** Runs before a request with a JSON body is sent. What it answers is the request's error, and nothing is sent. */
+    private val before: (suspend AppApiTransport.(method: String, path: String, body: JsonObject) -> Nadi2Error?)? = null,
 ) {
     private val client: HttpClient = HttpClient(engine ?: defaultHttpClientEngine()) {
         expectSuccess = false
@@ -161,7 +163,7 @@ class AppApiTransport(
         body: B,
         bodySerializer: SerializationStrategy<B>,
         deserializer: DeserializationStrategy<T>,
-    ): Nadi2Result<T> = call(deserializer) {
+    ): Nadi2Result<T> = stopped(method, path, body, bodySerializer)?.let { Nadi2Result.Failure(it) } ?: call(deserializer) {
         this.method = HttpMethod.parse(method)
         target(path, query)
         contentType(ContentType.Application.Json)
@@ -322,7 +324,7 @@ class AppApiTransport(
     }
 
     /** Sends a request with a JSON body and reads the raw bytes it answers, at most [maxBytes], with their content type. */
-    suspend fun <B> sendForBytes(path: String, body: B, bodySerializer: SerializationStrategy<B>, maxBytes: Long): Nadi2Result<Pair<ByteArray, String?>> = try {
+    suspend fun <B> sendForBytes(path: String, body: B, bodySerializer: SerializationStrategy<B>, maxBytes: Long): Nadi2Result<Pair<ByteArray, String?>> = stopped("POST", path, body, bodySerializer)?.let { Nadi2Result.Failure(it) } ?: try {
         client.prepareRequest {
             method = HttpMethod.Post
             target(path, emptyList())
@@ -341,6 +343,9 @@ class AppApiTransport(
     }
 
     fun close() = client.close()
+
+    private suspend fun <B> stopped(method: String, path: String, body: B, serializer: SerializationStrategy<B>): Nadi2Error? =
+        before?.invoke(this, method, path, Nadi2Json.encodeToJsonElement(serializer, body) as? JsonObject ?: JsonObject(emptyMap()))
 
     private fun HttpRequestBuilder.target(path: String, query: List<Pair<String, String?>>) {
         url {

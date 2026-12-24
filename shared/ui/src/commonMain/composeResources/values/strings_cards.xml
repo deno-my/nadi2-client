@@ -148,4 +148,12 @@
     <string name="draft_discard">Discard</string>
     <string name="draft_discarded">Discarded</string>
     <string name="draft_view_post">View post</string>
+
+    <string name="card_rule_check_failed">You already have this rule, but it couldn't be checked this time.</string>
+    <string name="card_rule_check_unsure">You already have this rule, but the check wasn't sure it covers this.</string>
+    <string name="card_rule_ask_rule">You already have this rule, but one of your Ask or Block rules comes first.</string>
+    <string name="card_rule_ask_mode">You already have this rule, but Allow rules wait for Auto. In Ask, only exactly the same command runs again.</string>
+    <string name="card_rule_sensitive_file">This may be a private or system file, so only a rule with its exact path allows it.</string>
+    <string name="card_rule_not_covered">You already have this rule, but the check found it doesn't cover this action.</string>
+    <string name="card_rule_not_applied">You already have this rule, but this action still needs your approval here.</string>
 </resources>

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -276,7 +277,8 @@ internal fun DialogButtons(
     dismissLabel: String = stringResource(Res.string.common_cancel),
 ) {
     val desktop = Nadi2Theme.isDesktop
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
+    // Names too long for one line go under each other.
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
         Nadi2Button(
             dismissLabel, onDismiss,
             variant = if (desktop) ButtonVariant.SECONDARY else ButtonVariant.GHOST,

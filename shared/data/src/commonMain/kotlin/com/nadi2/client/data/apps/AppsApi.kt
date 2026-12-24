@@ -29,11 +29,32 @@ enum class ConnectKind {
     /** Nothing to sign in to. */
     @SerialName("open") OPEN,
 
-    /** Only the web app can connect it. */
+    /** It needs more than a sign-in: [CatalogApp.setup] says what, or else only the web app can connect it. */
     @SerialName("web") WEB,
 
     /** A sign-in with a Microsoft account (Outlook, Microsoft Teams), on Microsoft's own page. */
     @SerialName("microsoft") MICROSOFT,
+}
+
+/** What an app with [ConnectKind.WEB] asks for. A [kind] this app does not know is left to the web app. */
+@Serializable
+data class AppSetup(
+    val kind: String,
+    /** An [ADDRESS] whose server also signs the person in, and one that takes a key. */
+    val signIn: Boolean = false,
+    val takesKey: Boolean = false,
+    val defaultUrl: String? = null,
+    val placeholder: String? = null,
+    /** Where the person finds their address, in order. */
+    val steps: List<String> = emptyList(),
+) {
+    companion object {
+        /** The address of the person's own server. */
+        const val ADDRESS = "address"
+
+        /** A key of a service whose agents bots start. */
+        const val CLOUD_AGENT = "cloud_agent"
+    }
 }
 
 /** An app in the catalog. [logo] is its picture's path under the App API, or null when there is none. */
@@ -52,7 +73,21 @@ data class CatalogApp(
     /** With [ConnectKind.MICROSOFT]: the App API route that starts the sign-in. */
     val signInPath: String? = null,
     val logo: String? = null,
+    /** What the person must do or know while connecting, shown beside the form. */
+    val notes: List<String> = emptyList(),
+    val setup: AppSetup? = null,
+    /** The ready-made skills that come with it, by name. */
+    val skills: List<String> = emptyList(),
 ) {
+    /** The person gives the address of their own server. */
+    val asksAddress: Boolean get() = connect == ConnectKind.WEB && setup?.kind == AppSetup.ADDRESS
+    val cloudAgent: Boolean get() = connect == ConnectKind.WEB && setup?.kind == AppSetup.CLOUD_AGENT
+
+    /** Only the web app can connect it. */
+    val webOnly: Boolean get() = connect == ConnectKind.WEB && !asksAddress && !cloudAgent
+
+    /** Connecting starts with a form, not with the sign-in. */
+    val asksFirst: Boolean get() = connect == ConnectKind.KEY || asksAddress || cloudAgent
     val takesKey: Boolean get() = connect == ConnectKind.KEY || connect == ConnectKind.SIGN_IN_OR_KEY
     val signsIn: Boolean get() = connect == ConnectKind.SIGN_IN || connect == ConnectKind.SIGN_IN_OR_KEY || connect == ConnectKind.MICROSOFT
 }
@@ -97,6 +132,12 @@ data class AppAccount(
     val kind: AccountKind = AccountKind.OPEN,
     val canManage: Boolean = true,
     val organization: Boolean = false,
+    /** What bots use it for, in the person's words. */
+    val description: String = "",
+    /** A key of a service whose agents bots start: nothing to check, and only its key changes. */
+    val cloudAgent: Boolean = false,
+    /** Its server's settings can be changed here. */
+    val editable: Boolean = false,
 ) {
     val connected: Boolean get() = status == AccountStatus.CONNECTED
 
@@ -106,8 +147,32 @@ data class AppAccount(
     fun usableBy(botId: String): Boolean = allBots || botId in botIds
 }
 
+/** The accounts, and the [redirectUri] to allow in a client registered for a server; null on a server that takes none from an app. */
 @Serializable
-data class AppAccounts(val accounts: List<AppAccount> = emptyList())
+data class AppAccounts(val accounts: List<AppAccount> = emptyList(), val redirectUri: String? = null)
+
+/** What an account asks for when its service must be told of its clients first. */
+@Serializable
+data class ClientSetup(
+    /** The service, and its page to register a client on, when the server knows it. */
+    val providerName: String? = null,
+    val createUrl: String? = null,
+    val secretRequired: Boolean = false,
+    val redirectUri: String = "",
+    val clientId: String? = null,
+)
+
+/** Which bots use something: every one, those made later too, or only [botIds]. */
+data class BotAccess(val allBots: Boolean = true, val botIds: List<String> = emptyList()) {
+    /** With [botId] turned [on] or off; turning one off while every bot has it keeps the rest of [everyBot]. */
+    fun with(botId: String, on: Boolean, everyBot: List<String>): BotAccess =
+        BotAccess(false, if (allBots) everyBot.filter { on || it != botId } else if (on) (botIds + botId).distinct() else botIds - botId)
+
+    /** Every bot, or, turned off, each of [everyBot] by name. */
+    fun every(on: Boolean, everyBot: List<String>): BotAccess = if (on) BotAccess() else BotAccess(false, everyBot)
+
+    fun has(botId: String): Boolean = allBots || botId in botIds
+}
 
 /**
  * What starting a sign-in or a connect answers. A Microsoft sign-in on the phone names the link it
@@ -136,8 +201,15 @@ private data class ConnectBody(
     val newAccount: Boolean? = null,
     val label: String? = null,
     val key: String? = null,
+    val endpoint: String? = null,
     val client: String,
 )
+
+@Serializable
+private data class CloudAgentBody(val appId: String, val key: String, val label: String? = null, val allBots: Boolean, val botIds: List<String>)
+
+@Serializable
+private data class OAuthClientBody(val clientId: String, val clientSecret: String? = null, val client: String)
 
 @Serializable
 private data class CompleteBody(val sessionId: String, val code: String, val state: String)
@@ -152,7 +224,7 @@ private data class MicrosoftCompleteBody(val accountId: String, val state: Strin
 private data class BotsBody(val allBots: Boolean, val botIds: List<String>)
 
 @Serializable
-private data class RenameBody(val name: String)
+private data class RenameBody(val name: String, val description: String? = null)
 
 @Serializable
 private data class KeyBody(val key: String)
@@ -174,16 +246,19 @@ private data class Ok(val ok: Boolean = true)
 
 /** App Connect on the App API: the catalog, the person's accounts, and connecting. */
 class AppsApi(private val transport: AppApiTransport) {
+    val servers = CustomServers(transport)
+    val skills = SkillsApi(transport)
+
     /** The catalog in the person's language; [Tagged.NotModified] while [etag] still matches. */
     suspend fun catalog(etag: String?): Nadi2Result<Tagged<AppCatalog>> =
         transport.getTagged("/apps/catalog", emptyList(), etag, AppCatalog.serializer())
 
-    suspend fun accounts(): Nadi2Result<List<AppAccount>> =
-        transport.get("/apps/accounts", emptyList(), AppAccounts.serializer()).map { it.accounts }
+    suspend fun accounts(): Nadi2Result<AppAccounts> = transport.get("/apps/accounts", emptyList(), AppAccounts.serializer())
 
     /**
      * Connects [appId]: with a [key] for a key app, or by starting a sign-in. [newAccount] adds
-     * another account; [botId] with [botOnly] gives the new account to that bot alone.
+     * another account; [botId] with [botOnly] gives the new account to that bot alone. [endpoint]
+     * is the person's own address, for an app that asks for one.
      */
     suspend fun connect(
         appId: String,
@@ -193,11 +268,25 @@ class AppsApi(private val transport: AppApiTransport) {
         newAccount: Boolean = false,
         botId: String? = null,
         botOnly: Boolean = false,
+        endpoint: String? = null,
     ): Nadi2Result<AppSignInStart> = transport.send(
         "POST", "/apps/connect", emptyList(),
-        ConnectBody(appId, botId, botOnly.takeIf { it }, newAccount.takeIf { it }, label, key, client.wire),
+        ConnectBody(appId, botId, botOnly.takeIf { it }, newAccount.takeIf { it }, label, key, endpoint, client.wire),
         ConnectBody.serializer(), AppSignInStart.serializer(),
     )
+
+    /** Connects a service whose agents bots start, with a [key] the service checks first. */
+    suspend fun connectCloudAgent(appId: String, key: String, label: String?, access: BotAccess): Nadi2Result<AppAccount> = transport.send(
+        "POST", "/apps/cloud-agents/connect", emptyList(), CloudAgentBody(appId, key, label, access.allBots, if (access.allBots) emptyList() else access.botIds),
+        CloudAgentBody.serializer(), AppAccount.serializer(),
+    )
+
+    /** What the account [id] needs before it can sign in. */
+    suspend fun clientSetup(id: String): Nadi2Result<ClientSetup> = transport.get("${account(id)}/client", emptyList(), ClientSetup.serializer())
+
+    /** Saves the client the person registered, then starts the sign-in. A null [secret] keeps the saved one. */
+    suspend fun saveClient(id: String, clientId: String, secret: String?, client: SignInClient): Nadi2Result<AppSignInStart> =
+        transport.send("POST", "${account(id)}/client", emptyList(), OAuthClientBody(clientId, secret, client.wire), OAuthClientBody.serializer(), AppSignInStart.serializer())
 
     /** Finishes a sign-in the phone's sign-in sheet came back from. */
     suspend fun complete(sessionId: String, code: String, state: String): Nadi2Result<Unit> =
@@ -229,8 +318,8 @@ class AppsApi(private val transport: AppApiTransport) {
     suspend fun test(id: String): Nadi2Result<AppAccount> =
         transport.send("POST", "${account(id)}/test", emptyList(), JsonObject(emptyMap()), JsonObject.serializer(), AppAccount.serializer())
 
-    suspend fun rename(id: String, name: String): Nadi2Result<Unit> =
-        transport.send("POST", "${account(id)}/rename", emptyList(), RenameBody(name), RenameBody.serializer(), JsonObject.serializer()).map { }
+    suspend fun rename(id: String, name: String, description: String? = null): Nadi2Result<Unit> =
+        transport.send("POST", "${account(id)}/rename", emptyList(), RenameBody(name, description), RenameBody.serializer(), JsonObject.serializer()).map { }
 
     /** Puts a new key on a key account; the app is asked first, and a refused key changes nothing. */
     suspend fun updateKey(id: String, key: String): Nadi2Result<Unit> =

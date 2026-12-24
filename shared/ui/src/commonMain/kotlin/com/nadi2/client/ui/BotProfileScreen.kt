@@ -43,6 +43,7 @@ import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.memory.MemoryDocument
+import com.nadi2.client.data.voice.VoiceOption
 import com.nadi2.client.ui.apps.AppsViewModel
 import com.nadi2.client.ui.apps.BotAppsContent
 import com.nadi2.client.ui.apps.BotAppsSection
@@ -138,6 +139,8 @@ fun BotProfilePane(
     onConnectAnotherApp: (String) -> Unit = {},
     /** What the server can do for an app. */
     routes: Set<ServerRoute> = emptySet(),
+    /** The voices the bot can have besides the account's; null on a server that does not give them to an app. */
+    readVoices: (suspend () -> List<VoiceOption>)? = null,
     /** Others are in the bot's space, or that is not known. */
     sharedSpace: Boolean = true,
     modifier: Modifier = Modifier,
@@ -147,6 +150,8 @@ fun BotProfilePane(
     val models = viewModel(key = "bot-models-$botId") { BotModelsViewModel(repository, botId) }
     val email = state.profile?.let { bot -> viewModel(key = "bot-email-$botId") { BotEmailViewModel(repository, botId, bot.name) } }
     val modelsState by models.state.collectAsStateWithLifecycle()
+    var voices by remember(botId) { mutableStateOf(emptyList<VoiceOption>()) }
+    LaunchedEffect(botId, readVoices != null) { voices = readVoices?.invoke().orEmpty() }
     val routinesApi = remember(repository) { repository.routines() }
     val artifactsApi = remember(repository) { repository.artifacts() }
     val routines = routinesApi?.let { api -> viewModel(key = "routines-$botId") { RoutinesViewModel(api, botId) } }
@@ -253,7 +258,7 @@ fun BotProfilePane(
             viewModel.memory?.let { BotMemorySection(it, stringResource(if (private) Res.string.memory_bot else Res.string.memory_title), openNote(it, false)) }
         }),
         onTools = if (ServerRoute.BOT_SWITCHES in routes) ({ open(ProfileStep.Tools) }) else null,
-        switches = BotSwitchActions(ServerRoute.BOT_SWITCHES in routes, sharedSpace, viewModel::setSwitch, viewModel::setPrivateChats),
+        switches = BotSwitchActions(ServerRoute.BOT_SWITCHES in routes, sharedSpace, viewModel::setSwitch, viewModel::setPrivateChats, voices, viewModel::setVoice),
         onNotifications = viewModel::setNotifications,
         onRetry = viewModel::load,
     )

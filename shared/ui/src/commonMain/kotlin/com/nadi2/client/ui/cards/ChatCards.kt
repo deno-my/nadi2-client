@@ -127,7 +127,8 @@ class ChatCards(
             work.busy = false
             when (outcome) {
                 is ConnectOutcome.Connected -> run(message.id) { api.approveServer(botId, part.serverId, store.threadId, message.id) }
-                ConnectOutcome.Cancelled -> Unit
+                // App Connect opens the server, which asks for its client.
+                is ConnectOutcome.NeedsClient, ConnectOutcome.Cancelled -> Unit
                 is ConnectOutcome.Failed -> work.fail(outcome.message)
                 is ConnectOutcome.KeyRefused -> work.fail(outcome.message)
             }

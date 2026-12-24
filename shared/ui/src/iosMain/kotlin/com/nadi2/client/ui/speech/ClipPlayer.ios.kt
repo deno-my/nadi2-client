@@ -19,7 +19,7 @@ import platform.Foundation.dataWithBytes
 
 actual val speechPlaybackAvailable: Boolean = true
 
-actual suspend fun playClip(clip: AudioClip): ClipEnd = withContext(Dispatchers.Main) {
+actual suspend fun playClip(clip: AudioClip, speed: () -> Float): ClipEnd = withContext(Dispatchers.Main) {
     if (clip.bytes.isEmpty()) return@withContext ClipEnd.FAILED
     // Speech plays with the phone's switch on silent, as videos do.
     val session = AVAudioSession.sharedInstance()
@@ -27,9 +27,14 @@ actual suspend fun playClip(clip: AudioClip): ClipEnd = withContext(Dispatchers.
     session.setActive(true, null)
     val data = clip.bytes.usePinned { NSData.dataWithBytes(it.addressOf(0), clip.bytes.size.toULong()) }
     val player = AVAudioPlayer(data = data, error = null)
+    player.enableRate = true
+    player.rate = speed()
     if (player.duration <= 0.0 || !player.play()) return@withContext ClipEnd.FAILED
     try {
-        while (player.playing) delay(40)
+        while (player.playing) {
+            if (player.rate != speed()) player.rate = speed()
+            delay(40)
+        }
         // A player that reached the end is back at its start; one that was interrupted is not.
         if (player.currentTime == 0.0) ClipEnd.PLAYED else ClipEnd.INTERRUPTED
     } finally {

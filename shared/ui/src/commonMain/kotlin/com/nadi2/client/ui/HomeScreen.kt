@@ -48,8 +48,10 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -67,6 +69,7 @@ import com.nadi2.client.data.apps.AppsStore
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactsApi
 import com.nadi2.client.data.audit.AppApiActivityLog
+import com.nadi2.client.data.auth.AiSharingApi
 import com.nadi2.client.data.auth.AppApiAccountAccess
 import com.nadi2.client.data.auth.AppApiAccountData
 import com.nadi2.client.data.auth.AppApiAccountSettings
@@ -122,6 +125,7 @@ import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.appApiFileUploader
 import com.nadi2.client.data.thread.sideChatStart
 import com.nadi2.client.data.vault.AppApiVault
+import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.approvals.ApprovalsArea
 import com.nadi2.client.ui.approvals.ApprovalsViewModel
 import com.nadi2.client.ui.apps.AppCards
@@ -202,7 +206,13 @@ import com.nadi2.client.ui.resources.settings_close
 import com.nadi2.client.ui.resources.settings_style_request
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.templates_add_from
+import com.nadi2.client.ui.speech.Dictation
+import com.nadi2.client.ui.speech.LocalSpeechSpeed
+import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.speech.ReadAloud
+import com.nadi2.client.ui.speech.ReadNewReplies
+import com.nadi2.client.ui.speech.SpeechSpeed
+import com.nadi2.client.ui.speech.recordingAvailable
 import com.nadi2.client.ui.speech.speechPlaybackAvailable
 import com.nadi2.client.ui.templates.BotTemplatesFlow
 import com.nadi2.client.ui.templates.BotTemplatesViewModel
@@ -215,6 +225,9 @@ import com.nadi2.client.ui.vault.VaultViewModel
 import com.nadi2.client.ui.video.LocalVideoHost
 import com.nadi2.client.ui.video.VideoHost
 import com.nadi2.client.ui.video.VideoLayer
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -225,11 +238,9 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.JsonObject
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * The places of the signed-in home: a computer's icon bar has them all. On a phone Settings is a
@@ -328,6 +339,7 @@ fun HomeScreen(
         AppCards(AppsViewModel(AppsStore(api, appSignInMode { url -> runCatching { browser.openUri(url) }.isSuccess }), appsScope))
     }
     val appSettings by settings.settings.collectAsStateWithLifecycle()
+    val speechSpeed = remember { SpeechSpeed(preferences) }
     val appLogos = remember(signedIn) {
         AppLogoPainters(AppLogos(AppsApi(session.appTransport()), platformFileCacheDisk() ?: MemoryFileCacheDisk()))
     }
@@ -345,6 +357,7 @@ fun HomeScreen(
         LocalAppCards provides appCards,
         LocalAppLogos provides appLogos,
         LocalChatChoices provides appSettings.chat,
+        LocalSpeechSpeed provides speechSpeed,
     ) {
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
@@ -438,6 +451,7 @@ private fun HomeContent(
             dataApi = AppApiAccountData(session.appTransport()),
             askToSignIn = session::signInAgain,
             webUrl = signedIn.config.baseUrl.trimEnd('/'),
+            sharing = { AiSharingViewModel(AiSharingApi(session.appTransport()), session.consent, it) },
             openUrl = { runCatching { browser.openUri(it) } },
         )
     }
@@ -697,8 +711,12 @@ private fun HomeContent(
     var jumpToMessage by remember { mutableStateOf<Pair<Any, String>?>(null) }
     val trusted = remember(routes) { TrustedLinks(session.appTransport(), routes) }
     val links = ChatLinks(signedIn.config.baseUrl, trusted, openAll = account.chat?.openLinks == true)
+    val openVoice: (() -> Unit)? = if (ServerRoute.VOICE_SETTINGS in routes) ({
+        settingsModel.openPage(SettingsPage.VOICE)
+        destination = Destination.SETTINGS
+    }) else null
     val askingLinks: @Composable (@Composable () -> Unit) -> Unit = { content ->
-        CompositionLocalProvider(LocalChatLinks provides links) { LinkPrompt(content) }
+        CompositionLocalProvider(LocalChatLinks provides links, LocalOpenVoiceSettings provides openVoice) { LinkPrompt(content) }
     }
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
         askingLinks { key(cleared) { OpenChat(
@@ -814,6 +832,7 @@ private fun HomeContent(
                 }
             },
             routes = routes,
+            readVoices = if (ServerRoute.VOICE_SETTINGS in routes) ({ VoiceApi(session.appTransport()).voices().getOrNull().orEmpty() }) else null,
             sharedSpace = state.list.spaces.firstOrNull { it.spaceId == state.list.botRow(botId)?.spaceId }?.shared != false,
             modifier = modifier,
         )
@@ -946,11 +965,17 @@ private fun HomeContent(
         VaultViewModel(AppApiVault(session.appTransport()), identity = { scope -> AccountDataViewModel(AppApiAccountData(session.appTransport()), session::signInAgain, openUrl = {}, scope) })
     }
     val activityLog = viewModel(key = "activity-log") { ActivityLogViewModel(AppApiActivityLog(session.appTransport())) }
-    val settingsAreas = remember(routes, memorySettings, approvals, vault, activityLog, accountModel) {
+    val speechSpeed = LocalSpeechSpeed.current
+    val voice = viewModel(key = "voice-settings") {
+        val transport = session.appTransport()
+        VoiceSettingsViewModel(VoiceApi(transport), { ReadAloud(ChatApi(transport), it, speechSpeed::value) }, onChanged = { session.consent.forget() })
+    }
+    val settingsAreas = remember(voice, routes, memorySettings, approvals, vault, activityLog, accountModel) {
         buildMap<SettingsPage, SettingsArea> {
             if (ServerRoute.APPROVAL_RULES in routes) put(SettingsPage.APPROVALS, ApprovalsArea(approvals))
             if (ServerRoute.VAULT in routes) put(SettingsPage.VAULT, VaultArea(vault, accountModel))
             if (ServerRoute.MEMORY in routes) put(SettingsPage.MEMORY, MemorySettingsArea(memorySettings))
+            if (ServerRoute.VOICE_SETTINGS in routes) put(SettingsPage.VOICE, VoiceArea(voice, speechSpeed))
             if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
         }
     }
@@ -1427,6 +1452,11 @@ private fun OpenChat(
             else ChatCards(ChatApi(session.appTransport { row.spaceId }), store, scope, routes, appCards?.model, { botId, routine -> latestAddRoutine(botId, routine) }, openWeb)
         }
         val readAloud = rememberReadAloud(session, routes, scope, row, sideThreadId = null)
+        val dictation = if (readOnlyBanner != null) null else rememberDictation(session, routes, scope, row)
+        val botId = row.target.botId
+        if (readAloud != null && botId != null && bots != null && readOnlyBanner == null) {
+            ReadNewReplies(store.state, readAloud, botId, { dictation?.active == true }) { bots.profile(botId).getOrNull()?.settings?.autoSpeak == true }
+        }
         val sideOpen = sideChats?.open
         var openHelper by remember { mutableStateOf<OpenHelper?>(null) }
         LaunchedEffect(sideOpen?.id, wide) {
@@ -1518,6 +1548,8 @@ private fun OpenChat(
                                 offers = offers,
                                 cards = cards,
                                 readAloud = readAloud,
+                                dictation = dictation,
+                                onVoiceSettings = LocalOpenVoiceSettings.current,
                                 sideChats = sideChats,
                                 onConnectApp = { message, card -> appCards?.connect(card.appId, message.botId ?: row.target.botId, message.id) },
                             )
@@ -1607,7 +1639,7 @@ private fun SideChatPane(
         store, row.header(), wide, onBack = host::close, draft = draft, narrow = narrow,
         canReact = ServerRoute.REACT in routes, canStopHelpers = ServerRoute.STOP_HELPER in routes,
         onOpenBot = onOpenBot, knownBots = knownBots, onAddCredit = onAddCredit, onResubscribe = onResubscribe,
-        onChooseModel = chooseModel, onConnectModel = onConnectModel, offers = offers, cards = cards, readAloud = rememberReadAloud(session, routes, scope, row, open.id), sidePane = SidePane(host::close),
+        onChooseModel = chooseModel, onConnectModel = onConnectModel, offers = offers, cards = cards, readAloud = rememberReadAloud(session, routes, scope, row, open.id), dictation = rememberDictation(session, routes, scope, row), onVoiceSettings = LocalOpenVoiceSettings.current, sidePane = SidePane(host::close),
     )
 }
 
@@ -1740,11 +1772,31 @@ internal fun BotProfile.toChatRow() = ChatRow(
     logoAvatar = logoAvatar,
 )
 
+/** Types what the person says in the chat, where the server transcribes and this device records. */
+@Composable
+private fun rememberDictation(session: SessionManager, routes: Set<ServerRoute>, scope: CoroutineScope, row: ChatRow): Dictation? {
+    if (!recordingAvailable || ServerRoute.TRANSCRIBE !in routes) return null
+    val language by rememberUpdatedState(LocalAppLanguage.current)
+    val recorder = LocalVoiceRecorder.current
+    val dictation = remember(row.key) {
+        val transport = session.appTransport { row.spaceId }
+        val voice = VoiceApi(transport)
+        Dictation(
+            scope, ready = { voice.settings().map { it.transcribe } }, consent = { session.consent.check(transport, row.spaceId, "POST", "/voice/transcribe", JsonObject(emptyMap())) },
+            transcribe = { voice.transcribe(it, language.substringBefore('-')) }, recorder,
+        )
+    }
+    DisposableEffect(dictation) { onDispose { dictation.leave() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { dictation.leave() }
+    return dictation
+}
+
 /** Reads the chat's messages aloud while it is open, where the server speaks and this device plays it. */
 @Composable
 private fun rememberReadAloud(session: SessionManager, routes: Set<ServerRoute>, scope: CoroutineScope, row: ChatRow, sideThreadId: String?): ReadAloud? {
     if (!speechPlaybackAvailable || ServerRoute.SPEAK !in routes) return null
-    val aloud = remember(sideThreadId) { ReadAloud(ChatApi(session.appTransport(sideThreadId) { row.spaceId }), scope) }
+    val speed = LocalSpeechSpeed.current
+    val aloud = remember(sideThreadId) { ReadAloud(ChatApi(session.appTransport(sideThreadId) { row.spaceId }), scope, speed::value) }
     LaunchedEffect(aloud) { aloud.check(row.id.takeIf { row.kind == ChatRow.Kind.BOT }) }
     DisposableEffect(aloud) { onDispose { aloud.stop() } }
     return aloud

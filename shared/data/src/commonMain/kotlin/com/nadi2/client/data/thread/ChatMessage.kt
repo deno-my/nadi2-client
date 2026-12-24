@@ -1,15 +1,15 @@
 package com.nadi2.client.data.thread
 
+import kotlin.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
-import kotlin.time.Instant
 
 /** Who wrote a message. */
 enum class MessageRole {
@@ -77,6 +77,8 @@ sealed interface MessagePart {
         val receipt: AskReceipt? = null,
         val computer: ComputerAsk? = null,
         val readOutsideContent: Boolean = false,
+        /** Why it asks although the person has an allowing rule for it, as the server names the reason. */
+        val existingRule: String? = null,
     ) : MessagePart
 
     /**

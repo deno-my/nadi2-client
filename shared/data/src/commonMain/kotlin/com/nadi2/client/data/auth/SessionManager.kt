@@ -53,6 +53,9 @@ class SessionManager(
 
     val state: StateFlow<SessionState> = mutableState.asStateFlow()
 
+    /** Asks before what the person writes or says goes to an outside service. */
+    val consent: AiConsent = AiConsent()
+
     /** The server in use, signed in or not. */
     val config: Nadi2Config
         get() = when (val s = state.value) {
@@ -247,6 +250,7 @@ class SessionManager(
             spaceId = spaceId,
             engine = engine,
             always = listOfNotNull(sideThreadId?.let { "sideThreadId" to it }),
+            before = { method, path, body -> consent.check(this, spaceId(), method, path, body) },
         )
     }
 

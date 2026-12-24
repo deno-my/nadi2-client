@@ -418,9 +418,14 @@ private fun TouchMenu(request: MenuRequest, origin: Offset, close: () -> Unit) {
         val menu = measurables[1].measure(Constraints(maxHeight = (constraints.maxHeight - margin * 2 - gap - preview.height).coerceAtLeast(0)))
         layout(constraints.maxWidth, constraints.maxHeight) {
             val lowest = constraints.maxHeight - margin - menu.height - gap - preview.height
-            val top = (request.anchor.top - origin.y).roundToInt().coerceAtMost(lowest).coerceAtLeast(margin)
+            // Under a button, and to its side of the screen; over anything as wide as the screen.
+            val anchor = request.anchor
+            val button = anchor.width < constraints.maxWidth / 2
+            val top = ((if (button) anchor.bottom else anchor.top) - origin.y).roundToInt().coerceAtMost(lowest).coerceAtLeast(margin)
+            val right = constraints.maxWidth - side - menu.width
+            val left = if (button && anchor.center.x - origin.x > constraints.maxWidth / 2) (anchor.right - origin.x).roundToInt() - menu.width else side
             preview.place(side, top)
-            menu.place(side, top + preview.height + gap)
+            menu.place(left.coerceIn(side, right.coerceAtLeast(side)), top + preview.height + (if (button) 0 else gap))
         }
     }
 }

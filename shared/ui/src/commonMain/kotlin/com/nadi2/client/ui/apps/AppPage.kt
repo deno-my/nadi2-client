@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -48,15 +47,12 @@ import com.nadi2.client.data.apps.AppAccount
 import com.nadi2.client.data.apps.AppsState
 import com.nadi2.client.data.apps.CatalogApp
 import com.nadi2.client.data.apps.ConnectKind
-import com.nadi2.client.data.apps.ConnectOutcome
+import com.nadi2.client.data.apps.SigningIn
 import com.nadi2.client.data.chats.ChatRow
-import com.nadi2.client.ui.LabelledField
 import com.nadi2.client.ui.LinkText
-import com.nadi2.client.ui.ProviderField
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
-import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.DropdownChoice
 import com.nadi2.client.ui.components.LocalMenuHost
@@ -64,7 +60,6 @@ import com.nadi2.client.ui.components.MenuItem
 import com.nadi2.client.ui.components.MenuRequest
 import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
-import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.Nadi2Dropdown
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
@@ -84,10 +79,10 @@ import com.nadi2.client.ui.resources.account_disconnect_title
 import com.nadi2.client.ui.resources.account_key_refused_text
 import com.nadi2.client.ui.resources.account_managed
 import com.nadi2.client.ui.resources.account_more
+import com.nadi2.client.ui.resources.account_needs_client_text
 import com.nadi2.client.ui.resources.account_needs_sign_in_text
 import com.nadi2.client.ui.resources.account_needs_web_text
 import com.nadi2.client.ui.resources.account_no_bots
-import com.nadi2.client.ui.resources.app_account_rename
 import com.nadi2.client.ui.resources.account_rename_label
 import com.nadi2.client.ui.resources.account_rename_title
 import com.nadi2.client.ui.resources.account_sign_in
@@ -100,34 +95,33 @@ import com.nadi2.client.ui.resources.account_status_tools
 import com.nadi2.client.ui.resources.app_abilities
 import com.nadi2.client.ui.resources.app_about
 import com.nadi2.client.ui.resources.app_account
+import com.nadi2.client.ui.resources.app_account_rename
 import com.nadi2.client.ui.resources.app_accounts
 import com.nadi2.client.ui.resources.app_add_account
+import com.nadi2.client.ui.resources.app_address_note
 import com.nadi2.client.ui.resources.app_browser_text
 import com.nadi2.client.ui.resources.app_browser_title
 import com.nadi2.client.ui.resources.app_connect
-import com.nadi2.client.ui.resources.app_key_account_hint
-import com.nadi2.client.ui.resources.app_key_account_name
-import com.nadi2.client.ui.resources.app_key_get
-import com.nadi2.client.ui.resources.app_key_label
 import com.nadi2.client.ui.resources.app_key_note
-import com.nadi2.client.ui.resources.app_microsoft_note
-import com.nadi2.client.ui.resources.app_key_refused_hint
-import com.nadi2.client.ui.resources.app_key_sign_in_instead
-import com.nadi2.client.ui.resources.app_key_title
 import com.nadi2.client.ui.resources.app_key_use
+import com.nadi2.client.ui.resources.app_microsoft_note
 import com.nadi2.client.ui.resources.app_open_note
 import com.nadi2.client.ui.resources.app_save
 import com.nadi2.client.ui.resources.app_sign_in_note
 import com.nadi2.client.ui.resources.app_signing_in
+import com.nadi2.client.ui.resources.app_skills
+import com.nadi2.client.ui.resources.app_skills_failed
 import com.nadi2.client.ui.resources.app_update_key
-import com.nadi2.client.ui.resources.app_update_key_title
 import com.nadi2.client.ui.resources.app_web_note
+import com.nadi2.client.ui.resources.apps_try_again
 import com.nadi2.client.ui.resources.bots_all
 import com.nadi2.client.ui.resources.bots_all_text
 import com.nadi2.client.ui.resources.bots_title
 import com.nadi2.client.ui.resources.common_cancel
 import com.nadi2.client.ui.resources.common_close
 import com.nadi2.client.ui.resources.connected_custom_server
+import com.nadi2.client.ui.resources.server_about
+import com.nadi2.client.ui.resources.server_edit
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -138,6 +132,9 @@ import org.jetbrains.compose.resources.stringResource
 internal class AppPageSubject(val app: CatalogApp?, val accounts: List<AppAccount>) {
     val name: String get() = app?.name ?: accounts.firstOrNull()?.name.orEmpty()
     val custom: Boolean get() = app == null
+
+    /** Whether [signingIn] is for this app, or for one of its accounts. */
+    fun signsIn(signingIn: SigningIn): Boolean = app != null && signingIn.appId == app.id || accounts.any { it.id == signingIn.accountId }
 }
 
 internal fun AppsState.subject(key: String): AppPageSubject? {
@@ -169,7 +166,7 @@ internal fun ColumnScope.AppPageBody(
     val state by model.state.collectAsState()
     val busy by model.busy.collectAsState()
     val app = subject.app
-    val signingIn = state.signingIn?.takeIf { app != null && it.appId == app.id }
+    val signingIn = state.signingIn?.takeIf { subject.signsIn(it) }
     if (header) {
         Column(Modifier.fillMaxWidth().padding(bottom = Nadi2Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
             AppLogo(subject.name, app?.logo, 76.dp, appId = app?.id, custom = subject.custom)
@@ -183,12 +180,12 @@ internal fun ColumnScope.AppPageBody(
             }
         }
     }
-    if (app != null && signingIn?.inBrowser == true) BrowserWait(app, model::cancelSignIn)
+    if (signingIn?.inBrowser == true) BrowserWait(subject.name, model::cancelSignIn)
     if (app != null && subject.accounts.isEmpty() && signingIn?.inBrowser != true && !(desktop && keyForm)) {
         Text(connectNote(app), Modifier.padding(start = if (desktop) 0.dp else Nadi2Spacing.lg, bottom = Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
     }
     if (desktop && keyForm && app != null) {
-        KeyForm(model, app, newAccount = subject.accounts.isNotEmpty(), onOpenUrl, onDone = { onKeyForm(false) }, onCancel = { onKeyForm(false) })
+        ConnectForm(model, app, newAccount = subject.accounts.isNotEmpty(), bots, onOpenUrl, onDone = { onKeyForm(false) }, onCancel = { onKeyForm(false) })
         Spacer(Modifier.height(Nadi2Spacing.lg))
     }
     if (subject.accounts.isNotEmpty()) {
@@ -200,6 +197,17 @@ internal fun ColumnScope.AppPageBody(
             Spacer(Modifier.height(Nadi2Spacing.sm))
             AddAccountRow(model, app, busy || signingIn != null, onKeyForm)
         }
+        Spacer(Modifier.height(Nadi2Spacing.lg))
+    }
+    val about = subject.accounts.singleOrNull()?.description.orEmpty()
+    if (subject.custom && about.isNotBlank()) {
+        Label(stringResource(Res.string.server_about))
+        Panel { Text(about, Modifier.padding(if (desktop) 0.dp else Nadi2Spacing.md), color = colors.foreground, style = Nadi2Theme.type.body) }
+        Spacer(Modifier.height(Nadi2Spacing.lg))
+    }
+    if (app != null && app.skills.isNotEmpty()) {
+        Label(stringResource(Res.string.app_skills))
+        IncludedSkills(model, app)
         Spacer(Modifier.height(Nadi2Spacing.lg))
     }
     if (app != null && app.about.isNotBlank()) {
@@ -221,12 +229,31 @@ internal fun ColumnScope.AppPageBody(
     }
 }
 
+/** The ready-made skills that come with an app, and those that could not be added with it. */
+@Composable
+private fun IncludedSkills(model: AppsViewModel, app: CatalogApp) {
+    val colors = Nadi2Theme.colors
+    val desktop = Nadi2Theme.isDesktop
+    val missed by model.missedSkills.collectAsState()
+    val names = missed[app.id].orEmpty()
+    Panel {
+        Text(app.skills.joinToString(", "), Modifier.padding(if (desktop) 0.dp else Nadi2Spacing.md), color = colors.foreground, style = Nadi2Theme.type.body)
+    }
+    if (names.isNotEmpty()) Row(
+        Modifier.padding(horizontal = if (desktop) 0.dp else Nadi2Spacing.lg, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
+    ) {
+        Text(stringResource(Res.string.app_skills_failed, names.joinToString(", ")), Modifier.weight(1f, fill = false), color = colors.destructive, style = Nadi2Theme.type.secondary)
+        LinkText(stringResource(Res.string.apps_try_again), { model.addSkills(app.id, names) })
+    }
+}
+
 @Composable
 private fun connectNote(app: CatalogApp): String = when (app.connect) {
     ConnectKind.SIGN_IN, ConnectKind.SIGN_IN_OR_KEY -> stringResource(Res.string.app_sign_in_note, app.name)
     ConnectKind.KEY -> stringResource(Res.string.app_key_note, app.name)
     ConnectKind.OPEN -> stringResource(Res.string.app_open_note, app.name)
-    ConnectKind.WEB -> stringResource(Res.string.app_web_note, app.name)
+    ConnectKind.WEB -> stringResource(if (app.asksAddress) Res.string.app_address_note else if (app.cloudAgent) Res.string.app_key_note else Res.string.app_web_note, app.name)
     ConnectKind.MICROSOFT -> stringResource(Res.string.app_microsoft_note)
 }
 
@@ -265,7 +292,7 @@ internal fun MainButton(
     onKeyForm: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (app.connect == ConnectKind.WEB) return
+    if (app.webOnly) return
     val label = when {
         signingIn -> stringResource(Res.string.app_signing_in)
         newAccount -> stringResource(Res.string.app_add_account)
@@ -273,7 +300,7 @@ internal fun MainButton(
     }
     Nadi2Button(
         label,
-        onClick = { if (app.connect == ConnectKind.KEY) onKeyForm(true) else model.connect(app, newAccount = newAccount) },
+        onClick = { if (app.asksFirst) onKeyForm(true) else model.connect(app, newAccount = newAccount) },
         modifier = modifier,
         variant = if (newAccount) ButtonVariant.OUTLINE else ButtonVariant.PRIMARY,
         icon = if (newAccount) Nadi2Icons.Plus else null,
@@ -284,11 +311,11 @@ internal fun MainButton(
 
 @Composable
 private fun AddAccountRow(model: AppsViewModel, app: CatalogApp, busy: Boolean, onKeyForm: (Boolean) -> Unit) {
-    if (app.connect == ConnectKind.WEB) return
+    if (app.webOnly) return
     val colors = Nadi2Theme.colors
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Nadi2Radius.group)).background(colors.card)
-            .clickable(enabled = !busy, role = Role.Button) { if (app.connect == ConnectKind.KEY) onKeyForm(true) else model.connect(app, newAccount = true) }
+            .clickable(enabled = !busy, role = Role.Button) { if (app.asksFirst) onKeyForm(true) else model.connect(app, newAccount = true) }
             .heightIn(min = 52.dp).padding(horizontal = Nadi2Spacing.lg),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
@@ -300,7 +327,7 @@ private fun AddAccountRow(model: AppsViewModel, app: CatalogApp, busy: Boolean, 
 
 /** The computer's wait for a sign-in in the browser, with Cancel. */
 @Composable
-private fun BrowserWait(app: CatalogApp, onCancel: () -> Unit) {
+private fun BrowserWait(name: String, onCancel: () -> Unit) {
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(Nadi2Radius.card)
     Row(
@@ -311,7 +338,7 @@ private fun BrowserWait(app: CatalogApp, onCancel: () -> Unit) {
         Nadi2Icon(Nadi2Icons.ExternalLink, 18.dp, colors.mutedForeground)
         Column(Modifier.weight(1f)) {
             Text(stringResource(Res.string.app_browser_title), color = colors.foreground, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium))
-            Text(stringResource(Res.string.app_browser_text, app.name), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+            Text(stringResource(Res.string.app_browser_text, name), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
         }
         Nadi2Button(stringResource(Res.string.common_cancel), onCancel, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
     }
@@ -326,7 +353,7 @@ internal fun AccountStatusLine(account: AppAccount, modifier: Modifier = Modifie
             if (tools && account.toolCount != null) pluralStringResource(Res.plurals.account_status_tools, account.toolCount!!, account.toolCount!!) else stringResource(Res.string.account_status_connected),
             colors.success, Nadi2Icons.Check,
         )
-        AccountStatus.NEEDS_SIGN_IN, AccountStatus.PENDING -> Triple(stringResource(Res.string.account_status_needs_sign_in), colors.warning, Nadi2Icons.TriangleAlert)
+        AccountStatus.NEEDS_SIGN_IN, AccountStatus.PENDING, AccountStatus.NEEDS_CLIENT -> Triple(stringResource(Res.string.account_status_needs_sign_in), colors.warning, Nadi2Icons.TriangleAlert)
         AccountStatus.DISABLED -> Triple(stringResource(Res.string.account_status_off), colors.mutedForeground, null)
         else -> Triple(stringResource(Res.string.account_status_not_working), colors.warning, Nadi2Icons.TriangleAlert)
     }
@@ -362,6 +389,16 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
     var disconnecting by remember { mutableStateOf(false) }
     var updatingKey by remember { mutableStateOf(false) }
     var botsOpen by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    var askingClient by remember { mutableStateOf(false) }
+    val state by model.state.collectAsState()
+    val clientFor by model.clientFor.collectAsState()
+    LaunchedEffect(clientFor) {
+        if (clientFor == account.id) {
+            askingClient = true
+            model.askClient(null)
+        }
+    }
     LaunchedEffect(picker) {
         if (picker == account.id) {
             botsOpen = true
@@ -371,10 +408,13 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
     val appName = app?.name ?: account.name
     // A Microsoft account is chosen, checked and removed in the web app; here it only signs in again.
     val microsoft = account.kind == AccountKind.MICROSOFT
+    // An older server takes a client only on the web.
+    val needsClient = account.status == AccountStatus.NEEDS_CLIENT && state.redirectUri != null
     val fix: (() -> Unit)? = when {
         account.connected -> null
         microsoft -> ({ model.signInAgain(account) })
         !account.canManage -> null
+        needsClient -> ({ askingClient = true })
         account.kind == AccountKind.KEY -> ({ updatingKey = true })
         account.kind == AccountKind.SIGN_IN -> ({ model.signInAgain(account) })
         else -> null
@@ -400,14 +440,14 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
                     fix, size = ButtonSize.SMALL, pill = !desktop,
                 )
             }
-            if (!microsoft) AccountMore(model, account, appName, onRename = { renaming = true }, onUpdateKey = { updatingKey = true }, onDisconnect = { disconnecting = true })
+            if (!microsoft) AccountMore(model, account, appName, onRename = { renaming = true }, onEdit = ({ editing = true }).takeIf { app == null && account.editable }, onUpdateKey = { updatingKey = true }, onDisconnect = { disconnecting = true })
         }
         val note = when {
             !account.canManage && !microsoft -> stringResource(Res.string.account_managed)
             account.status == AccountStatus.NEEDS_SIGN_IN -> stringResource(Res.string.account_needs_sign_in_text, appName, account.name)
             account.status == AccountStatus.NOT_WORKING && account.kind == AccountKind.KEY -> stringResource(Res.string.account_key_refused_text, appName)
             account.status == AccountStatus.NOT_WORKING -> account.message
-            account.status == AccountStatus.NEEDS_CLIENT -> stringResource(Res.string.account_needs_web_text)
+            account.status == AccountStatus.NEEDS_CLIENT -> stringResource(if (needsClient) Res.string.account_needs_client_text else Res.string.account_needs_web_text, appName)
             else -> null
         }
         if (!desktop && !microsoft) {
@@ -455,20 +495,21 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
             destructive = true,
         )
     }
-    if (updatingKey && app != null) {
-        KeyDialog(model, app, account) { updatingKey = false }
-    }
+    if (editing) EditServerDialog(model, account) { editing = false }
+    if (updatingKey) KeyDialog(model, app, account) { updatingKey = false }
+    if (askingClient) ClientDialog(model, account, appName) { askingClient = false }
 }
 
 /** The account's "…": Check connection, then what the person may change. */
 @Composable
-private fun AccountMore(model: AppsViewModel, account: AppAccount, appName: String, onRename: () -> Unit, onUpdateKey: () -> Unit, onDisconnect: () -> Unit) {
+private fun AccountMore(model: AppsViewModel, account: AppAccount, appName: String, onRename: () -> Unit, onEdit: (() -> Unit)?, onUpdateKey: () -> Unit, onDisconnect: () -> Unit) {
     val colors = Nadi2Theme.colors
     val menus = LocalMenuHost.current
     var anchor by remember { mutableStateOf(Rect.Zero) }
     val title = stringResource(Res.string.account_more, "$appName, ${account.name}")
     val check = stringResource(Res.string.account_check)
     val rename = stringResource(Res.string.app_account_rename)
+    val edit = stringResource(Res.string.server_edit)
     val signInAgain = stringResource(Res.string.account_sign_in_again)
     val updateKey = stringResource(Res.string.app_update_key)
     val disconnect = stringResource(Res.string.account_disconnect)
@@ -479,9 +520,9 @@ private fun AccountMore(model: AppsViewModel, account: AppAccount, appName: Stri
                 MenuRequest(
                     title = "$appName, ${account.name}",
                     items = listOfNotNull(
-                        MenuItem(check, Nadi2Icons.RefreshCw) { model.test(account) },
-                        MenuItem(rename, Nadi2Icons.Pencil, onClick = onRename).takeIf { account.canManage },
-                        MenuItem(signInAgain, Nadi2Icons.KeyRound) { model.signInAgain(account) }.takeIf { account.canManage && account.kind == AccountKind.SIGN_IN },
+                        MenuItem(check, Nadi2Icons.RefreshCw) { model.test(account) }.takeIf { !account.cloudAgent },
+                        MenuItem(if (onEdit != null) edit else rename, Nadi2Icons.Pencil, onClick = onEdit ?: onRename).takeIf { account.canManage && !account.cloudAgent },
+                        MenuItem(signInAgain, Nadi2Icons.KeyRound) { model.signInAgain(account) }.takeIf { account.canManage && account.kind == AccountKind.SIGN_IN && account.status != AccountStatus.NEEDS_CLIENT },
                         MenuItem(updateKey, Nadi2Icons.Key, onClick = onUpdateKey).takeIf { account.canManage && account.kind == AccountKind.KEY },
                         MenuItem(disconnect, Nadi2Icons.Trash2, destructive = true, startsGroup = true, onClick = onDisconnect).takeIf { account.canManage },
                     ),
@@ -559,115 +600,6 @@ private fun BotsSheet(model: AppsViewModel, account: AppAccount, appName: String
                         if (on) Nadi2Icon(Nadi2Icons.Check, 18.dp, if (account.allBots) colors.mutedForeground else colors.link)
                     }
                 }
-            }
-        }
-    }
-}
-
-/**
- * The key form: the account's name, the key (hidden, with show) and where to get one. A key the
- * app refuses shows its sentence under the field; nothing is saved. Apps that also sign in offer
- * "Sign in instead".
- */
-@Composable
-internal fun KeyForm(model: AppsViewModel, app: CatalogApp, newAccount: Boolean, onOpenUrl: (String) -> Unit, onDone: () -> Unit, onCancel: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val desktop = Nadi2Theme.isDesktop
-    val busy by model.busy.collectAsState()
-    val label = rememberTextFieldState()
-    val key = rememberTextFieldState()
-    var error by remember { mutableStateOf<String?>(null) }
-    val hint = stringResource(Res.string.app_key_refused_hint)
-    val submit = {
-        if (key.text.isNotBlank()) {
-            error = null
-            model.connect(app, key = key.text.toString(), label = label.text.toString(), newAccount = newAccount) { outcome ->
-                when (outcome) {
-                    is ConnectOutcome.Connected -> onDone()
-                    is ConnectOutcome.KeyRefused -> error = "${outcome.message} $hint"
-                    is ConnectOutcome.Failed -> error = outcome.message
-                    ConnectOutcome.Cancelled -> Unit
-                }
-            }
-        }
-    }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (desktop) 12.dp else 16.dp)) {
-        LabelledField(stringResource(Res.string.app_key_account_name)) {
-            ProviderField(label, stringResource(Res.string.app_key_account_name), placeholder = stringResource(Res.string.app_key_account_hint), pastes = false, enabled = !busy)
-        }
-        LabelledField(stringResource(Res.string.app_key_label), error = error) {
-            ProviderField(key, stringResource(Res.string.app_key_label), placeholder = app.keyPlaceholder.orEmpty(), secret = true, enabled = !busy, failed = error != null, onSubmit = submit)
-        }
-        app.keyHelpUrl?.let { url -> LinkText(stringResource(Res.string.app_key_get, app.name), { onOpenUrl(url) }) }
-        Text(stringResource(Res.string.app_key_note, app.name), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-            if (app.connect == ConnectKind.SIGN_IN_OR_KEY) {
-                LinkText(stringResource(Res.string.app_key_sign_in_instead), {
-                    onCancel()
-                    model.connect(app, newAccount = newAccount)
-                }, Modifier.weight(1f))
-            }
-            if (desktop) Nadi2Button(stringResource(Res.string.common_cancel), onCancel, variant = ButtonVariant.SECONDARY, enabled = !busy)
-            Nadi2Button(
-                stringResource(Res.string.app_connect), submit,
-                modifier = if (desktop) Modifier else Modifier.weight(1f),
-                pill = !desktop, busy = busy, enabled = key.text.isNotBlank(),
-            )
-        }
-    }
-}
-
-/** The phone's key form, in a sheet: "Connect GitHub". */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun KeySheet(model: AppsViewModel, app: CatalogApp, newAccount: Boolean, onOpenUrl: (String) -> Unit, onDismiss: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    Nadi2BottomSheet(onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-            Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp)) {
-                Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.common_close), onDismiss, Modifier.align(Alignment.CenterStart), iconSize = 17.dp)
-                Text(stringResource(Res.string.app_key_title, app.name), Modifier.align(Alignment.Center).semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.headline)
-            }
-            AppLogo(app.name, app.logo, 56.dp, Modifier.align(Alignment.CenterHorizontally).padding(bottom = Nadi2Spacing.lg), appId = app.id)
-            KeyForm(model, app, newAccount, onOpenUrl, onDone = onDismiss, onCancel = onDismiss)
-        }
-    }
-}
-
-/** A new key for a key account: the field, and the app's sentence if it refuses the key. */
-@Composable
-private fun KeyDialog(model: AppsViewModel, app: CatalogApp, account: AppAccount, onDismiss: () -> Unit) {
-    val busy by model.busy.collectAsState()
-    var error by remember { mutableStateOf<String?>(null) }
-    val hint = stringResource(Res.string.app_key_refused_hint)
-    val key = rememberTextFieldState()
-    val save = {
-        error = null
-        model.updateKey(account, key.text.toString()) { outcome ->
-            when (outcome) {
-                is ConnectOutcome.Connected -> onDismiss()
-                is ConnectOutcome.KeyRefused -> error = "${outcome.message} $hint"
-                is ConnectOutcome.Failed -> error = outcome.message
-                ConnectOutcome.Cancelled -> Unit
-            }
-        }
-    }
-    Nadi2Dialog(onDismiss) {
-        ConfirmContent(
-            title = stringResource(Res.string.app_update_key_title, accountTitle(app.name, account.name)),
-            message = stringResource(Res.string.app_key_note, app.name),
-            confirmLabel = stringResource(Res.string.app_save),
-            onConfirm = save,
-            onDismiss = onDismiss,
-            confirmEnabled = key.text.isNotBlank(),
-            busy = busy,
-            error = error,
-        ) {
-            Spacer(Modifier.height(Nadi2Spacing.md))
-            ProviderField(key, stringResource(Res.string.app_key_label), placeholder = app.keyPlaceholder.orEmpty(), secret = true, enabled = !busy, failed = error != null, focuses = true, onSubmit = save)
-            app.keyHelpUrl?.let { url ->
-                val open = androidx.compose.ui.platform.LocalUriHandler.current
-                LinkText(stringResource(Res.string.app_key_get, app.name), { runCatching { open.openUri(url) } })
             }
         }
     }

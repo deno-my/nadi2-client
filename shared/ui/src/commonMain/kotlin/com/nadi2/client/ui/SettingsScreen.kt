@@ -123,6 +123,7 @@ import com.nadi2.client.ui.resources.settings_time_zone_use
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.settings_unified_inbox
 import com.nadi2.client.ui.resources.settings_version
+import com.nadi2.client.ui.resources.sharing_title
 import com.nadi2.client.ui.resources.zone_failed
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
@@ -175,7 +176,7 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, onClose: () -> Unit
                 billing.load()
             }
             SettingsPage.BILLING -> billing.open()
-            SettingsPage.USAGE, SettingsPage.ARTIFACTS, SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.ACTIVITY_LOG -> Unit
+            SettingsPage.USAGE, SettingsPage.ARTIFACTS, SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.ACTIVITY_LOG -> Unit
             SettingsPage.GENERAL, SettingsPage.ACCOUNT -> {
                 viewModel.readAccount()
                 models.account.load()
@@ -266,11 +267,14 @@ fun SettingsContent(
     area: SettingsPages? = null,
 ) {
     val ownPages: @Composable (SettingsPages) -> Unit = { key(it.page) { DesktopSettingsPage(it.title, modifier, it.onBack) { it.content() } } }
+    val accountState by account.state.collectAsStateWithLifecycle()
+    val sharingTitle = stringResource(Res.string.sharing_title)
+    val sharing = account.sharing?.takeIf { accountState.step == AccountStep.Sharing }?.let { SettingsPages(sharingTitle, AccountStep.Sharing, { account.close() }) { AiSharingPage(it) } }
     when (val shown = state.shownPage) {
-        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onOpenLinksChange, onDensityChange, onUnifiedInboxChange, onCustomStyle) }
+        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> if (sharing != null) ownPages(sharing) else DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onOpenLinksChange, onDensityChange, onUnifiedInboxChange, onCustomStyle) }
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
-        SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.ACTIVITY_LOG -> area?.let { ownPages(it) }
+        SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.ACTIVITY_LOG -> area?.let { ownPages(it) }
         // A place of its own here, outside Settings.
         SettingsPage.USAGE, SettingsPage.ARTIFACTS -> Unit
     }

@@ -1,0 +1,111 @@
+package com.nadi2.client.data.voice
+
+import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.map
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** Something said into the microphone. */
+class VoiceRecording(val bytes: ByteArray, val mimeType: String)
+
+/** A voice or a speech model to choose. */
+@Serializable
+data class VoiceOption(val id: String, val label: String, val description: String? = null)
+
+/** A model connection of the person's that voice can use instead of a key. */
+@Serializable
+data class VoiceConnection(val id: String, val label: String)
+
+@Serializable
+data class VoiceProvider(
+    val id: String,
+    val name: String,
+    val connected: Boolean = false,
+    /** It uses a model connection, not a key of its own. */
+    val linked: Boolean = false,
+    val transcribe: Boolean = false,
+    val voiceId: String = "",
+    val speechModel: String = "",
+    val takesSpeechModel: Boolean = false,
+    val defaultSpeechModel: String? = null,
+    /** A pasted voice id can be used, and with [voiceLookup] checked first. */
+    val takesVoiceId: Boolean = false,
+    val voiceLookup: Boolean = false,
+    val modelConnections: List<VoiceConnection> = emptyList(),
+    /** False for a server of the person's own, whose address is set on the web. */
+    val takesKey: Boolean = true,
+    val minKeyLength: Int = 0,
+) {
+    /** Its name in the app: short, as people know it. */
+    val label: String get() = if (id == "google") "Gemini" else name
+}
+
+/** What speaks and transcribes for the account. */
+@Serializable
+data class VoiceSettings(
+    /** The server speaks without a connection, paid from credit. */
+    val included: Boolean = false,
+    /** A recording can be transcribed now. */
+    val transcribe: Boolean = false,
+    /** The connection in use; null when there is none. */
+    val provider: String? = null,
+    val voiceId: String = "",
+    val providers: List<VoiceProvider> = emptyList(),
+)
+
+@Serializable
+private data class Transcript(val text: String = "")
+
+/** The App API's voice: what is connected, and a recording as words. */
+class VoiceApi(private val transport: AppApiTransport) {
+    suspend fun settings(): Nadi2Result<VoiceSettings> = transport.get("/voice/settings", emptyList(), VoiceSettings.serializer())
+
+    /** Connects [provider] and uses it, or replaces its key. Every change answers the settings after it. */
+    suspend fun connect(provider: String, apiKey: String): Nadi2Result<VoiceSettings> = change("connect", "provider" to provider, "apiKey" to apiKey.trim())
+
+    suspend fun connectWith(provider: String, connection: VoiceConnection): Nadi2Result<VoiceSettings> = change("connect", "provider" to provider, "modelConnectionId" to connection.id)
+
+    suspend fun disconnect(provider: String): Nadi2Result<VoiceSettings> = change("disconnect", "provider" to provider)
+
+    /** Speaks with this voice of a connected provider, from now on. */
+    suspend fun setVoice(provider: String, voiceId: String): Nadi2Result<VoiceSettings> = change("voice", "provider" to provider, "voiceId" to voiceId)
+
+    /** Empty goes back to the provider's default. */
+    suspend fun setSpeechModel(provider: String, model: String): Nadi2Result<VoiceSettings> = change("speech-model", "provider" to provider, "speechModel" to model)
+
+    /** The voices of a connected provider, or of the one in use. */
+    suspend fun voices(provider: String? = null): Nadi2Result<List<VoiceOption>> = transport.get("/voice/voices", listOf("provider" to provider), ListSerializer(VoiceOption.serializer()))
+
+    suspend fun speechModels(provider: String): Nadi2Result<List<VoiceOption>> = transport.get("/voice/speech-models", listOf("provider" to provider), ListSerializer(VoiceOption.serializer()))
+
+    /** Checks a pasted voice id with its provider. */
+    suspend fun lookup(provider: String, voiceId: String): Nadi2Result<VoiceOption> =
+        transport.get("/voice/lookup", listOf("provider" to provider, "voiceId" to voiceId.trim()), VoiceOption.serializer())
+
+    /** The words in [recording], empty when it holds none. [language] is the one to expect, such as `ms`. */
+    @OptIn(ExperimentalEncodingApi::class)
+    suspend fun transcribe(recording: VoiceRecording, language: String?): Nadi2Result<String> {
+        val body = listOfNotNull("audioBase64" to Base64.encode(recording.bytes), "mimeType" to recording.mimeType, language?.let { "language" to it })
+        return withTimeoutOrNull(ANSWER_TIME) { transport.send("POST", "/voice/transcribe", emptyList(), json(body), JsonObject.serializer(), Transcript.serializer()) }
+            ?.map { it.text.trim() }
+            ?: Nadi2Result.Failure(Nadi2Error.Http(408, "Transcription request timed out.", TIMED_OUT))
+    }
+
+    private suspend fun change(path: String, vararg fields: Pair<String, String>): Nadi2Result<VoiceSettings> =
+        transport.send("POST", "/voice/$path", emptyList(), json(fields.toList()), JsonObject.serializer(), VoiceSettings.serializer())
+
+    private fun json(fields: List<Pair<String, String>>) = JsonObject(fields.associate { (name, value) -> name to JsonPrimitive(value) })
+
+    companion object {
+        const val TIMED_OUT = "TRANSCRIPTION_TIMED_OUT"
+        private val ANSWER_TIME = 70.seconds
+    }
+}

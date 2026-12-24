@@ -78,12 +78,14 @@ import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeMemory
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.FakeProviders
+import com.nadi2.client.desktop.fake.FakeRecorder
 import com.nadi2.client.desktop.fake.FakeSpace
 import com.nadi2.client.desktop.fake.FakeVault
 import com.nadi2.client.desktop.fake.OffscreenWebs
 import com.nadi2.client.desktop.fake.Showcase
 import com.nadi2.client.ui.AccountDataViewModel
 import com.nadi2.client.ui.AccountViewModel
+import com.nadi2.client.ui.AiConsentQuestion
 import com.nadi2.client.ui.BotForm
 import com.nadi2.client.ui.BotFormActions
 import com.nadi2.client.ui.BotFormCard
@@ -111,11 +113,16 @@ import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.SheetSurface
 import com.nadi2.client.ui.components.WindowChrome
 import com.nadi2.client.ui.pages.LocalHiddenWebs
+import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.vault.VaultArea
 import com.nadi2.client.ui.vault.VaultViewModel
+import java.io.File
+import kotlin.io.encoding.Base64
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlinx.datetime.TimeZone
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.EncodedImageFormat
@@ -123,10 +130,6 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
-import java.io.File
-import kotlin.io.encoding.Base64
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
 
 /**
  * Renders the app's screens and the design-system components offscreen and writes PNGs, at the
@@ -623,6 +626,10 @@ fun main(args: Array<String>) {
                     if (open != null) scene.press(open)
                 }) { Home(opsChat()) }
             }
+            // An approval that waits although the person has the rule for it.
+            shot("6i-approval-rule", ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
+                server.thread = Showcase.opsThread(routineOnly = false).replace("\"status\":\"pending\"", "\"status\":\"pending\",\"existingRule\":\"ask_mode\"")
+            }) { Home(opsChat()) }
             // Chat, round 2: the New line, tables, diagrams, the composer's menus and the cards.
             fun chatShot(screen: String, cards: CardScreen, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = cards.json(); setup() }, interact = interact) { Home(HomeStart(chatWithBot = cards.bot)) }
@@ -638,6 +645,22 @@ fun main(args: Array<String>) {
             chatShot("side-chat", MESSAGE_SCREENS.getValue("table-narrow"), setup = aside) {
                 it.press("Side chat")
                 it.settle(millis = 1_500)
+            }
+            fun dictateShot(screen: String, allowed: Boolean = true, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = wideTable.json() }, interact = { scene ->
+                    scene.typeInto("", "Tell Aina that")
+                    scene.pressNamed("Dictate")
+                    scene.settle(millis = 900)
+                    interact(scene)
+                }) { CompositionLocalProvider(LocalVoiceRecorder provides remember { FakeRecorder(allowed) }) { Home(HomeStart(chatWithBot = wideTable.bot)) } }
+            dictateShot("6g-dictate")
+            dictateShot("6g-dictate-writing") { it.pressNamed("Stop dictating") }
+            dictateShot("6g-dictate-refused", allowed = false)
+            chatShot("6f-sharing-ask", wideTable, setup = { server.voice.asks = true }) { scene ->
+                scene.typeInto("", "Is there an earlier ferry?")
+                scene.pressNamed("Send")
+                scene.settle(millis = 900)
+                server.voice.reset()
             }
             chatShot("composer-slash", wideTable) { it.typeInto("", "/") }
             chatShot("composer-skill", wideTable) {
@@ -902,6 +925,71 @@ fun main(args: Array<String>) {
                     scene.settle(millis = 600)
                     interact(scene)
                 }) { Home(Destination.SETTINGS) }
+            sectionShot("6e-voice", "Voice")
+            sectionShot("6e-voice-credit", "Voice", setup = { server.voice.provider = null }) { server.voice.reset() }
+            sectionShot("6e-voice-connect", "Voice") { scene ->
+                scene.pressNamed("Voice provider")
+                scene.press("Gemini")
+            }
+            sectionShot("6e-voice-id", "Voice", setup = { server.voice.provider = "xai" }) { scene ->
+                scene.press("Or use a voice ID")
+                server.voice.reset()
+            }
+            sectionShot("6e-voice-disconnect", "Voice") { scene ->
+                scene.reveal("Disconnect")
+                scene.press("Disconnect")
+            }
+            accountShot("6f-sharing") { scene ->
+                scene.reveal("AI data sharing")
+                scene.press("AI data sharing")
+                scene.settle(millis = 600)
+            }
+            // App Connect, with what each app asks for first.
+            fun appsShot(screen: String, app: String?, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, setup = { server.apps.shown = true }, interact = { scene ->
+                    scene.settle(millis = 900)
+                    if (app != null) scene.press(app)
+                    interact(scene)
+                    server.apps.reset()
+                }) { Home(Destination.CONNECT) }
+            appsShot("6a-apps", null)
+            appsShot("6b-app-address", "T3 Code") { scene ->
+                scene.press("Connect")
+                scene.typeInto("MCP URL", "http://192.168.1.20/mcp")
+            }
+            appsShot("6b-app-cloud-agent", "Cursor") { it.press("Connect") }
+            appsShot("6b-app-skills", "Canva")
+            appsShot("6b-app-needs-client", "Figma")
+            appsShot("6b-app-client", "Figma") { it.press("Sign in") }
+            appsShot("6c-custom", null) { it.press("Connected  3") }
+            appsShot("6c-custom-add", null) { scene ->
+                scene.press("Add custom")
+                scene.press("Custom MCP server")
+                scene.typeInto("Name", "Company wiki")
+                scene.typeInto("Server URL", "https://wiki.example.com/mcp")
+                scene.press("Test connection")
+            }
+            appsShot("6c-custom-edit", null) { scene ->
+                scene.press("Connected  3")
+                scene.press("Company wiki")
+                scene.pressNamed("More for Company wiki")
+                scene.press("Edit")
+                scene.press("Advanced")
+            }
+            appsShot("6c-custom-menu", null) { it.press("Add custom") }
+            appsShot("6d-skills", "Skills")
+            appsShot("6d-skill", "Skills") { it.press("weekly-report") }
+            appsShot("6d-skill-ready", "Skills") { it.press("spreadsheets") }
+            appsShot("6d-skill-write", null) { scene ->
+                scene.press("Add custom")
+                scene.press("Write a skill")
+            }
+            appsShot("6d-skill-import", null) { scene ->
+                scene.press("Add custom")
+                scene.press("Skill from GitHub")
+                scene.typeInto("GitHub repo or folder", "github.com/example/bakery-skills")
+                scene.press("Preview")
+            }
             shot("5k-settings", ready = inSettings) { Home(Destination.SETTINGS) }
             sectionShot("5e-memory", "Memory")
             sectionShot("5e-memory-note", "Memory") { it.press("Personal") }
@@ -954,6 +1042,10 @@ fun main(args: Array<String>) {
                 scene.pressNamed("Action")
                 scene.press("Paired a device")
             }
+            shot("6h-bot-voice", ready = { loaded() && server.botsServed.get() > 0 }, interact = { scene ->
+                scene.settle(millis = 600)
+                scene.reveal("Account default")
+            }) { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER)) }
             shot("botprofile", ready = { loaded() && server.botsServed.get() > 0 }) {
                 Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
             }
@@ -1072,7 +1164,10 @@ private fun Home(
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
     val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)).also { it.setString(AppSettingsStore.KEY_DENSITY, density.name) } }
-    HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
+    Box {
+        HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
+        AiConsentQuestion(session.consent)
+    }
 }
 
 /** The review of an export. The file dialog before it is the system's, so the page is drawn on its own, in a plain frame. */

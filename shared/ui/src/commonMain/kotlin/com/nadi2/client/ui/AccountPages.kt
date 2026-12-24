@@ -1,5 +1,6 @@
 package com.nadi2.client.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,6 +110,7 @@ import com.nadi2.client.ui.resources.settings_edit_name
 import com.nadi2.client.ui.resources.settings_passkeys
 import com.nadi2.client.ui.resources.settings_password
 import com.nadi2.client.ui.resources.settings_security
+import com.nadi2.client.ui.resources.sharing_title
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -184,7 +186,8 @@ internal fun AccountSettings(viewModel: AccountViewModel, state: AccountUiState,
     }
     if (security.passkeys) PhonePasskeys(viewModel, state)
     viewModel.access?.let { AccessSections(it) { viewModel.data?.let { data -> ApiKeysSection(data) } } }
-    PhoneData(viewModel.data) { viewModel.open(AccountStep.Delete) }
+    val sharing = viewModel.sharing?.state?.collectAsStateWithLifecycle()?.value
+    PhoneData(viewModel.data, onSharing = if (sharing?.offered == true) ({ viewModel.open(AccountStep.Sharing) }) else null) { viewModel.open(AccountStep.Delete) }
     viewModel.data?.let { DataQuestions(it, security) }
 }
 
@@ -263,7 +266,7 @@ internal fun AccountQuestions(viewModel: AccountViewModel, state: AccountUiState
     val issue = state.issue?.text()
     val phone = !Nadi2Theme.isDesktop
     when (val step = state.step) {
-        null, AccountStep.Password -> Unit
+        null, AccountStep.Password, AccountStep.Sharing -> Unit
         AccountStep.Name -> if (phone) {
             NameDialog(
                 stringResource(Res.string.settings_edit_name), stringResource(Res.string.account_name), stringResource(Res.string.account_save),
@@ -413,7 +416,10 @@ internal fun DeleteSection(viewModel: AccountViewModel, state: AccountUiState) {
     val title = stringResource(Res.string.settings_delete_account)
     val delete = stringResource(Res.string.account_delete)
     val moves = viewModel.data?.let { dataRows(it) }
+    val sharing = stringResource(Res.string.sharing_title)
+    val offered = viewModel.sharing?.state?.collectAsStateWithLifecycle()?.value?.offered == true
     SettingsSection(stringResource(Res.string.settings_data)) {
+        if (offered) row(sharing, trailing = SettingsTrailing.Chevron, onClick = { viewModel.open(AccountStep.Sharing) })
         moves?.invoke(this)
         if (state.step != AccountStep.Delete) {
             row(title, trailing = SettingsTrailing.Custom {

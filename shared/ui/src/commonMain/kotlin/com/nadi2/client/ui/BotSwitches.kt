@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotSettings
 import com.nadi2.client.data.bots.BotSwitch
+import com.nadi2.client.data.voice.VoiceOption
 import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
@@ -51,6 +52,9 @@ class BotSwitchActions(
     val sharedSpace: Boolean = true,
     val onSwitch: (BotSwitch, Boolean) -> Unit = { _, _ -> },
     val onPrivateChats: (Boolean) -> Unit = {},
+    /** The voices to choose from; none on a server that keeps a bot's voice from an app. */
+    val voices: List<VoiceOption> = emptyList(),
+    val onVoice: (String?) -> Unit = {},
 )
 
 /**
@@ -87,6 +91,7 @@ internal fun BotSwitches(profile: BotProfile, actions: BotSwitchActions, onNotif
                 trailing = if (settings.canChangeConversationMode) SettingsTrailing.Button(chatsChange) { asking = !settings.privateChats } else null,
             )
         }
+        if (settings.autoSpeak != null) BotVoicePicker(settings.voiceId, actions.voices, settings.canEdit, actions.onVoice)
         if (actions.recent && settings.meetingVoiceAvailable == true) {
             val inside = stringResource(Res.string.bot_meetings_internal)
             val outside = stringResource(Res.string.bot_meetings_external)

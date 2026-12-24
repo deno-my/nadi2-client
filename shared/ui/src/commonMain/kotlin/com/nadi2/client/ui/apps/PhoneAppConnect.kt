@@ -61,8 +61,6 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.account_status_needs_sign_in
 import com.nadi2.client.ui.resources.account_status_not_working
-import com.nadi2.client.ui.resources.apps_all
-import com.nadi2.client.ui.resources.apps_connected_tab
 import com.nadi2.client.ui.resources.apps_count
 import com.nadi2.client.ui.resources.apps_load_failed
 import com.nadi2.client.ui.resources.apps_load_failed_text
@@ -76,16 +74,18 @@ import com.nadi2.client.ui.resources.connected_apps
 import com.nadi2.client.ui.resources.connected_browse
 import com.nadi2.client.ui.resources.connected_custom
 import com.nadi2.client.ui.resources.connected_custom_row
+import com.nadi2.client.ui.resources.connected_custom_server
 import com.nadi2.client.ui.resources.connected_empty
 import com.nadi2.client.ui.resources.connected_empty_text
 import com.nadi2.client.ui.resources.connected_one_all
 import com.nadi2.client.ui.resources.rail_connect
+import com.nadi2.client.ui.resources.skills_search
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.flow.drop
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlinx.coroutines.flow.drop
 
 /**
  * The phone's App Connect, pushed from the chat list: a large title, the search, All apps and
@@ -100,26 +100,26 @@ fun PhoneAppConnectPage(model: AppsViewModel, bots: List<ChatRow>, onBack: () ->
     val search = remember { TextFieldState() }
     var query by remember { mutableStateOf("") }
     LaunchedEffect(search) { snapshotFlow { search.text.toString() }.drop(1).collect { query = it } }
-    val connected = state.accounts.mapNotNull { it.appId }.distinct().size + state.custom.size
     Box(Modifier.fillMaxSize().background(colors.background)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) })
+            TopBar(
+                leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) },
+                trailing = { if (state.takesServers) AddCustomButton(model) },
+            )
             Text(
                 stringResource(Res.string.rail_connect),
                 Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp).semantics { heading() },
                 color = colors.foreground, style = Nadi2Theme.type.largeTitle,
             )
-            SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg), placeholder = stringResource(Res.string.apps_search), onClear = { search.clearText() })
-            if (query.isBlank()) {
-                SegmentedControl(
-                    listOf(Segment(AppsTab.ALL, stringResource(Res.string.apps_all)), Segment(AppsTab.CONNECTED, "${stringResource(Res.string.apps_connected_tab)}  $connected")),
-                    tab, model::showTab, Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg).padding(top = 12.dp),
-                )
+            SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg), placeholder = stringResource(if (tab == AppsTab.SKILLS) Res.string.skills_search else Res.string.apps_search), onClear = { search.clearText() })
+            if (query.isBlank() || tab == AppsTab.SKILLS) {
+                AppsTabs(model, state, Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg).padding(top = 12.dp))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     !state.ready && state.error != null -> PhoneLoadFailed(model, Modifier.align(Alignment.TopCenter).padding(top = 80.dp))
                     !state.ready -> Spinner()
+                    tab == AppsTab.SKILLS -> PhoneSkills(model, query)
                     query.isNotBlank() -> {
                         val apps = state.catalog!!.apps.matching(query)
                         if (apps.isEmpty()) {
@@ -141,6 +141,7 @@ fun PhoneAppConnectPage(model: AppsViewModel, bots: List<ChatRow>, onBack: () ->
                 }
             }
         }
+        AddCustomDialogs(model)
         val toast = toastText(model)
         ArtifactNotice(toast.first, toast.second, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp))
     }
@@ -185,8 +186,10 @@ fun PhoneAppPage(model: AppsViewModel, key: String, bots: List<ChatRow>, onBack:
     val state by model.state.collectAsState()
     val subject = state.subject(key)
     var keyForm by remember(key) { mutableStateOf(false) }
+    val skills by model.skills.state.collectAsState()
+    val skill = skills.library?.subject(key)
     // A custom server's page closes once it is disconnected.
-    LaunchedEffect(subject == null, state.ready) { if (subject == null && state.ready) onBack() }
+    LaunchedEffect(subject == null, state.ready) { if (subject == null && state.ready && !key.isSkillKey) onBack() }
     Box(Modifier.fillMaxSize().background(colors.background)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
@@ -198,7 +201,12 @@ fun PhoneAppPage(model: AppsViewModel, key: String, bots: List<ChatRow>, onBack:
                     }
                 },
             )
-            if (subject != null) {
+            if (skill != null) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.lg).padding(top = 12.dp, bottom = 40.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) { SkillBody(model.skills, skill, bots, header = true, onClosed = onBack) }
+            } else if (subject != null) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.lg).padding(top = 12.dp, bottom = 40.dp)) {
                     AppPageBody(model, subject, bots, onOpenUrl = { runCatching { uri.openUri(it) } }, header = true, keyForm = keyForm, onKeyForm = { keyForm = it })
                 }
@@ -208,7 +216,23 @@ fun PhoneAppPage(model: AppsViewModel, key: String, bots: List<ChatRow>, onBack:
         ArtifactNotice(toast.first, toast.second, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp))
     }
     val app = subject?.app
-    if (keyForm && app != null) KeySheet(model, app, newAccount = subject.accounts.isNotEmpty(), onOpenUrl = { runCatching { uri.openUri(it) } }) { keyForm = false }
+    if (keyForm && app != null) KeySheet(model, app, newAccount = subject.accounts.isNotEmpty(), bots, onOpenUrl = { runCatching { uri.openUri(it) } }) { keyForm = false }
+}
+
+/** The phone's Skills tab: the person's own first, then the ready-made ones by category. */
+@Composable
+private fun PhoneSkills(model: AppsViewModel, query: String) {
+    val groups = skillGroups(model, query) ?: return
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)) {
+        groups.forEach { group ->
+            item(key = "head ${group.title}") { SmallLabel(group.title) }
+            itemsIndexed(group.rows, key = { _, row -> "${group.title} ${row.key}" }) { index, row ->
+                GroupedRow(index, group.rows.lastIndex) {
+                    ConnectRow(row.name, row.line, row.appMark, onClick = row.opens?.let { key -> { model.open(key) } }) { SkillTile(row.name, row.mark, 40.dp) }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -269,20 +293,24 @@ private fun GroupedRow(index: Int, last: Int, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun AppRow(name: String, line: String, logo: String?, appId: String?, mark: AppMark, custom: Boolean = false, lineColor: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {
+private fun AppRow(name: String, line: String, logo: String?, appId: String?, mark: AppMark, custom: Boolean = false, lineColor: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) =
+    ConnectRow(name, line, mark, lineColor, onClick) { AppLogo(name, logo, 40.dp, appId = appId, custom = custom) }
+
+@Composable
+private fun ConnectRow(name: String, line: String, mark: AppMark, lineColor: androidx.compose.ui.graphics.Color? = null, onClick: (() -> Unit)?, tile: @Composable () -> Unit) {
     val colors = Nadi2Theme.colors
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).markWords(mark).heightIn(min = 64.dp).padding(horizontal = Nadi2Spacing.lg, vertical = 10.dp),
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).markWords(mark).heightIn(min = 64.dp).padding(horizontal = Nadi2Spacing.lg, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
     ) {
-        AppLogo(name, logo, 40.dp, appId = appId, custom = custom)
+        tile()
         Column(Modifier.weight(1f)) {
             Text(name, color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(line, color = lineColor ?: colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         MarkIcon(mark, size = 17.dp)
-        Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
+        if (onClick != null) Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
     }
 }
 
@@ -312,7 +340,7 @@ private fun PhoneConnected(model: AppsViewModel, state: AppsState, bots: List<Ch
                 val app = state.app(appId)!!
                 val needs = accounts.any { it.needsYou }
                 val line = when {
-                    needs -> if (accounts.any { it.status == AccountStatus.NEEDS_SIGN_IN || it.status == AccountStatus.PENDING }) needsSignIn else notWorking
+                    needs -> if (accounts.any { it.status == AccountStatus.NEEDS_SIGN_IN || it.status == AccountStatus.PENDING || it.status == AccountStatus.NEEDS_CLIENT }) needsSignIn else notWorking
                     accounts.size == 1 && accounts.single().allBots -> oneAll
                     accounts.size == 1 -> "${accounts.single().name}, ${botsWords(accounts.single(), bots)}"
                     else -> pluralStringResource(Res.plurals.connected_accounts, accounts.size, accounts.size)
@@ -326,7 +354,7 @@ private fun PhoneConnected(model: AppsViewModel, state: AppsState, bots: List<Ch
             item { SmallLabel(stringResource(Res.string.connected_custom)) }
             itemsIndexed(custom, key = { _, a -> "x ${a.id}" }) { index, account: AppAccount ->
                 GroupedRow(index, custom.lastIndex) {
-                    AppRow(account.name, stringResource(Res.string.connected_custom_row), null, null, if (account.needsYou) AppMark.NEEDS_YOU else AppMark.NONE, custom = true) { model.openAccount(account) }
+                    AppRow(account.name, stringResource(if (state.takesServers) Res.string.connected_custom_server else Res.string.connected_custom_row), null, null, if (account.needsYou) AppMark.NEEDS_YOU else AppMark.NONE, custom = true) { model.openAccount(account) }
                 }
             }
         }

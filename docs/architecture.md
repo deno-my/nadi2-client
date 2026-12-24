@@ -91,6 +91,16 @@ The web view won because a diagram that draws on the web must draw here too, and
 
 To update a script, copy the web's version over the file and change the version in `NOTICE`.
 
+### Consent before content goes to an AI service
+
+`AiConsent` (`shared/data`) runs before every request of `SessionManager.appTransport`, so nothing that sends the person's words, files or voice can skip it. For a path that reaches a model, a memory provider or a voice, it reads from the server who gets the content and whether the person allowed each one, and asks for those that are missing. `AiConsentQuestion` shows the question over any screen; with no screen to ask on, the request is refused. The permission is the account's and lives on the server. A request that is new here and sends content belongs in `needOf`. Reading a server that has no such list goes on without asking.
+
+### Sound
+
+`playClip` plays one clip of speech and follows a speed that may change meanwhile: `AVAudioPlayer` on an iPhone, and the same class on a Mac through JNA (`MacVideo`), with `afplay` where that cannot load. `ReadAloud` reads one text at a time. `ReadNewReplies` gives it each reply that comes while the chat is in sight, once the bot is done, when the bot's switch says so. The speed (`SpeechSpeed`) is the device's.
+
+`Dictation` writes what the person says into the message box. It asks in this order: whether the server can transcribe, whether the voice service may have the recording, and only then for the microphone. `VoiceRecorder` is the platform's: `AVAudioRecorder` on an iPhone, and Java's sound on a Mac, packed by macOS's `afconvert`. Recordings stay in a temporary file that is deleted at once. Android and the browser have no recorder yet, so their message box has no microphone. A new reason for a system permission goes in `Info.plist` and `InfoPlist.xcstrings` for the iPhone, and in `build.gradle.kts` and `entitlements.plist` for the Mac.
+
 ## Dependency direction
 
 Dependencies only point toward `core`:

@@ -135,6 +135,10 @@ compose.desktop {
                 // A release build passes -Pnadi2.macBundleId=com.nadi2.desktop. See docs/releasing.md.
                 iconFile.set(layout.projectDirectory.file("icons/icon.icns"))
                 bundleID = providers.gradleProperty("nadi2.macBundleId").getOrElse("com.nadi2.desktop.dev")
+                // What macOS says when it asks for the microphone, the first time someone dictates a message.
+                infoPlist {
+                    extraKeysRawXml = "<key>NSMicrophoneUsageDescription</key><string>Hear what you say when you dictate a message.</string>"
+                }
                 // Passkeys and Sign in with Apple are entitlements, and macOS refuses to open an app that has
                 // one without the profile that allows it. So only a build given a profile gets them.
                 if (providers.gradleProperty("nadi2.macProvisioningProfile").isPresent) {

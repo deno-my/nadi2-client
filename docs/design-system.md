@@ -101,7 +101,7 @@ Inside a Space the chats stand under their sections. A menu's actions are only t
 
 A phone's pages are a stack (`PhonePages`): the chat list, then the archived chats or a chat, then a bot's profile. A page slides in from the right over the one before, which moves 70 points aside and darkens by 10%. The back button or a swipe from the left 32 points of the screen leads back, and the page follows the finger: past half way, or with a flick, it goes. A swipe that starts elsewhere belongs to what is under it. On the chat list itself the edge is the row's own. With Reduce Motion pages change at once, and still follow the finger.
 
-The button at the top left of the chat list shows the person's picture, or the first letter of their name until the server has a picture to give (`Account.pictureUrl`). It opens Settings (`PhoneSettingsSheet`), a sheet that stops 8 points under the status bar and closes with the cross or a swipe down. Its sections are in `PhoneSettingsRow`, and their pages are a `PhonePages` stack inside the sheet. Approvals, Vault, Memory and Activity log are there once the server has their routes: until then a phone's row says "Coming soon" and a computer leaves the section out. Spaces, Voice and Computers have no page yet.
+The button at the top left of the chat list shows the person's picture, or the first letter of their name until the server has a picture to give (`Account.pictureUrl`). It opens Settings (`PhoneSettingsSheet`), a sheet that stops 8 points under the status bar and closes with the cross or a swipe down. Its sections are in `PhoneSettingsRow`, and their pages are a `PhonePages` stack inside the sheet. Approvals, Vault, Memory, Voice and Activity log are there once the server has their routes: until then a phone's row says "Coming soon" and a computer leaves the section out. Spaces and Computers have no page yet.
 
 A section with pages of its own is a `SettingsArea`: it gives its open pages, and a phone slides each in while a computer shows the last one with a way back. It hears when it comes into sight, to read again, and when it goes, to drop what should not stay. The Vault uses that: a saved value shows only after the person confirmed who they are, goes after 30 seconds or when the page closes, and is never written to a log or kept on the device.
 
@@ -116,6 +116,10 @@ The pages before the chat list use `components/Forms.kt`: `SkyCard` (the card on
 A quoted passage in the composer (`CiteTextField`) is a chip in the bot's colour at 15%, 22 high on a computer and 26 on touch, its label on the words' own line. A press opens the passage over it, with Show in chat and Remove. In a sent bubble each passage is one line with the quote mark, opened by a press, and its comment stands under it.
 
 The list for `/` and `@` (`ComposerPicker`) lies over the composer and is as wide. It never takes the focus. On a computer the row the keys or the pointer are on is white on blue; a phone lights none.
+
+## Dictating
+
+While a message is dictated, the row under the message box holds only a cross to throw it away, the loudness, a square to stop, and Send. The loudness is 3 point bars, 3 points apart and at most 20 tall, with the newest at the end; a place not reached yet is a dot, so an open microphone shows in silence too. After the square a spinner stands in its place until the words are there. Send stops, writes the words and sends them.
 
 ## Pages and videos
 

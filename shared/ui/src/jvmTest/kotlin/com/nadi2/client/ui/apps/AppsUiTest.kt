@@ -16,7 +16,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.waitUntilDoesNotExist
@@ -80,7 +82,7 @@ class AppsUiTest {
         """{"id":"$id","appId":${appId?.let { "\"$it\"" } ?: "null"},"name":"$name","status":"$status","toolCount":14,"allBots":$allBots,"botIds":[${bots.joinToString(",") { "\"$it\"" }}],"keyHint":null,"kind":"$kind","canManage":$canManage,"organization":${!canManage}}"""
 
     /** A made-up App API with [accounts], and the requests it saw with their bodies. */
-    private inner class Server(var accounts: List<String> = emptyList(), val refuseKey: Boolean = false, val catalog: String = this@AppsUiTest.catalog) {
+    private inner class Server(var accounts: List<String> = emptyList(), val refuseKey: Boolean = false, val catalog: String = this@AppsUiTest.catalog, val takesServers: Boolean = false) {
         val requests: MutableList<String> = CopyOnWriteArrayList()
         val api = AppsApi(
             AppApiTransport(
@@ -91,10 +93,23 @@ class AppsUiTest {
                     requests += "${request.method.value} $path $body".trim()
                     when {
                         path == "/apps/catalog" -> respond(catalog, HttpStatusCode.OK, json)
-                        path == "/apps/accounts" -> respond("""{"accounts":[${accounts.joinToString(",")}]}""", HttpStatusCode.OK, json)
+                        path == "/apps/accounts" -> respond("""{"accounts":[${accounts.joinToString(",")}]${if (takesServers) ""","redirectUri":"https://nadi.example/cb"""" else ""}}""", HttpStatusCode.OK, json)
+                        path.endsWith("/client") && request.method.value == "GET" ->
+                            respond("""{"providerName":"Notion","createUrl":"https://notion.example/apps","secretRequired":true,"redirectUri":"https://nadi.example/cb","clientId":null}""", HttpStatusCode.OK, json)
                         path == "/apps/connect" && refuseKey -> respond(
                             """{"code":"KEY_REFUSED","status":400,"message":"GitHub did not accept this key."}""", HttpStatusCode.BadRequest, json,
                         )
+                        path == "/skills/library" -> respond(library, HttpStatusCode.OK, json)
+                        path.endsWith("/document") -> respond("""{"content":"---\nname: notes\n---\nDo this.","body":"Do this."}""", HttpStatusCode.OK, json)
+                        path == "/skills/import/preview" -> respond(
+                            """{"name":"pack","source":"https://github.com/o/r@abc","digest":"d1","skills":[{"name":"menus","description":"Writes menus","files":2}],"notAdded":["1 hook"]}""", HttpStatusCode.OK, json,
+                        )
+                        path == "/skills/s1/bots" -> respond("""{"botIds":["b1"]}""", HttpStatusCode.OK, json)
+                        path == "/skills" -> respond("""{"code":"BAD_REQUEST","status":400,"message":"SKILL.md needs a description."}""", HttpStatusCode.BadRequest, json)
+                        path == "/apps/servers/test" -> respond("""{"status":"ok","tools":["search","read","write","list"]}""", HttpStatusCode.OK, json)
+                        path == "/apps/servers/s3" && request.method.value == "GET" ->
+                            respond("""{"id":"s3","name":"Company wiki","endpoint":"https://wiki.example/mcp","headerKeys":["X-Team"],"hasSecret":true,"revision":3}""", HttpStatusCode.OK, json)
+                        path.startsWith("/apps/servers") -> respond(account("s3", null, name = "Company wiki"), HttpStatusCode.OK, json)
                         path.endsWith("/bots") -> respond(account("s1", "notion", allBots = false, bots = listOf("b2")), HttpStatusCode.OK, json)
                         path.endsWith("/remove") -> {
                             accounts = emptyList()
@@ -106,6 +121,10 @@ class AppsUiTest {
             ),
         )
     }
+
+    private val library = """{"skills":[{"id":"s1","name":"notes","description":"Takes notes","kind":"yours","editable":true,"removable":true,"removesAlso":["minutes"],"everySpace":true,"botIds":["b1","b2"]},
+        {"id":"s2","name":"pdf","kind":"curated","category":"Documents","line":"Read PDFs","botIds":[]}],
+        "ready":[{"name":"pdf","category":"Documents","line":"Read PDFs","skillId":"s2"},{"name":"slides","category":"Documents","line":"Make slides"}],"taught":[{"id":"t1","name":"Post the menu","botId":"b1","botName":"Nadi"}]}"""
 
     private val bots = listOf(bot("b1", "Nadi"), bot("b2", "Writer"))
 
@@ -324,5 +343,164 @@ class AppsUiTest {
         onNodeWithText("Connected").assertExists()
         onNodeWithText("Use in Nadi").performClick()
         assertEquals(1, used)
+    }
+
+    private fun withApp(id: String, name: String, setup: String) = catalog.removeSuffix("]}") + "," + app(id, name, "engineering", connect = "web").removeSuffix("}") + ""","setup":$setup}]}"""
+
+    @Test
+    fun anAppOnAPersonsOwnServerAsksForItsAddress() = runComposeUiTest {
+        val server = Server(catalog = withApp("t3-code", "T3 Code", """{"kind":"address","signIn":true,"steps":["Open T3 Code."]}"""))
+        show(server)
+        waitUntilExactlyOneExists(hasText("T3 Code"), timeoutMillis = 10_000)
+        onNodeWithText("T3 Code").performClick()
+        waitUntilExactlyOneExists(hasText("Connect"), timeoutMillis = 10_000)
+        onNodeWithText("Connect").performClick()
+        waitUntilExactlyOneExists(hasText("Open T3 Code."), timeoutMillis = 10_000)
+        onNode(hasContentDescription("MCP URL") and hasSetTextAction()).performTextInput("http://pc.example/mcp")
+        waitUntilExactlyOneExists(hasText("Use an https:// URL."), timeoutMillis = 10_000)
+        onNode(hasContentDescription("MCP URL") and hasSetTextAction()).performTextReplacement("https://pc.example/mcp")
+        waitUntilDoesNotExist(hasText("Use an https:// URL."), timeoutMillis = 10_000)
+        onNodeWithText("Connect").performClick()
+        waitUntil(timeoutMillis = 5_000) { server.requests.any { it.startsWith("POST /apps/connect") && "https://pc.example/mcp" in it } }
+    }
+
+    @Test
+    fun anAppThatIsOnlyForTheWebSaysSo() = runComposeUiTest {
+        show(Server(catalog = withApp("other", "Other", """{"kind":"something_new"}""")))
+        waitUntilExactlyOneExists(hasText("Other"), timeoutMillis = 10_000)
+        onNodeWithText("Other").performClick()
+        waitUntilExactlyOneExists(hasText("Other is connected in the web app, as it needs more than a sign-in."), timeoutMillis = 10_000)
+        onNodeWithText("Connect").assertDoesNotExist()
+    }
+
+    @Test
+    fun anAccountThatNeedsAClientTakesOneHere() = runComposeUiTest {
+        val server = Server(listOf(account("s1", "notion", status = "needs_client")), takesServers = true)
+        show(server)
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        onNodeWithText("Notion").performClick()
+        waitUntilExactlyOneExists(hasText("Notion asks you to register an OAuth client before you can sign in."), timeoutMillis = 10_000)
+        onNodeWithText("Sign in").performClick()
+        waitUntilExactlyOneExists(hasText("https://nadi.example/cb"), timeoutMillis = 5_000)
+        onNode(hasContentDescription("Client ID") and hasSetTextAction()).performTextInput("id-1")
+        onNode(hasContentDescription("Client secret") and hasSetTextAction()).performTextInput("made-up")
+        onNodeWithText("Save and sign in").performClick()
+        waitUntil(timeoutMillis = 5_000) { server.requests.any { it.startsWith("""POST /apps/accounts/s1/client {"clientId":"id-1","clientSecret":"made-up"""") } }
+    }
+
+    @Test
+    fun anOlderServerTakesAClientOnTheWeb() = runComposeUiTest {
+        show(Server(listOf(account("s1", "notion", status = "needs_client"))))
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        onNodeWithText("Notion").performClick()
+        waitUntilExactlyOneExists(hasText("This account needs a change in the web app before bots can use it."), timeoutMillis = 10_000)
+    }
+
+    @Test
+    fun aCustomServerIsTestedAndSaved() = runComposeUiTest {
+        val server = Server(takesServers = true)
+        show(server)
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        onNodeWithText("Add custom").performClick()
+        waitUntilExactlyOneExists(hasText("Custom MCP server"), timeoutMillis = 10_000)
+        onNodeWithText("Custom MCP server").performClick()
+        waitUntilExactlyOneExists(hasText("Connect a custom MCP server"), timeoutMillis = 10_000)
+        onNode(hasContentDescription("Name") and hasSetTextAction()).performTextInput("Company wiki")
+        onNode(hasContentDescription("Server URL") and hasSetTextAction()).performTextInput("https://wiki.example/mcp")
+        onNodeWithText("Test connection").performClick()
+        waitUntilExactlyOneExists(hasText("Connected, 4 tools found"), timeoutMillis = 5_000)
+        onNodeWithText("search, read, write +1 more").assertExists()
+        // A change after the test says nothing of the new settings yet.
+        onNode(hasContentDescription("Server URL") and hasSetTextAction()).performTextReplacement("https://wiki.example/v2/mcp")
+        waitUntilDoesNotExist(hasText("Connected, 4 tools found"), timeoutMillis = 10_000)
+        server.accounts = listOf(account("s3", null, name = "Company wiki"))
+        onNodeWithText("Save").performClick()
+        waitUntil(timeoutMillis = 5_000) { server.requests.any { it == """POST /apps/servers {"name":"Company wiki","transport":"streamable_http","endpoint":"https://wiki.example/v2/mcp"}""" } }
+        waitUntilDoesNotExist(hasText("Connect a custom MCP server"), timeoutMillis = 10_000)
+    }
+
+    @Test
+    fun aCustomServersSettingsAreEditedWithTheRevisionTheyWereReadAt() = runComposeUiTest {
+        val server = Server(listOf(account("s3", null, name = "Company wiki").removeSuffix("}") + ""","editable":true}"""), takesServers = true)
+        val model = show(server)
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        model.showTab(AppsTab.CONNECTED)
+        waitUntilExactlyOneExists(hasText("Custom server"), timeoutMillis = 10_000)
+        onNodeWithText("Company wiki").performClick()
+        onNodeWithContentDescription("More for Company wiki, Company wiki").performClick()
+        onNodeWithText("Edit").performClick()
+        waitUntilExactlyOneExists(hasText("Advanced"), timeoutMillis = 5_000)
+        onNodeWithText("Advanced").performClick()
+        onNode(hasContentDescription("Header name") and hasSetTextAction()).performTextReplacement("X-Squad")
+        waitUntilExactlyOneExists(hasText("Enter a value for the renamed header."), timeoutMillis = 10_000)
+        onNode(hasContentDescription("Header name") and hasSetTextAction()).performTextReplacement("X-Team")
+        onNode(hasContentDescription("Server URL") and hasSetTextAction()).performTextReplacement("https://wiki.example/v2/mcp")
+        onNodeWithText("Save").performScrollTo().performClick()
+        val saved = """POST /apps/servers/s3 {"expectedRevision":3,"name":"Company wiki","transport":"streamable_http","endpoint":"https://wiki.example/v2/mcp","token":"","headerName":"X-Team","headerValue":"","""
+        waitUntil(timeoutMillis = 5_000) { server.requests.any { it.startsWith(saved) } }
+    }
+
+    private fun ComposeUiTest.showSkills(server: Server) = show(server).also { model ->
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        model.showTab(AppsTab.SKILLS)
+        waitUntilExactlyOneExists(hasText("Your skills"), timeoutMillis = 10_000)
+    }
+
+    @Test
+    fun theSkillsTabHasThePersonsOwnAndTheReadyMadeOnes() = runComposeUiTest {
+        showSkills(Server(takesServers = true))
+        onNodeWithText("Taught to Nadi").assertExists()
+        // One that is added shows once, with its check.
+        onNode(hasText("pdf") and hasStateDescription("Connected")).assertExists()
+        onNode(hasSetTextAction()).performTextInput("slid")
+        waitUntilDoesNotExist(hasText("notes"), timeoutMillis = 10_000)
+        onNodeWithText("slides").assertExists()
+    }
+
+    @Test
+    fun aSkillIsTurnedOffForOneBotAndRemovedWithWhatCameWithIt() = runComposeUiTest {
+        val server = Server(takesServers = true)
+        showSkills(server)
+        onNodeWithText("notes").performClick()
+        waitUntilExactlyOneExists(hasText("Do this."), timeoutMillis = 10_000)
+        onNode(androidx.compose.ui.test.isToggleable()).performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(androidx.compose.ui.test.isToggleable()).fetchSemanticsNodes().size == 1 || server.requests.any { it.startsWith("POST /skills/s1/bots") } }
+        onNodeWithText("Remove skill").performScrollTo().performClick()
+        waitUntilExactlyOneExists(hasText("Remove notes from every space?"), timeoutMillis = 10_000)
+        onNodeWithText("This also removes minutes, added with it.").assertExists()
+        onNodeWithText("Remove").performClick()
+        waitUntil(timeoutMillis = 5_000) { "POST /skills/s1/remove {}" in server.requests }
+    }
+
+    @Test
+    fun aGitHubRepoIsShownBeforeItIsAdded() = runComposeUiTest {
+        val server = Server(takesServers = true)
+        val model = showSkills(server)
+        model.add(AddCustom.SKILL_FROM_GITHUB)
+        waitUntilExactlyOneExists(hasText("Import from GitHub"), timeoutMillis = 10_000)
+        onNode(hasContentDescription("GitHub repo or folder") and hasSetTextAction()).performTextInput("github.com/o/r")
+        onNodeWithText("Preview").performClick()
+        waitUntilExactlyOneExists(hasText("Not added: 1 hook"), timeoutMillis = 10_000)
+        onNodeWithText("Writes menus\n2 files").assertExists()
+        onNodeWithText("Add").performClick()
+        waitUntil(timeoutMillis = 5_000) { """POST /skills/import {"source":"https://github.com/o/r@abc","digest":"d1"}""" in server.requests }
+    }
+
+    @Test
+    fun aSkillTheServerCannotReadSaysWhyAndStaysOpen() = runComposeUiTest {
+        val model = showSkills(Server(takesServers = true))
+        model.add(AddCustom.SKILL)
+        waitUntilExactlyOneExists(hasText("New skill"), timeoutMillis = 10_000)
+        onNodeWithText("Save").performClick()
+        waitUntilExactlyOneExists(hasText("SKILL.md needs a description."), timeoutMillis = 10_000)
+        onNodeWithText("New skill").assertExists()
+    }
+
+    @Test
+    fun anOlderServerHasNoSkillsTab() = runComposeUiTest {
+        show(Server())
+        waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
+        onNodeWithText("Skills").assertDoesNotExist()
+        onNodeWithText("Add custom").assertDoesNotExist()
     }
 }

@@ -78,4 +78,25 @@
     <string name="data_imported">Sudah diimport</string>
     <string name="data_not_export">Pilih fail zip yang dimuat turun oleh eksport.</string>
     <string name="passkey_offer">Tambah kunci laluan untuk log masuk lebih pantas?</string>
+
+    <string name="sharing_title">Perkongsian data AI</string>
+    <string name="sharing_needed">Semak perkongsian data AI dalam tetapan Akaun sebelum meneruskan.</string>
+    <string name="sharing_ask_title">Hantar data kepada %1$s?</string>
+    <string name="sharing_ask_model">Mesej, fail, arahan bot, memori dan kandungan aplikasi yang disambungkan dihantar untuk menjalankan bot anda.</string>
+    <string name="sharing_ask_voice">Rakaman anda dan teks yang anda mainkan dihantar untuk transkripsi dan pertuturan.</string>
+    <string name="sharing_ask_memory">Perbualan, nama dan carian dihantar untuk menyimpan dan mengingat semula konteks.</string>
+    <string name="sharing_ask_optional">Mesej, fail, arahan bot, memori dan kandungan aplikasi yang disambungkan dihantar apabila pembantu atau model sandaran menggunakannya. Bukan sekarang: bot dalam Space ini tidak akan menggunakannya.</string>
+    <string name="sharing_allow">Benarkan</string>
+    <string name="sharing_not_now">Bukan sekarang</string>
+    <string name="sharing_models">Model AI</string>
+    <string name="sharing_about_model">Mesej, sejarah chat, arahan bot, memori, lampiran, tangkapan skrin dan kandungan aplikasi yang disambungkan dihantar untuk menjalankan bot anda, termasuk rutin.</string>
+    <string name="sharing_about_voice">Rakaman anda dihantar untuk transkripsi, dan teks yang anda mainkan dihantar untuk menjana pertuturan.</string>
+    <string name="sharing_about_memory">Perbualan, nama, memori, carian serta ID bot dan Space dihantar untuk menyimpan dan mengingat semula konteks.</string>
+    <string name="sharing_policies">Dasar privasi</string>
+    <string name="sharing_none">Tiada perkhidmatan AI dikonfigurasi.</string>
+    <string name="sharing_load_failed">Tidak dapat memuatkan kebenaran.</string>
+    <string name="sharing_withdraw_all">Tarik balik semua kebenaran</string>
+    <string name="sharing_withdraw_title">Tarik balik semua kebenaran?</string>
+    <string name="sharing_withdraw">Tarik balik</string>
+    <string name="sharing_withdraw_body">Aplikasi berhenti menghantar data kepada perkhidmatan ini. Larian yang sedang berjalan dan rutin akan diteruskan sehingga anda hentikannya.</string>
 </resources>

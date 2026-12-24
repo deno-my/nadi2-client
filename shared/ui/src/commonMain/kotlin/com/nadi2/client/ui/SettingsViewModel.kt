@@ -18,6 +18,9 @@ import com.nadi2.client.ui.resources.settings_general
 import com.nadi2.client.ui.resources.settings_memory
 import com.nadi2.client.ui.resources.settings_models
 import com.nadi2.client.ui.resources.settings_vault
+import com.nadi2.client.ui.resources.settings_voice
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,8 +35,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
-import kotlin.uuid.ExperimentalUuidApi
-import kotlin.uuid.Uuid
 
 /** The chat switches kept in the account. Null in one says it was never chosen, or, when saving, that it stays. */
 @Immutable
@@ -79,6 +80,7 @@ enum class SettingsPage(val title: StringResource) {
     APPROVALS(Res.string.settings_approvals),
     VAULT(Res.string.settings_vault),
     MEMORY(Res.string.settings_memory),
+    VOICE(Res.string.settings_voice),
     BILLING(Res.string.settings_billing),
     ACTIVITY_LOG(Res.string.settings_activity_log),
 
@@ -96,7 +98,7 @@ enum class SettingsPage(val title: StringResource) {
 val DesktopSettingsPages: List<SettingsPage> = SettingsPage.entries - setOf(SettingsPage.ACCOUNT, SettingsPage.USAGE, SettingsPage.ARTIFACTS)
 
 /** The sections only a server that has them for an app can show; [SettingsUiState.served] are those. */
-val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.ACTIVITY_LOG)
+val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.ACTIVITY_LOG)
 
 /** A page over a phone's General. */
 enum class GeneralPage { LANGUAGE, TIME_ZONE }
