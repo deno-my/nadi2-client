@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Billing on an iPhone has Add credit under Purchased credit, whatever the plan, for whoever manages billing. It opens the App Store's amounts. While there is no plan, it says first that the credit can be used after subscribing.
+- Billing on an iPhone has Add credit beside the credit left, whatever the plan, for whoever manages billing. It opens the App Store's amounts. While there is no plan, it says first that the credit can be used after subscribing.
 - App Connect has More apps: a longer list to search and connect, for you or, for an owner or admin, the whole organization. Every bot can use them. Rename or disconnect an account, and see its tools.
 - App Connect links Telegram and Slack, so you can message your bots from there. Choose the bot and send it a code; a Mac also shows a QR code for your phone. A Slack workspace is added from a Mac or on the web.
 - App Connect is in a phone's Settings too, beside Artifacts. Back returns to Settings from there, and to the chats when it was opened beside search.
@@ -85,7 +85,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An iPhone purchase that leaves the workspace with two plans says so, and opens the subscriptions to cancel one.
 - When the subscription has ended, a chat says the bots are paused and offers Resubscribe to those who can manage the plan.
 - Billing says how many days of a trial are left.
-- Billing's credit has a card for each kind, numbered in the order they are used: the allowance, monthly and bonus credit (what expires first goes first), and purchased credit. Each says what is left and when it refills or expires. On a Mac monthly, bonus and purchased credit sit side by side. When the computer allowance is used up and credit is low, it says what a computer needs to start.
+- Billing shows the allowance, which is used first, and all other credit in one card: the total with Add credit, then monthly, bonus and purchased credit in the order they are used (what expires first goes first), each with when it refills or expires. An iPhone says the plan, when it renews and its status in one row. When the computer allowance is used up and credit is low, it says what a computer needs to start.
 - The time zone can be changed on an iPhone, both apps offer this device's zone, and the language is saved to the account.
 - The picture of your Google or Apple account shows in place of your initial.
 - Settings has five switches for chats: Send with Enter, Model picker in chat, Stream replies, Show tool activity and thinking, and Load web images automatically.
