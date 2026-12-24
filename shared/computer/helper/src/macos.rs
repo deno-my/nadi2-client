@@ -29,7 +29,9 @@ use core_graphics_types_01::geometry::{CGPoint, CGSize};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tokio::runtime::Runtime;
 
-use crate::belonging::{Listed, Middle, Order, Own, OwnWindows, of_the_process};
+use crate::belonging::{
+    self, Fit, Listed, Middle, Order, Own, OwnWindows, Shown, fit, not_on_screen, of_the_process,
+};
 use crate::desktop::{Answer, Bounds, Desktop, Focus, Permissions, Window, failed};
 use crate::protocol::{Code, Refusal};
 
@@ -151,12 +153,6 @@ fn frame(element: &AXUIElement) -> Option<Bounds> {
     })
 }
 
-/// The two lists of windows round in their own ways.
-fn same_place(a: Bounds, b: Bounds) -> bool {
-    let near = |a: i32, b: i32| a.abs_diff(b) <= 1;
-    near(a.x, b.x) && near(a.y, b.y) && near(a.width, b.width) && near(a.height, b.height)
-}
-
 fn application(pid: i32) -> AXUIElement {
     let app = AXUIElement::application(pid);
     let _ = app.set_messaging_timeout(TIMEOUT_SECONDS);
@@ -176,25 +172,31 @@ fn ax_windows(pid: i32) -> Answer<Vec<AXUIElement>> {
 
 /// Accessibility does not give a window's number, so this goes by its place, and by its title when two
 /// windows are in the same place. When that does not settle it, nothing is done.
-fn ax_window(window: &Window) -> Answer<AXUIElement> {
-    let mut here: Vec<AXUIElement> = ax_windows(window.pid)?
-        .into_iter()
-        .filter(|w| frame(w).is_some_and(|f| same_place(f, window.bounds)))
-        .collect();
-    if here.len() > 1 {
-        here.retain(|w| w.title().is_ok_and(|t| t == window.title.as_str()));
-    }
-    match (here.pop(), here.is_empty()) {
-        (Some(found), true) => Ok(found),
-        (Some(_), false) => Err(Refusal::new(
+fn ax_window(window: &Window, own: &[&Window]) -> Answer<AXUIElement> {
+    let mut all = ax_windows(window.pid)?;
+    let shown: Vec<Shown> = all.iter().map(placed).collect();
+    match fit(window, own, &shown) {
+        Fit::Same(at) if at.len() > 1 => Err(Refusal::new(
             Code::Ambiguous,
-            "Two windows of the app are in the same place with the same title",
+            "Two windows of the app are in the same place and cannot be told apart",
         )),
-        (None, _) => Err(Refusal::new(
+        Fit::Same(at) => Ok(all.swap_remove(at[0])),
+        Fit::Margin(i) => Ok(all.swap_remove(i)),
+        Fit::Nothing | Fit::Unclear(_) => Err(Refusal::new(
             Code::Ambiguous,
             "Accessibility does not show one window of the app at that place",
         )),
     }
+}
+
+/// The name axp-cu looks for when it picks the window to read. An alert has no title but is called "alert".
+fn name_for_reading(window: &AXUIElement) -> String {
+    [window.title(), window.description(), window.label_value()]
+        .into_iter()
+        .flatten()
+        .map(|name| name.to_string().trim().to_string())
+        .find(|name| !name.is_empty())
+        .unwrap_or_default()
 }
 
 fn focused_app() -> Answer<AXUIElement> {
@@ -226,11 +228,13 @@ fn element_at(x: i32, y: i32) -> Option<AXUIElement> {
     }
 }
 
-/// A window as Accessibility lists it, with its place and title.
-struct Shown {
-    place: Option<Bounds>,
-    title: String,
-    listed: Listed,
+/// Only what `fit` needs.
+fn placed(window: &AXUIElement) -> Shown {
+    Shown {
+        place: frame(window),
+        title: window.title().map(|t| t.to_string()).unwrap_or_default(),
+        listed: Listed::default(),
+    }
 }
 
 fn shown(window: &AXUIElement, target: Option<&AXUIElement>) -> Shown {
@@ -240,33 +244,14 @@ fn shown(window: &AXUIElement, target: Option<&AXUIElement>) -> Shown {
         .and_then(|v| v.downcast::<CFBoolean09>())
         .is_some_and(bool::from);
     Shown {
-        place: frame(window),
-        title: window.title().map(|t| t.to_string()).unwrap_or_default(),
         listed: Listed {
             role: role(window),
             subrole: window.subrole().map(|s| s.to_string()).unwrap_or_default(),
             modal,
             is_target: target == Some(window),
         },
+        ..placed(window)
     }
-}
-
-/// The listed windows that `window` can be: those at its place, and of these the ones with its title if
-/// there are any.
-fn listed_as(window: &Window, all: &[Shown]) -> Vec<Listed> {
-    let here: Vec<&Shown> = all
-        .iter()
-        .filter(|s| {
-            s.place
-                .is_some_and(|place| same_place(place, window.bounds))
-        })
-        .collect();
-    let titled = |s: &&&Shown| s.title == window.title;
-    let by_title = here.iter().any(|s| titled(&s));
-    here.iter()
-        .filter(|s| !by_title || titled(s))
-        .map(|s| s.listed.clone())
-        .collect()
 }
 
 type Info = CFDictionary<CFString, CFType>;
@@ -331,6 +316,10 @@ fn windows_and_layers() -> Answer<Vec<(Window, i32)>> {
         .collect()
 }
 
+fn of_process<'a>(pid: i32, windows: impl IntoIterator<Item = &'a Window>) -> Vec<&'a Window> {
+    windows.into_iter().filter(|w| w.pid == pid).collect()
+}
+
 impl Desktop for Mac {
     fn platform(&self) -> &'static str {
         "macos"
@@ -368,7 +357,8 @@ impl Desktop for Mac {
         if !all && !own.iter().any(|(order, w, _)| may_belong(*order, w)) {
             return Ok(OwnWindows::default());
         }
-        let root = match ax_window(target) {
+        let own_windows: Vec<&Window> = own.iter().map(|(_, window, _)| *window).collect();
+        let root = match ax_window(target, &own_windows) {
             Ok(root) => Some(root),
             // An explanation is wanted most when something is not as it should be.
             Err(_) if all => None,
@@ -398,30 +388,27 @@ impl Desktop for Mac {
             .into_iter()
             .filter(|(order, window, _)| all || may_belong(*order, window))
             .map(|(order, window, layer)| {
-                let listed = listed_as(window, &shown);
-                let look = listed.is_empty() && may_belong(order, window);
-                Own {
-                    layer,
-                    is_menu: layer == MENU_LAYER,
-                    order,
-                    middle: look.then(|| middle(window)),
-                    listed,
-                    window: window.clone(),
-                }
+                let is_menu = layer == MENU_LAYER;
+                Own::new(
+                    (order, window, layer),
+                    is_menu,
+                    &own_windows,
+                    &shown,
+                    || middle(window),
+                )
             })
-            .collect();
-        let not_on_screen = shown
-            .into_iter()
-            .filter(|s| {
-                let here = |own: &Own| s.place.is_some_and(|p| same_place(p, own.window.bounds));
-                !on_screen.iter().any(here)
-            })
-            .map(|s| (s.place, s.listed))
             .collect();
         Ok(OwnWindows {
             on_screen,
-            not_on_screen,
+            not_on_screen: not_on_screen(&own_windows, shown),
         })
+    }
+
+    fn frame(&self, window: &Window) -> Answer<Bounds> {
+        let windows = windows_and_layers()?;
+        let own = of_process(window.pid, windows.iter().map(|(w, _)| w));
+        let shown: Vec<Shown> = ax_windows(window.pid)?.iter().map(placed).collect();
+        belonging::frame(window, &own, &shown)
     }
 
     fn focus(&self, windows: &[Window]) -> Answer<Focus> {
@@ -429,19 +416,15 @@ impl Desktop for Mac {
         let pid = app.pid().map_err(|e| ax(&e))?;
         let window = app.focused_window().ok().and_then(|focused| {
             let _ = focused.set_messaging_timeout(TIMEOUT_SECONDS);
-            let place = frame(&focused)?;
-            let mut here: Vec<&Window> = windows
-                .iter()
-                .filter(|w| w.pid == pid && !w.invisible && same_place(w.bounds, place))
-                .collect();
-            if here.len() > 1 {
-                let title = focused.title().map(|t| t.to_string()).unwrap_or_default();
-                here.retain(|w| w.title == title);
-            }
-            match here.as_slice() {
-                [only] => Some(only.id),
-                _ => None,
-            }
+            let own = of_process(pid, windows);
+            // One that is not listed, such as a sheet, is looked for by its own place.
+            let mut all = ax_windows(pid).ok()?;
+            let at = all.iter().position(|w| *w == focused).unwrap_or_else(|| {
+                all.push(focused);
+                all.len() - 1
+            });
+            let shown: Vec<Shown> = all.iter().map(placed).collect();
+            belonging::window_of(at, &own, &shown)
         });
         Ok(Focus { pid, window })
     }
@@ -461,17 +444,23 @@ impl Desktop for Mac {
 
     fn read(&mut self, window: &Window) -> Answer<A11ySnapshot> {
         self.known.remove(&window.id);
-        let root = ax_window(window)?;
+        let windows = windows_and_layers()?;
+        let own = of_process(window.pid, windows.iter().map(|(w, _)| w));
+        let root = ax_window(window, &own)?;
+        // By Accessibility's own frame and name. A larger one would overlap the window behind an alert more
+        // than the alert, and axp-cu would read that window.
+        let place = frame(&root).unwrap_or(window.bounds);
         let bounds = Rect {
-            x: window.bounds.x,
-            y: window.bounds.y,
-            width: window.bounds.width.unsigned_abs(),
-            height: window.bounds.height.unsigned_abs(),
+            x: place.x,
+            y: place.y,
+            width: place.width.unsigned_abs(),
+            height: place.height.unsigned_abs(),
         };
+        let name = name_for_reading(&root);
         let controls = new_native_a11y_cache();
-        let tree = read_a11y_for_window(&controls, window.pid, &window.title, Some(bounds))
+        let tree = read_a11y_for_window(&controls, window.pid, &name, Some(bounds))
             .map_err(|e| failed("Reading the controls", &e))?;
-        // axp-cu picks the window by title first. It must have picked this one.
+        // axp-cu picks the window by name first. It must have picked this one.
         let some: Vec<AXUIElement> = controls
             .read()
             .map(|all| all.values().take(ASKED).cloned().collect())
@@ -552,44 +541,6 @@ mod tests {
     use super::*;
 
     // Nothing here may read, capture or control the real desktop.
-
-    #[test]
-    fn the_same_window_in_both_lists_may_differ_by_rounding() {
-        let place = |x, width| Bounds {
-            x,
-            y: 0,
-            width,
-            height: 10,
-        };
-        assert!(same_place(place(5, 100), place(6, 99)));
-        assert!(!same_place(place(5, 100), place(7, 100)));
-    }
-
-    #[test]
-    fn windows_in_one_place_are_told_apart_by_title_or_not_at_all() {
-        let window = crate::demo::window(1, 1, [0, 0, 9, 9]);
-        let shown = |title: &str, modal| Shown {
-            place: Some(window.bounds),
-            title: title.into(),
-            listed: Listed {
-                modal,
-                ..Listed::default()
-            },
-        };
-        let modal = |all: &[Shown]| -> Vec<bool> {
-            let listed = listed_as(&window, all);
-            listed.into_iter().map(|l| l.modal).collect()
-        };
-        let other = || shown("Other", false);
-        assert_eq!(modal(&[other(), shown("Window 1", true)]), [true]);
-        assert_eq!(modal(&[other(), shown("Another", true)]), [false, true]);
-        assert_eq!(modal(&[other()]), [false]);
-        let elsewhere = Shown {
-            place: None,
-            ..shown("Window 1", true)
-        };
-        assert!(modal(&[elsewhere]).is_empty());
-    }
 
     #[test]
     fn a_process_is_told_apart_by_its_start() {

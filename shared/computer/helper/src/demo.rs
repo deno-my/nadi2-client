@@ -8,7 +8,9 @@ use axp_cu::{
     PixelFormat, RawFrame,
 };
 
-use crate::belonging::{Listed, Middle, Own, OwnWindows, of_the_process};
+use crate::belonging::{
+    self, Fit, Listed, Middle, Own, OwnWindows, Shown, fit, not_on_screen, of_the_process,
+};
 use crate::desktop::{Answer, Bounds, Desktop, Focus, Permissions, Window};
 use crate::protocol::{Code, Refusal};
 
@@ -24,8 +26,12 @@ pub struct State {
     pub permissions: Permissions,
     /// Front to back.
     pub windows: Vec<Window>,
-    /// The windows Accessibility lists, by number. The target is always listed.
+    /// The windows Accessibility lists, by number and in the same place as on the screen.
     pub listed: Vec<(u32, Listed)>,
+    /// Those it lists in a place of their own.
+    pub placed: Vec<Shown>,
+    /// Where Accessibility lists the target, when that is not the same place.
+    pub target_place: Option<Bounds>,
     /// What the middle of a window leads to that is not listed.
     pub middles: Vec<(u32, Middle)>,
     pub menus: Vec<u32>,
@@ -100,6 +106,8 @@ impl Default for Demo {
                 window(DECOY, OTHER_APP, [100, 100, 400, 300]),
             ],
             listed: Vec::new(),
+            placed: Vec::new(),
+            target_place: None,
             middles: Vec::new(),
             menus: Vec::new(),
             started: vec![(APP, STARTED), (OTHER_APP, STARTED)],
@@ -119,6 +127,32 @@ impl Default for Demo {
             sent: Vec::new(),
             after: VecDeque::new(),
         })))
+    }
+}
+
+impl State {
+    /// What Accessibility lists of one app.
+    fn shown(&self, pid: i32) -> Vec<Shown> {
+        let main = if pid == APP { TARGET } else { DECOY };
+        let main = (main, listed("AXStandardWindow", false));
+        let mut all: Vec<Shown> = std::iter::once(&main)
+            .chain(&self.listed)
+            .map(|(id, listed)| {
+                let window = self.windows.iter().find(|w| w.id == *id);
+                Shown {
+                    place: window.map(|w| w.bounds),
+                    title: window.map(|w| w.title.clone()).unwrap_or_default(),
+                    listed: listed.clone(),
+                }
+            })
+            .collect();
+        if pid == APP && self.target_place.is_some() {
+            all[0].place = self.target_place;
+        }
+        if pid == APP {
+            all.extend(self.placed.iter().cloned());
+        }
+        all
     }
 }
 
@@ -190,40 +224,41 @@ impl Desktop for Demo {
     fn own_windows(&self, target: &Window, _all: bool) -> Answer<OwnWindows> {
         let state = self.state();
         let windows: Vec<(Window, i32)> = state.windows.iter().map(|w| (w.clone(), 0)).collect();
-        let the_target = Listed {
-            is_target: true,
-            ..listed("AXStandardWindow", false)
+        let own = of_the_process(target, &windows);
+        let own_windows: Vec<&Window> = own.iter().map(|(_, window, _)| *window).collect();
+        let mut shown = state.shown(target.pid);
+        shown[0].listed.is_target = match fit(target, &own_windows, &shown) {
+            Fit::Same(at) => at.contains(&0),
+            Fit::Margin(i) => i == 0,
+            Fit::Nothing | Fit::Unclear(_) => false,
         };
-        let on_screen: Vec<Own> = of_the_process(target, &windows)
+        let on_screen: Vec<Own> = own
             .into_iter()
-            .map(|(order, window, layer)| Own {
-                layer,
-                is_menu: state.menus.contains(&window.id),
-                order,
-                listed: std::iter::once(&(target.id, the_target.clone()))
-                    .chain(&state.listed)
-                    .filter(|(id, _)| *id == window.id)
-                    .map(|(_, listed)| listed.clone())
-                    .collect(),
-                middle: state
-                    .middles
-                    .iter()
-                    .find(|(id, _)| *id == window.id)
-                    .map(|(_, middle)| *middle),
-                window: window.clone(),
+            .map(|(order, window, layer)| {
+                let middle = state.middles.iter().find(|(id, _)| *id == window.id);
+                Own::new(
+                    (order, window, layer),
+                    state.menus.contains(&window.id),
+                    &own_windows,
+                    &shown,
+                    || middle.map_or(Middle::Elsewhere, |(_, middle)| *middle),
+                )
             })
-            .collect();
-        let shown = |id: u32| windows.iter().any(|(w, _)| w.id == id);
-        let not_on_screen = state
-            .listed
-            .iter()
-            .filter(|(id, _)| !shown(*id))
-            .map(|(_, listed)| (None, listed.clone()))
             .collect();
         Ok(OwnWindows {
             on_screen,
-            not_on_screen,
+            not_on_screen: not_on_screen(&own_windows, shown),
         })
+    }
+
+    fn frame(&self, window: &Window) -> Answer<Bounds> {
+        let state = self.state();
+        let own: Vec<&Window> = state
+            .windows
+            .iter()
+            .filter(|w| w.pid == window.pid)
+            .collect();
+        belonging::frame(window, &own, &state.shown(window.pid))
     }
 
     fn focus(&self, _windows: &[Window]) -> Answer<Focus> {

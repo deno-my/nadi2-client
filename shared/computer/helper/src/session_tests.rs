@@ -4,9 +4,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::belonging::{Listed, Middle};
+use crate::belonging::{Listed, Middle, Shown};
 use crate::demo::{APP, DECOY, Demo, OTHER_APP, STARTED, State, TARGET, listed, node, window};
-use crate::desktop::{Focus, Permissions};
+use crate::desktop::{Bounds, Focus, Permissions};
 use crate::protocol::parse;
 
 struct Rig {
@@ -674,4 +674,207 @@ fn windows_are_not_explained_unless_the_helper_was_started_for_it() {
         rig.refused("explain", json!({"target": 1})),
         Code::BadRequest
     );
+}
+
+fn place([x, y, width, height]: [i32; 4]) -> Bounds {
+    Bounds {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
+fn shown(bounds: [i32; 4], listed: Listed) -> Shown {
+    Shown {
+        place: Some(place(bounds)),
+        title: String::new(),
+        listed,
+    }
+}
+
+const ALERT: [i32; 4] = [830, 220, 260, 202];
+const ALERT_WITH_MARGIN: [i32; 4] = [755, 145, 410, 352];
+
+/// The alert of the real run on 24 December: a full-screen target, and the alert 75 points larger on every
+/// side for the window server than for Accessibility.
+fn alert(state: &mut State) {
+    state.windows.retain(|w| w.id != 12);
+    state.windows[0].bounds = place([0, 0, 1920, 1080]);
+    state.windows.insert(0, window(12, APP, ALERT_WITH_MARGIN));
+    state.placed = vec![shown(ALERT, listed("AXDialog", true))];
+}
+
+#[test]
+fn an_alert_with_a_clear_margin_is_read_pressed_clicked_and_typed_in() {
+    let mut rig = Rig::new();
+    {
+        let mut state = rig.demo.state();
+        alert(&mut state);
+        let button = node("AXButton", "Alert button", [846, 378, 228, 28]);
+        state.nodes.push((12, button));
+        state.focus.window = Some(12);
+    }
+    let list = rig.call("windows", json!({})).unwrap();
+    assert_eq!(list["windows"][0]["belongs_as"], "dialog");
+    assert_eq!(list["windows"][0]["bounds"], json!(ALERT));
+
+    let button = rig.seen("Alert button");
+    rig.call("press", json!({"target": 1, "control": button}))
+        .unwrap();
+    let look = json!({"target": 1, "window": 12, "max_width": 0, "quality": 50});
+    let picture = rig.call("screenshot", look).unwrap();
+    assert_eq!(
+        (&picture["width"], &picture["height"]),
+        (&json!(260), &json!(202)),
+        "without the margin"
+    );
+    let click = rig.click_at(&picture, 960, 392);
+    rig.call("click", click).unwrap();
+    // The same place, as a pixel of the picture.
+    let mut click = rig.click_at(&picture, 130, 172);
+    click["image"] = json!([260, 202]);
+    rig.call("click", click).unwrap();
+    rig.call("type", typed("x")).unwrap();
+    let expected = [
+        "press 12 Alert button",
+        "click 960,392 Left",
+        "click 960,392 Left",
+        "type x",
+    ];
+    assert_eq!(rig.sent(), expected);
+}
+
+#[test]
+fn the_clear_margin_of_an_alert_is_neither_the_alert_nor_the_target() {
+    let mut rig = Rig::new();
+    alert(&mut rig.demo.state());
+    let target = rig.picture();
+    let look = json!({"target": 1, "window": 12, "max_width": 0, "quality": 50});
+    let of_alert = rig.call("screenshot", look).unwrap();
+    for (x, y) in [(829, 300), (1090, 300), (900, 219), (900, 422), (760, 150)] {
+        let click = rig.click_at(&of_alert, x, y);
+        assert_eq!(rig.refused("click", click), Code::OutsideWindow);
+        let click = rig.click_at(&target, x, y);
+        assert_eq!(rig.refused("click", click), Code::Covered);
+        let scroll = json!({"target": 1, "x": x, "y": y, "clicks": 1});
+        assert_eq!(rig.refused("scroll", scroll), Code::Covered);
+    }
+    assert!(rig.sent().is_empty());
+    // Just inside the alert, and just outside its margin.
+    for (x, y) in [(830, 220), (1089, 421), (754, 300)] {
+        let scroll = json!({"target": 1, "x": x, "y": y, "clicks": 1});
+        rig.call("scroll", scroll).unwrap();
+    }
+}
+
+#[test]
+fn a_window_with_a_clear_margin_counts_only_when_it_is_certain_which_one_it_is() {
+    assert_eq!(counted(alert), "dialog");
+    let dialog = || listed("AXDialog", true);
+
+    let uneven = not_counted(|s| {
+        alert(s);
+        s.placed = vec![shown([830, 223, 260, 202], dialog())];
+    });
+    assert_eq!(uneven, "leads_elsewhere");
+    let two_listed = not_counted(|s| {
+        alert(s);
+        s.placed.push(shown([800, 190, 320, 262], dialog()));
+    });
+    assert_eq!(two_listed, "ambiguous", "although both are dialogs");
+    let two_in_one_place = not_counted(|s| {
+        alert(s);
+        s.placed.push(s.placed[0].clone());
+    });
+    assert_eq!(two_in_one_place, "ambiguous");
+    let two_on_screen = not_counted(|s| {
+        alert(s);
+        s.windows.push(window(13, APP, [800, 190, 320, 262]));
+    });
+    assert_eq!(two_on_screen, "ambiguous");
+    let of_another = not_counted(|s| {
+        alert(s);
+        s.windows.push(window(13, APP, ALERT));
+    });
+    assert_eq!(of_another, "ambiguous", "it is listed for window 13");
+    let ordinary = not_counted(|s| {
+        alert(s);
+        s.placed = vec![shown(ALERT, listed("AXStandardWindow", false))];
+    });
+    assert_eq!(ordinary, "ordinary_window");
+    let behind = not_counted(|s| {
+        alert(s);
+        s.windows.swap(0, 1);
+    });
+    assert_eq!(behind, "behind_target");
+    let other_title = not_counted(|s| {
+        alert(s);
+        s.placed[0].title = "Another".into();
+    });
+    assert_eq!(other_title, "leads_elsewhere");
+    let too_wide = not_counted(|s| {
+        alert(s);
+        s.placed = vec![shown([856, 246, 208, 150], dialog())];
+    });
+    assert_eq!(too_wide, "leads_elsewhere", "101 points");
+}
+
+#[test]
+fn a_window_of_another_process_in_the_place_of_an_alert_does_not_count() {
+    let mut rig = Rig::new();
+    {
+        let mut state = rig.demo.state();
+        alert(&mut state);
+        state.windows[0].pid = OTHER_APP;
+        state.owner = Some(OTHER_APP);
+    }
+    let list = rig.call("windows", json!({})).unwrap();
+    assert_eq!(list["windows"][0]["belongs_as"], Value::Null);
+    let look = json!({"target": 1, "window": 12, "max_width": 0, "quality": 50});
+    assert_eq!(rig.refused("screenshot", look), Code::WrongTarget);
+    let scroll = json!({"target": 1, "x": 960, "y": 300, "clicks": 1});
+    assert_eq!(rig.refused("scroll", scroll), Code::Covered);
+}
+
+#[test]
+fn a_target_with_a_clear_margin_works_and_its_margin_does_not() {
+    let mut rig = Rig::new();
+    // Listed 20 points further in than the window server has it.
+    rig.demo.state().target_place = Some(place([120, 120, 360, 260]));
+    assert_eq!(rig.open(), Ok(json!({"target": 2})));
+    let list = rig.call("windows", json!({})).unwrap();
+    assert_eq!(list["windows"][0]["bounds"], json!([120, 120, 360, 260]));
+    let look = json!({"target": 2, "max_width": 0, "quality": 50});
+    let picture = rig.call("screenshot", look).unwrap();
+    assert_eq!(picture["width"], 360);
+    let at = |x: i32, y: i32| json!({"target": 2, "frame": picture["frame"], "x": x, "y": y, "button": "left"});
+    rig.call("click", at(150, 130)).unwrap();
+    assert_eq!(rig.refused("click", at(110, 130)), Code::OutsideWindow);
+    let scroll = json!({"target": 2, "x": 110, "y": 130, "clicks": 1});
+    assert_eq!(rig.refused("scroll", scroll), Code::OutsideWindow);
+    assert_eq!(rig.sent(), ["click 150,130 Left"]);
+}
+
+#[test]
+fn a_target_that_cannot_be_matched_is_not_clicked() {
+    let mut rig = Rig::new();
+    rig.demo.state().target_place = Some(place([120, 130, 360, 200]));
+    let picture = rig.picture();
+    let click = rig.click_at(&picture, 150, 140);
+    assert_eq!(rig.refused("click", click), Code::Ambiguous);
+    assert_eq!(rig.refused("scroll", scroll()), Code::Ambiguous);
+    assert!(rig.sent().is_empty());
+}
+
+#[test]
+fn an_alert_that_moves_at_the_last_moment_stops_the_input() {
+    let mut rig = Rig::new();
+    alert(&mut rig.demo.state());
+    rig.demo.after("focus", |state| {
+        state.windows[0].bounds.x += 10;
+    });
+    let scroll = json!({"target": 1, "x": 960, "y": 300, "clicks": 1});
+    assert_eq!(rig.refused("scroll", scroll), Code::Stale);
+    assert!(rig.sent().is_empty());
 }

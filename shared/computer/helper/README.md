@@ -14,7 +14,7 @@ One JSON object per line, at most 1 MiB. `v` is the version, 1. Answers can come
 {"v":1,"id":7,"error":{"code":"not_in_front","message":"…"}}
 ```
 
-A request with a field that is not known is refused. Bounds are `[x, y, width, height]` in screen points.
+A request with a field that is not known is refused. Bounds are `[x, y, width, height]` in screen points. Those of the target, and of the listed windows that belong to it, are without a clear margin (see the window rule).
 
 | Method | Params | Answer |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 
 Codes: `bad_request`, `unsupported_version`, `no_permission`, `wrong_target`, `window_gone`, `window_changed`, `not_in_front`, `covered`, `outside_window`, `stale`, `not_found`, `ambiguous`, `user_took_over`, `cancelled`, `dropped`, `failed`.
 
-Started with `--explain`, the helper also answers `explain` with a `target`: for each window of the target's process its layer, order, bounds, what Accessibility lists it as, and why it was counted or not. It gives no titles. Only the pilot does this, with its own test windows.
+Started with `--explain`, the helper also answers `explain` with a `target`: for each window of the target's process its layer, order, bounds, its frame without a clear margin, what Accessibility lists it as, and why it was counted or not. It gives no titles. Only the pilot does this, with its own test windows.
 
 ## The window rule
 
@@ -55,13 +55,30 @@ A window belongs to the target when it is of the same process, is in front of it
 
 macOS puts a window at level 8 while `NSApp.runModal` runs it, whatever level it had. So the modal dialog of a window that is itself on a higher level ends up behind that window, and does not belong. Ordinary windows are at level 0.
 
-`src/belonging.rs` has this rule.
+### Which listed window it is
+
+Accessibility gives no window number, so a window on the screen is matched to a listed one by its place, within 1 point, and by its title when several are there.
+
+Some windows are larger for the window server than for Accessibility. An alert of macOS 27 has a clear margin of 75 points on every side. When nothing is listed in the same place, a listed window inside it counts, but only when all of this holds:
+
+- the margin is the same on all four sides, within 1 point, and at most 100 points
+- their titles do not contradict each other
+- it is the only listed window that fits, and it fits no other window of the app on the screen
+
+If two fit, the window does not belong (`ambiguous`). It still has to be modal or a dialog, of the same process, and in front of the target.
+
+The place Accessibility gives is the one that is used: pictures are cut to it, and a click or scroll in the margin is refused, for the target too. To cover something, a window counts with its margin, because it is not known who gets a click there. A click or scroll is also refused as `ambiguous` when the target itself cannot be matched.
+
+Menus, sheets and popovers are not listed, so a margin around one of them is not noticed.
+
+`src/belonging.rs` has these rules.
 
 When a window cannot be matched to one Accessibility window for certain, the action is refused as `ambiguous`.
 
 ## Out of date
 
 - A control is read again right before it is used. Its id, role, name and bounds must be what the app saw.
+- A window that moved since the check before the input is refused.
 - A click names the screenshot it was chosen on. The window is captured again, and the area around the place must look the same.
 - `cancel`, `open`, `close`, a changed window and a person's hand on the mouse drop the actions that wait.
 

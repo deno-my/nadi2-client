@@ -16,8 +16,9 @@ use axp_cu::{
 use base64::Engine;
 use serde_json::{Value, json};
 
-use crate::belonging::Kind;
-use crate::desktop::{Answer, Desktop, Window, failed};
+use crate::belonging::{Kind, Related};
+use crate::crop::cut;
+use crate::desktop::{Answer, Bounds, Desktop, Window, failed};
 use crate::protocol::{
     Call, Click, Code, Controls, Explain, Fill, Hotkey, Open, Pick, Press, Refusal, Screenshot,
     Scroll, Seen, Type, VERSION,
@@ -170,10 +171,12 @@ impl<D: Desktop> Session<D> {
     fn windows(&self) -> Answer<Value> {
         let windows = self.desktop.windows()?;
         let mut related = Vec::new();
+        let mut of_target = None;
         if let Some(target) = &self.target
             && let Ok(window) = self.identified(target, &windows)
         {
             related = self.desktop.belonging(window)?;
+            of_target = self.desktop.frame(window).ok().map(|f| (window.id, f));
         }
         let list: Vec<Value> = windows
             .iter()
@@ -181,15 +184,17 @@ impl<D: Desktop> Session<D> {
             .filter_map(|w| {
                 // Without it the window could not be opened.
                 let started = self.desktop.process_start(w.pid)?;
-                let kind = related.iter().find(|(id, _)| *id == w.id).map(|r| r.1);
+                let own = related.iter().find(|r| r.id == w.id);
+                let target = of_target.filter(|(id, _)| *id == w.id).map(|(_, f)| f);
+                let bounds = own.map(|r| r.frame).or(target).unwrap_or(w.bounds);
                 Some(json!({
                     "window": w.id,
                     "pid": w.pid,
                     "started_ms": started,
                     "app": w.app,
                     "title": w.title,
-                    "bounds": w.bounds.as_array(),
-                    "belongs_as": kind,
+                    "bounds": bounds.as_array(),
+                    "belongs_as": own.map(|r| r.kind),
                 }))
             })
             .collect();
@@ -271,10 +276,7 @@ impl<D: Desktop> Session<D> {
         self.opened(ask.target)?;
         self.need_screen_recording()?;
         let window = ask.window.unwrap_or(self.opened(ask.target)?.id);
-        self.check_window(window)?;
-        let raw = self.desktop.capture(window)?;
-        // The number could have passed to another window meanwhile.
-        self.check_window(window)?;
+        let raw = self.capture(window)?;
 
         let target = self.opened_mut(ask.target)?;
         if let Some(since) = ask.since
@@ -389,7 +391,7 @@ impl<D: Desktop> Session<D> {
         let (x, y) = display.to_input_coords(ask.x, ask.y, space, size);
 
         self.check(Place::At(x, y, Some(window)), stop)?;
-        let now = self.desktop.capture(window)?;
+        let now = self.capture(window)?;
         let target = self.opened(ask.target)?;
         let frame = target.frames.iter().find(|f| f.number == ask.frame);
         let same = frame.is_some_and(|before| {
@@ -491,24 +493,50 @@ impl<D: Desktop> Session<D> {
         Ok(window)
     }
 
-    /// Whether `id` is the target or belongs to it, now.
-    fn check_window(&self, id: u32) -> Answer<(Window, Vec<Window>)> {
+    /// A picture of the target or of a window that belongs to it, without a clear margin around it.
+    fn capture(&mut self, id: u32) -> Answer<RawFrame> {
+        let window = self.check_window(id)?;
+        let frame = self.frame_of(&window)?;
+        let raw = self.desktop.capture(id)?;
+        // The number could have passed to another window meanwhile, or the window could have moved.
+        let now = self.check_window(id)?;
+        let part = if now.bounds == window.bounds {
+            cut(raw, window.bounds, frame)
+        } else {
+            None
+        };
+        part.ok_or_else(|| Refusal::new(Code::Stale, "The window moved during the capture"))
+    }
+
+    /// Where the target or a window that belongs to it is, without a clear margin around it.
+    fn frame_of(&self, window: &Window) -> Answer<Bounds> {
+        let target = self.target.as_ref().ok_or_else(wrong_target)?;
+        if window.id == target.id {
+            return match self.desktop.frame(window) {
+                // It can still be looked at: the number says which window it is.
+                Err(e) if e.code == Code::Ambiguous => Ok(window.bounds),
+                frame => frame,
+            };
+        }
+        let target = self.check_window(target.id)?;
+        let related = self.desktop.belonging(&target)?;
+        let found = related.iter().find(|r| r.id == window.id);
+        found.map(|r| r.frame).ok_or_else(not_ours)
+    }
+
+    /// The window of this number, if it is the target or belongs to it, now.
+    fn check_window(&self, id: u32) -> Answer<Window> {
         let target = self.target.as_ref().ok_or_else(wrong_target)?;
         let windows = self.desktop.windows()?;
         let window = self.identified(target, &windows)?.clone();
         if id == window.id {
-            return Ok((window, windows));
+            return Ok(window);
         }
         let related = self.desktop.belonging(&window)?;
         let found = windows.iter().find(|w| w.id == id);
         match found {
-            Some(found) if related.iter().any(|(other, _)| *other == id) => {
-                Ok((found.clone(), windows))
-            }
-            Some(_) => {
-                let message = "That window does not belong to the target";
-                Err(Refusal::new(Code::WrongTarget, message))
-            }
+            Some(found) if related.iter().any(|r| r.id == id) => Ok(found.clone()),
+            Some(_) => Err(not_ours()),
             None => {
                 let message = "That window is not on the screen any more";
                 Err(Refusal::new(Code::WindowGone, message))
@@ -524,7 +552,7 @@ impl<D: Desktop> Session<D> {
         let window = self.identified(target, &windows)?;
 
         let expected = match place {
-            Place::Inside(id) => self.check_window(id)?.0,
+            Place::Inside(id) => self.check_window(id)?,
             Place::At(x, y, wanted) => {
                 let hit = self.window_at(x, y, window, &windows)?;
                 if wanted.is_some_and(|wanted| wanted != hit.id) {
@@ -537,12 +565,11 @@ impl<D: Desktop> Session<D> {
                 let focus = self.in_front(&windows)?;
                 let related = self.desktop.belonging(window)?;
                 let ours = |id: u32| {
-                    let takes_keys =
-                        |(other, kind): &(u32, Kind)| *other == id && *kind != Kind::Menu;
+                    let takes_keys = |r: &Related| r.id == id && r.kind != Kind::Menu;
                     id == window.id || related.iter().any(takes_keys)
                 };
                 let focused = focus.filter(|id| ours(*id)).ok_or_else(not_in_front)?;
-                self.check_window(focused)?.0
+                self.check_window(focused)?
             }
         };
 
@@ -554,10 +581,14 @@ impl<D: Desktop> Session<D> {
             let message = "The window is not on the screen any more";
             return Err(Refusal::new(Code::WindowGone, message));
         }
-        if let Place::At(x, y, _) = place
-            && top_at(x, y, &now).map(|w| w.id) != Some(expected.id)
-        {
-            return Err(covered_or_outside(x, y, Some(expected.id), &now));
+        if let Place::At(x, y, _) = place {
+            if top_at(x, y, &now).map(|w| w.id) != Some(expected.id) {
+                return Err(covered_or_outside(x, y, Some(expected.id), &now));
+            }
+            // Its frame without the margin was worked out for the place it was in.
+            if same.is_none_or(|w| w.bounds != expected.bounds) {
+                return Err(Refusal::new(Code::Stale, "The window moved"));
+            }
         }
         stop.check()
     }
@@ -580,9 +611,16 @@ impl<D: Desktop> Session<D> {
         if hit.pid != target.pid {
             return Err(refused());
         }
-        if hit.id != target.id {
+        // A clear margin belongs to no window, and it is not known who gets a click there.
+        if hit.id == target.id {
+            if !self.desktop.frame(target)?.contains(x, y) {
+                let message = "That place is in the clear margin around the window";
+                return Err(Refusal::new(Code::OutsideWindow, message));
+            }
+        } else {
             let related = self.desktop.belonging(target)?;
-            if !related.iter().any(|(id, _)| *id == hit.id) {
+            let own = related.iter().find(|r| r.id == hit.id);
+            if !own.is_some_and(|r| r.frame.contains(x, y)) {
                 return Err(refused());
             }
         }
@@ -633,9 +671,12 @@ impl<D: Desktop> Session<D> {
     fn read_tree(&mut self) -> Answer<CompactA11ySnapshot> {
         let target = self.target.as_ref().ok_or_else(wrong_target)?;
         let id = target.id;
-        let (window, _) = self.check_window(id)?;
+        let window = self.check_window(id)?;
         let mut tree = self.read_window(id)?;
-        for (other, kind) in self.desktop.belonging(&window)? {
+        for Related {
+            id: other, kind, ..
+        } in self.desktop.belonging(&window)?
+        {
             if kind != Kind::Dialog {
                 continue;
             }
@@ -656,7 +697,7 @@ impl<D: Desktop> Session<D> {
 
     /// Reads one window, with the ids that `Desktop::press` takes.
     fn read_window(&mut self, id: u32) -> Answer<CompactA11ySnapshot> {
-        let (window, _) = self.check_window(id)?;
+        let window = self.check_window(id)?;
         let raw = self.desktop.read(&window)?;
         self.check_window(id)?;
         Ok(compact_a11y_snapshot(&raw, A11yFilter::default()))
@@ -692,6 +733,13 @@ fn named(window: u32, mut node: CompactA11yNode) -> CompactA11yNode {
 
 fn wrong_target() -> Refusal {
     Refusal::new(Code::WrongTarget, "That target is not open")
+}
+
+fn not_ours() -> Refusal {
+    Refusal::new(
+        Code::WrongTarget,
+        "That window does not belong to the target",
+    )
 }
 
 fn not_in_front() -> Refusal {

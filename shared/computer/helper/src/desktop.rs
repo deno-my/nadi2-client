@@ -2,7 +2,7 @@
 
 use axp_cu::{A11ySnapshot, ClickButton, RawFrame};
 
-use crate::belonging::{Kind, OwnWindows};
+use crate::belonging::{OwnWindows, Related};
 use crate::protocol::{Code, Refusal};
 
 pub type Answer<T> = Result<T, Refusal>;
@@ -32,6 +32,8 @@ pub struct Window {
     pub pid: i32,
     pub app: String,
     pub title: String,
+    /// As the window server has it: everything it may cover. An alert has a clear margin inside it, and
+    /// `Desktop::frame` says where the window is without that.
     pub bounds: Bounds,
     /// Nothing of it can be seen.
     pub invisible: bool,
@@ -71,9 +73,13 @@ pub trait Desktop: Send {
 
     /// The windows that belong to the target: its open menus, sheets, popovers and dialogs. Another
     /// ordinary window of the same app does not. See `Own::judge`.
-    fn belonging(&self, target: &Window) -> Answer<Vec<(u32, Kind)>> {
+    fn belonging(&self, target: &Window) -> Answer<Vec<Related>> {
         Ok(self.own_windows(target, false)?.belonging())
     }
+
+    /// Where a listed window is without a clear margin around it, or a refusal when that is not certain.
+    /// See `belonging::fit`.
+    fn frame(&self, window: &Window) -> Answer<Bounds>;
 
     /// Never from a cache.
     fn focus(&self, windows: &[Window]) -> Answer<Focus>;
@@ -92,7 +98,7 @@ pub trait Desktop: Send {
     /// Like `press`.
     fn set_text(&mut self, window: u32, node: &str, text: &str) -> Answer<()>;
 
-    /// Only this window, whatever is in front of it.
+    /// Only this window, whatever is in front of it, with all of its `bounds`.
     fn capture(&mut self, window: u32) -> Answer<RawFrame>;
 
     fn click(&mut self, x: i32, y: i32, button: ClickButton, double: bool) -> Answer<()>;
