@@ -95,7 +95,9 @@ internal class Pairing(private val store: SecureStore, private val mac: ThisMac)
 
     private suspend fun giveBack(config: Nadi2Config, paired: Paired) {
         val request = HttpRequest.newBuilder(URI("${config.baseUrl.trimEnd('/')}/api/devices/self")).header("Authorization", "Bearer ${paired.token}").timeout(Duration.ofSeconds(10)).DELETE().build()
-        guarded { HttpClient.newHttpClient().sendAsync(request, HttpResponse.BodyHandlers.discarding()).await() }
+        // HTTP/1.1 alone: a server may refuse a request that offers to switch to HTTP/2 on a plain connection.
+        val client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()
+        guarded { client.sendAsync(request, HttpResponse.BodyHandlers.discarding()).await() }
     }
 
     private fun refusal(error: Nadi2Error): String? = (error as? Nadi2Error.Http)?.takeIf { it.status == 409 }?.code

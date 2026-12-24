@@ -63,6 +63,8 @@ internal class FakeDeviceServer : AutoCloseable {
         fun header(name: String) = lines.firstOrNull { it.startsWith("$name:", ignoreCase = true) }?.substringAfter(':')?.trim().orEmpty()
         val token = header("Authorization").removePrefix("Bearer ")
         val output = socket.getOutputStream()
+        // As the real server does, which takes no switch to HTTP/2 there.
+        if (header("Upgrade").equals("h2c", ignoreCase = true)) return@use output.head("404 Not Found", "Content-Length: 0")
         if (lines.first() == "DELETE /api/devices/self HTTP/1.1") {
             deleted += token
             return@use output.head("204 No Content")
