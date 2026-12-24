@@ -10,7 +10,8 @@ nadi2-client/
 │   ├── core   Models, configuration, app constants, result and error types
 │   ├── api    HTTP clients for the Nadi Bot APIs (Ktor), App API client generated from OpenAPI
 │   ├── data   Sign-in, secure token storage and repositories for the UI
-│   └── ui     Compose Multiplatform screens and theme
+│   ├── ui     Compose Multiplatform screens and theme
+│   └── computer  Seeing and controlling this computer's desktop (JVM, a pilot no app uses yet)
 ├── apps/
 │   ├── ios        SwiftUI shell (Xcode project) that hosts the shared UI
 │   ├── desktop    Compose Desktop app for macOS, Windows and Linux (JVM)
@@ -115,6 +116,16 @@ To update a script, copy the web's version over the file and change the version 
 `playClip` plays one clip of speech and follows a speed that may change meanwhile: `AVAudioPlayer` on an iPhone, and the same class on a Mac through JNA (`MacVideo`), with `afplay` where that cannot load. `ReadAloud` reads one text at a time. `ReadNewReplies` gives it each reply that comes while the chat is in sight, once the bot is done, when the bot's switch says so. The speed (`SpeechSpeed`) is the device's.
 
 `Dictation` writes what the person says into the message box. It asks in this order: whether the server can transcribe, whether the voice service may have the recording, and only then for the microphone. `VoiceRecorder` is the platform's: `AVAudioRecorder` on an iPhone, and Java's sound on a Mac, packed by macOS's `afconvert`. Recordings stay in a temporary file that is deleted at once. Android and the browser have no recorder yet, so their message box has no microphone. A new reason for a system permission goes in `Info.plist` and `InfoPlist.xcstrings` for the iPhone, and in `build.gradle.kts` and `entitlements.plist` for the Mac.
+
+### shared/computer
+
+A pilot for the desktop app, for the JVM only. No app depends on it, and the driver starts only with `-Dnadi2.computerUse.dev=true`.
+
+- `ComputerUseBackend`: reads, captures and controls one window that was opened first. It names no driver, and `limits` says what a driver cannot promise.
+- `helper/`: our own small Rust program on the unmodified axp-cu 0.20.0 library. It checks the window before each action and refuses when it is not the right one. Its README has the messages, the window rule and what it cannot promise.
+- `HelperBackend`: starts the helper and talks to it over its stdin and stdout. There is no port.
+- Only `installPilot` needs Rust. No other part of the build does.
+- `PilotMain` (in `src/test`) tries it on a Mac outside the app, on windows of its own.
 
 ## Dependency direction
 
