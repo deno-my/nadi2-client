@@ -14,10 +14,13 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.writeStringUtf8
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -39,6 +42,16 @@ internal class FakeChat(
     val posted = CopyOnWriteArrayList<Pair<String, String>>()
     val sent = CopyOnWriteArrayList<JsonObject>()
     private val runs = AtomicInteger()
+    /** False while a message sent does not reach the server. */
+    @Volatile
+    var sends = true
+    private val events = ByteChannel()
+
+    /** Sends one of the chat's live events. */
+    fun event(seq: Int, type: String, payload: String, runId: String = "r1") = runBlocking {
+        events.writeStringUtf8("""event: message${"\n"}data: {"id":"e$seq","spaceId":"s","threadId":"t","botId":"$BOT","seq":$seq,"type":"$type","runId":"$runId","createdAt":"2026-12-09T10:10:00.000Z","payload":$payload}${"\n\n"}""")
+        events.flush()
+    }
 
     private val engine = MockEngine { request ->
         val json = headersOf(HttpHeaders.ContentType, "application/json")
@@ -49,9 +62,10 @@ internal class FakeChat(
                 pinCalls += Json.parseToJsonElement((request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()).jsonObject
                 respond(pinAnswer.second, pinAnswer.first, json)
             }
-            "/api/app/thread/events" -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            "/api/app/thread/events" -> respond(events, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             "/api/app/thread/send" -> {
                 sent += Json.parseToJsonElement((request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()).jsonObject
+                if (!sends) throw IOException("offline")
                 val run = runs.incrementAndGet()
                 respond("""{"taskId":"t$run","runId":"r$run","seq":${20 + run}}""", HttpStatusCode.OK, json)
             }
