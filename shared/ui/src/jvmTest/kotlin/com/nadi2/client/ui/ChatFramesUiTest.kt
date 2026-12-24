@@ -17,12 +17,16 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.ServerRoute
@@ -32,6 +36,7 @@ import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.ui.components.BUBBLE_TAG
+import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
@@ -48,6 +53,8 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -87,15 +94,18 @@ abstract class ChatFrames(private val device: Device) {
         @Volatile var working = ""
         @Volatile var previewOfB = "Ready."
         @Volatile var unreadB = false
+        @Volatile var previewOfA = "hi"
+        @Volatile var answer = CompletableDeferred<Unit>()
+        private val sends = AtomicInteger()
 
         fun tell(event: String) = runBlocking {
             account.writeStringUtf8("data: $event\n\n")
             account.flush()
         }
 
-        fun event(chat: String, type: String, payload: String, run: String = "r1") = runBlocking {
+        fun event(chat: String, type: String, payload: String, run: String = "r1", at: String = "2026-12-24T01:40:00.000Z") = runBlocking {
             val seq = seqs.getValue(chat).incrementAndGet()
-            chats.getValue(chat).writeStringUtf8("""data: {"id":"e$seq","spaceId":"home","threadId":"t$chat","botId":"$chat","seq":$seq,"type":"$type","runId":"$run","createdAt":"2026-12-24T01:40:00.000Z","payload":$payload}""" + "\n\n")
+            chats.getValue(chat).writeStringUtf8("""data: {"id":"e$seq","spaceId":"home","threadId":"t$chat","botId":"$chat","seq":$seq,"type":"$type","runId":"$run","createdAt":"$at","payload":$payload}""" + "\n\n")
             chats.getValue(chat).flush()
         }
 
@@ -109,12 +119,17 @@ abstract class ChatFrames(private val device: Device) {
             asked += "${request.method.value} $path ${request.url.parameters["botId"].orEmpty()}"
             when (path) {
                 "/spaces" -> respond(
-                    """{"current":{"id":"home","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[{"id":"home","name":"Home","isDefault":true,"hasContent":true,"groups":[],"externalConversations":[],"botSections":[],"bots":[${bot("a", "hi", false)},${bot("b", previewOfB, unreadB)}]}]}""",
+                    """{"current":{"id":"home","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[{"id":"home","name":"Home","isDefault":true,"hasContent":true,"groups":[],"externalConversations":[],"botSections":[],"bots":[${bot("a", previewOfA, false)},${bot("b", previewOfB, unreadB)}]}]}""",
                     HttpStatusCode.OK, json,
                 )
                 "/thread" -> respond("""{"threadId":"t","botId":"a","cursor":50,"olderCursor":null,"messages":[${messages.joinToString(",")}]}""", HttpStatusCode.OK, json)
                 "/thread/events" -> respond(chats.getValue(request.url.parameters["botId"]!!), HttpStatusCode.OK, stream)
                 "/thread/read" -> respond("""{"ok":true,"unreadAfterSeq":null}""", HttpStatusCode.OK, json)
+                "/thread/send" -> {
+                    val sent = sends.incrementAndGet()
+                    answer.await()
+                    respond("""{"taskId":"k$sent","runId":"s$sent","seq":${500 + sent}}""", HttpStatusCode.OK, json)
+                }
                 "/notifications/events" -> respond(account, HttpStatusCode.OK, stream)
                 "/openapi.json" -> respond(
                     ServerRoute.entries.groupBy({ it.path }, { it.method.lowercase() }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (path, methods) -> methods.joinToString(",", "\"$path\":{", "}") { "\"$it\":{}" } },
@@ -158,7 +173,10 @@ abstract class ChatFrames(private val device: Device) {
 
         private fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
 
-        fun look(label: String): Frame {
+        /** Without the test's own wait, which draws until all is at rest: a place shown for one frame would be put right before it is read. */
+        fun look(label: String): Frame = test.runWithoutImplicitWait { lookNow(label) }
+
+        private fun lookNow(label: String): Frame {
             val scrolls = test.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true).fetchSemanticsNodes()
             val list = scrolls.firstOrNull { list -> all(list).any { it.config.getOrNull(SemanticsProperties.TestTag) == BUBBLE_TAG } }
             val box = test.onAllNodes(hasTestTag(MESSAGE_BOX_TAG), useUnmergedTree = true).fetchSemanticsNodes()
@@ -193,7 +211,7 @@ abstract class ChatFrames(private val device: Device) {
 
     private val plain = (1..20).map { message(it, if (it % 2 == 1) "user" else "bot", if (it % 4 == 0) "Message $it. $long" else "Message $it") }
 
-    private fun home(messages: List<String> = plain, fontScale: Float = 1f, run: DesktopComposeUiTest.(Server, Recorder) -> Unit) = runDesktopComposeUiTest(device.width, device.height) {
+    private fun home(messages: List<String> = plain, fontScale: Float = 1f, sidebar: Boolean = true, still: Boolean = false, run: DesktopComposeUiTest.(Server, Recorder) -> Unit) = runDesktopComposeUiTest(device.width, device.height) {
         val server = Server(messages)
         val config = Nadi2Config()
         val tokens = SessionTokenStore(InMemorySecureStore())
@@ -206,9 +224,9 @@ abstract class ChatFrames(private val device: Device) {
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(device.density, fontScale)) {
                 Nadi2Theme(darkTheme = false, formFactor = device.form) {
-                    Box(Modifier.fillMaxSize()) {
-                        HomeScreen(session, session.state.value as SessionState.SignedIn, preferences = InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to true)), start = HomeStart(chatWithBot = "a"))
-                    }
+                    CompositionLocalProvider(LocalReduceMotion provides still) { Box(Modifier.fillMaxSize()) {
+                        HomeScreen(session, session.state.value as SessionState.SignedIn, preferences = InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to sidebar)), start = HomeStart(chatWithBot = "a"))
+                    } }
                 }
             }
         }
@@ -365,4 +383,154 @@ abstract class ChatFrames(private val device: Device) {
         seen.step("ended", 20)
         seen.frames.assertStill(shown)
     }
+
+    /** The chat in a home of one kind: how long it is, the chat list beside it or not, and Reduce Motion. */
+    private class Kind(val name: String, val messages: List<String>, val sidebar: Boolean, val still: Boolean)
+
+    private val kinds = listOf(
+        Kind("long chat, list closed", plain, sidebar = false, still = false),
+        Kind("long chat, list open, reduced motion", plain, sidebar = true, still = true),
+        Kind("one message, list closed, reduced motion", plain.takeLast(1), sidebar = false, still = true),
+        Kind("one line, list open", listOf(message(20, "bot", "Message 20")), sidebar = true, still = false),
+    )
+
+    private fun everyKind(run: DesktopComposeUiTest.(Server, Recorder) -> Unit) {
+        val wrong = kinds.mapNotNull { kind -> runCatching { home(kind.messages, sidebar = kind.sidebar, still = kind.still, run = run) }.exceptionOrNull()?.let { "${kind.name}: ${it.message}" } }
+        assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
+    }
+
+    /** The chat list hears that bot A is at work, or no longer, and what was said last. It is read again a third of a second later. */
+    private fun Server.lists(atWork: Boolean, last: String) {
+        working = if (atWork) "a" else ""
+        previewOfA = last
+        tell("""{"type":"runs"}""")
+        tell("""{"type":"roster"}""")
+    }
+
+    /** Long enough for the chat list to be read again and shown. */
+    private val listRead = 30
+
+    /** A new message makes room for itself: what was there only ever goes up. */
+    private fun List<Frame>.assertOnlyUp(of: String) = zipWithNext().forEachIndexed { i, (before, after) ->
+        val moved = (after.bubbles(of).lastOrNull() ?: return@forEachIndexed).first - (before.bubbles(of).lastOrNull() ?: return@forEachIndexed).first
+        assertTrue(moved <= 0f, "$of went down by $moved in frame ${i + 1} (${after.label})")
+    }
+
+    /** As a routine starts it, or a message sent from another device. */
+    @Test
+    fun aBotThatBeginsAndStopsWorkingMovesNothing() = everyKind { server, seen ->
+        seen.step("idle", 2)
+        for (trigger in listOf("routine", "user")) {
+            server.starts(trigger)
+            server.lists(atWork = true, last = "hi")
+            seen.step("$trigger works", listRead)
+            server.event("a", "run.completed", "{}")
+            server.lists(atWork = false, last = "Done with the $trigger")
+            seen.step("$trigger ends", listRead)
+        }
+        assertTrue(server.asked.count { it.startsWith("GET /spaces") } >= 4, "${server.asked}")
+        seen.frames.assertStill("Message 20")
+    }
+
+    @Test
+    fun aMessageFromAnotherDeviceOnlyMakesRoomForItself() = everyKind { server, seen ->
+        seen.step("idle", 2)
+        server.event("a", "thread.message.created", """{"role":"user","messageId":"far","blocks":[${text("From afar")}]}""", at = Clock.System.now().toString())
+        server.starts()
+        server.lists(atWork = true, last = "From afar")
+        seen.step("arrives", listRead)
+        seen.frames.assertOnlyUp("Message 20")
+        seen.frames.dropWhile { it.bubbles("From afar").isEmpty() }.assertStill("From afar")
+    }
+
+    /** Written in sight or saved at once, while it works on and as its run ends. */
+    @Test
+    fun aBotsMessageOnlyMakesRoomForItself() = everyKind { server, seen ->
+        seen.step("idle", 2)
+        server.starts()
+        server.lists(atWork = true, last = "hi")
+        seen.step("works", listRead)
+        server.saves("n1", text("Reply one."))
+        server.lists(atWork = true, last = "Reply one.")
+        seen.step("a message while it works", listRead)
+        seen.frames.assertOnlyUp("Message 20")
+        seen.frames.dropWhile { it.bubbles("Reply").isEmpty() }.assertStill("Reply")
+        server.writes(seen, "Second message.")
+        server.saves("n2", text("Second message."))
+        server.event("a", "run.completed", "{}")
+        server.lists(atWork = false, last = "Second message.")
+        seen.step("the last message", listRead)
+        for (words in listOf("Message 20", "Reply")) seen.frames.assertOnlyUp(words)
+        seen.frames.dropWhile { it.bubbles("Second").isEmpty() }.assertStill("Second")
+    }
+
+    /** What the server tells of a message sent, which can come in any order. */
+    private enum class News { ANSWER, COPY, RUN }
+
+    private fun Server.tells(news: News, sent: Int, words: String) = when (news) {
+        News.ANSWER -> answer.complete(Unit).let {}
+        News.COPY -> event("a", "thread.message.created", """{"role":"user","messageId":"mine$sent","seq":${500 + sent},"blocks":[${text(words)}]}""", run = "s$sent", at = Clock.System.now().toString())
+        News.RUN -> event("a", "run.started", """{"trigger":"user"}""", run = "s$sent")
+    }
+
+    private fun <T> orders(of: List<T>): List<List<T>> = if (of.size <= 1) listOf(of) else of.flatMap { first -> orders(of - first).map { listOf(first) + it } }
+
+    private fun DesktopComposeUiTest.send(words: String) {
+        onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(MESSAGE_BOX_TAG))).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(words)) }
+        mainClock.advanceTimeByFrame()
+        onNode(hasContentDescription("Send") and hasAnyAncestor(hasTestTag(MESSAGE_BOX_TAG))).performSemanticsAction(SemanticsActions.OnClick) { it() }
+    }
+
+    /**
+     * The message sent takes its place, and from there on no frame moves anything, whatever is heard
+     * of it first and also when the chat list changes in the same frame. Each order in a home of its
+     * own: a home may run for a minute, and all of them in one took two and a half on Linux.
+     */
+    private fun sendsInEveryOrder(sidebar: Boolean) {
+        val jumps = orders(News.entries).flatMap { order -> sendsInOrder(sidebar, order) }
+        assertTrue(jumps.isEmpty(), "${jumps.size} jumps:\n${jumps.joinToString("\n")}")
+    }
+
+    /** Where a message sent moved while [order] was heard of it, with the chat list told at once and then later. */
+    private fun sendsInOrder(sidebar: Boolean, order: List<News>): List<String> {
+        val jumps = ArrayList<String>()
+        home(sidebar = sidebar) { server, seen ->
+            var sent = 0
+            // The chat list shows its news some 19 frames after it is told.
+            for ((lead, apart) in listOf(0 to 4, 19 to 0)) {
+                sent++
+                val words = "nl $sent"
+                server.answer = CompletableDeferred()
+                send(words)
+                seen.frames.clear()
+                seen.step("sending", 16)
+                seen.frames.assertOnlyUp("Message 20")
+                seen.frames.clear()
+                seen.step("sent", 1)
+                server.lists(atWork = true, last = words)
+                seen.step("list told", lead)
+                for (news in order) {
+                    server.tells(news, sent, words)
+                    seen.step("$news", apart)
+                }
+                seen.step("heard", listRead - lead)
+                server.event("a", "run.completed", "{}", run = "s$sent")
+                server.lists(atWork = false, last = "$words.")
+                seen.step("ended", listRead)
+                val first = seen.frames.first().bubbles("nl")
+                assertTrue(first.isNotEmpty(), "no $words")
+                seen.frames.forEachIndexed { at, frame ->
+                    val now = frame.bubbles("nl")
+                    if (now != first) jumps += "$order, list $lead before, $apart apart: frame $at (${frame.label}) from $first to $now"
+                }
+            }
+        }
+        return jumps
+    }
+
+    @Test
+    fun aMessageSentStaysInItsPlaceWithTheChatListOpen() = sendsInEveryOrder(sidebar = true)
+
+    @Test
+    fun aMessageSentStaysInItsPlaceWithTheChatListClosed() = sendsInEveryOrder(sidebar = false)
 }

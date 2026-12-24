@@ -52,6 +52,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.datetime.DayOfWeek
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -67,16 +68,20 @@ class ArtifactsUiTest {
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 
-    /** A made-up App API whose Artifacts list is [items], and the requests it saw. */
-    private inner class Server(var items: String, val refuseRemove: Boolean = false) {
+    /** A made-up App API whose Artifacts list is [items], and the requests it saw. When [held], the list comes once [answers] is closed. */
+    private inner class Server(var items: String, val refuseRemove: Boolean = false, held: Boolean = false) {
         val requests: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val answers = Channel<Unit>().also { if (!held) it.close() }
         val api = ArtifactsApi(
             AppApiTransport(
                 Nadi2Config("https://example.test"), { "t" },
                 engine = MockEngine { request ->
                     requests += "${request.method.value} ${request.url.encodedPath}"
                     when (request.url.encodedPath) {
-                        "/api/app/artifacts" -> respond("""{"items":[$items]}""", HttpStatusCode.OK, json)
+                        "/api/app/artifacts" -> {
+                            answers.receiveCatching()
+                            respond("""{"items":[$items]}""", HttpStatusCode.OK, json)
+                        }
                         else -> if (refuseRemove && request.url.encodedPath.endsWith("/remove")) {
                             respond("""{"code":"FORBIDDEN","status":403,"message":"Only this bot's creator or a Space owner can delete the files it made."}""", HttpStatusCode.Forbidden, json)
                         } else {
@@ -112,6 +117,46 @@ class ArtifactsUiTest {
             }
         }
         return viewModel
+    }
+
+    /**
+     * The home makes the page's view model anew when the Space that shows becomes known, and both
+     * list the same files when it is the one the server opens by itself. The first one's list came
+     * just before the change: the page shows it for a moment under the second view model, which
+     * then lists the same. Its first file still opens.
+     */
+    @Test
+    fun theFirstFileOpensWhenTheSpaceBecomesKnownWithTheSameFiles() = runComposeUiTest {
+        val items = file("a1", "Penang day plan.md", "text/markdown")
+        val unknown = Server(items, held = true)
+        val known = Server(items, held = true)
+        val before = ArtifactsViewModel(unknown.api, scope = scope, weekStart = { DayOfWeek.MONDAY })
+        val after = ArtifactsViewModel(known.api, scope = scope, weekStart = { DayOfWeek.MONDAY })
+        var shown by mutableStateOf(before)
+        mainClock.autoAdvance = false
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                CompositionLocalProvider(LocalChatFiles provides files) {
+                    Box(Modifier.size(1100.dp, 760.dp)) {
+                        ArtifactsPage(shown, ArtifactBots(emptyList()), onOpenBot = {})
+                    }
+                }
+            }
+        }
+        mainClock.advanceTimeByFrame()
+        // The first list is in before the page draws again, and by then the Space is known.
+        unknown.answers.close()
+        while (!before.state.value.ready) Thread.sleep(5)
+        shown = after
+        // One frame with the first list under the second view model, then its own same list, before the next frame.
+        mainClock.advanceTimeByFrame()
+        waitForIdle()
+        known.answers.close()
+        while (!after.state.value.ready) Thread.sleep(5)
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertEquals("a1", after.open.value)
+        waitUntilExactlyOneExists(hasText("Download"), timeoutMillis = 10_000)
     }
 
     @Test

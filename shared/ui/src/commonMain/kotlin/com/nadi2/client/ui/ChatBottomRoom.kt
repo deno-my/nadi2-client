@@ -11,6 +11,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -46,13 +47,13 @@ private val FadeHeight = 34.dp
  * end of the screen, so whatever has to stay in sight keeps this much clear.
  */
 @Stable
-internal class ChatBottomRoom(private val list: LazyListState, private val density: Density, private val workingRoom: Dp, private val under: Density.() -> Int) {
+internal class ChatBottomRoom(private val list: LazyListState, private val density: () -> Density, private val workingRoom: () -> Dp, private val under: Density.() -> Int) {
     /** The message box and what stands on it, in pixels. */
     var box by mutableIntStateOf(0)
         private set
 
     /** What is under the box: the home indicator, or a gap over the keyboard. In pixels. */
-    val gap: Int get() = density.under()
+    val gap: Int get() = density().under()
 
     val covered: Int get() = box + gap
 
@@ -65,7 +66,7 @@ internal class ChatBottomRoom(private val list: LazyListState, private val densi
         val first = box == 0
         box = height
         if (first || grown == 0 || list.isScrollInProgress) return
-        if (list.isAwayFromNewest(density, workingRoom)) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset + grown)
+        if (list.isAwayFromNewest(density(), workingRoom())) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset + grown)
     }
 }
 
@@ -73,17 +74,23 @@ internal class ChatBottomRoom(private val list: LazyListState, private val densi
 @Composable
 internal fun workingRoom(): Dp = workingRowHeight() + Nadi2Theme.dimens.messageGap
 
-/** On a phone the chat reaches under the home indicator and stands on the keyboard. A computer's box is [wideGap] over the panel's end. */
+/**
+ * On a phone the chat reaches under the home indicator and stands on the keyboard. A computer's box is [wideGap] over the panel's end.
+ *
+ * It is one room for as long as the chat is open, as it holds the measured box: a new one knows no box, and the messages
+ * would be behind it for a frame. The insets in particular can be other objects each time they are read here.
+ */
 @Composable
 internal fun rememberChatBottomRoom(list: LazyListState, wideGap: Dp?): ChatBottomRoom {
-    val density = LocalDensity.current
-    val working = workingRoom()
-    val keyboard = WindowInsets.ime
-    val bars = WindowInsets.navigationBars
-    val buttons = WindowInsets.tappableElement
-    return remember(list, density, working, wideGap, keyboard, bars, buttons) {
-        ChatBottomRoom(list, density, working) {
-            if (wideGap != null) return@ChatBottomRoom wideGap.roundToPx()
+    val density by rememberUpdatedState(LocalDensity.current)
+    val working by rememberUpdatedState(workingRoom())
+    val wide by rememberUpdatedState(wideGap)
+    val keyboard by rememberUpdatedState(WindowInsets.ime)
+    val bars by rememberUpdatedState(WindowInsets.navigationBars)
+    val buttons by rememberUpdatedState(WindowInsets.tappableElement)
+    return remember(list) {
+        ChatBottomRoom(list, { density }, { working }) {
+            wide?.let { return@ChatBottomRoom it.roundToPx() }
             val stands = keyboard.getBottom(this)
             maxOf(maxOf(stands, buttons.getBottom(this)) + BoxGap.roundToPx(), bars.getBottom(this)) - stands
         }

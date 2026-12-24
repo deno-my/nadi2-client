@@ -84,6 +84,7 @@ import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import org.jetbrains.compose.resources.stringResource
 
@@ -105,9 +106,13 @@ fun ArtifactsPage(viewModel: ArtifactsViewModel, bots: ArtifactBots, onOpenBot: 
     var cards by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     val search = rememberSearchSync(viewModel)
-    // The first file shown opens, and again when a filter or Delete takes the open one away.
-    LaunchedEffect(state.shown, openId) {
-        if (state.shown.none { it.id == openId }) viewModel.open(state.shown.firstOrNull()?.id)
+    // The first file shown opens, and again when a filter or Delete takes the open one away. This is
+    // read from the view model itself: a new one (the Space became known) is drawn for a moment with
+    // the list of the one before, and the same list coming again would not open anything.
+    LaunchedEffect(viewModel) {
+        combine(viewModel.state, viewModel.open) { files, id -> files.shown to id }.collect { (shown, id) ->
+            if (shown.none { it.id == id }) viewModel.open(shown.firstOrNull()?.id)
+        }
     }
     val open = state.loaded.firstOrNull { it.id == openId }
     val nothingYet = state.ready && state.loaded.isEmpty() && !state.filters.any && state.error == null
