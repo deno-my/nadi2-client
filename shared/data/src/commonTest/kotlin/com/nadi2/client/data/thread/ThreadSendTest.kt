@@ -505,6 +505,41 @@ class ThreadSendTest {
         assertFalse("replyQuote" in sent)
     }
 
+    /** The server leaves out a passage it does not find in its message, and keeps the reply and its comment. */
+    @Test
+    fun aQuoteTheServerDropsLeavesTheReplyLine() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.send("Thanks", quotes = listOf(QuotedPassage("m2", "not in it", "Why?")))
+        assertEquals("not in it", store.state.value.messages.single().quotes.single().text)
+        runCurrent()
+
+        val preview = """"replyToMessageId":"m2","replyPreview":{"role":"bot","text":"Take the early ferry"}"""
+        store.apply(decode(event(11, "thread.message.created", """{"seq":4,"role":"user","messageId":"m4",$preview,"blocks":[{"kind":"text","text":"Why?\n\nThanks"}]}""")))
+        val message = store.state.value.messages.single()
+        assertEquals(ReplyQuote("m2", "Take the early ferry", whole = true), message.reply)
+        assertEquals("Why?\n\nThanks", message.plainText)
+
+        // The same after the chat is opened again. A page's card has no line, and a file's is its name.
+        fun reply(id: String, seq: Int, preview: String) =
+            """{"id":"$id","threadId":"t1","seq":$seq,"role":"user","blocks":[{"kind":"text","text":"Ok"}],"replyToMessageId":"m2","replyPreview":$preview,"createdAt":"2026-12-09T10:00:00.000Z"}"""
+        server.json(
+            "/api/app/thread",
+            FakeThreadServer.thread(
+                listOf(
+                    reply("m4", 4, """{"role":"bot","text":"Take the early ferry"}"""),
+                    reply("m5", 5, """{"role":"bot","text":"Plan","page":true}"""),
+                    reply("m6", 6, """{"role":"bot","text":"","attachment":{"kind":"file","artifactId":"a1","mimeType":"application/pdf","name":"Trip.pdf"}}"""),
+                    reply("m7", 7, "null"),
+                ),
+            ),
+        )
+        val again = ThreadStore(server.api, target, backgroundScope)
+        again.load()
+        assertEquals(listOf("Take the early ferry", null, "Trip.pdf", null), again.state.value.messages.map { it.reply?.text })
+    }
+
     @Test
     fun quotesOfOlderMessagesAreRead() = runTest {
         val server = FakeThreadServer(this)

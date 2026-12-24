@@ -326,6 +326,8 @@ data class ChatMessage(
             replyQuote: String? = null,
             quotes: List<QuotedPassage> = emptyList(),
             authorId: String? = null,
+            /** What the server says the answered message is, from [previewLine]. */
+            preview: String? = null,
         ): ChatMessage = ChatMessage(
             id = id,
             seq = seq,
@@ -336,11 +338,26 @@ data class ChatMessage(
             authorName = authorName,
             authorId = authorId,
             runId = runId,
-            reply = replyQuote?.takeIf { it.isNotBlank() && quotes.isEmpty() }?.let { ReplyQuote(replyToMessageId.orEmpty(), it) },
+            reply = replyOf(replyToMessageId.orEmpty(), replyQuote, quotes, preview),
             quotes = quotes,
             replyToMessageId = replyToMessageId?.takeIf { it.isNotEmpty() },
             blocks = BlockFacts.of(blocks),
         )
+
+        /**
+         * What the message answers, when it does not quote passages. A passage the server did not
+         * find in its message is left out of its copy; what is answered still shows then, as the
+         * [preview] of that message.
+         */
+        private fun replyOf(messageId: String, quote: String?, quotes: List<QuotedPassage>, preview: String?): ReplyQuote? = when {
+            quotes.isNotEmpty() -> null
+            !quote.isNullOrBlank() -> ReplyQuote(messageId, quote)
+            messageId.isNotEmpty() && !preview.isNullOrBlank() -> ReplyQuote(messageId, preview, whole = true)
+            else -> null
+        }
+
+        /** The line for an answered message from the server's preview of it: its [text], or the name of its [file]. A message sent from an open [page] shows none. */
+        internal fun previewLine(text: String?, file: String?, page: Boolean): String? = if (page) null else text?.ifBlank { null } ?: file?.ifBlank { null }
 
         /** One block as a part, or null for kinds the chat does not show (live progress, internals). */
         fun partOf(block: JsonElement): MessagePart? {
