@@ -34,6 +34,11 @@ internal const val NOT_ANSWERED = "The person did not answer whether bots may us
  *
  * Each waiting request ends exactly once: the first of an answer, a stop, its own time limit or its cancelling
  * decides, so a request that was refused never runs.
+ *
+ * A bot's stop ends what waits as [HostRunner] ends what runs: cancelRunWork the commands of its run, stop and
+ * destroy all of its bot's work. What arrives after a stop is treated as [HostRunner] treats it then: a command
+ * of a cancelled run waits as any other, and a stopped bot's folder is marked stopped once allowed, before
+ * anything goes through, so that its commands fail until it is made again.
  */
 internal class AskFirst(
     private val runner: HostRunner,
@@ -48,12 +53,22 @@ internal class AskFirst(
         data object Stopped : End
     }
 
-    private class Waiting(val run: String) {
+    private class Waiting(val request: HostRequest) {
+        val run = runOf(request)
         val end = CompletableDeferred<End>()
+
+        /** Let through, then stopped before [HostRunner] took it on. Guarded by the lock. */
+        var stopped = false
     }
 
     private val lock = Any()
     private val waiting = mutableSetOf<Waiting>()
+
+    /** Let through on Allow, and not yet done: a stop that comes before [HostRunner] took them on ends them too. */
+    private val released = mutableSetOf<Waiting>()
+
+    /** The bots stopped before the person chose, whose folders are marked stopped on Allow. */
+    private val stoppedBots = mutableSetOf<String>()
 
     /** For good, once there is one: [End.Run], [End.Refused] or [End.Stopped]. */
     private var decided: End? = null
@@ -76,8 +91,9 @@ internal class AskFirst(
     override suspend fun answer(input: JsonElement, send: suspend (HostFrame) -> Unit) {
         val since = System.nanoTime()
         val request = readRequest(input) ?: return if (allowed) runner.answer(input, send) else send(HostFrame.Failed("Local computer request is invalid"))
+        if (request.stops()) return stop(request, input, send)
         if (!allowed && request.answeredBeforeChoosing()) return answerAtOnce(request, send)
-        val wait = Waiting(runOf(request))
+        val wait = Waiting(request)
         var ask = false
         val now: End? = synchronized(lock) {
             when {
@@ -94,7 +110,11 @@ internal class AskFirst(
         if (ask) asks(request.botId)
         val end = now ?: waitFor(wait, request, send)
         when (end) {
-            End.Run -> runner.answer(input, send, waitedMillis = (System.nanoTime() - since) / 1_000_000)
+            End.Run -> try {
+                runner.answer(input, send, waitedMillis = (System.nanoTime() - since) / 1_000_000, admitIf = { synchronized(lock) { !wait.stopped } })
+            } finally {
+                synchronized(lock) { released -= wait }
+            }
             End.Refused -> send(HostFrame.Failed(REFUSED))
             End.NotAnswered -> send(HostFrame.Failed(NOT_ANSWERED))
             End.Stopped -> send(HostFrame.Failed(STOPPED))
@@ -124,6 +144,23 @@ internal class AskFirst(
         return wait.end.getCompleted()
     }
 
+    /**
+     * Ends what waits, and what was let through but not yet taken on, that [stop] ends in [HostRunner], each with
+     * STOPPED. Other runs wait on, and the question stays open. Allowed, the stop then goes to [HostRunner] for
+     * what runs; otherwise it is answered at once.
+     */
+    private suspend fun stop(stop: HostRequest, input: JsonElement, send: suspend (HostFrame) -> Unit) {
+        val goesOn = synchronized(lock) {
+            val ended = waiting.filter { it.request.endedBy(stop) }
+            ended.forEach { it.end.complete(End.Stopped) }
+            waiting -= ended.toSet()
+            released.filter { it.request.endedBy(stop) }.forEach { it.stopped = true }
+            if (decided == null && stop !is HostRequest.CancelRunWork) stoppedBots += stop.botId
+            decided == End.Run
+        }
+        if (goesOn) runner.answer(input, send) else answerAtOnce(stop, send)
+    }
+
     override fun dropCopies() {
         if (allowed) runner.dropCopies()
     }
@@ -150,6 +187,16 @@ internal class AskFirst(
     private fun decide(end: End): Boolean = synchronized(lock) {
         if (decided != null) return@synchronized false
         decided = end
+        if (end == End.Run) {
+            released += waiting
+            // Before anything goes through, as the stops would have left it. A folder that cannot say so stops
+            // what its bot let through instead.
+            for (bot in stoppedBots) {
+                if (runCatching { runner.markStopped(bot) }.isFailure) {
+                    released.filter { it.request.endedBy(HostRequest.Stop(bot)) }.forEach { it.stopped = true }
+                }
+            }
+        }
         waiting.forEach { it.end.complete(end) }
         waiting.clear()
         asking = false
@@ -170,6 +217,15 @@ internal class AskFirst(
     private companion object {
         /** A request of no run belongs to its bot alone. */
         fun runOf(request: HostRequest) = request.runId?.let { "run $it" } ?: "bot ${request.botId}"
+
+        fun HostRequest.stops() = this is HostRequest.Stop || this is HostRequest.Destroy || this is HostRequest.CancelRunWork
+
+        /** The same choice of work as [HostRunner] stops for [stop]. */
+        fun HostRequest.endedBy(stop: HostRequest) = when (stop) {
+            is HostRequest.CancelRunWork -> this is HostRequest.Execute && botId == stop.botId && runId == stop.targetRunId
+            is HostRequest.Stop, is HostRequest.Destroy -> botId == stop.botId && pool != HostPool.PROBE
+            else -> false
+        }
 
         /**
          * About work that cannot exist yet, or asked by the server by itself rather than by a bot at work: the

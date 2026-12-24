@@ -78,11 +78,14 @@ internal class HostRunner(
      */
     override suspend fun answer(input: JsonElement, send: suspend (HostFrame) -> Unit) = answer(input, send, waitedMillis = 0)
 
-    /** As above, for a request that already waited [waitedMillis] of its time for the person. */
-    suspend fun answer(input: JsonElement, send: suspend (HostFrame) -> Unit, waitedMillis: Long) {
+    /**
+     * As above, for a request that already waited [waitedMillis] of its time for the person. It is taken on only
+     * if [admitIf] still says so then, decided at the same moment as a stop finds what to end.
+     */
+    suspend fun answer(input: JsonElement, send: suspend (HostFrame) -> Unit, waitedMillis: Long, admitIf: () -> Boolean = { true }) {
         val request = readRequest(input) ?: return send(HostFrame.Failed("Local computer request is invalid"))
         val work = Work(request.pool, request.botId, request.runId, request is HostRequest.Execute)
-        val refusal = admit(work)
+        val refusal = admit(work, admitIf)
         if (refusal != null) return send(HostFrame.Failed(refusal))
         try {
             val end = coroutineScope {
@@ -132,7 +135,7 @@ internal class HostRunner(
         HostFrame.Failed(textForServer(e))
     }
 
-    private fun admit(work: Work): String? = synchronized(active) {
+    private fun admit(work: Work, admitIf: () -> Boolean): String? = synchronized(active) {
         val same = active.count { (it.pool == HostPool.PROBE) == (work.pool == HostPool.PROBE) }
         val room = when (work.pool) {
             HostPool.PROBE -> MAX_PROBES
@@ -141,18 +144,25 @@ internal class HostRunner(
             HostPool.STOP -> MAX_WORK + KEPT_FOR_STOPPING
         }
         when {
-            closed -> STOPPED
+            closed || !admitIf() -> STOPPED
             same >= room -> "Local computer is busy. Try again shortly."
             else -> null.also { active += work }
         }
     }
 
+    /** As a stop of [botId] leaves its folder: its commands fail until it is made again. */
+    fun markStopped(botId: String) = folderOf(botId).markStopped()
+
+    private fun folderOf(botId: String) = BotFolder(root.resolve("desktop-computers").resolve(keyOf(botId)))
+
+    private fun keyOf(botId: String) = MessageDigest.getInstance("SHA-256").digest(botId.toByteArray()).hex()
+
     private fun stopWork(which: (Work) -> Boolean) = synchronized(active) { active.filter(which) }.forEach { it.stopped.complete(Unit) }
 
     private suspend fun dispatch(request: HostRequest, work: Work, give: suspend (JsonElement) -> Unit) {
-        val key = MessageDigest.getInstance("SHA-256").digest(request.botId.toByteArray()).hex()
+        val key = keyOf(request.botId)
         // Built from the bot's id alone. No request names a folder of its own to work from.
-        val folder = BotFolder(root.resolve("desktop-computers").resolve(key))
+        val folder = folderOf(request.botId)
         when (request) {
             is HostRequest.Provision -> {
                 val fresh = onDisk { folder.open() }

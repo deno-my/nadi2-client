@@ -16,7 +16,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 
 /** The question before the runner, on its own: what waits, and how each waiting request ends exactly once. */
 class AskFirstTest {
@@ -136,5 +139,100 @@ class AskFirstTest {
         val later = scope.ask(gate, """{"method":"provision","botId":"bot"}""")
         eventually("the later one ended") { later.isNotEmpty() }
         assertEquals(listOf<HostFrame>(HostFrame.Failed(STOPPED)), later.toList())
+    }
+
+    private fun ended(frames: List<HostFrame>) = frames.filter { it != HostFrame.Alive }
+
+    @Test
+    fun aCancelEndsTheWaitingCommandsOfItsRunAlone() = runBlocking<Unit> {
+        val computer = computer()
+        computer.provision()
+        val asks = CopyOnWriteArrayList<String>()
+        val gate = AskFirst(computer.runner, asks = { asks += it })
+        val first = scope.ask(gate, execute("touch first", run = "r1"))
+        val second = scope.ask(gate, execute("touch second", run = "r2"))
+        eventually("both wait") { gate.waitingCount == 2 }
+        val cancel = scope.ask(gate, """{"method":"cancelRunWork","botId":"bot","runId":"r1","targetRunId":"r1"}""")
+        eventually("the cancel is answered") { cancel.lastOrNull() == HostFrame.Done }
+        // Ended under the lock with the cancel; the answer follows on its own.
+        eventually("its run ended") { ended(first).isNotEmpty() }
+        assertEquals(listOf<HostFrame>(HostFrame.Failed(STOPPED)), ended(first))
+        // The other run waits on the same question.
+        assertTrue(ended(second).isEmpty())
+        assertEquals(1, gate.waitingCount)
+        assertTrue(gate.undecided)
+        assertEquals(1, asks.size)
+        assertTrue(gate.allow())
+        eventually("the other run ran") { ended(second).lastOrNull() == HostFrame.Done }
+        assertTrue(Files.exists(computer.botHome.resolve("second")))
+        assertFalse(Files.exists(computer.botHome.resolve("first")))
+        assertEquals(listOf<HostFrame>(HostFrame.Failed(STOPPED)), ended(first), "it ended once")
+    }
+
+    @Test
+    fun aStopEndsTheWaitingWorkOfItsBotAlone() = runBlocking<Unit> {
+        val computer = computer()
+        computer.provision()
+        computer.ask("""{"method":"provision","botId":"other"}""")
+        val gate = AskFirst(computer.runner, asks = {})
+        val mine = listOf(scope.ask(gate, execute("touch first", run = "r1")), scope.ask(gate, execute("touch second", run = "r2")))
+        val other = scope.ask(gate, """{"method":"execute","botId":"other","runId":"r3","command":{"argv":["/bin/sh","-c","echo other"]}}""")
+        eventually("all wait") { gate.waitingCount == 3 }
+        for (stop in listOf("stop", "destroy")) {
+            val stopped = scope.ask(gate, """{"method":"$stop","botId":"bot"}""")
+            eventually("the $stop is answered") { stopped.lastOrNull() == HostFrame.Done }
+        }
+        eventually("its bot's work ended") { mine.all { ended(it).isNotEmpty() } }
+        assertTrue(mine.all { ended(it) == listOf<HostFrame>(HostFrame.Failed(STOPPED)) })
+        assertTrue(ended(other).isEmpty())
+        assertTrue(gate.allow())
+        eventually("the other bot ran") { ended(other).lastOrNull() == HostFrame.Done }
+        assertEquals("other\n", Ran(other).out)
+        assertFalse(Files.exists(computer.botHome.resolve("first")) || Files.exists(computer.botHome.resolve("second")))
+    }
+
+    @Test
+    fun aBotStoppedBeforeTheAnswerIsStoppedOnceAllowed() = runBlocking<Unit> {
+        val computer = computer()
+        computer.provision()
+        val gate = AskFirst(computer.runner, asks = {})
+        val stopped = scope.ask(gate, """{"method":"stop","botId":"bot"}""")
+        eventually("the stop is answered") { stopped.lastOrNull() == HostFrame.Done }
+        // Arrives after the stop, as the runner would have refused it then.
+        val after = scope.ask(gate, execute("touch after", run = "r2"))
+        eventually("it waits") { gate.waitingCount == 1 }
+        assertTrue(gate.allow())
+        eventually("it ended") { ended(after).isNotEmpty() }
+        assertEquals(listOf<HostFrame>(HostFrame.Failed("Local computer operation failed")), ended(after))
+        assertFalse(Files.exists(computer.botHome.resolve("after")))
+        // Made again, it runs.
+        computer.provision()
+        assertEquals(0, computer.shell("true").code)
+    }
+
+    @Test
+    fun aStopBetweenAllowAndTheRunnerEndsWhatWasLetThrough() = runBlocking<Unit> {
+        val computer = computer()
+        computer.provision()
+        val gate = AskFirst(computer.runner, asks = {})
+        val one = Executors.newSingleThreadExecutor()
+        try {
+            val waiting = CoroutineScope(one.asCoroutineDispatcher())
+            val frames = waiting.ask(gate, execute("touch ran", run = "r1"))
+            eventually("it waits") { gate.waitingCount == 1 }
+            // What was let through cannot go on until the stop came.
+            val hold = CountDownLatch(1)
+            one.execute { hold.await() }
+            assertTrue(gate.allow())
+            val cancel = CopyOnWriteArrayList<HostFrame>()
+            gate.answer(json("""{"method":"cancelRunWork","botId":"bot","runId":"r1","targetRunId":"r1"}""")) { cancel += it }
+            assertEquals(HostFrame.Done, cancel.last())
+            hold.countDown()
+            eventually("it ended") { ended(frames).isNotEmpty() }
+            assertEquals(listOf<HostFrame>(HostFrame.Failed(STOPPED)), ended(frames))
+            assertFalse(Files.exists(computer.botHome.resolve("ran")))
+        } finally {
+            one.shutdownNow()
+        }
     }
 }
