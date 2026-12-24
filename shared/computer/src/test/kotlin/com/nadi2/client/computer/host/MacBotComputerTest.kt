@@ -585,9 +585,9 @@ class MacBotComputerTest {
     fun aBotsRequestsWaitOnOneQuestion() = runBlocking<Unit> {
         val computer = undecided()
         server.ask("a", """{"method":"provision","botId":"rexi"}""")
-        server.ask("b", execute("echo hello"))
         val question = computer.asked()
         assertEquals("rexi", question.botId)
+        server.ask("b", execute("echo hello"))
         server.ask("c", """{"method":"listFiles","botId":"other","path":"."}""")
         delay(300)
         assertEquals(question, computer.state.value.question)
