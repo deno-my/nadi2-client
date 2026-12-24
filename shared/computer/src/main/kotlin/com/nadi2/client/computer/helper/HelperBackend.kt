@@ -61,6 +61,9 @@ class HelperBackend internal constructor(
         target = opened.target
     }
 
+    /** How the helper judged each window of the target's app. For the pilot: only a helper started with `--explain` answers. */
+    internal suspend fun explainWindows(): WireExplained = askTarget("explain") {}
+
     override suspend fun readControls(since: Long?): UiTree = askTarget<WireControls>("controls") {
         since?.let { put("since", it) }
     }.toTree()

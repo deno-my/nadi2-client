@@ -1,5 +1,7 @@
 package com.nadi2.client.computer.pilot
 
+import com.nadi2.client.computer.helper.WireExplained
+import com.nadi2.client.computer.helper.WireListed
 import java.awt.Color
 import java.io.ByteArrayInputStream
 import javax.imageio.ImageIO
@@ -48,3 +50,13 @@ internal data class OpenFiles(val count: Int, val ports: List<String>, val socke
         }
     }
 }
+
+/** One line for each window of the test app: what the helper saw, and why it was counted as the target's or not. */
+internal fun WireExplained.asLines(): List<String> = onScreen.map {
+    val listed = if (it.listed.isEmpty()) "not listed by Accessibility" else it.listed.joinToString(" or ") { l -> l.asText() }
+    val middle = it.middle?.let { m -> ", its middle: $m" }.orEmpty()
+    val judged = it.countedAs?.let { kind -> "counted as $kind" } ?: "not counted: ${it.whyNot}"
+    "window ${it.window}, layer ${it.layer}, ${it.order}, at ${it.bounds.joinToString(",")}, $listed$middle; $judged"
+} + notOnScreen.map { "not on the screen: ${it.listed.asText()}, at ${it.bounds?.joinToString(",") ?: "no place"}" }
+
+private fun WireListed.asText() = "listed as ${role.ifEmpty { "no role" }}/${subrole.ifEmpty { "no subrole" }}${if (modal) ", modal" else ", not modal"}"

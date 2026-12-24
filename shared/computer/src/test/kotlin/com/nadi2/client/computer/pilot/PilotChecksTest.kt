@@ -1,5 +1,7 @@
 package com.nadi2.client.computer.pilot
 
+import com.nadi2.client.computer.helper.WireExplained
+import com.nadi2.client.computer.helper.helperJson
 import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -41,5 +43,19 @@ class PilotChecksTest {
         """.trimIndent().lines()
         assertEquals(OpenFiles(3, listOf("TCP 127.0.0.1:5000 (LISTEN)"), 1), OpenFiles.parse(lines, 42))
         assertFailsWith<IllegalStateException> { OpenFiles.parse(lines, 44) }
+    }
+
+    @Test
+    fun `what the helper saw of each window is written in one line`() {
+        val answer = """{"on_screen":[
+            {"window":7,"layer":0,"order":"target","bounds":[0,0,9,9],"listed":[{"role":"AXWindow","subrole":"AXUnknown","modal":false,"is_target":true}],"middle":null,"counted_as":null,"why_not":"is_target"},
+            {"window":8,"layer":8,"order":"behind","bounds":[1,2,3,4],"listed":[],"middle":null,"counted_as":null,"why_not":"behind_target"}
+            ],"not_on_screen":[{"bounds":null,"listed":{"role":"AXWindow","subrole":"AXDialog","modal":true,"is_target":false}}]}"""
+        val expected = listOf(
+            "window 7, layer 0, target, at 0,0,9,9, listed as AXWindow/AXUnknown, not modal; not counted: is_target",
+            "window 8, layer 8, behind, at 1,2,3,4, not listed by Accessibility; not counted: behind_target",
+            "not on the screen: listed as AXWindow/AXDialog, modal, at no place",
+        )
+        assertEquals(expected, helperJson.decodeFromString<WireExplained>(answer).asLines())
     }
 }

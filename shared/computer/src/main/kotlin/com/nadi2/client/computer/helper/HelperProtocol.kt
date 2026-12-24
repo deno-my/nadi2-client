@@ -81,6 +81,33 @@ internal data class WireWindow(
 }
 
 @Serializable
+internal data class WireExplained(
+    @SerialName("on_screen") val onScreen: List<WireOwnWindow>,
+    @SerialName("not_on_screen") val notOnScreen: List<WireOffScreen>,
+)
+
+/** A window of the target's app, front to back, and what the helper made of it. */
+@Serializable
+internal data class WireOwnWindow(
+    val window: Long,
+    val layer: Int,
+    val order: String,
+    val bounds: List<Int>,
+    val listed: List<WireListed>,
+    val middle: String? = null,
+    @SerialName("counted_as") val countedAs: String? = null,
+    @SerialName("why_not") val whyNot: String? = null,
+)
+
+/** A window that Accessibility lists and that is not on the screen. */
+@Serializable
+internal data class WireOffScreen(val bounds: List<Int>? = null, val listed: WireListed)
+
+/** A window as Accessibility lists it. */
+@Serializable
+internal data class WireListed(val role: String, val subrole: String, val modal: Boolean)
+
+@Serializable
 internal data class WireTarget(val target: Long)
 
 @Serializable

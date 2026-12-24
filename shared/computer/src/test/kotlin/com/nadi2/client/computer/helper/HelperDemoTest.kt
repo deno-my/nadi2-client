@@ -23,12 +23,14 @@ class HelperDemoTest {
     fun bothSidesUnderstandEachOther() = runBlocking<Unit> {
         val binary = System.getenv("NADI2_HELPER_DEMO")
         assumeTrue("NADI2_HELPER_DEMO is not set", binary != null)
-        val backend = HelperBackend.start(listOf(binary, "--demo"))
+        val backend = HelperBackend.start(listOf(binary, "--demo", "--explain"))
         try {
             assertTrue(backend.permissions().accessibility)
             val (target, decoy) = backend.windows()
             backend.open(target)
             val tree = assertIs<UiTree.Full>(backend.readControls())
+            val own = backend.explainWindows().onScreen.single()
+            assertEquals(target.id to "is_target", own.window to own.whyNot)
             fun named(name: String) = tree.controls.first { it.name == name }
             backend.press(named("Press me"))
             backend.setText(named("Name"), "Aminah")
