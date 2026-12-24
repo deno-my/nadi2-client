@@ -1,6 +1,7 @@
 package com.nadi2.client.ui.computers
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -17,6 +19,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -58,9 +62,9 @@ import com.nadi2.client.ui.resources.computers_screen_recording
 import com.nadi2.client.ui.resources.computers_this
 import com.nadi2.client.ui.resources.computers_title
 import com.nadi2.client.ui.resources.computers_too_many
-import com.nadi2.client.ui.resources.computers_turn_on
 import com.nadi2.client.ui.resources.computers_verify_email
 import com.nadi2.client.ui.resources.computers_warning_accept
+import com.nadi2.client.ui.resources.computers_warning_allow
 import com.nadi2.client.ui.resources.computers_warning_all
 import com.nadi2.client.ui.resources.computers_warning_off
 import com.nadi2.client.ui.resources.computers_warning_screen
@@ -70,6 +74,7 @@ import com.nadi2.client.ui.resources.computers_warning_title
 import com.nadi2.client.ui.resources.server_connecting
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -102,13 +107,31 @@ class ComputersArea(private val computer: BotComputer) : SettingsArea {
         if (!warns) return
         val close = { warns = false }
         Nadi2Dialog(close) {
+            // Allow here also lets through what a bot asked meanwhile.
             ComputerWarning(
-                onTurnOn = {
+                onAllow = {
                     close()
                     computer.turnOn()
                 },
-                onDismiss = close,
+                onCancel = close,
             )
+        }
+    }
+
+    /**
+     * The question a bot opened, over whatever is open, for the account whose bot asked. While the switch's own
+     * warning is open it waits: Allow there lets the bot through as well, and closed without it, this shows.
+     * Only Cancel saves off. Escape or a click outside hide it and save nothing.
+     */
+    @Composable
+    fun BotQuestion(askerOf: (botId: String) -> ComputerAsker) {
+        val state by computer.state.collectAsStateWithLifecycle()
+        val question = state.question ?: return
+        if (warns) return
+        key(question) {
+            Nadi2Dialog({ computer.putOff(question) }) {
+                ComputerWarning(onAllow = { computer.allow(question) }, onCancel = { computer.refuse(question) }, asker = askerOf(question.botId))
+            }
         }
     }
 }
@@ -162,15 +185,33 @@ private fun Allowed() = Row(verticalAlignment = Alignment.CenterVertically, hori
 data class ComputerAsker(val id: String? = null, val name: String? = null, val color: String? = null)
 
 /**
- * Shown each time it is turned on, with the box empty. Only a ticked box lets [onTurnOn] happen.
- * With an [asker] it says which bot asked, and that the switch in Settings changes it later.
+ * Shown each time it is turned on, with the box empty. Only a ticked box lets [onAllow] happen.
+ * With an [asker] it says which bot asked, what Cancel means, and that the switch in Settings changes it later.
+ * It then opens while the person may be typing elsewhere, so for a moment it takes no keys at all, and
+ * nothing in it starts focused.
  */
 @Composable
-fun ComputerWarning(onTurnOn: () -> Unit, onDismiss: () -> Unit, asker: ComputerAsker? = null) {
+fun ComputerWarning(onAllow: () -> Unit, onCancel: () -> Unit, asker: ComputerAsker? = null) {
     var accepted by remember { mutableStateOf(false) }
+    var settled by remember { mutableStateOf(asker == null) }
+    val focus = LocalFocusManager.current
+    if (!settled) LaunchedEffect(Unit) {
+        delay(SETTLE_MILLIS)
+        // Where a Tab typed meanwhile moved to does not stay ready for the next key.
+        focus.clearFocus()
+        settled = true
+    }
+    Box(Modifier.onPreviewKeyEvent { !settled }) { Warning(accepted, { accepted = it }, onAllow, onCancel, asker) }
+}
+
+/** Long enough that a key pressed as it appears is not taken as an answer. */
+const val SETTLE_MILLIS = 1_000L
+
+@Composable
+private fun Warning(accepted: Boolean, onAccept: (Boolean) -> Unit, onAllow: () -> Unit, onCancel: () -> Unit, asker: ComputerAsker?) {
     ConfirmContent(
-        stringResource(Res.string.computers_warning_title), message = null, stringResource(Res.string.computers_turn_on),
-        onConfirm = { if (accepted) onTurnOn() }, onDismiss = onDismiss, confirmEnabled = accepted,
+        stringResource(Res.string.computers_warning_title), message = null, stringResource(Res.string.computers_warning_allow),
+        onConfirm = { if (accepted) onAllow() }, onDismiss = onCancel, confirmEnabled = accepted,
     ) {
         if (asker != null) Asker(asker)
         Column(Modifier.padding(top = Nadi2Spacing.md), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -182,7 +223,7 @@ fun ComputerWarning(onTurnOn: () -> Unit, onDismiss: () -> Unit, asker: Computer
         Spacer(Modifier.height(14.dp))
         Text(stringResource(if (asker != null) Res.string.computers_asks_off else Res.string.computers_warning_off), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
         Spacer(Modifier.height(14.dp))
-        CheckRow(stringResource(Res.string.computers_warning_accept), accepted, { accepted = it }, style = Nadi2Theme.type.secondary)
+        CheckRow(stringResource(Res.string.computers_warning_accept), accepted, onAccept, style = Nadi2Theme.type.secondary)
     }
 }
 

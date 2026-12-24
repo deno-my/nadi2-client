@@ -81,7 +81,7 @@ fun main() {
         commands = commands,
         shell = shell,
         updates = updates,
-        computer = { session -> macComputer(session, secrets, preferences).also { computer = it } },
+        computer = { session -> macComputer(session, secrets, preferences, onQuestion = window::attend).also { computer = it } },
     )
 
     onLinks { link -> if (commands.openLink(link)) window.show() }

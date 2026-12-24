@@ -5,6 +5,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.click
+import com.nadi2.client.ui.computers.ComputerAsker
+import com.nadi2.client.ui.computers.SETTLE_MILLIS
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
@@ -68,13 +79,15 @@ class ComputersUiTest {
 
         override fun turnOn() {
             did += "on"
-            state.update { it.copy(on = true, connected = true) }
+            state.update { it.copy(on = true, connected = true, question = null) }
         }
 
         override fun turnOff() {
             did += "off"
             state.update { it.copy(on = false, connected = false) }
         }
+
+        fun asks(botId: String = "rexi", id: Int = 1) = state.update { it.copy(question = ComputerQuestion(botId, id)) }
 
         override fun allow(question: ComputerQuestion) {
             did += "allow ${question.id}"
@@ -158,11 +171,11 @@ class ComputersUiTest {
                 onNodeWithText("Let bots use this computer?").assertExists()
                 risks.forEach { onNodeWithText(it).assertExists() }
                 box().assertIsOff()
-                onNodeWithText("Turn on").assertIsNotEnabled().performClick()
+                onNodeWithText("Allow").assertIsNotEnabled().performClick()
                 assertEquals(time * 2, computer.did.size, "it was turned on without the box")
                 box().performClick()
                 box().assertIsOn()
-                onNodeWithText("Turn on").assertIsEnabled().performClick()
+                onNodeWithText("Allow").assertIsEnabled().performClick()
                 missing("Let bots use this computer?")
                 switch().assertIsOn().performClick()
                 missing("Let bots use this computer?")
@@ -356,7 +369,7 @@ class ComputersUiTest {
             switch().performClick()
             box().performClick()
             posted.clear()
-            onNodeWithText("Turn on").performClick()
+            onNodeWithText("Allow").performClick()
             waitForIdle()
             assertEquals(listOf("on"), computer.did)
             assertEquals(emptyList(), posted.toList())
@@ -364,6 +377,175 @@ class ComputersUiTest {
             waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(QUESTION).fetchSemanticsNodes().isNotEmpty() }
             onNodeWithText("Allow once").assertIsEnabled()
             onNodeWithText("Deny").assertIsEnabled()
+        }
+    }
+
+    // A bot asks.
+
+    private val rexi = ComputerAsker("rexi", "Rexi", "#8B5CF6")
+    private val asks = "Rexi wants to use this computer. If you allow it, all your bots can use it."
+    private val cancelLine = "If you cancel, bots can’t ask again. You can change this at any time in Settings, Computers."
+    private val title = "Let bots use this computer?"
+
+    /** Settings, Computers with the bot's question that Home shows over whatever is open. */
+    private fun asked(computer: FakeComputer, asker: ComputerAsker = rexi, language: String = "en", check: ComposeUiTest.() -> Unit) = runComposeUiTest {
+        val area = ComputersArea(computer)
+        setContent {
+            ProvideAppLanguage(language) {
+                Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                    Column { area.pages().last().content() }
+                    area.Questions()
+                    area.BotQuestion { asker }
+                }
+            }
+        }
+        check()
+    }
+
+    private fun ComposeUiTest.accept() = onNode(isToggleable() and hasText("I understand the risks"))
+
+    private fun ComposeUiTest.tick() = accept().performClick()
+
+    /** The dialog's own window layer, which takes its keys and the clicks around its card. */
+    private fun ComposeUiTest.dialog() = onAllNodes(isRoot()).onLast()
+
+    @Test
+    fun aBotsQuestionSaysWhoAskedAndWhatCancelMeans() {
+        val computer = FakeComputer()
+        asked(computer) {
+            missing(title)
+            computer.asks()
+            onNodeWithText(title).assertExists()
+            onNodeWithText(asks).assertExists()
+            onNodeWithText(cancelLine).assertExists()
+            risks.dropLast(1).forEach { onNodeWithText(it).assertExists() }
+            missing("You can turn it off at any time.")
+            // The switch behind it stays off until the person allows it.
+            switch().assertIsOff()
+            onNodeWithText("Allow").assertIsNotEnabled().performClick()
+            assertEquals(emptyList(), computer.did)
+            tick()
+            onNodeWithText("Allow").assertIsEnabled().performClick()
+            assertEquals(listOf("allow 1"), computer.did)
+            missing(title)
+            switch().assertIsOn()
+        }
+    }
+
+    @Test
+    fun theSwitchsWarningHasNoAskerAndAllowsToo() {
+        val computer = FakeComputer()
+        page(computer) {
+            switch().performClick()
+            missing(asks)
+            missing(cancelLine)
+            onNodeWithText("You can turn it off at any time.").assertExists()
+            onNodeWithText("Allow").assertIsNotEnabled()
+            missing("Turn on")
+        }
+    }
+
+    @Test
+    fun aBotTheAppDoesNotKnowIsABot() {
+        val computer = FakeComputer().apply { asks("elsewhere") }
+        asked(computer, ComputerAsker()) {
+            onNodeWithText("A bot wants to use this computer. If you allow it, all your bots can use it.").assertExists()
+        }
+    }
+
+    @Test
+    fun inMalay() {
+        val computer = FakeComputer().apply { asks() }
+        asked(computer, language = "ms") {
+            onNodeWithText("Rexi mahu menggunakan komputer ini. Jika dibenarkan, semua bot anda boleh menggunakannya.").assertExists()
+            onNodeWithText("Jika anda membatalkannya, bot tidak boleh meminta lagi. Anda boleh mengubahnya pada bila-bila masa dalam Tetapan, Komputer.").assertExists()
+            onNodeWithText("Benarkan").assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun onlyCancelRefusesAndAClickOutsideOnlyCloses() {
+        val computer = FakeComputer()
+        asked(computer) {
+            computer.asks(id = 1)
+            onNodeWithText("Cancel").performClick()
+            assertEquals(listOf("refuse 1"), computer.did)
+            // Escape calls the same as a click outside: the dialog's own dismiss, which tests cannot press.
+            computer.asks(id = 2)
+            dialog().performTouchInput { click(Offset(4f, 4f)) }
+            waitForIdle()
+            assertEquals(listOf("refuse 1", "put off 2"), computer.did)
+            missing(title)
+        }
+    }
+
+    @Test
+    fun withTheSwitchsWarningOpenThereIsNoSecondOne() {
+        val computer = FakeComputer()
+        asked(computer) {
+            switch().performClick()
+            computer.asks()
+            waitForIdle()
+            assertEquals(1, onAllNodesWithText(title).fetchSemanticsNodes().size)
+            missing(asks)
+            // Closed without Allow, the bot's shows, as it still waits.
+            onNodeWithText("Cancel").performClick()
+            onNodeWithText(asks).assertExists()
+            assertEquals(emptyList(), computer.did)
+            // Allowed in the switch's, the bot goes ahead and nothing more is asked.
+            dialog().performTouchInput { click(Offset(4f, 4f)) }
+            computer.did.clear()
+            switch().performClick()
+            computer.asks(id = 2)
+            waitForIdle()
+            missing(asks)
+            tick()
+            onNodeWithText("Allow").performClick()
+            assertEquals(listOf("on"), computer.did)
+            missing(title)
+        }
+    }
+
+    @Test
+    fun keysTypedAsItAppearsAnswerNothing() {
+        val computer = FakeComputer()
+        asked(computer) {
+            mainClock.autoAdvance = false
+            computer.asks()
+            mainClock.advanceTimeByFrame()
+            mainClock.advanceTimeByFrame()
+            onNodeWithText(title).assertExists()
+            assertTrue(onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty(), "something starts focused")
+            dialog().performKeyInput {
+                for (key in listOf(Key.Tab, Key.Spacebar, Key.Enter, Key.Tab, Key.Tab, Key.Spacebar, Key.Enter)) pressKey(key)
+            }
+            mainClock.advanceTimeByFrame()
+            accept().assertIsOff()
+            assertEquals(emptyList(), computer.did)
+            // A moment later nothing those keys did is left, and the keyboard works as usual.
+            mainClock.advanceTimeBy(SETTLE_MILLIS + 100)
+            assertTrue(onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty(), "a key typed meanwhile left the focus on something")
+            dialog().performKeyInput { pressKey(Key.Tab) }
+            mainClock.advanceTimeByFrame()
+            assertEquals(1, onAllNodes(isFocused()).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    fun aBotsQuestionShowsOverTheChat() {
+        val computer = FakeComputer()
+        home(computer) {
+            computer.asks("a")
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Writer wants to use this computer. If you allow it, all your bots can use it.").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithText("Cancel").performClick()
+            assertEquals(listOf("refuse 1"), computer.did)
+            computer.asks("not-in-the-list", id = 2)
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("A bot wants to use this computer. If you allow it, all your bots can use it.").fetchSemanticsNodes().isNotEmpty() }
+        }
+        // Also where the server has no Computers page.
+        home(computer, ServerRoute.entries - ServerRoute.PAIR_COMPUTER) {
+            computer.asks("a", id = 3)
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
         }
     }
 

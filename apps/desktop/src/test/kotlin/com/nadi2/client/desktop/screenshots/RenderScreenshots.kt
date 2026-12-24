@@ -549,7 +549,7 @@ fun main(args: Array<String>) {
                     server.thread = ASKING_CHAT.json()
                     server.bots.computeIfPresent(FakeBots.TRAVEL) { _, bot -> bot.copy(name = name) }
                 }, interact = interact) {
-                    val asked: @Composable () -> Unit = { BotAsks(name) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } }
+                    val asked: @Composable () -> Unit = { WithComputer(remember { askingComputer() }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } }
                     if (malay) InMalay(asked) else asked()
                 }
             }

@@ -12,9 +12,6 @@ import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.computer.ComputerQuestion
 import com.nadi2.client.data.computer.ComputerProblem
 import com.nadi2.client.desktop.fake.FakeBots
-import com.nadi2.client.ui.components.Nadi2Dialog
-import com.nadi2.client.ui.computers.ComputerAsker
-import com.nadi2.client.ui.computers.ComputerWarning
 import com.nadi2.client.ui.computers.LocalBotComputer
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,20 +68,13 @@ internal val ASKING_CHAT = CardScreen(
     listOf(said("Sure. I will look at what is in Downloads first, then sort it into folders by type.")), status = "running",
 )
 
-/**
- * Mockups, not behaviour: the warning a bot's first request would open over the chat it works in.
- * Nothing asks for the computer here; the dialog is drawn over the chat as the request would show it.
- */
+/** A Mac whose person never chose, where the travel bot's request waits: Home opens the question itself. */
+internal fun askingComputer(): BotComputer = ShownComputer(BotComputerState(on = false, allowed = emptySet(), question = ComputerQuestion(FakeBots.TRAVEL, 1)))
+
+/** The question a bot's first request opens over the chat it works in, as Home shows it. */
 internal fun botAsksShots(shot: (screen: String, name: String, malay: Boolean, interact: (ImageComposeScene) -> Unit) -> Unit) {
     shot("bot-asks-1", ASKING_BOT, false) { it.settle(millis = 600) }
-    shot("bot-asks-2-ticked", ASKING_BOT, false) { it.settle(millis = 600); it.turn(-1) }
+    shot("bot-asks-2-ticked", ASKING_BOT, false) { it.settle(millis = 1_200); it.turn(-1) }
     shot("bot-asks-3-malay", ASKING_BOT, true) { it.settle(millis = 600) }
     shot("bot-asks-4-long-name", ASKING_BOT_LONG, false) { it.settle(millis = 600) }
-}
-
-/** [content] with the warning over it, as a bot called [name] asks. */
-@Composable
-internal fun BotAsks(name: String, content: @Composable () -> Unit) {
-    content()
-    Nadi2Dialog({}) { ComputerWarning(onTurnOn = {}, onDismiss = {}, asker = ComputerAsker(FakeBots.TRAVEL, name, FakeBots.TRAVEL_COLOR)) }
 }

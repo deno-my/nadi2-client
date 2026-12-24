@@ -40,7 +40,7 @@ val desktopJvmArgs = listOf(
     emptyList()
 }
 
-// src/test holds only the screenshot harness and the demo run (renderScreenshots, runDemo), no tests.
+// src/test holds the screenshot harness and the demo run (renderScreenshots, runDemo), and a few tests of the shell.
 tasks.test {
     failOnNoDiscoveredTests = false
 }
