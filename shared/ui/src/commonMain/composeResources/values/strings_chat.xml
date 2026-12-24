@@ -53,6 +53,10 @@
         <item quantity="one">%1$d message with %2$s</item>
         <item quantity="other">%1$d messages with %2$s</item>
     </plurals>
+    <!-- What the two bots said, which such a line opens. The first is for screen readers: the names and an arrow show. -->
+    <string name="chat_peer_between">Messages between %1$s and %2$s</string>
+    <string name="chat_peer_empty">No messages with %1$s yet.</string>
+    <string name="chat_peer_failed">Could not load this chat.</string>
     <string name="chat_steps_seconds">%1$ds</string>
     <string name="chat_steps_minutes">%1$dm %2$ds</string>
     <string name="chat_steps_show">Show steps</string>

@@ -5,7 +5,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -115,40 +114,28 @@ class PeerExchangesTest {
     }
 
     @Test
-    fun theChatShowsOneLineForAGroupAndOpensIt() {
+    fun theChatShowsOneLineForAGroup() {
         val messages = listOf(
             message("user", null, """[{"kind":"text","text":"Ask Peer."}]""", role = "user"),
             sent("m1", "run-a", "First"),
             sent("m2", "run-b", "Second"),
             message("after", null, """[{"kind":"text","text":"Done."}]"""),
         )
-        val closed = transcriptView(messages)
-        assertEquals(listOf("user", "m1", "after"), closed.messages.map { it.id })
-        val line = closed.peerLines.getValue("m1")
-        assertEquals(2, line.exchange.count)
-        assertTrue(line.opens)
-        assertFalse(line.open)
-
-        val open = transcriptView(messages, openPeerLines = setOf("m1"))
-        assertEquals(listOf("user", "m1", "m2", "after"), open.messages.map { it.id })
-        assertEquals(listOf(1, 1), listOf("m1", "m2").map { open.peerLines.getValue(it).exchange.count })
-        assertTrue(open.peerLines.values.all { it.open && it.lineId == "m1" })
+        val view = transcriptView(messages)
+        assertEquals(listOf("user", "m1", "after"), view.messages.map { it.id })
+        assertEquals(mapOf("m1" to PeerExchange("peer", "Peer", 2, sent = true)), view.peerLines)
     }
 
     @Test
-    fun openingAReceivedLineShowsTheRepliesFoldedUnderIt() {
-        val messages = listOf(received("m1"), reply("m2", "run-m1"))
-        val closed = transcriptView(messages)
-        assertEquals(listOf("m1"), closed.messages.map { it.id })
-        assertEquals(2, closed.peerLines.getValue("m1").exchange.count)
-        assertEquals(listOf("m1", "m2"), transcriptView(messages, openPeerLines = setOf("m1")).messages.map { it.id })
+    fun aReceivedLineCountsTheRepliesTheChatLeavesOut() {
+        val view = transcriptView(listOf(received("m1"), reply("m2", "run-m1")))
+        assertEquals(listOf("m1"), view.messages.map { it.id })
+        assertEquals(2, view.peerLines.getValue("m1").count)
     }
 
     @Test
-    fun aLoneLineWithNothingFoldedDoesNotOpen() {
-        val line = transcriptView(listOf(sent("m1", "run-a"))).peerLines.getValue("m1")
-        assertEquals(1, line.exchange.count)
-        assertFalse(line.opens)
+    fun aLoneReceiptIsALineToo() {
+        assertEquals(mapOf("m1" to PeerExchange("peer", "Peer", 1, sent = true)), transcriptView(listOf(sent("m1", "run-a"))).peerLines)
     }
 
     @Test

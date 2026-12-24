@@ -334,8 +334,9 @@ internal fun SheetPage(title: String, onBack: (() -> Unit)?, onClose: () -> Unit
     ) { content() }
 }
 
+/** A round button in a sheet's header. */
 @Composable
-private fun SheetButton(icon: ImageVector, label: String, iconSize: Dp, modifier: Modifier, onClick: () -> Unit) {
+internal fun SheetButton(icon: ImageVector, label: String, iconSize: Dp, modifier: Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     Box(

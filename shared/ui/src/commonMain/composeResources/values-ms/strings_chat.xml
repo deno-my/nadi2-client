@@ -48,6 +48,9 @@
     <plurals name="chat_peer_exchange">
         <item quantity="other">%1$d mesej dengan %2$s</item>
     </plurals>
+    <string name="chat_peer_between">Mesej antara %1$s dan %2$s</string>
+    <string name="chat_peer_empty">Belum ada mesej dengan %1$s.</string>
+    <string name="chat_peer_failed">Tidak dapat memuatkan chat ini.</string>
     <string name="chat_steps_seconds">%1$ds</string>
     <string name="chat_steps_minutes">%1$dm %2$ds</string>
     <string name="chat_steps_show">Tunjukkan langkah</string>

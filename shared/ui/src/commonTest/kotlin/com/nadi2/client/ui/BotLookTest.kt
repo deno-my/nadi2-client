@@ -1,14 +1,19 @@
 package com.nadi2.client.ui
 
 import androidx.compose.ui.graphics.Color
+import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.ui.components.BotBody
 import com.nadi2.client.ui.components.EyeInk
 import com.nadi2.client.ui.components.botEyeInk
 import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.components.logoEyeInk
 import com.nadi2.client.ui.components.lookWithColor
+import com.nadi2.client.ui.theme.DarkColors
+import com.nadi2.client.ui.theme.DesktopDarkColors
+import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2Brand
+import com.nadi2.client.ui.theme.contrastRatio
 import com.nadi2.client.ui.theme.softBotColor
 import com.nadi2.client.ui.theme.tokenColor
 import com.nadi2.client.ui.theme.userBubbleColors
@@ -103,5 +108,15 @@ class BotLookTest {
         val bubble = userBubbleColors(LightColors, "#f97316::shape_3", group = false)
         assertEquals(drawn("#FF781C"), bubble.background)
         assertEquals(LightColors.chatUser, userBubbleColors(LightColors, "data:image/png;base64,AA", group = false).background)
+    }
+
+    @Test
+    fun aBotsNameKeepsItsColourAndReadsOnAGreyBubbleInEveryTheme() {
+        for (colors in listOf(LightColors, DarkColors, DesktopLightColors, DesktopDarkColors)) for (hex in Nadi2Brand.botColorValues + "") {
+            val name = peerNameColor(ChatMember("b1", "Otto", hex), colors)
+            assertTrue(contrastRatio(name, colors.muted) >= 4.5, "$hex on ${colors.muted}")
+            // One that reads as it is stays as the avatar has it.
+            if (contrastRatio(drawn(hex.ifEmpty { "#A97EFE" }), colors.muted) >= 4.5) assertEquals(drawn(hex.ifEmpty { "#A97EFE" }), name, hex)
+        }
     }
 }

@@ -3,17 +3,23 @@ package com.nadi2.client.ui
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -31,7 +37,8 @@ import kotlin.test.assertTrue
 /**
  * Messages between two bots show as the web app shows them: small grey lines on the right with the
  * other bot's avatar, never what one bot said to the other as a bubble, and receipts in a row with
- * one bot as one "N messages with X" line that a tap opens. Same on a Mac and an iPhone.
+ * one bot as one "N messages with X" line. Each is a button (what it opens is in [PeerChatUiTest]).
+ * Same on a Mac and an iPhone.
  */
 @OptIn(ExperimentalTestApi::class)
 class PeerLinesUiTest {
@@ -88,7 +95,7 @@ class PeerLinesUiTest {
     }
 
     @Test
-    fun peerMessagesAreLinesOnTheRightAndAGroupOpens() {
+    fun peerMessagesAreLinesOnTheRightAndEachIsAButton() {
         for (phone in listOf(false, true)) for (dark in listOf(false, true)) runComposeUiTest {
             show(phone, dark)
             val form = if (phone) "iphone" else "mac"
@@ -108,14 +115,11 @@ class PeerLinesUiTest {
             onNodeWithContentDescription("3 messages with Copier").assertExists()
             onAllNodesWithContentDescription("Messaged Copier").assertCountEquals(0)
             save("peer-lines-$form-${if (dark) "dark" else "light"}")
-            onNodeWithContentDescription("3 messages with Copier").performClick()
-            waitForIdle()
-            onAllNodesWithContentDescription("Messaged Copier").assertCountEquals(3)
-            if (!dark) save("peer-lines-$form-open")
-            onAllNodesWithContentDescription("Messaged Copier")[0].performClick()
-            waitForIdle()
-            onNodeWithContentDescription("3 messages with Copier").assertExists()
+            for (line in listOf("Messaged Otto", "Message from Otto", "3 messages with Copier")) {
+                val button = onNode(hasContentDescription(line) and hasClickAction())
+                button.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                if (phone) assertTrue(button.getUnclippedBoundsInRoot().height >= 44.dp, line)
+            }
         }
     }
-
 }

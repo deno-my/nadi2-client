@@ -2,6 +2,7 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -60,6 +62,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.platform.testTag
@@ -85,6 +88,7 @@ import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatMessage
+import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.ComposerFilesState
 import com.nadi2.client.data.thread.Delivery
 import com.nadi2.client.data.thread.FailedAction
@@ -93,7 +97,9 @@ import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.OutgoingText
-import com.nadi2.client.data.thread.PeerLine
+import com.nadi2.client.data.thread.PeerConversation
+import com.nadi2.client.data.thread.PeerExchange
+import com.nadi2.client.data.thread.PeerMessage
 import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.ReactionCount
 import com.nadi2.client.data.thread.ReplyQuote
@@ -314,7 +320,7 @@ sealed interface ChatItem {
         val message: ChatMessage,
         val showAuthor: Boolean,
         val reactions: List<ReactionCount> = emptyList(),
-        val peer: PeerLine? = null,
+        val peer: PeerExchange? = null,
         /** It follows another answered permission of the same bot, so the two quiet lines sit close. */
         val tight: Boolean = false,
     ) : ChatItem
@@ -334,7 +340,7 @@ fun chatItems(
     /** The reaction chips under each message, by its id. */
     reactions: Map<String, List<ReactionCount>> = emptyMap(),
     /** How each peer receipt shows, by its id. */
-    peerLines: Map<String, PeerLine> = emptyMap(),
+    peerLines: Map<String, PeerExchange> = emptyMap(),
     /** The first unread message, which the "New" line goes above. */
     unreadFrom: String? = null,
 ): List<ChatItem> {
@@ -487,10 +493,8 @@ fun ChatScreen(
     val choices = LocalChatChoices.current
     val zone = remember { TimeZone.currentSystemDefault() }
     val timeLabels = chatTimeLabels()
-    // Which lines of messages with other bots are open, by their first receipt's id.
-    var openPeerLines by remember(store) { mutableStateOf(emptySet<String>()) }
-    val transcript = remember(state.messages, state.runTriggers, openPeerLines, state.userId, state.pendingReactions) {
-        transcriptView(state.messages, state.runTriggers, openPeerLines, state.userId, state.pendingReactions)
+    val transcript = remember(state.messages, state.runTriggers, state.userId, state.pendingReactions) {
+        transcriptView(state.messages, state.runTriggers, state.userId, state.pendingReactions)
     }
     val onReact: ((String, String) -> Unit)? = if (canReact) ({ id, emoji -> scope.launch { store.react(id, emoji) } }) else null
     val pinsState = pins?.state?.collectAsState()?.value
@@ -531,7 +535,14 @@ fun ChatScreen(
         val unreadFrom = unreadDividerId(shown, state.readUpTo, if (state.hasOlder) state.messages.firstOrNull()?.seq else null, state.userId)
         chatItems(shown, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines, unreadFrom)
     }
-    val toggleFold: (String) -> Unit = { id -> openPeerLines = if (id in openPeerLines) openPeerLines - id else openPeerLines + id }
+    // The conversation between two bots that lies over the chat, opened from one of its lines.
+    var peerChat by remember(store) { mutableStateOf<OpenPeerChat?>(null) }
+    val focusManager = LocalFocusManager.current
+    val openPeerChat: (ChatMessage, PeerExchange) -> Unit = { message, line ->
+        focusManager.clearFocus()
+        peerChat = OpenPeerChat(store.peerChat(message.botId ?: store.target.botId, line.peerBotId), line.peerBotName)
+    }
+    peerChat?.let { open -> LaunchedEffect(open) { open.chat.follow(store.state) } }
     val members = remember(state.members, header.members, knownBots) { (knownBots + header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
     val room = rememberChatBottomRoom(listState, wideGap = if (!wide) null else if (narrow) 12.dp else 18.dp)
@@ -629,8 +640,8 @@ fun ChatScreen(
     val keyboard = Nadi2Theme.isDesktop
     LaunchedEffect(commands, keyboard) {
         if (keyboard) commands?.commands?.collect { command ->
-            // An open dialog keeps the keyboard.
-            if (LayersOverNativeViews.count > 0) return@collect
+            // An open dialog keeps the keyboard, and so does a conversation over the chat.
+            if (LayersOverNativeViews.count > 0 || peerChat != null) return@collect
             when (command) {
                 AppCommand.FindInChat -> find.show()
                 is AppCommand.FocusMessage -> if (readOnlyBanner == null) {
@@ -695,6 +706,8 @@ fun ChatScreen(
         )
     }
     val canAttach = files != null && readOnlyBanner == null && picker.sources.isNotEmpty()
+    // Not while a conversation of two bots lies over the message box.
+    val takesFiles = canAttach && peerChat == null
     val pasteWatch = remember(draft, canAttach) { if (canAttach) LargePasteWatch { draft.largePaste = it } else null }
     val filesLeft = filesState.limits.maxCount - filesState.files.size
     var attachMenuOpen by remember { mutableStateOf(false) }
@@ -800,10 +813,10 @@ fun ChatScreen(
         Modifier
             .fillMaxSize()
             .then(if (wide) Modifier else Modifier.imePadding().keyboardFollowsDrag { room.covered })
-            .then(if (canAttach) Modifier.attachmentDropTarget(onHover = { dragging = it }, onDrop = { files.add(it) }) else Modifier)
+            .then(if (takesFiles) Modifier.attachmentDropTarget(onHover = { dragging = it }, onDrop = { files.add(it) }) else Modifier)
             .onPreviewKeyEvent { event ->
                 // Command O opens the file chooser on a computer.
-                if (canAttach && wide && event.type == KeyEventType.KeyDown && event.key == Key.O && (event.isMetaPressed || event.isCtrlPressed) &&
+                if (takesFiles && wide && event.type == KeyEventType.KeyDown && event.key == Key.O && (event.isMetaPressed || event.isCtrlPressed) &&
                     AttachSource.FILES in picker.sources
                 ) {
                     picker.pick(AttachSource.FILES, filesLeft)
@@ -813,7 +826,14 @@ fun ChatScreen(
                 }
             },
     ) {
-        Box(Modifier.fillMaxSize().background(colors.background).alpha(if (dragging) 0.35f else 1f)) {
+        // Under a conversation of two bots the chat stays as it is, out of reach.
+        val under = peerChat != null
+        Box(
+            Modifier.fillMaxSize().background(colors.background).alpha(if (dragging) 0.35f else 1f)
+                .then(if (under) Modifier.clearAndSetSemantics {} else Modifier)
+                .focusProperties { onEnter = { if (under) cancelFocusChange() } }
+                .focusGroup(),
+        ) {
             val notice = state.notice?.text() ?: sideNotice?.let { said(it) } ?: quoteNotice ?: pinsState?.notice?.text() ?: pinNotice ?: modelNotice
             // Something stands on the message box.
             val crowded = notice != null || botsPaused || draft.skills.isNotEmpty() || draft.quote != null || draft.largePaste != null || filesState.files.isNotEmpty() || filesState.skipped.isNotEmpty()
@@ -920,7 +940,7 @@ fun ChatScreen(
                                                 CompositionLocalProvider(LocalFindMarks provides marks) {
                                                     SwipedRow(swipe.takeIf { item.message.role != MessageRole.SYSTEM }, item.key, time) {
                                                         MessageRow(
-                                                            item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold, onReact = onReact,
+                                                            item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onOpenPeer = openPeerChat, onReact = onReact,
                                                             onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
                                                             onShowInChat = showInChat,
                                                             sideChats = sideLines[item.message.id].orEmpty(), onOpenSideChat = { sideChats?.open(it) },
@@ -1060,9 +1080,29 @@ fun ChatScreen(
                 }
             }
         }
+        peerChat?.let { open ->
+            val peerId = open.chat.peerBotId
+            val selfId = open.chat.botId.orEmpty()
+            val host = PeerChatHost(
+                open,
+                self = if (header.group) members[selfId] ?: ChatMember(selfId, "", "") else ChatMember(selfId, header.title, header.botColor.orEmpty(), header.logoAvatar),
+                peer = members[peerId] ?: ChatMember(peerId, "", ""),
+                onClose = { peerChat = null },
+                onRetry = { scope.launch { open.chat.load() } },
+                onOpenImage = { id, conversation, nameOf ->
+                    val pictures = viewerImages(conversation, nameOf, captionFormat, Clock.System.now(), zone, timeLabels)
+                    viewer.open(ViewerRequest(pictures, pictures.indexOfFirst { it.artifactId == id }.coerceAtLeast(0), store.target))
+                },
+                onNotice = { fileNotice = it },
+                notice = fileNotice,
+            )
+            // A picture or a video fills the window. A sheet would lie over it, so it makes way and is back after.
+            val covered = viewer.request != null || LocalVideoHost.current?.request != null
+            if (wide || Nadi2Theme.isDesktop) PeerChatPane(host, wide, covered || table != null) else if (!covered) PeerChatSheet(host)
+        }
         table?.let { TableViewer(it, onClose = { table = null }) }
         if (dragging) DropTargetOverlay(filesState.limits)
-        fileNotice?.let { FileNoticeToast(it, Modifier.align(Alignment.BottomCenter).roomBelow(room::covered).padding(bottom = 18.dp)) }
+        if (peerChat == null) fileNotice?.let { FileNoticeToast(it, Modifier.align(Alignment.BottomCenter).roomBelow(room::covered).padding(bottom = 18.dp)) }
         if (windowViewer == null) ImageViewerLayer(paneViewer)
     }
     }
@@ -1084,7 +1124,7 @@ private fun CommentCounter(draft: ChatDraft) {
 
 /** A short line after opening or saving a file or copying a message, over the bottom of the chat. */
 @Composable
-private fun FileNoticeToast(text: String, modifier: Modifier) {
+internal fun FileNoticeToast(text: String, modifier: Modifier) {
     Text(
         text,
         modifier
@@ -1119,13 +1159,22 @@ fun viewerImages(
         MessageRole.USER -> you
         else -> message.botId?.let { members[it]?.name }?.takeIf { it.isNotBlank() } ?: message.authorName ?: header.title
     }
-    val time = message.createdAt?.let { t ->
-        val text = formatDateSeparator(t, now, zone, labels)
-        // "Today 09:30" reads "today 09:30" after a name.
-        if (text.startsWith(labels.today) || text.startsWith(labels.yesterday)) text.replaceFirstChar { it.lowercase() } else text
-    }
-    val caption = if (time == null) who else captionFormat.replace("%1\$s", who).replace("%2\$s", time)
+    val caption = viewerCaption(who, message.createdAt, captionFormat, now, zone, labels)
     images.map { ViewerImage(it.artifactId, it.name, caption) }
+}
+
+/** Every picture two bots sent each other, oldest first, for the viewer. [nameOf] says who sent a message. */
+internal fun viewerImages(conversation: PeerConversation, nameOf: (PeerMessage) -> String, captionFormat: String, now: Instant, zone: TimeZone, labels: ChatTimeLabels): List<ViewerImage> =
+    conversation.messages.flatMap { message ->
+        val caption = viewerCaption(nameOf(message), message.createdAt, captionFormat, now, zone, labels)
+        message.parts.filterIsInstance<MessagePart.Image>().filter { it.artifactId.isNotEmpty() }.map { ViewerImage(it.artifactId, it.name, caption) }
+    }
+
+private fun viewerCaption(who: String, at: Instant?, format: String, now: Instant, zone: TimeZone, labels: ChatTimeLabels): String {
+    val text = formatDateSeparator(at ?: return who, now, zone, labels)
+    // "Today 09:30" reads "today 09:30" after a name.
+    val time = if (text.startsWith(labels.today) || text.startsWith(labels.yesterday)) text.replaceFirstChar { it.lowercase() } else text
+    return format.replace("%1\$s", who).replace("%2\$s", time)
 }
 
 /** The chat's avatar and name, with [sub] under it; for a bot it opens the bot's profile. */
@@ -1305,7 +1354,8 @@ private fun MessageRow(
     onQuote: ((ReplyQuote) -> Unit)?,
     onResend: (String) -> Unit,
     onDiscard: (String) -> Unit,
-    onToggleFold: (String) -> Unit = {},
+    /** Opens what the chat's bot and the bot of a peer line said to each other. */
+    onOpenPeer: (ChatMessage, PeerExchange) -> Unit = { _, _ -> },
     /** Puts or takes back the person's emoji on a message; null where the chat takes no reactions. */
     onReact: ((messageId: String, emoji: String) -> Unit)? = null,
     /** Pins or unpins a message; null where the chat takes no pins. */
@@ -1337,7 +1387,7 @@ private fun MessageRow(
         Column(Modifier.fillMaxWidth().pulledUp(pull)) {
             val peer = item.peer
             if (peer != null) {
-                PeerLineRow(peer, members[peer.exchange.peerBotId], onToggle = { onToggleFold(peer.lineId) })
+                PeerLineRow(peer, members[peer.peerBotId], onOpen = { onOpenPeer(message, peer) })
                 // Anything else in a receipt's message shows under its line.
                 if (!message.isEmpty) MessageBody(item, header, members, onResend, onDiscard, onShowInChat)
             } else {
@@ -1505,7 +1555,7 @@ internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, a
 
 /** A page's card, as the message at [at] saved it. */
 @Composable
-private fun SavedPageCard(page: MessagePart.Page, at: Instant?) {
+internal fun SavedPageCard(page: MessagePart.Page, at: Instant?) {
     val labels = chatTimeLabels()
     val open = LocalOpenPage.current?.takeIf { page.pageId.isNotEmpty() }
     val updated = at?.let {
@@ -1543,16 +1593,9 @@ private fun CardTable(card: MessagePart.Card) {
 @Composable
 private fun Attachments(parts: List<MessagePart>, alignment: Alignment, arrow: Boolean = false) {
     if (parts.none { it is MessagePart.Image || it is MessagePart.File }) return
-    val labels = attachmentLabels()
     val host = LocalChatFileHost.current
     if (host == null || LocalChatFiles.current == null) {
-        for (part in parts) {
-            when (part) {
-                is MessagePart.Image -> MessageSlot(0.8f, alignment) { AttachmentTile(part.name, describe(part.mimeType, null, image = true, labels), image = true) }
-                is MessagePart.File -> MessageSlot(0.8f, alignment) { AttachmentTile(part.name, describe(part.mimeType, part.size, image = false, labels), image = false) }
-                else -> Unit
-            }
-        }
+        for (part in parts) if (part is MessagePart.Image || part is MessagePart.File) MessageSlot(0.8f, alignment) { FileTile(part) }
         return
     }
     val images = parts.filterIsInstance<MessagePart.Image>()
@@ -1561,15 +1604,30 @@ private fun Attachments(parts: List<MessagePart>, alignment: Alignment, arrow: B
     }
     for (part in parts) {
         if (part is MessagePart.File) {
-            AttachmentSlot(alignment, arrow && images.isEmpty() && part === parts.first { it is MessagePart.File }) {
-                val videos = LocalVideoHost.current
-                if (videos != null && part.isVideo && videoPlaybackAvailable && part.artifactId.isNotEmpty()) {
-                    VideoCard(part, part.size?.let(::formatSize), host.target, onPlay = { videos.open(part, host.target) })
-                } else {
-                    FileCard(part, describe(part.mimeType, part.size, image = false, labels), host.target)
-                }
-            }
+            AttachmentSlot(alignment, arrow && images.isEmpty() && part === parts.first { it is MessagePart.File }) { FileOrVideoCard(part, host.target) }
         }
+    }
+}
+
+/** A file that opens or saves, or a video that plays where the app can play it. */
+@Composable
+internal fun FileOrVideoCard(file: MessagePart.File, target: ChatTarget) {
+    val videos = LocalVideoHost.current
+    if (videos != null && file.isVideo && videoPlaybackAvailable && file.artifactId.isNotEmpty()) {
+        VideoCard(file, file.size?.let(::formatSize), target, onPlay = { videos.open(file, target) })
+    } else {
+        FileCard(file, describe(file.mimeType, file.size, image = false, attachmentLabels()), target)
+    }
+}
+
+/** A picture or a file by name alone, where it cannot be read. */
+@Composable
+internal fun FileTile(part: MessagePart) {
+    val labels = attachmentLabels()
+    when (part) {
+        is MessagePart.Image -> AttachmentTile(part.name, describe(part.mimeType, null, image = true, labels), image = true)
+        is MessagePart.File -> AttachmentTile(part.name, describe(part.mimeType, part.size, image = false, labels), image = false)
+        else -> Unit
     }
 }
 
