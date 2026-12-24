@@ -6,9 +6,9 @@
     <string name="computers_allow_detail">Meliputi terminal, fail dan skrin sekali gus.</string>
     <string name="computers_warning_title">Benarkan bot menggunakan komputer ini?</string>
     <string name="computers_warning_all">Bot boleh menjalankan arahan, membaca dan mengubah fail, serta melihat dan mengawal skrin, tetikus dan papan kekunci.</string>
-    <string name="computers_warning_screen">Bot boleh melihat apa sahaja pada skrin utama, bukan satu aplikasi sahaja.</string>
+    <string name="computers_warning_screen">Bot boleh melihat tetingkap aplikasi yang digunakannya, dan nama tetingkap lain yang terbuka.</string>
     <string name="computers_warning_switch">Jika anda bertukar aplikasi semasa bot bekerja, bot mungkin mengklik atau menaip dalam aplikasi yang salah.</string>
-    <string name="computers_warning_others">Semasa bot menggunakan skrin, program lain pada komputer ini mungkin dapat melihat tangkapan skrinnya.</string>
+    <string name="computers_warning_screenshots">Tangkapan skrin aplikasi yang digunakan bot dihantar ke Nadi Bot.</string>
     <string name="computers_warning_off">Anda boleh mematikannya pada bila-bila masa.</string>
     <string name="computers_warning_accept">Saya faham risikonya</string>
     <string name="computers_turn_on">Hidupkan</string>

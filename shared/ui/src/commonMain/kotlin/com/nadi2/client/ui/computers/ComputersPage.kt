@@ -59,8 +59,8 @@ import com.nadi2.client.ui.resources.computers_verify_email
 import com.nadi2.client.ui.resources.computers_warning_accept
 import com.nadi2.client.ui.resources.computers_warning_all
 import com.nadi2.client.ui.resources.computers_warning_off
-import com.nadi2.client.ui.resources.computers_warning_others
 import com.nadi2.client.ui.resources.computers_warning_screen
+import com.nadi2.client.ui.resources.computers_warning_screenshots
 import com.nadi2.client.ui.resources.computers_warning_switch
 import com.nadi2.client.ui.resources.computers_warning_title
 import com.nadi2.client.ui.resources.server_connecting
@@ -166,7 +166,7 @@ fun ComputerWarning(onTurnOn: () -> Unit, onDismiss: () -> Unit) {
             Risk(Nadi2Icons.Terminal, Res.string.computers_warning_all)
             Risk(Nadi2Icons.Monitor, Res.string.computers_warning_screen)
             Risk(Nadi2Icons.Keyboard, Res.string.computers_warning_switch)
-            Risk(Nadi2Icons.Eye, Res.string.computers_warning_others)
+            Risk(Nadi2Icons.Eye, Res.string.computers_warning_screenshots)
         }
         Spacer(Modifier.height(14.dp))
         Text(stringResource(Res.string.computers_warning_off), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)

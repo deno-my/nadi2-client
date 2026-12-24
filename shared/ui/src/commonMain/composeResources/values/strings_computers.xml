@@ -6,9 +6,9 @@
     <string name="computers_allow_detail">Covers the terminal, files and screen together.</string>
     <string name="computers_warning_title">Let bots use this computer?</string>
     <string name="computers_warning_all">Bots can run commands, read and change files, and see and control the screen, mouse and keyboard.</string>
-    <string name="computers_warning_screen">Bots can see whatever is on the main screen, not just one app.</string>
+    <string name="computers_warning_screen">Bots can see the windows of apps they use, and the names of other open windows.</string>
     <string name="computers_warning_switch">If you switch apps while a bot works, it may click or type in the wrong app.</string>
-    <string name="computers_warning_others">While a bot uses the screen, other programs on this computer may be able to see its screenshots.</string>
+    <string name="computers_warning_screenshots">Screenshots of the apps a bot uses are sent to Nadi Bot.</string>
     <string name="computers_warning_off">You can turn it off at any time.</string>
     <string name="computers_warning_accept">I understand the risks</string>
     <string name="computers_turn_on">Turn on</string>

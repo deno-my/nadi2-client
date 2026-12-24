@@ -103,9 +103,9 @@ class ComputersUiTest {
 
     private val risks = listOf(
         "Bots can run commands, read and change files, and see and control the screen, mouse and keyboard.",
-        "Bots can see whatever is on the main screen, not just one app.",
+        "Bots can see the windows of apps they use, and the names of other open windows.",
         "If you switch apps while a bot works, it may click or type in the wrong app.",
-        "While a bot uses the screen, other programs on this computer may be able to see its screenshots.",
+        "Screenshots of the apps a bot uses are sent to Nadi Bot.",
         "You can turn it off at any time.",
     )
     private val waiting = "Bots can use the terminal and files now. To use the screen, they need both permissions."
@@ -237,6 +237,11 @@ class ComputersUiTest {
             onNodeWithText("Benarkan bot menggunakan komputer ini").assertExists()
             onNodeWithText("Rakaman Skrin & Audio Sistem").assertExists()
             onNodeWithText("Kawalan Peranti dan Akses Data").assertExists()
+        }
+        page(FakeComputer(), language = "ms") {
+            switch().performClick()
+            onNodeWithText("Bot boleh melihat tetingkap aplikasi yang digunakannya, dan nama tetingkap lain yang terbuka.").assertExists()
+            onNodeWithText("Tangkapan skrin aplikasi yang digunakan bot dihantar ke Nadi Bot.").assertExists()
         }
     }
 
