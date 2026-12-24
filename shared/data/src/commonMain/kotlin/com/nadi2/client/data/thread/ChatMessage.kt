@@ -415,7 +415,7 @@ data class ChatMessage(
                     MessagePart.AppConnect(name, str("description")?.takeIf { it.isNotBlank() }, str("appId"), connected = str("status") == "connected")
                 }
                 "handoff", "channel_message" -> str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
-                // A peer receipt is a line of its own (see PeerLine): what one bot said to another is not a bubble.
+                // A peer receipt is a line of its own (see PeerExchange): what one bot said to another is not a bubble of the chat.
                 "bot_message_sent", "bot_message_received" -> null
                 else -> null
             }
@@ -471,15 +471,14 @@ data class BlockFacts(
     val peerInlineSteps: Boolean = false,
     /** The messages that answered this message's answered questions. */
     val answerMessageIds: List<String> = emptyList(),
-    /** The bot of the first `bot_message_sent` or `bot_message_received` block, and which way it went. */
-    val peerReceipt: PeerReceipt? = null,
-    /** How many `bot_message_sent` and `bot_message_received` blocks there are. */
-    val peerReceiptBlocks: Int = 0,
-    /** Each `bot_message_sent` block's bot and text, to tell a peer's reply from an echo of it. */
-    val sentToPeers: List<Pair<String, String>> = emptyList(),
+    /** Each `bot_message_sent` and `bot_message_received` block, in order. */
+    val peerReceipts: List<PeerReceipt> = emptyList(),
     /** Each block a peer's reply shows the person (see `isPeerReplyBlock`): its text, null where it is not a text block. */
     val peerReplyTexts: List<String?> = emptyList(),
 ) {
+    /** The receipt the message's line is about. */
+    val peerReceipt: PeerReceipt? get() = peerReceipts.firstOrNull()
+
     fun has(kind: String): Boolean = kind in kinds
 
     companion object {
@@ -496,16 +495,15 @@ data class BlockFacts(
                 sharedFiles = objects.any { it?.str("kind") == "bot_message_received" && it.isTrue("hasSharedFiles") },
                 peerInlineText = objects.any { it?.str("kind") == "text" && it.isTrue("peerInline") },
                 peerInlineSteps = objects.any { it?.str("kind") == "steps" && it.isTrue("peerInline") },
-                peerReceipt = objects.firstOrNull { it?.str("kind") in PEER_RECEIPT_KINDS }?.let { o ->
+                peerReceipts = objects.filterNotNull().filter { it.str("kind") in PEER_RECEIPT_KINDS }.map { o ->
                     val sent = o.str("kind") == "bot_message_sent"
                     PeerReceipt(
                         o.str(if (sent) "toBotId" else "fromBotId").orEmpty(),
                         o.str(if (sent) "toBotName" else "fromBotName").orEmpty(),
                         sent,
+                        o.str("text").orEmpty(),
                     )
                 },
-                peerReceiptBlocks = kinds.count { it in PEER_RECEIPT_KINDS },
-                sentToPeers = objects.mapNotNull { o -> o?.takeIf { it.str("kind") == "bot_message_sent" }?.let { it.str("toBotId").orEmpty() to it.str("text").orEmpty() } },
                 peerReplyTexts = objects.filter { it?.str("kind") in PEER_REPLY_BLOCK_KINDS }.map { o -> if (o?.str("kind") == "text") o.str("text").orEmpty() else null },
                 answerMessageIds = objects.mapNotNull { o ->
                     o?.takeIf { it.str("kind") == "ask" && it.str("status") == "answered" }?.str("answerMessageId")?.takeIf { it.isNotEmpty() }
@@ -520,5 +518,5 @@ internal val PEER_RECEIPT_KINDS = setOf("bot_message_sent", "bot_message_receive
 /** The blocks of another bot's reply that its conversation shows: words, files, pictures, charts, products, pages. */
 internal val PEER_REPLY_BLOCK_KINDS = setOf("text", "file", "image", "chart", "products", "page")
 
-/** The other bot of a "Messaged X" ([sent]) or "Message from X" line. */
-data class PeerReceipt(val botId: String, val botName: String, val sent: Boolean)
+/** What this bot [sent] another one, or got from it: the other bot, and the message's [text]. */
+data class PeerReceipt(val botId: String, val botName: String, val sent: Boolean, val text: String = "")

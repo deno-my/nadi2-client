@@ -252,7 +252,8 @@ fun unreturnedPeerReplies(transcript: FoldedTranscript): Map<String, List<ChatMe
     val echoes = HashMap<String, HashMap<String, HashMap<String, Int>>>()
     for (message in transcript.messages) {
         val runId = message.runId ?: continue
-        for ((botId, text) in message.blocks.sentToPeers) {
+        for ((botId, _, sent, text) in message.blocks.peerReceipts) {
+            if (!sent) continue
             val counts = echoes.getOrPut(runId) { HashMap() }.getOrPut(botId) { HashMap() }
             val clamped = clampBotMessage(text)
             counts[clamped] = (counts[clamped] ?: 0) + 1
@@ -295,7 +296,7 @@ fun peerExchangeLines(transcript: FoldedTranscript): PeerExchanges {
             firstId = null
             continue
         }
-        val count = message.blocks.peerReceiptBlocks + (unreturned[message.id]?.size ?: 0)
+        val count = message.blocks.peerReceipts.size + (unreturned[message.id]?.size ?: 0)
         val previous = firstId?.let { lines[it] }
         if (previous != null && previous.peerBotId == receipt.botId && !message.blocks.markUnread) {
             lines[firstId!!] = previous.copy(peerBotName = receipt.botName, count = previous.count + count)
@@ -366,7 +367,7 @@ fun transcriptView(
         val opens = receipts.size > 1 || receipts.any { id -> transcript.folded[id].orEmpty().any { messageReaction(it) == null } }
         peerLines[message.id] = if (lineId in open) {
             // Open, each receipt says its own: its replies show under it.
-            PeerLine(PeerExchange(receipt.botId, receipt.botName, message.blocks.peerReceiptBlocks, receipt.sent), lineId, opens = true, open = true)
+            PeerLine(PeerExchange(receipt.botId, receipt.botName, message.blocks.peerReceipts.size, receipt.sent), lineId, opens = true, open = true)
         } else {
             PeerLine(exchanges.lines.getValue(lineId), lineId, opens, open = false)
         }

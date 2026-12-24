@@ -8,6 +8,7 @@ import com.nadi2.client.api.app.ThreadsAnswerRequest
 import com.nadi2.client.api.app.ThreadsAnswerToolQuestionRequest
 import com.nadi2.client.api.app.ThreadsGetResponse
 import com.nadi2.client.api.app.ThreadsMarkReadRequest
+import com.nadi2.client.api.app.ThreadsMessagesResponse
 import com.nadi2.client.api.app.ThreadsReactRequest
 import com.nadi2.client.api.app.ThreadsStopHelperRequest
 import com.nadi2.client.api.app.ThreadsRetryRequest
@@ -22,6 +23,7 @@ import com.nadi2.client.data.bots.isLogoAvatarSet
 import com.nadi2.client.data.onboarding.OnboardingApi
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
+import com.nadi2.client.core.map
 import com.nadi2.client.core.secureRandomBytes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -451,13 +453,7 @@ class ThreadStore(
                     // Cleared meanwhile: these messages are gone.
                     if (olderCursor == null) return
                     olderCursor = result.value.olderCursor
-                    val older = result.value.messages.map {
-                        ChatMessage.from(
-                            it.id, it.seq, it.role, it.blocks, it.createdAt, it.botId, it.author?.name, it.runId,
-                            it.replyToMessageId, it.replyQuote, it.replyQuotes.orEmpty().map { q -> QuotedPassage(q.messageId, q.quote, q.comment) },
-                            authorId = it.author?.id,
-                        )
-                    }
+                    val older = result.value.messages.map { it.toChatMessage() }
                     mutableState.update { s ->
                         s.copy(messages = merge(older, s.messages, keepOlderThan = null), olderWaits = false, hasOlder = result.value.olderCursor != null)
                     }
@@ -471,6 +467,16 @@ class ThreadStore(
             // Also when the screen that asked is gone, or nothing older would load again.
             mutableState.update { it.copy(loadingOlder = false) }
         }
+    }
+
+    /**
+     * What a bot of this chat and [peerBotId] said to each other, to read on its own. It takes the whole
+     * chat, with other bots' runs, whatever this store has loaded.
+     */
+    fun peerChat(botId: String?, peerBotId: String): PeerChat = PeerChat(botId, peerBotId) { before ->
+        val page = api.threadsMessages(botId = target.botId, groupId = target.groupId, before = before, includePeerRuns = true)
+        if (page is Nadi2Result.Failure && page.error is Nadi2Error.Unauthorized) onSessionRefused()
+        page.map { result -> PeerHistoryPage(result.messages.map { it.toChatMessage() }, result.olderCursor) }
     }
 
     private suspend fun follow(from: Long) {
@@ -1241,4 +1247,7 @@ class ThreadStore(
 }
 
 internal fun ThreadsGetResponse.MessagesItem.toChatMessage() =
+    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id)
+
+private fun ThreadsMessagesResponse.MessagesItem.toChatMessage() =
     ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id)

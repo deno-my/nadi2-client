@@ -155,7 +155,7 @@ class PeerExchangesTest {
     fun whatOneBotSaidToAnotherIsNotABubble() {
         val receipt = sent("m1", "run-a", "## Otto report\n\n- item")
         assertTrue(receipt.isEmpty)
-        assertEquals(PeerReceipt("peer", "Peer", sent = true), receipt.blocks.peerReceipt)
+        assertEquals(PeerReceipt("peer", "Peer", sent = true, "## Otto report\n\n- item"), receipt.blocks.peerReceipt)
         assertNull(received("m2").parts.firstOrNull())
     }
 }
