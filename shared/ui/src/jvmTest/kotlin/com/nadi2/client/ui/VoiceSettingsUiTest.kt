@@ -19,6 +19,7 @@ import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.speech.ClipEnd
 import com.nadi2.client.ui.speech.ReadAloud
 import com.nadi2.client.ui.speech.SpeechSpeed
+import com.nadi2.client.ui.speech.speechPlaybackAvailable
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.http.HttpStatusCode
@@ -100,8 +101,14 @@ class VoiceSettingsUiTest {
             waitUntil { posted("voice").isNotEmpty() }
             assertEquals(listOf("""{"provider":"openai","voiceId":"echo"}"""), posted("voice"))
             waitUntilExactlyOneExists(hasText("Echo"), timeoutMillis = 10_000)
-            onNodeWithText("Hear a sample").performScrollTo().performClick()
-            waitUntil { posted("prepare").isNotEmpty() }
+            if (speechPlaybackAvailable) {
+                onNodeWithText("Hear a sample").performScrollTo().performClick()
+                waitUntil { posted("prepare").isNotEmpty() }
+            } else {
+                // Of the computers only a Mac can play a clip, so the others have no sample to press.
+                onNodeWithText("Hear a sample").assertDoesNotExist()
+                assertEquals(emptyList(), posted("prepare"))
+            }
             onNodeWithText("Disconnect").performScrollTo().performClick()
             waitUntilExactlyOneExists(hasText("Disconnect OpenAI?"))
             assertEquals(0, posted("disconnect").size)
