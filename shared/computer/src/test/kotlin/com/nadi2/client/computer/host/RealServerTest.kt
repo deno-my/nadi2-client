@@ -378,6 +378,45 @@ class RealServerTest {
         assertEquals("true", devices().single().text("connected"))
     }
 
+    @Test
+    fun aStoppedRunEndsWhileItWaitsAndAllowLetsOnlyTheOtherThrough() = runBlocking<Unit> {
+        val computer = undecided()
+        val ran = home.resolve("ran")
+        // Two runs wait: a command of r1, and r2 making the bot's folder.
+        val stopped = async(Dispatchers.IO) { ask("run", "userId" to userId, request = execute("touch '$ran'", run = "r1")) }
+        val other = async(Dispatchers.IO) { ask("run", "userId" to userId, request = """{"method":"provision","botId":"bot","runId":"r2"}""") }
+        val question = computer.asked()
+        slowly("both wait") { runBlocking { delay(200) }; !stopped.isCompleted && !other.isCompleted }
+        val cancel = ask("run", "userId" to userId, request = """{"method":"cancelRunWork","botId":"bot","runId":"r1","targetRunId":"r1"}""")
+        assertNull(cancel["error"], cancel.toString())
+        assertEquals(STOPPED, stopped.await().text("error"))
+        assertFalse(other.isCompleted, "the other run waits on")
+        assertEquals(question, computer.state.value.question)
+        computer.allow(question)
+        assertNull(other.await()["error"])
+        val after = ask("run", "userId" to userId, request = execute("echo still", run = "r2"))
+        assertEquals("still\n", after.getValue("values").jsonArray.said("stdout"))
+        assertFalse(Files.exists(ran), "the stopped run ran")
+        assertEquals(true, choice())
+    }
+
+    @Test
+    fun aStoppedBotEndsWhileItWaitsAndAnotherBotGoesOn() = runBlocking<Unit> {
+        val computer = undecided()
+        val stopped = async(Dispatchers.IO) { ask("run", "userId" to userId, request = """{"method":"provision","botId":"bot","runId":"r1"}""") }
+        val other = async(Dispatchers.IO) { ask("run", "userId" to userId, request = """{"method":"provision","botId":"other","runId":"r2"}""") }
+        val question = computer.asked()
+        slowly("both wait") { runBlocking { delay(200) }; !stopped.isCompleted && !other.isCompleted }
+        assertNull(ask("run", "userId" to userId, request = """{"method":"stop","botId":"bot","runId":"r1"}""")["error"])
+        assertEquals(STOPPED, stopped.await().text("error"))
+        assertFalse(other.isCompleted)
+        computer.allow(question)
+        assertNull(other.await()["error"])
+        // The other bot's folder alone.
+        val folders = Files.list(base.resolve("computers").resolve("desktop-computers")).use { all -> all.filter(Files::isDirectory).count() }
+        assertEquals(1L, folders)
+    }
+
     /**
      * How long the server waits for a request that waits for the person, before it gives up by itself, with
      * the heartbeats this app sends meanwhile. Set NADI2_TEST_SERVER_WAIT to run it: it takes over ten minutes.
