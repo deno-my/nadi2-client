@@ -210,6 +210,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On Linux and Windows, the app keeps the files it has read in your own cache folder, not in the computer's shared temporary folder. On a Linux computer with more than one person, others could read them, and their own app could not open files.
 - On a computer, the Artifacts page could show its files with none of them open, until another was clicked. It happened when the page opened while the Space was still being read.
 - The messages of an open chat no longer drop behind the message box for a moment when "Working…" comes or goes in the chat list, or when a message arrives.
 - An open chat holds still while a bot replies. The room for the "Thinking" line is kept under the newest message, so nothing jumps as a bot starts, saves its reply and is done. News of another chat no longer draws the open one again.

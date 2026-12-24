@@ -26,6 +26,7 @@ import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.HomeScreen
 import com.nadi2.client.ui.SPACE_KEY
+import com.nadi2.client.ui.files.CACHE_DIR_PROPERTY
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
@@ -61,18 +62,18 @@ class ArtifactSpaceUiTest {
     /** "file" or "list" and the Space it was asked for in. */
     private val asked = CopyOnWriteArrayList<Pair<String, String?>>()
     private val folder: File = Files.createTempDirectory("nadi2-artifacts-test").toFile()
-    private val home: String = System.getProperty("user.home")
+    private val cacheDir: String? = System.getProperty(CACHE_DIR_PROPERTY)
 
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(Dispatchers.Unconfined)
-        // The app's store of files is under the home folder; each test has an empty one.
-        System.setProperty("user.home", folder.path)
+        // Each test has an empty store of files, on every system: all of them read a file called f1.
+        System.setProperty(CACHE_DIR_PROPERTY, folder.path)
     }
 
     @AfterTest
     fun tearDown() {
-        System.setProperty("user.home", home)
+        if (cacheDir == null) System.clearProperty(CACHE_DIR_PROPERTY) else System.setProperty(CACHE_DIR_PROPERTY, cacheDir)
         folder.deleteRecursively()
         Dispatchers.resetMain()
     }
