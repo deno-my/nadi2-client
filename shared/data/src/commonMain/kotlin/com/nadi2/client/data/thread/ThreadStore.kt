@@ -1262,9 +1262,17 @@ class ThreadStore(
         /** The server may have it, and its copy is still to come. */
         private val ChatMessage.lacksCopy: Boolean get() = delivery == Delivery.SENDING || unreached
 
-        /** Whether the server's [stored] message is the copy of [sending]: the same text, and as many files and quotes. */
-        private fun sameMessage(sending: ChatMessage, stored: ChatMessage): Boolean =
-            sending.plainText.trim() == stored.plainText.trim() && sending.fileCount == stored.fileCount && sending.quotes.size == stored.quotes.size
+        /**
+         * Whether the server's [stored] message is the copy of [sending]: the same text, and as many
+         * files and quotes. A quote the server left out has its comment before the text instead.
+         */
+        private fun sameMessage(sending: ChatMessage, stored: ChatMessage): Boolean {
+            if (sending.fileCount != stored.fileCount || sending.quotes.size < stored.quotes.size) return false
+            val kept = stored.quotes.mapTo(ArrayList()) { it.messageId to it.comment.orEmpty() }
+            val leftOut = if (sending.quotes.size == kept.size) emptyList() else sending.quotes.filterNot { kept.remove(it.messageId to it.comment.orEmpty()) }
+            val words = (leftOut.map { it.comment.orEmpty() } + sending.plainText).map { it.trim() }.filter { it.isNotEmpty() }
+            return words.joinToString("\n\n") == stored.plainText.trim()
+        }
 
         private val ChatMessage.fileCount: Int get() = parts.count { it is MessagePart.Image || it is MessagePart.File }
 

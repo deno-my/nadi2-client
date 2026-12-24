@@ -507,6 +507,19 @@ class ThreadSendTest {
 
     /** The server leaves out a passage it does not find in its message, and keeps the reply and its comment. */
     @Test
+    fun aMessageWhoseQuoteWasDroppedIsNotShownTwiceBeforeItsAnswerIsBack() = runTest {
+        val server = FakeThreadServer(this)
+        val store = ThreadStore(server.api, target, backgroundScope)
+        // No answer to the send yet.
+        store.send("Thanks", quotes = listOf(QuotedPassage("m2", "in it", "Good"), QuotedPassage("m2", "not in it", "Why?")))
+        assertEquals(1, store.state.value.messages.size)
+        val kept = """"replyToMessageId":"m2","replyQuotes":[{"messageId":"m2","quote":"in it","comment":"Good"}]"""
+        store.apply(decode(event(11, "thread.message.created", """{"seq":4,"role":"user","messageId":"m4",$kept,"blocks":[{"kind":"text","text":"Good\n\nWhy?\n\nThanks"}]}""")))
+        assertEquals(listOf("m4"), store.state.value.messages.map { it.id })
+        assertEquals(listOf("in it"), store.state.value.messages.single().quotes.map { it.text })
+    }
+
+    @Test
     fun aQuoteTheServerDropsLeavesTheReplyLine() = runTest {
         val server = FakeThreadServer(this)
         server.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
