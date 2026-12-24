@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -41,15 +42,19 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -163,7 +168,7 @@ private val MENU_MARGIN = 8.dp
  * A bubble on its side of the transcript, no wider than [fraction] of it, with the message menu
  * when there is [copyText]. On a computer the text can be selected, and Copy then takes only the
  * selection, as Quote does. The menu opens under the button that shows while the pointer is over
- * the message, or at the pointer from a right-click. On touch it opens under the bubble from a long press; Select text in it lets
+ * the message, or at the pointer from a right-click. Text selected with the mouse has a Quote button of its own. On touch it opens under the bubble from a long press; Select text in it lets
  * the text be selected, with a menu beside it.
  */
 @Composable
@@ -206,6 +211,18 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
         selections?.add(quoteSelection)
         onDispose { selections?.remove(quoteSelection) }
     }
+    val texts = remember { QuotableTexts() }
+    var bubbleAt by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // Where the mouse let go of a selection, in the bubble; null until it does, and once the button for it is gone.
+    var released by remember { mutableStateOf<Offset?>(null) }
+    var lines by remember { mutableStateOf<SelectedLines?>(null) }
+    val area = LocalShownArea.current
+    val findLines = {
+        val at = released
+        val from = bubbleAt?.takeIf { it.isAttached }
+        lines = if (at == null || from == null) null else texts.find(selection.selectedTexts, from.localToWindow(at))?.takeIf { it.showIn(area?.invoke()) }
+    }
+    texts.onMoved = { if (released != null) findLines() }
     val close = {
         open = false
         selected = emptyList()
@@ -237,12 +254,31 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     }
     Row(Modifier.hoverable(interaction), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (atEnd) more()
-        Box(Modifier.weight(1f, fill = false).then(width).testTag(BUBBLE_TAG).onSecondaryPress { at ->
+        Box(Modifier.weight(1f, fill = false).then(width).testTag(BUBBLE_TAG).onGloballyPositioned {
+            bubbleAt = it
+            if (released != null) findLines()
+        }.onSelecting { at ->
+            released = at?.takeIf { selection.selectedTexts.any { text -> text.isNotBlank() } }
+            findLines()
+        }.onPreviewKeyEvent { event ->
+            (lines != null && event.type == KeyEventType.KeyDown && event.key == Key.Escape).also { if (it) { released = null; lines = null } }
+        }.onSecondaryPress { at ->
             readSelection()
             clicked = at.round()
             open = true
         }) {
-            SelectionContainer(selection) { bubble() }
+            CompositionLocalProvider(LocalQuotableTexts provides texts) { SelectionContainer(selection) { bubble() } }
+            val onQuote = quote
+            val at = lines
+            if (at != null && onQuote != null && !open && selection.selectedTexts.any { it.isNotBlank() }) {
+                SelectionQuote(at, onDismiss = { released = null; lines = null }) {
+                    val chosen = selection.selectedTexts
+                    released = null
+                    lines = null
+                    selection.clear()
+                    onQuote(chosen)
+                }
+            }
             MessageMenu(open && clicked != null, copyText, selected, position, onDismiss = close)
         }
         if (!atEnd) more()
@@ -469,6 +505,28 @@ internal class PointerMenuPosition(private val atEnd: Boolean, private val click
         val under = from.bottom + between
         val y = if (under + height <= bottom) under else from.top - between - height
         return IntOffset(x.coerceIn(margin, (right - width).coerceAtLeast(margin)), y.coerceIn(margin, (bottom - height).coerceAtLeast(margin)))
+    }
+}
+
+/** Told with null when the mouse is pressed here, as a selection may start, and with the place where it is let go, also outside. */
+@Composable
+private fun Modifier.onSelecting(action: (released: Offset?) -> Unit): Modifier {
+    val latest by rememberUpdatedState(action)
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            var pressed = false
+            while (true) {
+                // After the text under it has taken the event.
+                val event = awaitPointerEvent(PointerEventPass.Final)
+                if (event.type == PointerEventType.Press) {
+                    pressed = event.buttons.isPrimaryPressed
+                    latest(null)
+                } else if (event.type == PointerEventType.Release && pressed) {
+                    pressed = false
+                    latest(event.changes.first().position)
+                }
+            }
+        }
     }
 }
 

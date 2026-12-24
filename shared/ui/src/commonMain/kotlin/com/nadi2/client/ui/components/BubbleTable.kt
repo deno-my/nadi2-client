@@ -69,13 +69,15 @@ fun BubbleTable(
                     (listOf(header) + rows).forEachIndexed { row, cells ->
                         cells.forEachIndexed { column, cell ->
                             val shown = if (row == 0) style.copy(fontWeight = FontWeight.SemiBold) else style
+                            val spot = rememberQuotable(cell)
                             Text(
                                 cell,
-                                Modifier.padding(horizontal = Nadi2Spacing.md, vertical = Nadi2Spacing.sm),
+                                Modifier.padding(horizontal = Nadi2Spacing.md, vertical = Nadi2Spacing.sm).quotable(spot),
                                 color = colors.foreground,
                                 style = shown,
                                 inlineContent = formulaContent(cell, shown, colors.foreground),
                                 textAlign = alignments[column],
+                                onTextLayout = { spot?.layout = it },
                             )
                         }
                     }

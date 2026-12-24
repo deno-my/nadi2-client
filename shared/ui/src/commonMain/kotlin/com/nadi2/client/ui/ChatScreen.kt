@@ -61,7 +61,10 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -159,6 +162,7 @@ import com.nadi2.client.ui.components.LocalMessageActions
 import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.LocalSelections
+import com.nadi2.client.ui.components.LocalShownArea
 import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.MessageSlot
@@ -821,7 +825,12 @@ fun ChatScreen(
         )
     }
     val selecting = LocalTextSelecting.current ?: remember { TextSelecting() }
+    val listArea = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val shownArea = remember(room) {
+        { listArea[0]?.takeIf { it.isAttached }?.boundsInWindow()?.let { it.copy(bottom = it.bottom - room.covered) } }
+    }
     CompositionLocalProvider(
+        LocalShownArea provides shownArea,
         LocalTextSelecting provides selecting,
         LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied, LocalSelections provides selections,
         LocalRichCardHost provides richCards, LocalChatCards provides cards, LocalReadAloud provides readAloud, LocalExpandTable provides { table = it },
@@ -906,7 +915,7 @@ fun ChatScreen(
                         },
                     )
                 }
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { listArea[0] = it }, contentAlignment = Alignment.TopCenter) {
                     val side = if (narrow) 16.dp else if (wide) 32.dp else 20.dp
                     val density = LocalDensity.current
                     val columnWidth = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified

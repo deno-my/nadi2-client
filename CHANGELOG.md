@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- On a computer, text selected in a message with the mouse has a Quote button right over it. One click puts those words in the message box as a quote. Copying the selection works as before.
 - Billing on an iPhone has Add credit beside the credit left, whatever the plan, for whoever manages billing. It opens the App Store's amounts. While there is no plan, it says first that the credit can be used after subscribing.
 - App Connect has More apps: a longer list to search and connect, for you or, for an owner or admin, the whole organization. Every bot can use them. Rename or disconnect an account, and see its tools.
 - App Connect links Telegram and Slack, so you can message your bots from there. Choose the bot and send it a code; a Mac also shows a QR code for your phone. A Slack workspace is added from a Mac or on the web.

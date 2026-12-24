@@ -33,6 +33,9 @@ internal fun AnnotatedString.placed(place: TextPlace?): AnnotatedString =
         addStringAnnotation(PLACE, "${place.part}:${place.index}", 0, this@placed.length)
     }
 
+/** Which of the message's texts this is, or was selected from; null for one that cannot be quoted. */
+internal fun AnnotatedString.placeInMessage(): String? = getStringAnnotations(PLACE, 0, length).firstOrNull()?.item
+
 /** The drawn text as the server shows it. */
 internal fun AnnotatedString.asServerShows(): String {
     val shownAs = getStringAnnotations(SHOWN_AS, 0, length).filter { it.end > it.start }.associateBy { it.start }
