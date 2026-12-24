@@ -12,6 +12,7 @@ import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.computer.ComputerProblem
 import com.nadi2.client.data.computer.ComputerQuestion
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.prefs.LocalPreferences
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
@@ -48,7 +49,29 @@ class MacBotComputerTest {
     private val base: Path = Files.createTempDirectory("nadi2-mac").toRealPath()
     private val config = Nadi2Config(server.address)
     private val secrets = InMemorySecureStore()
-    private val preferences = InMemoryLocalPreferences()
+    private val preferences = Racing()
+
+    /** Saved choices, where something else can happen in the moment before on is saved. */
+    private class Racing(private val kept: LocalPreferences = InMemoryLocalPreferences()) : LocalPreferences by kept {
+        @Volatile var beforeOn: (() -> Unit)? = null
+
+        override fun setBoolean(key: String, value: Boolean) {
+            if (value) beforeOn?.also { beforeOn = null }?.invoke()
+            kept.setBoolean(key, value)
+        }
+    }
+
+    /**
+     * Runs [then] in the moment before on is saved, once [id] was answered or a second went by: an answer that
+     * counts lets the bot's request through before anything is saved.
+     */
+    private fun beforeOnIsSaved(id: String, then: () -> Unit) {
+        preferences.beforeOn = {
+            val until = System.nanoTime() + 1_000_000_000L
+            while (!server.ended(id) && System.nanoTime() < until) Thread.sleep(10)
+            then()
+        }
+    }
     private val permissions = Permissions()
     private val helpers = CopyOnWriteArrayList<HelperBackend>()
     private val opened = CopyOnWriteArrayList<String>()
@@ -842,5 +865,69 @@ class MacBotComputerTest {
             eventually("it ran") { server.ended("b") }
             assertTrue(Files.exists(ran))
         }
+    }
+
+    @Test
+    fun aCancelThatComesAsAllowSavesLeavesOnlyWhatCounted() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        val question = computer.asked()
+        beforeOnIsSaved("a") { computer.refuse(question) }
+        computer.allow(question)
+        eventually("it ended") { server.ended("a") }
+        // Allow counted first: on is saved, and the bot got through.
+        assertNull(server.error("a"))
+        assertEquals(true, choice())
+        assertEquals(true, computer.state.value.on)
+    }
+
+    @Test
+    fun aSignOutAsAllowSavesLeavesNothingThatDidNotCount() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        val question = computer.asked()
+        beforeOnIsSaved("a") { runBlocking { session.signOut() } }
+        computer.allow(question)
+        eventually("it ended") { server.ended("a") }
+        // On is saved only for an answer that let the bot through before the sign out.
+        assertEquals(server.error("a") == null, choice() == true, "${server.error("a")}, saved ${choice()}")
+        assertNull(server.error("a"))
+    }
+
+    @Test
+    fun aClosedLineAsAllowSavesLeavesNothingThatDidNotCount() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        val question = computer.asked()
+        beforeOnIsSaved("a") { computer.quit() }
+        computer.allow(question)
+        eventually("it ended") { server.ended("a") }
+        assertEquals(server.error("a") == null, choice() == true, "${server.error("a")}, saved ${choice()}")
+        assertNull(server.error("a"))
+    }
+
+    @Test
+    fun aCancelThatComesAsTheSwitchSavesLeavesOnlyWhatCounted() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        val question = computer.asked()
+        beforeOnIsSaved("a") { computer.refuse(question) }
+        computer.turnOn()
+        eventually("it ended") { server.ended("a") }
+        assertNull(server.error("a"))
+        assertEquals(true, choice())
+        assertEquals(listOf("computer-1"), server.lines.toList())
+    }
+
+    @Test
+    fun aQuestionThatNoLongerCountsSavesNothing() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        val question = computer.asked()
+        computer.quit()
+        computer.allow(question)
+        delay(300)
+        assertNull(choice())
+        assertEquals(STOPPED, server.error("a"))
     }
 }

@@ -104,6 +104,9 @@ class MacBotComputer internal constructor(
     private val on = MutableStateFlow<Int?>(null)
     private val turns = AtomicInteger()
     private val questions = AtomicInteger()
+
+    /** The person's choices, each decided and saved before the next, so the one saved last is the one that counts. */
+    private val choosing = Any()
     private val pairing = Pairing(secrets, mac)
 
     @Volatile
@@ -124,22 +127,27 @@ class MacBotComputer internal constructor(
         }
     }
 
-    override fun turnOn() {
+    override fun turnOn(): Unit = synchronized(choosing) {
         val account = account.value ?: return
+        // A bot could ask: on is saved only once this yes counts, not after a Cancel, a sign out or a closed line.
+        val asking = serving?.takeIf { it.account == account && on.value != null && it.gate?.allowed == false }
+        if (asking != null) {
+            if (letThrough(asking)) preferences.setBoolean(choice(account), true)
+            return
+        }
         preferences.setBoolean(choice(account), true)
-        if (letThrough(account)) return
         turnedOnNow = true
         mutableState.update { it.copy(on = true, connected = false, problem = null) }
         on.value = turns.incrementAndGet()
     }
 
-    override fun allow(question: ComputerQuestion) {
+    override fun allow(question: ComputerQuestion): Unit = synchronized(choosing) {
         val serving = asked(question) ?: return
-        preferences.setBoolean(choice(serving.account), true)
-        letThrough(serving.account)
+        // Saved once the gate let it through, so a lost race leaves nothing saved.
+        if (letThrough(serving)) preferences.setBoolean(choice(serving.account), true)
     }
 
-    override fun refuse(question: ComputerQuestion) {
+    override fun refuse(question: ComputerQuestion): Unit = synchronized(choosing) {
         val serving = asked(question) ?: return
         // Decided first, so that nothing that waits can still run.
         if (serving.gate?.refuse() != true) return
@@ -160,10 +168,9 @@ class MacBotComputer internal constructor(
 
     /**
      * Allowed while a bot could ask: what waits goes ahead on the same pairing and line, which stay as they are.
-     * False when there is no such time to let through.
+     * False when the gate was decided otherwise first.
      */
-    private fun letThrough(account: Account): Boolean {
-        val serving = serving?.takeIf { it.account == account && on.value != null } ?: return false
+    private fun letThrough(serving: Serving): Boolean {
         if (serving.gate?.allow() != true) return false
         serving.shellPath.refresh()
         mutableState.update { it.copy(on = true, question = null, connected = serving.connected, problem = serving.problem) }
@@ -175,7 +182,7 @@ class MacBotComputer internal constructor(
         if (this.serving === serving && it.question == null && serving.gate?.undecided == true) it.copy(question = ComputerQuestion(botId, questions.incrementAndGet())) else it
     }
 
-    override fun turnOff() {
+    override fun turnOff(): Unit = synchronized(choosing) {
         account.value?.let { preferences.setBoolean(choice(it), false) }
         stopNow()
         mutableState.update { if (it.on == null) it else it.copy(on = false) }
