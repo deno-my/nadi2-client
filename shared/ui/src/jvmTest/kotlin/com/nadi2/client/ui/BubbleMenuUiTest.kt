@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -191,7 +192,7 @@ class BubbleMenuUiTest {
         val long = "A long reply that fills its bubble to the edge. ".repeat(8).trim()
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
-                Box(Modifier.fillMaxWidth()) { BotBubble(copyText = long) { MarkdownContent(long) } }
+                Box(Modifier.fillMaxWidth().padding(start = 300.dp)) { BotBubble(copyText = long) { MarkdownContent(long) } }
             }
         }
         onNodeWithText(long).performMouseInput { rightClick() }

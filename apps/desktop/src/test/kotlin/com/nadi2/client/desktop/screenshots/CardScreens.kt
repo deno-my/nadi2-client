@@ -51,6 +51,21 @@ internal val LONG_QUESTION = CardScreen(
     ),
 )
 
+/** What takes the most room in a chat: long messages, tools, a table, pictures, a chart, products, a page and a file. */
+internal val RICH_CHAT = CardScreen(
+    FakeBots.TRAVEL, "Compare the three hotels for the Penang weekend, for seven people and two nights, with breakfast, and tell me which one is the easiest to reach from the ferry when we come in late on Saturday evening.",
+    listOf(
+        """{"kind":"steps","durationMs":12040,"steps":[{"label":"Web search","count":1,"outcomes":{"succeeded":1}},{"label":"Web fetch","count":2,"outcomes":{"succeeded":2}},{"label":"Save page","count":1,"outcomes":{"succeeded":1}}]},""" +
+            said("All three have room for seven. The first is the easiest: it is a short walk from the jetty, the desk is open all night, and breakfast starts early enough for the first ferry back on Monday if you decide to stay longer."),
+        said("| Hotel | Price a night | Walk from the ferry | Breakfast | Rooms free | Desk open | Cancel free until |\n|---|---|---|---|---|---|---|\n| Areca Hotel | RM 320 | 6 minutes | Included | 9 | All night | Thursday |\n| Seven Terraces | RM 540 | 14 minutes | Included | 7 | Until 23:00 | Wednesday |\n| Straits House | RM 280 | 21 minutes | RM 25 each | 12 | Until 22:00 | Friday |"),
+        """{"kind":"image","artifactId":"art_1","name":"Esplanade.jpg","mimeType":"image/jpeg"},{"kind":"image","artifactId":"art_2","name":"Batu Ferringhi.jpg","mimeType":"image/jpeg"}""",
+        """{"kind":"chart","name":"Price a night in RM","spec":{"marks":[{"type":"barY","options":{"x":"hotel","y":"price"}}]},"data":[{"hotel":"Areca","price":320},{"hotel":"Terraces","price":540},{"hotel":"Straits","price":280}]}""",
+        """{"kind":"products","items":[{"title":"Areca Hotel","price":"RM 320"},{"title":"Seven Terraces","price":"RM 540"},{"title":"Straits House","price":"RM 280"},{"title":"Jetty Rooms","price":"RM 190"},{"title":"Garden Stay","price":"RM 210"}]}""",
+        """{"kind":"page","pageId":"page-penang","version":1,"title":"Penang weekend"},{"kind":"file","artifactId":"art_1","name":"hotel-notes.md","mimeType":"text/markdown","size":4096}""",
+        """{"kind":"ask","text":"Which hotel should I book?","detail":"2 nights from Saturday, for seven.","actions":[{"id":"a","label":"Areca Hotel, RM 320 a night"},{"id":"b","label":"Seven Terraces, RM 540 a night"}]}""",
+    ),
+)
+
 /** How a new account's first bot opens its chat. */
 internal val FIRST_QUESTION = CardScreen(
     FakeBots.NADI, null,

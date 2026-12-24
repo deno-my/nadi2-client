@@ -117,7 +117,7 @@ fun UnreadDivider(modifier: Modifier = Modifier) {
 /**
  * Your own message: right-aligned, in [colors] (the bot's colour in a bot's chat, the neutral
  * grey in a group, see [com.nadi2.client.ui.theme.userBubbleColors]), at most 82% of the width
- * on touch and 70% on desktop, with what it quotes [above] its text. [copyText] gives it the message menu, which copies that.
+ * on touch, and 70% on desktop up to 624 points, with what it quotes [above] its text. [copyText] gives it the message menu, which copies that.
  */
 @Composable
 fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier, copyText: String? = null, above: (@Composable () -> Unit)? = null) {
@@ -142,7 +142,7 @@ private val OWN_WORDS = TextPlace(0, MAX_CITES)
 
 /**
  * The bot's message: left-aligned on the muted fill, at most 90% of the width on touch and 85%
- * on desktop. Fill it with [BubbleText], [BubbleList] and [CodeBlock]; parts stack 8 points apart.
+ * on desktop, up to 624 points there. Fill it with [BubbleText], [BubbleList] and [CodeBlock]; parts stack 8 points apart.
  * [copyText] gives it the message menu, which copies that.
  */
 @Composable

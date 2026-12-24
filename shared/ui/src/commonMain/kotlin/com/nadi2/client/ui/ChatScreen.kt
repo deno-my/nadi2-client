@@ -415,7 +415,7 @@ private fun sameDay(a: Instant, b: Instant, zone: TimeZone): Boolean = a.toLocal
 /**
  * An open chat: its header, the transcript (newest at the bottom; scrolling up loads older
  * messages), and the offline banner. On a phone it fills the screen with a back button; in the
- * wide layout it is the pane beside the chat list, with the transcript centred to 720 points.
+ * wide layout it is the pane beside the chat list, with the transcript centred, no wider than [com.nadi2.client.ui.theme.Nadi2Dimens.threadMaxWidth].
  */
 @Composable
 fun ChatScreen(
@@ -909,6 +909,7 @@ fun ChatScreen(
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     val side = if (narrow) 16.dp else if (wide) 32.dp else 20.dp
                     val density = LocalDensity.current
+                    val columnWidth = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified
                     val padding = remember(side, density, room) { RoomPadding(side, 14.dp, density, room) }
                     when {
                         state.loading && state.messages.isEmpty() -> Box(Modifier.fillMaxSize().roomBelow(room::covered)) { Spinner() }
@@ -933,7 +934,7 @@ fun ChatScreen(
                             verticalArrangement = Arrangement.spacedBy(Nadi2Theme.dimens.messageGap),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            val width = Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()
+                            val width = Modifier.widthIn(max = columnWidth).fillMaxWidth()
                             items(rows.asReversed(), key = { it.key }) { row ->
                                 Box(width) {
                                     when (row) {
@@ -1007,10 +1008,10 @@ fun ChatScreen(
                 notice?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
-                if (botsPaused) BotsPausedCard(onResubscribe, Modifier.keepsTouches().widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified))
+                if (botsPaused) BotsPausedCard(onResubscribe, Modifier.keepsTouches().widthIn(max = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified))
                 val composer = @Composable {
                     val picked = draft.apps.map { it.name }
-                    WithComposerPicker(composerPicker, Modifier.testTag(MESSAGE_BOX_TAG).keepsTouches().widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)) { Composer(
+                    WithComposerPicker(composerPicker, Modifier.testTag(MESSAGE_BOX_TAG).keepsTouches().widthIn(max = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified)) { Composer(
                         draft.text,
                         placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
                         onSend = send,
@@ -1513,7 +1514,7 @@ private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard:
 internal fun UserMessage(message: ChatMessage, header: ChatHeader, onShowInChat: ((String) -> Unit)? = null) {
     val bubble = userBubbleColors(Nadi2Theme.colors, header.botColor, header.group)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        message.reply?.let { AnsweredQuote(it.text, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End)) }
+        message.reply?.let { AnsweredQuote(it.text, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End).widthIn(max = Nadi2Theme.dimens.bubbleMaxWidth)) }
         val text = message.plainText
         Attachments(message.parts, Alignment.CenterEnd, arrow = text.isBlank() && message.quotes.isEmpty())
         val quotes = message.quotes

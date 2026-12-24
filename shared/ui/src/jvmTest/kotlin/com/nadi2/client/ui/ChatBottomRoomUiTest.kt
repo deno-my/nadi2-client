@@ -231,7 +231,7 @@ class ChatBottomRoomUiTest {
         }
         val box = box()
         near(0f, drag(Offset(box.center.x, box.bottom - 12f)), "from the box")
-        assertTrue(drag(Offset(box.left - 40f, box.center.y)) > 20f)
+        assertTrue(drag(Offset(box.left - 20f, box.center.y)) > 20f)
     }
 
     @Test

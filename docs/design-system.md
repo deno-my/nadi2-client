@@ -133,6 +133,8 @@ A side chat (`SideChatPane`) takes the page's place at the right, 380 wide, with
 
 A helper's work (`HelperPane`) opens the same way from its card (`HelperCard`): the task as a grey message at the right, the tools as in a reply, and what it says as the bot's message, with Reply, Stop and View files in chat under them. In a side chat it opens under the card.
 
+On a computer the messages, the message box and what stands on it are one column at most 960 wide (`Nadi2Dimens.threadMaxWidth`), and so is a conversation between two bots. A message takes at most 70% of it for the person and 85% for a bot, never more than 624 (`bubbleMaxWidth`). Both limits are the web app's. On touch the column stops at 720.
+
 A question and a permission (`AskCard`, `ChoiceCard`) are read before they are answered, so their title, detail and options are one size in `foreground` (`askTextStyle`): 15/22 on a computer and 16/21 on touch, with the title semibold and the hint under the options at 13/18 or 14/18 in `mutedForeground`. A command stays in monospace. An option's letter stands beside its first line. The other cards keep their short line under the title at `caption`.
 
 Cards about skills, tool servers and the bot's computer (`WorkCards.kt`) are `CardShell`s whose state and calls live in `ChatCards`, one for each open chat, so scrolling away loses nothing. A card whose route the server lacks keeps the line that says to use the web, as calls and connected app views do. A computer card shows a picture of the screen; controlling it opens the bot's chat on the web. Once answered it is one quiet line (`SettledRow`), like an answered permission.

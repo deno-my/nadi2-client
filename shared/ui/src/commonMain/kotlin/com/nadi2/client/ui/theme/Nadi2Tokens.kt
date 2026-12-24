@@ -316,8 +316,11 @@ object Nadi2Layout {
     /** The desktop Theme row's System, Light and Dark control. */
     val themeControlWidth = 300.dp
 
-    /** The transcript and composer never grow wider than this. */
-    val threadMaxWidth = 720.dp
+    /** On a computer the transcript and composer never grow wider than this, as on the web (60rem). [Nadi2Dimens] has it for each form factor. */
+    val threadMaxWidth = 960.dp
+
+    /** On a computer no message is wider than this, as on the web (39rem). */
+    val bubbleMaxWidth = 624.dp
 }
 
 /** Spacing steps on the 4-point grid the tokens use. */

@@ -237,7 +237,7 @@ fun PhoneChat(
     }
 }
 
-/** A desktop chat pane: header with the bot, the transcript centred to 720, the composer. */
+/** A desktop chat pane: header with the bot, the transcript centred to 960, the composer. */
 @Composable
 fun MacChatPane(
     botName: String,

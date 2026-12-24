@@ -174,7 +174,7 @@ internal fun BubbleSlot(
     bubble: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = if (atEnd) Alignment.CenterEnd else Alignment.CenterStart) {
-        val width = Modifier.widthIn(max = maxWidth * fraction)
+        val width = Modifier.widthIn(max = minOf(maxWidth * fraction, Nadi2Theme.dimens.bubbleMaxWidth))
         when {
             copyText.isNullOrBlank() -> Box(width.testTag(BUBBLE_TAG)) {
                 bubble()
