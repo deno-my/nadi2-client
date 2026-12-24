@@ -170,6 +170,15 @@ class ChatChannelsStoreTest {
     }
 
     @Test
+    fun aWorkspaceTheServerRefusesSaysItCouldNotConnect() = runTest {
+        val server = slackServer(this)
+        server.json("$channels/slack/install/complete", """{"message":"Bad Request","code":"BAD_REQUEST","status":400}""", HttpStatusCode.BadRequest)
+        val store = store(server) { it(50_000); "http://127.0.0.1:50000/messaging-install/callback?state=s1&code=c1" }
+        assertEquals(ConnectOutcome.Failed(AppMessages.COULD_NOT_CONNECT), store.installSlack("b1"))
+        assertEquals(AppsNotice.Refused(AppMessages.COULD_NOT_CONNECT), store.state.value.notice)
+    }
+
+    @Test
     fun aWorkspaceIsRemoved() = runTest {
         val server = slackServer(this)
         val store = store(server)

@@ -1,5 +1,6 @@
 package com.nadi2.client.ui.apps
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,7 +20,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -33,6 +37,7 @@ import com.nadi2.client.data.apps.LinkingChannel
 import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.MenuItem
 import com.nadi2.client.ui.components.Nadi2Button
+import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.account_disconnect
@@ -54,6 +59,7 @@ import com.nadi2.client.ui.resources.channel_open
 import com.nadi2.client.ui.resources.channel_qr
 import com.nadi2.client.ui.resources.channel_shared
 import com.nadi2.client.ui.resources.channel_unlink
+import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
@@ -158,10 +164,13 @@ private fun AddWorkspace(model: AppsViewModel, channel: ChatChannel, bots: List<
     if (bots.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     Box {
-        ConnectGroup {
-            GroupLineRow(stringResource(Res.string.channel_add_workspace), leading = Nadi2Icons.Plus, action = true) {
-                if (bots.size == 1) model.addWorkspace(channel, bots.single().id) else open = true
-            }
+        Row(
+            Modifier.clip(RoundedCornerShape(Nadi2Radius.control)).clickable(role = Role.Button) { if (bots.size == 1) model.addWorkspace(channel, bots.single().id) else open = true }
+                .padding(vertical = Nadi2Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
+        ) {
+            Nadi2Icon(Nadi2Icons.Plus, 15.dp, Nadi2Theme.colors.link)
+            Text(stringResource(Res.string.channel_add_workspace), color = Nadi2Theme.colors.link, style = Nadi2Theme.type.body)
         }
         Box(Modifier.align(Alignment.BottomStart)) { PickMenu(open, picks, null, { open = false }) { model.addWorkspace(channel, it) } }
     }

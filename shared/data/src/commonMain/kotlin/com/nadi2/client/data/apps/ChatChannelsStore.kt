@@ -163,7 +163,8 @@ class ChatChannelsStore(
         if (code == INSTALL_FAILED) return ConnectOutcome.Failed(AppMessages.COULD_NOT_CONNECT)
         return when (val done = api.completeSlack(state!!, code)) {
             is Nadi2Result.Success -> ConnectOutcome.Connected(null)
-            is Nadi2Result.Failure -> ConnectOutcome.Failed(done.error.said)
+            // The server gives no reason for a workspace it refuses, such as one another person added.
+            is Nadi2Result.Failure -> ConnectOutcome.Failed(if ((done.error as? Nadi2Error.Http)?.status == BAD_REQUEST) AppMessages.COULD_NOT_CONNECT else done.error.said)
         }
     }
 
@@ -176,5 +177,7 @@ class ChatChannelsStore(
         /** The codes the server sends back when the person declined, and when Slack refused. */
         const val INSTALL_DENIED = "nadi2-install-denied"
         const val INSTALL_FAILED = "nadi2-install-failed"
+
+        private const val BAD_REQUEST = 400
     }
 }
