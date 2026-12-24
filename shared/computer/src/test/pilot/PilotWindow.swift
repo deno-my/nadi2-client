@@ -2,7 +2,7 @@
 //
 // It covers the whole main screen, so that a capture of the screen shows nothing else. It takes one
 // command a line on standard input and answers each with one line of JSON. It ends on Escape, when the
-// pilot is gone, and after three minutes in any case. `--check` opens no window: it prints what macOS
+// pilot is gone, and after four minutes in any case. `--check` opens no window: it prints what macOS
 // allows, without asking for anything.
 import AppKit
 
@@ -68,6 +68,9 @@ final class Pilot: NSObject, NSApplicationDelegate {
 	var shortcuts = 0
 	var menuOpen = false
 	var menuOpens = 0
+	var sheetPresses = 0
+	var dialogPresses = 0
+	var sheet: NSWindow?
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
 		guard let screen = NSScreen.screens.first else { exit(1) }
@@ -129,7 +132,7 @@ final class Pilot: NSObject, NSApplicationDelegate {
 			if event.keyCode == 53 { exit(0) }
 			return event
 		}
-		DispatchQueue.main.asyncAfter(deadline: .now() + 180) { exit(0) }
+		DispatchQueue.main.asyncAfter(deadline: .now() + 240) { exit(0) }
 		Thread.detachNewThread {
 			while let line = readLine() { DispatchQueue.main.async { self.run(line) } }
 			exit(0)
@@ -151,6 +154,35 @@ final class Pilot: NSObject, NSApplicationDelegate {
 	@objc func pressed() { presses += 1 }
 	@objc func hiddenPressed() { hiddenPresses += 1 }
 	@objc func shortcut() { shortcuts += 1 }
+	@objc func sheetPressed() {
+		sheetPresses += 1
+		if let sheet { window.endSheet(sheet) }
+		sheet = nil
+	}
+	@objc func dialogPressed() {
+		dialogPresses += 1
+		NSApp.stopModal()
+	}
+
+	func openSheet() {
+		let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 120), styleMask: .titled, backing: .buffered, defer: false)
+		sheet.contentView?.addSubview(button("Sheet button", at: NSRect(x: 80, y: 40, width: 200, height: 32), #selector(sheetPressed)))
+		self.sheet = sheet
+		window.beginSheet(sheet)
+	}
+
+	/// Returns when its button is pressed. Not called from a command itself: no other would be read until then.
+	@objc func openDialog() {
+		let dialog = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 120), styleMask: .titled, backing: .buffered, defer: false)
+		dialog.title = "Nadi Bot pilot dialog"
+		dialog.isReleasedWhenClosed = false
+		dialog.contentView?.addSubview(button("Dialog button", at: NSRect(x: 80, y: 40, width: 200, height: 32), #selector(dialogPressed)))
+		dialog.center()
+		dialog.level = NSWindow.Level(rawValue: window.level.rawValue + 1)
+		NSApp.runModal(for: dialog)
+		dialog.close()
+	}
+
 	@objc func menuOpened() {
 		menuOpen = true
 		menuOpens += 1
@@ -164,6 +196,8 @@ final class Pilot: NSObject, NSApplicationDelegate {
 			stripes.isHidden = false
 			window.displayIfNeeded()
 		case "restore": stripes.isHidden = true
+		case "sheet": openSheet()
+		case "dialog": perform(#selector(openDialog), with: nil, afterDelay: 0)
 		case "closeMenu": colours.menu?.cancelTracking()
 		case "quit": exit(0)
 		default: break
@@ -176,6 +210,7 @@ final class Pilot: NSObject, NSApplicationDelegate {
 			"presses": presses, "field": field.stringValue, "colour": colours.titleOfSelectedItem ?? "",
 			"menuOpen": menuOpen, "menuOpens": menuOpens,
 			"hiddenPresses": hiddenPresses, "shortcuts": shortcuts, "stripeClicks": stripes.clicks,
+			"sheetPresses": sheetPresses, "dialogPresses": dialogPresses,
 			"mouse": [mouse.x, height - mouse.y],
 			"list": [frame.minX, height - frame.maxY, frame.width, frame.height],
 		])

@@ -1,6 +1,6 @@
 package com.nadi2.client.computer.pilot
 
-import com.nadi2.client.computer.axp.ignoringFailure
+import com.nadi2.client.computer.helper.ignoringFailure
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.LinkedBlockingQueue
@@ -28,6 +28,8 @@ internal data class WindowState(
     val hiddenPresses: Int,
     val shortcuts: Int,
     val stripeClicks: Int,
+    val sheetPresses: Int,
+    val dialogPresses: Int,
     val mouse: List<Double>,
     val list: List<Double>,
 )
@@ -35,6 +37,7 @@ internal data class WindowState(
 /** A running copy of `PilotWindow.swift`. */
 internal class PilotWindow(binary: Path, val name: String) : AutoCloseable {
     private val process = ProcessBuilder(binary.toString(), "--name", name).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+    val pid: Long get() = process.pid()
     private val answers = LinkedBlockingQueue<String>()
 
     init {

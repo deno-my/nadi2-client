@@ -1,0 +1,129 @@
+package com.nadi2.client.computer.helper
+
+import com.nadi2.client.computer.ComputerUseException
+import com.nadi2.client.computer.ControlBounds
+import com.nadi2.client.computer.DesktopWindow
+import com.nadi2.client.computer.RefusalReason
+import com.nadi2.client.computer.UiControl
+import com.nadi2.client.computer.UiTree
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+
+/*
+ * The messages of the helper in shared/computer/helper, whose README describes them. The helper refuses a
+ * request with a field it does not know.
+ */
+
+internal const val HELPER_PROTOCOL = 1
+
+/** For cleaning up, where the reason for it is what matters and not that a step of it failed too. */
+internal inline fun ignoringFailure(step: () -> Unit) {
+    try {
+        step()
+    } catch (_: Exception) {
+        // The caller has a better reason to report.
+    }
+}
+
+internal val helperJson = Json {
+    ignoreUnknownKeys = true
+    explicitNulls = false
+    encodeDefaults = true
+}
+
+@Serializable
+internal data class HelperRequest(val id: Long, val method: String, val params: JsonObject, val v: Int = HELPER_PROTOCOL)
+
+@Serializable
+internal data class HelperAnswer(val v: Int, val id: Long? = null, val ok: JsonObject? = null, val error: HelperError? = null)
+
+@Serializable
+internal data class HelperError(val code: String, val message: String) {
+    fun toException(): ComputerUseException {
+        val reason = when (code) {
+            "stale" -> return ComputerUseException.StaleTarget(message)
+            "failed", "not_found", "ambiguous" -> return ComputerUseException.Failed(message)
+            "not_in_front", "covered" -> RefusalReason.NotInFront
+            "outside_window" -> RefusalReason.OutsideWindow
+            "window_gone", "window_changed" -> RefusalReason.WindowGone
+            "user_took_over" -> RefusalReason.UserTookOver
+            "no_permission" -> RefusalReason.NoPermission
+            "cancelled", "dropped" -> RefusalReason.Cancelled
+            else -> RefusalReason.Other
+        }
+        return ComputerUseException.Refused(message, reason)
+    }
+}
+
+@Serializable
+internal data class WireStatus(
+    val protocol: Int,
+    @SerialName("screen_recording") val screenRecording: Boolean,
+    val accessibility: Boolean,
+)
+
+@Serializable
+internal data class WireWindows(val windows: List<WireWindow>)
+
+@Serializable
+internal data class WireWindow(
+    val window: Long,
+    val pid: Long,
+    @SerialName("started_ms") val startedMillis: Long,
+    val app: String,
+    val title: String,
+    val bounds: List<Int>,
+    @SerialName("belongs_as") val belongsAs: String? = null,
+) {
+    fun toWindow() = DesktopWindow(window, pid, startedMillis, app, title, bounds.toBounds(), belongsAs != null)
+}
+
+@Serializable
+internal data class WireTarget(val target: Long)
+
+@Serializable
+internal data class WireControl(
+    val id: String,
+    val role: String,
+    val name: String = "",
+    val text: String = "",
+    val bounds: List<Int>,
+    val editable: Boolean = false,
+    val focused: Boolean = false,
+) {
+    fun toControl() = UiControl(id, role, name, text, bounds.toBounds(), editable, focused)
+}
+
+@Serializable
+internal data class WireControls(
+    val revision: Long,
+    /** Also when changes were asked for: the helper forgets old readings. */
+    val full: Boolean,
+    val controls: List<WireControl> = emptyList(),
+    val truncated: Boolean = false,
+    val added: List<WireControl> = emptyList(),
+    val changed: List<WireControl> = emptyList(),
+    val removed: List<String> = emptyList(),
+) {
+    fun toTree(): UiTree = if (full) {
+        UiTree.Full(revision, controls.map { it.toControl() }, truncated)
+    } else {
+        UiTree.Changes(revision, added.map { it.toControl() }, changed.map { it.toControl() }, removed)
+    }
+}
+
+@Serializable
+internal data class WireScreenshot(
+    val frame: Long,
+    val unchanged: Boolean,
+    val width: Int = 0,
+    val height: Int = 0,
+    val jpeg: String = "",
+)
+
+private fun List<Int>.toBounds(): ControlBounds {
+    require(size == 4) { "there are $size bounds, not 4" }
+    return ControlBounds(this[0], this[1], this[2], this[3])
+}

@@ -1,8 +1,12 @@
 package com.nadi2.client.computer
 
 /**
- * Sees and controls the desktop of this computer. It names no driver, so one can replace another.
+ * Sees and controls one window of this computer's desktop. It names no driver, so one can replace another.
  * Running commands and moving files are not part of it.
+ *
+ * [open] chooses the window, and everything after it is about that window and the menus, sheets and dialogs
+ * that belong to it. It is checked again before each action. The driver never brings a window to the front:
+ * where one has to be in front, the action is refused until the person puts it there.
  *
  * Every call throws [ComputerUseException] when it fails. A call that is cancelled or fails has let go
  * of the keys and mouse buttons it held.
@@ -11,31 +15,46 @@ interface ComputerUseBackend {
     /** What this driver can promise. Read it before offering a feature that depends on it. */
     val limits: ComputerUseLimits
 
-    /** The controls of the front app. With [since], only what changed after that [UiTree.revision]. */
+    /** What the system allows the driver. Asks for nothing and captures nothing. */
+    suspend fun permissions(): ComputerUsePermissions
+
+    /** The windows on the screen, front to back. */
+    suspend fun windows(): List<DesktopWindow>
+
+    /** Makes a window of [windows] the target. What was read or captured of the one before is of no use any more. */
+    suspend fun open(window: DesktopWindow)
+
+    /** The controls of the target. With [since], only what changed after that [UiTree.revision]. */
     suspend fun readControls(since: Long? = null): UiTree
 
-    /** The main screen as a JPEG. With [since], [Screenshot.Unchanged] when nothing changed after that frame. */
-    suspend fun screenshot(maxWidth: Int = 1280, quality: Int = 75, since: Long? = null): Screenshot
+    /**
+     * The target as a JPEG, without what is in front of it. With [since], [Screenshot.Unchanged] when it is
+     * still as in that frame. [window] is a window that belongs to the target, to have that one instead.
+     */
+    suspend fun screenshot(maxWidth: Int = 1280, quality: Int = 75, since: Long? = null, window: DesktopWindow? = null): Screenshot
 
-    /** Presses a control without moving the mouse. */
+    /** Presses a control without moving the mouse. The target does not have to be in front. */
     suspend fun press(control: UiControl)
 
-    /** Replaces the text of a control without moving the mouse. */
+    /** Replaces the text of a control without moving the mouse. The target does not have to be in front. */
     suspend fun setText(control: UiControl, text: String)
 
-    /** Clicks a place on the screen. This moves the person's own mouse. */
+    /** Opens [menu] and presses the item with exactly this name. The target does not have to be in front. */
+    suspend fun pick(menu: UiControl, item: String)
+
+    /** Clicks a place in the target, which must be in front. This moves the person's own mouse. */
     suspend fun click(target: ClickTarget, button: MouseButton = MouseButton.Left, double: Boolean = false)
 
-    /** Types into whatever has the keyboard. */
+    /** Types into the target, which must have the keyboard. */
     suspend fun type(text: String)
 
-    /** Presses keys together, for example `cmd` and `k`. */
+    /** Presses keys together, for example `cmd` and `k`, while the target has the keyboard. */
     suspend fun hotkey(keys: List<String>)
 
-    /** Turns the wheel at a place on the screen; above zero is up. This moves the person's own mouse. */
+    /** Turns the wheel at a place in the target, which must be in front; above zero is up. This moves the person's own mouse. */
     suspend fun scroll(at: ScreenPoint, clicks: Int)
 
-    /** Lets go of every key and mouse button the driver holds. */
+    /** Stops what is running and lets go of every key and mouse button the driver holds. */
     suspend fun releaseAll()
 
     /** Lets go of everything and stops the driver. Safe to call more than once. */
@@ -48,15 +67,32 @@ data class ComputerUseLimits(
     val canLimitToOneApp: Boolean,
 )
 
+data class ComputerUsePermissions(val screenRecording: Boolean, val accessibility: Boolean)
+
+/** A window that was on the screen. The three numbers together name it for good: the system gives each of them out again. */
+data class DesktopWindow(
+    val id: Long,
+    val processId: Long,
+    val processStartedMillis: Long,
+    val app: String,
+    /** Empty when the app gave it none, or while Screen Recording is not allowed. */
+    val title: String,
+    val bounds: ControlBounds,
+    /** Whether it is an open menu, sheet or dialog of the target. */
+    val belongsToTarget: Boolean,
+)
+
 /** A place on the screen, in the units control bounds are in. */
 data class ScreenPoint(val x: Double, val y: Double)
 
 data class ControlBounds(val x: Int, val y: Int, val width: Int, val height: Int) {
     /** The middle, or null for a control with no size, which has no place to click. */
     val center: ScreenPoint? get() = if (width > 0 && height > 0) ScreenPoint(x + width / 2.0, y + height / 2.0) else null
+
+    operator fun contains(point: ScreenPoint) = point.x >= x && point.y >= y && point.x < x + width && point.y < y + height
 }
 
-/** One control. [id] holds only for the tree it came from. */
+/** One control, as it was when it was read. It is refused when it is no longer like this. */
 data class UiControl(
     val id: String,
     val role: String,
@@ -82,7 +118,7 @@ sealed interface UiTree {
 }
 
 sealed interface Screenshot {
-    /** Names the picture, to click on it or to ask whether the screen changed since. */
+    /** Names the picture, to click on it or to ask whether the window changed since. */
     val frame: Long
 
     class Image(override val frame: Long, val width: Int, val height: Int, val jpeg: ByteArray) : Screenshot
@@ -102,17 +138,34 @@ sealed interface ClickTarget {
 
 enum class MouseButton { Left, Right, Middle }
 
-/** Why a call failed. Messages may hold what a driver said, and never a token. */
+/** Why a call failed. Messages say nothing of what is on the screen. */
 sealed class ComputerUseException(message: String, cause: Throwable? = null) : Exception(message, cause) {
-    /** The screen changed where the click was meant to land. Nothing was clicked; look again. */
+    /** What the action was based on is out of date. Nothing was done; look again. */
     class StaleTarget(message: String) : ComputerUseException(message)
 
-    /** The driver refused the call. */
-    class Refused(message: String) : ComputerUseException(message)
+    /** The driver refused the call. Nothing was done, or for a long text, nothing after the piece before. */
+    class Refused(message: String, val reason: RefusalReason) : ComputerUseException(message)
 
     /** The driver could not do it. */
     class Failed(message: String, cause: Throwable? = null) : ComputerUseException(message, cause)
 
     /** The driver is not running, or stopped by itself. */
     class NotRunning(message: String, cause: Throwable? = null) : ComputerUseException(message, cause)
+}
+
+enum class RefusalReason {
+    /** The target is not in front, or something is over the place. The person has to bring it to the front. */
+    NotInFront,
+    OutsideWindow,
+
+    /** The target closed, or its number now names another window. Open one again. */
+    WindowGone,
+
+    /** The person moved the mouse meanwhile. */
+    UserTookOver,
+    NoPermission,
+
+    /** Stopped by another call, such as [ComputerUseBackend.releaseAll]. */
+    Cancelled,
+    Other,
 }

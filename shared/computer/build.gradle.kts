@@ -1,4 +1,4 @@
-// Controlling this computer's desktop, for the desktop app. A pilot: no app depends on this module yet.
+// Controlling one window of this computer's desktop, for the desktop app. A pilot: no app depends on this module yet.
 plugins {
     id("nadi2.kotlin.jvm")
     id("nadi2.kotlin.serialization")
@@ -7,10 +7,16 @@ plugins {
 dependencies {
     api(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.ktor.client.core)
-    implementation(libs.ktor.client.okhttp)
 
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+// The helper program in helper/, for the pilot only. Needs Rust; nothing else in the build does.
+val buildHelper = tasks.register<Exec>("buildHelper") {
+    group = "build"
+    description = "Builds the computer-use helper for this Mac (dev only, unsigned)."
+    workingDir = file("helper")
+    commandLine("cargo", "build", "--release", "--locked")
 }
 
 // Everything the pilot needs to run without Gradle. macOS gives screen permissions to the program that
@@ -18,12 +24,14 @@ dependencies {
 // Run: ./gradlew :shared:computer:installPilot, then see PilotMain.kt.
 tasks.register<Sync>("installPilot") {
     group = "verification"
-    description = "Copies the computer-use pilot and its libraries to build/pilot/ (dev only)."
+    description = "Copies the computer-use pilot, its libraries and the helper to build/pilot/ (dev only)."
+    dependsOn(buildHelper)
     from(sourceSets["test"].runtimeClasspath.filter { it.isFile }) { into("lib") }
     from(sourceSets["main"].output) { into("classes") }
     from(sourceSets["test"].output) { into("classes") }
     from("src/test/pilot")
+    from("helper/target/release/nadi2-computer-helper")
     into(layout.buildDirectory.dir("pilot"))
     // Made by the pilot itself.
-    preserve { include("pilot-window", "state/**") }
+    preserve { include("pilot-window", "REAL-RUN-HELPER.md") }
 }
