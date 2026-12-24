@@ -544,6 +544,15 @@ fun main(args: Array<String>) {
             if (!phone) computerShots { screen, malay, computer, interact ->
                 shot(screen, ready = inSettings, interact = interact) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
             }
+            if (!phone) botAsksShots { screen, name, malay, interact ->
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
+                    server.thread = ASKING_CHAT.json()
+                    server.bots.computeIfPresent(FakeBots.TRAVEL) { _, bot -> bot.copy(name = name) }
+                }, interact = interact) {
+                    val asked: @Composable () -> Unit = { BotAsks(name) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } }
+                    if (malay) InMalay(asked) else asked()
+                }
+            }
             if (!phone) updateShots { screen, updates, page, interact, over -> shot(screen, ready = inSettings, interact = interact) { WithUpdates(updates, over) { if (page) Home(Destination.SETTINGS) else Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } } }
             if (phone) {
                 shot("settings-account", ready = inSettings, interact = { it.press("Aina Rahman") }) { Home(Destination.SETTINGS) }

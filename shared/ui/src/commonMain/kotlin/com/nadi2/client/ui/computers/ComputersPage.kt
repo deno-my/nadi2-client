@@ -28,6 +28,7 @@ import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.computer.ComputerProblem
 import com.nadi2.client.ui.SettingsArea
 import com.nadi2.client.ui.SettingsAreaPage
+import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.CheckRow
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.Nadi2Dialog
@@ -41,6 +42,9 @@ import com.nadi2.client.ui.resources.computers_accessibility_detail
 import com.nadi2.client.ui.resources.computers_allow
 import com.nadi2.client.ui.resources.computers_allow_detail
 import com.nadi2.client.ui.resources.computers_allowed
+import com.nadi2.client.ui.resources.computers_asks
+import com.nadi2.client.ui.resources.computers_asks_off
+import com.nadi2.client.ui.resources.computers_asks_unknown
 import com.nadi2.client.ui.resources.computers_device_control
 import com.nadi2.client.ui.resources.computers_needs_permissions
 import com.nadi2.client.ui.resources.computers_offline
@@ -154,14 +158,21 @@ private fun Allowed() = Row(verticalAlignment = Alignment.CenterVertically, hori
     Text(stringResource(Res.string.computers_allowed), color = color, style = Nadi2Theme.type.secondary)
 }
 
-/** Shown each time it is turned on, with the box empty. Only a ticked box lets [onTurnOn] happen. */
+/** The bot whose request opened the warning. A null [name] is a bot the app does not know, shown without a picture. */
+data class ComputerAsker(val id: String? = null, val name: String? = null, val color: String? = null)
+
+/**
+ * Shown each time it is turned on, with the box empty. Only a ticked box lets [onTurnOn] happen.
+ * With an [asker] it says which bot asked, and that the switch in Settings changes it later.
+ */
 @Composable
-fun ComputerWarning(onTurnOn: () -> Unit, onDismiss: () -> Unit) {
+fun ComputerWarning(onTurnOn: () -> Unit, onDismiss: () -> Unit, asker: ComputerAsker? = null) {
     var accepted by remember { mutableStateOf(false) }
     ConfirmContent(
         stringResource(Res.string.computers_warning_title), message = null, stringResource(Res.string.computers_turn_on),
         onConfirm = { if (accepted) onTurnOn() }, onDismiss = onDismiss, confirmEnabled = accepted,
     ) {
+        if (asker != null) Asker(asker)
         Column(Modifier.padding(top = Nadi2Spacing.md), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Risk(Nadi2Icons.Terminal, Res.string.computers_warning_all)
             Risk(Nadi2Icons.Monitor, Res.string.computers_warning_screen)
@@ -169,10 +180,19 @@ fun ComputerWarning(onTurnOn: () -> Unit, onDismiss: () -> Unit) {
             Risk(Nadi2Icons.Eye, Res.string.computers_warning_screenshots)
         }
         Spacer(Modifier.height(14.dp))
-        Text(stringResource(Res.string.computers_warning_off), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
+        Text(stringResource(if (asker != null) Res.string.computers_asks_off else Res.string.computers_warning_off), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
         Spacer(Modifier.height(14.dp))
         CheckRow(stringResource(Res.string.computers_warning_accept), accepted, { accepted = it }, style = Nadi2Theme.type.secondary)
     }
+}
+
+@Composable
+private fun Asker(asker: ComputerAsker) = Row(Modifier.padding(top = Nadi2Spacing.md), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val name = asker.name
+    // 20 and 6 put the words where the risks' words start, after their 16 and 10.
+    if (name != null && asker.id != null) BotAvatar(asker.color, asker.id, 20.dp)
+    val text = if (name != null) stringResource(Res.string.computers_asks, name) else stringResource(Res.string.computers_asks_unknown)
+    Text(text, Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.secondary)
 }
 
 @Composable
