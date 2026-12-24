@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="computers_title">Computers</string>
+    <string name="computers_this">This computer</string>
+    <string name="computers_allow">Let bots use this computer</string>
+    <string name="computers_allow_detail">Covers the terminal, files and screen together.</string>
+    <string name="computers_warning_title">Let bots use this computer?</string>
+    <string name="computers_warning_all">Bots can run commands, read and change files, and see and control the screen, mouse and keyboard.</string>
+    <string name="computers_warning_screen">Bots can see whatever is on the main screen, not just one app.</string>
+    <string name="computers_warning_switch">If you switch apps while a bot works, it may click or type in the wrong app.</string>
+    <string name="computers_warning_others">While a bot uses the screen, other programs on this computer may be able to see its screenshots.</string>
+    <string name="computers_warning_off">You can turn it off at any time.</string>
+    <string name="computers_warning_accept">I understand the risks</string>
+    <string name="computers_turn_on">Turn on</string>
+    <string name="computers_permissions">Mac permissions</string>
+    <string name="computers_screen_recording">Screen Recording</string>
+    <string name="computers_screen_audio_recording">Screen &amp; System Audio Recording</string>
+    <string name="computers_screen_detail">Lets bots see the screen.</string>
+    <string name="computers_screen_detail_reopen">Lets bots see the screen. You may need to reopen Nadi Bot after you allow it.</string>
+    <string name="computers_accessibility">Accessibility</string>
+    <string name="computers_device_control">Device Control and Data Access</string>
+    <string name="computers_accessibility_detail">Lets bots control the mouse and keyboard.</string>
+    <string name="computers_open">Open</string>
+    <string name="computers_allowed">Allowed</string>
+    <string name="computers_needs_permissions">Bots can use the terminal and files now. To use the screen, they need both permissions.</string>
+    <string name="computers_ready">Ready. Bots can use the terminal, files and screen on this computer.</string>
+    <string name="computers_offline">Can’t connect this computer right now. Trying again…</string>
+    <string name="computers_verify_email">Verify your email to connect more computers.</string>
+    <string name="computers_too_many">Remove a computer before adding another.</string>
+</resources>

@@ -8,6 +8,7 @@ import com.nadi2.client.data.settings.Appearance
 import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.computers_title
 import com.nadi2.client.ui.resources.home_spaces
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_usage
@@ -84,6 +85,9 @@ enum class SettingsPage(val title: StringResource) {
     SPACES(Res.string.home_spaces),
     MEMORY(Res.string.settings_memory),
     VOICE(Res.string.settings_voice),
+
+    /** Only of the Mac app. */
+    COMPUTERS(Res.string.computers_title),
     BILLING(Res.string.settings_billing),
     ACTIVITY_LOG(Res.string.settings_activity_log),
 
@@ -104,7 +108,7 @@ enum class SettingsPage(val title: StringResource) {
 val DesktopSettingsPages: List<SettingsPage> = SettingsPage.entries - setOf(SettingsPage.ACCOUNT, SettingsPage.USAGE, SettingsPage.ARTIFACTS)
 
 /** The sections only some servers or some apps have; [SettingsUiState.served] are those shown. */
-val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.SPACES, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.ACTIVITY_LOG, SettingsPage.UPDATES)
+val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.SPACES, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.COMPUTERS, SettingsPage.ACTIVITY_LOG, SettingsPage.UPDATES)
 
 /** A page over a phone's General. */
 enum class GeneralPage { LANGUAGE, TIME_ZONE }

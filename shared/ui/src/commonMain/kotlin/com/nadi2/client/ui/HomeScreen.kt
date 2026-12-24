@@ -192,6 +192,8 @@ import com.nadi2.client.ui.components.ServerUnreachable
 import com.nadi2.client.ui.components.TextSelecting
 import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.components.endsTextSelection
+import com.nadi2.client.ui.computers.ComputersArea
+import com.nadi2.client.ui.computers.LocalBotComputer
 import com.nadi2.client.ui.drawings.LocalMessageDrawings
 import com.nadi2.client.ui.drawings.MessageDrawings
 import com.nadi2.client.ui.files.ChatFiles
@@ -1349,13 +1351,15 @@ private fun HomeContent(
         )
     }
     val updates = LocalAppUpdates.current
-    val settingsAreas = remember(voice, routes, memorySettings, approvals, vault, activityLog, accountModel, spacesModel, updates) {
+    val computer = LocalBotComputer.current
+    val settingsAreas = remember(voice, routes, memorySettings, approvals, vault, activityLog, accountModel, spacesModel, updates, computer) {
         buildMap<SettingsPage, SettingsArea> {
             if (ServerRoute.APPROVAL_RULES in routes) put(SettingsPage.APPROVALS, ApprovalsArea(approvals))
             if (ServerRoute.VAULT in routes) put(SettingsPage.VAULT, VaultArea(vault, accountModel))
             if (ServerRoute.RENAME_SPACE in routes) put(SettingsPage.SPACES, SpacesArea(spacesModel, accountModel))
             if (ServerRoute.MEMORY in routes) put(SettingsPage.MEMORY, MemorySettingsArea(memorySettings))
             if (ServerRoute.VOICE_SETTINGS in routes) put(SettingsPage.VOICE, VoiceArea(voice, speechSpeed))
+            if (computer != null && ServerRoute.PAIR_COMPUTER in routes) put(SettingsPage.COMPUTERS, ComputersArea(computer))
             if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
             if (updates != null) put(SettingsPage.UPDATES, UpdatesArea(updates))
         }
