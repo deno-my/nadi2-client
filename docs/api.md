@@ -53,6 +53,9 @@ adds no computer, and a new one for each pairing and each sign-in. A pairing is 
 | `UNVERIFIED_USER_DEVICE_LIMIT` | Says to verify the email first |
 | `PAIRING_KEY_TAKEN` | Drops the key and asks once more at once, with a new one |
 
+A `401` means that the app's own sign-in may have ended elsewhere. The app asks for the account, and signs the
+person out if that is refused too.
+
 Whatever else goes wrong is tried again after a pause that grows to a minute. A server that does not describe
 `/devices/pair` has no Computers page in Settings.
 

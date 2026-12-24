@@ -6,6 +6,7 @@ import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.SecureStore
 import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
 import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.computer.ComputerProblem
@@ -60,6 +61,10 @@ class MacBotComputerTest {
     private var takes = 0
     private var lostAnswers = 0
     private var signOutTakes = 0L
+
+    /** Whether the server knows the app's own sign-in, and whether it lets it pair. */
+    private var signInWorks = true
+    private var pairingIsAllowed = true
     private val computers = mutableListOf<MacBotComputer>()
 
     private val engine = MockEngine { request ->
@@ -68,6 +73,7 @@ class MacBotComputerTest {
         asked += path to (if (body.startsWith("{")) json(body).jsonObject else JsonObject(emptyMap()))
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         when {
+            !signInWorks || !pairingIsAllowed && path == "/api/app/devices/pair" -> respond("""{"defined":false,"code":"UNAUTHORIZED","status":401,"message":"No"}""", HttpStatusCode.Unauthorized, json)
             path == "/api/app/me" -> respond("""{"userId":"$userId","email":"a@example.com","name":"Aminah","ticketBoardEnabled":false}""", headers = json)
             path == "/api/app/devices/pair" -> {
                 val key = asked.last().second.getValue("pairingKey").jsonPrimitive.content
@@ -360,6 +366,30 @@ class MacBotComputerTest {
         val pair = asked.single { it.first == "/api/app/devices/pair" }.second
         assertEquals(setOf("name", "platform", "pairingKey", "machineIdHash"), pair.keys)
         for (key in listOf("pairingKey", "machineIdHash")) assertTrue(Regex("[a-f0-9]{64}").matches(pair.getValue(key).jsonPrimitive.content), key)
+    }
+
+    @Test
+    fun aSignInThatEndedElsewhereSignsThePersonOut() = runBlocking<Unit> {
+        val computer = turnedOn()
+        signInWorks = false
+        server.send("""{"type":"revoked","reason":"session-ended"}""")
+        eventually("the person is signed out") { session.state.value is SessionState.SignedOut }
+        eventually("nobody is signed in") { computer.state.value.on == null }
+        delay(300)
+        assertEquals(2, keys().size)
+        assertNull(SessionTokenStore(secrets).token(config))
+    }
+
+    @Test
+    fun aRefusedPairingAloneSignsNobodyOut() = runBlocking<Unit> {
+        pairingIsAllowed = false
+        val computer = signedIn()
+        computer.turnOn()
+        eventually("it tried again") { keys().size >= 3 }
+        assertEquals(ComputerProblem.OFFLINE, computer.state.value.problem)
+        assertTrue(session.state.value is SessionState.SignedIn)
+        pairingIsAllowed = true
+        eventually("it is connected") { computer.state.value.connected }
     }
 
     @Test

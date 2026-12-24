@@ -174,15 +174,17 @@ class MacBotComputer internal constructor(
             var pause = times.firstRetryMillis
             while (true) {
                 val known = pairing.saved(account.config, account.userId)
-                val paired = known ?: when (val answer = pairing.pair(session.appTransport(), account.userId)) {
-                    is PairAnswer.Ok -> answer.paired
-                    is PairAnswer.Refused -> {
-                        show(serving) { it.copy(problem = answer.problem) }
-                        delay(pause.milliseconds)
-                        pause = minOf(pause * 2, times.lastRetryMillis)
-                        continue
-                    }
+                val token = (session.state.value as? SessionState.SignedIn)?.token
+                val answer = if (known != null) PairAnswer.Ok(known) else pairing.pair(session.appTransport(), account.userId)
+                if (answer !is PairAnswer.Ok) {
+                    // Signs the person out if the account is refused as well, which ends this too.
+                    if (answer is PairAnswer.SignInRefused && token != null) session.onSessionRefused(token)
+                    show(serving) { it.copy(problem = (answer as? PairAnswer.Refused)?.problem ?: ComputerProblem.OFFLINE) }
+                    delay(pause.milliseconds)
+                    pause = minOf(pause * 2, times.lastRetryMillis)
+                    continue
                 }
+                val paired = answer.paired
                 var reached = false
                 val line = ServerConnection(account.config, paired.token, runner, times) { connected ->
                     if (connected) {

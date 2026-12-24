@@ -28,6 +28,9 @@ internal class PairRequest(val name: String, val platform: String, val pairingKe
 internal sealed interface PairAnswer {
     class Ok(val paired: Paired) : PairAnswer
     class Refused(val problem: ComputerProblem) : PairAnswer
+
+    /** The server does not take the app's own sign-in, which may have ended elsewhere. */
+    data object SignInRefused : PairAnswer
 }
 
 /** Makes this computer known to the server for the person signed in, and keeps what it answers in the Keychain. */
@@ -63,7 +66,7 @@ internal class Pairing(private val store: SecureStore, private val mac: ThisMac)
         }
         val paired = when (answer) {
             is Nadi2Result.Success -> answer.value
-            is Nadi2Result.Failure -> return PairAnswer.Refused(problem(answer.error))
+            is Nadi2Result.Failure -> return if (answer.error is Nadi2Error.Unauthorized) PairAnswer.SignInRefused else PairAnswer.Refused(problem(answer.error))
         }
         key = null
         renewed = false
