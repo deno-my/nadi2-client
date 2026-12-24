@@ -119,13 +119,16 @@ To update a script, copy the web's version over the file and change the version 
 
 ### shared/computer
 
-A pilot for the desktop app, for the JVM only. No app depends on it, and the driver starts only with `-Dnadi2.computerUse.dev=true`.
+Lets the person's bots use this Mac, for the packaged Mac app only: the terminal, files, and one window of the screen at a time. Settings has one switch for all of it, off until the person turns it on, for each account on this device.
 
-- `ComputerUseBackend`: reads, captures and controls one window that was opened first. It names no driver, and `limits` says what a driver cannot promise.
-- `helper/`: our own small Rust program on the unmodified axp-cu 0.20.0 library. It checks the window before each action and refuses when it is not the right one. Its README has the messages, the window rule and what it cannot promise.
-- `HelperBackend`: starts the helper and talks to it over its stdin and stdout. There is no port.
-- Only `installPilot` needs Rust. No other part of the build does.
-- `PilotMain` (in `src/test`) tries it on a Mac outside the app, on windows of its own.
+- `MacBotComputer` (`host/`) is the switch, and `BotComputer` in `shared/data` is what the Settings page sees of it. While it is on, the app opens a line to the server (`ServerConnection`), over which the bots' work arrives. It listens on no port. Turning it off, signing out and quitting are one stop, which waits for nobody: commands end with everything they started, half-copied files go, and the helper lets go of keys and mouse.
+- `Pairing` keeps this computer's own token in the Keychain. It is made with the person's sign-in and ends with it.
+- `HostRunner` answers what the server asks: a command (`Terminal`), files (`UserFiles`, `BotFolder`), or the screen (`HelperScreen`). Neither a command's output, typed text nor pictures are logged.
+- Approvals are the server's. It asks the person first and sends only what they allowed, so the switch answers no approval.
+- `ComputerUseBackend` reads, captures and controls one window that was opened first. It names no driver, and `limits` says what a driver cannot promise. `HelperBackend` is the one driver.
+- `helper/`: our own small Rust program on the unmodified axp-cu 0.20.0 library. It checks the window before each action and refuses when it is not the right one. It starts when a bot first needs the screen and talks over its stdin and stdout. Its README has the messages, the window rule and what it cannot promise.
+- The packaged Mac app holds the helper in `Contents/Helpers`. An app run from Gradle has none, as macOS would give the permissions to the terminal it was started from, so its Settings has no Computers page.
+- `PilotMain` (in `src/test`) tries the helper on a Mac outside the app, on windows of its own.
 
 ## Dependency direction
 

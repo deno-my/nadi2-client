@@ -11,6 +11,7 @@ All commands run from the repository root unless a step says otherwise. Use the 
 | JDK | 21 (Temurin recommended) | Everything |
 | Xcode | 27 or newer, with the iOS simulator runtime | iOS (macOS only) |
 | Android SDK | Platform 37.2 and build tools 36 or newer | Android, and any full `./gradlew build` |
+| [Rust](https://rustup.rs) | 1.95 or newer, with `rustfmt` and `clippy` | Packaging the Mac app, which holds the program in `shared/computer/helper` |
 | Android Studio or IntelliJ IDEA | Current stable | Optional, for editing Kotlin |
 
 Gradle, Kotlin, the Kotlin/Native toolchain and Node.js for the web build are downloaded automatically on first use. The first build takes several minutes.
@@ -229,6 +230,15 @@ Shared code is tested in `commonTest`. The quickest check runs those tests on th
 ./gradlew :shared:core:jvmTest :shared:api:jvmTest :shared:data:jvmTest :shared:ui:jvmTest :apps:cli:test
 ```
 
+What bots can do on a Mac is tested on one, with real commands in a temporary folder and the helper's made-up desktop. No screen, mouse or keyboard is touched. Without `NADI2_HELPER_DEMO` the tests that need the helper are skipped:
+
+```sh
+(cd shared/computer/helper && cargo test --features demo)
+NADI2_HELPER_DEMO=$PWD/shared/computer/helper/target/debug/nadi2-computer-helper ./gradlew :shared:computer:test
+```
+
+Settings has the Computers page only in a packaged app (`createDistributable`), and only with a server that has `POST /devices/pair`.
+
 Run the shared tests on the iOS simulator (macOS only):
 
 ```sh
@@ -249,7 +259,7 @@ Run every test on every target available on your machine:
 
 | Job | Runner | What it checks |
 | --- | --- | --- |
-| `apple` | macOS | iOS simulator framework link, the Xcode shell built for the simulator without signing, and the macOS desktop app (compile and `createDistributable`) |
+| `apple` | macOS | iOS simulator framework link, the Xcode shell built for the simulator without signing, the computer helper (format, Clippy, tests), `:shared:computer:test`, and the macOS desktop app (compile and `createDistributable`) |
 | `jvm-android-web` | Ubuntu | Shared and CLI tests, Android debug build, desktop compile, Wasm compile |
 
 `.github/workflows/dco.yml` runs the `dco` job, which checks that every commit in a pull request is signed off.

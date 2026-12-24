@@ -36,6 +36,13 @@ The API accepts two kinds of credentials.
 | `POST /auth/sign-in/apple` | Apple's identity token from the system's own sheet (iPhone, Mac) |
 | `POST /auth/sign-in/google` | The code from Google's page, with its PKCE verifier |
 
+**This computer (Mac app).** When the person lets bots use their Mac, the app calls `POST /devices/pair`
+with its app token and `{ name, platform, pairingKey, machineIdHash }`, and gets `{ deviceId, userId, token }`.
+That token is the computer's own. It opens a WebSocket at `wss://<server>/api/devices/connect`, on which the
+server sends the work, and `DELETE /api/devices/self` gives it back. The token ends with the sign-in it was
+made with: the server then answers 401 with `x-nadi2-device-revoked: session-ended`, or `revoked` when the
+person removed the computer. No server has `/devices/pair` yet, and Settings has no Computers page until one does.
+
 A server may not have these routes yet. The app reads `GET /openapi.json` and leaves out what the
 server cannot do, see `ServerRoute`. The first steps of a new account (the survey, the plan, the AI
 and the first bot) and the App Store purchase use `/onboarding` and `/billing` routes in the same way.

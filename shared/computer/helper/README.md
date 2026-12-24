@@ -1,6 +1,6 @@
 # nadi2-computer-helper
 
-Sees and controls one window of the desktop for the app that started it. It uses the unmodified [axp-cu](https://crates.io/crates/axp-cu) 0.20.0 library. macOS only for now. No app ships it yet.
+Sees and controls one window of the desktop for the app that started it. It uses the unmodified [axp-cu](https://crates.io/crates/axp-cu) 0.20.0 library. macOS only for now. The Mac app ships it in `Contents/Helpers`, signed with the app, and the licences of its crates in `Contents/Resources/computer-helper-notices.txt`.
 
 It talks over its own stdin and stdout and nothing else: no port, no socket, no file. It ends when stdin closes, and lets go of what it holds first. It starts no other program. Its log on stderr has method names, error codes and times only.
 
