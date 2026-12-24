@@ -22,6 +22,7 @@ import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
+import com.nadi2.client.desktop.screenshots.LONG_QUESTION
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.update.MacUpdateSource
 import com.nadi2.client.ui.PlanSale
@@ -52,6 +53,7 @@ import java.util.prefs.Preferences
  *
  * NADI2_DEMO_PLAN gives it credit and a plan in a state [FakeCredit.planIn] names.
  * NADI2_DEMO_PACE is how many milliseconds each thing a bot does before it writes its reply takes.
+ * NADI2_DEMO_THREAD=cards opens every chat with a long question and a permission that wait.
  * NADI2_DEMO_WRITES=between has a bot write the start of its reply between two of its tools.
  * NADI2_DEMO_SPACE is the space shown last on this device, such as one the person has since left.
  * NADI2_DEMO_UPLOADS=hold keeps every upload from ending.
@@ -73,6 +75,10 @@ fun main() {
     if (System.getenv("NADI2_DEMO_UNVERIFIED") == "true") server.account.verified = false
     System.getenv("NADI2_DEMO_ZONE")?.let { server.account.timeZone = it }
     System.getenv("NADI2_DEMO_PLAN")?.let { server.account.planWithCredit = FakeCredit.planIn(it) }
+    if (System.getenv("NADI2_DEMO_THREAD") == "cards") {
+        server.thread = LONG_QUESTION.json()
+        server.oneThread = true
+    }
     server.writesBetween = System.getenv("NADI2_DEMO_WRITES") == "between"
     server.holdsUploads = System.getenv("NADI2_DEMO_UPLOADS") == "hold"
     System.getenv("NADI2_DEMO_PACE")?.toLongOrNull()?.let { server.workPace = it }

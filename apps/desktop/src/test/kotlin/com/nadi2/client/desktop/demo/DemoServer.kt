@@ -5,6 +5,7 @@ import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
 import com.nadi2.client.desktop.screenshots.LONG_CHAT
+import com.nadi2.client.desktop.screenshots.LONG_QUESTION
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.ktor.client.HttpClient
@@ -29,7 +30,7 @@ import java.util.concurrent.Executors
  * `usual`, `verified`, `paid`, `verifyFirst` and `firstBotFails` are `true` or `false`, and `zone` is a time zone.
  *
  * `plan` is `paid`, `trial`, `free`, `ended` or `member` (who does not manage billing), each with credit, and
- * `thread=long` opens every chat with more than fits the screen, until `thread=usual`.
+ * `thread=long` opens every chat with more than fits the screen and `thread=cards` with a long question and a permission that wait, until `thread=usual`.
  *
  * `peers=none` leaves what two bots said to each other empty `peers=fail` refuses it and `peers=slow` takes a minute, until `peers=usual`.
  *
@@ -83,8 +84,8 @@ private fun change(fake: FakeNadi2Server, exchange: HttpExchange) {
     flag("firstBotFails") { fake.account.firstBotFails = it }
     asked["plan"]?.let { fake.account.planWithCredit = FakeCredit.planIn(it) }
     asked["thread"]?.let {
-        fake.oneThread = it == "long"
-        fake.thread = LONG_CHAT.takeIf { fake.oneThread }
+        fake.thread = if (it == "long") LONG_CHAT else if (it == "cards") LONG_QUESTION.json() else null
+        fake.oneThread = fake.thread != null
     }
     asked["peers"]?.let {
         fake.peerHistoryFails = it == "fail"

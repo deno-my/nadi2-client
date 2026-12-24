@@ -38,6 +38,19 @@ private const val ANSWERED = """"status":"answered","answer":"""""
 
 internal fun said(text: String) = """{"kind":"text","text":${JsonPrimitive(text)}}"""
 
+/** A long question with an option that wraps, then a permission with a command, both waiting. */
+internal val LONG_QUESTION = CardScreen(
+    FakeBots.TRAVEL, "Sort out the Penang weekend for the team.",
+    listOf(
+        said("Two things need you before I go on."),
+        """{"kind":"ask","text":"Book the Penang weekend for all 7 of us, in one go?","detail":${JsonPrimitive(
+            "The hotel holds the rooms until six this evening. Booking now pays the deposit only, and it can be cancelled free of charge until Thursday.\n\nWhat is in it:\n- Seven rooms for two nights, breakfast included\n- The ferry on Saturday morning, and the late one back on Sunday\n- A table by the jetty on Saturday evening, for seven at eight",
+        )},"actions":[""" +
+            """{"id":"a","label":"Book all of it now, and send everyone the plan with the times and the address (recommended)"},{"id":"b","label":"Book the rooms only"},{"id":"c","label":"Wait until everyone has answered"},{"id":"d","label":"Not now"}]}""",
+        """{"kind":"ask","text":"Run on your computer?","detailFormat":"code","detail":${JsonPrimitive("python3 plan.py --people 7 --nights 2 --out ~/Documents/penang-weekend.html")},"approvalEffectId":"e",$ACTIONS}""",
+    ),
+)
+
 /** How a new account's first bot opens its chat. */
 internal val FIRST_QUESTION = CardScreen(
     FakeBots.NADI, null,
