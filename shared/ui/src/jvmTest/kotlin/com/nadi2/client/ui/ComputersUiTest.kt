@@ -41,6 +41,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -91,8 +92,14 @@ class ComputersUiTest {
     @BeforeTest
     fun setMain() = Dispatchers.setMain(Dispatchers.Unconfined)
 
+    private val language = Locale.getDefault()
+
     @AfterTest
-    fun resetMain() = Dispatchers.resetMain()
+    fun resetMain() {
+        Dispatchers.resetMain()
+        // The Malay page changed it for the whole program.
+        Locale.setDefault(language)
+    }
 
     private val risks = listOf(
         "Bots can run commands, read and change files, and see and control the screen, mouse and keyboard.",
