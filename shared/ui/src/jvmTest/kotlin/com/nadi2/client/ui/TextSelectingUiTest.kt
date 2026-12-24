@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuData
 import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.SemanticsActions
@@ -22,9 +23,11 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
@@ -211,6 +214,23 @@ class TextSelectingUiTest {
         show(FakeChat(trip))
         selectTextOf("Take the early ferry")
         onNodeWithText("Plan a day in Penang").performTouchInput { click() }
+        waitForIdle()
+        worksAsBefore("Take the early ferry")
+    }
+
+    @Test
+    fun aSwipeFromTheEdgeEndsSelecting() = runComposeUiTest {
+        show(FakeChat(trip))
+        selectTextOf("Take the early ferry")
+        fun swipe(from: Float) = onAllNodes(isRoot()).onFirst().performTouchInput {
+            down(Offset(from, height / 2f))
+            repeat(10) { moveBy(Offset(width * 0.05f, 0f)) }
+            up()
+        }
+        swipe(from = 200f)
+        waitForIdle()
+        assertTrue(selects())
+        swipe(from = 4f)
         waitForIdle()
         worksAsBefore("Take the early ferry")
     }

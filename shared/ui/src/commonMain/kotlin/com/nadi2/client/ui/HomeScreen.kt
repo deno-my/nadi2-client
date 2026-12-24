@@ -1655,8 +1655,8 @@ private fun HomeContent(
                         else -> closeArchived()
                     }
                 },
-                // A saved page open in the chat goes back to the chat first.
-                swipes = pages?.request == null || phonePages.last().id != open?.key,
+                // A saved page open in the chat goes back to the chat first, and text being selected is let go first.
+                swipes = !selecting.on && (pages?.request == null || phonePages.last().id != open?.key),
             )
             val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels, organizations = organizations, onAppConnect = {
                 connectFromSettings = true
@@ -2011,6 +2011,7 @@ private fun OpenChat(
                     PhonePages(
                         listOfNotNull(PhonePage("chat") { main() }, sideOpen?.let { open -> PhonePage("side-${open.id}") { sideChat(open, false) } }, helper?.let { PhonePage("helper") { helperPane(it, openHelper ?: return@PhonePage) } }),
                         onBack = { if (helper != null) openHelper = null else sideChats?.close() },
+                        swipes = LocalTextSelecting.current?.on != true,
                     )
                 }
                 // "Linear is connected. Nadi can use it now.", after a card's sign-in.

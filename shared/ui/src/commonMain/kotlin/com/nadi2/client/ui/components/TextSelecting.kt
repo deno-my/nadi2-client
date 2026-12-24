@@ -21,6 +21,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.nadi2.client.ui.BackEdge
+import com.nadi2.client.ui.PhonePages
+import kotlin.math.abs
 
 /** Which message's text is being selected on touch: one at a time, until something ends it. */
 @Stable
@@ -62,20 +67,28 @@ internal val LocalTextSelecting = staticCompositionLocalOf<TextSelecting?> { nul
 
 /**
  * A tap anywhere here but on the message whose text is being selected ends that, and still does
- * what it is on. A scroll or a drag does not. The selection's handles and menu are not here: they
- * have layers of their own.
+ * what it is on. So does a swipe back from the screen's edge, for which the pages stay where they
+ * are (see [PhonePages]). A scroll or any other drag does not. The selection's handles and menu
+ * are not here: they have layers of their own.
  */
 @Composable
 internal fun Modifier.endsTextSelection(selecting: TextSelecting): Modifier {
     val area = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    return onGloballyPositioned { area[0] = it }.pointerInput(selecting) {
+    val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    return onGloballyPositioned { area[0] = it }.pointerInput(selecting, ltr) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (!selecting.on) return@awaitEachGesture
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.singleOrNull()?.takeIf { it.id == down.id } ?: return@awaitEachGesture
-                if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+                val moved = change.position - down.position
+                if (moved.getDistance() > viewConfiguration.touchSlop) {
+                    val fromEdge = if (ltr) down.position.x else size.width - down.position.x
+                    val inward = if (ltr) moved.x else -moved.x
+                    if (fromEdge <= BackEdge.toPx() && inward > abs(moved.y)) selecting.end()
+                    return@awaitEachGesture
+                }
                 if (!change.pressed) break
             }
             if (area[0]?.let { selecting.covers(it, down.position) } != true) selecting.end()
