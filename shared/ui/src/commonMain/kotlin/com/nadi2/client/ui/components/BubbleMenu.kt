@@ -88,6 +88,7 @@ import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.quotes.withoutPadding
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.card_helper_reply
 import com.nadi2.client.ui.resources.chat_copy
 import com.nadi2.client.ui.resources.chat_delete
 import com.nadi2.client.ui.resources.chat_message_options
@@ -116,7 +117,7 @@ internal val LocalOnQuote = compositionLocalOf<((selected: List<AnnotatedString>
 /** Of each message shown in a chat on a computer: quotes the text selected in it, and answers whether there was any. */
 internal val LocalSelections = staticCompositionLocalOf<MutableList<() -> Boolean>?> { null }
 
-/** What the message menu can do to its message besides Copy and Quote. */
+/** What the message menu can do to its message besides Copy and, on touch, Quote. */
 internal class MessageActions(
     /** Puts the person's emoji on the message or takes it back; null where the chat takes no reactions. */
     val onReact: ((emoji: String) -> Unit)? = null,
@@ -167,7 +168,7 @@ private val MENU_MARGIN = 8.dp
 /**
  * A bubble on its side of the transcript, no wider than [fraction] of it, with the message menu
  * when there is [copyText]. On a computer the text can be selected, and Copy then takes only the
- * selection, as Quote does. The menu opens under the button that shows while the pointer is over
+ * selection. While the pointer is over the message it has Reply beside the menu's button. The menu opens under the button that shows while the pointer is over
  * the message, or at the pointer from a right-click. Text selected with the mouse has a Quote button of its own. On touch it opens under the bubble from a long press; Select text in it lets
  * the text be selected, with a menu beside it.
  */
@@ -227,6 +228,7 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
         open = false
         selected = emptyList()
     }
+    val reply = quote?.let { { it(emptyList()) } }
     var focused by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -237,23 +239,25 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     // Level with the first line of the message.
     val lineHeight = with(LocalDensity.current) { Nadi2Theme.type.body.lineHeight.toDp() }
     val moreTop = Nadi2Theme.dimens.bubblePadding.calculateTopPadding() + (lineHeight - Nadi2Layout.controlHeightSm) / 2
-    val more: @Composable () -> Unit = {
-        Box(
+    val buttons: @Composable () -> Unit = {
+        Row(
             Modifier
                 .padding(top = moreTop.coerceAtLeast(0.dp))
                 .alpha(if (hovered || focused || open) 1f else 0f)
-                .beforePress(readSelection)
                 .onFocusChanged { focused = it.hasFocus },
         ) {
-            MoreButton(onClick = {
-                clicked = null
-                open = true
-            })
-            MessageMenu(open && clicked == null, copyText, selected, position, onDismiss = close)
+            if (reply != null) ReplyButton(reply)
+            Box(Modifier.beforePress(readSelection)) {
+                MoreButton(onClick = {
+                    clicked = null
+                    open = true
+                })
+                MessageMenu(open && clicked == null, copyText, selected, position, onDismiss = close)
+            }
         }
     }
     Row(Modifier.hoverable(interaction), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (atEnd) more()
+        if (atEnd) buttons()
         Box(Modifier.weight(1f, fill = false).then(width).testTag(BUBBLE_TAG).onGloballyPositioned {
             bubbleAt = it
             if (released != null) findLines()
@@ -281,7 +285,7 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
             }
             MessageMenu(open && clicked != null, copyText, selected, position, onDismiss = close)
         }
-        if (!atEnd) more()
+        if (!atEnd) buttons()
     }
 }
 
@@ -376,6 +380,15 @@ private fun SelectableBubble(modifier: Modifier, onEnd: () -> Unit, bubble: @Com
 /** The selected words, without the space that pads the grey behind inline code. */
 private fun List<AnnotatedString>.asCopied(): String = joinToString("\n") { it.withoutPadding() }
 
+/** Answers the whole message with one press. */
+@Composable
+private fun ReplyButton(onClick: () -> Unit) {
+    val label = stringResource(Res.string.card_helper_reply)
+    HoverLabel(label, HoverLabelPlace.BELOW) {
+        Nadi2IconButton(Nadi2Icons.Reply, label, onClick, tint = Nadi2Theme.colors.mutedForeground, iconSize = 16.dp, size = Nadi2Layout.controlHeightSm, square = true)
+    }
+}
+
 @Composable
 private fun MoreButton(onClick: () -> Unit) {
     Nadi2IconButton(
@@ -390,8 +403,8 @@ private fun MoreButton(onClick: () -> Unit) {
 }
 
 /**
- * The message menu: Copy and Quote, of the text [selected] or else the whole message, and on touch
- * Select text. It is as compact as the system's own context menu. Material's dropdown menu
+ * The message menu: Copy, of the text [selected] or else the whole message, and on touch Quote and
+ * Select text; a computer has buttons for both. It is as compact as the system's own context menu. Material's dropdown menu
  * cannot be used for it, as its rows are at least 48 points and it pads them by 8 above and below.
  */
 @Suppress("DEPRECATION") // LocalClipboard needs a platform ClipEntry; the text clipboard works on every target.
@@ -432,7 +445,7 @@ private fun MessageMenu(expanded: Boolean, copyText: String, selected: List<Anno
                 clipboard.setText(AnnotatedString(selected.asCopied().ifEmpty { copyText }))
                 onCopied()
             }
-            if (onQuote != null) {
+            if (onQuote != null && !Nadi2Theme.isDesktop) {
                 MenuChoice(Nadi2Icons.Reply, stringResource(Res.string.chat_quote)) {
                     onDismiss()
                     onQuote(selected)

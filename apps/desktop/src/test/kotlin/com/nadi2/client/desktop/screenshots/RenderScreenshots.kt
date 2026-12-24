@@ -1605,7 +1605,6 @@ private fun ImageComposeScene.quote(text: String, touch: Boolean) {
         }
         sendPointerEvent(PointerEventType.Release, at.centerRight - Offset(2f, 0f))
         settle(millis = 200)
-        openMessageMenu(text, touch = false)
     }
     press("Quote")
 }

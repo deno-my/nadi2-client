@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.width
 import com.nadi2.client.ui.components.BUBBLE_TAG
 import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.LocalOnCopied
+import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.MENU_TAG
 import com.nadi2.client.ui.components.PointerMenuPosition
 import com.nadi2.client.ui.components.UserBubble
@@ -323,6 +324,32 @@ class BubbleMenuUiTest {
         val bounds = button.getUnclippedBoundsInRoot()
         val line = onNodeWithText("First line").getUnclippedBoundsInRoot()
         assertEquals((line.top + line.bottom) / 2, (bounds.top + bounds.bottom) / 2)
+    }
+
+    /** Reply is on the left of the menu's button on both sides, as large, and shows with it. */
+    @Test
+    fun replyStandsBesideTheMoreButton() {
+        for (atEnd in listOf(false, true)) runComposeUiTest {
+            var replies = 0
+            show(Nadi2FormFactor.DESKTOP) {
+                CompositionLocalProvider(LocalOnQuote provides { assertEquals(emptyList(), it); replies++ }) {
+                    if (atEnd) UserBubble(message, BubbleColors(Color.Black, Color.White), copyText = message) else BotBubble(copyText = message) { MarkdownContent(message) }
+                }
+            }
+            val reply = onNodeWithContentDescription("Reply").assertWidthIsEqualTo(28.dp).assertHeightIsEqualTo(28.dp).getUnclippedBoundsInRoot()
+            val more = onNodeWithContentDescription("Message options").getUnclippedBoundsInRoot()
+            assertEquals(more.left to more.top, reply.right to reply.top)
+            val bubble = onNodeWithTag(BUBBLE_TAG).getUnclippedBoundsInRoot()
+            assertEquals(6.dp, if (atEnd) bubble.left - more.right else reply.left - bubble.right)
+            onNodeWithContentDescription("Reply").performClick()
+            assertEquals(1, replies)
+        }
+    }
+
+    @Test
+    fun withoutAReplyTheMoreButtonStandsAlone() = runComposeUiTest {
+        reply(Nadi2FormFactor.DESKTOP)
+        onNodeWithContentDescription("Reply").assertDoesNotExist()
     }
 
     /** As a macOS context menu: one 24-point row with 5 points around it, the icon before the word. */
