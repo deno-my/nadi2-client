@@ -194,15 +194,15 @@ class TrackpadSwipeUiTest {
         scroll(-60)
         waitForIdle()
         assertTrue(cell() < start - 30.dp, "scrolled ${start - cell()}")
+        // A pause. Each performMouseInput dates its events from the test's clock, so only the clock makes one.
         mainClock.advanceTimeBy(1_000)
-        onAllNodesWithText("A long column 3")[0].performMouseInput { advanceEventTime(1_000) }
         // Back to its start, and on: all one movement.
         scroll(200)
         waitForIdle()
         assertEquals(start.value.roundToInt(), cell().value.roundToInt())
         onNodeWithTag(QUOTE_TAG).assertDoesNotExist()
-        // A new one from there answers.
-        onAllNodesWithText("A long column 3")[0].performMouseInput { advanceEventTime(1_000) }
+        // A new one from there, after a pause, answers.
+        mainClock.advanceTimeBy(1_000)
         scroll(100)
         waitForIdle()
         onNodeWithTag(QUOTE_TAG).assertExists()
