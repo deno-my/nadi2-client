@@ -18,6 +18,8 @@ import java.awt.event.MouseEvent
 import java.awt.event.MouseWheelEvent
 import java.io.File
 import kotlin.concurrent.thread
+import org.jetbrains.skia.Image
+import org.jetbrains.skiko.SkiaLayer
 
 /**
  * Works the demo's window from a file, for screenshots of the real app without taking the mouse:
@@ -25,6 +27,7 @@ import kotlin.concurrent.thread
  * y`, `menu x y` (right click), `move x y`, `wheel x y n` (down by n notches), `key CODE [meta]` with a [KeyEvent] code, `type words`, `size w h`, and
  * `alert`, a bot's news as a notification. `menus`, `window` and `fields` print the menus, the window's place and what is typed in its fields, and
  * `choose File > New…` picks a menu's item; one title alone is of the menu bar icon's menu.
+ * `shot FILE` saves what the window shows as a PNG, where the screen itself cannot be captured.
  * `press , 43 meta` presses a key as macOS does, with its key code on the keyboard.
  */
 internal fun followSteps(window: Window, file: File, notifier: SystemNotifier) = thread(isDaemon = true, name = "demo steps") {
@@ -44,6 +47,11 @@ internal fun followSteps(window: Window, file: File, notifier: SystemNotifier) =
             } else if (words.firstOrNull() == "press") {
                 val held = mapOf("shift" to 1L, "ctrl" to 2L, "alt" to 4L, "meta" to 8L)
                 NativeMenus.press(words[1], words[2].toInt(), words.drop(3).sumOf { held.getValue(it) } shl 17)
+            } else if (words.firstOrNull() == "shot") {
+                EventQueue.invokeAndWait {
+                    val skia = all(window).filterIsInstance<SkiaLayer>().first()
+                    skia.screenshot()?.use { shown -> Image.makeFromBitmap(shown).use { File(step.substringAfter(' ')).writeBytes(checkNotNull(it.encodeToData()).bytes) } }
+                }
             } else if (words.firstOrNull() == "fields") {
                 EventQueue.invokeAndWait { println("Fields: ${fields(window as ComposeWindow)}") }
             } else if (words.firstOrNull() == "window") {
@@ -100,11 +108,11 @@ private fun mouse(window: Window, kind: Int, x: Int, y: Int, button: Int = Mouse
     target.dispatchEvent(MouseEvent(target, kind, System.currentTimeMillis(), mask, at.x, at.y, if (button == MouseEvent.NOBUTTON) 0 else 1, false, button))
 }
 
-/** The component Compose draws on, which hears the window's mouse and keys. */
-private fun canvas(window: Window): Component {
-    fun all(c: Component): List<Component> = listOf(c) + ((c as? java.awt.Container)?.components?.flatMap(::all) ?: emptyList())
-    return all(window).last { it.mouseListeners.isNotEmpty() || it.mouseMotionListeners.isNotEmpty() }
-}
+/** The component Compose draws on: the one that hears both the mouse and the keys, as the menu bar hears only the mouse. */
+private fun canvas(window: Window): Component = all(window).last { it.keyListeners.isNotEmpty() && it.mouseListeners.isNotEmpty() }
+
+/** [c] and everything in it. */
+private fun all(c: Component): List<Component> = listOf(c) + ((c as? java.awt.Container)?.components?.flatMap(::all) ?: emptyList())
 
 /** What each text field holds, with the selected part in brackets. */
 @OptIn(ComposeToolingApi::class)
