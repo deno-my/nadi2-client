@@ -31,7 +31,7 @@ import java.util.concurrent.Executors
  * `plan` is `paid`, `trial`, `free`, `ended` or `member` (who does not manage billing), each with credit, and
  * `thread=long` opens every chat with more than fits the screen, until `thread=usual`.
  *
- * `peers=none` leaves what two bots said to each other empty and `peers=fail` refuses it, until `peers=usual`.
+ * `peers=none` leaves what two bots said to each other empty `peers=fail` refuses it and `peers=slow` takes a minute, until `peers=usual`.
  *
  * `alert=help&bot=<id>&space=<id>&title=Writer&body=Which%20one%3F` sends an alert about a chat, and
  * `organizations=true` puts the spaces in two organizations.
@@ -80,6 +80,7 @@ private fun change(fake: FakeNadi2Server, exchange: HttpExchange) {
     }
     asked["peers"]?.let {
         fake.peerHistoryFails = it == "fail"
+        fake.peerHistorySlow = it == "slow"
         fake.peerHistory = """{"threadId":"t","olderCursor":null,"messages":[]}""".takeIf { _ -> it == "none" }
     }
     asked["zone"]?.let { fake.account.timeZone = it }
