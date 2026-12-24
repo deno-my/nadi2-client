@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -84,9 +83,10 @@ import com.nadi2.client.ui.resources.chat_pin
 import com.nadi2.client.ui.resources.chat_unpin
 import com.nadi2.client.ui.resources.chat_reaction_remove
 import com.nadi2.client.ui.icons.Nadi2Icons
-import com.nadi2.client.ui.overlapping
+import com.nadi2.client.ui.ReplyArrow
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy
+import com.nadi2.client.ui.resources.chat_delete
 import com.nadi2.client.ui.resources.chat_done
 import com.nadi2.client.ui.resources.chat_quote
 import com.nadi2.client.ui.resources.chat_select_text
@@ -110,6 +110,8 @@ internal class MessageActions(
     /** Pins the message or unpins it; null where the chat takes no pins. */
     val onPin: (() -> Unit)? = null,
     val pinned: Boolean = false,
+    /** Deletes a message that could not be sent; null for any other. */
+    val onDelete: (() -> Unit)? = null,
 )
 
 /** The message was just jumped to: its bubble wears a ring for a moment. */
@@ -140,32 +142,31 @@ private fun menuWidth(): androidx.compose.ui.unit.Dp {
 /** Between the menu and the button or bubble it opens from. */
 private val MENU_GAP = 8.dp
 
-/** What a phone's 3-dot button adds under its bubble. It is tapped over more than that. */
-private val MORE_LINE = 22.dp
-
 /**
  * A bubble on its side of the transcript, no wider than [fraction] of it, with the message menu
  * when there is [copyText]. On a computer the text can be selected, and Copy then takes only the
  * selection, as Quote does. The menu opens beside the bubble (under it when the window has no room there, so it
  * never covers the message) from a right-click or from the button that shows while the pointer is
- * over the message. On touch it opens under the bubble from a long press, or from a button there
- * ([moreUnderneath]); Select text in it lets the text be selected, with Quote and Copy below.
+ * over the message. On touch it opens under the bubble from a long press; Select text in it lets
+ * the text be selected, with Quote and Copy below.
  */
 @Composable
 internal fun BubbleSlot(
     fraction: Float,
     atEnd: Boolean,
     copyText: String?,
-    moreUnderneath: Boolean,
     modifier: Modifier = Modifier,
     bubble: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = if (atEnd) Alignment.CenterEnd else Alignment.CenterStart) {
         val width = Modifier.widthIn(max = maxWidth * fraction)
         when {
-            copyText.isNullOrBlank() -> Box(width.testTag(BUBBLE_TAG)) { bubble() }
+            copyText.isNullOrBlank() -> Box(width.testTag(BUBBLE_TAG)) {
+                bubble()
+                ReplyArrow()
+            }
             Nadi2Theme.isDesktop -> PointerBubble(copyText, atEnd, width, bubble)
-            else -> TouchBubble(copyText, atEnd, moreUnderneath, width, bubble)
+            else -> TouchBubble(copyText, atEnd, width, bubble)
         }
     }
 }
@@ -203,7 +204,7 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
                     roomBeside = if (atEnd) button.left >= menuRoom else button.right + menuRoom <= window.containerSize.width
                 },
         ) {
-            MoreButton(Modifier, onClick = { open = true })
+            MoreButton(onClick = { open = true })
             val beside = if (atEnd) -(menuWide + MENU_GAP) else Nadi2Layout.controlHeightSm + MENU_GAP
             MessageMenu(open && roomBeside, copyText, selected, DpOffset(beside, -Nadi2Layout.controlHeightSm), onDismiss = close)
         }
@@ -222,7 +223,7 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
 }
 
 @Composable
-private fun TouchBubble(copyText: String, atEnd: Boolean, moreUnderneath: Boolean, width: Modifier, bubble: @Composable () -> Unit) {
+private fun TouchBubble(copyText: String, atEnd: Boolean, width: Modifier, bubble: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     val selection = rememberSelectionState()
@@ -244,14 +245,8 @@ private fun TouchBubble(copyText: String, atEnd: Boolean, moreUnderneath: Boolea
                 },
         ) {
             bubble()
+            ReplyArrow()
             MessageMenu(open, copyText, "", DpOffset(0.dp, MENU_GAP), onSelectText = { selecting = true }) { open = false }
-        }
-        if (moreUnderneath) {
-            // Its glyph lines up near the bubble's edge, and its tap area reaches past the line it takes.
-            MoreButton(
-                Modifier.offset(x = if (atEnd) 6.dp else (-6).dp).overlapping((Nadi2Layout.touchTarget - MORE_LINE) / 2),
-                onClick = { open = true },
-            )
         }
     }
 }
@@ -291,16 +286,14 @@ private fun SelectionButtons(selection: SelectionState, onDone: () -> Unit) {
 private val SelectionState.text: String get() = selectedTexts.joinToString("\n") { it.text }
 
 @Composable
-private fun MoreButton(modifier: Modifier, onClick: () -> Unit) {
-    val desktop = Nadi2Theme.isDesktop
+private fun MoreButton(onClick: () -> Unit) {
     Nadi2IconButton(
         Nadi2Icons.Ellipsis,
         stringResource(Res.string.chat_message_options),
         onClick,
-        modifier,
         tint = Nadi2Theme.colors.mutedForeground,
-        iconSize = if (desktop) 16.dp else 18.dp,
-        size = if (desktop) Nadi2Layout.controlHeightSm else Nadi2Layout.touchTarget,
+        iconSize = 16.dp,
+        size = Nadi2Layout.controlHeightSm,
         square = true,
     )
 }
@@ -370,6 +363,12 @@ private fun MessageMenu(expanded: Boolean, copyText: String, selected: String, o
                 MenuChoice(Nadi2Icons.TextSelect, stringResource(Res.string.chat_select_text)) {
                     onDismiss()
                     onSelectText()
+                }
+            }
+            actions.onDelete?.let { delete ->
+                MenuChoice(Nadi2Icons.Trash2, stringResource(Res.string.chat_delete), destructive = true) {
+                    onDismiss()
+                    delete()
                 }
             }
         }

@@ -29,7 +29,6 @@ import com.nadi2.client.ui.icons.AppMarks
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.photo.decodePhoto
 import com.nadi2.client.ui.theme.Nadi2Theme
-import org.jetbrains.compose.resources.decodeToSvgPainter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -52,7 +51,7 @@ class AppLogoPainters(private val logos: AppLogos) {
         val head = bytes.copyOf(minOf(bytes.size, 256)).decodeToString().trimStart()
         return if (head.startsWith("<")) {
             try {
-                bytes.decodeToSvgPainter(density)
+                svgPainter(bytes, density)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -63,6 +62,9 @@ class AppLogoPainters(private val logos: AppLogos) {
         }
     }
 }
+
+/** Draws the SVG in [bytes]; null where the platform has no way to. */
+internal expect fun svgPainter(bytes: ByteArray, density: Density): Painter?
 
 /** The logos of the signed-in session; null in previews and tests, which then draw first letters. */
 val LocalAppLogos = staticCompositionLocalOf<AppLogoPainters?> { null }

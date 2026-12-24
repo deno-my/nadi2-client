@@ -34,6 +34,8 @@ class FakeThreadServer(private val scope: TestScope) {
     var stream: ByteChannel = ByteChannel()
     /** False while the live connection cannot be opened. */
     var streamUp = true
+    /** Past events, sent to whoever asks for them from before the chat's cursor (10). */
+    var past: List<String> = emptyList()
 
     val engine = MockEngine.create {
         dispatcher = StandardTestDispatcher(scope.testScheduler)
@@ -42,6 +44,10 @@ class FakeThreadServer(private val scope: TestScope) {
             (request.body as? OutgoingContent.ByteArrayContent)?.let { bodies += it.bytes().decodeToString() }
             if (request.url.encodedPath == "/api/app/thread/events") {
                 if (!streamUp) throw IllegalStateException("connection refused")
+                if (past.isNotEmpty() && request.url.parameters["cursor"]!!.toLong() < 10) {
+                    val events = past.joinToString("") { "event: message\ndata: $it\n\n" }
+                    return@addHandler respond(events, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                }
                 return@addHandler respond(stream, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             }
             routes[request.url.encodedPath]?.invoke(this, request)
@@ -245,7 +251,9 @@ class ThreadStoreTest {
     fun theServersCopyReplacesAMessageBeingSent() {
         val sending = ChatMessage("local-1", Long.MAX_VALUE, MessageRole.USER, listOf(MessagePart.Text("Hello")), null, delivery = Delivery.SENDING, clientNonce = "n1")
         val server = ChatMessage("m5", 5, MessageRole.USER, listOf(MessagePart.Text("Hello")), null)
-        assertEquals(listOf(server), ThreadStore.upsert(listOf(sending), server))
-        assertEquals(listOf(server), ThreadStore.merge(listOf(server), listOf(sending), keepOlderThan = 5))
+        // The nonce stays, so the message keeps its row in the chat.
+        val shown = server.copy(clientNonce = "n1")
+        assertEquals(listOf(shown), ThreadStore.upsert(listOf(sending), server))
+        assertEquals(listOf(shown), ThreadStore.merge(listOf(server), listOf(sending), keepOlderThan = 5))
     }
 }
