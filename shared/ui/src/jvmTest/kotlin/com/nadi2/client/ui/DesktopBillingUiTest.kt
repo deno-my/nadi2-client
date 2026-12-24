@@ -89,18 +89,23 @@ class DesktopBillingUiTest {
     @AfterTest
     fun resetMain() = Dispatchers.resetMain()
 
-    private fun page(plan: PlanStatus, formFactor: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, sale: PlanSale = PlanSale.Browser, balance: Double = 18.4, size: DpSize = DpSize(900.dp, 768.dp), fontScale: Float = 1f, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
-        val model = BillingViewModel(FakeApi(Nadi2Result.Success(plan), plan), billing, { Nadi2Result.Success(balance) }, { ServerRoute.entries.toSet() }, sale, { opened += it }, { null }, CoroutineScope(Dispatchers.Unconfined), signedInAs = {})
-        model.open()
-        setContent {
-            val state by model.state.collectAsState()
-            Nadi2Theme(darkTheme = false, formFactor = formFactor) {
-                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                    Box(Modifier.requiredSize(size)) { Column(Modifier.verticalScroll(rememberScrollState())) { BillingPageContent(model, state, {}) } }
+    /** Dates are written day first, whatever the computer that runs the tests is set to. */
+    private fun page(plan: PlanStatus, formFactor: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, sale: PlanSale = PlanSale.Browser, balance: Double = 18.4, size: DpSize = DpSize(900.dp, 768.dp), fontScale: Float = 1f, test: ComposeUiTest.() -> Unit) = withSystemDates("en-MY") {
+        runComposeUiTest {
+            val model = BillingViewModel(FakeApi(Nadi2Result.Success(plan), plan), billing, { Nadi2Result.Success(balance) }, { ServerRoute.entries.toSet() }, sale, { opened += it }, { null }, CoroutineScope(Dispatchers.Unconfined), signedInAs = {})
+            model.open()
+            setContent {
+                val state by model.state.collectAsState()
+                Nadi2Theme(darkTheme = false, formFactor = formFactor) {
+                    FixedDates {
+                        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                            Box(Modifier.requiredSize(size)) { Column(Modifier.verticalScroll(rememberScrollState())) { BillingPageContent(model, state, {}) } }
+                        }
+                    }
                 }
             }
+            test()
         }
-        test()
     }
 
     @Test
