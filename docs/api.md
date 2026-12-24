@@ -52,7 +52,10 @@ the server's own time limit for that request. Allow lets it through on the same 
 `{ error: "The person did not answer whether bots may use this computer." }`. What cannot exist yet
 (`isRunning`, `stop`, `destroy`, `cancelRunWork`) and what the server asks by itself (`factProbe`,
 `browserEgressStatus`, `browserEgress`, `screenCheck`, `screenSession`, `screenWatch`) are answered at once,
-as by an app with nothing set up, and ask nothing. A choice of off is kept: then there is no line.
+as by an app with nothing set up, and ask nothing. They also end the requests that wait which they would end
+on a computer in use, with `{ error: "Local computer operation stopped" }`: `cancelRunWork` the commands of
+its run, `stop` and `destroy` all of the bot's work. Other runs wait on, and the question stays. A choice of
+off is kept: then there is no line.
 
 `pairingKey` is 32 random bytes as hex. The app sends the same one until an answer arrives, so a lost answer
 adds no computer, and a new one for each pairing and each sign-in. A pairing is refused with `409` and a `code`:
