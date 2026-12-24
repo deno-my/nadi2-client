@@ -542,6 +542,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     @Volatile
     var workPace = 700L
 
+    /** A bot writes the start of its reply after its first tool, then uses the others before the rest. */
+    @Volatile
+    var writesBetween = false
+
     /** Has [botId] answer [text] in its open chat, as if it was sent from another device, or as the [routine] of that name. */
     fun ask(text: String, botId: String, routine: String? = null) {
         val key = chatKey(botId, null)
@@ -584,7 +588,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             emit("run.started", if (routine == null) """{"trigger":"user"}""" else """{"trigger":"routine","routineId":"routine-1","routineName":${JsonPrimitive(routine)}}""")
             delay(workPace)
             // Each tool, with the bot's words for the call. Between two calls it has none, and the app names the step itself.
-            for ((tool, words, outcome) in CANNED_WORK) {
+            suspend fun work(tools: List<Triple<String, String, String>>) = tools.forEach { (tool, words, outcome) ->
                 val call = "x-${seq.get()}"
                 emit("agent.tool.called", """{"name":"$tool","executionId":"$call"}""")
                 emit("thread.progress", """{"text":${JsonPrimitive(words)},"activity":true}""")
@@ -593,11 +597,19 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 emit("thread.progress", """{"text":"","activity":true}""")
                 delay(workPace)
             }
-            for (piece in CANNED_REPLY.split(Regex("(?<= )"))) {
+            suspend fun write(reply: String) = reply.split(Regex("(?<= )")).forEach { piece ->
                 emit("thread.progress", """{"delta":${JsonPrimitive(piece)},"streaming":true}""")
                 delay(90)
             }
-            emit("thread.message.created", """{"role":"bot","messageId":"m-$runId-b","blocks":[$CANNED_STEPS,{"kind":"text","text":${JsonPrimitive(CANNED_REPLY)}}]}""")
+            val start = if (writesBetween) CANNED_START else ""
+            if (writesBetween) {
+                work(CANNED_WORK.take(1))
+                write(start)
+                delay(workPace)
+            }
+            work(CANNED_WORK.drop(if (writesBetween) 1 else 0))
+            write(CANNED_REPLY)
+            emit("thread.message.created", """{"role":"bot","messageId":"m-$runId-b","blocks":[$CANNED_STEPS,{"kind":"text","text":${JsonPrimitive(start + CANNED_REPLY)}}]}""")
             emit("run.completed", "{}")
             finished = true
         } finally {
@@ -635,6 +647,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         )
         private const val CANNED_STEPS = """{"kind":"steps","durationMs":9000,"steps":[{"label":"Web search","count":1,"outcomes":{"succeeded":1}},""" +
             """{"label":"Web fetch","count":2,"outcomes":{"succeeded":1,"failed":1}}]}"""
+        private const val CANNED_START = "George Town is easy to see on foot, so one day is enough. I will check the opening hours and the ferry next.\n\n"
         private val CANNED_REPLY = """Here is a relaxed day in **George Town**:
 
 1. **08:30** breakfast at a kopitiam on Lebuh Chulia

@@ -35,6 +35,8 @@ import java.util.concurrent.Executors
  *
  * `ask=Hello&bot=<id>` has that bot answer in its chat, open in the app, `routine=<name>` as a routine's run, and `pace=2500` has each thing it does first take that many milliseconds.
  *
+ * `writes=between` has a bot write the start of its reply between two of its tools, until `writes=last`.
+ *
  * `quotes=drop` has the server find no quoted passage in its message, until `quotes=find`, and
  * `uploads=hold` keeps every upload from ending, until `uploads=take`.
  *
@@ -94,6 +96,7 @@ private fun change(fake: FakeNadi2Server, exchange: HttpExchange) {
     asked["zone"]?.let { fake.account.timeZone = it }
     flag("organizations") { fake.account.twoOrganizations = it }
     asked["pace"]?.toLongOrNull()?.let { fake.workPace = it }
+    asked["writes"]?.let { fake.writesBetween = it == "between" }
     asked["ask"]?.let { fake.ask(it, asked["bot"].orEmpty(), asked["routine"]) }
     asked["alert"]?.let { kind -> runBlocking { fake.alert(kind, asked["title"] ?: "Writer", asked["body"] ?: "Done.", asked["bot"].orEmpty(), asked["space"] ?: "personal") } }
     exchange.sendResponseHeaders(204, -1)
