@@ -93,7 +93,7 @@ To look at the app without a server or an account, run the demo. It opens the re
 ./gradlew :apps:desktop:runDemo
 ```
 
-The demo can start in other places: `NADI2_DEMO_START=new` is signed out, and whoever signs in has a new account with its first steps; `signin` is signed out of the usual account. `NADI2_DEMO_UNVERIFIED=true` shows the email banner, `NADI2_DEMO_ZONE=America/New_York` the time zone question, `NADI2_DEMO_THEME=light` or `dark` sets the theme and `NADI2_DEMO_LANGUAGE=en` or `ms` the language. Any email works, and any password but `wrong`.
+The demo can start in other places: `NADI2_DEMO_START=new` is signed out, and whoever signs in has a new account with its first steps; `signin` is signed out of the usual account. `NADI2_DEMO_UNVERIFIED=true` shows the email banner, `NADI2_DEMO_ZONE=America/New_York` the time zone question, `NADI2_DEMO_PLAN=paid` (or another `plan` of the demo server, below) gives it credit and a plan, `NADI2_DEMO_THEME=light` or `dark` sets the theme and `NADI2_DEMO_LANGUAGE=en` or `ms` the language. Any email works, and any password but `wrong`.
 
 For the iPhone app, serve the same made-up data on this computer and start the simulator's app against it:
 
@@ -102,7 +102,7 @@ For the iPhone app, serve the same made-up data on this computer and start the s
 SIMCTL_CHILD_NADI2_SERVER=http://127.0.0.1:3199 xcrun simctl launch booted com.nadi2.app.dev
 ```
 
-`curl -X POST '127.0.0.1:3199/demo?account=new'` changes what it serves: `account=new` or `usual`, and `verified`, `paid`, `verifyFirst`, `firstBotFails` (`true` or `false`) and `zone`. `plan=paid`, `trial`, `free`, `ended` or `member` gives it credit and a plan in that state, and `thread=long` fills every chat past the screen. `alert=help&bot=<id>&space=<id>&title=Writer&body=Hi` sends the open apps a bot's news. `NADI2_DEMO_PORT` changes the port.
+`curl -X POST '127.0.0.1:3199/demo?account=new'` changes what it serves: `account=new` or `usual`, and `verified`, `paid`, `verifyFirst`, `firstBotFails` (`true` or `false`) and `zone`. `plan=paid`, `sources` (an allowance and credit of every kind), `trial`, `free`, `ended` or `member` gives it credit and a plan in that state, and `thread=long` fills every chat past the screen. `alert=help&bot=<id>&space=<id>&title=Writer&body=Hi` sends the open apps a bot's news. `NADI2_DEMO_PORT` changes the port.
 
 The simulator has no push of its own from a server, but takes one from a file, as the server would send it:
 

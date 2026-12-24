@@ -443,28 +443,24 @@ fun main(args: Array<String>) {
             }) { Home(Destination.SETTINGS) }
             shot("2c-unpaid-web-plan", ready = inSettings, setup = withCredit(""","subscriptionStore":"app_store","stuckWebSubscription":{"cancelAtPeriodEnd":false}"""), interact = billing) { Home(Destination.SETTINGS) }
             shot("2a-trial", ready = inSettings, setup = withCredit(""","state":"trialing","trialEndsAt":"${Clock.System.now() + 5.days}","canEndTrial":true,"freeMonthsBanked":2"""), interact = billing) { Home(Destination.SETTINGS) }
-            val creditTo = { title: String ->
-                { scene: ImageComposeScene ->
-                    scene.press("Billing")
-                    scene.settle(millis = 800)
-                    scene.reveal(title)
-                }
+            val toCredit = { scene: ImageComposeScene ->
+                scene.press("Billing")
+                scene.settle(millis = 800)
+                scene.reveal("Credit")
             }
-            val toCredit = creditTo("Credit")
-            shot("2d-credit-cards", ready = inSettings, setup = withCredit(FakeCredit.CARDS), interact = toCredit) { Home(Destination.SETTINGS) }
-            // The cards are taller than a phone.
-            if (phone) shot("2d-credit-cards-end", ready = inSettings, setup = withCredit(FakeCredit.CARDS), interact = creditTo("Purchased credit")) { Home(Destination.SETTINGS) }
+            val seller = if (phone) PlanSale.Store(MadeUpStore) else PlanSale.Browser
+            shot("2d-credit-cards", ready = inSettings, setup = withCredit(FakeCredit.CARDS), interact = toCredit) { Home(Destination.SETTINGS, sale = seller) }
             // The credit is low, and the computers' allowance is used up.
             shot("2d-credit-cards-low", ready = inSettings, setup = {
-                server.account = FakeAccount(planWithCredit = FakeCredit.plan(FakeCredit.CARDS + ""","monthlyCredit":{"usd":0.0,"totalUsd":5,"expiresAt":"2027-01-16T04:00:00Z"},"bonusCredit":null,"purchasedCreditUsd":0.12,"allowances":{"voice":{"leftUsd":0.8,"limitUsd":1},"computer":{"leftUsd":0,"limitUsd":2},"endsAt":"2027-01-16T04:00:00Z","oneTime":false}"""), balance = 0.12)
-            }, interact = toCredit) { Home(Destination.SETTINGS) }
+                server.account = FakeAccount(planWithCredit = FakeCredit.plan(FakeCredit.CARDS + ""","monthlyCredit":{"usd":0.0,"expiresAt":"2027-01-16T04:00:00Z"},"bonusCredit":null,"purchasedCreditUsd":0.12,"allowances":{"computer":{"leftUsd":0,"limitUsd":2},"endsAt":"2027-01-16T04:00:00Z","oneTime":false}"""), balance = 0.12)
+            }, interact = toCredit) { Home(Destination.SETTINGS, sale = seller) }
             // The banner over the chats, which stays away while computer allowance is left.
             for ((name, left) in listOf("2d-low-credit-banner" to 0.0, "2d-low-credit-banner-allowance-left" to 1.1)) {
                 shot(name, ready = loaded, setup = {
-                    server.account = FakeAccount(planWithCredit = FakeCredit.plan(""","allowances":{"voice":null,"computer":{"leftUsd":$left,"limitUsd":2},"endsAt":"2027-01-16T04:00:00Z","oneTime":false}"""), balance = 0.12)
+                    server.account = FakeAccount(planWithCredit = FakeCredit.plan(""","allowances":{"computer":{"leftUsd":$left,"limitUsd":2},"endsAt":"2027-01-16T04:00:00Z","oneTime":false}"""), balance = 0.12)
                 }) { Home() }
             }
-            shot("2d-credit-cards-free", ready = inSettings, setup = withCredit(""","state":"none","freePlan":true,"interval":null,"monthlyCredit":null,"allowances":{"voice":null,"computer":{"leftUsd":0.4,"limitUsd":1},"endsAt":"2027-01-16T04:00:00Z","oneTime":true}"""), interact = toCredit) { Home(Destination.SETTINGS) }
+            shot("2d-credit-cards-free", ready = inSettings, setup = withCredit(""","state":"none","freePlan":true,"interval":null,"monthlyCredit":null,"allowances":{"computer":{"leftUsd":0.4,"limitUsd":1},"endsAt":"2027-01-16T04:00:00Z","oneTime":true}"""), interact = toCredit) { Home(Destination.SETTINGS, sale = seller) }
             // Over the chats: a real dialog covers the Settings sheet, which here would cover it.
             if (phone) shot("2c-two-plans", ready = loaded) {
                 Home()
