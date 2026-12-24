@@ -10,7 +10,8 @@ nadi2-client/
 │   ├── core   Models, configuration, app constants, result and error types
 │   ├── api    HTTP clients for the Nadi Bot APIs (Ktor), App API client generated from OpenAPI
 │   ├── data   Sign-in, secure token storage and repositories for the UI
-│   └── ui     Compose Multiplatform screens and theme
+│   ├── ui     Compose Multiplatform screens and theme
+│   └── computer  Seeing and controlling this computer's desktop (JVM, a pilot no app uses yet)
 ├── apps/
 │   ├── ios        SwiftUI shell (Xcode project) that hosts the shared UI
 │   ├── desktop    Compose Desktop app for macOS, Windows and Linux (JVM)
@@ -111,6 +112,15 @@ To update a script, copy the web's version over the file and change the version 
 `playClip` plays one clip of speech and follows a speed that may change meanwhile: `AVAudioPlayer` on an iPhone, and the same class on a Mac through JNA (`MacVideo`), with `afplay` where that cannot load. `ReadAloud` reads one text at a time. `ReadNewReplies` gives it each reply that comes while the chat is in sight, once the bot is done, when the bot's switch says so. The speed (`SpeechSpeed`) is the device's.
 
 `Dictation` writes what the person says into the message box. It asks in this order: whether the server can transcribe, whether the voice service may have the recording, and only then for the microphone. `VoiceRecorder` is the platform's: `AVAudioRecorder` on an iPhone, and Java's sound on a Mac, packed by macOS's `afconvert`. Recordings stay in a temporary file that is deleted at once. Android and the browser have no recorder yet, so their message box has no microphone. A new reason for a system permission goes in `Info.plist` and `InfoPlist.xcstrings` for the iPhone, and in `build.gradle.kts` and `entitlements.plist` for the Mac.
+
+### shared/computer
+
+A pilot for the desktop app, for the JVM only. No app depends on it, and the driver starts only with `-Dnadi2.computerUse.dev=true`.
+
+- `ComputerUseBackend`: reads the controls of the front app, takes screenshots, clicks and types. It names no driver, and `limits` says what a driver cannot promise.
+- `AxpCuBackend`: the first driver, over a local `axp-cu-server` 0.20.0 that is not part of this repository. `AxpCuSidecar` starts and ends the process, on 127.0.0.1 with a token of its own; `AxpCuClient` speaks its protocol.
+- It cannot be limited to one app. The server reads whatever app is in front and captures the whole main screen, and its screenshots on 127.0.0.1 need no token. Do not offer it where a person allowed one app only.
+- `PilotMain` (in `src/test`) tries it on a Mac outside the app, on windows of its own.
 
 ## Dependency direction
 
