@@ -80,13 +80,16 @@ import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CloseButton
 import com.nadi2.client.ui.components.JUMP_TO_NEWEST_DISTANCE
 import com.nadi2.client.ui.components.JumpToNewest
+import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.TextSelecting
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.WindowChrome
 import com.nadi2.client.ui.components.botLook
+import com.nadi2.client.ui.components.endsTextSelection
 import com.nadi2.client.ui.components.rememberAwayFromNewest
 import com.nadi2.client.ui.files.ChatFileHost
 import com.nadi2.client.ui.files.LocalChatFileHost
@@ -190,13 +193,17 @@ internal fun PeerChatSheet(host: PeerChatHost) {
     val name = peerName(host)
     Nadi2BottomSheet(host.onClose, sheetState = sheet, container = Nadi2Theme.colors.background, insets = false) {
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        // The handle over it is 11 points high.
-        Column(Modifier.testTag(PEER_CHAT_TAG).fillMaxWidth().height(LocalWindowInfo.current.containerDpSize.height - top - SheetGap - 11.dp)) {
-            Box(Modifier.fillMaxWidth().heightIn(min = 53.dp).padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, bottom = Nadi2Spacing.sm)) {
-                PeerPill(host, name, Modifier.align(Alignment.Center).padding(horizontal = 52.dp))
-                SheetButton(Nadi2Icons.X, stringResource(Res.string.common_close), 19.dp, Modifier.align(Alignment.TopEnd), close)
+        // The sheet has touches of its own, which the chat under it does not see.
+        val selecting = remember { TextSelecting() }
+        CompositionLocalProvider(LocalTextSelecting provides selecting) {
+            // The handle over it is 11 points high.
+            Column(Modifier.testTag(PEER_CHAT_TAG).endsTextSelection(selecting).fillMaxWidth().height(LocalWindowInfo.current.containerDpSize.height - top - SheetGap - 11.dp)) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 53.dp).padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, bottom = Nadi2Spacing.sm)) {
+                    PeerPill(host, name, Modifier.align(Alignment.Center).padding(horizontal = 52.dp))
+                    SheetButton(Nadi2Icons.X, stringResource(Res.string.common_close), 19.dp, Modifier.align(Alignment.TopEnd), close)
+                }
+                PeerChatBody(host, name, onOpenedPage = close, side = Nadi2Spacing.lg, bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
             }
-            PeerChatBody(host, name, onOpenedPage = close, side = Nadi2Spacing.lg, bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
         }
     }
 }

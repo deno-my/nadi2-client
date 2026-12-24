@@ -22,7 +22,8 @@
     <string name="chat_copied">Copied</string>
     <string name="chat_quote">Quote</string>
     <string name="chat_select_text">Select text</string>
-    <string name="chat_done">Done</string>
+    <!-- For screen readers. -->
+    <string name="chat_select_stop">Stop selecting text</string>
     <string name="chat_remove_quote">Remove quote</string>
     <string name="chat_message_options">Message options</string>
     <string name="chat_copy_code">Copy code</string>

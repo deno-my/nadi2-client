@@ -182,9 +182,12 @@ import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.ListOffline
 import com.nadi2.client.ui.components.LocalListOffline
+import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.components.OfflineBanner
 import com.nadi2.client.ui.components.ServerUnreachable
+import com.nadi2.client.ui.components.TextSelecting
 import com.nadi2.client.ui.components.cannotReach
+import com.nadi2.client.ui.components.endsTextSelection
 import com.nadi2.client.ui.drawings.LocalMessageDrawings
 import com.nadi2.client.ui.drawings.MessageDrawings
 import com.nadi2.client.ui.files.ChatFiles
@@ -856,8 +859,9 @@ private fun HomeContent(
         settingsModel.openPage(SettingsPage.VOICE)
         destination = Destination.SETTINGS
     }) else null
+    val selecting = remember { TextSelecting() }
     val askingLinks: @Composable (@Composable () -> Unit) -> Unit = { content ->
-        CompositionLocalProvider(LocalChatLinks provides links, LocalOpenVoiceSettings provides openVoice) { LinkPrompt(content) }
+        CompositionLocalProvider(LocalChatLinks provides links, LocalOpenVoiceSettings provides openVoice, LocalTextSelecting provides selecting) { LinkPrompt(content) }
     }
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
         askingLinks { key(cleared) { OpenChat(
@@ -1361,7 +1365,7 @@ private fun HomeContent(
             destination = Destination.SETTINGS
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().endsTextSelection(selecting)) {
         val expanded = WindowWidthClass.of(maxWidth) == WindowWidthClass.EXPANDED
         SideEffect { wide = expanded }
         if (expanded) {

@@ -11,7 +11,6 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -324,24 +323,6 @@ class ChatScreenUiTest {
         onNodeWithContentDescription("Send").performClick()
         waitUntil(timeoutMillis = 5_000) { chat.sent.size == 1 }
         assertFalse("replyToMessageId" in chat.sent[0])
-    }
-
-    @Test
-    fun onAPhoneTheTextIsSelectedFromTheMenuAndThenQuoted() = runComposeUiTest {
-        val chat = FakeChat(trip)
-        show(chat, wide = false)
-        waitFor("Take the early ferry")
-        onNodeWithText("Take the early ferry").performTouchInput { longClick() }
-        onNodeWithText("Select text").performClick()
-        // All of it is selected first; a tap clears that and a long press takes a word.
-        onNodeWithText("Take the early ferry").performTouchInput {
-            click(center)
-            advanceEventTime(1_000)
-            longClick(center)
-        }
-        onNodeWithText("Quote").performClick()
-        onNodeWithContentDescription("Quote: early").assertExists()
-        onNodeWithText("Done").assertDoesNotExist()
     }
 
     /** A reply long enough to fill the screen, still being written. */

@@ -158,6 +158,7 @@ import com.nadi2.client.ui.components.LocalMessageActions
 import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.LocalSelections
+import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.MessageSlot
 import com.nadi2.client.ui.components.Nadi2Button
@@ -174,8 +175,10 @@ import com.nadi2.client.ui.components.UnreadDivider
 import com.nadi2.client.ui.components.UserBubble
 import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.workingWords
+import com.nadi2.client.ui.components.TextSelecting
 import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.components.cannotReach
+import com.nadi2.client.ui.components.endsTextSelection
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.components.rememberAwayFromNewest
 import com.nadi2.client.ui.files.ChatFileHost
@@ -659,7 +662,7 @@ fun ChatScreen(
             }
         }
     }
-    val reply: (String) -> Unit = { id -> store.state.value.messages.firstOrNull { it.id == id }?.quote(null)?.let { onQuote?.invoke(it) } }
+    val reply: (String) -> Unit = { id -> store.state.value.messages.firstOrNull { it.id == id }?.quote()?.let { onQuote?.invoke(it) } }
     LaunchedEffect(replyRequest) {
         if (replyRequest != null) {
             reply(replyRequest)
@@ -815,13 +818,16 @@ fun ChatScreen(
             onOpenBot = onOpenBot,
         )
     }
+    val selecting = LocalTextSelecting.current ?: remember { TextSelecting() }
     CompositionLocalProvider(
+        LocalTextSelecting provides selecting,
         LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied, LocalSelections provides selections,
         LocalRichCardHost provides richCards, LocalChatCards provides cards, LocalReadAloud provides readAloud, LocalExpandTable provides { table = it },
     ) {
     Box(
         Modifier
             .fillMaxSize()
+            .endsTextSelection(selecting)
             .then(if (wide) Modifier else Modifier.imePadding().keyboardFollowsDrag { room.covered })
             .then(if (takesFiles) Modifier.attachmentDropTarget(onHover = { dragging = it }, onDrop = { files.add(it) }) else Modifier)
             .onPreviewKeyEvent { event ->
@@ -916,7 +922,7 @@ fun ChatScreen(
                             Modifier.fillMaxSize().fadesBehindBox(room, colors.background, crowded).then(
                                 if (swipe == null) Modifier else Modifier.chatSwipes(swipe, listState) { key ->
                                     val message = items.firstNotNullOfOrNull { (it as? ChatItem.Message)?.takeIf { row -> row.key == key }?.message }
-                                    if (onQuote == null || message == null || !message.takesReply) null else message.quote(null)?.let { { onQuote(it) } }
+                                    if (onQuote == null || message == null || !message.takesReply) null else message.quote()?.let { { onQuote(it) } }
                                 },
                             ),
                             state = listState,
@@ -1381,7 +1387,7 @@ private fun MessageRow(
 ) {
     val message = item.message
     // A message the server does not have yet cannot be answered, or reacted to.
-    val quote: ((String?) -> Unit)? = if (onQuote == null || message.delivery != Delivery.SENT) null else { selected -> message.quote(selected)?.let(onQuote) }
+    val quote: ((List<AnnotatedString>) -> Unit)? = if (onQuote == null || message.delivery != Delivery.SENT) null else { selected -> message.quotes(selected).forEach(onQuote) }
     val react: ((String) -> Unit)? = if (onReact == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { emoji -> onReact(message.id, emoji) }
     val pin: (() -> Unit)? = if (onPin == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { { onPin(message) } }
     val delete: (() -> Unit)? = if (message.delivery != Delivery.FAILED) null else { { onDiscard(message.id) } }
