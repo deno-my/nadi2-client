@@ -159,6 +159,7 @@ import com.nadi2.client.ui.components.JumpToNewest
 import com.nadi2.client.ui.components.LocalBubbleRing
 import com.nadi2.client.ui.components.LocalListOffline
 import com.nadi2.client.ui.components.LocalMessageActions
+import com.nadi2.client.ui.components.LocalMessageTime
 import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.LocalSelections
@@ -965,7 +966,7 @@ fun ChatScreen(
                                                     null
                                                 }
                                                 val time = { item.message.createdAt?.let { timeLabels.time(it.toLocalDateTime(zone).time) } }
-                                                CompositionLocalProvider(LocalFindMarks provides marks) {
+                                                CompositionLocalProvider(LocalFindMarks provides marks, LocalMessageTime provides if (keyboard) time() else null) {
                                                     SwipedRow(swipe.takeIf { item.message.role != MessageRole.SYSTEM }, item.key, time) {
                                                         MessageRow(
                                                             item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onOpenPeer = openPeerChat, onReact = onReact,

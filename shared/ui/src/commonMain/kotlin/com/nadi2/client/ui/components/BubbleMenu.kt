@@ -54,6 +54,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -71,6 +72,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -133,6 +136,9 @@ internal class MessageActions(
     val onDelete: (() -> Unit)? = null,
 )
 
+/** The time of day of the message being drawn, shown beside its buttons on a computer; null where it has none. */
+internal val LocalMessageTime = compositionLocalOf<String?> { null }
+
 /** The message was just jumped to: its bubble wears a ring for a moment. */
 internal val LocalBubbleRing = compositionLocalOf { false }
 
@@ -141,6 +147,7 @@ internal val LocalMessageActions = compositionLocalOf { MessageActions() }
 internal const val BUBBLE_TAG = "bubble"
 internal const val REACTION_ROW_TAG = "message-menu-reactions"
 internal const val MENU_TAG = "message-menu"
+internal const val BUTTONS_TIME_TAG = "message-buttons-time"
 
 /** The menu on a computer, sized as a macOS context menu. */
 private val MENU_WIDTH = 120.dp
@@ -153,13 +160,19 @@ private val REACT_MENU_WIDTH = 204.dp
 private val TOUCH_REACT_MENU_WIDTH = 236.dp
 
 @Composable
-private fun menuWidth(): androidx.compose.ui.unit.Dp {
+private fun menuWidth(): Dp {
     val react = LocalMessageActions.current.onReact != null
     return if (Nadi2Theme.isDesktop) (if (react) REACT_MENU_WIDTH else MENU_WIDTH) else (if (react) TOUCH_REACT_MENU_WIDTH else TOUCH_MENU_WIDTH)
 }
 
 /** Between the menu on touch and the bubble it opens from. */
 private val MENU_GAP = 8.dp
+
+/** Between a message and its buttons on a computer, and between those and its time. */
+private val BUTTONS_GAP = 6.dp
+
+/** How much of the room beside the messages their times may take. */
+private val TIME_OVERHANG = 8.dp
 
 /** Between the menu on a computer and the button it opens from, and around it in the window. */
 private val MENU_BUTTON_GAP = 2.dp
@@ -168,7 +181,7 @@ private val MENU_MARGIN = 8.dp
 /**
  * A bubble on its side of the transcript, no wider than [fraction] of it, with the message menu
  * when there is [copyText]. On a computer the text can be selected, and Copy then takes only the
- * selection. While the pointer is over the message it has Reply beside the menu's button. The menu opens under the button that shows while the pointer is over
+ * selection. While the pointer is over the message it has Reply beside the menu's button, and its time. The menu opens under the button that shows while the pointer is over
  * the message, or at the pointer from a right-click. Text selected with the mouse has a Quote button of its own. On touch it opens under the bubble from a long press; Select text in it lets
  * the text be selected, with a menu beside it.
  */
@@ -239,11 +252,13 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     // Level with the first line of the message.
     val lineHeight = with(LocalDensity.current) { Nadi2Theme.type.body.lineHeight.toDp() }
     val moreTop = Nadi2Theme.dimens.bubblePadding.calculateTopPadding() + (lineHeight - Nadi2Layout.controlHeightSm) / 2
+    val showsButtons = hovered || focused || open
+    val time = LocalMessageTime.current
     val buttons: @Composable () -> Unit = {
         Row(
             Modifier
                 .padding(top = moreTop.coerceAtLeast(0.dp))
-                .alpha(if (hovered || focused || open) 1f else 0f)
+                .alpha(if (showsButtons) 1f else 0f)
                 .onFocusChanged { focused = it.hasFocus },
         ) {
             if (reply != null) ReplyButton(reply)
@@ -256,9 +271,10 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
             }
         }
     }
-    Row(Modifier.hoverable(interaction), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (atEnd) buttons()
-        Box(Modifier.weight(1f, fill = false).then(width).testTag(BUBBLE_TAG).onGloballyPositioned {
+    BesideBubble(atEnd, moreTop.coerceAtLeast(0.dp), Modifier.hoverable(interaction), buttons, time = if (showsButtons && time != null) ({
+        Text(time, Modifier.testTag(BUTTONS_TIME_TAG), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.footnote, maxLines = 1, softWrap = false)
+    }) else null) {
+        Box(width.testTag(BUBBLE_TAG).onGloballyPositioned {
             bubbleAt = it
             if (released != null) findLines()
         }.onSelecting { at ->
@@ -285,7 +301,6 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
             }
             MessageMenu(open && clicked != null, copyText, selected, position, onDismiss = close)
         }
-        if (!atEnd) buttons()
     }
 }
 
@@ -379,6 +394,35 @@ private fun SelectableBubble(modifier: Modifier, onEnd: () -> Unit, bubble: @Com
 
 /** The selected words, without the space that pads the grey behind inline code. */
 private fun List<AnnotatedString>.asCopied(): String = joinToString("\n") { it.withoutPadding() }
+
+/**
+ * The [bubble] with its [buttons] beside it, level with its first line, and the [time] past them.
+ * The time has no part in the size of this, so nothing moves when it comes. Where the messages are
+ * too narrow for it there, it is under the buttons.
+ */
+@Composable
+private fun BesideBubble(atEnd: Boolean, buttonsTop: Dp, modifier: Modifier, buttons: @Composable () -> Unit, time: (@Composable () -> Unit)?, bubble: @Composable () -> Unit) {
+    Layout(content = { Box { bubble() }; Box { buttons() }; time?.let { Box { it() } } }, modifier) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val gap = BUTTONS_GAP.roundToPx()
+        val beside = measurables[1].measure(loose)
+        val message = measurables[0].measure(loose.copy(maxWidth = (loose.maxWidth - beside.width - gap).coerceAtLeast(0)))
+        val clock = measurables.getOrNull(2)?.measure(Constraints())
+        val width = message.width + gap + beside.width
+        layout(width, maxOf(message.height, beside.height)) {
+            message.placeRelative(if (atEnd) beside.width + gap else 0, 0)
+            beside.placeRelative(if (atEnd) 0 else message.width + gap, 0)
+            if (clock != null) {
+                val top = buttonsTop.roundToPx()
+                if (loose.maxWidth - width + TIME_OVERHANG.roundToPx() >= gap + clock.width) {
+                    clock.placeRelative(if (atEnd) -gap - clock.width else width + gap, top + (beside.height - top - clock.height) / 2)
+                } else {
+                    clock.placeRelative(if (atEnd) beside.width - clock.width else width - beside.width, beside.height)
+                }
+            }
+        }
+    }
+}
 
 /** Answers the whole message with one press. */
 @Composable

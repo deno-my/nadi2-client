@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- On a computer, a message has a Reply button beside its "..." button while the pointer is over it. One click answers the whole message. Quote is no longer in that menu.
+- On a computer, a message has a Reply button beside its "..." button while the pointer is over it. One click answers the whole message. The message's time of day stands beside them. Quote is no longer in that menu.
 - On a computer, text selected in a message with the mouse has a Quote button right over it. One click puts those words in the message box as a quote. Copying the selection works as before.
 - Billing on an iPhone has Add credit beside the credit left, whatever the plan, for whoever manages billing. It opens the App Store's amounts. While there is no plan, it says first that the credit can be used after subscribing.
 - App Connect has More apps: a longer list to search and connect, for you or, for an owner or admin, the whole organization. Every bot can use them. Rename or disconnect an account, and see its tools.
