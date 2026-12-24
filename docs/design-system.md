@@ -115,6 +115,10 @@ The pages before the chat list use `components/Forms.kt`: `SkyCard` (the card on
 
 `MenuRequest` describes a menu once; a computer draws it at the pointer, 188 wide with a second menu beside it, and a phone draws it as a card 262 wide that goes to the second menu in place. Groups are parted by a line, the choice in force has a check, and one that deletes for good is red. `ConfirmDialog` asks before archiving, clearing and deleting. `NameDialog` asks for a name.
 
+On a computer a message's buttons stand beside its bubble while the pointer is over it: Reply, then the "..." of its menu, 28 square and 6 apart, and past them the time of day in footnote size. The time has no part in the layout, so no bubble moves for it, and is under the buttons where the chat is too narrow. The menu opens under the "...", or over it with no room below, and at the pointer from a right-click. Text selected with the mouse has a Quote button over it (`SelectionQuote`). On a Mac two fingers to the right on the trackpad answer the message (`TrackpadSwipe`); a mouse never swipes. A phone has Quote in the menu and swipes both ways.
+
+The last row of an open chat is always as high as the row for the bots at work (`workingRowHeight`), also while it says nothing. A reply being written and the saved one share one layout (`BotColumn`). `ChatFramesUiTest` looks at every frame of a reply, on a Mac's and an iPhone's size: whatever changes a row there must not move the others.
+
 A quoted passage in the composer (`CiteTextField`) is a chip in the bot's colour at 15%, 22 high on a computer and 26 on touch, its label on the words' own line. A press opens the passage over it, with Show in chat and Remove. In a sent bubble each passage is one line with the quote mark, opened by a press, and its comment stands under it.
 
 The list for `/` and `@` (`ComposerPicker`) lies over the composer and is as wide. It never takes the focus. On a computer the row the keys or the pointer are on is white on blue; a phone lights none.

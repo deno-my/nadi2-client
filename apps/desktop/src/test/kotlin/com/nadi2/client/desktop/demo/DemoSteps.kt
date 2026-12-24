@@ -29,7 +29,7 @@ import org.jetbrains.skiko.SkiaLayer
 /**
  * Works the demo's window from a file, for screenshots of the real app without taking the mouse:
  * each line added to [file] is one step, with points from the window's top left corner. `click x
- * y`, `menu x y` (right click), `move x y`, `drag x y x y` (from one point to the other), `drop x y FILE` (a file dragged from the Finder), `wheel x y n` (down by n notches), `key CODE [meta]` with a [KeyEvent] code, `type words`, `size w h`, and
+ * y`, `menu x y` (right click), `move x y`, `drag x y x y` (from one point to the other), `drop x y FILE` (a file dragged from the Finder), `wheel x y n` (down by n notches), `swipe x y n` (two fingers on a trackpad, n points to the right), `key CODE [meta]` with a [KeyEvent] code, `type words`, `size w h`, and
  * `alert`, a bot's news as a notification. `menus`, `window` and `fields` print the menus, the window's place and what is typed in its fields, and
  * `choose File > New…` picks a menu's item; one title alone is of the menu bar icon's menu.
  * `shot FILE` saves what the window shows as a PNG, where the screen itself cannot be captured.
@@ -92,6 +92,19 @@ private fun take(window: Window, step: List<String>) {
             val at = javax.swing.SwingUtilities.convertPoint(window, numbers[0], numbers[1], target)
             target.dispatchEvent(MouseWheelEvent(target, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), 0, at.x, at.y, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, numbers[2]))
         }
+        "swipe" -> {
+            val target = canvas(window)
+            val at = javax.swing.SwingUtilities.convertPoint(window, numbers[0], numbers[1], target)
+            // As Java hands a trackpad over: sideways with Shift, in parts of a notch that it adds up to whole ones.
+            var left = 0.0
+            repeat(SWIPE_MOVES) {
+                val turn = numbers[2] / 10.0 / SWIPE_MOVES
+                left += turn
+                val notches = Math.round(left).toInt()
+                left -= notches
+                target.dispatchEvent(MouseWheelEvent(target, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), InputEvent.SHIFT_DOWN_MASK, at.x, at.y, 0, 0, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, -notches, -turn))
+            }
+        }
         "type" -> {
             val target = canvas(window)
             for (c in step.drop(1).joinToString(" ")) {
@@ -110,6 +123,7 @@ private fun take(window: Window, step: List<String>) {
 }
 
 private const val DRAG_MOVES = 12
+private const val SWIPE_MOVES = 12
 
 /** Lets [file] go over the window, as the Finder does. Only a real drag has a source to ask, so the events carry the file themselves. */
 private fun drop(window: Window, x: Int, y: Int, file: File) {
