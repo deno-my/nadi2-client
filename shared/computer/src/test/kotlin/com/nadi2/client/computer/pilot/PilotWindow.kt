@@ -19,6 +19,8 @@ internal data class Allowed(val screenRecording: Boolean, val accessibility: Boo
 @Serializable
 internal data class WindowState(
     val active: Boolean,
+    /** Whether it covers the whole main screen, in front or not. */
+    val fullScreen: Boolean,
     val presses: Int,
     val field: String,
     val colour: String,

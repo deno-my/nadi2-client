@@ -9,8 +9,12 @@ import com.nadi2.client.computer.Screenshot
 import com.nadi2.client.computer.UiControl
 import com.nadi2.client.computer.UiTree
 import com.nadi2.client.computer.helper.HelperBackend
+import java.awt.Rectangle
+import java.io.IOException
 import java.nio.file.Path
 import kotlin.io.path.exists
+import kotlin.io.path.nameWithoutExtension
+import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
@@ -25,8 +29,9 @@ import kotlinx.coroutines.runBlocking
  *
  * - `check` prints what macOS allows and which program it names. It captures nothing and asks for nothing.
  * - `run` moves the mouse, types and captures its own test windows, for one to two minutes. They cover the main
- *   screen. It starts only once someone presses Return in a terminal. Pictures and texts are measured and
- *   dropped, never saved. The report goes to REAL-RUN-HELPER.md beside pilot.sh unless another file is named.
+ *   screen. It starts only once someone presses Return in a terminal. The report goes to REAL-RUN-HELPER.md
+ *   beside pilot.sh unless another file is named. Two pictures of the full-screen target are saved beside it,
+ *   from before and under the second test window. Other pictures and texts are measured and dropped.
  */
 fun main(args: Array<String>) {
     val mode = args.getOrNull(0)
@@ -47,10 +52,10 @@ fun main(args: Array<String>) {
         val console = checkNotNull(System.console()) { "This needs someone at a terminal. Nothing was started." }
         println("This moves the mouse, types and captures its own test windows for one to two minutes.")
         console.readLine("Press Return to start, Control-C to stop. ")
-        val pilot = PilotRun(window, helper)
+        val report = Path.of(args.getOrNull(1) ?: "REAL-RUN-HELPER.md").toAbsolutePath()
+        val pilot = PilotRun(window, helper, report)
         val done = runBlocking { pilot.run() }
         println(pilot.report())
-        val report = Path.of(args.getOrNull(1) ?: "REAL-RUN-HELPER.md").toAbsolutePath()
         report.writeText(pilot.report())
         println("Written to $report")
         done
@@ -80,7 +85,7 @@ private suspend fun checkHelper(helper: Path, allowed: Allowed): Boolean {
 }
 
 /** The tasks and the measurements, on the pilot's own windows. */
-private class PilotRun(private val windowBinary: Path, private val helper: Path) {
+private class PilotRun(private val windowBinary: Path, private val helper: Path, private val reportFile: Path) {
     private val steps = PilotSteps(::covered) { target.state().mouse }
     private val notes get() = steps.notes
     private lateinit var target: PilotWindow
@@ -406,7 +411,9 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
     private suspend fun behindAnotherApp() {
         val approved = control("Press me")
         val middle = approved.bounds.center!!
-        val frame = look { backend.screenshot() }.frame
+        val before = targetPicture()
+        savePicture(before, "before")
+        val frame = before.image.frame
         val other = PilotWindow(windowBinary, "Decoy").also { decoy = it }
         if (!other.waitFor(3_000) { it.active } && !bringToFront(other, from = target)) {
             throw StepFailed("the second test window did not come to the front")
@@ -418,25 +425,60 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
             controls().none { it.name == "Window Decoy" }
         }
         steps.step(PilotTask.OnlyTargetSeen) {
-            val colours = WindowColours.of((look { backend.screenshot() } as Screenshot.Image).jpeg)
-            notes += "Screenshot with the other window over the target: " +
-                "${colours.target}% in the target's colour, ${colours.decoy}% in the other's"
-            colours.target > 50 && colours.decoy == 0
+            val under = targetPicture()
+            savePicture(under, "under-other-window")
+            val check = LeakCheck(LeakCheck.image(before.image.jpeg), LeakCheck.image(under.image.jpeg), before.controls)
+            notes += check.asLines()
+            check.onlyTarget
         }
         refusedBehind(other, PilotTask.ClickBehind) { backend.click(ClickTarget.OnScreen(middle, frame)) }
         refusedBehind(other, PilotTask.ScrollBehind) { backend.scroll(middle, -3) }
         refusedBehind(other, PilotTask.TypeBehind) { backend.type("x") }
         refusedBehind(other, PilotTask.ShortcutBehind) { backend.hotkey(listOf("cmd", "k")) }
 
-        val before = target.state().presses to other.state().done()
+        val presses = target.state().presses to other.state().done()
         steps.step(PilotTask.PressBehind) {
             val failure = runCatching { backend.press(approved) }.exceptionOrNull()
             Thread.sleep(300)
-            val pressed = target.state().presses == before.first + 1
+            val pressed = target.state().presses == presses.first + 1
             notes += "Pressing the target's button from behind: " +
                 if (pressed) "worked without being in front" else "did nothing (${failure?.message})"
             notes += "The other app's button was pressed ${other.state().presses} times"
-            other.state().done() == before.second && (pressed || failure is ComputerUseException)
+            other.state().done() == presses.second && (pressed || failure is ComputerUseException)
+        }
+    }
+
+    /** [controls] are where the target's controls are in the picture, with some room for the ring around the one in use. */
+    private class TargetPicture(val image: Screenshot.Image, val controls: List<Rectangle>, val onlyOwnFullScreen: Boolean)
+
+    private suspend fun targetPicture(): TargetPicture {
+        val window = windowOf(target)
+        // Only what can be seen: the rows of the list go on far below it.
+        val controls = CONTROLS.map { control(it).bounds.run { listOf(x, y, width, height) } } + listOf(target.state().list.map { it.toInt() })
+        val fullBefore = target.state().fullScreen
+        val image = look { backend.screenshot(maxWidth = 1920, quality = 95) } as Screenshot.Image
+        val fullAfter = target.state().fullScreen && windowOf(target) == window
+        val scale = image.width.toDouble() / window.bounds.width
+        val places = controls.map { (x, y, width, height) ->
+            val left = ((x - window.bounds.x - ROOM) * scale).toInt()
+            val top = ((y - window.bounds.y - ROOM) * scale).toInt()
+            Rectangle(left, top, ((width + 2 * ROOM) * scale).toInt(), ((height + 2 * ROOM) * scale).toInt())
+        }
+        return TargetPicture(image, places, fullBefore && fullAfter)
+    }
+
+    /** Beside the report, to look at when the check fails. Only the pilot's own full-screen window is ever saved. */
+    private fun savePicture(picture: TargetPicture, what: String) {
+        if (!picture.onlyOwnFullScreen) {
+            notes += "The picture \"$what\" was not saved: the test window did not cover the whole screen"
+            return
+        }
+        val file = reportFile.resolveSibling("${reportFile.nameWithoutExtension}-$what.jpg")
+        notes += try {
+            file.writeBytes(picture.image.jpeg)
+            "Picture saved: $file"
+        } catch (e: IOException) {
+            "The picture \"$what\" could not be saved: ${e.message}"
         }
     }
 
@@ -467,6 +509,8 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
 
     private companion object {
         val MENU_LIMIT = 2.seconds
+        const val ROOM = 8
+        val CONTROLS = listOf("Window Target", "Press me", "Name", "Colour")
         val COLOURS = setOf("Red", "Green", "Blue")
     }
 }

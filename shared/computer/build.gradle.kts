@@ -33,5 +33,5 @@ tasks.register<Sync>("installPilot") {
     from("helper/target/release/nadi2-computer-helper")
     into(layout.buildDirectory.dir("pilot"))
     // Made by the pilot itself.
-    preserve { include("pilot-window", "REAL-RUN-HELPER.md") }
+    preserve { include("pilot-window", "REAL-RUN-HELPER*") }
 }

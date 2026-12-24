@@ -56,6 +56,21 @@ final class StripesView: NSView {
 	}
 }
 
+/// Covers the decoy. Nothing in the target has these colours, so a picture of the target that shows some of
+/// them shows the decoy.
+final class PatternView: NSView {
+	override func draw(_ dirtyRect: NSRect) {
+		let side: CGFloat = 120
+		for row in 0...Int(bounds.height / side) {
+			for column in 0...Int(bounds.width / side) {
+				let magenta = (row + column).isMultiple(of: 2)
+				NSColor(srgbRed: magenta ? 1 : 0, green: magenta ? 0 : 1, blue: magenta ? 1 : 0, alpha: 1).setFill()
+				NSRect(x: CGFloat(column) * side, y: CGFloat(row) * side, width: side, height: side).fill()
+			}
+		}
+	}
+}
+
 final class Pilot: NSObject, NSApplicationDelegate {
 	let name = option("--name") ?? "Target"
 	var window: CoverWindow!
@@ -81,7 +96,8 @@ final class Pilot: NSObject, NSApplicationDelegate {
 		guard let screen = NSScreen.screens.first else { exit(1) }
 		let content = FlippedView(frame: NSRect(origin: .zero, size: screen.frame.size))
 		content.wantsLayer = true
-		content.layer?.backgroundColor = (name == "Target" ? NSColor.systemTeal : NSColor.systemOrange).cgColor
+		content.layer?.backgroundColor = NSColor.systemTeal.cgColor
+		if name != "Target" { content.addSubview(PatternView(frame: content.bounds)) }
 
 		let title = NSTextField(labelWithString: "Nadi Bot pilot: \(name). Made-up content. Please leave the mouse and keyboard alone. Escape ends it.")
 		title.font = .systemFont(ofSize: 20)
@@ -259,6 +275,7 @@ final class Pilot: NSObject, NSApplicationDelegate {
 		let height = NSScreen.screens.first?.frame.height ?? 0
 		answer([
 			"active": NSApp.isActive && window.isVisible && window.frame == NSScreen.screens.first?.frame,
+			"fullScreen": window.isVisible && window.level == cover && window.frame == NSScreen.screens.first?.frame,
 			"presses": presses, "field": field.stringValue, "colour": colours.titleOfSelectedItem ?? "",
 			"menuOpen": menuOpen, "menuOpens": menuOpens,
 			"hiddenPresses": hiddenPresses, "shortcuts": shortcuts, "stripeClicks": stripes.clicks,

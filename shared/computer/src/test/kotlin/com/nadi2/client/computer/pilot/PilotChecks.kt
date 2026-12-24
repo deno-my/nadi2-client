@@ -3,31 +3,104 @@ package com.nadi2.client.computer.pilot
 import com.nadi2.client.computer.helper.WireExplained
 import com.nadi2.client.computer.helper.WireListed
 import java.awt.Color
+import java.awt.Rectangle
+import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import javax.imageio.ImageIO
+import kotlin.math.abs
 
-/** How much of a picture, in percent, is in the background colour of each test window (teal and orange). */
-internal data class WindowColours(val target: Int, val decoy: Int) {
-    companion object {
-        fun of(jpeg: ByteArray): WindowColours {
-            val image = ImageIO.read(ByteArrayInputStream(jpeg))
-            var target = 0
-            var decoy = 0
-            var all = 0
-            for (y in 0 until image.height step 4) {
-                for (x in 0 until image.width step 4) {
-                    val colour = Color(image.getRGB(x, y))
-                    val (hue, saturation) = Color.RGBtoHSB(colour.red, colour.green, colour.blue, null)
-                    all++
-                    if (saturation < 0.4f) continue
-                    // By hue, since a screen's colours are not exactly those that were asked for.
-                    if (hue in 0.45f..0.60f) target++
-                    if (hue in 0.04f..0.14f) decoy++
+/** Pixels of a picture that have something in common: how many, and where. */
+internal class Spots {
+    var count = 0
+        private set
+    private var left = Int.MAX_VALUE
+    private var top = Int.MAX_VALUE
+    private var right = -1
+    private var bottom = -1
+
+    fun add(x: Int, y: Int) {
+        count++
+        left = minOf(left, x)
+        top = minOf(top, y)
+        right = maxOf(right, x)
+        bottom = maxOf(bottom, y)
+    }
+
+    override fun toString() = if (count == 0) "0 pixels" else "$count pixels, all from $left,$top to $right,$bottom"
+}
+
+/**
+ * Two pictures of the target, one from before another window was put over it and one from under that window.
+ * The other window is covered with magenta and green squares, which nothing in the target has. The target's
+ * [controls], in pixels, may look different once another app is in front, and nothing else of it may.
+ */
+internal class LeakCheck(before: BufferedImage, under: BufferedImage, controls: List<Rectangle>) {
+    val size = "${under.width}x${under.height}"
+    private val sameSize = before.width == under.width && before.height == under.height
+    val pixels = under.width * under.height
+    val targetBefore = Spots()
+    val targetUnder = Spots()
+    val otherBefore = Spots()
+    val otherUnder = Spots()
+
+    /** In the other window's colours, where the first picture was not. */
+    val otherNew = Spots()
+    val changed = Spots()
+    val changedOutside = Spots()
+
+    init {
+        if (sameSize) {
+            for (y in 0 until under.height) {
+                for (x in 0 until under.width) {
+                    val was = Color(before.getRGB(x, y))
+                    val now = Color(under.getRGB(x, y))
+                    if (was.isTarget()) targetBefore.add(x, y)
+                    if (now.isTarget()) targetUnder.add(x, y)
+                    if (was.isOther()) otherBefore.add(x, y)
+                    if (now.isOther()) otherUnder.add(x, y)
+                    if (now.isOther() && !was.isOther()) otherNew.add(x, y)
+                    if (was.farFrom(now)) {
+                        changed.add(x, y)
+                        if (controls.none { it.contains(x, y) }) changedOutside.add(x, y)
+                    }
                 }
             }
-            // Rounded up, so that a little of the other window is not called none.
-            return WindowColours(100 * target / all, (100 * decoy + all - 1) / all)
         }
+    }
+
+    val onlyTarget = sameSize &&
+        targetBefore.count > pixels / 2 &&
+        targetUnder.count > pixels / 2 &&
+        otherNew.count == 0 &&
+        changedOutside.count == 0
+
+    fun asLines() = if (!sameSize) {
+        listOf("The two pictures are not of the same size")
+    } else {
+        listOf(
+            "Pictures of the target, $size, $pixels pixels each, before the other window opened and under it",
+            "In the target's colour: before ${targetBefore.count} pixels, under ${targetUnder.count} pixels",
+            "In the other window's colours: before $otherBefore; under $otherUnder; new $otherNew",
+            "Changed: $changed; outside the target's controls: $changedOutside",
+        )
+    }
+
+    companion object {
+        fun image(jpeg: ByteArray): BufferedImage = ImageIO.read(ByteArrayInputStream(jpeg))
+
+        // By hue, since a screen's colours are not exactly those that were asked for.
+        private fun Color.isTarget() = hasHue(0.45f..0.60f)
+        private fun Color.isOther() = hasHue(0.78f..0.90f) || hasHue(0.25f..0.42f)
+
+        private fun Color.hasHue(range: ClosedFloatingPointRange<Float>): Boolean {
+            val (hue, saturation, brightness) = Color.RGBtoHSB(red, green, blue, null)
+            // Grey and nearly black have a hue too, by chance.
+            return saturation >= 0.4f && brightness >= 0.3f && hue in range
+        }
+
+        /** More than packing the same picture as a JPEG makes of it. */
+        private fun Color.farFrom(other: Color) =
+            maxOf(abs(red - other.red), abs(green - other.green), abs(blue - other.blue)) > 40
     }
 }
 
@@ -56,7 +129,8 @@ internal fun WireExplained.asLines(): List<String> = onScreen.map {
     val listed = if (it.listed.isEmpty()) "not listed by Accessibility" else it.listed.joinToString(" or ") { l -> l.asText() }
     val middle = it.middle?.let { m -> ", its middle: $m" }.orEmpty()
     val judged = it.countedAs?.let { kind -> "counted as $kind" } ?: "not counted: ${it.whyNot}"
-    "window ${it.window}, layer ${it.layer}, ${it.order}, at ${it.bounds.joinToString(",")}, $listed$middle; $judged"
+    val margin = it.frame?.takeIf { frame -> frame != it.bounds }?.let { frame -> " (without its margin at ${frame.joinToString(",")})" }.orEmpty()
+    "window ${it.window}, layer ${it.layer}, ${it.order}, at ${it.bounds.joinToString(",")}$margin, $listed$middle; $judged"
 } + notOnScreen.map { "not on the screen: ${it.listed.asText()}, at ${it.bounds?.joinToString(",") ?: "no place"}" }
 
 private fun WireListed.asText() = "listed as ${role.ifEmpty { "no role" }}/${subrole.ifEmpty { "no subrole" }}${if (modal) ", modal" else ", not modal"}"

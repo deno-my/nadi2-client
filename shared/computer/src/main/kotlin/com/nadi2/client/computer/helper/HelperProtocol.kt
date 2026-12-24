@@ -93,6 +93,8 @@ internal data class WireOwnWindow(
     val layer: Int,
     val order: String,
     val bounds: List<Int>,
+    /** Without a clear margin around the window. */
+    val frame: List<Int>? = null,
     val listed: List<WireListed>,
     val middle: String? = null,
     @SerialName("counted_as") val countedAs: String? = null,
