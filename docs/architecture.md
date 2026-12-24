@@ -117,9 +117,10 @@ To update a script, copy the web's version over the file and change the version 
 
 A pilot for the desktop app, for the JVM only. No app depends on it, and the driver starts only with `-Dnadi2.computerUse.dev=true`.
 
-- `ComputerUseBackend`: reads the controls of the front app, takes screenshots, clicks and types. It names no driver, and `limits` says what a driver cannot promise.
-- `AxpCuBackend`: the first driver, over a local `axp-cu-server` 0.20.0 that is not part of this repository. `AxpCuSidecar` starts and ends the process, on 127.0.0.1 with a token of its own; `AxpCuClient` speaks its protocol.
-- It cannot be limited to one app. The server reads whatever app is in front and captures the whole main screen, and its screenshots on 127.0.0.1 need no token. Do not offer it where a person allowed one app only.
+- `ComputerUseBackend`: reads, captures and controls one window that was opened first. It names no driver, and `limits` says what a driver cannot promise.
+- `helper/`: our own small Rust program on the unmodified axp-cu 0.20.0 library. It checks the window before each action and refuses when it is not the right one. Its README has the messages, the window rule and what it cannot promise.
+- `HelperBackend`: starts the helper and talks to it over its stdin and stdout. There is no port.
+- Only `installPilot` needs Rust. No other part of the build does.
 - `PilotMain` (in `src/test`) tries it on a Mac outside the app, on windows of its own.
 
 ## Dependency direction
