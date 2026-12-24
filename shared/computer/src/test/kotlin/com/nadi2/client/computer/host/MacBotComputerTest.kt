@@ -16,9 +16,11 @@ import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,6 +54,11 @@ class MacBotComputerTest {
     private var userId = "user-1"
     private var pairs = 0
     private var refusal: String? = null
+
+    /** Keys the server refuses for good, how many more it takes, and how many answers get lost on the way. */
+    private val taken = CopyOnWriteArraySet<String>()
+    private var takes = 0
+    private var lostAnswers = 0
     private var signOutTakes = 0L
     private val computers = mutableListOf<MacBotComputer>()
 
@@ -62,8 +69,19 @@ class MacBotComputerTest {
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         when {
             path == "/api/app/me" -> respond("""{"userId":"$userId","email":"a@example.com","name":"Aminah","ticketBoardEnabled":false}""", headers = json)
-            path == "/api/app/devices/pair" -> refusal?.let { respond("""{"defined":false,"code":"$it","status":409,"message":"No"}""", HttpStatusCode.Conflict, json) }
-                ?: respond("""{"deviceId":"d${++pairs}","userId":"$userId","token":"computer-$pairs"}""", HttpStatusCode.Created, json)
+            path == "/api/app/devices/pair" -> {
+                val key = asked.last().second.getValue("pairingKey").jsonPrimitive.content
+                if (takes > 0 && taken.add(key)) takes--
+                val no = if (key in taken) "PAIRING_KEY_TAKEN" else refusal
+                when {
+                    no != null -> respond("""{"defined":false,"code":"$no","status":409,"message":"No"}""", HttpStatusCode.Conflict, json)
+                    lostAnswers > 0 -> {
+                        lostAnswers--
+                        throw IOException("the answer was lost")
+                    }
+                    else -> respond("""{"deviceId":"d${++pairs}","userId":"$userId","token":"computer-$pairs","reused":true}""", HttpStatusCode.Created, json)
+                }
+            }
             else -> {
                 delay(signOutTakes)
                 respond("{}", headers = json)
@@ -103,9 +121,9 @@ class MacBotComputerTest {
         ).also { computers += it }
     }
 
-    private suspend fun signedIn(): MacBotComputer {
+    private suspend fun signedIn(times: ConnectionTimes = ConnectionTimes(20, 100, 30_000)): MacBotComputer {
         SessionTokenStore(secrets).saveToken(config, "n2app_one")
-        val computer = computer()
+        val computer = computer(times = times)
         session.restore()
         eventually("the account is known") { computer.state.value.on != null }
         return computer
@@ -332,6 +350,82 @@ class MacBotComputerTest {
         eventually("it connects by itself") { computer.state.value.connected }
         assertNull(computer.state.value.problem)
         assertEquals(1, asked.filter { it.first.endsWith("/pair") }.map { it.second.getValue("pairingKey") }.distinct().size)
+    }
+
+    private fun keys() = asked.filter { it.first.endsWith("/pair") }.map { it.second.getValue("pairingKey").jsonPrimitive.content }
+
+    @Test
+    fun whatItSendsToPairIsWhatTheServerTakes() = runBlocking<Unit> {
+        turnedOn()
+        val pair = asked.single { it.first == "/api/app/devices/pair" }.second
+        assertEquals(setOf("name", "platform", "pairingKey", "machineIdHash"), pair.keys)
+        for (key in listOf("pairingKey", "machineIdHash")) assertTrue(Regex("[a-f0-9]{64}").matches(pair.getValue(key).jsonPrimitive.content), key)
+    }
+
+    @Test
+    fun aLostAnswerIsAskedForAgainWithTheSameKey() = runBlocking<Unit> {
+        lostAnswers = 2
+        turnedOn()
+        assertEquals(3, keys().size)
+        assertEquals(1, keys().distinct().size)
+    }
+
+    @Test
+    fun aTakenKeyIsReplacedAtOnceAndNeverSentAgain() = runBlocking<Unit> {
+        val computer = signedIn(ConnectionTimes(firstRetryMillis = 60_000, lastRetryMillis = 60_000, pingMillis = 30_000))
+        takes = 1
+        computer.turnOn()
+        // The pause between tries is a minute, so only the retry at once gets there.
+        eventually("it is connected") { computer.state.value.connected }
+        assertEquals(2, keys().size)
+        assertEquals(2, keys().distinct().size)
+        assertNull(computer.state.value.problem)
+    }
+
+    @Test
+    fun aSecondTakenKeyIsNotFollowedByAThirdAtOnce() = runBlocking<Unit> {
+        val computer = signedIn(ConnectionTimes(firstRetryMillis = 60_000, lastRetryMillis = 60_000, pingMillis = 30_000))
+        takes = Int.MAX_VALUE
+        computer.turnOn()
+        eventually("it says that it cannot connect") { computer.state.value.problem == ComputerProblem.OFFLINE }
+        delay(300)
+        assertEquals(2, keys().size)
+        assertEquals(2, keys().distinct().size)
+    }
+
+    @Test
+    fun laterTriesWaitTheirTurnAndNeverSendATakenKey() = runBlocking<Unit> {
+        val computer = signedIn(ConnectionTimes(firstRetryMillis = 200, lastRetryMillis = 400, pingMillis = 30_000))
+        takes = Int.MAX_VALUE
+        computer.turnOn()
+        eventually("it tried again") { keys().size >= 4 }
+        // One retry at once and one key for each try after that, 200, 400 and 400 ms apart.
+        delay(900)
+        assertTrue(keys().size <= 8, "${keys().size} requests")
+        assertEquals(keys().size, keys().distinct().size)
+        takes = 0
+        eventually("it is connected") { computer.state.value.connected }
+    }
+
+    @Test
+    fun anotherSignInHasAKeyOfItsOwn() = runBlocking<Unit> {
+        val computer = signedIn()
+        lostAnswers = Int.MAX_VALUE
+        computer.turnOn()
+        eventually("an answer was lost") { keys().size >= 2 }
+        session.signOut()
+        eventually("signed out") { computer.state.value.on == null }
+        val before = keys().toSet()
+        val sent = keys().size
+        taken += before
+        lostAnswers = 0
+        SessionTokenStore(secrets).saveToken(config, "n2app_two")
+        session.restore()
+        eventually("it is connected") { computer.state.value.connected }
+        assertEquals(1, before.size)
+        // The old key is not even tried: it was first sent with a sign-in that is over.
+        assertEquals(1, keys().size - sent)
+        assertFalse(keys().last() in before)
     }
 
     @Test

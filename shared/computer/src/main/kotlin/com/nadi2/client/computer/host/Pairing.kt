@@ -33,24 +33,40 @@ internal sealed interface PairAnswer {
 /** Makes this computer known to the server for the person signed in, and keeps what it answers in the Keychain. */
 internal class Pairing(private val store: SecureStore, private val mac: ThisMac) {
     /** The same one until an answer arrived, so that an answer that was lost makes no second computer. */
+    @Volatile
     private var key: String? = null
+
+    /** Whether a taken key was already followed by a new one at once, since the last time that went well. */
+    @Volatile
+    private var renewed = false
 
     suspend fun saved(config: Nadi2Config, userId: String): Paired? = guarded {
         store.read(name(config))?.let { hostJson.decodeFromString(Paired.serializer(), it) }?.takeIf { it.userId == userId }
     }
 
+    /** Also the key: it belongs to the sign-in it was first sent with, and the server refuses it for the next one. */
     suspend fun forget(config: Nadi2Config) {
+        key = null
+        renewed = false
         guarded { store.delete(name(config)) }
     }
 
+    /**
+     * Asks once, and once more with a new key when the server says that this one is taken. Should the new one be
+     * taken as well, it is refused like any other pairing: the next try waits its turn and has a key of its own.
+     */
     suspend fun pair(transport: AppApiTransport, userId: String): PairAnswer {
-        val key = key ?: ByteArray(32).also(SecureRandom()::nextBytes).hex().also { key = it }
-        val ask = PairRequest(mac.name, "darwin", key, mac.idHash)
-        val paired = when (val answer = transport.send("POST", "/devices/pair", emptyList(), ask, PairRequest.serializer(), Paired.serializer())) {
+        var answer = ask(transport)
+        if (answer.keyTaken && !renewed) {
+            renewed = true
+            answer = ask(transport)
+        }
+        val paired = when (answer) {
             is Nadi2Result.Success -> answer.value
             is Nadi2Result.Failure -> return PairAnswer.Refused(problem(answer.error))
         }
-        this.key = null
+        key = null
+        renewed = false
         val saved = paired.userId == userId && guarded { store.write(name(transport.config), hostJson.encodeToString(Paired.serializer(), paired)) } != null
         if (saved) return PairAnswer.Ok(paired)
         // One that cannot be kept would be another new computer at each start.
@@ -58,13 +74,24 @@ internal class Pairing(private val store: SecureStore, private val mac: ThisMac)
         return PairAnswer.Refused(ComputerProblem.OFFLINE)
     }
 
+    private suspend fun ask(transport: AppApiTransport): Nadi2Result<Paired> {
+        val key = key ?: ByteArray(32).also(SecureRandom()::nextBytes).hex().also { key = it }
+        val answer = transport.send("POST", "/devices/pair", emptyList(), PairRequest(mac.name, "darwin", key, mac.idHash), PairRequest.serializer(), Paired.serializer())
+        // Its pairing ended, or it belongs to another sign-in. It never works again.
+        if (answer.keyTaken) this.key = null
+        return answer
+    }
+
+    private val Nadi2Result<Paired>.keyTaken: Boolean get() = this is Nadi2Result.Failure && refusal(error) == "PAIRING_KEY_TAKEN"
+
     private suspend fun giveBack(config: Nadi2Config, paired: Paired) {
         val request = HttpRequest.newBuilder(URI("${config.baseUrl.trimEnd('/')}/api/devices/self")).header("Authorization", "Bearer ${paired.token}").timeout(Duration.ofSeconds(10)).DELETE().build()
         guarded { HttpClient.newHttpClient().sendAsync(request, HttpResponse.BodyHandlers.discarding()).await() }
     }
 
-    private fun problem(error: Nadi2Error): ComputerProblem = when ((error as? Nadi2Error.Http)?.takeIf { it.status == 409 }?.code) {
-        null -> ComputerProblem.OFFLINE
+    private fun refusal(error: Nadi2Error): String? = (error as? Nadi2Error.Http)?.takeIf { it.status == 409 }?.code
+
+    private fun problem(error: Nadi2Error): ComputerProblem = when (refusal(error)) {
         "UNVERIFIED_USER_DEVICE_LIMIT" -> ComputerProblem.VERIFY_EMAIL
         "USER_DEVICE_LIMIT" -> ComputerProblem.TOO_MANY
         else -> ComputerProblem.OFFLINE
