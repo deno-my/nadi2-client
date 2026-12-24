@@ -48,6 +48,7 @@ import java.util.concurrent.Executors
 fun main() {
     val port = System.getenv("NADI2_DEMO_PORT")?.toIntOrNull() ?: 3199
     val fake = FakeNadi2Server(showcase = true)
+    fake.heartbeats = true
     val client = HttpClient(fake.engine()) { expectSuccess = false }
     // Nobody but this computer can reach it.
     val http = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0)

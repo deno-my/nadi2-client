@@ -61,6 +61,7 @@ import java.util.prefs.Preferences
 fun main() {
     System.setProperty("apple.awt.enableTemplateImages", "true")
     val server = FakeNadi2Server(showcase = true)
+    server.heartbeats = true
     // `new` starts signed out, and whoever signs in has a new account; `signin` signs in to the usual one.
     val start = System.getenv("NADI2_DEMO_START")
     if (start == "new") {
