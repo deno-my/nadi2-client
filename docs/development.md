@@ -243,7 +243,7 @@ NADI2_HELPER_DEMO=$PWD/shared/computer/helper/target/debug/nadi2-computer-helper
 NADI2_TEST_SERVER=http://127.0.0.1:3390 NADI2_TEST_SERVER_CONTROL=http://127.0.0.1:3391 ./gradlew :shared:computer:test --tests '*RealServerTest'
 ```
 
-The control address is a small program of your own beside the server. It takes `POST` with JSON: `/start`, `/stop` and `/crash` (which answer once that is done), `/verify {email}` (answers the account's `id`), `/list {userId}` and `/rows {userId}` (its computers as the server lists them, and all it ever had with `revokedBy`), and `/run {userId, request}` (sends a request to the computer as a bot's work is sent, and answers `values` and `error`).
+The control address is a small program of your own beside the server. It takes `POST` with JSON: `/start`, `/stop` and `/crash` (which answer once that is done), `/verify {email}` (answers the account's `id`), `/list {userId}` and `/rows {userId}` (its computers as the server lists them, and all it ever had with `revokedBy`), `/run {userId, request}` (sends a request to the computer as a bot's work is sent, and answers `values` and `error`), and `/runOwn`, the same with only the server's own time limit, which also answers `millis`. The server needs `NADI2_APP_API_ENABLED=true`. `howLongTheServerWaits` measures that limit for a request that waits for the person; it takes over ten minutes and runs only with `NADI2_TEST_SERVER_WAIT` set.
 
 Settings has the Computers page only in a packaged app (`createDistributable`), and only with a server that has `POST /devices/pair`.
 
