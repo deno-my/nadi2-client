@@ -113,7 +113,7 @@ fun main() {
     val updates = System.getenv("NADI2_DEMO_UPDATES")?.let { feed ->
         val bundle = MacUpdateSource.runningBundle() ?: return@let null
         val source = MacUpdateSource(feed, bundle, AppInfo.VERSION, File(bundle.parentFile, "cache"), requirement = "identifier \"${MacUpdateSource.idOf(bundle)}\"")
-        macUpdates(preferences, AppShell(), quit = window::quit, source = source)
+        macUpdates(preferences, busy = { false }, quit = window::quit, source = source)
     }
 
     val shell = AppShell()

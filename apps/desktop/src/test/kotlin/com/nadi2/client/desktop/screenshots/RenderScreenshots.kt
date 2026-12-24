@@ -541,6 +541,9 @@ fun main(args: Array<String>) {
             linkShot("9-link-routines", "nadi2://routines?botId=${FakeBots.WRITER}")
             linkShot("9-link-connect", "nadi2://connect")
             linkShot("9-link-unknown-bot", "nadi2://app/someone-elses", HomeStart(chatWithBot = FakeBots.TRAVEL))
+            if (!phone) computerShots { screen, malay, computer, interact ->
+                shot(screen, ready = inSettings, interact = interact) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
+            }
             if (!phone) updateShots { screen, updates, page, interact, over -> shot(screen, ready = inSettings, interact = interact) { WithUpdates(updates, over) { if (page) Home(Destination.SETTINGS) else Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } } }
             if (phone) {
                 shot("settings-account", ready = inSettings, interact = { it.press("Aina Rahman") }) { Home(Destination.SETTINGS) }
@@ -1524,7 +1527,7 @@ private class ShownLifecycle : LifecycleOwner {
     }
 }
 
-private fun ImageComposeScene.nodes(): List<SemanticsNode> {
+internal fun ImageComposeScene.nodes(): List<SemanticsNode> {
     fun SemanticsNode.all(): List<SemanticsNode> = listOf(this) + children.flatMap { it.all() }
     return semanticsOwners.flatMap { it.rootSemanticsNode.all() }
 }
