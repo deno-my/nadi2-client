@@ -405,7 +405,7 @@ class PhoneSettingsUiTest {
         openSettings()
         onNodeWithText("Usage").performClick()
         waitUntil(timeoutMillis = 5_000) { shows("$12.57") && shows("ChatGPT subscription") && shows("$18.40 left") }
-        for (text in listOf("34%", "128", "3.6M", "gpt-6", "In 1, cached 1, out 1", "$8.92")) onNodeWithText(text).assertExists()
+        for (text in listOf("34%", "128", "3.6M", "GPT-6", "In 1, cached 1, out 1", "$8.92")) onNodeWithText(text).assertExists()
         onNodeWithText("By bot").performScrollTo().performClick()
         onNodeWithText("128 runs").assertExists()
         onNodeWithText("Credit usage").performScrollTo().performClick()

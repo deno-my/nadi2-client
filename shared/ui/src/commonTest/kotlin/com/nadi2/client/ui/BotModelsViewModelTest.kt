@@ -84,7 +84,7 @@ class BotModelsViewModelTest {
     fun namesTheModelTheBotRunsOn() = runTest {
         assertEquals("Claude Opus 5.5", loaded(ModelBots()).state.value.modelName)
         assertEquals("Claude Sonnet 5.5", loaded(ModelBots(BotModels(null))).state.value.modelName)
-        assertEquals("retired", loaded(ModelBots(BotModels(BotModel("x", "retired")))).state.value.modelName)
+        assertEquals("DeepSeek V4.1 Flash 1017", loaded(ModelBots(BotModels(BotModel("openrouter", "deepseek/deepseek-v4.1-flash-1017")))).state.value.modelName, "one no longer listed")
     }
 
     @Test

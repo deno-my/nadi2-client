@@ -73,6 +73,7 @@ import com.nadi2.client.data.billing.UsageRange
 import com.nadi2.client.data.bots.ModelAccount
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChoice
+import com.nadi2.client.data.bots.nameOf
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.EmptyState
@@ -594,8 +595,8 @@ private fun UsageBot.label(): String = when {
     else -> stringResource(Res.string.usage_deleted_bot)
 }
 
-/** The model as the picker names it; one no longer listed keeps the end of its id. */
-private fun UsageModel.name(catalog: ModelCatalog?): String = catalog?.find(provider, model)?.name ?: model.substringAfterLast('/')
+/** The model as the picker names it; one no longer listed is named from its id. */
+private fun UsageModel.name(catalog: ModelCatalog?): String = (catalog ?: ModelCatalog.EMPTY).nameOf(provider, model)
 
 private fun UsageModel.providerName(catalog: ModelCatalog?): String =
     if (hosted) ModelCatalog.CREDIT_NAME else (catalog?.find(provider, model)?.takeUnless { it.credit } ?: ModelChoice(provider, model, model, recommended = false)).providerName

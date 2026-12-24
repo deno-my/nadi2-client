@@ -200,6 +200,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A model the server no longer lists shows a name, such as DeepSeek V4.1 Flash 1017, in place of its id.
 - The bot's picture on an iPhone notification shows whole: no corner of it is cut off by the circle.
 - Billing on a phone no longer shows the web's price for the first charge of a trial from the App Store, which has its own. It shows the day; the App Store's page shows the price.
 - Messages written without a connection send themselves once it is back, in the order you wrote them and each once, also when you left the chat meanwhile. One the server refused waits for you, as before.

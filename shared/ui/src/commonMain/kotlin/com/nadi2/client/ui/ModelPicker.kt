@@ -559,7 +559,7 @@ private fun AccountModels(state: ModelPickerState, account: ModelAccount?, actio
         if (state.offersDefault) {
             item(key = "default") {
                 Column {
-                    val name = state.catalog.default?.name ?: state.catalog.defaultModel
+                    val name = state.catalog.defaultName
                     ModelOption(
                         state.defaultLabel ?: if (name == null) stringResource(Res.string.bot_model_default) else stringResource(Res.string.bot_model_default_named, name),
                         state.onDefault,

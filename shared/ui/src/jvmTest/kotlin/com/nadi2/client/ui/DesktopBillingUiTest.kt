@@ -263,7 +263,7 @@ class DesktopBillingUiTest {
                 Box(Modifier.requiredSize(1000.dp, 768.dp)) { UsageScreen(model, state) }
             }
         }
-        for (text in listOf("3,626,200", "$12.57", "gpt-6 OpenAI", "2,140,300")) onNodeWithText(text).assertExists()
+        for (text in listOf("3,626,200", "$12.57", "GPT-6 OpenAI", "2,140,300")) onNodeWithText(text).assertExists()
         model.open(UsagePage.CREDIT)
         onNodeWithText("Models, Claude Sonnet 5.5, 14 calls").performClick()
         for (text in listOf("Tokens in", "1,200", "300", "$0.05")) onNodeWithText(text).assertExists()

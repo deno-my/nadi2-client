@@ -5,6 +5,7 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.data.bots.ModelCatalog
+import com.nadi2.client.data.bots.nameOf
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -13,7 +14,7 @@ import kotlinx.coroutines.coroutineScope
 data class OwnModel(
     val botId: String,
     val botName: String,
-    /** The model by name, or by its id when nothing lists it any more. */
+    /** The model by name, or one made from its id when nothing lists it any more. */
     val model: String,
     val routineId: String? = null,
     val routineName: String? = null,
@@ -58,7 +59,7 @@ class OwnModelsReader(
                 is Nadi2Result.Failure -> return@coroutineScope it
             }
         }.associate { it.botId to it.routines }
-        suspend fun name(provider: String, model: String) = catalog.await()?.find(provider, model)?.name ?: model
+        suspend fun name(provider: String, model: String) = (catalog.await() ?: ModelCatalog.EMPTY).nameOf(provider, model)
         val rows = mutableListOf<OwnModel>()
         for (bot in bots.sortedBy { it.name.lowercase() }) {
             whole(bot.modelProvider, bot.modelId)?.let { (provider, model) -> rows += OwnModel(bot.id, bot.name, name(provider, model)) }
