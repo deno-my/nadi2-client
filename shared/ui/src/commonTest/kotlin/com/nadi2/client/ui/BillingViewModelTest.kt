@@ -9,6 +9,7 @@ import com.nadi2.client.data.onboarding.Allowances
 import com.nadi2.client.data.onboarding.ComputerPricing
 import com.nadi2.client.data.onboarding.ComputerRate
 import com.nadi2.client.data.onboarding.DatedCredit
+import com.nadi2.client.data.onboarding.OnboardingApi
 import com.nadi2.client.data.onboarding.PlanInterval
 import com.nadi2.client.data.onboarding.PlanPrices
 import com.nadi2.client.data.onboarding.PlanStatus
@@ -27,6 +28,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -37,11 +40,12 @@ class BillingViewModelTest {
     private val api = FakeApi(Nadi2Result.Success(free), active)
     private var balance: Nadi2Result<Double?> = Nadi2Result.Success(18.4)
     private val opened = mutableListOf<String>()
+    private var signedIn = "ali"
 
     private val billing = FakeBilling(active)
 
     private fun TestScope.model(sale: PlanSale = PlanSale.Browser) =
-        BillingViewModel(api, billing, { balance }, { ServerRoute.entries.toSet() }, sale, { opened += it }, { null }, TestScope(UnconfinedTestDispatcher(testScheduler))).also { it.load() }
+        BillingViewModel(api, billing, { balance }, { ServerRoute.entries.toSet() }, sale, { opened += it }, { null }, TestScope(UnconfinedTestDispatcher(testScheduler)), signedInAs = { signedIn }).also { it.load() }
 
     @Test
     fun saysHowThePlanStands() {
@@ -182,6 +186,105 @@ class BillingViewModelTest {
         model.manage()
         assertEquals(listOf(APPLE_SUBSCRIPTIONS), opened)
         assertFalse(model.state.value.canCancel)
+    }
+
+    @Test
+    fun theStoreAccountIsAskedForOnceAndAhead() = runTest {
+        api.plan = Nadi2Result.Success(active)
+        val store = FakeStore(PurchaseOutcome.Cancelled)
+        val model = model(PlanSale.Store(store))
+        assertEquals(0, api.accountsAsked)
+        model.askToAddCredit()
+        assertEquals(1, api.accountsAsked)
+        model.addCredit(5)
+        model.addCredit(20)
+        model.closeStep()
+        model.askToAddCredit()
+        model.addCredit(5)
+        assertEquals(1, api.accountsAsked)
+        assertEquals(listOf("credit 5 account", "credit 20 account", "credit 5 account"), store.bought)
+    }
+
+    @Test
+    fun theStoreAccountIsNeverReusedForAnotherAccount() = runTest {
+        api.plan = Nadi2Result.Success(active)
+        api.accounts = listOf(Nadi2Result.Success("ali's"), Nadi2Result.Success("mei's"))
+        val store = FakeStore(PurchaseOutcome.Cancelled)
+        val model = model(PlanSale.Store(store))
+        model.askToAddCredit()
+        signedIn = "mei"
+        model.addCredit(5)
+        assertEquals(listOf("credit 5 mei's"), store.bought)
+    }
+
+    @Test
+    fun anAccountThatChangesWhileTheServerAnswersBuysNothing() = runTest {
+        val answer = CompletableDeferred<Unit>()
+        val api = object : OnboardingApi by api {
+            override suspend fun storeAccountToken(): Nadi2Result<String> {
+                answer.await()
+                return Nadi2Result.Success("ali's")
+            }
+        }
+        val account = StoreAccount(api) { signedIn }
+        val asked = async(UnconfinedTestDispatcher(testScheduler)) { account.token() }
+        signedIn = "mei"
+        answer.complete(Unit)
+        assertTrue(asked.await() is Nadi2Result.Failure)
+    }
+
+    @Test
+    fun aStoreAccountThatCouldNotBeReadAheadIsAskedForByTheTap() = runTest {
+        api.plan = Nadi2Result.Success(active)
+        val offline = Nadi2Result.Failure(Nadi2Error.Http(503, "Try later"))
+        api.accounts = listOf(offline, offline, Nadi2Result.Success("account"))
+        val store = FakeStore(PurchaseOutcome.Cancelled)
+        val model = model(PlanSale.Store(store))
+        model.askToAddCredit()
+        // Nobody asked to pay yet, so nothing is said.
+        assertNull(model.state.value.refused)
+        model.addCredit(5)
+        assertEquals(offline.error, model.state.value.refused)
+        assertNull(model.state.value.buyingCredit)
+        assertEquals(emptyList(), store.bought)
+        model.addCredit(5)
+        assertNull(model.state.value.refused)
+        assertEquals(listOf("credit 5 account"), store.bought)
+    }
+
+    @Test
+    fun thePackBeingBoughtShowsItAndASecondTapBuysNothing() = runTest {
+        api.plan = Nadi2Result.Success(active)
+        val store = FakeStore(PurchaseOutcome.Cancelled)
+        val model = model(PlanSale.Store(store))
+        model.askToAddCredit()
+        val sheet = CompletableDeferred<Unit>().also { store.sheet = it }
+        model.addCredit(20)
+        assertEquals(20, model.state.value.buyingCredit)
+        model.addCredit(20)
+        model.addCredit(5)
+        assertEquals(20, model.state.value.buyingCredit)
+        sheet.complete(Unit)
+        assertNull(model.state.value.buyingCredit)
+        assertFalse(model.state.value.busy)
+        assertEquals(listOf("credit 20 account"), store.bought)
+    }
+
+    @Test
+    fun aPlanIsBoughtWithTheStoreAccountReadAheadAndOnlyOnce() = runTest {
+        val store = FakeStore(PurchaseOutcome.Cancelled)
+        val model = model(PlanSale.Store(store))
+        assertEquals(0, api.accountsAsked)
+        model.openPlans()
+        assertEquals(1, api.accountsAsked)
+        val sheet = CompletableDeferred<Unit>().also { store.sheet = it }
+        model.subscribe()
+        assertTrue(model.state.value.plans.busy)
+        model.subscribe()
+        sheet.complete(Unit)
+        assertFalse(model.state.value.plans.busy)
+        assertEquals(1, api.accountsAsked)
+        assertEquals(listOf("month account"), store.bought)
     }
 
     @Test
@@ -420,7 +523,7 @@ class BillingViewModelTest {
         var checks: Nadi2Result<Unit> = Nadi2Result.Failure(Nadi2Error.Http(400, "", "INVALID_OTP"))
         fun open() = BillingViewModel(
             api, billing, { Nadi2Result.Success(1.0) }, { ServerRoute.entries.toSet() }, PlanSale.Browser, {}, { null }, TestScope(UnconfinedTestDispatcher(testScheduler)),
-            AddressCheck({ sends }, { _, code -> checks.also { if (it is Nadi2Result.Success) verified = code } }),
+            AddressCheck({ sends }, { _, code -> checks.also { if (it is Nadi2Result.Success) verified = code } }), signedInAs = { signedIn },
         ).also { it.open() }
         val model = open()
         assertEquals(true, model.state.value.canRedeem)
@@ -444,7 +547,7 @@ class BillingViewModelTest {
 
         // The app starts over with the new sign-in and goes on.
         billing.redeemed = Nadi2Result.Success(1000)
-        val next = BillingViewModel(api, billing, { Nadi2Result.Success(11.0) }, { ServerRoute.entries.toSet() }, PlanSale.Browser, {}, { null }, TestScope(UnconfinedTestDispatcher(testScheduler)))
+        val next = BillingViewModel(api, billing, { Nadi2Result.Success(11.0) }, { ServerRoute.entries.toSet() }, PlanSale.Browser, {}, { null }, TestScope(UnconfinedTestDispatcher(testScheduler)), signedInAs = { signedIn })
         next.redeemOnOpening("WELCOME")
         next.open()
         assertEquals(1000, next.state.value.redeem?.addedCents)

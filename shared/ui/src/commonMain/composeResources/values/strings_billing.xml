@@ -89,6 +89,7 @@
     <string name="billing_add_checkout">Continue to checkout</string>
     <string name="billing_add_detail">Credit pays for bot computers and %1$s models.</string>
     <string name="billing_add_pack">$%1$d Credit</string>
+    <string name="billing_buying">Purchase in progress</string>
     <string name="billing_add_packs_missing">Could not load the credit packs.</string>
     <string name="billing_add_waits">You can use this credit once you subscribe.</string>
     <string name="billing_add_store_note">One-time purchase charged to your Apple Account. Credit never expires.</string>

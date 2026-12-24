@@ -163,6 +163,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- On an iPhone, tapping an amount of credit or Subscribe shows at once that the purchase is on its way, and Apple's payment sheet opens sooner.
 - A phone's page to subscribe shows a row of bots in place of the logo. With large text on a small phone, the terms, Restore purchases, Terms and Privacy can all be reached.
 - The chat runs on behind the message box to the end of the screen, fading as it goes, and its last message stops over the box. When the box or the keyboard opens or grows, someone at the end stays at the end, and someone reading further up keeps their place.
 - The page to subscribe on a phone shows only the paid plans, with one chosen already. A computer still offers Free, and a workspace on Free goes on as before.

@@ -26,6 +26,7 @@ import com.nadi2.client.data.onboarding.StorePurchase
 import com.nadi2.client.data.onboarding.SurveyAnswers
 import com.nadi2.client.data.onboarding.SurveyUse
 import com.nadi2.client.data.onboarding.TeamSize
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -54,7 +55,10 @@ class OnboardingViewModelTest {
         override suspend fun refreshPlan() = Nadi2Result.Success(refreshed).also { calls += "refresh" }
         override suspend fun startFree() = Nadi2Result.Success(afterPlan).also { calls += "free" }
         override suspend fun checkout(interval: PlanInterval, creditDollars: Int?) = Nadi2Result.Success("https://pay.example.test/${interval.wire}").also { calls += listOfNotNull("checkout", creditDollars).joinToString(" ") }
-        override suspend fun storeAccountToken() = Nadi2Result.Success("account")
+        /** Each answer in turn, then the last one again. */
+        var accounts: List<Nadi2Result<String>> = listOf(Nadi2Result.Success("account"))
+        var accountsAsked = 0
+        override suspend fun storeAccountToken() = accounts[minOf(accountsAsked++, accounts.lastIndex)]
         override suspend fun storePurchase(signedTransaction: String) = delivered.also { calls += "purchase $signedTransaction" }
         override suspend fun useCredit() = Nadi2Result.Success(Unit).also { calls += "credit" }
         override suspend fun decideLater() = Nadi2Result.Success(Unit).also { calls += "later" }
@@ -66,10 +70,18 @@ class OnboardingViewModelTest {
     internal class FakeStore(var outcome: PurchaseOutcome = PurchaseOutcome.Cancelled, var plans: List<StorePlan> = both, var owned: List<StorePurchase> = emptyList(), var packs: List<StoreCredit> = listOf(StoreCredit(5, "RM 24.90"), StoreCredit(20, "RM 99.90"))) : PlanStore {
         val finished = mutableListOf<String>()
         val bought = mutableListOf<String>()
+
+        /** Holds the store's sheet open until it completes. */
+        var sheet: CompletableDeferred<Unit>? = null
         override suspend fun plans() = plans
-        override suspend fun buy(interval: PlanInterval, accountToken: String) = outcome.also { bought += "${interval.wire} $accountToken" }
+        override suspend fun buy(interval: PlanInterval, accountToken: String) = sold("${interval.wire} $accountToken")
+        private suspend fun sold(what: String): PurchaseOutcome {
+            bought += what
+            sheet?.await()
+            return outcome
+        }
         override suspend fun credits() = packs
-        override suspend fun buyCredit(dollars: Int, accountToken: String) = outcome.also { bought += "credit $dollars $accountToken" }
+        override suspend fun buyCredit(dollars: Int, accountToken: String) = sold("credit $dollars $accountToken")
         override suspend fun restore() = owned
         override suspend fun finish(id: String) { finished += id }
         override val updates = emptyFlow<StorePurchase>()
@@ -80,6 +92,7 @@ class OnboardingViewModelTest {
     private var routes: Set<ServerRoute>? = ServerRoute.entries.toSet()
     private val opened = mutableListOf<String>()
     private var done: OnboardingEnd? = null
+    private var signedIn = "ali"
 
     private val billing = FakeBilling()
     private val roles = FakeRoles()
@@ -104,7 +117,7 @@ class OnboardingViewModelTest {
     }
 
     private fun TestScope.model(sale: PlanSale = PlanSale.Browser, withBilling: Boolean = false) =
-        OnboardingViewModel(api, { newcomer }, { routes }, sale, openUrl = { opened += it }, onDone = { done = it }, billing.takeIf { withBilling }, roles.takeIf { withBilling }, loadBalance = { 1.0 }, scope = TestScope(UnconfinedTestDispatcher(testScheduler)))
+        OnboardingViewModel(api, { newcomer }, { routes }, sale, openUrl = { opened += it }, onDone = { done = it }, billing.takeIf { withBilling }, roles.takeIf { withBilling }, loadBalance = { 1.0 }, scope = TestScope(UnconfinedTestDispatcher(testScheduler)), signedInAs = { signedIn })
 
     private val OnboardingViewModel.step get() = state.value.step
 
@@ -214,6 +227,26 @@ class OnboardingViewModelTest {
             assertEquals(OnboardingStep.PLAN, model.step)
             assertEquals(error, model.state.value.error)
         }
+    }
+
+    @Test
+    fun theStoreAccountIsReadWithThePlansAndKeptForThisSignIn() = runTest {
+        api.accounts = listOf(Nadi2Result.Success("ali's"), Nadi2Result.Success("mei's"))
+        val store = FakeStore(PurchaseOutcome.Cancelled)
+        val model = model(PlanSale.Store(store))
+        assertEquals(0, api.accountsAsked)
+        model.continueSurvey()
+        assertEquals(1, api.accountsAsked)
+        val sheet = CompletableDeferred<Unit>().also { store.sheet = it }
+        model.confirmPlan()
+        model.confirmPlan()
+        assertTrue(model.state.value.busy)
+        sheet.complete(Unit)
+        assertEquals(1, api.accountsAsked)
+        assertEquals(listOf("month ali's"), store.bought)
+        signedIn = "mei"
+        model.confirmPlan()
+        assertEquals(listOf("month ali's", "month mei's"), store.bought)
     }
 
     @Test
@@ -484,7 +517,7 @@ class OnboardingViewModelTest {
         val joined = mutableListOf<String>()
         val model = OnboardingViewModel(
             api, { newcomer }, { routes }, PlanSale.Browser, openUrl = { opened += it }, onDone = { done = it },
-            loadInvitations = { listOf(invitation) }, join = { joined += it.id; Nadi2Result.Success(Unit) }, scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
+            loadInvitations = { listOf(invitation) }, join = { joined += it.id; Nadi2Result.Success(Unit) }, scope = TestScope(UnconfinedTestDispatcher(testScheduler)), signedInAs = { signedIn },
         )
         model.continueSurvey()
         assertEquals(listOf(invitation), model.state.value.invitations)

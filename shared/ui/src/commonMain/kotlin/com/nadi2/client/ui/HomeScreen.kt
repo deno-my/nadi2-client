@@ -655,6 +655,7 @@ private fun HomeContent(
                 send = { session.sendSignInCode(settingsModel.state.value.account.email.orEmpty()) },
                 verify = { code, redeeming -> session.verifyToRedeem(settingsModel.state.value.account.email.orEmpty(), code, redeeming) },
             ),
+            signedInAs = { session.state.value to session.homeSpace.value },
         ).also { model ->
             // Verifying the address started the home over with a new token, so it goes on where the person was.
             signedIn.redeeming?.let {

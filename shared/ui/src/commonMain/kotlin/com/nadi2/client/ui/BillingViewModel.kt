@@ -120,6 +120,8 @@ data class BillingUiState(
     val step: BillingStep? = null,
     /** A change of the plan, or a payment for credit, is under way. */
     val busy: Boolean = false,
+    /** The amount of credit being bought in the store. */
+    val buyingCredit: Int? = null,
     /** Why the last change was refused. */
     val refused: Nadi2Error? = null,
     /** The card did not take the first charge, so the trial goes on. */
@@ -175,7 +177,10 @@ class BillingViewModel(
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     private val address: AddressCheck? = null,
+    /** Who is signed in, and the organization in use: a store purchase is only ever tied to theirs. */
+    signedInAs: () -> Any?,
 ) : ViewModel(scope) {
+    private val storeAccount = StoreAccount(api, signedInAs)
     private val mutableState = MutableStateFlow(BillingUiState(soldInStore = sale is PlanSale.Store))
 
     val state: StateFlow<BillingUiState> = mutableState.asStateFlow()
@@ -253,7 +258,16 @@ class BillingViewModel(
     /** Buys the ended plan again without the page of plans, which has nothing more to say to someone who had one. */
     fun resubscribe(interval: PlanInterval) = change { openPage(api.checkout(interval)) }
 
-    fun openPlans() = mutableState.update { if (it.canSubscribe) it.copy(choosing = true) else it }
+    fun openPlans() {
+        if (!state.value.canSubscribe) return
+        mutableState.update { it.copy(choosing = true) }
+        prepareToBuy()
+    }
+
+    /** Asks for the store account now, so that a tap on a price goes straight to the store. The tap asks again if this fails. */
+    private fun prepareToBuy() {
+        if (sale is PlanSale.Store) scope.launch { storeAccount.token() }
+    }
 
     /** The next [open] goes on with a credit code, once its account's address was verified. */
     fun redeemOnOpening(code: String) {
@@ -335,7 +349,7 @@ class BillingViewModel(
     }
 
     private suspend fun buy(sale: PlanSale.Store, interval: PlanInterval) {
-        val account = when (val token = api.storeAccountToken()) {
+        val account = when (val token = storeAccount.token()) {
             is Nadi2Result.Failure -> return fail(token.error)
             is Nadi2Result.Success -> token.value
         }
@@ -372,6 +386,7 @@ class BillingViewModel(
     fun askToAddCredit() {
         if (!state.value.canAddCredit || state.value.busy) return
         mutableState.update { it.copy(step = BillingStep.AddCredit(), refused = null, creditPending = false) }
+        prepareToBuy()
         loadPacks()
     }
 
@@ -385,7 +400,8 @@ class BillingViewModel(
     /** Pays for [dollars] of credit, in the browser or in the store. */
     fun addCredit(dollars: Int) = change {
         if (sale !is PlanSale.Store) return@change openPage(billing.addCredit(dollars))
-        val account = when (val token = api.storeAccountToken()) {
+        mutableState.update { it.copy(buyingCredit = dollars) }
+        val account = when (val token = storeAccount.token()) {
             is Nadi2Result.Failure -> return@change refuse(token.error)
             is Nadi2Result.Success -> token.value
         }
@@ -489,7 +505,7 @@ class BillingViewModel(
         mutableState.update { it.copy(busy = true, refused = null, trialUncharged = false) }
         scope.launch {
             block()
-            mutableState.update { it.copy(busy = false) }
+            mutableState.update { it.copy(busy = false, buyingCredit = null) }
         }
     }
 

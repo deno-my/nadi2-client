@@ -106,6 +106,7 @@ import com.nadi2.client.ui.resources.ai_own
 import com.nadi2.client.ui.resources.ai_own_detail
 import com.nadi2.client.ui.resources.ai_title
 import com.nadi2.client.ui.resources.billing_add_checkout
+import com.nadi2.client.ui.resources.billing_buying
 import com.nadi2.client.ui.resources.billing_elsewhere_apple
 import com.nadi2.client.ui.resources.billing_elsewhere_google
 import com.nadi2.client.ui.resources.billing_manage_web
@@ -238,6 +239,7 @@ fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onSpa
             loadBalance = { session.appTransport().creditBalance().getOrNull()?.balanceUsd },
             loadInvitations = { InvitationsApi(session.appTransport()).pending().getOrNull().orEmpty() },
             join = { invitation -> InvitationsApi(session.appTransport()).accept(invitation.id).map { onSpace(it) } },
+            signedInAs = { session.state.value to session.homeSpace.value },
         )
     }
     val state by model.state.collectAsStateWithLifecycle()
@@ -558,7 +560,7 @@ private fun PlanStepFooter(state: OnboardingUiState, actions: OnboardingActions,
 internal fun ColumnScope.PlanCards(state: OnboardingUiState, actions: OnboardingActions) {
     val colors = Nadi2Theme.colors
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        state.offers.forEach { offer -> PlanCard(offer, offer.choice == state.choice) { actions.choosePlan(offer.choice) } }
+        state.offers.forEach { offer -> PlanCard(offer, offer.choice == state.choice, enabled = !state.busy) { actions.choosePlan(offer.choice) } }
     }
     if (state.plansMissing) {
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -569,7 +571,7 @@ internal fun ColumnScope.PlanCards(state: OnboardingUiState, actions: Onboarding
 }
 
 @Composable
-private fun PlanCard(offer: PlanOffer, selected: Boolean, onSelect: () -> Unit) {
+private fun PlanCard(offer: PlanOffer, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val shape = RoundedCornerShape(14.dp)
@@ -580,7 +582,7 @@ private fun PlanCard(offer: PlanOffer, selected: Boolean, onSelect: () -> Unit) 
             .clip(shape)
             .background(colors.dialog)
             .hairline(if (selected) colors.foreground else colors.input, shape, if (selected) 1.5.dp else 1.dp)
-            .selectable(selected, role = Role.RadioButton, onClick = onSelect)
+            .selectable(selected, enabled, Role.RadioButton, onClick = onSelect)
             .padding(horizontal = if (desktop) 16.dp else 14.dp, vertical = if (desktop) 13.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -623,7 +625,7 @@ internal fun PlanFooter(state: OnboardingUiState, actions: OnboardingActions, so
     val free = state.choice == PlanChoice.FREE
     if (state.choice != null) FormButton(
         stringResource(if (state.withCredit) Res.string.billing_add_checkout else if (free) Res.string.plan_start_free else Res.string.plan_subscribe),
-        actions.confirmPlan, busy = state.busy, enabled = !state.withCredit || state.creditDollars != null,
+        actions.confirmPlan, busy = state.busy, enabled = !state.withCredit || state.creditDollars != null, busyLabel = stringResource(Res.string.billing_buying).takeIf { soldInStore },
     )
     state.error?.let { ErrorLine(if (it is Nadi2Error.Unexpected && it.message.isBlank()) stringResource(Res.string.plan_failed) else it.userText()) }
     state.notice?.let { SmallPrint(stringResource(if (it == PlanNotice.WAITING_FOR_APPROVAL) Res.string.plan_approval else Res.string.plan_nothing_to_restore), live = true) }

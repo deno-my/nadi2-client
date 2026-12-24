@@ -10,10 +10,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -51,6 +55,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -78,7 +83,7 @@ class DesktopBillingUiTest {
     fun resetMain() = Dispatchers.resetMain()
 
     private fun page(plan: PlanStatus, formFactor: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, sale: PlanSale = PlanSale.Browser, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
-        val model = BillingViewModel(FakeApi(Nadi2Result.Success(plan), plan), billing, { Nadi2Result.Success(18.4) }, { ServerRoute.entries.toSet() }, sale, { opened += it }, { null }, CoroutineScope(Dispatchers.Unconfined))
+        val model = BillingViewModel(FakeApi(Nadi2Result.Success(plan), plan), billing, { Nadi2Result.Success(18.4) }, { ServerRoute.entries.toSet() }, sale, { opened += it }, { null }, CoroutineScope(Dispatchers.Unconfined), signedInAs = {})
         model.open()
         setContent {
             val state by model.state.collectAsState()
@@ -117,6 +122,28 @@ class DesktopBillingUiTest {
 
     private val ended = plan.copy(access = false, state = "canceled", lapsed = true, monthlyCredit = null)
     private val waits = "You can use this credit once you subscribe."
+
+    @Test
+    fun theTappedPackShowsThatItIsBeingBought() {
+        val sheet = CompletableDeferred<Unit>()
+        page(plan, Nadi2FormFactor.TOUCH, PlanSale.Store(OnboardingViewModelTest.FakeStore().also { it.sheet = sheet })) {
+            onNodeWithText("Add credit").performScrollTo().performClick()
+            waitForIdle()
+            // The spinner turns for as long as it shows, so the clock is moved by hand.
+            mainClock.autoAdvance = false
+            onNodeWithText("$20 Credit").performClick()
+            mainClock.advanceTimeByFrame()
+            val buying = "Purchase in progress"
+            onNodeWithText("$20 Credit").assert(hasContentDescription(buying)).assertIsNotEnabled()
+            onNodeWithText("RM 99.90").assertDoesNotExist()
+            onNodeWithText("RM 24.90").assertIsNotEnabled()
+            onAllNodesWithContentDescription(buying).assertCountEquals(1)
+            sheet.complete(Unit)
+            mainClock.advanceTimeByFrame()
+            onNodeWithText("RM 99.90").assertIsEnabled()
+            onNodeWithContentDescription(buying).assertDoesNotExist()
+        }
+    }
 
     @Test
     fun anIphoneAddsCreditWhateverThePlan() {

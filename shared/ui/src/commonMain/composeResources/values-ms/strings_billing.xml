@@ -88,6 +88,7 @@
     <string name="billing_add_checkout">Teruskan ke pembayaran</string>
     <string name="billing_add_detail">Kredit membayar komputer bot dan model %1$s.</string>
     <string name="billing_add_pack">Kredit $%1$d</string>
+    <string name="billing_buying">Pembelian sedang diproses</string>
     <string name="billing_add_packs_missing">Pakej kredit tidak dapat dimuatkan.</string>
     <string name="billing_add_waits">Anda boleh menggunakan kredit ini selepas melanggan.</string>
     <string name="billing_add_store_note">Pembelian sekali sahaja yang dicaj ke Akaun Apple anda. Kredit tidak akan luput.</string>

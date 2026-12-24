@@ -141,7 +141,10 @@ class OnboardingViewModel(
     private val join: suspend (OrganizationInvitation) -> Nadi2Result<Unit> = { Nadi2Result.Success(Unit) },
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** Who is signed in, and the organization in use: a store purchase is only ever tied to theirs. */
+    signedInAs: () -> Any?,
 ) : ViewModel(scope) {
+    private val storeAccount = StoreAccount(api, signedInAs)
     private val mutableState = MutableStateFlow(OnboardingUiState())
 
     val state: StateFlow<OnboardingUiState> = mutableState.asStateFlow()
@@ -256,6 +259,12 @@ class OnboardingViewModel(
         val (sold, missing) = paidOffers(plan, sale, routes)
         val offers = free + sold
         mutableState.update { it.copy(offers = offers, plansMissing = missing, choice = it.choice ?: offers.first(plan)?.choice, sellsCreditToo = sellsCreditToo(plan, sale, routes)) }
+        if (sold.isNotEmpty()) prepareToBuy()
+    }
+
+    /** Asks for the store account now, so that a tap to pay goes straight to the store. The tap asks again if this fails. */
+    private fun prepareToBuy() {
+        if (sale is PlanSale.Store) scope.launch { storeAccount.token() }
     }
 
     fun setAddsCredit(adds: Boolean) = mutableState.update { it.copy(addsCredit = adds, creditDollars = USUAL_AMOUNT) }
@@ -301,7 +310,7 @@ class OnboardingViewModel(
     }
 
     private suspend fun buy(sale: PlanSale.Store, interval: PlanInterval) {
-        val account = when (val token = api.storeAccountToken()) {
+        val account = when (val token = storeAccount.token()) {
             is Nadi2Result.Failure -> return fail(token.error)
             is Nadi2Result.Success -> token.value
         }
@@ -420,6 +429,7 @@ class OnboardingViewModel(
 
     private suspend fun readPacks() {
         val store = (sale as? PlanSale.Store)?.store ?: return
+        prepareToBuy()
         mutableState.update { it.copy(credit = it.credit.copy(packs = null)) }
         val packs = store.credits()
         mutableState.update { it.copy(credit = it.credit.copy(packs = packs)) }
@@ -439,7 +449,7 @@ class OnboardingViewModel(
             }
             return@work
         }
-        val account = when (val token = api.storeAccountToken()) {
+        val account = when (val token = storeAccount.token()) {
             is Nadi2Result.Failure -> return@work fail(token.error)
             is Nadi2Result.Success -> token.value
         }
