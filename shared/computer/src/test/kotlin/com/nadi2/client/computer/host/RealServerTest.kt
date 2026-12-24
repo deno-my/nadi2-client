@@ -9,6 +9,7 @@ import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
 import com.nadi2.client.data.computer.ComputerProblem
+import com.nadi2.client.data.computer.ComputerQuestion
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -304,6 +305,101 @@ class RealServerTest {
         assertEquals(1, relay.keys.distinct().size)
     }
 
+    // A bot asks: the person never chose.
+
+    private suspend fun undecided(): MacBotComputer = computer().also { computer ->
+        slowly("the server lists it as connected") { runBlocking { devices().singleOrNull()?.text("connected") == "true" } }
+        assertEquals(false, computer.state.value.on)
+        assertFalse(computer.state.value.connected)
+        assertNull(choice())
+    }
+
+    private suspend fun MacBotComputer.asked(): ComputerQuestion {
+        slowly("a bot asks") { state.value.question != null }
+        return checkNotNull(state.value.question)
+    }
+
+    @Test
+    fun neverChosenItPairsAndABotsCommandWaitsUntilAllowed() = runBlocking<Unit> {
+        val computer = undecided()
+        assertEquals("Aminah's Mac", devices().single().text("name"))
+        val ran = home.resolve("ran")
+        val working = async(Dispatchers.IO) {
+            val ready = ask("run", "userId" to userId, request = """{"method":"provision","botId":"bot"}""")
+            ready to ask("run", "userId" to userId, request = execute("echo hello; touch '$ran'"))
+        }
+        val question = computer.asked()
+        assertEquals("bot", question.botId)
+        delay(1_500)
+        assertFalse(working.isCompleted, "it did not wait")
+        assertFalse(Files.exists(base.resolve("computers")), "something ran before Allow")
+        computer.allow(question)
+        val (ready, command) = working.await()
+        assertNull(ready["error"], ready.toString())
+        assertNull(command["error"], command.toString())
+        assertEquals("hello\n", command.getValue("values").jsonArray.said("stdout"))
+        assertTrue(Files.exists(ran))
+        assertEquals(true, choice())
+        assertEquals(true, computer.state.value.on)
+        assertTrue(computer.state.value.connected)
+        // The same pairing and line: one computer, one key.
+        assertEquals(1, rows().size)
+        assertEquals(1, relay.keys.size)
+    }
+
+    @Test
+    fun cancelRefusesTheBotAndRemovesTheComputer() = runBlocking<Unit> {
+        val computer = undecided()
+        val ran = home.resolve("ran")
+        val command = async(Dispatchers.IO) { ask("run", "userId" to userId, request = execute("touch '$ran'")) }
+        computer.refuse(computer.asked())
+        assertEquals(REFUSED, command.await().text("error"))
+        assertFalse(Files.exists(ran))
+        assertEquals(false, choice())
+        slowly("the server removed it") { runBlocking { devices().isEmpty() } }
+        assertEquals("device", rows().single().text("revokedBy"))
+        assertNull(secrets.read("computer:${config.baseUrl}"))
+        // Bots cannot ask again: no line, also after the app opens again.
+        computer.quit()
+        val next = computer()
+        slowly("the account is known") { next.state.value.on != null }
+        delay(1_500)
+        assertEquals(1, rows().size)
+        assertEquals(1, relay.keys.size)
+    }
+
+    @Test
+    fun aQuestionClosedWithoutAnAnswerRefusesOnlyWhatWaited() = runBlocking<Unit> {
+        val computer = undecided()
+        val command = async(Dispatchers.IO) { ask("run", "userId" to userId, request = """{"method":"provision","botId":"bot"}""") }
+        computer.putOff(computer.asked())
+        assertEquals(NOT_ANSWERED, command.await().text("error"))
+        assertNull(choice())
+        assertEquals("true", devices().single().text("connected"))
+    }
+
+    /**
+     * How long the server waits for a request that waits for the person, before it gives up by itself, with
+     * the heartbeats this app sends meanwhile. Set NADI2_TEST_SERVER_WAIT to run it: it takes over ten minutes.
+     */
+    @Test
+    fun howLongTheServerWaits() = runBlocking<Unit> {
+        assumeTrue("NADI2_TEST_SERVER_WAIT is not set", System.getenv("NADI2_TEST_SERVER_WAIT") != null)
+        val computer = undecided()
+        val waits = mapOf(
+            "execute, 1 ms" to execute("true", ""","timeoutMs":1"""),
+            "execute, 20 s" to execute("true", ""","timeoutMs":20000"""),
+            "provision" to """{"method":"provision","botId":"bot"}""",
+        ).map { (what, request) -> what to async(Dispatchers.IO) { ask("runOwn", "userId" to userId, request = request) } }
+        val question = computer.asked()
+        for ((what, answer) in waits) {
+            val got = withTimeout(15 * 60_000) { answer.await() }
+            System.err.println("SERVER WAIT $what: ${got.text("millis")} ms, ${got["error"]}")
+        }
+        assertEquals(question, computer.state.value.question)
+        assertEquals(null, choice())
+    }
+
     private fun computer() = MacBotComputer(
         session, secrets, preferences, scope, MacBotComputerFiles(base.resolve("computers"), Path.of("/none"), home), NoPermissions,
         startHelper = { throw ComputerUseException.StaleTarget("No helper in this test") },
@@ -313,7 +409,11 @@ class RealServerTest {
         mapOf("PATH" to "/usr/bin:/bin", "SHELL" to "/bin/sh", "HOME" to home.toString()),
     ).also { computers += it }
 
+    private fun choice(): Boolean? = preferences.boolean("computer.allowed:${config.baseUrl.trimEnd('/').lowercase()}:$userId")
+
+    /** From a saved off, as the tests of the switch begin. */
     private suspend fun turnedOn(): MacBotComputer = computer().also {
+        preferences.setBoolean("computer.allowed:${config.baseUrl.trimEnd('/').lowercase()}:$userId", false)
         eventually("the account is known") { it.state.value.on != null }
         it.turnOn()
         slowly("bots can reach it") { it.state.value.connected }
@@ -352,7 +452,7 @@ class RealServerTest {
     }
 
     private fun post(url: String, body: String, vararg headers: Pair<String, String>): HttpResponse<String> {
-        val request = HttpRequest.newBuilder(URI(url)).timeout(Duration.ofSeconds(90)).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body))
+        val request = HttpRequest.newBuilder(URI(url)).timeout(Duration.ofSeconds(if (url.endsWith("/runOwn")) 20 * 60L else 90)).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body))
         headers.forEach { (name, value) -> request.header(name, value) }
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
