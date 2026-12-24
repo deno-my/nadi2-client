@@ -273,6 +273,28 @@ class ChatScreenUiTest {
     }
 
     @Test
+    fun aMessageAndTheRowComingTogetherAreInSightAtTheBottom() {
+        for (wide in listOf(true, false)) runComposeUiTest {
+            val chat = FakeChat(long)
+            show(chat, wide = wide)
+            waitFor("End of 5")
+            waitUntil(timeoutMillis = 5_000) { shown.state.value.live }
+            waitForIdle()
+            // Both are there before the next frame is drawn.
+            mainClock.autoAdvance = false
+            chat.event(10, "thread.message.created", """{"seq":7,"role":"user","messageId":"m7","blocks":[{"kind":"text","text":"From my phone"}]}""")
+            chat.event(11, "run.started", """{"trigger":"user"}""")
+            waitUntil(timeoutMillis = 5_000) { shown.state.value.writing.size == 1 }
+            mainClock.autoAdvance = true
+            waitFor("Thinking")
+            waitForIdle()
+            onNodeWithText("Thinking").assertIsDisplayed()
+            onNodeWithText("From my phone").assertIsDisplayed()
+            onNodeWithContentDescription("Jump to the newest message").assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun whoeverScrolledUpIsNotMovedAsTheRowComesAndGoes() {
         for (wide in listOf(true, false)) runComposeUiTest {
             val chat = FakeChat(long, threadExtra = busy)

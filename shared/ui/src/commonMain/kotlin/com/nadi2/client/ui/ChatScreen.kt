@@ -762,7 +762,7 @@ fun ChatScreen(
         )
     }
     val rows = remember(items, failures, writing, workingLine != null) { chatRows(items, failures, writing, atWork = workingLine != null) }
-    StayWhereReading(listState, workingRow = writing.isNotEmpty() && workingLine != null, writing = writing.isNotEmpty())
+    StayWhereReading(listState, workingRow = rows.lastOrNull() is ChatRowItem.Working)
     // Failed replies, then replies being written.
     val liveKeys = failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
 
@@ -1289,18 +1289,17 @@ private fun OlderMessages(loading: Boolean, offline: String?, modifier: Modifier
 private val OLDER_HEIGHT = 48.dp
 
 /**
- * Holds the chat still as the [workingRow] goes and comes back in the middle of a reply. The list
- * keeps its place by the row at its end, so the row coming back would stay out of sight for whoever
- * is at the bottom, and the row going would leave them a little above it. Anyone further up is not moved.
+ * Holds the chat still as the [workingRow] comes and goes. The list keeps its place by the row at
+ * its end, so the row coming, also together with a message, would stay out of sight for whoever is
+ * at the bottom, and the row going could leave them a little above it. Anyone further up is not moved.
  */
 @Composable
-private fun StayWhereReading(listState: LazyListState, workingRow: Boolean, writing: Boolean) {
-    val before = remember(listState) { booleanArrayOf(workingRow, writing) }
+private fun StayWhereReading(listState: LazyListState, workingRow: Boolean) {
+    val before = remember(listState) { booleanArrayOf(workingRow) }
     // Before the list is measured with the new rows, so the place read here is still the old one.
     SideEffect {
-        val changed = before[0] != workingRow && before[1] && writing
+        val changed = before[0] != workingRow
         before[0] = workingRow
-        before[1] = writing
         if (!changed || listState.isScrollInProgress || listState.firstVisibleItemIndex > 0) return@SideEffect
         if (!workingRow || listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
     }
