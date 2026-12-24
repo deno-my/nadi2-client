@@ -210,6 +210,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On a computer, the Artifacts page could show its files with none of them open, until another was clicked. It happened when the page opened while the Space was still being read.
 - The messages of an open chat no longer drop behind the message box for a moment when "Working…" comes or goes in the chat list, or when a message arrives.
 - An open chat holds still while a bot replies. The room for the "Thinking" line is kept under the newest message, so nothing jumps as a bot starts, saves its reply and is done. News of another chat no longer draws the open one again.
 - On a computer, a message's menu opens at its "..." button, under it or over it when there is no room below. In a narrow window it opened at the other end of the message. A right-click opens it at the pointer.
