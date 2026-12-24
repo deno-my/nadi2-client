@@ -196,14 +196,8 @@ class HelperBackend internal constructor(
     companion object {
         private const val CANCEL_MILLIS = 5_000L
 
-        /** Set to `true` to allow the driver at all. For developers; nothing in the app sets or reads it yet. */
-        const val DEV_FLAG = "nadi2.computerUse.dev"
-
-        /** Starts the helper at [binary], or returns null while [DEV_FLAG] is off. */
-        suspend fun startIfEnabled(binary: Path): HelperBackend? {
-            if (System.getProperty(DEV_FLAG) != "true") return null
-            return start(listOf(binary.toString()))
-        }
+        /** Starts the helper at [binary]. Only for work on the screen that the person allowed. */
+        suspend fun start(binary: Path): HelperBackend = start(listOf(binary.toString()))
 
         internal suspend fun start(command: List<String>, callTimeoutMillis: Long = 20_000): HelperBackend {
             val backend = HelperBackend(HelperProcess.start(command), callTimeoutMillis)

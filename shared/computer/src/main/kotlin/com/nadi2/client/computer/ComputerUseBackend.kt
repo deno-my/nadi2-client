@@ -80,6 +80,8 @@ data class DesktopWindow(
     val bounds: ControlBounds,
     /** Whether it is an open menu, sheet or dialog of the target. */
     val belongsToTarget: Boolean,
+    /** Whether it belongs to the target as a dialog, which has to be answered first. */
+    val dialog: Boolean = false,
 )
 
 /** A place on the screen, in the units control bounds are in. */

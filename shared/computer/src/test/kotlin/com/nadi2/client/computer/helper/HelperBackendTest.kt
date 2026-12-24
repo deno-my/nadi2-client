@@ -18,7 +18,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -197,8 +196,7 @@ class HelperBackendTest {
     }
 
     @Test
-    fun nothingStartsWithoutTheDevFlag() = runBlocking<Unit> {
-        System.clearProperty(HelperBackend.DEV_FLAG)
-        assertNull(HelperBackend.startIfEnabled(Path.of("/does/not/exist")))
+    fun aHelperThatIsNotThereIsSaid() = runBlocking<Unit> {
+        assertFailsWith<ComputerUseException.NotRunning> { HelperBackend.start(Path.of("/does/not/exist")) }
     }
 }

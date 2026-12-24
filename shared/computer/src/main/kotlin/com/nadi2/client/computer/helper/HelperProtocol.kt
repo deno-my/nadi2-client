@@ -77,7 +77,7 @@ internal data class WireWindow(
     val bounds: List<Int>,
     @SerialName("belongs_as") val belongsAs: String? = null,
 ) {
-    fun toWindow() = DesktopWindow(window, pid, startedMillis, app, title, bounds.toBounds(), belongsAs != null)
+    fun toWindow() = DesktopWindow(window, pid, startedMillis, app, title, bounds.toBounds(), belongsAs != null, belongsAs == "dialog")
 }
 
 @Serializable
