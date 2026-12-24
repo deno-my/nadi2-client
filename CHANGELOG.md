@@ -165,9 +165,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- In the chat list, a bot at work says "Working…", with dots.
 - A bot's question and a request for permission are easier to read: the words under the title are as large and as dark as the rest, and on a Mac the whole card is larger. A letter stays beside the first line of an option that takes more than one.
 - The row under an open chat goes away while a bot writes its reply, avatar included, as on the web, and comes back when the bot turns to another step. A model request that is being retried, or that waits for a usage limit, still shows. The chat does not jump: at the end you stay at the end, and further up you keep your place.
-- The row under an open chat says what the bot is doing, as on the web: its own words, such as "Searching the web: injury news", the routine it runs, its last step, or "Thinking". A model request that is being retried, or that waits for a usage limit, is told of first. The chat list still says "Working".
+- The row under an open chat says what the bot is doing, as on the web: its own words, such as "Searching the web: injury news", the routine it runs, its last step, or "Thinking". A model request that is being retried, or that waits for a usage limit, is told of first. The chat list still says "Working…".
 - On an iPhone, tapping an amount of credit or Subscribe shows at once that the purchase is on its way, and Apple's payment sheet opens sooner.
 - A phone's page to subscribe shows a row of bots in place of the logo. With large text on a small phone, the terms, Restore purchases, Terms and Privacy can all be reached.
 - The chat runs on behind the message box to the end of the screen, fading as it goes, and its last message stops over the box. When the box or the keyboard opens or grows, someone at the end stays at the end, and someone reading further up keeps their place.
