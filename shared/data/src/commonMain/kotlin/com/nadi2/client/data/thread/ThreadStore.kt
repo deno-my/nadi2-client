@@ -81,6 +81,14 @@ data class LiveRun(
     val waiting: Boolean = false,
     /** Whose request it works on, when the server says. Only they can answer its cards. */
     val userId: String? = null,
+    /** Set while its model request waits, with [activity]. */
+    val wait: ModelWait? = null,
+    /** The routine it runs, when a routine started it. */
+    val routineName: String? = null,
+    /** The server has not started it yet. */
+    val queued: Boolean = false,
+    /** The newest event that told what it is doing; -1 before the first and once that is saved as a message. */
+    val heardSeq: Long = -1,
 ) {
     /** The tools it used so far, in order, with how each call ended as soon as the server says. */
     val steps: List<ToolStep> get() = calls.steps
@@ -329,7 +337,7 @@ class ThreadStore(
                 threadId = thread.threadId
                 val (live, saved) = thread.messages.partition { LiveRow.isLive(it.id) }
                 val loaded = saved.map { it.toChatMessage() }
-                val liveRows = live.associate { it.id to LiveRow(it.blocks) }
+                val liveRows = live.associate { it.id to LiveRow(it.blocks, it.seq) }
                 val waits = waitsOf(loaded, thread)
                 // One that ended while the events were read stays ended.
                 val active = thread.activeRuns.orEmpty().filter { it.status in ACTIVE && it.id !in endedRuns }
@@ -348,7 +356,7 @@ class ThreadStore(
                         members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color, isLogoAvatarSet(it.avatarSet)) },
                         runs = active.map { run ->
                             caughtUp(s.runs.firstOrNull { it.runId == run.id }, LiveRun(run.id, run.botId), liveRows[LiveRow.idOf(run.id)], loaded, thread.cursor)
-                                .copy(waiting = run.status in WAITING, userId = run.userId)
+                                .copy(waiting = run.status in WAITING, userId = run.userId, queued = run.status in QUEUED, routineName = run.routineName.takeIf { run.trigger == ROUTINE })
                         },
                         failures = thread.run?.takeIf { it.status == "failed" }
                             ?.let { listOf(RunFailure(it.id, it.botId, it.error ?: FAILED_REPLY, it.retryable == true)) }
@@ -556,7 +564,7 @@ class ThreadStore(
                             if (message.role != MessageRole.BOT) all else sortForShow(all.map { m -> if (event.runId in m.sentDuring) m.copy(belowId = id) else m })
                         },
                         // The bot's message replaces what streamed in so far for its run.
-                        runs = s.runs.map { if (it.runId == event.runId && message.role == MessageRole.BOT) it.copy(text = "", activity = null, calls = if (message.hasSteps) LiveCalls() else it.calls) else it },
+                        runs = s.runs.map { if (it.runId == event.runId && message.role == MessageRole.BOT) it.saved(withSteps = message.hasSteps) else it },
                         failures = if (message.role == MessageRole.USER) emptyList() else s.failures,
                     )
                 }
@@ -578,11 +586,26 @@ class ThreadStore(
                 val waiting = event.type != "run.started"
                 mutableState.update { s ->
                     val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
-                    val next = run.copy(botId = run.botId ?: event.botId, waiting = waiting, userId = payload.string("userId") ?: run.userId)
+                    val trigger = payload.string("trigger")
+                    val next = run.copy(
+                        botId = run.botId ?: event.botId,
+                        waiting = waiting,
+                        userId = payload.string("userId") ?: run.userId,
+                        queued = false,
+                        routineName = if (trigger == null) run.routineName else payload.string("routineName").takeIf { trigger == ROUTINE },
+                    ).let {
+                        when {
+                            // What it was doing ends when it stops for an answer.
+                            waiting -> it.copy(activity = null, wait = null, heardSeq = -1)
+                            // The wait for the usage limit is over.
+                            it.wait is ModelWait.Quota -> it.copy(activity = null, wait = null).heard(it.heardSeq)
+                            else -> it
+                        }
+                    }
                     s.copy(
                         runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next,
                         failures = s.failures.filter { it.runId != runId },
-                        runTriggers = payload.string("trigger")?.let { s.runTriggers + (runId to it) } ?: s.runTriggers,
+                        runTriggers = trigger?.let { s.runTriggers + (runId to it) } ?: s.runTriggers,
                     )
                 }
                 if (waiting && state.value.userId == null) scope.launch { learnUser() }
@@ -591,7 +614,7 @@ class ThreadStore(
                 val runId = event.runId ?: return
                 mutableState.update { s ->
                     val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
-                    val next = progressed(run, payload).copy(waiting = false)
+                    val next = progressed(run, payload).copy(waiting = false).heard(event.seq, thinking = payload.string("thinkingDelta") != null)
                     s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
                 }
             }
@@ -601,7 +624,7 @@ class ThreadStore(
                 mutableState.update { s ->
                     val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
                     if (runId in endedRuns || event.seq <= run.stepsSeq) return@update s
-                    val next = run.copy(calls = run.calls.called(name, payload.string("executionId")), stepsSeq = event.seq)
+                    val next = run.copy(calls = run.calls.called(name, payload.string("executionId")), stepsSeq = event.seq).heard(event.seq)
                     s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
                 }
             }
@@ -856,7 +879,7 @@ class ThreadStore(
                             m.copy(acceptedSeq = result.value.seq.takeIf { m.id == message.id }, sentDuring = during, queued = held && (m.queued || joined.any { it !in m.sentDuring }))
                         },
                         // A typed answer sets the waiting reply going again.
-                        runs = s.runs.map { if (it.runId in runIds) it.copy(waiting = false) else it } + runIds.filter { id -> id !in endedRuns && s.runs.none { it.runId == id } }.map { LiveRun(it, target.botId) },
+                        runs = s.runs.map { if (it.runId in runIds) it.copy(waiting = false) else it } + runIds.filter { id -> id !in endedRuns && s.runs.none { it.runId == id } }.map { LiveRun(it, target.botId, queued = true) },
                         failures = emptyList(),
                     )
                 }
@@ -964,7 +987,7 @@ class ThreadStore(
         when (val result = api.threadsRetry(ThreadsRetryRequest(botId = target.botId, groupId = target.groupId, runId = runId))) {
             is Nadi2Result.Success -> mutableState.update { s ->
                 val id = result.value.runId
-                s.copy(runs = if (id in endedRuns || s.runs.any { it.runId == id }) s.runs else s.runs + LiveRun(id, failure.botId))
+                s.copy(runs = if (id in endedRuns || s.runs.any { it.runId == id }) s.runs else s.runs + LiveRun(id, failure.botId, queued = true))
             }
             is Nadi2Result.Failure -> {
                 mutableState.update { s -> s.copy(failures = s.failures + failure, notice = FailedAction(FailedAction.Kind.RETRY, result.error)) }
@@ -1123,7 +1146,7 @@ class ThreadStore(
          * either side can be ahead.
          */
         private fun caughtUp(known: LiveRun?, fresh: LiveRun, row: LiveRow?, loaded: List<ChatMessage>, cursor: Long): LiveRun {
-            val run = known ?: fresh.copy(text = row?.text.orEmpty(), activity = row?.activity)
+            val run = (known ?: fresh.copy(text = row?.text.orEmpty(), activity = row?.activity, wait = row?.wait)).let { it.copy(heardSeq = maxOf(it.heardSeq, row?.seq ?: -1)) }
             return when {
                 row != null && row.calls.size >= run.calls.calls.size -> run.copy(calls = run.calls.caughtUp(row.calls), stepsSeq = maxOf(run.stepsSeq, cursor))
                 // The reply is saved with its steps; the run only has to end.
@@ -1135,21 +1158,37 @@ class ThreadStore(
         /** Run statuses that mean a bot is still on it. */
         private val ACTIVE = setOf("queued", "leased", "running", "waiting_input", "waiting_takeover")
 
+        /** Those of them the server has not started yet. */
+        private val QUEUED = setOf("queued", "leased")
+
+        /** What starts a routine's runs. */
+        private const val ROUTINE = "routine"
+
+        /** Told of by the event [seq]. A run with nothing to show for it, not even that it is [thinking], was not. */
+        private fun LiveRun.heard(seq: Long, thinking: Boolean = false): LiveRun =
+            copy(heardSeq = if (thinking || text.isNotEmpty() || activity != null || steps.isNotEmpty()) maxOf(heardSeq, seq) else -1)
+
+        /** After the bot's message that replaces what streamed in, [withSteps] when it holds the steps too. */
+        private fun LiveRun.saved(withSteps: Boolean): LiveRun {
+            val calls = if (withSteps) LiveCalls() else calls
+            return copy(text = "", activity = null, wait = null, calls = calls, heardSeq = if (calls.steps.isEmpty()) -1 else heardSeq)
+        }
+
         /**
          * One `thread.progress` payload applied to a run: `delta` appends to the reply, `text` with
          * `streaming` replaces it, `reset` clears it first, and text with `activity` (or without
-         * `streaming`) says what the bot is doing.
+         * `streaming`) says what the bot is doing, or why its model request waits.
          */
         fun progressed(run: LiveRun, payload: JsonObject): LiveRun {
             val text = payload.string("text")
             val delta = payload.string("delta")
             val streaming = payload.bool("streaming")
             val activity = payload.bool("activity")
-            val base = if (payload.bool("reset")) run.copy(text = "", activity = null) else run
+            val base = if (payload.bool("reset")) run.copy(text = "", activity = null, wait = null) else run
             return when {
-                delta != null -> base.copy(text = base.text + delta, activity = null)
-                text != null && streaming && !activity -> base.copy(text = text, activity = null)
-                text != null -> base.copy(activity = text.takeIf { it.isNotBlank() })
+                delta != null -> base.copy(text = base.text + delta, activity = null, wait = null)
+                text != null && streaming && !activity -> base.copy(text = text, activity = null, wait = null)
+                text != null -> base.copy(activity = text.takeIf { it.isNotBlank() }, wait = if (activity && text.isNotBlank()) modelWait(payload) else null)
                 else -> base
             }
         }

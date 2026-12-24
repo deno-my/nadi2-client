@@ -368,7 +368,7 @@ class ThreadSendTest {
         assertEquals("Here is a better plan", store.state.value.runs.single().text)
 
         store.apply(decode(event(6, "thread.progress", """{"reset":true,"text":"Checking","activity":true}""")))
-        assertEquals(LiveRun("r1", "b1", text = "", activity = "Checking"), store.state.value.runs.single())
+        assertEquals(LiveRun("r1", "b1", text = "", activity = "Checking", heardSeq = 6), store.state.value.runs.single())
 
         store.apply(decode(event(7, "thread.message.created", """{"role":"bot","messageId":"m9","blocks":[{"kind":"text","text":"Done"}]}""")))
         assertEquals("Done", store.state.value.messages.single().plainText)
