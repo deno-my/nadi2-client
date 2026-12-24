@@ -74,16 +74,21 @@ class DesktopBillingUiTest {
     @AfterTest
     fun resetMain() = Dispatchers.resetMain()
 
-    private fun page(plan: PlanStatus, formFactor: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
-        val model = BillingViewModel(FakeApi(Nadi2Result.Success(plan), plan), billing, { Nadi2Result.Success(18.4) }, { ServerRoute.entries.toSet() }, PlanSale.Browser, { opened += it }, { null }, CoroutineScope(Dispatchers.Unconfined))
-        model.open()
-        setContent {
-            val state by model.state.collectAsState()
-            Nadi2Theme(darkTheme = false, formFactor = formFactor) {
-                Box(Modifier.requiredSize(900.dp, 768.dp)) { Column(Modifier.verticalScroll(rememberScrollState())) { BillingPageContent(model, state, {}) } }
+    /** Dates are written day first, whatever the computer that runs the tests is set to. */
+    private fun page(plan: PlanStatus, formFactor: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, test: ComposeUiTest.() -> Unit) = withSystemDates("en-MY") {
+        runComposeUiTest {
+            val model = BillingViewModel(FakeApi(Nadi2Result.Success(plan), plan), billing, { Nadi2Result.Success(18.4) }, { ServerRoute.entries.toSet() }, PlanSale.Browser, { opened += it }, { null }, CoroutineScope(Dispatchers.Unconfined))
+            model.open()
+            setContent {
+                val state by model.state.collectAsState()
+                Nadi2Theme(darkTheme = false, formFactor = formFactor) {
+                    FixedDates {
+                        Box(Modifier.requiredSize(900.dp, 768.dp)) { Column(Modifier.verticalScroll(rememberScrollState())) { BillingPageContent(model, state, {}) } }
+                    }
+                }
             }
+            test()
         }
-        test()
     }
 
     @Test
