@@ -16,17 +16,31 @@ actual val pageWebAvailable: Boolean get() = MacWebView.available
 
 /** WebKit's view laid over the window where this box is. */
 @Composable
-actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean) {
+actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, onPaper: (PagePaper?) -> Unit) {
     val web = remember { MacWebView(locked = locked) }
     val density = LocalDensity.current.density
     val covered = LayersOverNativeViews.count > 0
     SideEffect { web.setHidden(covered) }
     LaunchedEffect(html) { web.load(html) }
-    DisposableEffect(web) { onDispose(web::close) }
+    DisposableEffect(web) {
+        onPaper(MacPaper(web))
+        onDispose {
+            onPaper(null)
+            web.close()
+        }
+    }
     Box(
         modifier.onGloballyPositioned {
             val b = it.boundsInWindow()
             web.place(Rect(b.left / density, b.top / density, b.right / density, b.bottom / density))
         },
     )
+}
+
+private class MacPaper(private val web: MacWebView) : PagePaper {
+    override val makesPdf: Boolean = true
+
+    override suspend fun pdf(): ByteArray? = web.pdf()
+
+    override fun print(name: String) = web.print(name)
 }

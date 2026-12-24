@@ -182,6 +182,9 @@ interface FileActions {
      * the platform allows.
      */
     fun share(path: String, name: String, anchor: Rect?)
+
+    /** Opens the share sheet for the web address [url]. Only on a phone with [canShare]; a computer copies links. */
+    fun shareLink(url: String) = Unit
 }
 
 /** The platform's [FileActions]. */

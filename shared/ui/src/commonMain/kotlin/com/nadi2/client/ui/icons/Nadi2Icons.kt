@@ -293,6 +293,17 @@ object Nadi2Icons {
         )
     }
 
+    val Building2: ImageVector by lazy {
+        lucide(
+            "Building2",
+            "M10 12h4",
+            "M10 8h4",
+            "M14 21v-3a2 2 0 0 0-4 0v3",
+            "M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2",
+            "M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16",
+        )
+    }
+
     val Clipboard: ImageVector by lazy {
         lucide(
             "Clipboard",
@@ -419,6 +430,16 @@ object Nadi2Icons {
             "M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6",
             "m21 3-9 9",
             "M15 3h6v6",
+        )
+    }
+
+    val FileDown: ImageVector by lazy {
+        lucide(
+            "FileDown",
+            "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",
+            "M14 2v4a2 2 0 0 0 2 2h4",
+            "M12 18v-6",
+            "m9 15 3 3 3-3",
         )
     }
 
@@ -879,6 +900,15 @@ object Nadi2Icons {
     }
 
     /** Lucide quote: two closing quote marks, on a quoted passage. */
+    val Printer: ImageVector by lazy {
+        lucide(
+            "Printer",
+            "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2",
+            "M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6",
+            "M7 14h10a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1Z",
+        )
+    }
+
     val Quote: ImageVector by lazy {
         lucide(
             "Quote",

@@ -93,6 +93,9 @@ import com.nadi2.client.data.bots.TemplateBot
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.chats.ChatSearch
+import com.nadi2.client.data.chats.SearchTarget
+import com.nadi2.client.data.chats.SpaceOrganization
 import com.nadi2.client.data.links.LinkPreference
 import com.nadi2.client.data.links.TrustedLinks
 import com.nadi2.client.data.memory.AppApiMemory
@@ -111,6 +114,8 @@ import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.serverRoutes
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.ListDensity
+import com.nadi2.client.data.spaces.InviteLink
+import com.nadi2.client.data.spaces.InviteLinksApi
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatApi
 import com.nadi2.client.data.thread.ChatFileCache
@@ -125,6 +130,7 @@ import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.appApiFileUploader
 import com.nadi2.client.data.thread.sideChatStart
 import com.nadi2.client.data.vault.AppApiVault
+import com.nadi2.client.data.vault.VaultBot
 import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.approvals.ApprovalsArea
 import com.nadi2.client.ui.approvals.ApprovalsViewModel
@@ -206,6 +212,10 @@ import com.nadi2.client.ui.resources.settings_close
 import com.nadi2.client.ui.resources.settings_style_request
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.templates_add_from
+import com.nadi2.client.ui.spaces.JoinQuestion
+import com.nadi2.client.ui.spaces.Organizations
+import com.nadi2.client.ui.spaces.SpaceOwnSettings
+import com.nadi2.client.ui.spaces.SwitchFailed
 import com.nadi2.client.ui.speech.Dictation
 import com.nadi2.client.ui.speech.LocalSpeechSpeed
 import com.nadi2.client.ui.speech.LocalVoiceRecorder
@@ -216,6 +226,8 @@ import com.nadi2.client.ui.speech.recordingAvailable
 import com.nadi2.client.ui.speech.speechPlaybackAvailable
 import com.nadi2.client.ui.templates.BotTemplatesFlow
 import com.nadi2.client.ui.templates.BotTemplatesViewModel
+import com.nadi2.client.ui.spaces.SpacesArea
+import com.nadi2.client.ui.spaces.SpacesViewModel
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -292,6 +304,47 @@ fun HomeScreen(
     /** Google's own sign-in on this device, to link it to the account. */
     social: SocialSignIn = SocialSignIn.None,
 ) {
+    val scope = rememberCoroutineScope()
+    val organizations = remember(signedIn) { Organizations(session, preferences, scope) }
+    val organization by organizations.state.collectAsStateWithLifecycle()
+    LaunchedEffect(organizations) { organizations.load() }
+    DisposableEffect(organizations) {
+        onDispose {
+            session.actIn(null)
+            if (session.state.value !is SessionState.SignedIn) organizations.forget()
+        }
+    }
+    // What waits in the composers outlives a look into another organization.
+    val drafts = remember(signedIn) { ChatDrafts(scope) { row -> appApiFileUploader(session.appTransport { row.spaceId }) } }
+    val switched = organization.turn > 0
+    key(organization.turn) {
+        OrganizationHome(
+            session, signedIn, organizations, drafts, settings, if (switched) Destination.CHATS else initialDestination, chatPane, chatPaneHeader, preferences,
+            if (switched) HomeStart(found = organization.target) else start, notifications, commands, sale, purchases, social,
+        )
+    }
+    SwitchFailed(organizations, organization)
+}
+
+/** The home in one organization. Another starts it over, so that nothing read in one shows in the other. */
+@Composable
+private fun OrganizationHome(
+    session: SessionManager,
+    signedIn: SessionState.SignedIn,
+    organizations: Organizations,
+    drafts: ChatDrafts,
+    settings: AppSettingsStore,
+    initialDestination: Destination,
+    chatPane: (@Composable () -> Unit)?,
+    chatPaneHeader: ChatHeader?,
+    preferences: LocalPreferences,
+    start: HomeStart,
+    notifications: AppNotifications,
+    commands: AppCommands,
+    sale: PlanSale,
+    purchases: Int,
+    social: SocialSignIn,
+) {
     // View models live as long as this signed-in session: signing out clears them.
     val owner = remember(signedIn) {
         object : ViewModelStoreOwner {
@@ -362,7 +415,7 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
             Box(if (viewer.request != null || videos.request != null || menus.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
-                HomeContent(session, signedIn, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands, sale, purchases, social)
+                HomeContent(session, signedIn, organizations, drafts, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands, sale, purchases, social)
             }
             if (pages.fullSize) FullSizePage(pages)
             ImageViewerLayer(viewer)
@@ -377,6 +430,8 @@ fun HomeScreen(
 private fun HomeContent(
     session: SessionManager,
     signedIn: SessionState.SignedIn,
+    organizations: Organizations,
+    drafts: ChatDrafts,
     connect: ProviderConnect,
     settings: AppSettingsStore,
     initialDestination: Destination,
@@ -495,7 +550,7 @@ private fun HomeContent(
     var shownSpace by remember { mutableStateOf(preferences.string(SPACE_KEY)) }
     val leftOpen = remember { HashMap<String?, ChatRow?>() }
     // With the unified inbox on, its "All" tab is the one chosen until the person picks a space.
-    var allChats by remember { mutableStateOf(true) }
+    var allChats by remember { mutableStateOf(organizations.state.value.turn == 0) }
     // Asked for each time, as commands are heard by a composition long past.
     fun spaceNow() = state.list.spaces.let { all -> all.firstOrNull { it.spaceId == shownSpace } ?: all.firstOrNull { it.isCurrent } ?: all.firstOrNull() }
     val space = spaceNow()
@@ -506,6 +561,7 @@ private fun HomeContent(
             openChat = leftOpen[id]
             shownSpace = id
             preferences.setString(SPACE_KEY, id)
+            state.list.spaces.firstOrNull { it.spaceId == id }?.let(organizations::follow)
         }
     }
     // From the tabs: a space, or null for "All".
@@ -606,7 +662,6 @@ private fun HomeContent(
     val usageState by usage.state.collectAsStateWithLifecycle()
     LaunchedEffect(destination) { if (destination == Destination.USAGE) usage.open() }
     // How many files a message may carry and how large, as the server says; its defaults until it answers.
-    val drafts = remember(signedIn) { ChatDrafts(scope) { row -> appApiFileUploader(session.appTransport { row.spaceId }) } }
     LaunchedEffect(signedIn) {
         (session.appApi().me() as? Nadi2Result.Success)?.value?.let {
             drafts.limits = AttachmentLimits.of(it.maxUploadSizeBytes, it.maxAttachmentsPerMessage)
@@ -626,6 +681,14 @@ private fun HomeContent(
     val apps = appCards.model
     val appsOpen by apps.open.collectAsState()
     val appsCategory by apps.category.collectAsState()
+    // The unified inbox moves between organizations without starting over.
+    val organization by organizations.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        snapshotFlow { organization.home }.drop(1).collect {
+            noticesModel.checkCredit()
+            apps.refresh()
+        }
+    }
     LaunchedEffect(destination) { if (destination != Destination.CONNECT) apps.forBot(null) }
     SideEffect {
         appCards.openApp = { appId ->
@@ -676,6 +739,33 @@ private fun HomeContent(
             closeArchived()
         }
     }
+    // The bot whose profile opens with its routines, and the one of them to open.
+    var routinesOf by remember { mutableStateOf<String?>(null) }
+    var routineToOpen by remember { mutableStateOf<String?>(null) }
+    // A message to show when its chat opens: the chat's key and the message.
+    var jumpToMessage by remember { mutableStateOf<Pair<Any, String>?>(null) }
+    val finder = remember { ChatSearch({ session.appTransport { it } }, organizations::spacesElsewhere, scope) { organizations.state.value.list.organizations.flatMapTo(HashSet()) { it.pausedSpaceIds } } }
+    val openFound: (SearchTarget) -> Unit = { found ->
+        val row = state.list.botRow(found.botId)
+        if (row != null) {
+            found.messageId?.let { jumpToMessage = row.key to it }
+            openRow(row)
+            destination = Destination.CHATS
+            if (found.routineId != null) {
+                routinesOf = row.id
+                routineToOpen = found.routineId
+                profileBot = row.id
+            }
+        } else if (state.list.spaces.none { it.spaceId == found.spaceId }) {
+            organizations.enter(found.spaceId, found)
+        }
+    }
+    var startFound by remember { mutableStateOf(start.found) }
+    LaunchedEffect(state.list, startFound) {
+        val found = startFound?.takeIf { state.list.botRow(it.botId) != null } ?: return@LaunchedEffect
+        startFound = null
+        openFound(found)
+    }
     // The start chat opens once, as soon as the list has it.
     var startChatPending by remember { mutableStateOf(start.chatWithBot != null) }
     LaunchedEffect(state.list, startChatPending) {
@@ -707,10 +797,9 @@ private fun HomeContent(
     val canReadPages = ServerRoute.READ_PAGE in routes
     // The routine a skill's card asked for, which its bot's profile opens.
     var newRoutine by remember { mutableStateOf<Pair<String, NewRoutine>?>(null) }
-    // A routine run's reply to show when its chat opens: the chat's key and the message.
-    var jumpToMessage by remember { mutableStateOf<Pair<Any, String>?>(null) }
+    var joining by remember { mutableStateOf<InviteLink?>(null) }
     val trusted = remember(routes) { TrustedLinks(session.appTransport(), routes) }
-    val links = ChatLinks(signedIn.config.baseUrl, trusted, openAll = account.chat?.openLinks == true)
+    val links = ChatLinks(signedIn.config.baseUrl, trusted, openAll = account.chat?.openLinks == true, onInvite = { link: InviteLink -> joining = link }.takeIf { ServerRoute.PREVIEW_INVITE in routes })
     val openVoice: (() -> Unit)? = if (ServerRoute.VOICE_SETTINGS in routes) ({
         settingsModel.openPage(SettingsPage.VOICE)
         destination = Destination.SETTINGS
@@ -783,8 +872,6 @@ private fun HomeContent(
         scope.launch { store.refresh() }
         archived.onDeleted(botId)
     }
-    // The bot whose profile opens with its routines, from the first things to do.
-    var routinesOf by remember { mutableStateOf<String?>(null) }
     val profile: @Composable (String, Boolean, Modifier) -> Unit = { botId, wide, modifier ->
         BotProfilePane(
             botsIn(state.list.botRow(botId)?.spaceId),
@@ -795,7 +882,11 @@ private fun HomeContent(
             onArchived = { onArchived(botId) },
             openEdit = editBot == botId,
             openRoutines = routinesOf == botId,
-            onRoutinesOpened = { routinesOf = null },
+            openRoutine = routineToOpen,
+            onRoutinesOpened = {
+                routinesOf = null
+                routineToOpen = null
+            },
             newRoutine = newRoutine?.takeIf { it.first == botId }?.second,
             onNewRoutineOpened = { newRoutine = null },
             onEditOpened = { editBot = null },
@@ -970,10 +1061,42 @@ private fun HomeContent(
         val transport = session.appTransport()
         VoiceSettingsViewModel(VoiceApi(transport), { ReadAloud(ChatApi(transport), it, speechSpeed::value) }, onChanged = { session.consent.forget() })
     }
-    val settingsAreas = remember(voice, routes, memorySettings, approvals, vault, activityLog, accountModel) {
+    val spacesModel = viewModel(key = "spaces-settings") {
+        SpacesViewModel(
+            store, shown = { spaceNow()?.spaceId }, onShow = selectSpace,
+            onRemoved = { gone, next ->
+                leftOpen.remove(gone)
+                if (openChat?.spaceId == gone) {
+                    openChat = null
+                    profileBot = null
+                }
+                if (shownSpace == gone) {
+                    openChat = leftOpen[next]
+                    shownSpace = next
+                    preferences.setString(SPACE_KEY, next)
+                }
+            },
+            ownSettings = { scope ->
+                SpaceOwnSettings(
+                    store.spaces,
+                    vaultOf = { id ->
+                        val bots = { store.state.value.list.spaces.firstOrNull { it.spaceId == id }?.rows.orEmpty().filter { it.kind == ChatRow.Kind.BOT }.map { VaultBot(it.id, it.name, it.color, id) } }
+                        VaultViewModel(
+                            AppApiVault(session.appTransport { id }, bots),
+                            identity = { AccountDataViewModel(AppApiAccountData(session.appTransport()), session::signInAgain, openUrl = {}, it) }, scope = scope,
+                        )
+                    },
+                    memoryOf = { id -> MemorySettingsViewModel({ emptyList() }, { AppApiMemory(session.appTransport { id }) }, AppApiMemoryProvider(session.appTransport { id }, ofSpace = true), scope) },
+                    scope,
+                )
+            },
+        )
+    }
+    val settingsAreas = remember(voice, routes, memorySettings, approvals, vault, activityLog, accountModel, spacesModel) {
         buildMap<SettingsPage, SettingsArea> {
             if (ServerRoute.APPROVAL_RULES in routes) put(SettingsPage.APPROVALS, ApprovalsArea(approvals))
             if (ServerRoute.VAULT in routes) put(SettingsPage.VAULT, VaultArea(vault, accountModel))
+            if (ServerRoute.RENAME_SPACE in routes) put(SettingsPage.SPACES, SpacesArea(spacesModel, accountModel))
             if (ServerRoute.MEMORY in routes) put(SettingsPage.MEMORY, MemorySettingsArea(memorySettings))
             if (ServerRoute.VOICE_SETTINGS in routes) put(SettingsPage.VOICE, VoiceArea(voice, speechSpeed))
             if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
@@ -1059,7 +1182,11 @@ private fun HomeContent(
                             onOpen = {
                                 usage.readLimits()
                                 readReferral()
+                                scope.launch { organizations.load() }
                             },
+                            organizations = organization.choices,
+                            organization = organization.active,
+                            onOrganization = organizations::switch,
                             onInvite = invite,
                             onCredit = {
                                 settingsModel.openPage(SettingsPage.BILLING)
@@ -1130,6 +1257,9 @@ private fun HomeContent(
                                         onOpenChat = showChat,
                                         searchFocus = searchFocus,
                                         focusSearch = focusSearch,
+                                        finder = finder,
+                                        organization = organization.active?.let { SpaceOrganization(it.id, it.name) },
+                                        onOpenFound = openFound,
                                         archivedCount = archivedState.bots.inSpace(space?.spaceId).size,
                                         onOpenArchived = openArchived,
                                         onEditProfile = { row ->
@@ -1220,6 +1350,9 @@ private fun HomeContent(
                             },
                             onAppConnect = { destination = Destination.CONNECT },
                             onOpenChat = openRow,
+                            finder = finder,
+                            organization = organization.active?.let { SpaceOrganization(it.id, it.name) },
+                            onOpenFound = openFound,
                             onEditProfile = {
                                 profileBot = it.id
                                 editBot = it.id
@@ -1271,7 +1404,7 @@ private fun HomeContent(
                 // A saved page open in the chat goes back to the chat first.
                 swipes = pages?.request == null || phonePages.last().id != open?.key,
             )
-            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels) {
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels, organizations = organizations) {
                 PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
             }
             // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.
@@ -1280,6 +1413,13 @@ private fun HomeContent(
     }
 
     SignOutQuestion(settingsModel, settingsState)
+    joining?.let { link ->
+        val invites = remember { InviteLinksApi(session.appTransport()) }
+        JoinQuestion(invites, link, onJoined = {
+            joining = null
+            organizations.enter(it)
+        }, onDismiss = { joining = null })
+    }
     referral?.takeIf { inviting }?.let { InviteFriend(it, onDismiss = { inviting = false }) }
     ZoneDialog(notices, noticesModel::switchZone, noticesModel::keepZone)
     deleting?.let { row ->
@@ -1713,6 +1853,8 @@ data class HomeStart(
     val profileOfBot: String? = null,
     /** Open the New bot form. */
     val newBot: Boolean = false,
+    /** Open something a search found in another organization, once the list has its chat. */
+    val found: SearchTarget? = null,
 )
 
 /** How long a tapped notification waits for the list to have its chat. */

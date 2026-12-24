@@ -22,12 +22,10 @@ import com.nadi2.client.ui.resources.home_delete_section_body
 import com.nadi2.client.ui.resources.home_delete_section_title
 import com.nadi2.client.ui.resources.home_new_section
 import com.nadi2.client.ui.resources.home_new_section_body
-import com.nadi2.client.ui.resources.home_new_space
-import com.nadi2.client.ui.resources.home_new_space_body
 import com.nadi2.client.ui.resources.home_rename
 import com.nadi2.client.ui.resources.home_rename_section
 import com.nadi2.client.ui.resources.home_section_name
-import com.nadi2.client.ui.resources.home_space_name
+import com.nadi2.client.ui.spaces.NewSpaceQuestion
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -82,21 +80,20 @@ internal fun ListQuestionDialog(
             stringResource(Res.string.home_rename_section), stringResource(Res.string.home_section_name), stringResource(Res.string.home_rename), onDone,
             initial = question.section.name,
         ) { store.renameSection(spaceId, question.section.id, it) }
-        ListQuestion.NewSpace -> NameQuestion(
-            stringResource(Res.string.home_new_space), stringResource(Res.string.home_space_name), stringResource(Res.string.home_create), onDone,
-            message = stringResource(Res.string.home_new_space_body),
-        ) { name -> store.createSpace(name).also { if (it is Nadi2Result.Success && it.value.isNotEmpty()) onSpaceMade(it.value) } }
+        ListQuestion.NewSpace -> NewSpaceQuestion(store, spaceId, onDone, onSpaceMade)
     }
 }
 
+/** Asks for a name and sends it, which keeps the question open until the server has taken it. */
 @Composable
-private fun NameQuestion(
+internal fun NameQuestion(
     title: String,
     label: String,
     confirmLabel: String,
     onDone: () -> Unit,
     message: String? = null,
     initial: String = "",
+    onSent: () -> Unit = onDone,
     send: suspend (String) -> Nadi2Result<*>,
 ) {
     val scope = rememberCoroutineScope()
@@ -109,7 +106,7 @@ private fun NameQuestion(
             scope.launch {
                 failed = send(name) as? Nadi2Result.Failure
                 busy = false
-                if (failed == null) onDone()
+                if (failed == null) onSent()
             }
         },
         onDismiss = onDone, message = message, initial = initial, busy = busy, error = failed?.error?.userText(),

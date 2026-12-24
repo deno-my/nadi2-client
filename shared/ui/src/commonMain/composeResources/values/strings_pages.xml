@@ -13,4 +13,7 @@
     <string name="page_browser">Open in browser</string>
     <string name="page_no_view">Pages open in your browser on this computer.</string>
     <string name="page_preview_failed">This page couldn't load</string>
+    <string name="page_pdf">Download PDF</string>
+    <string name="page_pdf_failed">The PDF could not be made. Try again.</string>
+    <string name="page_print">Print</string>
 </resources>

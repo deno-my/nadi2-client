@@ -113,7 +113,7 @@ fun RoutineEditorPage(
     val state by viewModel.state.collectAsState()
     val context by viewModel.context.collectAsState()
     LaunchedEffect(Unit) { viewModel.loadContext() }
-    val opened = remember(step) { step.routineId?.let { viewModel.store.routine(it) } }
+    val opened = remember(step, state.loaded) { step.routineId?.let { viewModel.store.routine(it) } }
     if (step.routineId != null && opened == null) {
         // Opened before the list arrived, or deleted meanwhile.
         LaunchedEffect(state.loaded, state.routines) {

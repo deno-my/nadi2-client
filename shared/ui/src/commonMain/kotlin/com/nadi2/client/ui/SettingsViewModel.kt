@@ -8,6 +8,7 @@ import com.nadi2.client.data.settings.Appearance
 import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.home_spaces
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_account
@@ -79,6 +80,7 @@ enum class SettingsPage(val title: StringResource) {
     MODELS(Res.string.settings_models),
     APPROVALS(Res.string.settings_approvals),
     VAULT(Res.string.settings_vault),
+    SPACES(Res.string.home_spaces),
     MEMORY(Res.string.settings_memory),
     VOICE(Res.string.settings_voice),
     BILLING(Res.string.settings_billing),
@@ -98,7 +100,7 @@ enum class SettingsPage(val title: StringResource) {
 val DesktopSettingsPages: List<SettingsPage> = SettingsPage.entries - setOf(SettingsPage.ACCOUNT, SettingsPage.USAGE, SettingsPage.ARTIFACTS)
 
 /** The sections only a server that has them for an app can show; [SettingsUiState.served] are those. */
-val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.ACTIVITY_LOG)
+val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.SPACES, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.ACTIVITY_LOG)
 
 /** A page over a phone's General. */
 enum class GeneralPage { LANGUAGE, TIME_ZONE }

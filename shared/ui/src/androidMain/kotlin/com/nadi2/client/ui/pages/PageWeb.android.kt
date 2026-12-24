@@ -2,6 +2,8 @@ package com.nadi2.client.ui.pages
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -15,7 +17,7 @@ actual val pageWebAvailable: Boolean = true
 /** A page's own scripts run, as its charts and buttons need them; it reaches nothing of the app. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean) {
+actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, onPaper: (PagePaper?) -> Unit) {
     AndroidView(
         factory = { context ->
             WebView(context).apply {
@@ -32,6 +34,7 @@ actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean) {
                         return true
                     }
                 }
+                onPaper(AndroidPaper(this))
             }
         },
         modifier = modifier,
@@ -41,6 +44,21 @@ actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean) {
                 web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
             }
         },
-        onRelease = WebView::destroy,
+        onRelease = {
+            onPaper(null)
+            it.destroy()
+        },
     )
+}
+
+/** Android's print screen, which can also save a PDF. */
+private class AndroidPaper(private val web: WebView) : PagePaper {
+    override val makesPdf: Boolean = false
+
+    override suspend fun pdf(): ByteArray? = null
+
+    override fun print(name: String) {
+        val printing = web.context.getSystemService(PrintManager::class.java) ?: return
+        printing.print(name, web.createPrintDocumentAdapter(name), PrintAttributes.Builder().build())
+    }
 }

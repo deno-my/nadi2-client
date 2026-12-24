@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings, Spaces, and the questions about a Space. Malay is in values-ms. -->
+<resources>
+    <string name="spaces_apart">Spaces keep work apart. Bots, chats, memory and computers never cross between them.</string>
+    <string name="spaces_name">Name</string>
+    <string name="spaces_rename">Rename Space</string>
+    <string name="spaces_delete">Delete Space</string>
+    <string name="spaces_delete_title">Delete %1$s?</string>
+    <plurals name="spaces_delete_bots_title">
+        <item quantity="one">Delete %1$s and its %2$d bot?</item>
+        <item quantity="other">Delete %1$s and its %2$d bots?</item>
+    </plurals>
+    <string name="spaces_delete_body">This cannot be undone.</string>
+    <string name="spaces_use_title">What can this Space use?</string>
+    <string name="spaces_use_skills">Skills</string>
+    <string name="spaces_use_plugins">Plugins</string>
+    <string name="spaces_use_servers">MCP servers</string>
+    <string name="spaces_continue">Continue</string>
+    <string name="spaces_organization">Organization</string>
+    <string name="spaces_switch_failed">Could not switch Spaces</string>
+    <string name="spaces_members">Members</string>
+    <string name="spaces_owner">Owner</string>
+    <string name="spaces_external">External</string>
+    <string name="spaces_invite">Invite</string>
+    <string name="spaces_invite_email">Invite by email</string>
+    <string name="spaces_invite_copy">Copy invite link</string>
+    <string name="spaces_invite_share">Share invite link</string>
+    <string name="spaces_invite_copied">Link copied</string>
+    <string name="spaces_invite_sent">Invitation sent</string>
+    <string name="spaces_invite_cancel">Cancel open invites</string>
+    <string name="spaces_invite_outside">Not in %1$s. They'll only see this Space.</string>
+    <string name="spaces_email">Email</string>
+    <string name="spaces_join">Join %1$s</string>
+    <string name="spaces_join_invited">%1$s invited you</string>
+    <string name="spaces_join_sees">Everyone here sees its chats, bots and memory</string>
+    <string name="spaces_join_private">Your other Spaces stay private</string>
+    <string name="spaces_join_accounts">Bots use the accounts of whoever messages them</string>
+    <string name="spaces_link_gone">This invite link is no longer valid.</string>
+    <string name="spaces_join_gone">This invitation is no longer valid.</string>
+    <string name="spaces_own_settings">Settings for this Space</string>
+    <string name="spaces_as_account">Same as your account</string>
+    <string name="spaces_customize">Customize</string>
+    <string name="spaces_use_account">Use account settings</string>
+    <string name="spaces_drop_vault">Delete this Space's credentials?</string>
+    <string name="spaces_drop_provider">Disconnect this Space's memory provider?</string>
+</resources>

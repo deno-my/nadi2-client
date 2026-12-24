@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tetapan, Ruang, dan soalan tentang sesuatu Ruang. -->
+<resources>
+    <string name="spaces_apart">Ruang mengasingkan kerja. Bot, sembang, memori dan komputer tidak pernah merentas antara satu sama lain.</string>
+    <string name="spaces_name">Nama</string>
+    <string name="spaces_rename">Namakan semula Ruang</string>
+    <string name="spaces_delete">Padam Ruang</string>
+    <string name="spaces_delete_title">Padam %1$s?</string>
+    <plurals name="spaces_delete_bots_title">
+        <item quantity="other">Padam %1$s dan %2$d botnya?</item>
+    </plurals>
+    <string name="spaces_delete_body">Tindakan ini tidak boleh dibuat asal.</string>
+    <string name="spaces_use_title">Apa yang boleh digunakan oleh Ruang ini?</string>
+    <string name="spaces_use_skills">Skill</string>
+    <string name="spaces_use_plugins">Plugin</string>
+    <string name="spaces_use_servers">Pelayan MCP</string>
+    <string name="spaces_continue">Teruskan</string>
+    <string name="spaces_organization">Organisasi</string>
+    <string name="spaces_switch_failed">Tidak dapat menukar Ruang</string>
+    <string name="spaces_members">Ahli</string>
+    <string name="spaces_owner">Pemilik</string>
+    <string name="spaces_external">Luaran</string>
+    <string name="spaces_invite">Jemput</string>
+    <string name="spaces_invite_email">Jemput melalui email</string>
+    <string name="spaces_invite_copy">Salin pautan jemputan</string>
+    <string name="spaces_invite_share">Kongsi pautan jemputan</string>
+    <string name="spaces_invite_copied">Pautan disalin</string>
+    <string name="spaces_invite_sent">Jemputan dihantar</string>
+    <string name="spaces_invite_cancel">Batalkan jemputan yang masih terbuka</string>
+    <string name="spaces_invite_outside">Bukan dalam %1$s. Mereka hanya akan nampak Ruang ini.</string>
+    <string name="spaces_email">Email</string>
+    <string name="spaces_join">Sertai %1$s</string>
+    <string name="spaces_join_invited">%1$s menjemput anda</string>
+    <string name="spaces_join_sees">Semua orang di sini nampak sembang, bot dan memorinya</string>
+    <string name="spaces_join_private">Ruang anda yang lain kekal peribadi</string>
+    <string name="spaces_join_accounts">Bot menggunakan akaun sesiapa yang menghantar mesej kepadanya</string>
+    <string name="spaces_link_gone">Pautan jemputan ini tidak lagi sah.</string>
+    <string name="spaces_join_gone">Jemputan ini tidak lagi sah.</string>
+    <string name="spaces_own_settings">Tetapan untuk Ruang ini</string>
+    <string name="spaces_as_account">Sama seperti akaun anda</string>
+    <string name="spaces_customize">Suaikan</string>
+    <string name="spaces_use_account">Guna tetapan akaun</string>
+    <string name="spaces_drop_vault">Padam kelayakan Ruang ini?</string>
+    <string name="spaces_drop_provider">Putuskan sambungan penyedia memori Ruang ini?</string>
+</resources>

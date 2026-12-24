@@ -41,12 +41,14 @@ import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.files.rememberFileActions
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copied
 import com.nadi2.client.ui.resources.invite_copy
 import com.nadi2.client.ui.resources.invite_earned
 import com.nadi2.client.ui.resources.invite_link
+import com.nadi2.client.ui.resources.invite_share
 import com.nadi2.client.ui.resources.invite_they_get
 import com.nadi2.client.ui.resources.invite_title
 import com.nadi2.client.ui.resources.invite_you_get
@@ -105,7 +107,9 @@ private fun ColumnScope.InviteContent(referral: Referral) {
             .then(if (desktop) Modifier.hairline(colors.input, shape) else Modifier.background(colors.secondary)).padding(horizontal = 14.dp),
         contentAlignment = Alignment.CenterStart,
     ) { SelectionContainer { Text(referral.url, Modifier.semantics { contentDescription = "$link: ${referral.url}" }, color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
-    FormButton(stringResource(if (copied) Res.string.chat_copied else Res.string.invite_copy), {
+    val actions = rememberFileActions()
+    if (!desktop && actions.canShare) FormButton(stringResource(Res.string.invite_share), { actions.shareLink(referral.url) }, mark = Nadi2Icons.Share)
+    else FormButton(stringResource(if (copied) Res.string.chat_copied else Res.string.invite_copy), {
         clipboard.setText(AnnotatedString(referral.url))
         copied = true
     }, mark = if (copied) Nadi2Icons.Check else Nadi2Icons.Copy)

@@ -87,7 +87,9 @@ import com.nadi2.client.ui.resources.settings_vault
 import com.nadi2.client.ui.resources.settings_version
 import com.nadi2.client.ui.resources.settings_voice
 import com.nadi2.client.ui.resources.sharing_title
+import com.nadi2.client.ui.resources.spaces_organization
 import com.nadi2.client.ui.resources.usage_credit
+import com.nadi2.client.ui.spaces.Organizations
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -102,7 +104,7 @@ enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, va
     MODEL(Res.string.settings_models, Nadi2Icons.Cpu, SettingsPage.MODELS),
     APPROVALS(Res.string.settings_approvals, Nadi2Icons.ShieldCheck, SettingsPage.APPROVALS),
     VAULT(Res.string.settings_vault, Nadi2Icons.KeyRound, SettingsPage.VAULT),
-    SPACES(Res.string.home_spaces, Nadi2Icons.LayoutGrid),
+    SPACES(Res.string.home_spaces, Nadi2Icons.LayoutGrid, SettingsPage.SPACES),
     MEMORY(Res.string.settings_memory, Nadi2Icons.Brain, SettingsPage.MEMORY),
     VOICE(Res.string.settings_voice, Nadi2Icons.Volume, SettingsPage.VOICE),
     COMPUTERS(Res.string.settings_computers, Nadi2Icons.Monitor),
@@ -203,7 +205,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
     add(
         PhonePage("settings") {
             SheetPage(stringResource(Res.string.settings_title), onBack = null, onClose = close) {
-                SettingsHome(state, usageState, viewModel::openRow, viewModel::requestSignOut, models.onInvite)
+                SettingsHome(state, usageState, viewModel::openRow, viewModel::requestSignOut, models.onInvite, models.organizations)
             }
         },
     )
@@ -342,9 +344,10 @@ private fun SheetButton(icon: ImageVector, label: String, iconSize: Dp, modifier
 
 /** The first page: who is signed in, the sections, Sign out, and the app with its version. */
 @Composable
-private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (PhoneSettingsRow) -> Unit, onSignOut: () -> Unit, onInvite: (() -> Unit)?) {
+private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (PhoneSettingsRow) -> Unit, onSignOut: () -> Unit, onInvite: (() -> Unit)?, organizations: Organizations?) {
     val colors = Nadi2Theme.colors
     ProfileCard(state.account) { onOpen(PhoneSettingsRow.PROFILE) }
+    organizations?.let { OrganizationSection(it) }
     if (usage.hasLimits) SettingsSection(null) { custom { LimitRows(usage, { onOpen(PhoneSettingsRow.BILLING) }, { onOpen(PhoneSettingsRow.USAGE) }) } }
     PhoneSettingsGroups.forEach { group ->
         val titles = group.map { stringResource(it.title) }
@@ -367,6 +370,19 @@ private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (P
     Column(Modifier.fillMaxWidth().padding(vertical = Nadi2Spacing.sm), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BrandMark(52.dp, Modifier.clearAndSetSemantics {})
         Text(stringResource(Res.string.settings_version, AppInfo.NAME, appVersion()), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+    }
+}
+
+/** The organizations to choose from, where there are several. */
+@Composable
+private fun OrganizationSection(organizations: Organizations) {
+    val state by organizations.state.collectAsStateWithLifecycle()
+    LaunchedEffect(organizations) { organizations.load() }
+    if (state.choices.isNotEmpty()) SettingsSection(stringResource(Res.string.spaces_organization)) {
+        for (each in state.choices) {
+            val current = each.id == state.active?.id
+            choice(each.name, current, unread = each.hasUnread && !current) { organizations.switch(each) }
+        }
     }
 }
 

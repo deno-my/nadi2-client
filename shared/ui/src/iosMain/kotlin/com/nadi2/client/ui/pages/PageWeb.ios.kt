@@ -8,9 +8,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitView
 import com.nadi2.client.ui.artifacts.htmlPreviewAllows
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.readValue
+import kotlinx.cinterop.usePinned
+import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGRectZero
+import platform.Foundation.NSMakeRange
+import platform.Foundation.NSMutableData
+import platform.Foundation.NSValue
+import platform.Foundation.setValue
 import platform.UIKit.UIApplication
+import platform.UIKit.UIGraphicsBeginPDFContextToData
+import platform.UIKit.UIGraphicsBeginPDFPage
+import platform.UIKit.UIGraphicsEndPDFContext
+import platform.UIKit.UIGraphicsGetPDFContextBounds
+import platform.UIKit.UIPrintInfo
+import platform.UIKit.UIPrintInteractionController
+import platform.UIKit.UIPrintPageRenderer
+import platform.UIKit.valueWithCGRect
+import platform.UIKit.viewPrintFormatter
 import platform.WebKit.WKNavigationAction
 import platform.WebKit.WKNavigationActionPolicy
 import platform.WebKit.WKNavigationDelegateProtocol
@@ -19,17 +35,23 @@ import platform.WebKit.WKWebView
 import platform.WebKit.WKWebViewConfiguration
 import platform.WebKit.WKWebsiteDataStore
 import platform.darwin.NSObject
+import platform.posix.memcpy
 
 actual val pageWebAvailable: Boolean = true
 
 @Composable
-actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean) {
+actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, onPaper: (PagePaper?) -> Unit) {
     // The web view holds its delegate weakly.
     val links = remember { LinksOutside(locked) }
     UIKitView(
         factory = {
-            WKWebView(CGRectZero.readValue(), WKWebViewConfiguration().apply { websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore() }).apply {
+            WKWebView(CGRectZero.readValue(), WKWebViewConfiguration().apply {
+                websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore()
+                // On paper the page keeps its colours.
+                preferences.shouldPrintBackgrounds = true
+            }).apply {
                 navigationDelegate = links
+                onPaper(IosPaper(this))
             }
         },
         modifier = modifier,
@@ -39,6 +61,7 @@ actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean) {
                 web.loadHTMLString(html, baseURL = null)
             }
         },
+        onRelease = { onPaper(null) },
     )
 }
 
@@ -64,5 +87,47 @@ private class LinksOutside(private val locked: Boolean) : NSObject(), WKNavigati
             UIApplication.sharedApplication.openURL(url, options = emptyMap<Any?, Any>(), completionHandler = null)
         }
         decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyCancel)
+    }
+}
+
+/** The points of an A4 sheet, and the margin left on each side of it. */
+private const val SHEET_WIDTH = 595.2
+private const val SHEET_HEIGHT = 841.8
+private const val SHEET_MARGIN = 28.0
+
+private class IosPaper(private val web: WKWebView) : PagePaper {
+    override val makesPdf: Boolean = true
+
+    override suspend fun pdf(): ByteArray? {
+        val sheet = CGRectMake(0.0, 0.0, SHEET_WIDTH, SHEET_HEIGHT)
+        val renderer = UIPrintPageRenderer()
+        renderer.addPrintFormatter(web.viewPrintFormatter(), startingAtPageAtIndex = 0)
+        // Only the print screen sets these otherwise, and they can be set by name alone.
+        renderer.setValue(NSValue.valueWithCGRect(sheet), forKey = "paperRect")
+        renderer.setValue(
+            NSValue.valueWithCGRect(CGRectMake(SHEET_MARGIN, SHEET_MARGIN, SHEET_WIDTH - 2 * SHEET_MARGIN, SHEET_HEIGHT - 2 * SHEET_MARGIN)),
+            forKey = "printableRect",
+        )
+        val pages = renderer.numberOfPages
+        if (pages <= 0) return null
+        val data = NSMutableData()
+        UIGraphicsBeginPDFContextToData(data, sheet, null)
+        renderer.prepareForDrawingPages(NSMakeRange(0u, pages.toULong()))
+        for (page in 0 until pages) {
+            UIGraphicsBeginPDFPage()
+            renderer.drawPageAtIndex(page, inRect = UIGraphicsGetPDFContextBounds())
+        }
+        UIGraphicsEndPDFContext()
+        val bytes = ByteArray(data.length.toInt())
+        if (bytes.isEmpty()) return null
+        bytes.usePinned { memcpy(it.addressOf(0), data.bytes, data.length) }
+        return bytes
+    }
+
+    override fun print(name: String) {
+        val screen = UIPrintInteractionController.sharedPrintController
+        screen.printInfo = UIPrintInfo.printInfo().apply { jobName = name }
+        screen.printFormatter = web.viewPrintFormatter()
+        screen.presentAnimated(true, completionHandler = null)
     }
 }

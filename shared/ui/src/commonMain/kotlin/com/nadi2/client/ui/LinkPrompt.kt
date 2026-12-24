@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.links.LinkTarget
 import com.nadi2.client.data.links.TrustedLinks
 import com.nadi2.client.data.links.WebLink
+import com.nadi2.client.data.spaces.InviteLink
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.DialogSurface
 import com.nadi2.client.ui.components.Nadi2Button
@@ -49,7 +50,13 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /** How links from chats open: the [server]'s own at once, others after a question unless [openAll] or the site is trusted. */
-class ChatLinks(val server: String, val trusted: TrustedLinks, val openAll: Boolean)
+class ChatLinks(
+    val server: String,
+    val trusted: TrustedLinks,
+    val openAll: Boolean,
+    /** Takes an invitation in the app; null where the server's own page does. */
+    val onInvite: ((InviteLink) -> Unit)? = null,
+)
 
 /** The signed-in session's [ChatLinks]; null in previews and tests, where links just open. */
 val LocalChatLinks = staticCompositionLocalOf<ChatLinks?> { null }
@@ -67,6 +74,8 @@ internal fun LinkPrompt(content: @Composable () -> Unit) {
         object : UriHandler {
             override fun openUri(uri: String) {
                 val open = { url: String -> runCatching { browser.openUri(url) }; Unit }
+                val invited = latest.onInvite
+                if (invited != null) InviteLink.of(uri, latest.server)?.let { return invited(it) }
                 when (val target = LinkTarget.of(uri, latest.server)) {
                     null -> Unit
                     is LinkTarget.Direct -> open(target.url)

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -13,13 +14,19 @@ import androidx.compose.ui.test.runComposeUiTest
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.pages.SavedPage
+import com.nadi2.client.data.thread.ChatFileCache
+import com.nadi2.client.data.thread.MemoryFileCacheDisk
 import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.ui.files.ChatFiles
+import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.pages.PageHost
 import com.nadi2.client.ui.pages.PagePanel
+import com.nadi2.client.ui.pages.PagePaper
 import com.nadi2.client.ui.pages.PageRequest
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -68,5 +75,50 @@ class PagesUiTest {
         onNodeWithContentDescription("Close page").performClick()
         assertNull(host.request)
         assertEquals(2, reads)
+    }
+
+    private class FakePaper(override val makesPdf: Boolean = true) : PagePaper {
+        val printed = CopyOnWriteArrayList<String>()
+
+        override suspend fun pdf(): ByteArray? = null
+
+        override fun print(name: String) {
+            printed += name
+        }
+    }
+
+    private fun ComposeUiTest.openPage(paper: PagePaper?, notices: MutableList<String> = mutableListOf()) {
+        val host = PageHost { Nadi2Result.Success(SavedPage(it.pageId, "Plan for the week", "<p>Hi</p>")) }
+        host.open(PageRequest("p1", "Weekly plan", null))
+        val files = ChatFiles(ChatFileCache(MemoryFileCacheDisk(), { _, _, _ -> Nadi2Result.Success("text/html") }))
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP, reduceMotion = true) {
+                CompositionLocalProvider(LocalChatFiles provides files) { PagePanel(host, { notices += it }) }
+            }
+        }
+        waitForIdle()
+        host.paper = paper
+        waitForIdle()
+    }
+
+    @Test
+    fun aPagePrintsUnderItsTitleAndSaysWhenNoPdfCanBeMade() = runComposeUiTest {
+        val paper = FakePaper()
+        val notices = CopyOnWriteArrayList<String>()
+        openPage(paper, notices)
+        onNodeWithContentDescription("Print").performClick()
+        assertEquals(listOf("Plan for the week"), paper.printed)
+        onNodeWithContentDescription("Download PDF").performClick()
+        waitForIdle()
+        assertEquals(listOf("The PDF could not be made. Try again."), notices)
+        onNodeWithContentDescription("Download PDF").assertIsEnabled()
+    }
+
+    @Test
+    fun aPageOffersOnlyWhatItsViewCanDo() = runComposeUiTest {
+        openPage(FakePaper(makesPdf = false))
+        onNodeWithContentDescription("Print").assertExists()
+        onNodeWithContentDescription("Download PDF").assertDoesNotExist()
+        onNodeWithContentDescription("Download page").assertExists()
     }
 }

@@ -39,11 +39,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import com.nadi2.client.ui.findMarked
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
@@ -118,7 +116,7 @@ fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             above?.invoke()
-            if (above == null || text.isNotBlank()) Text(AnnotatedString(text).findMarked(0), color = colors.foreground, style = Nadi2Theme.type.body)
+            if (above == null || text.isNotBlank()) Text(remember(text, colors) { withWebAddresses(text, colors.foreground) }.findMarked(0), color = colors.foreground, style = Nadi2Theme.type.body)
         }
     }
 }
@@ -216,13 +214,14 @@ fun inlineMarkdown(source: String): AnnotatedString {
 
 /**
  * The inline marks a message line uses: `**bold**`, `` `code` `` (with a space either side, which
- * pads its grey background), `[label](url)` and maths ([mathAt]), which keeps its source as its
- * text. A mark without its closing half stays as text.
+ * pads its grey background), `[label](url)`, a web address written out and maths ([mathAt]), which
+ * keeps its source as its text. A mark without its closing half stays as text.
  */
 internal fun parseInlineMarkdown(source: String, colors: Nadi2Colors, mono: FontFamily): AnnotatedString = buildAnnotatedString {
     var i = 0
     while (i < source.length) {
         val math = mathAt(source, i)
+        val address = webAddressEnd(source, i)
         when {
             math != null -> {
                 appendFormula(math, source.substring(i, math.end))
@@ -253,10 +252,14 @@ internal fun parseInlineMarkdown(source: String, colors: Nadi2Colors, mono: Font
                 withLink(
                     androidx.compose.ui.text.LinkAnnotation.Url(
                         url,
-                        TextLinkStyles(SpanStyle(color = colors.link, textDecoration = TextDecoration.Underline)),
+                        linkStyles(colors.link),
                     ),
                 ) { append(label) }
                 i = end + 1
+            }
+            address != null -> {
+                append(withWebAddresses(source.substring(i, address), colors.link))
+                i = address
             }
             else -> {
                 append(source[i])

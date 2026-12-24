@@ -74,7 +74,7 @@ data class MemoryProviderConfig(
 /** What a form sends: its settings, with the secrets apart. */
 data class ProviderSubmission(val settings: Map<String, String>, val credentials: Map<String, String>)
 
-/** Connects the account to a memory service of its own. */
+/** Connects the account, or one space, to a memory service of its own. */
 interface MemoryProviderApi {
     suspend fun options(): Nadi2Result<List<MemoryProviderOption>>
 
@@ -90,13 +90,17 @@ interface MemoryProviderApi {
     suspend fun disconnect(): Nadi2Result<Unit>
 }
 
-/** [MemoryProviderApi] over the App API, on a server with [com.nadi2.client.data.ServerRoute.MEMORY]. */
-class AppApiMemoryProvider(private val transport: AppApiTransport) : MemoryProviderApi {
+/**
+ * [MemoryProviderApi] over the App API, on a server with [com.nadi2.client.data.ServerRoute.MEMORY].
+ * With [ofSpace] it is about the space [transport] acts in, whose owner alone may ask, and not the account.
+ */
+class AppApiMemoryProvider(private val transport: AppApiTransport, ofSpace: Boolean = false) : MemoryProviderApi {
+    private val whose = if (ofSpace) "space" else "account"
     private val config: KSerializer<MemoryProviderConfig?> = MemoryProviderConfig.serializer().nullable
 
     override suspend fun options() = transport.get("/memory-provider/options", emptyList(), ListSerializer(MemoryProviderOption.serializer()))
 
-    override suspend fun connected() = transport.get("/memory-provider", listOf("scope" to "account"), config)
+    override suspend fun connected() = transport.get("/memory-provider", listOf("scope" to whose), config)
 
     override suspend fun connect(provider: String, form: ProviderSubmission, scope: String) =
         post("/memory-provider", mapOf("provider" to JsonPrimitive(provider), "defaultMemoryScope" to JsonPrimitive(scope)) + form.json(), config)
@@ -112,7 +116,7 @@ class AppApiMemoryProvider(private val transport: AppApiTransport) : MemoryProvi
     private fun Map<String, String>.json() = JsonObject(mapValues { JsonPrimitive(it.value) })
 
     private suspend fun <T> post(path: String, body: Map<String, JsonElement>, answer: KSerializer<T>): Nadi2Result<T> =
-        transport.send("POST", path, emptyList(), JsonObject(mapOf("scope" to JsonPrimitive("account")) + body), JsonObject.serializer(), answer)
+        transport.send("POST", path, emptyList(), JsonObject(mapOf("scope" to JsonPrimitive(whose)) + body), JsonObject.serializer(), answer)
 }
 
 /** The rules of a provider's form: which fields show, what is wrong with one, and what is sent. */

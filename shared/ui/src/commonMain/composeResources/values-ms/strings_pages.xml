@@ -13,4 +13,7 @@
     <string name="page_browser">Buka dalam pelayar</string>
     <string name="page_no_view">Halaman dibuka dalam pelayar pada komputer ini.</string>
     <string name="page_preview_failed">Halaman ini tidak dapat dimuatkan</string>
+    <string name="page_pdf">Muat turun PDF</string>
+    <string name="page_pdf_failed">PDF tidak dapat dibuat. Cuba lagi.</string>
+    <string name="page_print">Cetak</string>
 </resources>

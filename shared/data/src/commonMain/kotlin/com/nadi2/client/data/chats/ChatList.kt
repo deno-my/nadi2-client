@@ -61,6 +61,11 @@ data class ChatSpace(
     val hasGuests: Boolean = false,
     /** Others are in it; null when the server does not say. */
     val shared: Boolean? = null,
+    /** The person may rename it, or delete it. */
+    val canRename: Boolean = false,
+    val canDelete: Boolean = false,
+    /** How many bots it has, archived ones too. */
+    val botCount: Int = 0,
 ) {
     /** How many chats have something new. A snoozed chat counts once it is back. */
     fun unread(now: Instant): Int = rows.count { it.unread && !it.isSnoozed(now) }
@@ -109,13 +114,14 @@ data class ChatList(val spaces: List<ChatSpace>) {
         val EMPTY = ChatList(emptyList())
 
         /**
-         * Builds the list from `GET /spaces`, the current space first. In
+         * Builds the list from `GET /spaces`, the current space first in an organization. In
          * each space, bots and groups are mixed, pinned chats first, then the most recent. Bots
          * another bot created (those with a `parentBotId`) are listed like any other bot, as on the web.
          */
         fun from(response: SpacesListResponse): ChatList {
             val currentId = response.current.id
-            val spaces = response.spaces.sortedBy { if (it.id == currentId) 0 else 1 }
+            // Those of several organizations keep their places, whichever organization is in use.
+            val spaces = if (response.spaces.any { it.inboxOrganization != null }) response.spaces else response.spaces.sortedBy { if (it.id == currentId) 0 else 1 }
             return ChatList(spaces.map { space ->
                 val bots = space.bots.map { bot ->
                     ChatRow(
@@ -163,6 +169,9 @@ data class ChatList(val spaces: List<ChatSpace>) {
                     organization = space.inboxOrganization?.let { SpaceOrganization(it.id, it.name) },
                     hasGuests = space.hasGuests == true,
                     shared = space.shared,
+                    canRename = space.canRename == true,
+                    canDelete = space.canDelete == true,
+                    botCount = space.botCount?.toInt() ?: bots.size,
                 )
             })
         }

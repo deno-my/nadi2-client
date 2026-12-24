@@ -163,6 +163,7 @@
     <string name="invite_you_get">You get a free month when they become a paying subscriber.</string>
     <string name="invite_link">Invite link</string>
     <string name="invite_copy">Copy link</string>
+    <string name="invite_share">Share link</string>
     <string name="redeem_title">Redeem a code</string>
     <string name="redeem_code">Code</string>
     <string name="redeem_submit">Redeem</string>

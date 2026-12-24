@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.billing.PlanLimits
 import com.nadi2.client.data.billing.PlanWindow
+import com.nadi2.client.data.spaces.Organization
 import com.nadi2.client.ui.components.DropdownChoice
 import com.nadi2.client.ui.components.MenuLine
 import com.nadi2.client.ui.components.Nadi2Dropdown
@@ -49,6 +50,10 @@ class AccountMenuActions(
     val onSignOut: () -> Unit = {},
     /** Null while there is nobody to invite. */
     val onInvite: (() -> Unit)? = null,
+    /** The organizations to choose from, and the one in use. */
+    val organizations: List<Organization> = emptyList(),
+    val organization: Organization? = null,
+    val onOrganization: (Organization) -> Unit = {},
 )
 
 /** The computer's account menu: who is signed in, what is left to use, Settings and Sign out. */
@@ -62,6 +67,11 @@ internal fun AccountMenu(open: Boolean, account: Account, usage: UsageUiState, a
     Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
         Text(account.displayName, color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
         (account.email ?: account.server).takeIf { it != account.displayName }?.let { Text(it, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+    if (actions.organizations.isNotEmpty()) MenuLine()
+    for (organization in actions.organizations) {
+        val current = organization.id == actions.organization?.id
+        DropdownChoice(organization.name, Nadi2Icons.Building2, checked = current, unread = organization.hasUnread && !current, onClick = then { actions.onOrganization(organization) })
     }
     if (usage.hasLimits) {
         MenuLine()

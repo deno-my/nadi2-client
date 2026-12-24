@@ -92,6 +92,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         sideChats = "[]"
         today = false
         spaces = FakeSpace.TWO
+        managing = FakeSpaces(this)
         sections.clear()
         sections.putAll(FakeSpace.SECTIONS)
         threadsServed.set(0)
@@ -151,6 +152,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val vault = FakeVault()
     val apps = FakeApps()
     val voice = FakeVoice()
+    private var managing = FakeSpaces(this)
     /** The groups deleted with a bot, by name. */
     private val removedGroups = ConcurrentHashMap.newKeySet<String>()
     private val seededBotIds = FakeBotProfile.initial().map { it.id }.toSet()
@@ -250,6 +252,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/side-chats" -> if (request.method.value == "POST") respond("""{"id":"side-2"}""", HttpStatusCode.OK, json) else respond(sideChats, HttpStatusCode.OK, json)
+                "/api/app/search" -> respond(FakeSearch.answer(request.url.parameters["q"].orEmpty(), request.headers["x-nadi2-space-id"].orEmpty()), HttpStatusCode.OK, json)
                 "/api/app/skills" -> respond(SKILLS, HttpStatusCode.OK, json)
                 "/api/app/voice/prepare" -> respond("""{"ready":true,"utterances":["Hello."]}""", HttpStatusCode.OK, json)
                 // The voice never comes, so pictures of a message being read make no sound.
@@ -263,7 +266,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 } else {
                     spacesServed.incrementAndGet()
-                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups).let { if (account.unifiedInbox) inOrganizations(it) else it }, HttpStatusCode.OK, json)
+                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups).let { if (account.unifiedInbox) inOrganizations(it) else if (account.twoOrganizations) ofOrganization(it, second = request.headers["x-nadi2-space-id"].orEmpty() !in listOf("", "personal")) else it }, HttpStatusCode.OK, json)
                 }
                 "/api/app/models" -> respond(MODELS_JSON, HttpStatusCode.OK, json)
                 "/api/app/models/credentials" -> respond(CREDENTIALS_JSON, HttpStatusCode.OK, json)
@@ -331,6 +334,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 } else if (request.method.value == "GET" && request.url.encodedPath.endsWith("/routines")) {
                     respond(OWN_MODEL_ROUTINES.filter { "/${it.first}/" in request.url.encodedPath }.joinToString(",", "[", "]") { it.second }, HttpStatusCode.OK, json)
+                } else if (request.url.encodedPath.startsWith("/api/app/space")) {
+                    managing.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", bodyText(request))
+                        ?.let { respond(it, HttpStatusCode.OK, json) } ?: respond("", HttpStatusCode.NotFound)
                 } else if (request.url.encodedPath == "/api/app/vault-bots") {
                     respond(FakeVault.BOTS, HttpStatusCode.OK, json)
                 } else if (request.url.encodedPath == "/api/app/bots/email-addresses") {
@@ -338,13 +344,15 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 } else if (request.url.encodedPath == "/api/app/audit-events") {
                     respond(FakeActivityLog.page(request.url.parameters["action"], request.url.parameters["cursor"]), HttpStatusCode.OK, json)
                 } else if (request.url.encodedPath.startsWith("/api/app/vault")) {
-                    val (status, answer) = vault.answer(request.url.encodedPath.removePrefix("/api/app/vault").trim('/'), request.method.value == "POST", bodyText(request))
+                    val ofSpace = request.url.parameters["scope"] == "space" || "\"scope\":\"space\"" in bodyText(request)
+                    val (status, answer) = (if (ofSpace) managing.vault else vault).answer(request.url.encodedPath.removePrefix("/api/app/vault").trim('/'), request.method.value == "POST", bodyText(request))
                     respond(answer, HttpStatusCode.fromValue(status), json)
                 } else if (request.url.encodedPath.startsWith("/api/app/approvals/")) {
                     approvals.answer(request.url.encodedPath.removePrefix("/api/app/approvals/"), request.method.value == "POST", bodyText(request))
                         ?.let { respond(it, HttpStatusCode.OK, json) } ?: respond("", HttpStatusCode.NotFound)
                 } else if (request.url.encodedPath.startsWith("/api/app/memory-provider")) {
-                    respond(memory.provider(request.url.encodedPath.removePrefix("/api/app/memory-provider").trim('/'), request.method.value == "POST", bodyText(request)), HttpStatusCode.OK, json)
+                    val ofSpace = request.url.parameters["scope"] == "space" || "\"scope\":\"space\"" in bodyText(request)
+                    respond((if (ofSpace) managing.memory else memory).provider(request.url.encodedPath.removePrefix("/api/app/memory-provider").trim('/'), request.method.value == "POST", bodyText(request)), HttpStatusCode.OK, json)
                 } else if (request.url.encodedPath.startsWith("/api/app/memory")) {
                     memory.answer(request.url.encodedPath.removePrefix("/api/app/memory").trim('/'), request.url.parameters["scope"], request.url.parameters["botId"], bodyText(request))
                         ?.let { respond(it, HttpStatusCode.OK, json) } ?: respond("""{"code":"CONFLICT","status":409,"message":"Memory changed"}""", HttpStatusCode.Conflict, json)
@@ -671,6 +679,13 @@ private fun emptySpacesJson(): String {
     return """{"current":{"id":"personal","name":"Personal","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[$personal]}"""
 }
 
+/** Only the spaces of the organization the request acts in: the personal one, or the others. */
+private fun ofOrganization(json: String, second: Boolean): String {
+    val all = Json.parseToJsonElement(json).jsonObject
+    val spaces = all.getValue("spaces").jsonArray.filter { (it.jsonObject.getValue("id").jsonPrimitive.content != "personal") == second }
+    return JsonObject(all + mapOf("spaces" to JsonArray(spaces), "current" to JsonObject(all.getValue("current").jsonObject + spaces.first().jsonObject.filterKeys { it == "id" || it == "name" }))).toString()
+}
+
 /** The personal space in one organization and the others in a second, as the unified inbox lists them. */
 private fun inOrganizations(json: String): String = json
     .replace(""""isDefault":true,"hasContent"""", """"isDefault":true,"inboxOrganization":{"id":"o1","name":"Personal"},"hasContent"""")
@@ -719,7 +734,7 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
         "${member(FakeBots.WRITER, "Writer", writer)},${member(FakeBots.RESEARCHER, "Researcher", researcher)}",
         "Writer: The first draft is in the doc.", 10.days,
     )
-    val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":true,"bots":[${personalBots.filterNotNull().joinToString(",")}],
+    val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":true,"canRename":true,"canDelete":false,"botCount":${personalBots.size},"bots":[${personalBots.filterNotNull().joinToString(",")}],
         "groups":[${family.takeUnless { FakeGroups.FAMILY in removedGroups }.orEmpty()}],"externalConversations":[],"botSections":[${sections.entries.withIndex().joinToString(",") { (i, s) ->
         """{"id":"${s.key}","name":${JsonPrimitive(s.value)},"position":$i,"createdAt":"${at(9.days)}","updatedAt":"${at(9.days)}"}"""
     }}]}"""
@@ -730,7 +745,7 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
             """{"id":"${space.id}-bot-$n","spaceId":"${space.id}","name":"${topics[n % topics.size]}","title":"","color":"${listOf(travel, researcher, nadi, writer)[n % 4]}","notifyOnFinish":false,"pinned":false,
                 "sectionId":null,"unread":true,"parentBotId":null,"preview":"There is something new to read.","status":"idle","updatedAt":"${at((n + 1).hours)}"}"""
         }
-        """{"id":"${space.id}","name":${JsonPrimitive(space.name)},"isDefault":false,"hasContent":true,"bots":[${theirs.joinToString(",")}],
+        """{"id":"${space.id}","name":${JsonPrimitive(space.name)},"isDefault":false,"hasContent":true,"canRename":true,"canDelete":true,"botCount":${theirs.size},"bots":[${theirs.joinToString(",")}],
         "groups":[${if (space.id == "work" && FakeGroups.LAUNCH !in removedGroups) launch else ""}],"externalConversations":[],"botSections":[]}"""
     }
     return """{"current":{"id":"personal","name":"Personal","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[${(listOf(personal) + others).joinToString(",")}]}"""

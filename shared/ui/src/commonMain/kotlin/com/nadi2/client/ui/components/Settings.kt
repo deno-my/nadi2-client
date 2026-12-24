@@ -3,6 +3,7 @@ package com.nadi2.client.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -74,17 +75,28 @@ class SettingsSectionScope internal constructor() {
         leading: (@Composable () -> Unit)? = null,
         /** Cuts a subtitle that is a taste of something longer. */
         subtitleLines: Int = Int.MAX_VALUE,
+        /** A [Nadi2Dropdown] that hangs from the row. */
+        menu: (@Composable () -> Unit)? = null,
     ) {
-        entries += Entry(icon != null) { SettingsRow(title, icon, subtitle, titleColor, iconTint, trailing, onClick, leading, subtitleLines = subtitleLines) }
+        entries += Entry(icon != null) {
+            Box {
+                SettingsRow(title, icon, subtitle, titleColor, iconTint, trailing, onClick, leading, subtitleLines = subtitleLines)
+                menu?.invoke()
+            }
+        }
     }
 
-    /** One choice of a list where exactly one is chosen, such as the app's language: a check marks it. */
-    fun choice(title: String, selected: Boolean, onSelect: () -> Unit) {
+    /** One choice of a list where exactly one is chosen, such as the app's language: a check marks it. A dot says that another is [unread]. */
+    fun choice(title: String, selected: Boolean, unread: Boolean = false, onSelect: () -> Unit) {
         entries += Entry(false) {
             SettingsRow(
                 title, icon = null, subtitle = null, titleColor = null, iconTint = null,
                 // The row itself says it is selected; a described check would replace the row's name.
-                trailing = if (selected) SettingsTrailing.Custom { Nadi2Icon(Nadi2Icons.Check, 20.dp, Nadi2Theme.colors.foreground) } else null,
+                trailing = when {
+                    selected -> SettingsTrailing.Custom { Nadi2Icon(Nadi2Icons.Check, 20.dp, Nadi2Theme.colors.foreground) }
+                    unread -> SettingsTrailing.Custom { NamedUnreadDot() }
+                    else -> null
+                },
                 onClick = null, leading = null,
                 rowModifier = Modifier.selectable(selected, role = Role.RadioButton, onClick = onSelect),
             )

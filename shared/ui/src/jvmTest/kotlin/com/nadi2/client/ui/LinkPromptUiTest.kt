@@ -15,6 +15,7 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.links.TrustedLinks
+import com.nadi2.client.data.spaces.InviteLink
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
@@ -56,7 +57,7 @@ class LinkPromptUiTest {
         return TrustedLinks(AppApiTransport(Nadi2Config("https://nadi.test"), { "t" }, engine = engine), routes)
     }
 
-    private fun ComposeUiTest.show(url: String, trusted: TrustedLinks, openAll: Boolean = false) {
+    private fun ComposeUiTest.show(url: String, trusted: TrustedLinks, openAll: Boolean = false, onInvite: ((InviteLink) -> Unit)? = null) {
         val browser = object : UriHandler {
             override fun openUri(uri: String) {
                 opened += uri
@@ -64,7 +65,7 @@ class LinkPromptUiTest {
         }
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
-                CompositionLocalProvider(LocalUriHandler provides browser, LocalChatLinks provides ChatLinks("https://nadi.test", trusted, openAll)) {
+                CompositionLocalProvider(LocalUriHandler provides browser, LocalChatLinks provides ChatLinks("https://nadi.test", trusted, openAll, onInvite)) {
                     LinkPrompt { MarkdownContent("See [the docs]($url)") }
                 }
             }
@@ -129,5 +130,23 @@ class LinkPromptUiTest {
         pressLink()
         waitUntil(timeoutMillis = 5_000) { opened.size == 1 }
         onNodeWithText("Open external link?").assertDoesNotExist()
+    }
+
+    @Test
+    fun anInvitationIsTakenInTheAppWhereItCanBe() = runComposeUiTest {
+        val invited = CopyOnWriteArrayList<InviteLink>()
+        show("https://nadi.test/invite/q7", trusted(), onInvite = { invited += it })
+        pressLink()
+        waitUntil { invited.isNotEmpty() }
+        assertEquals(listOf<InviteLink>(InviteLink.Space("q7")), invited)
+        assertTrue(opened.isEmpty())
+    }
+
+    @Test
+    fun anInvitationOpensTheServersPageWhereTheAppCannotTakeIt() = runComposeUiTest {
+        show("https://nadi.test/invite/q7", trusted())
+        pressLink()
+        waitUntil { opened.isNotEmpty() }
+        assertEquals(listOf("https://nadi.test/invite/q7"), opened)
     }
 }

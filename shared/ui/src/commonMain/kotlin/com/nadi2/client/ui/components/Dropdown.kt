@@ -89,10 +89,11 @@ fun DropdownChoice(
     checked: Boolean = false,
     destructive: Boolean = false,
     startsGroup: Boolean = false,
+    unread: Boolean = false,
     onClick: () -> Unit,
 ) {
     if (startsGroup) MenuLine()
-    MenuChoice(icon, label, if (checked) Modifier.semantics { selected = true } else Modifier, detail, checked = checked, destructive = destructive, onClick = onClick)
+    MenuChoice(icon, label, if (checked) Modifier.semantics { selected = true } else Modifier, detail, checked = checked, destructive = destructive, unread = unread, onClick = onClick)
 }
 
 /** A quiet heading over some of a [Nadi2Dropdown]'s choices, under a line. */

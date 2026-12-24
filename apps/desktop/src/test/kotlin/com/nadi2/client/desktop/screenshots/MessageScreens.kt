@@ -31,6 +31,8 @@ private const val PAGE = """{"kind":"page","pageId":"page-penang","version":1,"t
 
 private val VIDEO = """{"kind":"file","artifactId":"art_video","name":"Jetty walk.mp4","mimeType":"video/mp4","size":${Showcase.video().size}}"""
 
+private const val INVITED = "Mei sent three links: [the market](https://example.test/invite/q7Yw2dLk), [the bakery](https://example.test/join/i1) and [an old one](https://example.test/invite/old)."
+
 /** Replies with a table, a saved page and a video, and a plain one for the message menu and the "Copied" line. */
 internal val MESSAGE_SCREENS = linkedMapOf(
     "2i-bots-paused" to CardScreen(
@@ -47,6 +49,9 @@ internal val MESSAGE_SCREENS = linkedMapOf(
         FakeBots.TRAVEL, "Where can I book it?",
         listOf(said("The hotel takes bookings on [its own page](https://www.penanghotels.example/areca/rooms?from=19-dec&to=21-dec). Breakfast is not included.")), status = null,
     ),
+    "7d-join-space" to CardScreen(FakeBots.TRAVEL, "What did Mei send?", listOf(said(INVITED)), status = null),
+    "7d-join-organization" to CardScreen(FakeBots.TRAVEL, "What did Mei send?", listOf(said(INVITED)), status = null),
+    "7d-join-gone" to CardScreen(FakeBots.TRAVEL, "What did Mei send?", listOf(said(INVITED)), status = null),
     "page-card" to CardScreen(FakeBots.TRAVEL, "Put the plan on a page.", listOf(said("The page is ready. I can change the times if you like."), PAGE), status = null),
     "video-card" to CardScreen(FakeBots.TRAVEL, "Make a short clip of the jetty walk.", listOf(said("Here it is. It runs 42 seconds."), VIDEO), status = null),
 )

@@ -59,6 +59,9 @@ import com.nadi2.client.ui.resources.page_failed
 import com.nadi2.client.ui.resources.page_full_size
 import com.nadi2.client.ui.resources.page_more
 import com.nadi2.client.ui.resources.page_no_view
+import com.nadi2.client.ui.resources.page_pdf
+import com.nadi2.client.ui.resources.page_pdf_failed
+import com.nadi2.client.ui.resources.page_print
 import com.nadi2.client.ui.resources.page_reload
 import com.nadi2.client.ui.resources.page_share
 import com.nadi2.client.ui.resources.page_side_panel
@@ -93,12 +96,14 @@ internal fun PagePanel(host: PageHost, onNotice: (String) -> Unit, modifier: Mod
                 color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.Medium),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            if (file.canPrint) PageButton(Nadi2Icons.Printer, stringResource(Res.string.page_print), file.ready, onClick = file::print)
+            if (file.makesPdf) PageButton(Nadi2Icons.FileDown, stringResource(Res.string.page_pdf), file.ready && !file.making, onClick = file::savePdf)
             PageButton(Nadi2Icons.Download, stringResource(Res.string.page_download), file.ready, onClick = file::save)
             if (file.canShare) {
                 var anchor by remember { mutableStateOf<Rect?>(null) }
                 val density = LocalDensity.current.density
                 PageButton(
-                    Nadi2Icons.Share, stringResource(Res.string.page_share), file.ready,
+                    Nadi2Icons.Share, stringResource(Res.string.page_share), file.ready && !file.making,
                     Modifier.onGloballyPositioned { c -> anchor = c.boundsInWindow().let { Rect(it.left / density, it.top / density, it.right / density, it.bottom / density) } },
                 ) { file.share(anchor) }
             }
@@ -128,6 +133,8 @@ internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val more = stringResource(Res.string.page_more)
     val download = stringResource(Res.string.page_download)
+    val pdf = stringResource(Res.string.page_pdf)
+    val print = stringResource(Res.string.page_print)
     val reload = stringResource(Res.string.page_reload)
     var anchor by remember { mutableStateOf(Rect.Zero) }
     TopBar(
@@ -135,7 +142,7 @@ internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
         leading = { Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.page_close), host::close) },
         center = { Box(Modifier.padding(horizontal = 92.dp)) { TopBarTitle(request.title) } },
         trailing = {
-            if (file.canShare) Nadi2IconButton(Nadi2Icons.Share, stringResource(Res.string.page_share), { file.share(null) }, enabled = file.ready)
+            if (file.canShare) Nadi2IconButton(Nadi2Icons.Share, stringResource(Res.string.page_share), { file.share(null) }, enabled = file.ready && !file.making)
             Nadi2IconButton(
                 Nadi2Icons.Ellipsis, more,
                 onClick = {
@@ -143,6 +150,8 @@ internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
                         MenuRequest(
                             title = more,
                             items = listOfNotNull(
+                                MenuItem(pdf, Nadi2Icons.FileDown, onClick = file::savePdf).takeIf { file.ready && file.makesPdf && !file.making },
+                                MenuItem(print, Nadi2Icons.Printer, onClick = file::print).takeIf { file.ready && file.canPrint },
                                 MenuItem(download, Nadi2Icons.Download, onClick = file::save).takeIf { file.ready },
                                 MenuItem(reload, Nadi2Icons.RefreshCw) { scope.launch { host.load(again = true) } },
                             ),
@@ -169,7 +178,7 @@ internal fun PageContent(host: PageHost, modifier: Modifier = Modifier) {
             null -> Spinner()
             is Nadi2Result.Failure -> RetryLine(stringResource(Res.string.page_failed)) { scope.launch { host.load(again = true) } }
             is Nadi2Result.Success -> if (pageWebAvailable) {
-                PageWeb(page.value.html, Modifier.fillMaxSize().background(Color.White))
+                PageWeb(page.value.html, Modifier.fillMaxSize().background(Color.White)) { host.paper = it }
             } else {
                 InBrowser(host)
             }
@@ -191,17 +200,33 @@ private fun PageButton(icon: androidx.compose.ui.graphics.vector.ImageVector, la
     Nadi2IconButton(icon, label, onClick, modifier, tint = Nadi2Theme.colors.mutedForeground, iconSize = 16.dp, size = 28.dp, square = true, enabled = enabled)
 }
 
-/** The open page as a file to keep or send on. */
+/** The open page as a file to keep or send on, and on paper. */
 private class PageFile(
     val ready: Boolean,
     val canShare: Boolean,
+    private val paper: PagePaper?,
+    /** A PDF is being made. */
+    val making: Boolean,
+    private val name: String,
     private val onSave: () -> Unit,
+    private val onSavePdf: () -> Unit,
     private val onShare: (Rect?) -> Unit,
     private val onOpen: () -> Unit,
 ) {
+    val canPrint: Boolean get() = paper != null
+
+    val makesPdf: Boolean get() = paper?.makesPdf == true
+
     fun save() = onSave()
 
+    fun savePdf() = onSavePdf()
+
+    /** Sends the PDF, which any mail app shows, or the page's own file where none can be made. */
     fun share(anchor: Rect?) = onShare(anchor)
+
+    fun print() {
+        paper?.print(name)
+    }
 
     fun open() = onOpen()
 }
@@ -213,20 +238,43 @@ private fun rememberPageFile(host: PageHost, onNotice: (String) -> Unit): PageFi
     val scope = rememberCoroutineScope()
     val page: SavedPage? = (host.page as? Nadi2Result.Success)?.value
     val failed = stringResource(Res.string.page_failed)
-    return remember(page, files, actions, failed) {
-        val name = page?.let { safeFileName(it.title, "page") + ".html" }.orEmpty()
+    val noPdf = stringResource(Res.string.page_pdf_failed)
+    val paper = host.paper
+    var making by remember { mutableStateOf(false) }
+    return remember(page, files, actions, failed, noPdf, paper, making) {
+        val title = page?.let { safeFileName(it.title, "page") }.orEmpty()
+        val name = "$title.html"
+        suspend fun store(id: String, bytes: ByteArray, problem: String): String? =
+            files?.cache?.store(id, bytes).also { if (it == null) onNotice(problem) }
+
         fun stored(then: (String) -> Unit) {
-            if (page == null || files == null) return
+            if (page == null) return
+            scope.launch { store("page-${page.id}", page.html.encodeToByteArray(), failed)?.let(then) }
+        }
+
+        fun storedPdf(then: (String) -> Unit) {
+            if (page == null || paper == null || making) return
+            making = true
             scope.launch {
-                val path = files.cache.store("page-${page.id}", page.html.encodeToByteArray())
-                if (path == null) onNotice(failed) else then(path)
+                try {
+                    val pdf = paper.pdf()
+                    if (pdf == null) onNotice(noPdf) else store("page-${page.id}-pdf", pdf, noPdf)?.let(then)
+                } finally {
+                    making = false
+                }
             }
         }
+
+        fun save(path: String, name: String) = actions.save(path, name, picture = false) { result -> scope.launch { saveNotice(result, name)?.let(onNotice) } }
         PageFile(
             ready = page != null && files != null,
             canShare = actions.canShare && files != null,
-            onSave = { stored { path -> actions.save(path, name, picture = false) { result -> scope.launch { saveNotice(result, name)?.let(onNotice) } } } },
-            onShare = { anchor -> stored { actions.share(it, name, anchor) } },
+            paper = paper,
+            making = making,
+            name = title,
+            onSave = { stored { save(it, name) } },
+            onSavePdf = { storedPdf { save(it, "$title.pdf") } },
+            onShare = { anchor -> if (paper?.makesPdf == true) storedPdf { actions.share(it, "$title.pdf", anchor) } else stored { actions.share(it, name, anchor) } },
             onOpen = { stored { actions.open(it, name) { onNotice(failed) } } },
         )
     }

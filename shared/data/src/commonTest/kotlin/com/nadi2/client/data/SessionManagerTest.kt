@@ -154,6 +154,34 @@ class SessionManagerTest {
     }
 
     @Test
+    fun aRefusedSpaceIsLeftBeforeTheSession() = runTest {
+        val asked = mutableListOf<String?>()
+        var me = HttpStatusCode.OK
+        val manager = SessionManager(SessionTokenStore(InMemorySecureStore()), approvingBrowser, config, MockEngine.create {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { request ->
+                if (request.url.encodedPath != "/api/app/me") return@addHandler respond("""{"token":"app-token","tokenType":"Bearer","expiresAt":"2027-01-08T00:00:00.000Z"}""", HttpStatusCode.OK, json)
+                asked += request.headers["x-nadi2-space-id"]
+                respond("{}", me, json)
+            }
+        })
+        manager.restore()
+        manager.signInWithBrowser()
+        manager.actIn("s1")
+        manager.appApi().me()
+        manager.appApi { "s2" }.me()
+        manager.onSessionRefused("app-token")
+        // Asked again in no space, the session still stands.
+        assertEquals(listOf("s1", "s2", null), asked)
+        assertNull(manager.homeSpace.value)
+        assertIs<SessionState.SignedIn>(manager.state.value)
+        me = HttpStatusCode.Unauthorized
+        manager.actIn("s1")
+        manager.onSessionRefused("app-token")
+        assertIs<SessionState.SignedOut>(manager.state.value)
+    }
+
+    @Test
     fun aRefusedSessionIsForgottenOnlyIfItIsCurrent() = runTest {
         val manager = manager()
         manager.restore()

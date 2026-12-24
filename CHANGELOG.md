@@ -8,7 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Dictate a message on a Mac or an iPhone: the microphone in the message box writes what you say. The app asks for the microphone the first time you use it.
+- A web address written out in a message is a link, in what a bot says and in what you write. A pasted invitation link opens in the app that way.
+- A Space can have a Vault and a memory provider of its own, from its page in Settings. Until then it uses those of the account, and it can go back to them.
+- A bot's page can be printed and saved as a PDF, with its colours. Share now sends the PDF, so any mail app can show it. Download still saves the page itself.
+- Search looks through every Space and organization, and finds messages, files, links and routines as well as chats, under the name of the Space each is in. A message opens its chat at that place, and a routine opens its page. A phone can show one kind alone.
+- An invitation link to a Space or an organization opens in the app from a chat, says who sent it and what joining means, and opens the Space once joined.
+- A Space's page in Settings lists the people in it. Its owner can invite others by email or with a link, add someone from the organization at once, and cancel invitations nobody has used. "Invite friends" on a phone opens the share sheet.
+- Someone in more than one organization can switch between them: in the menu at the picture on a computer, and on the first page of Settings on a phone. Each opens in the Space last used there, and a dot marks one with unread chats.
+- Settings has Spaces: every Space by name, to rename or delete, and New Space. A new Space asks which of your skills, plugins and MCP servers it may use.
+- Dictate a message on a Mac or an iPhone: the microphone in the message box writes what you say. The app asks for the microphone the first time you use it, in English or Malay.
 - Settings has Voice: the provider that speaks and transcribes, with a key or a model connection you have, its voice and speech model, a sample to hear, and the playback speed. A bot can have a voice of its own in its profile.
 - Reading aloud has a playback speed, from 1x to 2x, which also changes what is being read. A bot with Read replies aloud on now reads each new reply by itself while its chat is open.
 - An approval card says when you already have a rule for the action, and why it asks anyway.

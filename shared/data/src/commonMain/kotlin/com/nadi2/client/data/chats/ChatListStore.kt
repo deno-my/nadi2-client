@@ -17,6 +17,8 @@ import com.nadi2.client.data.bots.BotChanges
 import com.nadi2.client.data.bots.SectionChange
 import com.nadi2.client.data.chats.ChatList.Companion.oneLine
 import com.nadi2.client.data.notify.ChatAlert
+import com.nadi2.client.data.spaces.AppApiSpaces
+import com.nadi2.client.data.spaces.SpacesApi
 import com.nadi2.client.data.serverRoutes
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.MessagePart
@@ -185,8 +187,16 @@ class ChatListStore(
         it.post("/bot-sections/${sectionId.encodeURLPathPart()}/remove", JsonObject(emptyMap()))
     }.map { }
 
-    /** Makes a space. Answers its id (`POST /spaces`). */
-    suspend fun createSpace(name: String): Nadi2Result<String> = create(null) { it.post("/spaces", buildJsonObject { put("name", name.trim()) }) }
+    /** What there is to manage of a space besides its place in the list. */
+    val spaces: SpacesApi = AppApiSpaces(::transport)
+
+    /** Makes a space in the organization of the space [beside]. Answers its id (`POST /spaces`). */
+    suspend fun createSpace(name: String, beside: String? = null): Nadi2Result<String> = create(beside) { it.post("/spaces", buildJsonObject { put("name", name.trim()) }) }
+
+    suspend fun renameSpace(spaceId: String, name: String): Nadi2Result<Unit> = listed { spaces.rename(spaceId, name) }
+
+    /** Deletes a space with its bots, and answers the space to open next. */
+    suspend fun removeSpace(spaceId: String): Nadi2Result<String> = listed { spaces.remove(spaceId) }
 
     /** A chat as a Markdown file to keep (`GET /thread/export`). */
     suspend fun export(row: ChatRow): Nadi2Result<ExportedChat> = scope.async {
@@ -194,13 +204,16 @@ class ChatListStore(
     }.await()
 
     /** Sends something the list can only show once the server has made it, then loads the list. */
-    private suspend fun create(spaceId: String?, send: suspend (AppApiTransport) -> Nadi2Result<JsonObject>): Nadi2Result<String> = scope.async {
-        val result = sendLock.withLock { send(transport(spaceId)) }
+    private suspend fun create(spaceId: String?, send: suspend (AppApiTransport) -> Nadi2Result<JsonObject>): Nadi2Result<String> =
+        listed { send(transport(spaceId)) }.map { (it["id"] as? JsonPrimitive)?.contentOrNull.orEmpty() }
+
+    private suspend fun <T> listed(send: suspend () -> Nadi2Result<T>): Nadi2Result<T> = scope.async {
+        val result = sendLock.withLock { send() }
         when (result) {
             is Nadi2Result.Success -> refresh()
             is Nadi2Result.Failure -> if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
         }
-        result.map { (it["id"] as? JsonPrimitive)?.contentOrNull.orEmpty() }
+        result
     }.await()
 
     private fun transport(spaceId: String?) = transports.getOrPut(spaceId) { transportIn(spaceId) }

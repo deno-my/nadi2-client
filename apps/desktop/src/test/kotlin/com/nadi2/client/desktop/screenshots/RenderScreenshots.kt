@@ -646,6 +646,16 @@ fun main(args: Array<String>) {
                 it.press("Side chat")
                 it.settle(millis = 1_500)
             }
+            // The page itself is the platform's own view, so only its bar shows here.
+            chatShot("7g-page", MESSAGE_SCREENS.getValue("page-card")) {
+                it.press("Penang weekend")
+                it.settle(millis = 1_000)
+            }
+            if (phone) chatShot("7g-page-menu", MESSAGE_SCREENS.getValue("page-card")) {
+                it.press("Penang weekend")
+                it.settle(millis = 1_000)
+                it.pressNamed("More")
+            }
             fun dictateShot(screen: String, allowed: Boolean = true, interact: (ImageComposeScene) -> Unit = {}) =
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = wideTable.json() }, interact = { scene ->
                     scene.typeInto("", "Tell Aina that")
@@ -845,6 +855,10 @@ fun main(args: Array<String>) {
                             scene.pressLink("The hotel takes", "its own page")
                             scene.settle(millis = 800)
                         }
+                        "7d-join-space", "7d-join-organization", "7d-join-gone" -> {
+                            scene.pressLink("Mei sent", when (screen) { "7d-join-space" -> "the market"; "7d-join-gone" -> "an old one"; else -> "the bakery" })
+                            scene.settle(millis = 800)
+                        }
                         "message-read" -> {
                             scene.openMessageMenu("Thank you for all", touch = phone)
                             scene.press("Read aloud")
@@ -925,6 +939,70 @@ fun main(args: Array<String>) {
                     scene.settle(millis = 600)
                     interact(scene)
                 }) { Home(Destination.SETTINGS) }
+            // Two organizations: the switcher, and the second one after a switch.
+            val twoOrganizations = { server.account = FakeAccount(twoOrganizations = true) }
+            shot("7b-organizations", ready = if (phone) inSettings else loaded, setup = twoOrganizations, interact = { if (!phone) it.press("Aina Rahman") }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
+            shot("7b-organization-other", ready = if (phone) inSettings else loaded, setup = twoOrganizations, interact = {
+                if (!phone) it.press("Aina Rahman")
+                it.press("Acme")
+                it.settle(millis = 1_500)
+            }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
+            // What a search finds in every space, also those of a second organization.
+            fun searchShot(name: String, text: String, organizations: Boolean = false, more: (ImageComposeScene) -> Unit = {}) =
+                shot(name, ready = loaded, setup = { server.account = FakeAccount(twoOrganizations = organizations) }, interact = { scene ->
+                    scene.typeInto("", text)
+                    scene.settle(millis = 1_200)
+                    more(scene)
+                }) { Home() }
+            searchShot("7f-search", "Penang")
+            searchShot("7f-search-organizations", "Penang", organizations = true)
+            searchShot("7f-search-nothing", "zebra")
+            if (phone) searchShot("7f-search-links", "Penang") { it.press("Links") }
+            sectionShot("7a-spaces", "Spaces")
+            sectionShot("7a-space", "Spaces") { it.press("Work") }
+            sectionShot("7h-space-vault", "Spaces") { scene ->
+                scene.press("Work")
+                scene.pressNthCustomize(0)
+            }
+            sectionShot("7h-space-vault-drop", "Spaces") { scene ->
+                scene.press("Work")
+                scene.pressNthCustomize(0)
+                scene.press("Use account settings")
+            }
+            sectionShot("7h-space-memory", "Spaces") { scene ->
+                scene.press("Work")
+                scene.pressNthCustomize(1)
+            }
+            sectionShot("7a-space-rename", "Spaces") { scene ->
+                scene.press("Work")
+                scene.press(if (phone) "Name" else "Rename")
+            }
+            sectionShot("7a-space-delete", "Spaces") { scene ->
+                scene.press("Work")
+                scene.press("Delete Space")
+            }
+            sectionShot("7c-invite", "Spaces") { scene ->
+                scene.press("Work")
+                scene.press("Invite")
+            }
+            sectionShot("7c-invite-email", "Spaces") { scene ->
+                scene.press("Work")
+                scene.press("Invite")
+                scene.press("Invite by email")
+                scene.typeInto("Email", "sara@example.org")
+            }
+            sectionShot("7c-invite-sent", "Spaces") { scene ->
+                scene.press("Work")
+                scene.press("Invite")
+                scene.press(if (phone) "Hakim Osman" else "Copy invite link")
+                scene.settle(millis = 600)
+            }
+            sectionShot("7a-space-uses", "Spaces") { scene ->
+                scene.press("New Space")
+                scene.typeInto("Space name", "Shop")
+                scene.press("Create")
+                scene.settle(millis = 600)
+            }
             sectionShot("6e-voice", "Voice")
             sectionShot("6e-voice-credit", "Voice", setup = { server.voice.provider = null }) { server.voice.reset() }
             sectionShot("6e-voice-connect", "Voice") { scene ->
@@ -1325,6 +1403,13 @@ private fun ImageComposeScene.press(text: String) {
     val node = nodes().last { n -> SemanticsActions.OnClick in n.config && (text in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() || n.children.any { text in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() } || (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == text }) }
     node.config[SemanticsActions.OnClick].action?.invoke()
     settle(millis = 700)
+}
+
+/** Presses the "Customize" of the first or second setting a space can have of its own. */
+private fun ImageComposeScene.pressNthCustomize(index: Int) {
+    val buttons = nodes().filter { n -> SemanticsActions.OnClick in n.config && (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == "Customize" } }
+    buttons[index].config[SemanticsActions.OnClick].action?.invoke()
+    settle(millis = 900)
 }
 
 /** Presses the link [words] in the text that starts with [text]. */
