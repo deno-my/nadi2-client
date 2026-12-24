@@ -66,6 +66,8 @@ final class Pilot: NSObject, NSApplicationDelegate {
 	var presses = 0
 	var hiddenPresses = 0
 	var shortcuts = 0
+	var menuOpen = false
+	var menuOpens = 0
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
 		guard let screen = NSScreen.screens.first else { exit(1) }
@@ -89,6 +91,8 @@ final class Pilot: NSObject, NSApplicationDelegate {
 		colours.frame = NSRect(x: 100, y: 300, width: 200, height: 28)
 		colours.setAccessibilityLabel("Colour")
 		content.addSubview(colours)
+		NotificationCenter.default.addObserver(self, selector: #selector(menuOpened), name: NSMenu.didBeginTrackingNotification, object: colours.menu)
+		NotificationCenter.default.addObserver(self, selector: #selector(menuClosed), name: NSMenu.didEndTrackingNotification, object: colours.menu)
 
 		let rows = FlippedView(frame: NSRect(x: 0, y: 0, width: 260, height: 40 * 36))
 		for row in 0..<40 {
@@ -147,6 +151,11 @@ final class Pilot: NSObject, NSApplicationDelegate {
 	@objc func pressed() { presses += 1 }
 	@objc func hiddenPressed() { hiddenPresses += 1 }
 	@objc func shortcut() { shortcuts += 1 }
+	@objc func menuOpened() {
+		menuOpen = true
+		menuOpens += 1
+	}
+	@objc func menuClosed() { menuOpen = false }
 
 	func run(_ command: String) {
 		switch command {
@@ -165,6 +174,7 @@ final class Pilot: NSObject, NSApplicationDelegate {
 		answer([
 			"active": NSApp.isActive && window.isVisible && window.frame == NSScreen.screens.first?.frame,
 			"presses": presses, "field": field.stringValue, "colour": colours.titleOfSelectedItem ?? "",
+			"menuOpen": menuOpen, "menuOpens": menuOpens,
 			"hiddenPresses": hiddenPresses, "shortcuts": shortcuts, "stripeClicks": stripes.clicks,
 			"mouse": [mouse.x, height - mouse.y],
 			"list": [frame.minX, height - frame.maxY, frame.width, frame.height],

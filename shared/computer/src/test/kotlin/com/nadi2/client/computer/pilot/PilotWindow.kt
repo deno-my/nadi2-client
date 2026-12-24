@@ -22,6 +22,9 @@ internal data class WindowState(
     val presses: Int,
     val field: String,
     val colour: String,
+    val menuOpen: Boolean,
+    /** How often the menu was opened. */
+    val menuOpens: Int,
     val hiddenPresses: Int,
     val shortcuts: Int,
     val stripeClicks: Int,

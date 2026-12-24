@@ -13,7 +13,8 @@ import java.nio.file.Path
 import kotlin.io.path.absolutePathString
 import kotlin.io.path.writeText
 import kotlin.system.exitProcess
-import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlin.time.measureTime
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
@@ -126,14 +127,15 @@ private suspend fun refused(block: suspend () -> Unit): Boolean = runCatching { 
 
 /** The five tasks and the measurements, on the pilot's own windows. */
 private class PilotRun(private val windowBinary: Path, private val server: Path, private val stateDir: Path) {
-    private class Step(val name: String, val ok: Boolean, val time: Duration, val mouseMoved: Boolean, val note: String)
-
-    private val steps = mutableListOf<Step>()
-    private val notes = mutableListOf<String>()
+    private val steps = PilotSteps(::covered) { target.state().mouse }
+    private val notes get() = steps.notes
     private lateinit var target: PilotWindow
     private var decoy: PilotWindow? = null
     private lateinit var backend: AxpCuBackend
     private lateinit var client: AxpCuClient
+
+    /** Why the next menu cannot be tried: the one before it did not go away. */
+    private var menuStuck: String? = null
 
     suspend fun run(): Boolean {
         println("Starting in 5 seconds. Leave the mouse and keyboard alone for about a minute. Escape ends it.")
@@ -148,15 +150,15 @@ private class PilotRun(private val windowBinary: Path, private val server: Path,
             client = AxpCuClient(sidecar.port, sidecar.token)
             backend = AxpCuBackend(client, sidecar::exitReason, sidecar::stop)
             try {
-                sizes()
+                steps.part("Measure sizes") { sizes() }
                 repeat(5) { pressByName() }
                 repeat(3) { pressByMouse() }
                 repeat(5) { fillField(it) }
                 repeat(3) { pickFromMenu(if (it % 2 == 0) "Blue" else "Green") }
                 scrollToHidden()
                 repeat(3) { shortcut() }
-                staleClick()
-                behindAnotherApp()
+                steps.part("Click on old pictures") { staleClick() }
+                steps.part("Work behind another app") { behindAnotherApp() }
             } finally {
                 // The driver goes first, so it never sees what is under the windows.
                 backend.close()
@@ -167,7 +169,7 @@ private class PilotRun(private val windowBinary: Path, private val server: Path,
             decoy?.close()
             target.close()
         }
-        return notes.none { it.startsWith("ENDED EARLY") } && steps.all { it.ok }
+        return notes.none { it.startsWith("ENDED EARLY") } && steps.allOk
     }
 
     /** Ends the run when something else is in front, so that nothing of the person's is read. */
@@ -183,28 +185,13 @@ private class PilotRun(private val windowBinary: Path, private val server: Path,
 
     private suspend fun controls(): List<UiControl> {
         val tree = look { backend.readControls() } as UiTree.Full
-        check(tree.controls.any { it.name.startsWith("Window ") }) { "the controls read are not those of a test window" }
+        // Nothing at all is a poor reading, not one of another app.
+        check(tree.controls.isEmpty() || tree.controls.any { it.name.startsWith("Window ") }) { "the controls read are not those of a test window" }
         return tree.controls
     }
 
     private suspend fun control(name: String): UiControl =
-        controls().firstOrNull { it.name == name } ?: error("no control called $name")
-
-    private suspend fun step(name: String, note: String = "", block: suspend () -> Boolean) {
-        covered()
-        val before = target.state().mouse
-        var ok = false
-        var problem = note
-        val time = measureTime {
-            try {
-                ok = block()
-            } catch (e: ComputerUseException) {
-                problem = "$note ${e.message}".trim()
-            }
-        }
-        covered()
-        steps += Step(name, ok, time, target.state().mouse != before, problem)
-    }
+        controls().firstOrNull { it.name == name } ?: throw StepFailed("no control called $name")
 
     private suspend fun sizes() {
         look {
@@ -225,7 +212,7 @@ private class PilotRun(private val windowBinary: Path, private val server: Path,
 
     private suspend fun pressByName() {
         val before = target.state().presses
-        step("Press a button (by name)") {
+        steps.step("Press a button (by name)") {
             backend.press(control("Press me"))
             target.waitFor { it.presses == before + 1 }
         }
@@ -233,7 +220,7 @@ private class PilotRun(private val windowBinary: Path, private val server: Path,
 
     private suspend fun pressByMouse() {
         val before = target.state().presses
-        step("Press a button (with the mouse)") {
+        steps.step("Press a button (with the mouse)") {
             val middle = control("Press me").bounds.center!!
             val frame = look { backend.screenshot() }.frame
             backend.click(ClickTarget.OnScreen(middle, frame))
@@ -241,26 +228,58 @@ private class PilotRun(private val windowBinary: Path, private val server: Path,
         }
     }
 
-    private suspend fun fillField(round: Int) = step("Fill a text field") {
+    private suspend fun fillField(round: Int) = steps.step("Fill a text field") {
         backend.setText(control("Name"), "Aminah $round")
         target.waitFor { it.field == "Aminah $round" }
     }
 
     private suspend fun pickFromMenu(colour: String) {
-        step("Pick from a menu") {
+        steps.step("Pick from a menu") {
+            menuStuck?.let { throw StepFailed(it) }
+            val opens = target.state().menuOpens
+            val menu = control("Colour")
             // A menu keeps its app busy while it is open, so the press that opens it may be reported as failed.
-            val opened = runCatching { backend.press(control("Colour")) }.exceptionOrNull()
-            if (opened != null) notes += "Opening the menu was reported as: ${opened.message}"
-            backend.press(control(colour))
+            try {
+                backend.press(menu)
+            } catch (e: ComputerUseException.Failed) {
+                notes += "Opening the menu for $colour was reported as: ${e.message}"
+            }
+            // By the window's own account first, so that what follows measures the driver alone.
+            val start = TimeSource.Monotonic.markNow()
+            val opened = target.waitFor(MENU_LIMIT.inWholeMilliseconds) { it.menuOpens > opens }
+            val wait = "${start.elapsedNow().inWholeMilliseconds} ms"
+            val reading = readUntil(MENU_LIMIT, read = ::controls) { all -> all.any { it.name == colour } }
+            notes += "Menu for $colour: the window ${if (opened) "said it was open $wait after the press" else "did NOT say it was open within $wait"}; " +
+                "the driver ${if (reading.asWanted) "showed" else "did NOT show"} the item after $reading"
+            if (!reading.asWanted) {
+                // Only ever a test window's: controls() ends the run on any other.
+                notes += "Controls read instead of $colour: ${reading.controls.joinToString { it.name }.ifEmpty { "none" }}"
+                throw StepFailed("no control called $colour after $reading")
+            }
+            backend.press(reading.controls.first { it.name == colour })
             target.waitFor { it.colour == colour }
         }
+        menuStuck = closeMenu(colour)
+    }
+
+    /** Returns null once the menu is gone, both for the window and for the driver, or else what is wrong. */
+    private suspend fun closeMenu(colour: String): String? {
         target.send("closeMenu")
+        val closed = target.waitFor(MENU_LIMIT.inWholeMilliseconds) { !it.menuOpen }
+        val reading = readUntil(MENU_LIMIT, read = ::controls) { all -> all.any { it.name == "Colour" } && all.none { it.name in COLOURS } }
+        notes += "After $colour: the window's menu was ${if (closed) "closed" else "STILL OPEN"}; " +
+            "the driver ${if (reading.asWanted) "showed it gone" else "did NOT show it gone"} after $reading"
+        return when {
+            !closed -> "the menu before it was still open"
+            !reading.asWanted -> "the driver did not show that the menu before it was gone"
+            else -> null
+        }
     }
 
     private suspend fun scrollToHidden() {
         val before = target.state().hiddenPresses
         val (x, y, width, height) = target.state().list
-        step("Scroll to a hidden item and press it") {
+        steps.step("Scroll to a hidden item and press it") {
             var clicks = -5
             var item = control("Hidden item")
             var tries = 0
@@ -283,7 +302,7 @@ private class PilotRun(private val windowBinary: Path, private val server: Path,
 
     private suspend fun shortcut() {
         val before = target.state().shortcuts
-        step("Use a shortcut key") {
+        steps.step("Use a shortcut key") {
             backend.hotkey(listOf("cmd", "k"))
             target.waitFor { it.shortcuts == before + 1 }
         }
@@ -292,7 +311,7 @@ private class PilotRun(private val windowBinary: Path, private val server: Path,
     private suspend fun staleClick() {
         val middle = control("Press me").bounds.center!!
         val before = target.state()
-        step("A click on an old picture is refused") {
+        steps.step("A click on an old picture is refused") {
             val frame = look { backend.screenshot() }.frame
             target.send("change")
             Thread.sleep(200)
@@ -315,8 +334,8 @@ private class PilotRun(private val windowBinary: Path, private val server: Path,
             put("stale_mode", "strict")
         }
         val accepted = runCatching { client.run("ui_click", bare) }.isSuccess
-        notes += "The same old click without verify_visual was ${if (accepted) "ACCEPTED" else "refused"} by the server"
         target.send("restore")
+        notes += "The same old click without verify_visual was ${if (accepted) "ACCEPTED" else "refused"} by the server"
         Thread.sleep(200)
     }
 
@@ -329,7 +348,7 @@ private class PilotRun(private val windowBinary: Path, private val server: Path,
         val before = target.state().presses to other.state().presses
 
         val names = controls().map { it.name }
-        notes += "With another app in front, a reading shows: ${names.first { it.startsWith("Window ") }}"
+        notes += "With another app in front, a reading shows: ${names.firstOrNull { it.startsWith("Window ") } ?: "nothing"}"
         val failure = runCatching { backend.press(approved) }.exceptionOrNull()
         Thread.sleep(300)
         val after = target.state().presses to other.state().presses
@@ -340,15 +359,10 @@ private class PilotRun(private val windowBinary: Path, private val server: Path,
         }
     }
 
-    fun report() = buildString {
-        appendLine("| Task | Success | Median time | Slowest | Mouse moved |")
-        appendLine("| --- | --- | --- | --- | --- |")
-        for ((name, all) in steps.groupBy { it.name }) {
-            val times = all.map { it.time.inWholeMilliseconds }.sorted()
-            appendLine("| $name | ${all.count { it.ok }}/${all.size} | ${times[times.size / 2]} ms | ${times.last()} ms | ${if (all.any { it.mouseMoved }) "yes" else "no"} |")
-        }
-        appendLine()
-        notes.forEach { appendLine("- $it") }
-        steps.filter { !it.ok }.forEach { appendLine("- FAILED ${it.name}: ${it.note}") }
+    fun report() = steps.report()
+
+    private companion object {
+        val MENU_LIMIT = 2.seconds
+        val COLOURS = setOf("Red", "Green", "Blue")
     }
 }
