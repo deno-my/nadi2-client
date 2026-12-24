@@ -139,6 +139,16 @@ class AppApiClientTest {
     }
 
     @Test
+    fun aGatewaysErrorMeansTheServerIsNotReachedAndItsOwnIsAnAnswer() = runTest {
+        for (status in listOf(HttpStatusCode.BadGateway, HttpStatusCode.ServiceUnavailable, HttpStatusCode.GatewayTimeout)) {
+            assertIs<Nadi2Error.Network>(assertIs<Nadi2Result.Failure>(api { respond("<html>nginx</html>", status) }.spacesList()).error)
+        }
+        val own = api { respond("""{"code":"UNAVAILABLE","status":503,"message":"Down for a moment."}""", HttpStatusCode.ServiceUnavailable, json) }
+        assertEquals("Down for a moment.", assertIs<Nadi2Error.Http>(assertIs<Nadi2Result.Failure>(own.spacesList()).error).message)
+        assertIs<Nadi2Error.Http>(assertIs<Nadi2Result.Failure>(api { respond("", HttpStatusCode.InternalServerError) }.spacesList()).error)
+    }
+
+    @Test
     fun mapsServerErrors() = runTest {
         val unauthorized = api { respond("""{"code":"UNAUTHORIZED","status":401,"message":"Sign in"}""", HttpStatusCode.Unauthorized, json) }
             .me()

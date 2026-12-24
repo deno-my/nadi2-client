@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Mac's command menu (Command-K) and the list of keyboard shortcuts (Command-/). -->
+<resources>
+    <string name="command_menu">Menu arahan</string>
+    <string name="command_none">Tiada hasil</string>
+    <string name="command_new_bot">Bot baharu</string>
+    <string name="command_new_section">Bahagian baharu</string>
+    <string name="command_new_space">Space peribadi baharu</string>
+    <string name="command_connect">Sambungkan aplikasi</string>
+    <string name="command_templates">Templat bot</string>
+    <string name="command_shortcuts">Pintasan papan kekunci</string>
+    <string name="command_skills">Skill</string>
+    <string name="command_settings">Tetapan: %1$s</string>
+    <string name="command_appearance">Penampilan: %1$s</string>
+    <string name="shortcut_new">Baharu</string>
+    <string name="shortcut_find">Cari dalam chat</string>
+    <string name="shortcut_search_bots">Cari bot</string>
+    <string name="shortcut_sidebar">Buka/tutup bar sisi</string>
+    <string name="shortcut_focus">Fokus pada mesej</string>
+    <string name="shortcut_quote">Petik pilihan</string>
+    <string name="shortcut_dictate">Taip dengan suara</string>
+    <string name="shortcut_model">Tukar model</string>
+    <string name="shortcut_thinking">Tahap pemikiran seterusnya</string>
+    <string name="shortcut_details">Butiran chat</string>
+    <string name="shortcut_go_to_bot">Pergi ke bot</string>
+    <string name="shortcut_cycle">Bot seterusnya atau sebelumnya</string>
+    <string name="shortcut_history">Kembali atau ke hadapan</string>
+    <string name="shortcut_settings">Tetapan</string>
+</resources>

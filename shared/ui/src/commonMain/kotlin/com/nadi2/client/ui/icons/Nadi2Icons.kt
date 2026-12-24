@@ -663,6 +663,16 @@ object Nadi2Icons {
         )
     }
 
+    val Keyboard: ImageVector by lazy {
+        lucide(
+            "Keyboard",
+            "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2Z",
+            "M6 8h.01", "M10 8h.01", "M14 8h.01", "M18 8h.01",
+            "M8 12h.01", "M12 12h.01", "M16 12h.01",
+            "M7 16h10",
+        )
+    }
+
     val Languages: ImageVector by lazy {
         lucide(
             "Languages",

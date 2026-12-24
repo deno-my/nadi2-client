@@ -3,8 +3,7 @@
 <resources>
     <string name="chat_bot_profile">Bot profile</string>
     <string name="chat_open_bot_profile">Open bot profile</string>
-    <string name="chat_offline_empty">You are offline. This chat will load when you are back online.</string>
-    <string name="chat_offline">You are offline. New messages will show when you are back online.</string>
+    <string name="chat_offline_empty">%1$s. This chat will load when you are connected again.</string>
     <string name="chat_say_hello">Say hello to %1$s.</string>
     <string name="chat_composer_placeholder">Message %1$s</string>
     <!-- The line where the unread messages start; the longer words are for screen readers. -->
@@ -153,4 +152,12 @@
         <item quantity="one">%1$d quote</item>
         <item quantity="other">%1$d quotes</item>
     </plurals>
+    <string name="chat_react_failed">Could not react. %1$s</string>
+    <string name="chat_stop_failed">Could not stop. %1$s</string>
+    <string name="chat_stop_helper_failed">Could not stop the helper. %1$s</string>
+    <string name="chat_retry_failed">Could not try again. %1$s</string>
+    <string name="chat_pin_failed">Could not pin. %1$s</string>
+    <string name="chat_unpin_failed">Could not unpin. %1$s</string>
+    <string name="chat_pins_full">Unpin a message before adding another.</string>
+    <string name="chat_file_not_sent">%1$s did not upload. %2$s</string>
 </resources>

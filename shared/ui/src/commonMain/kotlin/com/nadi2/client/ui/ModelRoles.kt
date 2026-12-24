@@ -321,7 +321,7 @@ private fun ModelMenu(state: SpaceModelsUiState, role: ModelRole, model: BotMode
         )
         Nadi2Dropdown(open, close, minWidth = if (desktop) 214.dp else 260.dp) {
             if (levels && offered.isNotEmpty()) {
-                for (choice in listOf(null) + offered) DropdownChoice(levelName(choice), checked = choice == model.thinking) {
+                for (choice in listOf(null) + offered) DropdownChoice(levelName(choice), checked = choice == model.thinking, picks = true) {
                     close()
                     onThinking(choice)
                 }

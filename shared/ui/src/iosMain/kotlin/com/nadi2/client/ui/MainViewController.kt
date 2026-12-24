@@ -18,14 +18,13 @@ import kotlin.experimental.ExperimentalNativeApi
  */
 @OptIn(ExperimentalNativeApi::class)
 private fun environment(shop: StoreKitBridge): Nadi2Environment {
-    val commands = AppCommands()
     return Nadi2Environment(
         secureStore = KeychainSecureStore(),
         browser = WebAuthSessionLauncher(),
         defaultConfig = defaultConfig(),
         preferences = UserDefaultsLocalPreferences(),
-        notifications = iosAppNotifications(commands),
-        commands = commands,
+        notifications = iosAppNotifications(),
+        commands = IosPush.commands,
         social = IosSocialSignIn(),
         sale = PlanSale.Store(AppStorePlans(shop)),
         // The framework is built as the app is: Debug in Xcode gives a debug binary, Release does not.

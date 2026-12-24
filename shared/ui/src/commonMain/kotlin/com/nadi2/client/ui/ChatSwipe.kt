@@ -26,14 +26,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.haptics.HapticMoment
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -156,7 +156,7 @@ private fun LazyListState.rowAt(y: Float): String? {
  */
 @Composable
 internal fun Modifier.chatSwipes(swipe: ChatSwipe, state: LazyListState, replyTo: (key: String) -> (() -> Unit)?): Modifier {
-    val haptics = LocalHapticFeedback.current
+    val haptics = LocalHaptics.current
     val latest by rememberUpdatedState(replyTo)
     return pointerInput(swipe, state) {
         awaitEachGesture {
@@ -185,7 +185,7 @@ internal fun Modifier.chatSwipes(swipe: ChatSwipe, state: LazyListState, replyTo
                     val dx = change.position.x - down.position.x
                     if (key != null) {
                         val now = dx >= threshold
-                        if (now && !past) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                        if (now && !past) haptics.perform(HapticMoment.SELECTION)
                         past = now
                         swipe.pull(key, dx - slop, threshold - slop, REPLY_MAX.toPx())
                     } else {

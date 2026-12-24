@@ -5,7 +5,7 @@
     <string name="attach_photo_library">Pustaka foto</string>
     <string name="attach_camera">Kamera</string>
     <string name="attach_file">Fail</string>
-    <string name="attach_drop_hint">Atau lepaskan fail pada sembang. Sehingga %1$d, %2$s setiap satu.</string>
+    <string name="attach_drop_hint">Atau lepaskan fail pada chat. Sehingga %1$d, %2$s setiap satu.</string>
     <string name="attach_drop_title">Lepaskan untuk melampirkan</string>
     <string name="attach_drop_limits">Sehingga %1$d fail, %2$s setiap satu</string>
     <string name="attach_files_title">Pilih fail</string>

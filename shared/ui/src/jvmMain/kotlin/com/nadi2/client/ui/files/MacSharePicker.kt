@@ -2,6 +2,7 @@ package com.nadi2.client.ui.files
 
 import androidx.compose.ui.geometry.Rect
 import com.sun.jna.Callback
+import com.sun.jna.CallbackThreadInitializer
 import com.sun.jna.Library
 import com.sun.jna.Memory
 import com.sun.jna.Native
@@ -106,10 +107,16 @@ internal object MacSharePicker {
                 }
             }
         }
+        // JNA would let go of the main thread again after a call that comes before AWT has started, and
+        // AWT, which keeps what it was given for that thread, would then end the process.
+        Native.setCallbackThreadInitializer(task, mainThread)
         // JNA frees a callback once it is unreachable, so it is held until it has run.
         pending += task
         dispatch.dispatch_async_f(queue, null, task)
     }.isSuccess
+
+    /** The main thread stays with the JVM, without keeping it from ending. */
+    private val mainThread = CallbackThreadInitializer(true, false)
 
     private fun sel(name: String): Pointer = runtime.sel_registerName(name)
 

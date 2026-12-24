@@ -49,7 +49,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -66,7 +65,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -77,6 +75,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nadi2.client.ui.haptics.HapticMoment
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_back
@@ -440,7 +440,7 @@ private fun TouchMenu(request: MenuRequest, origin: Offset, close: () -> Unit) {
 @Composable
 internal fun Modifier.opensMenu(label: String, open: (anchor: Rect, at: Offset) -> Unit): Modifier {
     val latest by rememberUpdatedState(open)
-    val haptics = LocalHapticFeedback.current
+    val haptics = LocalHaptics.current
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     fun openAt(position: Offset?) {
         val on = place[0]?.takeIf { it.isAttached } ?: return
@@ -454,7 +454,7 @@ internal fun Modifier.opensMenu(label: String, open: (anchor: Rect, at: Offset) 
                 Modifier.onSecondaryPress { openAt(it) }
             } else {
                 Modifier.onLongPress {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    haptics.perform(HapticMoment.IMPACT)
                     openAt(null)
                 }
             },

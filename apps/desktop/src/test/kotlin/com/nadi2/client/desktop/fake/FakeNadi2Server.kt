@@ -33,10 +33,13 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 /**
  * In-memory stand-in for the Nadi2 server: the account, the spaces list with
@@ -47,6 +50,7 @@ import kotlinx.serialization.json.jsonPrimitive
  *
  * [empty] serves an account with no chats yet. [offline] refuses the event stream, so the app
  * shows itself offline.
+ * With [down] nothing is answered at all.
  *
  * [showcase] adds, for the demo run, bots with the web's other bodies (a shape, the logo), one of
  * them always at work, and a chat with messages from several days and photos.
@@ -56,6 +60,9 @@ import kotlinx.serialization.json.jsonPrimitive
  * arrives), which Stop cuts short.
  */
 class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, private val showcase: Boolean = false) {
+    @Volatile
+    var down: Boolean = false
+
     /** Serves only the routes a server has today, without those the app waits for. */
     @Volatile
     var today: Boolean = false
@@ -174,10 +181,22 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     /** The open notification streams. */
     private val listening = java.util.concurrent.CopyOnWriteArrayList<ByteChannel>()
 
+    /** Sends the open apps an alert about a bot's chat, as when it has replied. */
+    suspend fun alert(kind: String, title: String, body: String, botId: String, spaceId: String) = tell(
+        buildJsonObject {
+            put("type", "alert")
+            putJsonObject("alert") {
+                for ((name, value) in listOf("kind" to kind, "title" to title, "body" to body, "botId" to botId, "spaceId" to spaceId, "threadId" to "thread-$botId")) put(name, value)
+            }
+        }.toString(),
+    )
+
     /** Tells the lists to load again, as the real server does when a chat is read. */
-    private suspend fun rosterChanged() {
+    private suspend fun rosterChanged() = tell("""{"type":"roster"}""")
+
+    private suspend fun tell(news: String) {
         for (channel in listening) runCatching {
-            channel.writeStringUtf8("data: {\"type\":\"roster\"}\n\n")
+            channel.writeStringUtf8("data: $news\n\n")
             channel.flush()
         }.onFailure { listening -= channel }
     }
@@ -186,6 +205,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
 
     fun engine() = MockEngine.create {
         addHandler { request ->
+            if (down) {
+                eventsAsked.incrementAndGet()
+                throw java.io.IOException("The server is down.")
+            }
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             val query = request.url.parameters
             account.answer(
@@ -290,6 +313,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond(here.joinToString(",", "[", "]") { it.json() }, HttpStatusCode.OK, json)
                 }
                 "/api/app/routines" -> respond(OWN_MODEL_ROUTINES.filter { it.first in request.url.parameters["botIds"].orEmpty().split(',') }.joinToString(",", "[", "]") { (bot, routine) -> """{"botId":"$bot","routines":[$routine]}""" }, HttpStatusCode.OK, json)
+                "/api/app/notifications/push" -> {
+                    if (showcase) println("Demo server: push registered ${(request.body as? io.ktor.http.content.TextContent)?.text}")
+                    respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                }
                 "/api/app/notifications/events" -> {
                     eventsAsked.incrementAndGet()
                     if (offline) return@addHandler respond("", HttpStatusCode.ServiceUnavailable)

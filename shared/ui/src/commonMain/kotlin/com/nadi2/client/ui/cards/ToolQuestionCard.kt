@@ -315,7 +315,7 @@ private fun ChoiceField(field: ToolField.Choice, label: String, state: ToolFormS
             // An optional choice can go back to no answer.
             for ((value, text) in (if (field.required) emptyList() else listOf("" to none)) + field.options) {
                 val on = value == state.choice
-                DropdownChoice(text, checked = on) {
+                DropdownChoice(text, checked = on, picks = true) {
                     open = false
                     state.choice = value
                 }

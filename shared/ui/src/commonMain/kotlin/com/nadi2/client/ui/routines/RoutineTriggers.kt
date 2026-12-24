@@ -49,6 +49,7 @@ import com.nadi2.client.ui.components.Segment
 import com.nadi2.client.ui.components.SegmentedControl
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.*
+import com.nadi2.client.ui.said
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
@@ -199,7 +200,7 @@ private fun InboundCard(
                 Nadi2Button(stringResource(Res.string.routine_new_key), { confirming = true }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, icon = Nadi2Icons.KeyRound, pill = !Nadi2Theme.isDesktop)
             }
         }
-        failed?.let { Text(it, color = colors.destructive, style = Nadi2Theme.type.caption) }
+        failed?.let { Text(said(it), color = colors.destructive, style = Nadi2Theme.type.caption) }
         Conditions(draft, if (git) EventTrigger.GIT else EventTrigger.WEBHOOK, editable, onDraft)
     }
     if (confirming) {

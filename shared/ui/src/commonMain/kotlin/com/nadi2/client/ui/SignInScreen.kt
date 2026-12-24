@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.core.AppInfo
+import com.nadi2.client.core.AppMessages
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
@@ -86,12 +87,26 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.account_problem_code
 import com.nadi2.client.ui.resources.common_cancel
 import com.nadi2.client.ui.resources.email_check_title
+import com.nadi2.client.ui.resources.error_app_not_listed
+import com.nadi2.client.ui.resources.error_browser
+import com.nadi2.client.ui.resources.error_file_large
+import com.nadi2.client.ui.resources.error_file_open
+import com.nadi2.client.ui.resources.error_file_read
+import com.nadi2.client.ui.resources.error_file_save
 import com.nadi2.client.ui.resources.error_forbidden
+import com.nadi2.client.ui.resources.error_microsoft
+import com.nadi2.client.ui.resources.error_no_sign_in_page
 import com.nadi2.client.ui.resources.error_not_found
 import com.nadi2.client.ui.resources.error_rate
 import com.nadi2.client.ui.resources.error_server
+import com.nadi2.client.ui.resources.error_server_address
 import com.nadi2.client.ui.resources.error_session
+import com.nadi2.client.ui.resources.error_sign_in_expired
+import com.nadi2.client.ui.resources.error_sign_in_save
+import com.nadi2.client.ui.resources.error_sign_in_start
+import com.nadi2.client.ui.resources.error_sign_out_first
 import com.nadi2.client.ui.resources.error_unexpected
+import com.nadi2.client.ui.resources.error_unreadable
 import com.nadi2.client.ui.resources.forgot_back
 import com.nadi2.client.ui.resources.forgot_sent
 import com.nadi2.client.ui.resources.forgot_submit
@@ -554,5 +569,31 @@ fun errorCopy(error: Nadi2Error): StringResource? = when (error) {
         error.message.isBlank() -> Res.string.error_unexpected
         else -> null
     }
-    is Nadi2Error.Unexpected -> if (error.message.isBlank()) Res.string.error_unexpected else null
+    is Nadi2Error.Unexpected -> if (error.message.isBlank()) Res.string.error_unexpected else OWN_MESSAGES[error.message]
 }
+
+/** The app's own reasons, by their English. */
+private val OWN_MESSAGES: Map<String, StringResource> by lazy {
+    mapOf(
+        AppMessages.NOT_REACHED to Res.string.signin_error_network,
+        AppMessages.NOT_SIGNED_IN to Res.string.error_session,
+        AppMessages.UNREADABLE_ANSWER to Res.string.error_unreadable,
+        AppMessages.FILE_CANNOT_OPEN to Res.string.error_file_open,
+        AppMessages.FILE_TOO_LARGE to Res.string.error_file_large,
+        AppMessages.FILE_UNREADABLE to Res.string.error_file_read,
+        AppMessages.FILE_NOT_SAVED to Res.string.error_file_save,
+        AppMessages.APP_NOT_LISTED to Res.string.error_app_not_listed,
+        AppMessages.NO_SIGN_IN_PAGE to Res.string.error_no_sign_in_page,
+        AppMessages.MICROSOFT_UNFINISHED to Res.string.error_microsoft,
+        AppMessages.BROWSER_NOT_OPENED to Res.string.error_browser,
+        AppMessages.SIGN_IN_NOT_STARTED to Res.string.error_sign_in_start,
+        AppMessages.SIGN_OUT_FIRST to Res.string.error_sign_out_first,
+        AppMessages.SERVER_ADDRESS to Res.string.error_server_address,
+        AppMessages.SIGN_IN_NOT_SAVED to Res.string.error_sign_in_save,
+        AppMessages.SIGN_IN_EXPIRED to Res.string.error_sign_in_expired,
+    )
+}
+
+/** [text] in the app's language when the app says it itself, and the server's words as they are. */
+@Composable
+internal fun said(text: String): String = OWN_MESSAGES[text]?.let { stringResource(it) } ?: text

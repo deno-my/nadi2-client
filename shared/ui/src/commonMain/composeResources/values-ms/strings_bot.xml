@@ -72,10 +72,10 @@
     <string name="bot_thinking_high">Tinggi</string>
     <string name="bot_archive">Arkibkan bot</string>
     <string name="bot_archive_title">Arkibkan %1$s?</string>
-    <string name="bot_archive_body">%1$s keluar dari senarai sembang anda dan berhenti menjalankan rutin. Sembang dan memorinya disimpan. Anda boleh memulihkannya dari Sembang diarkib.</string>
+    <string name="bot_archive_body">%1$s keluar dari senarai chat anda dan berhenti menjalankan rutin. Chat dan memorinya disimpan. Anda boleh memulihkannya dari Chat diarkib.</string>
     <string name="bot_archive_confirm">Arkibkan</string>
     <string name="bot_delete_title">Padam %1$s?</string>
-    <string name="bot_delete_body">Sembang, fail dan rutinnya akan dipadam secara kekal. Bot yang diciptanya kekal dalam senarai anda.</string>
+    <string name="bot_delete_body">Chat, fail dan rutinnya akan dipadam secara kekal. Bot yang diciptanya kekal dalam senarai anda.</string>
     <string name="bot_delete_group">Kumpulan %1$s juga akan dipadam, termasuk mesej, fail dan halamannya.</string>
     <string name="bot_delete_groups">Kumpulan ini juga akan dipadam, termasuk mesej, fail dan halamannya: %1$s.</string>
     <string name="bot_delete_groups_unknown">Kumpulan yang tinggal kurang daripada dua bot aktif juga akan dipadam, termasuk mesej, fail dan halamannya.</string>
@@ -86,9 +86,9 @@
     <string name="archived_restore">Pulihkan</string>
     <string name="archived_restore_bot">Pulihkan %1$s</string>
     <string name="archived_restored">%1$s dipulihkan</string>
-    <string name="archived_empty">Tiada sembang diarkib</string>
-    <string name="archived_empty_body">Sembang yang anda arkibkan dipaparkan di sini. Pulihkan untuk mengembalikannya ke senarai anda.</string>
-    <string name="archived_load_failed">Tidak dapat memuatkan sembang diarkib.</string>
-    <string name="archived_banner">Sembang ini diarkibkan. Pulihkan untuk menghantar mesej.</string>
+    <string name="archived_empty">Tiada chat diarkib</string>
+    <string name="archived_empty_body">Chat yang anda arkibkan dipaparkan di sini. Pulihkan untuk mengembalikannya ke senarai anda.</string>
+    <string name="archived_load_failed">Tidak dapat memuatkan chat diarkib.</string>
+    <string name="archived_banner">Chat ini diarkibkan. Pulihkan untuk menghantar mesej.</string>
     <string name="bot_thinking_default">Lalai</string>
 </resources>

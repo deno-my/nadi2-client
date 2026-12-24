@@ -14,9 +14,11 @@
     <string name="home_no_chats">No chats yet</string>
     <string name="home_no_chats_body">Start a chat with a bot and it will show up here.</string>
     <string name="home_choose_chat">Choose a chat</string>
-    <string name="home_offline_list">You are offline. New messages will show when you are back online.</string>
-    <string name="home_offline_pane">You are offline. Messages you send will go out when you are back online.</string>
-    <string name="home_unreachable">Could not reach the server. Check your connection.</string>
+    <string name="home_offline">%1$s. New messages will show when you are connected again.</string>
+    <string name="offline_title">Can’t reach Nadi Bot</string>
+    <string name="offline_title_host">Can’t reach %1$s</string>
+    <string name="offline_check">Check your connection. Your chats will show when the server answers.</string>
+    <string name="offline_trying">Reconnecting…</string>
     <string name="home_collapse_sidebar">Collapse sidebar</string>
     <string name="home_expand_sidebar">Expand sidebar</string>
     <string name="home_unread">Unread</string>

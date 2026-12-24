@@ -26,6 +26,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -99,6 +101,8 @@ data class ThreadState(
     val live: Boolean = false,
     /** The live connection dropped and is being opened again (not merely not open yet). */
     val reconnecting: Boolean = false,
+    /** Offline, and a try to reach the server is under way. */
+    val trying: Boolean = false,
     /** Group members, empty for a bot's chat. */
     val members: List<ChatMember> = emptyList(),
     /** Replies being written, oldest first. */
@@ -108,7 +112,7 @@ data class ThreadState(
     /** Stop was pressed and the server has not ended the replies yet. */
     val stopping: Boolean = false,
     /** A short line about an action that did not work (stop, try again), until the next action. */
-    val notice: String? = null,
+    val notice: FailedAction? = null,
     /** Answers sent from cards, by message id. */
     val answers: Map<String, CardSend> = emptyMap(),
     /** The signed-in person, once a card needed to know. */
@@ -215,6 +219,17 @@ class ThreadStore(
 
     val state: StateFlow<ThreadState> = mutableState.asStateFlow()
 
+    private val mutableDone = MutableSharedFlow<Unit>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Tells each time the server took a message or an answer from here, or a reply finished while the chat was followed. */
+    val done: SharedFlow<Unit> = mutableDone.asSharedFlow()
+
+    /** Replies that finished up to here may have done so while the connection was down; [Long.MAX_VALUE] until known. */
+    private var missedUpTo = Long.MAX_VALUE
+
+    /** The last places of replies that finished before [missedUpTo] was known. */
+    private val finishedMeanwhile = ArrayList<Long>()
+
     /** Loads the chat and follows it until [stop]. Calling it again does nothing while it runs. */
     fun start() {
         if (job?.isActive == true) return
@@ -245,8 +260,13 @@ class ThreadStore(
      * instead of after its wait.
      */
     suspend fun load(userInitiated: Boolean = false) = loadLock.withLock {
-        if (userInitiated) wake.tryEmit(Unit)
-        when (val result = api.threadsGet(botId = target.botId, groupId = target.groupId)) {
+        if (userInitiated) {
+            wake.tryEmit(Unit)
+            mutableState.update { it.copy(trying = it.offline) }
+        }
+        val loaded = api.threadsGet(botId = target.botId, groupId = target.groupId)
+        if (userInitiated) mutableState.update { it.copy(trying = false) }
+        when (val result = loaded) {
             is Nadi2Result.Success -> {
                 val thread = result.value
                 if (cursor == null || thread.cursor > cursor!!) cursor = thread.cursor
@@ -384,21 +404,45 @@ class ThreadStore(
 
     private suspend fun follow(from: Long) {
         var connectedBefore = false
+        var trying: Job? = null
         api.threadUpdates(from, target.botId, target.groupId, wake = wake).collect { update ->
+            trying?.cancel()
             when (update) {
                 LiveUpdate.Connected -> {
-                    mutableState.update { it.copy(live = true, reconnecting = false) }
-                    if (connectedBefore) scope.launch { load() }
+                    mutableState.update { it.copy(live = true, reconnecting = false, trying = false) }
+                    if (connectedBefore) {
+                        scope.launch { load() }
+                        scope.launch { learnMissed() }
+                    } else {
+                        missedUpTo = from
+                    }
                     connectedBefore = true
                 }
                 is LiveUpdate.Event -> apply(update.value)
-                is LiveUpdate.Reconnecting -> mutableState.update { it.copy(live = false, reconnecting = true) }
+                is LiveUpdate.Reconnecting -> {
+                    missedUpTo = Long.MAX_VALUE
+                    mutableState.update { it.copy(live = false, reconnecting = true, trying = false) }
+                    trying = scope.launch {
+                        delay(update.delayMillis)
+                        mutableState.update { it.copy(trying = true) }
+                    }
+                }
                 is LiveUpdate.Stopped -> {
                     mutableState.update { it.copy(live = false) }
                     onSessionRefused()
                 }
             }
         }
+    }
+
+    /** After a reconnect the stream first tells what was missed, which is old news: finds out where the new begins. */
+    private suspend fun learnMissed() {
+        val head = api.threadsHead(target.botId, target.groupId).getOrNull()
+        if (head != null) {
+            missedUpTo = head.cursor
+            if (finishedMeanwhile.any { it > missedUpTo }) mutableDone.tryEmit(Unit)
+        }
+        finishedMeanwhile.clear()
     }
 
     /** Applies one live event to the state. Internal so tests can feed events directly. */
@@ -509,7 +553,9 @@ class ThreadStore(
             }
             "run.completed", "run.cancelled", "run.failed" -> {
                 val runId = event.runId ?: return
-                endedRuns += runId
+                if (endedRuns.add(runId) && event.type == "run.completed") {
+                    if (event.seq > missedUpTo) mutableDone.tryEmit(Unit) else if (missedUpTo == Long.MAX_VALUE) finishedMeanwhile += event.seq
+                }
                 mutableState.update { s ->
                     val ended = s.runs.firstOrNull { it.runId == runId }
                     val runs = s.runs.filter { it.runId != runId }
@@ -595,7 +641,7 @@ class ThreadStore(
     fun resend(messageId: String) {
         val message = state.value.messages.firstOrNull { it.id == messageId && it.delivery == Delivery.FAILED } ?: return
         val busy = if (messageId in toHelpers) emptySet() else busyRuns()
-        val sending = message.copy(delivery = Delivery.SENDING, sendError = null, sentDuring = busy, queued = busy.isNotEmpty(), belowId = null)
+        val sending = message.copy(delivery = Delivery.SENDING, sendError = null, failedFile = null, sentDuring = busy, queued = busy.isNotEmpty(), belowId = null)
         mutableState.update { s -> s.copy(messages = s.messages.map { if (it.id == messageId) sending else it }, notice = null) }
         scope.launch { deliver(sending) }
     }
@@ -617,12 +663,8 @@ class ThreadStore(
             when (val uploaded = file.fileId()) {
                 is Nadi2Result.Success -> fileIds += uploaded.value
                 is Nadi2Result.Failure -> {
-                    val why = when (val error = uploaded.error) {
-                        is Nadi2Error.Network -> "${file.name} did not upload. Check your connection."
-                        else -> "${file.name} did not upload: ${error.message.ifBlank { "refused" }}"
-                    }
                     mutableState.update { s ->
-                        s.copy(messages = s.messages.map { if (it.id == message.id) it.copy(delivery = Delivery.FAILED, sendError = why, queued = false) else it })
+                        s.copy(messages = s.messages.map { if (it.id == message.id) it.copy(delivery = Delivery.FAILED, sendError = uploaded.error, failedFile = file.name, queued = false) else it })
                     }
                     if (uploaded.error is Nadi2Error.Unauthorized) onSessionRefused()
                     return
@@ -652,6 +694,7 @@ class ThreadStore(
                     return
                 }
                 val runIds = result.value.runIds?.takeIf { it.isNotEmpty() } ?: listOf(result.value.runId)
+                mutableDone.tryEmit(Unit)
                 // Runs an earlier message had started already, even when both were sent before the first answer.
                 // Not those that have taken this message since.
                 val joined = runIds.filter { runStarters.getOrPut(it) { message.id } != message.id && result.value.seq >= (takenBefore[it] ?: 0) }
@@ -671,7 +714,7 @@ class ThreadStore(
             }
             is Nadi2Result.Failure -> {
                 // Without a connection there is nothing to say but that it was not sent.
-                val why = result.error.takeIf { it !is Nadi2Error.Network }?.message?.ifBlank { null }
+                val why = result.error.takeIf { it !is Nadi2Error.Network && it.message.isNotBlank() }
                 mutableState.update { s ->
                     s.copy(messages = s.messages.map { if (it.id == message.id) it.copy(delivery = Delivery.FAILED, sendError = why, queued = false) else it })
                 }
@@ -706,7 +749,7 @@ class ThreadStore(
             is Nadi2Result.Failure -> {
                 mutableState.update { it.copy(pendingReactions = it.pendingReactions - key) }
                 failed(result.error, quiet = true)
-                mutableState.update { it.copy(notice = "Could not react: ${result.error.message}") }
+                mutableState.update { it.copy(notice = FailedAction(FailedAction.Kind.REACT, result.error)) }
             }
         }
     }
@@ -729,7 +772,7 @@ class ThreadStore(
             is Nadi2Result.Success -> true
             is Nadi2Result.Failure -> {
                 failed(result.error, quiet = true)
-                mutableState.update { it.copy(notice = "Could not stop the helper: ${result.error.message}") }
+                mutableState.update { it.copy(notice = FailedAction(FailedAction.Kind.STOP_HELPER, result.error)) }
                 false
             }
         }
@@ -740,7 +783,7 @@ class ThreadStore(
         when (val result = api.threadsStop(ThreadsStopRequest(botId = target.botId, groupId = target.groupId))) {
             is Nadi2Result.Success -> Unit
             is Nadi2Result.Failure -> {
-                mutableState.update { it.copy(stopping = false, notice = "Could not stop: ${result.error.message}") }
+                mutableState.update { it.copy(stopping = false, notice = FailedAction(FailedAction.Kind.STOP, result.error)) }
                 if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
             }
         }
@@ -756,7 +799,7 @@ class ThreadStore(
                 s.copy(runs = if (id in endedRuns || s.runs.any { it.runId == id }) s.runs else s.runs + LiveRun(id, failure.botId))
             }
             is Nadi2Result.Failure -> {
-                mutableState.update { s -> s.copy(failures = s.failures + failure, notice = "Could not try again: ${result.error.message}") }
+                mutableState.update { s -> s.copy(failures = s.failures + failure, notice = FailedAction(FailedAction.Kind.RETRY, result.error)) }
                 if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
             }
         }
@@ -824,6 +867,7 @@ class ThreadStore(
         mutableState.update { it.copy(answers = it.answers + (messageId to CardSend(answer)), notice = null) }
         return when (val result = send()) {
             is Nadi2Result.Success<*> -> {
+                mutableDone.tryEmit(Unit)
                 load()
                 true
             }

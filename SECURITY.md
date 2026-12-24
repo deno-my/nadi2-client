@@ -19,9 +19,9 @@ We aim to acknowledge a report within 5 working days and will keep you updated w
 
 Please give us a reasonable time to fix the problem before you disclose it publicly, and do not access, change or delete data that is not yours while you investigate.
 
-## The Nadi2 backend
+## The Nadi Bot backend
 
-The Nadi2 backend and the service at nadi2.com are not part of this repository and their source is private. They are out of scope for the code here, but we still want to hear about problems with them. Report them through the same private channel above and we will pass them to the right people.
+The Nadi Bot backend and the service at nadi2.com are not part of this repository and their source is private. They are out of scope for the code here, but we still want to hear about problems with them. Report them through the same private channel above and we will pass them to the right people.
 
 Never include real API keys, passwords or other people's data in a report. If you found a leaked key, tell us where it is rather than using it.
 

@@ -2,6 +2,7 @@ package com.nadi2.client.data.routines
 
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.said
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,7 +61,7 @@ class RoutinesStore(val api: RoutinesApi, val botId: String) {
                 mutableState.update { it.copy(routines = keepPlaces(it.routines, shown), loaded = true, error = null) }
             }
             // A server without routines for the app never loads, so the profile shows no section.
-            is Nadi2Result.Failure -> mutableState.update { it.copy(error = if (it.routines.isEmpty()) result.error.message else null) }
+            is Nadi2Result.Failure -> mutableState.update { it.copy(error = if (it.routines.isEmpty()) result.error.said else null) }
         }
     }
 
@@ -90,7 +91,7 @@ class RoutinesStore(val api: RoutinesApi, val botId: String) {
                         wanted.remove(id)
                         confirmed[id]?.let { before -> replace(id) { before } }
                     }
-                    mutableState.update { it.copy(notice = result.error.message) }
+                    mutableState.update { it.copy(notice = result.error.said) }
                     false
                 }
             }
@@ -106,7 +107,7 @@ class RoutinesStore(val api: RoutinesApi, val botId: String) {
                 true
             }
             is Nadi2Result.Failure -> {
-                mutableState.update { it.copy(notice = result.error.message) }
+                mutableState.update { it.copy(notice = result.error.said) }
                 false
             }
         }
@@ -119,7 +120,7 @@ class RoutinesStore(val api: RoutinesApi, val botId: String) {
             true
         }
         is Nadi2Result.Failure -> {
-            mutableState.update { it.copy(notice = result.error.message) }
+            mutableState.update { it.copy(notice = result.error.said) }
             false
         }
     }
@@ -153,9 +154,9 @@ class RoutinesStore(val api: RoutinesApi, val botId: String) {
                 val error = result.error
                 if (original != null && error is Nadi2Error.Http && error.status == 409) {
                     refresh()
-                    SaveResult.Changed(routine(original.id), error.message)
+                    SaveResult.Changed(routine(original.id), error.said)
                 } else {
-                    SaveResult.Refused(error.message)
+                    SaveResult.Refused(error.said)
                 }
             }
         }
@@ -210,7 +211,7 @@ class RunHistoryStore(private val api: RoutinesApi, val routineId: String, priva
         mutableState.update { it.copy(loading = true) }
         when (val result = api.history(routineId, limit = firstPage)) {
             is Nadi2Result.Success -> mutableState.value = HistoryState(result.value.runs, loaded = true, nextCursor = result.value.nextCursor)
-            is Nadi2Result.Failure -> mutableState.update { it.copy(loaded = true, loading = false, error = result.error.message) }
+            is Nadi2Result.Failure -> mutableState.update { it.copy(loaded = true, loading = false, error = result.error.said) }
         }
     }
 
@@ -222,7 +223,7 @@ class RunHistoryStore(private val api: RoutinesApi, val routineId: String, priva
                 val known = s.runs.map { it.id }.toSet()
                 s.copy(runs = s.runs + result.value.runs.filterNot { it.id in known }, nextCursor = result.value.nextCursor, loading = false, error = null)
             }
-            is Nadi2Result.Failure -> mutableState.update { it.copy(loading = false, error = result.error.message) }
+            is Nadi2Result.Failure -> mutableState.update { it.copy(loading = false, error = result.error.said) }
         }
     }
 }

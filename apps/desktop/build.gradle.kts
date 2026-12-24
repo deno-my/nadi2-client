@@ -15,6 +15,7 @@ dependencies {
 
     // The screenshot harness and the demo run in src/test. They are not part of the app.
     testImplementation(libs.ktor.client.mock)
+    testImplementation(libs.jna)
     testImplementation(libs.compose.material3)
     testImplementation(libs.kotlinx.datetime)
 }
@@ -143,6 +144,12 @@ compose.desktop {
     application {
         mainClass = "com.nadi2.client.desktop.MainKt"
         jvmArgs += desktopJvmArgs
+        // Where the packaged Mac app finds its updates: the address of a folder with beta-mac.json. Without
+        // it, as in every local and CI build, the app never looks for any. See docs/releasing.md.
+        providers.gradleProperty("nadi2.updateFeed").orNull?.let { feed ->
+            check(!Regex("https?://downloads\\.(nadi2\\.com|nadi\\.bot)/+mac(/.*)?", RegexOption.IGNORE_CASE).matches(feed)) { "$feed is the Stable release line's feed, which this app never reads" }
+            jvmArgs += "-Dnadi2.updates.feed=$feed"
+        }
 
         nativeDistributions {
             // How each language and region writes dates; without it the packaged app knows only American English.
@@ -161,10 +168,18 @@ compose.desktop {
                 // Local and CI builds default to the dev id so they sit beside the installed app.
                 // A release build passes -Pnadi2.macBundleId=com.nadi2.desktop. See docs/releasing.md.
                 iconFile.set(layout.projectDirectory.file("icons/icon.icns"))
-                bundleID = providers.gradleProperty("nadi2.macBundleId").getOrElse("com.nadi2.desktop.dev")
+                val bundle = providers.gradleProperty("nadi2.macBundleId").getOrElse("com.nadi2.desktop.dev")
+                bundleID = bundle
+                // Links that open a screen of the app. A dev build has a scheme of its own, so it takes no links from the installed app.
+                val linkScheme = if (bundle == "com.nadi2.desktop") "nadi2" else "nadi2dev"
                 // What macOS says when it asks for the microphone, the first time someone dictates a message.
                 infoPlist {
-                    extraKeysRawXml = "<key>NSMicrophoneUsageDescription</key><string>Hear what you say when you dictate a message.</string>"
+                    extraKeysRawXml = "<key>NSMicrophoneUsageDescription</key><string>Hear what you say when you dictate a message.</string>" +
+                        // The app takes updates of its own release line only (MacUpdateSource).
+                        "<key>NadiReleaseLine</key><string>beta</string>" +
+                        "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>$bundle</string>" +
+                        "<key>CFBundleTypeRole</key><string>Editor</string>" +
+                        "<key>CFBundleURLSchemes</key><array><string>$linkScheme</string></array></dict></array>"
                 }
                 // Passkeys and Sign in with Apple are entitlements, and macOS refuses to open an app that has
                 // one without the profile that allows it. So only a build given a profile gets them.

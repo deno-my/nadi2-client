@@ -2,6 +2,7 @@ package com.nadi2.client.data.artifacts
 
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.said
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -112,7 +113,7 @@ class ArtifactsStore(
                 fun List<Artifact>.locked() = map { if (it.id == familyId) it.copy(canRemove = false) else it }
                 mutableState.update { s -> s.copy(loaded = s.loaded.locked(), shown = s.shown.locked(), removeRefused = true) }
             } else {
-                mutableState.update { it.copy(notice = result.error.message) }
+                mutableState.update { it.copy(notice = result.error.said) }
             }
             false
         }
@@ -135,7 +136,7 @@ class ArtifactsStore(
                 mutableState.update { it.copy(loaded = items, shown = items.matching(it.filters), ready = true, loading = false, more = cursor != null, error = null) }
             }
             is Nadi2Result.Failure -> mutableState.update {
-                it.copy(ready = true, loading = false, error = if (it.loaded.isEmpty()) result.error.message else null, notice = if (it.loaded.isEmpty()) null else result.error.message)
+                it.copy(ready = true, loading = false, error = if (it.loaded.isEmpty()) result.error.said else null, notice = if (it.loaded.isEmpty()) null else result.error.said)
             }
         }
     }
@@ -156,7 +157,7 @@ class ArtifactsStore(
                 true
             }
             is Nadi2Result.Failure -> {
-                mutableState.update { it.copy(loading = false, notice = result.error.message) }
+                mutableState.update { it.copy(loading = false, notice = result.error.said) }
                 false
             }
         }

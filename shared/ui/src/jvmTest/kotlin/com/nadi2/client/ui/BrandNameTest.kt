@@ -42,10 +42,18 @@ class BrandNameTest {
     }
 
     @Test
+    fun noTextOfTheIphoneAppItselfCarriesTheOldName() {
+        val files = sources("xcstrings")
+        assertTrue(files.size >= 3, "the string files were found")
+        assertEquals(emptyList(), files.filter { it.readText().contains("nadi2", ignoreCase = true) }.map { it.at() })
+    }
+
+    @Test
     fun theInstalledAppsAreCalledNadiBot() {
         val xcode = File(root, "apps/ios/Nadi2.xcodeproj/project.pbxproj").readText()
         val names = Regex("INFOPLIST_KEY_CFBundleDisplayName = (.*);").findAll(xcode).map { it.groupValues[1].trim('"') }.toList()
-        assertEquals(listOf("Nadi Bot", "Nadi Bot"), names)
+        // The app and its notification extension, each for debug and release.
+        assertEquals(List(4) { "Nadi Bot" }, names)
 
         val desktop = File(root, "apps/desktop/build.gradle.kts").readText()
         assertTrue("packageName = \"Nadi Bot\"" in desktop)

@@ -70,6 +70,8 @@ import com.nadi2.client.ui.openwork.OpenWorkSheets
 import com.nadi2.client.ui.openwork.OpenWorkUndoToast
 import com.nadi2.client.ui.openwork.OpenWorkViewModel
 import com.nadi2.client.ui.openwork.rememberOpenWorkNav
+import com.nadi2.client.ui.haptics.HapticMoment
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.backups_title
 import com.nadi2.client.ui.resources.bot_apps_row
@@ -484,8 +486,10 @@ private fun ProfileSection(label: String, content: @Composable ColumnScope.() ->
 fun NewBotFlow(repository: BotRepository, onDismiss: () -> Unit, onCreated: (BotProfile) -> Unit) {
     val viewModel = viewModel(key = "new-bot") { NewBotViewModel(repository) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val haptics = LocalHaptics.current
     LaunchedEffect(state.created) {
         state.created?.let {
+            haptics.perform(HapticMoment.SUCCESS)
             onCreated(it)
             viewModel.consumeCreated()
         }

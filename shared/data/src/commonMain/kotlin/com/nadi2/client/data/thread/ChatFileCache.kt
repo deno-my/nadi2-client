@@ -1,5 +1,6 @@
 package com.nadi2.client.data.thread
 
+import com.nadi2.client.core.AppMessages
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import kotlinx.coroutines.CancellationException
@@ -56,7 +57,7 @@ class ChatFileCache(
 
     /** Where the file is on this device, reading it first when it is not stored yet. A null [target] reads it without a chat. */
     suspend fun file(artifactId: String, target: ChatTarget?): Nadi2Result<String> {
-        if (!isCacheKey(artifactId)) return Nadi2Result.Failure(Nadi2Error.Unexpected("This file cannot be opened."))
+        if (!isCacheKey(artifactId)) return Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.FILE_CANNOT_OPEN))
         disk.find(artifactId)?.let { return Nadi2Result.Success(it) }
         val lock = locksLock.withLock { locks.getOrPut(artifactId) { Mutex() } }
         return lock.withLock {
@@ -67,7 +68,7 @@ class ChatFileCache(
             } catch (e: Throwable) {
                 write.abort()
                 if (e is CancellationException) throw e
-                return@withLock Nadi2Result.Failure(Nadi2Error.Unexpected(e.message ?: "The file could not be saved."))
+                return@withLock Nadi2Result.Failure(Nadi2Error.Unexpected(e.message ?: AppMessages.FILE_NOT_SAVED))
             }
             when (result) {
                 is Nadi2Result.Success -> {

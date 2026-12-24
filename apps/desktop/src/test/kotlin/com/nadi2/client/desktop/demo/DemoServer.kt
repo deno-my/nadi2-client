@@ -26,6 +26,9 @@ import java.util.concurrent.Executors
  * `curl -X POST '127.0.0.1:3199/demo?account=new'` changes the account: `account` is `new` or
  * `usual`, `verified`, `paid`, `verifyFirst` and `firstBotFails` are `true` or `false`, and `zone` is a time zone.
  *
+ * `alert=help&bot=<id>&space=<id>&title=Writer&body=Which%20one%3F` sends an alert about a chat, and
+ * `organizations=true` puts the spaces in two organizations.
+ *
  * NADI2_DEMO_FILES names a folder whose files Guide sent in its chat, to try opening them.
  *
  * Dev only, like [main] of the demo. Run: `./gradlew :apps:desktop:runDemoServer`
@@ -64,6 +67,8 @@ private fun change(fake: FakeNadi2Server, exchange: HttpExchange) {
     flag("verifyFirst") { fake.account.verifyFirst = it }
     flag("firstBotFails") { fake.account.firstBotFails = it }
     asked["zone"]?.let { fake.account.timeZone = it }
+    flag("organizations") { fake.account.twoOrganizations = it }
+    asked["alert"]?.let { kind -> runBlocking { fake.alert(kind, asked["title"] ?: "Writer", asked["body"] ?: "Done.", asked["bot"].orEmpty(), asked["space"] ?: "personal") } }
     exchange.sendResponseHeaders(204, -1)
 }
 

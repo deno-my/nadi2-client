@@ -41,6 +41,7 @@ import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.*
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.said
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -59,7 +60,7 @@ private fun ActionRow(content: @Composable () -> Unit) =
 @Composable
 private fun WorkFailed(work: CardWork?, fallback: String) {
     if (work == null || !work.failed || work.busy) return
-    Text(work.reason ?: fallback, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.caption)
+    Text(work.reason?.let { said(it) } ?: fallback, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.caption)
 }
 
 /** A ready-made skill the bot offers, added for every bot with one press. One the server does not know shows nothing. */

@@ -34,6 +34,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.ui.haptics.HapticMoment
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -79,6 +81,7 @@ fun SwipeRow(
     val least = with(density) { -(TRAILING_WIDTH * trailing.size).toPx() }
     val fling = with(density) { FLING.toPx() }
     val act by rememberUpdatedState(leading.onClick)
+    val haptics = LocalHaptics.current
     var x by remember(key) { mutableFloatStateOf(0f) }
     var startedOpen by remember(key) { mutableStateOf(false) }
     val moving = remember(key) { arrayOfNulls<Job>(1) }
@@ -90,7 +93,11 @@ fun SwipeRow(
     val side by remember(key) { derivedStateOf { if (x > 0f) 1 else if (x < 0f) -1 else 0 } }
     Box(
         modifier.draggable(
-            rememberDraggableState { delta -> x = (x + delta).coerceIn(least, if (startedOpen) 0f else most) },
+            rememberDraggableState { delta ->
+                val far = x >= most * LEADING_AT
+                x = (x + delta).coerceIn(least, if (startedOpen) 0f else most)
+                if (!far && x >= most * LEADING_AT) haptics.perform(HapticMoment.SELECTION)
+            },
             Orientation.Horizontal,
             onDragStarted = {
                 moving[0]?.cancel()

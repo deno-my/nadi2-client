@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Mac's command menu (Command-K) and the list of keyboard shortcuts (Command-/). -->
+<resources>
+    <string name="command_menu">Command menu</string>
+    <string name="command_none">No results</string>
+    <string name="command_new_bot">New bot</string>
+    <string name="command_new_section">New section</string>
+    <string name="command_new_space">New private space</string>
+    <string name="command_connect">Connect apps</string>
+    <string name="command_templates">Bot templates</string>
+    <string name="command_shortcuts">Keyboard shortcuts</string>
+    <string name="command_skills">Skills</string>
+    <string name="command_settings">Settings: %1$s</string>
+    <string name="command_appearance">Appearance: %1$s</string>
+    <string name="shortcut_new">New</string>
+    <string name="shortcut_find">Find in chat</string>
+    <string name="shortcut_search_bots">Search bots</string>
+    <string name="shortcut_sidebar">Toggle sidebar</string>
+    <string name="shortcut_focus">Focus message</string>
+    <string name="shortcut_quote">Quote selection</string>
+    <string name="shortcut_dictate">Dictate</string>
+    <string name="shortcut_model">Switch model</string>
+    <string name="shortcut_thinking">Next thinking level</string>
+    <string name="shortcut_details">Chat details</string>
+    <string name="shortcut_go_to_bot">Go to bot</string>
+    <string name="shortcut_cycle">Next or previous bot</string>
+    <string name="shortcut_history">Back or forward</string>
+    <string name="shortcut_settings">Settings</string>
+</resources>

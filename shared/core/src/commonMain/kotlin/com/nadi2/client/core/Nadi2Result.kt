@@ -14,7 +14,7 @@ sealed interface Nadi2Error {
     data class Network(override val message: String) : Nadi2Error
 
     /** The server answered 401 or 403. Usually a missing or revoked API key. */
-    data class Unauthorized(override val message: String = "Not signed in or the API key is not valid.") : Nadi2Error
+    data class Unauthorized(override val message: String = AppMessages.NOT_SIGNED_IN) : Nadi2Error
 
     /**
      * The server answered with another non-success status code, and the error [code] it named, if any.

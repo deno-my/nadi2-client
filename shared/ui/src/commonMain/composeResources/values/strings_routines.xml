@@ -145,4 +145,11 @@
     <string name="siri_signed_out">Open Nadi Bot and sign in first.</string>
     <string name="siri_offline">Nadi Bot could not reach its server. Try again in a moment.</string>
     <string name="siri_gone">That routine is gone. Pick another one in Shortcuts.</string>
+    <!-- What Siri says after a message to a bot. -->
+    <string name="siri_sent">Sent.</string>
+    <string name="siri_reply_later">Sent. The reply will be in Nadi Bot.</string>
+    <string name="siri_no_chat">Open a chat in Nadi Bot first.</string>
+    <string name="siri_needs_you">It needs you in Nadi Bot.</string>
+    <string name="siri_failed">Something went wrong. Try again.</string>
+    <string name="siri_bot_gone">That bot is gone. Pick another one in Shortcuts.</string>
 </resources>

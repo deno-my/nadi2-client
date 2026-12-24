@@ -19,7 +19,7 @@
     <string name="viewer_open">Buka</string>
     <string name="viewer_zoom_in">Zum masuk</string>
     <string name="viewer_zoom_out">Zum keluar</string>
-    <string name="viewer_zoom_level">Zum %1$d%%</string>
+    <string name="viewer_zoom_level">Zum %1$d%</string>
     <string name="viewer_previous">Gambar sebelumnya</string>
     <string name="viewer_next">Gambar seterusnya</string>
     <string name="viewer_show_picture">Tunjukkan gambar %1$d</string>

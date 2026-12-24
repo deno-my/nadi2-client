@@ -3,6 +3,7 @@ package com.nadi2.client.data.auth
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.Nadi2AuthApi
 import com.nadi2.client.api.app.Nadi2AppApi
+import com.nadi2.client.core.AppMessages
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
@@ -86,12 +87,12 @@ class SessionManager(
     /** Points the app at another server. Only while signed out. */
     suspend fun setServer(input: String): Nadi2Result<Nadi2Config> {
         if (state.value is SessionState.SignedIn) {
-            return Nadi2Result.Failure(Nadi2Error.Unexpected("Sign out before you change the server."))
+            return Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.SIGN_OUT_FIRST))
         }
         val config = try {
             Nadi2Config.fromUserInput(input)
         } catch (e: IllegalArgumentException) {
-            return Nadi2Result.Failure(Nadi2Error.Unexpected("Enter an https:// address, or http:// for a server on this computer."))
+            return Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.SERVER_ADDRESS))
         }
         guard { tokens.saveLastServer(config) }
         val token = guard { tokens.token(config) }
@@ -195,20 +196,25 @@ class SessionManager(
     }
 
     /**
-     * Forgets the session after the server refused it (401), without calling the server. Only
+     * The server refused a request (401). That is also its answer for a space the person is no
+     * longer in, so the session is forgotten only when the account itself is refused too, and only
      * when [token] is still the current one, so a refusal of an old request cannot sign out a
      * newer session.
      */
     suspend fun onSessionRefused(token: String) {
         val signedIn = state.value as? SessionState.SignedIn ?: return
         if (signedIn.token != token) return
-        if (homeSpace.value != null) {
-            // The server refuses a space the person is no longer in the same way as a session that ended.
-            mutableHomeSpace.value = null
-            val still = appApi().me()
-            if ((still as? Nadi2Result.Failure)?.error !is Nadi2Error.Unauthorized) return
-        }
-        forget(signedIn.config)
+        mutableHomeSpace.value = null
+        val still = appApi().me()
+        if ((still as? Nadi2Result.Failure)?.error !is Nadi2Error.Unauthorized) return
+        // Someone may have signed in again meanwhile.
+        onAccountDeleted(token)
+    }
+
+    /** The account is gone and [token] with it, so nothing is asked of the server. */
+    suspend fun onAccountDeleted(token: String) {
+        val signedIn = state.value as? SessionState.SignedIn ?: return
+        if (signedIn.token == token) forget(signedIn.config)
     }
 
     private val mutableHomeSpace = MutableStateFlow<String?>(null)
@@ -284,7 +290,7 @@ class SessionManager(
         if (!saved) {
             // A token nobody can find again should not stay valid on the server.
             withTimeoutOrNull(SIGN_OUT_TIMEOUT_MILLIS) { withAuth(config) { it.signOut(token) } }
-            return Nadi2Result.Failure(Nadi2Error.Unexpected("Could not save your sign-in on this device. Try again."))
+            return Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.SIGN_IN_NOT_SAVED))
         }
         mutableState.value = SessionState.SignedIn(config, token)
         return Nadi2Result.Success(Unit)

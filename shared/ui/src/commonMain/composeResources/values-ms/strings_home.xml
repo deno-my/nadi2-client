@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The home: chat list, sidebar, phone menu, and the shared components. English is in values. -->
 <resources>
-    <string name="home_chats">Sembang</string>
+    <string name="home_chats">Chat</string>
     <string name="home_settings_of">Tetapan, %1$s</string>
     <string name="home_profile">Profil</string>
     <string name="home_new_bot">Bot baharu</string>
@@ -11,12 +11,14 @@
     <string name="home_pinned_unread_working">Disemat, belum dibaca, sedang bekerja</string>
     <string name="home_working">Sedang bekerja</string>
     <string name="home_search">Cari</string>
-    <string name="home_no_chats">Belum ada sembang</string>
-    <string name="home_no_chats_body">Mulakan sembang dengan bot dan ia akan dipaparkan di sini.</string>
-    <string name="home_choose_chat">Pilih sembang</string>
-    <string name="home_offline_list">Anda di luar talian. Mesej baharu akan dipaparkan apabila anda kembali dalam talian.</string>
-    <string name="home_offline_pane">Anda di luar talian. Mesej yang anda hantar akan dihantar apabila anda kembali dalam talian.</string>
-    <string name="home_unreachable">Tidak dapat menghubungi pelayan. Semak sambungan anda.</string>
+    <string name="home_no_chats">Belum ada chat</string>
+    <string name="home_no_chats_body">Mulakan chat dengan bot dan ia akan dipaparkan di sini.</string>
+    <string name="home_choose_chat">Pilih chat</string>
+    <string name="home_offline">%1$s. Mesej baharu akan dipaparkan apabila anda disambungkan semula.</string>
+    <string name="offline_title">Tidak dapat menghubungi Nadi Bot</string>
+    <string name="offline_title_host">Tidak dapat menghubungi %1$s</string>
+    <string name="offline_check">Semak sambungan anda. Chat anda akan dipaparkan apabila pelayan menjawab.</string>
+    <string name="offline_trying">Menyambung semula…</string>
     <string name="home_collapse_sidebar">Kuncupkan bar sisi</string>
     <string name="home_expand_sidebar">Kembangkan bar sisi</string>
     <string name="home_unread">Belum dibaca</string>
@@ -57,7 +59,7 @@
     <string name="home_rename_section">Namakan semula bahagian</string>
     <string name="home_delete_section">Padam bahagian</string>
     <string name="home_duplicate">Pendua</string>
-    <string name="home_export">Eksport sembang</string>
+    <string name="home_export">Eksport chat</string>
     <string name="home_clear">Kosongkan perbualan</string>
     <string name="home_delete">Padam</string>
     <string name="home_create">Cipta</string>
@@ -65,13 +67,13 @@
     <string name="home_new_section_body">%1$s akan dipindahkan ke situ.</string>
     <string name="home_section_name">Nama bahagian</string>
     <string name="home_space_name">Nama Ruang</string>
-    <string name="home_new_space_body">Setiap Ruang menyimpan bot dan sembangnya sendiri, berasingan daripada yang lain.</string>
+    <string name="home_new_space_body">Setiap Ruang menyimpan bot dan chatnya sendiri, berasingan daripada yang lain.</string>
     <string name="home_delete_section_title">Padam %1$s?</string>
-    <string name="home_delete_section_body">Sembangnya kekal dalam Ruang ini, di bawah Tanpa bahagian.</string>
+    <string name="home_delete_section_body">Chatnya kekal dalam Ruang ini, di bawah Tanpa bahagian.</string>
     <string name="home_clear_title">Kosongkan perbualan dengan %1$s?</string>
     <string name="home_clear_body">Semua mesej dipadam selama-lamanya. %1$s dan memorinya kekal.</string>
     <string name="home_clear_confirm">Kosongkan</string>
-    <string name="home_export_failed">Sembang tidak dapat dieksport. Cuba lagi.</string>
+    <string name="home_export_failed">Chat tidak dapat dieksport. Cuba lagi.</string>
     <string name="home_unread_jump">%1$d belum dibaca</string>
     <string name="home_unread_jump_above">%1$d belum dibaca, di atas</string>
     <string name="home_unread_jump_below">%1$d belum dibaca, di bawah</string>

@@ -93,8 +93,7 @@ internal val ChatSpace.icon: ImageVector get() = if (isDefault) Nadi2Icons.UserR
 /**
  * The account's spaces as tabs over the chat list, each with how many of its chats are unread.
  * When they do not fit, the row scrolls sideways and fades at its edges, where a button says how
- * many unread chats are out of view and scrolls to them. On a computer a tab's tooltip has its
- * shortcut. While spaces of several organizations are listed ([origins] names them), a first tab,
+ * many unread chats are out of view and scrolls to them. While spaces of several organizations are listed ([origins] names them), a first tab,
  * "All", stands for every chat together, chosen when [selected] is null. With one space there is nothing to choose, so the list leaves this out.
  */
 @Composable
@@ -127,12 +126,12 @@ fun SpaceTabs(spaces: List<ChatSpace>, selected: String?, now: Instant, onSelect
             horizontalArrangement = Arrangement.spacedBy(if (desktop) 2.dp else 4.dp),
         ) {
             if (origins.isNotEmpty()) {
-                SpaceTab(stringResource(Res.string.home_all_chats), Nadi2Icons.Inbox, spaces.sumOf { it.unread(now) }, selected == null, shortcut = null, onClick = { onSelect(null) }, Modifier)
+                SpaceTab(stringResource(Res.string.home_all_chats), Nadi2Icons.Inbox, spaces.sumOf { it.unread(now) }, selected == null, onClick = { onSelect(null) }, Modifier)
             }
             spaces.forEachIndexed { i, space ->
                 val unread = space.unread(now)
                 SpaceTab(
-                    origins[space.spaceId] ?: space.title, space.icon, unread, space.spaceId == selected, shortcut = if (desktop && i < MAX_SHORTCUTS) "\u2318${i + 1}" else null,
+                    origins[space.spaceId] ?: space.title, space.icon, unread, space.spaceId == selected,
                     onClick = { onSelect(space.spaceId) },
                     modifier = Modifier.onPlaced {
                         val start = it.positionInParent().x.roundToInt()
@@ -157,11 +156,8 @@ fun SpaceTabs(spaces: List<ChatSpace>, selected: String?, now: Instant, onSelect
 /** How much of the row's width an edge button scrolls by. */
 private const val SCROLL_PART = 0.6f
 
-/** Command-1 to Command-9 choose the first nine spaces. */
-const val MAX_SHORTCUTS: Int = 9
-
 @Composable
-private fun SpaceTab(title: String, icon: ImageVector, unread: Int, selected: Boolean, shortcut: String?, onClick: () -> Unit, modifier: Modifier) {
+private fun SpaceTab(title: String, icon: ImageVector, unread: Int, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val interaction = remember { MutableInteractionSource() }
@@ -171,7 +167,7 @@ private fun SpaceTab(title: String, icon: ImageVector, unread: Int, selected: Bo
     val weight = if (selected) FontWeight.SemiBold else FontWeight.Medium
     val said = if (unread > 0) stringResource(Res.string.home_space_unread, title, unread.toString()) else title
     val inset = if (desktop) 5.dp else 10.dp
-    HoverLabel(if (shortcut != null) "$title $shortcut" else null, HoverLabelPlace.BELOW, modifier) {
+    Box(modifier) {
         Box(
             Modifier
                 .fillMaxHeight()

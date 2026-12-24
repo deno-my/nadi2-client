@@ -12,6 +12,8 @@ import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSection
 import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.NameDialog
+import com.nadi2.client.ui.haptics.HapticMoment
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.home_clear_body
 import com.nadi2.client.ui.resources.home_clear_confirm
@@ -33,7 +35,8 @@ import org.jetbrains.compose.resources.stringResource
 internal sealed interface ListQuestion {
     data class Archive(val row: ChatRow) : ListQuestion
     data class Clear(val row: ChatRow) : ListQuestion
-    data class NewSection(val row: ChatRow) : ListQuestion
+    /** [row] goes in the new section; null for an empty one. */
+    data class NewSection(val row: ChatRow?) : ListQuestion
     data class RenameSection(val section: ChatSection) : ListQuestion
     data class DeleteSection(val section: ChatSection) : ListQuestion
     data object NewSpace : ListQuestion
@@ -74,7 +77,7 @@ internal fun ListQuestionDialog(
         )
         is ListQuestion.NewSection -> NameQuestion(
             stringResource(Res.string.home_new_section), stringResource(Res.string.home_section_name), stringResource(Res.string.home_create), onDone,
-            message = stringResource(Res.string.home_new_section_body, question.row.name),
+            message = question.row?.let { stringResource(Res.string.home_new_section_body, it.name) },
         ) { store.createSection(spaceId, it, question.row) }
         is ListQuestion.RenameSection -> NameQuestion(
             stringResource(Res.string.home_rename_section), stringResource(Res.string.home_section_name), stringResource(Res.string.home_rename), onDone,
@@ -97,6 +100,7 @@ internal fun NameQuestion(
     send: suspend (String) -> Nadi2Result<*>,
 ) {
     val scope = rememberCoroutineScope()
+    val haptics = LocalHaptics.current
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf<Nadi2Result.Failure?>(null) }
     NameDialog(
@@ -106,7 +110,10 @@ internal fun NameQuestion(
             scope.launch {
                 failed = send(name) as? Nadi2Result.Failure
                 busy = false
-                if (failed == null) onSent()
+                if (failed != null) return@launch
+                // Something new was made; a new name for it is not.
+                if (initial.isEmpty()) haptics.perform(HapticMoment.SUCCESS)
+                onSent()
             }
         },
         onDismiss = onDone, message = message, initial = initial, busy = busy, error = failed?.error?.userText(),

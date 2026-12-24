@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -77,12 +79,14 @@ import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeMemory
 import com.nadi2.client.desktop.fake.FakeNadi2Server
+import com.nadi2.client.desktop.fake.Showcase
+import com.nadi2.client.ui.AppCommand
+import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.desktop.fake.FakeProviders
 import com.nadi2.client.desktop.fake.FakeRecorder
 import com.nadi2.client.desktop.fake.FakeSpace
 import com.nadi2.client.desktop.fake.FakeVault
 import com.nadi2.client.desktop.fake.OffscreenWebs
-import com.nadi2.client.desktop.fake.Showcase
 import com.nadi2.client.ui.AccountDataViewModel
 import com.nadi2.client.ui.AccountViewModel
 import com.nadi2.client.ui.AiConsentQuestion
@@ -103,6 +107,7 @@ import com.nadi2.client.ui.OnboardingUiState
 import com.nadi2.client.ui.PlanChoice
 import com.nadi2.client.ui.PlanOffer
 import com.nadi2.client.ui.PlanSale
+import com.nadi2.client.ui.ProvideAppLanguage
 import com.nadi2.client.ui.SidebarViewModel
 import com.nadi2.client.ui.SignInScreen
 import com.nadi2.client.ui.TwoPlansContent
@@ -112,6 +117,8 @@ import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.SheetSurface
 import com.nadi2.client.ui.components.WindowChrome
+import com.nadi2.client.ui.haptics.Haptics
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.pages.LocalHiddenWebs
 import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.theme.Nadi2Brand
@@ -130,6 +137,7 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
+import java.util.Locale
 
 /**
  * Renders the app's screens and the design-system components offscreen and writes PNGs, at the
@@ -472,6 +480,49 @@ fun main(args: Array<String>) {
                 scene.settle(millis = 800)
                 scene.pressNamed("Bots with their own model")
             }) { Home(Destination.SETTINGS) }
+            // The Mac's command menu and shortcut list, opened as their keys do.
+            fun commandShot(screen: String, vararg commands: AppCommand, then: (ImageComposeScene) -> Unit = {}) = shot(screen, ready = loaded, interact = { scene ->
+                scene.settle(millis = 800)
+                for (command in commands) {
+                    linkCommands.send(command)
+                    scene.settle(millis = 500)
+                }
+                then(scene)
+            }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL), linkCommands) }
+            if (!phone) {
+                commandShot("9-command-menu", AppCommand.CommandMenu)
+                commandShot("9-command-menu-search", AppCommand.CommandMenu) { it.typeOn("se"); it.settle(millis = 300) }
+                commandShot("9-shortcuts", AppCommand.Shortcuts)
+                commandShot("9-new-menu", AppCommand.New)
+                commandShot("9-next-bot-back", AppCommand.NextBot, AppCommand.Settings, AppCommand.Back)
+                commandShot("9-typed-outside", AppCommand.FocusMessage("H"))
+                shot("9-window-narrow", ready = loaded, interact = { it.settle(millis = 800) }) {
+                    Box(Modifier.size(390.dp, 700.dp)) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL), linkCommands) }
+                }
+                shot("9-window-zoomed", ready = loaded, interact = { scene ->
+                    scene.settle(millis = 800)
+                    linkCommands.send(AppCommand.CommandMenu)
+                    scene.settle(millis = 500)
+                }) {
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density * 1.2f, density.fontScale)) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL), linkCommands) }
+                }
+            }
+            // What a link from outside the app opens, each sent as the system hands it over.
+            fun linkShot(screen: String, link: String, start: HomeStart = HomeStart()) = shot(screen, ready = loaded, interact = { scene ->
+                scene.settle(millis = 800)
+                linkCommands.openLink(link)
+                scene.settle(millis = 1_500)
+            }) { Home(start, linkCommands) }
+            linkShot("9-link-chat", "nadi2://app/${FakeBots.WRITER}")
+            linkShot("9-link-page", "nadi2://page?pageId=page-penang")
+            linkShot("9-link-bot-page", "nadi2://app/${FakeBots.WRITER}?page=page-penang", HomeStart(chatWithBot = FakeBots.TRAVEL))
+            linkShot("9-link-models", "nadi2:///models", HomeStart(chatWithBot = FakeBots.TRAVEL))
+            linkShot("9-link-language", "nadi2://language")
+            linkShot("9-link-routines", "nadi2://routines?botId=${FakeBots.WRITER}")
+            linkShot("9-link-connect", "nadi2://connect")
+            linkShot("9-link-unknown-bot", "nadi2://app/someone-elses", HomeStart(chatWithBot = FakeBots.TRAVEL))
+            if (!phone) updateShots { screen, updates, page, interact, over -> shot(screen, ready = inSettings, interact = interact) { WithUpdates(updates, over) { if (page) Home(Destination.SETTINGS) else Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } } }
             if (phone) {
                 shot("settings-account", ready = inSettings, interact = { it.press("Aina Rahman") }) { Home(Destination.SETTINGS) }
                 shot("settings-general", ready = inSettings, interact = { it.press("General") }) { Home(Destination.SETTINGS) }
@@ -588,6 +639,12 @@ fun main(args: Array<String>) {
             if (!phone) shot("comingsoon", ready = loaded) { Home(Destination.ARTIFACTS) }
             shot("empty", ready = loaded, setup = { server.empty = true }) { Home() }
             shot("offline", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home() }
+            shot("offline-start", ready = { server.eventsAsked.get() > 0 }, setup = { server.offline = true; server.down = true }, interact = { it.settle(millis = 1_500) }) { Home() }
+            shot("offline-malay", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { InMalay { Home() } }
+            if (!phone) {
+                shot("offline-chat", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home(HomeStart(chatWithBot = FakeBots.WRITER)) }
+                shot("offline-list-collapsed", ready = { server.eventsAsked.get() > 0 && server.spacesServed.get() > 0 }, setup = { server.offline = true }) { Home(listOpen = false, start = HomeStart(chatWithBot = FakeBots.WRITER)) }
+            }
 
             shot("chat", ready = if (phone) ({ true }) else loaded) {
                 ChatScreen(phone, alignBottom = false) { ChatHistory() }
@@ -1228,7 +1285,17 @@ private enum class Bot(val id: String, val title: String, val color: String) {
 }
 
 @Composable
-private fun Home(start: HomeStart) = Home(Destination.CHATS, start = start)
+private fun Home(start: HomeStart, commands: AppCommands = AppCommands()) = Home(Destination.CHATS, start = start, commands = commands)
+
+private val linkCommands = AppCommands()
+
+/** [content] in Malay; the pictures after it are in English again. */
+@Composable
+private fun InMalay(content: @Composable () -> Unit) {
+    val before = remember { Locale.getDefault() }
+    DisposableEffect(Unit) { onDispose { Locale.setDefault(before) } }
+    ProvideAppLanguage("ms", content)
+}
 
 @Composable
 private fun Home(
@@ -1237,13 +1304,14 @@ private fun Home(
     listOpen: Boolean = true,
     start: HomeStart = HomeStart(),
     chatPaneHeader: ChatHeader? = null,
+    commands: AppCommands = remember { AppCommands() },
     chatPane: (@Composable () -> Unit)? = null,
 ) {
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
     val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)).also { it.setString(AppSettingsStore.KEY_DENSITY, density.name) } }
     Box {
-        HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
+        HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser, commands = commands)
         AiConsentQuestion(session.consent)
     }
 }
@@ -1329,6 +1397,7 @@ private fun render(out: File, shot: Shot): File? {
     server.empty = false
     server.working = emptySet()
     server.offline = false
+    server.down = false
     shot.setup()
     val width = shot.device.width
     val height = shot.heightOverride ?: shot.device.height
@@ -1337,7 +1406,7 @@ private fun render(out: File, shot: Shot): File? {
         height = (height * DENSITY).toInt(),
         density = Density(DENSITY),
     ) {
-        CompositionLocalProvider(LocalAvatarClock provides { AVATAR_TIME }, LocalHiddenWebs provides OffscreenWebs.shared, LocalLifecycleOwner provides remember { ShownLifecycle() }) {
+        CompositionLocalProvider(LocalAvatarClock provides { AVATAR_TIME }, LocalHiddenWebs provides OffscreenWebs.shared, LocalLifecycleOwner provides remember { ShownLifecycle() }, LocalHaptics provides remember { if (shot.device == Device.IPHONE) Haptics { } else Haptics() }) {
             Nadi2Theme(darkTheme = shot.dark, formFactor = shot.device.formFactor, reduceMotion = shot.reduceMotion) {
                 Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                     when {
@@ -1399,7 +1468,7 @@ private fun ImageComposeScene.nodes(): List<SemanticsNode> {
 private const val COPY_TITLE = "Copy “visibility-rules-and-every-case-the-transcript-tests-hold.md” to “Studio MacBook Pro”"
 
 /** Presses the button that says [text]. */
-private fun ImageComposeScene.press(text: String) {
+internal fun ImageComposeScene.press(text: String) {
     val node = nodes().last { n -> SemanticsActions.OnClick in n.config && (text in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() || n.children.any { text in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() } || (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == text }) }
     node.config[SemanticsActions.OnClick].action?.invoke()
     settle(millis = 700)
@@ -1491,7 +1560,7 @@ private fun compare(reference: File, render: File, target: File) {
 // The scene is driven by hand: each render gets the current time, so animations advance in real time.
 private val ImageComposeScene.clock: Long get() = System.nanoTime()
 
-private fun ImageComposeScene.settle(millis: Long) {
+internal fun ImageComposeScene.settle(millis: Long) {
     val end = System.currentTimeMillis() + millis
     while (System.currentTimeMillis() < end) {
         render(clock)

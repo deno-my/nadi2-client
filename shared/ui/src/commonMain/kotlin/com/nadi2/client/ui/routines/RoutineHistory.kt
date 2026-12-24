@@ -49,6 +49,7 @@ import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.*
+import com.nadi2.client.ui.said
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -114,7 +115,7 @@ fun RunHistoryInline(viewModel: RoutinesViewModel, routine: Routine, onOpenRun: 
             if (index > 0) HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.cardOutline)
             InlineRun(run, onOpen = { run.messageId?.let { onOpenRun(run.groupId, it) } })
         }
-        state.error?.let { Text(it, color = colors.destructive, style = Nadi2Theme.type.caption) }
+        state.error?.let { Text(said(it), color = colors.destructive, style = Nadi2Theme.type.caption) }
         if (state.nextCursor != null) {
             Spacer(Modifier.height(Nadi2Spacing.sm))
             Nadi2Button(stringResource(Res.string.routine_load_older), { scope.launch { history.loadOlder() } }, variant = ButtonVariant.OUTLINE, size = ButtonSize.SMALL, busy = state.loading)
@@ -214,7 +215,7 @@ fun RunHistoryPage(
                     }
                 }
             }
-            state.error?.let { Text(it, Modifier.padding(horizontal = Nadi2Spacing.lg), color = colors.destructive, style = Nadi2Theme.type.caption) }
+            state.error?.let { Text(said(it), Modifier.padding(horizontal = Nadi2Spacing.lg), color = colors.destructive, style = Nadi2Theme.type.caption) }
             if (state.nextCursor != null) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Nadi2Button(stringResource(Res.string.routine_load_older), { scope.launch { history.loadOlder() } }, variant = ButtonVariant.SECONDARY, pill = true, busy = state.loading)

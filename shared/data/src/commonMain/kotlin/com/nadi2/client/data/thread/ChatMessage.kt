@@ -1,5 +1,6 @@
 package com.nadi2.client.data.thread
 
+import com.nadi2.client.core.Nadi2Error
 import kotlin.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -269,7 +270,9 @@ data class ChatMessage(
     /** For a message being sent: the id the app gave it, so the server's copy can replace it. */
     val clientNonce: String? = null,
     /** For a message that could not be sent: why. */
-    val sendError: String? = null,
+    val sendError: Nadi2Error? = null,
+    /** The file that did not upload, when that is what [sendError] is about. */
+    val failedFile: String? = null,
     /** The message, or the passage of it, this message answers. */
     val reply: ReplyQuote? = null,
     /** The passages it quotes, each with its comment; [parts] do not repeat those. */

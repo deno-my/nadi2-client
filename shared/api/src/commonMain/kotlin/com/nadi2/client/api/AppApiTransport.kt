@@ -1,6 +1,7 @@
 package com.nadi2.client.api
 
 import com.nadi2.client.api.app.ApiError
+import com.nadi2.client.core.AppMessages
 import com.nadi2.client.core.ClientBuild
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
@@ -312,7 +313,7 @@ class AppApiTransport(
                 if (n < 0) break
                 if (n == 0) continue
                 total += n
-                if (total > maxBytes) return@execute Nadi2Result.Failure(Nadi2Error.Unexpected("The file is too large to open here."))
+                if (total > maxBytes) return@execute Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.FILE_TOO_LARGE))
                 onChunk(buffer, n)
             }
             Nadi2Result.Success(response.headers[HttpHeaders.ContentType])
@@ -383,9 +384,9 @@ class AppApiTransport(
     private fun <T> decode(deserializer: DeserializationStrategy<T>, text: String): T = try {
         Nadi2Json.decodeFromString(deserializer, text)
     } catch (e: SerializationException) {
-        throw AppApiException(Nadi2Error.Unexpected("The server sent an answer this app cannot read."))
+        throw AppApiException(Nadi2Error.Unexpected(AppMessages.UNREADABLE_ANSWER))
     } catch (e: IllegalArgumentException) {
-        throw AppApiException(Nadi2Error.Unexpected("The server sent an answer this app cannot read."))
+        throw AppApiException(Nadi2Error.Unexpected(AppMessages.UNREADABLE_ANSWER))
     }
 
     companion object {
@@ -399,6 +400,8 @@ class AppApiTransport(
         internal suspend fun errorFor(response: HttpResponse): Nadi2Error {
             val body = runCatching { response.bodyAsText() }.getOrNull()
             val apiError = body?.let { runCatching { Nadi2Json.decodeFromString(ApiError.serializer(), it) }.getOrNull() }
+            // A proxy says these for a server that is down; the server itself would give a reason.
+            if (apiError == null && response.status.value in 502..504) return Nadi2Error.Network(response.status.description)
             return when (response.status) {
                 // Only a 401 ends the session. A 403 refuses one thing (a group or bot the person
                 // cannot use) and is shown as such, not as a sign-out.

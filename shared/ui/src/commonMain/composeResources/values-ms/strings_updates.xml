@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="updates_title">Kemas kini</string>
+    <string name="updates_app">Aplikasi desktop</string>
+    <string name="updates_check">Semak kemas kini</string>
+    <string name="updates_checking">Menyemak…</string>
+    <string name="updates_downloading">Memuat turun…</string>
+    <string name="updates_downloading_percent">Memuat turun kemas kini… %1$d%</string>
+    <string name="updates_percent">%1$d%</string>
+    <string name="updates_restart">Mula semula untuk kemas kini</string>
+    <string name="updates_restarting">Memulakan semula…</string>
+    <string name="updates_current">Terkini</string>
+    <string name="updates_later">Kemudian</string>
+    <string name="updates_auto">Kemas kini secara automatik</string>
+    <string name="updates_auto_detail">Muat turun versi baharu di latar belakang dan tanya sebelum mula semula.</string>
+    <string name="updates_idle">Mula semula secara automatik apabila melahu</string>
+    <string name="updates_idle_detail">Pasang kemas kini yang sudah dimuat turun semasa anda tiada dan tiada apa yang sedang berjalan.</string>
+    <string name="updates_version">Versi %1$s</string>
+    <string name="updates_ask_downloading">Memuat turun Nadi Bot %1$s…</string>
+    <string name="updates_ask_ready">Nadi Bot %1$s sedia untuk dipasang.</string>
+    <string name="updates_ask_restart">Mula Semula</string>
+    <string name="updates_ask_current">Nadi Bot sudah yang terkini.</string>
+    <string name="updates_ask_failed">Tidak dapat menyemak kemas kini.</string>
+    <string name="updates_ask_install_failed">Tidak dapat memasang kemas kini.</string>
+    <string name="updates_ask_ok">OK</string>
+    <string name="updates_problem_off">Kemas kini automatik dimatikan untuk pemasangan ini.</string>
+    <string name="updates_problem_not_installed">Kemas kini automatik hanya berjalan pada binaan yang dipasang.</string>
+    <string name="updates_problem_none">Belum ada keluaran desktop diterbitkan untuk binaan ini.</string>
+    <string name="updates_problem_move">Alihkan Nadi Bot ke Applications untuk memasang kemas kini.</string>
+    <string name="updates_problem_disk">Kosongkan ruang cakera untuk memasang kemas kini.</string>
+    <string name="updates_problem_unverified">Kemas kini ini tidak dapat disahkan. Pasang semula Nadi Bot daripada muat turun yang dipercayai.</string>
+    <string name="updates_problem_failed">Kemas kini tidak dapat diselesaikan. Cuba lagi kemudian.</string>
+    <string name="updates_problem_offline">Tidak dapat menghubungi server kemas kini.</string>
+    <string name="menu_updates_check">Semak Kemas Kini…</string>
+    <string name="menu_updates_checking">Menyemak Kemas Kini…</string>
+    <string name="menu_updates_downloading">Memuat Turun Kemas Kini…</string>
+    <string name="menu_updates_restart">Mula Semula untuk Kemas Kini…</string>
+    <string name="menu_updates_installing">Memasang Kemas Kini…</string>
+</resources>

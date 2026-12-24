@@ -11,11 +11,14 @@ import java.awt.Taskbar
 import java.awt.Toolkit
 import java.awt.TrayIcon
 import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 import javax.swing.SwingUtilities
 
 /**
- * Shows chat alerts as system notifications through the desktop's tray: Notification Center on
- * macOS (which asks once whether to allow them), the notification area on Windows and Linux.
+ * Shows chat alerts as system notifications through the desktop's tray: the notification area on
+ * Windows and Linux, and Notification Center for a Mac app that runs outside a bundle (a packaged
+ * one has `MacNotifications`).
  * The tray icon is added with the first notification and stays while the app runs. Clicking the
  * notification calls [onOpen] for the alert it showed last, which brings the app forward.
  */
@@ -53,22 +56,25 @@ class TrayNotifier(private val onOpen: (ChatAlert) -> Unit) : SystemNotifier {
         isImageAutoSize = true
         addActionListener { last?.let(onOpen) }
     }
+}
 
-    /**
-     * A small bot face for the menu bar: a rounded body with two bar eyes. Only its shape counts:
-     * on macOS it is a template image, which the menu bar colours (see `main`).
-     */
-    private fun drawIcon(): BufferedImage {
-        val size = 32
-        return BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB).apply {
-            val g = createGraphics()
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            g.color = Color.BLACK
-            g.stroke = BasicStroke(3f)
-            g.drawRoundRect(4, 5, size - 8, size - 10, 14, 14)
-            g.fillRoundRect(11, 12, 3, 8, 3, 3)
-            g.fillRoundRect(18, 12, 3, 8, 3, 3)
-            g.dispose()
-        }
+/**
+ * A small bot face for the menu bar: a rounded body with two bar eyes. Only its shape counts:
+ * on macOS it is a template image, which the menu bar colours (see `main`).
+ */
+internal fun drawIcon(): BufferedImage {
+    val size = 32
+    return BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB).apply {
+        val g = createGraphics()
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        g.color = Color.BLACK
+        g.stroke = BasicStroke(3f)
+        g.drawRoundRect(4, 5, size - 8, size - 10, 14, 14)
+        g.fillRoundRect(11, 12, 3, 8, 3, 3)
+        g.fillRoundRect(18, 12, 3, 8, 3, 3)
+        g.dispose()
     }
 }
+
+/** The same as PNG, for the icon of a Mac's own (`MacMenuBarIcon`). */
+internal fun menuBarIcon(): ByteArray = ByteArrayOutputStream().also { ImageIO.write(drawIcon(), "png", it) }.toByteArray()

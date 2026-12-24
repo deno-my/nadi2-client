@@ -81,6 +81,7 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.signin_password_hide
 import com.nadi2.client.ui.resources.signin_password_show
+import com.nadi2.client.ui.said
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -325,7 +326,7 @@ fun FieldGap() = Spacer(Modifier.height(if (Nadi2Theme.isDesktop) 0.dp else 10.d
 /** What went wrong, in red, read out as it appears. */
 @Composable
 fun ErrorLine(text: String, modifier: Modifier = Modifier) = Text(
-    text,
+    said(text),
     modifier.fillMaxWidth().padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
     color = Nadi2Theme.colors.destructive,
     style = Nadi2Theme.type.caption,

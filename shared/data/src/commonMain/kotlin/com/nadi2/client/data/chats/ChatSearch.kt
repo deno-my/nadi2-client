@@ -54,8 +54,8 @@ data class SearchHit(
     }
 }
 
-/** What to open for something found: a bot's chat, at a message or with a routine. */
-data class SearchTarget(val spaceId: String, val botId: String, val messageId: String? = null, val routineId: String? = null)
+/** What to open for something found: a bot's chat, or a group's with [groupId], at a message or with a routine. */
+data class SearchTarget(val spaceId: String, val botId: String, val messageId: String? = null, val routineId: String? = null, val groupId: String? = null)
 
 data class SearchState(
     /** What is looked for; empty while nothing is. */

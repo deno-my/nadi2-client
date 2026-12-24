@@ -1,6 +1,182 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Ask ${bot} ${message}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask ${bot} ${message}"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tanya ${bot} ${message}"
+          }
+        }
+      }
+    },
+    "Ask Bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask Bot"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tanya Bot"
+          }
+        }
+      }
+    },
+    "Ask a bot and get its reply here, to show, read aloud or use in the next step.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask a bot and get its reply here, to show, read aloud or use in the next step."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tanya bot dan dapatkan jawapannya di sini, untuk dipaparkan, dibacakan atau digunakan dalam langkah seterusnya."
+          }
+        }
+      }
+    },
+    "Bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot"
+          }
+        }
+      }
+    },
+    "File": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fail"
+          }
+        }
+      }
+    },
+    "Leave empty to use the chat you opened last.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave empty to use the chat you opened last."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biarkan kosong untuk menggunakan chat yang terakhir anda buka."
+          }
+        }
+      }
+    },
+    "Message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesej"
+          }
+        }
+      }
+    },
+    "Message Bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message Bot"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hantar Mesej kepada Bot"
+          }
+        }
+      }
+    },
+    "Open ${bot}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open ${bot}"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buka ${bot}"
+          }
+        }
+      }
+    },
+    "Open Bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Bot"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buka Bot"
+          }
+        }
+      }
+    },
+    "Open a bot's chat in Nadi Bot.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a bot's chat in Nadi Bot."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buka chat bot dalam Nadi Bot."
+          }
+        }
+      }
+    },
     "Routine": {
       "localizations": {
         "en": {
@@ -13,6 +189,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rutin"
+          }
+        }
+      }
+    },
+    "Run ${routine}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run ${routine}"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jalankan ${routine}"
           }
         }
       }
@@ -49,18 +241,50 @@
         }
       }
     },
-    "Run ${routine}": {
+    "Send ${message} to ${bot}": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run ${routine}"
+            "value": "Send ${message} to ${bot}"
           }
         },
         "ms": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jalankan ${routine}"
+            "value": "Hantar ${message} kepada ${bot}"
+          }
+        }
+      }
+    },
+    "Send a message to a bot. It works on it in the background and doesn't wait for a reply.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send a message to a bot. It works on it in the background and doesn't wait for a reply."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hantar mesej kepada bot. Bot mengerjakannya di latar belakang, tanpa menunggu jawapan."
+          }
+        }
+      }
+    },
+    "What should it say?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What should it say?"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apakah mesejnya?"
           }
         }
       }

@@ -1,6 +1,7 @@
 package com.nadi2.client.ui.apps
 
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.said
 import com.nadi2.client.data.apps.LibrarySkill
 import com.nadi2.client.data.apps.ReadySkill
 import com.nadi2.client.data.apps.SkillImport
@@ -52,7 +53,7 @@ class SkillsModel(val api: SkillsApi, private val work: CoroutineScope) {
     suspend fun load() {
         when (val result = api.library()) {
             is Nadi2Result.Success -> mutableState.update { it.copy(library = result.value, error = null) }
-            is Nadi2Result.Failure -> mutableState.update { it.copy(error = result.error.message.takeIf { _ -> it.library == null }) }
+            is Nadi2Result.Failure -> mutableState.update { it.copy(error = result.error.said.takeIf { _ -> it.library == null }) }
         }
     }
 
@@ -70,7 +71,7 @@ class SkillsModel(val api: SkillsApi, private val work: CoroutineScope) {
                 is Nadi2Result.Success -> replace(skill.copy(botIds = result.value))
                 is Nadi2Result.Failure -> {
                     replace(skill)
-                    mutableState.update { it.copy(refused = result.error.message) }
+                    mutableState.update { it.copy(refused = result.error.said) }
                 }
             }
         }
@@ -86,7 +87,7 @@ class SkillsModel(val api: SkillsApi, private val work: CoroutineScope) {
     suspend fun import(found: SkillImport, organization: Boolean): String? = said(api.import(found, organization))
 
     private suspend fun said(result: Nadi2Result<*>): String? {
-        if (result is Nadi2Result.Failure) return result.error.message
+        if (result is Nadi2Result.Failure) return result.error.said
         load()
         return null
     }

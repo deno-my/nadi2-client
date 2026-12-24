@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import com.nadi2.client.ui.LocalWindowZoom
 
 actual val pageWebAvailable: Boolean get() = MacWebView.available
 
@@ -18,9 +19,11 @@ actual val pageWebAvailable: Boolean get() = MacWebView.available
 @Composable
 actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, onPaper: (PagePaper?) -> Unit) {
     val web = remember { MacWebView(locked = locked) }
-    val density = LocalDensity.current.density
+    val zoom = LocalWindowZoom.current
+    val density = LocalDensity.current.density / zoom
     val covered = LayersOverNativeViews.count > 0
     SideEffect { web.setHidden(covered) }
+    LaunchedEffect(zoom) { web.zoom(zoom.toDouble()) }
     LaunchedEffect(html) { web.load(html) }
     DisposableEffect(web) {
         onPaper(MacPaper(web))

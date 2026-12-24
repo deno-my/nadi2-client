@@ -6,9 +6,9 @@
     <string name="routines_add">Tambah rutin</string>
     <string name="routines_show_all">Tunjuk semua (%1$d)</string>
     <string name="routines_empty_title">Belum ada rutin</string>
-    <string name="routines_empty_text">Minta %1$s dalam sembang untuk mengingatkan anda atau menyemak sesuatu setiap hari, atau buat sendiri.</string>
-    <string name="routines_hint">Minta %1$s dalam sembang untuk menyediakannya, atau ketik + untuk membuat satu.</string>
-    <string name="routines_hint_desktop">Minta %1$s dalam sembang untuk menyediakannya, atau klik + untuk membuat satu.</string>
+    <string name="routines_empty_text">Minta %1$s dalam chat untuk mengingatkan anda atau menyemak sesuatu setiap hari, atau buat sendiri.</string>
+    <string name="routines_hint">Minta %1$s dalam chat untuk menyediakannya, atau ketik + untuk membuat satu.</string>
+    <string name="routines_hint_desktop">Minta %1$s dalam chat untuk menyediakannya, atau klik + untuk membuat satu.</string>
     <string name="routines_running">Sedang berjalan</string>
     <string name="routines_stop">Henti</string>
     <string name="routines_paused">Dijeda</string>
@@ -50,12 +50,12 @@
     <string name="routine_model">Model</string>
     <string name="routine_thinking">Pemikiran</string>
     <string name="routine_thinking_default">Lalai model</string>
-    <string name="routine_in_chat">Jalankan dalam sembang</string>
-    <string name="routine_in_chat_detail">Berjalan sebagai giliran dalam sembang ini, bersama perbualan sebelumnya.</string>
+    <string name="routine_in_chat">Jalankan dalam chat</string>
+    <string name="routine_in_chat_detail">Berjalan sebagai giliran dalam chat ini, bersama perbualan sebelumnya.</string>
     <string name="routine_remember">Ingat item yang dilaporkan dan dilangkau</string>
     <string name="routine_remember_detail">Supaya larian seterusnya tidak melaporkannya lagi.</string>
     <string name="routine_history">Sejarah larian</string>
-    <string name="routine_history_hint">Ketik larian untuk melihat balasannya dalam sembang. Ketik larian yang gagal untuk melihat puncanya.</string>
+    <string name="routine_history_hint">Ketik larian untuk melihat balasannya dalam chat. Ketik larian yang gagal untuk melihat puncanya.</string>
     <string name="routine_history_empty">Belum ada larian.</string>
     <string name="routine_load_older">Muatkan larian lebih lama</string>
     <string name="routine_how_often">Kekerapan</string>
@@ -70,7 +70,7 @@
     <string name="routine_trigger_webhook_add">Apabila webhook dihantar</string>
     <string name="routine_trigger_git_add">Peristiwa Git</string>
     <string name="routine_trigger_creator_only">Hanya pencipta bot boleh menambah ini.</string>
-    <string name="routine_trigger_watch_note">Pemantauan perubahan disediakan dengan meminta %1$s dalam sembang.</string>
+    <string name="routine_trigger_watch_note">Pemantauan perubahan disediakan dengan meminta %1$s dalam chat.</string>
     <string name="routine_email_none">Bot ini belum ada alamat e-mel. Berikan satu dalam aplikasi web.</string>
     <string name="routine_email_who">Siapa boleh memulakannya</string>
     <string name="routine_email_only_me">Saya sahaja</string>
@@ -103,7 +103,7 @@
     <string name="routine_watch_unchanged">Tiada perubahan</string>
     <string name="routine_watch_changed">Berubah</string>
     <string name="routine_watch_failed">Tidak dapat menyemak</string>
-    <string name="routine_watch_note">Untuk menukar apa yang dipantau, minta %1$s dalam sembang.</string>
+    <string name="routine_watch_note">Untuk menukar apa yang dipantau, minta %1$s dalam chat.</string>
     <string name="routine_where_line">%1$s ialah %2$s</string>
     <string name="routine_remove_condition">Buang syarat</string>
     <string name="routine_not_yours">Hanya %1$s boleh menukar rutin ini.</string>
@@ -115,14 +115,14 @@
     <string name="routine_problem_cron">Tulis jadual sebagai lima medan, contohnya 0 9 * * *.</string>
     <string name="routine_changed">Rutin ini telah berubah di tempat lain. Suntingan anda disimpan, jadi simpan sekali lagi.</string>
     <string name="routine_started">Rutin dimulakan</string>
-    <string name="routine_open_chat">Buka sembang</string>
+    <string name="routine_open_chat">Buka chat</string>
     <string name="routine_delete_title">Padam %1$s?</string>
     <string name="routine_delete_text">Ini memadam rutin dan sejarah lariannya. Anda tidak boleh membatalkannya.</string>
     <string name="routine_discard_title">Buang perubahan yang belum disimpan?</string>
     <string name="routine_discard">Buang</string>
     <string name="routine_keep_editing">Teruskan menyunting</string>
     <string name="routine_copy_name">%1$s (salinan)</string>
-    <string name="run_replied">Membalas dalam sembang</string>
+    <string name="run_replied">Membalas dalam chat</string>
     <string name="run_no_reply">Tiada balasan</string>
     <string name="run_failed">Gagal</string>
     <string name="run_failed_with">Gagal: %1$s</string>
@@ -145,4 +145,11 @@
     <string name="siri_signed_out">Buka Nadi Bot dan log masuk dahulu.</string>
     <string name="siri_offline">Nadi Bot tidak dapat menghubungi pelayannya. Cuba semula sebentar lagi.</string>
     <string name="siri_gone">Rutin itu sudah tiada. Pilih rutin lain dalam Pintasan.</string>
+    <!-- What Siri says after a message to a bot. -->
+    <string name="siri_sent">Dihantar.</string>
+    <string name="siri_reply_later">Dihantar. Jawapannya akan ada dalam Nadi Bot.</string>
+    <string name="siri_no_chat">Buka satu chat dalam Nadi Bot dahulu.</string>
+    <string name="siri_needs_you">Bot memerlukan anda dalam Nadi Bot.</string>
+    <string name="siri_failed">Ada masalah. Cuba lagi.</string>
+    <string name="siri_bot_gone">Bot itu sudah tiada. Pilih bot lain dalam Pintasan.</string>
 </resources>

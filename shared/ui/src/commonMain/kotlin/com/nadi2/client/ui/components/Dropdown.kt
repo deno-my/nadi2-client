@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.nadi2.client.ui.haptics.HapticMoment
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Theme
 
@@ -80,7 +82,10 @@ fun Nadi2Dropdown(expanded: Boolean, onDismiss: () -> Unit, minWidth: Dp = 188.d
     }
 }
 
-/** One choice of a [Nadi2Dropdown]. [startsGroup] parts it from the one before with a line. */
+/**
+ * One choice of a [Nadi2Dropdown]. [startsGroup] parts it from the one before with a line. [picks]
+ * is for the menus that hold one value: another choice than the [checked] one is felt.
+ */
 @Composable
 fun DropdownChoice(
     label: String,
@@ -90,10 +95,15 @@ fun DropdownChoice(
     destructive: Boolean = false,
     startsGroup: Boolean = false,
     unread: Boolean = false,
+    picks: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val haptics = LocalHaptics.current
     if (startsGroup) MenuLine()
-    MenuChoice(icon, label, if (checked) Modifier.semantics { selected = true } else Modifier, detail, checked = checked, destructive = destructive, unread = unread, onClick = onClick)
+    MenuChoice(icon, label, if (checked) Modifier.semantics { selected = true } else Modifier, detail, checked = checked, destructive = destructive, unread = unread) {
+        if (picks && !checked) haptics.perform(HapticMoment.SELECTION)
+        onClick()
+    }
 }
 
 /** A quiet heading over some of a [Nadi2Dropdown]'s choices, under a line. */

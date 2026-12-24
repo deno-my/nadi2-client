@@ -1,5 +1,11 @@
 package com.nadi2.client.desktop.demo
 
+import androidx.compose.runtime.tooling.ComposeToolingApi
+import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextRange
 import com.nadi2.client.data.notify.ChatAlert
 import com.nadi2.client.data.notify.SystemNotifier
 import com.nadi2.client.desktop.fake.FakeBots
@@ -17,7 +23,9 @@ import kotlin.concurrent.thread
  * Works the demo's window from a file, for screenshots of the real app without taking the mouse:
  * each line added to [file] is one step, with points from the window's top left corner. `click x
  * y`, `menu x y` (right click), `move x y`, `wheel x y n` (down by n notches), `key CODE [meta]` with a [KeyEvent] code, `type words`, `size w h`, and
- * `alert`, a bot's news as a notification.
+ * `alert`, a bot's news as a notification. `menus`, `window` and `fields` print the menus, the window's place and what is typed in its fields, and
+ * `choose File > New…` picks a menu's item; one title alone is of the menu bar icon's menu.
+ * `press , 43 meta` presses a key as macOS does, with its key code on the keyboard.
  */
 internal fun followSteps(window: Window, file: File, notifier: SystemNotifier) = thread(isDaemon = true, name = "demo steps") {
     file.writeText("")
@@ -28,6 +36,18 @@ internal fun followSteps(window: Window, file: File, notifier: SystemNotifier) =
             val words = step.split(' ').filter { it.isNotEmpty() }
             if (words.firstOrNull() == "alert") {
                 notifier.show(ChatAlert(ChatAlert.Kind.REPLY, "Travel planner", "Your Penang day plan is ready.", FakeBots.TRAVEL), sound = false)
+            } else if (words.firstOrNull() == "menus") {
+                NativeMenus.describe(::println)
+            } else if (words.firstOrNull() == "choose") {
+                val path = step.substringAfter(' ').split(" > ")
+                NativeMenus.choose(path) { println("Menu ${path.joinToString(" > ")}: ${if (it) "chosen" else "not there"}") }
+            } else if (words.firstOrNull() == "press") {
+                val held = mapOf("shift" to 1L, "ctrl" to 2L, "alt" to 4L, "meta" to 8L)
+                NativeMenus.press(words[1], words[2].toInt(), words.drop(3).sumOf { held.getValue(it) } shl 17)
+            } else if (words.firstOrNull() == "fields") {
+                EventQueue.invokeAndWait { println("Fields: ${fields(window as ComposeWindow)}") }
+            } else if (words.firstOrNull() == "window") {
+                EventQueue.invokeAndWait { println("Window: visible ${window.isVisible}, ${window.bounds}, state ${(window as java.awt.Frame).extendedState}, focused ${window.isFocused}, keys go to ${java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner?.javaClass?.name}") }
             } else {
                 EventQueue.invokeAndWait { take(window, words) }
             }
@@ -84,4 +104,15 @@ private fun mouse(window: Window, kind: Int, x: Int, y: Int, button: Int = Mouse
 private fun canvas(window: Window): Component {
     fun all(c: Component): List<Component> = listOf(c) + ((c as? java.awt.Container)?.components?.flatMap(::all) ?: emptyList())
     return all(window).last { it.mouseListeners.isNotEmpty() || it.mouseMotionListeners.isNotEmpty() }
+}
+
+/** What each text field holds, with the selected part in brackets. */
+@OptIn(ComposeToolingApi::class)
+private fun fields(window: ComposeWindow): List<String> {
+    fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+    return window.semanticsOwners.flatMap { all(it.rootSemanticsNode) }.mapNotNull { node ->
+        val text = node.config.getOrNull(SemanticsProperties.EditableText)?.text ?: return@mapNotNull null
+        val selection = node.config.getOrNull(SemanticsProperties.TextSelectionRange) ?: TextRange.Zero
+        text.substring(0, selection.min) + "[" + text.substring(selection.min, selection.max) + "]" + text.substring(selection.max)
+    }
 }

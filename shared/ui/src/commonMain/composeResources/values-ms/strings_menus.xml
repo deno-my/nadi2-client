@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Mac's menu bar, and the menu of the app's icon in it. -->
+<resources>
+    <string name="menu_about">Perihal %1$s</string>
+    <string name="menu_settings">Tetapan…</string>
+    <string name="menu_services">Perkhidmatan</string>
+    <string name="menu_hide">Sembunyikan %1$s</string>
+    <string name="menu_hide_others">Sembunyikan Yang Lain</string>
+    <string name="menu_show_all">Tunjukkan Semua</string>
+    <string name="menu_quit">Keluar daripada %1$s</string>
+    <string name="menu_file">Fail</string>
+    <string name="menu_new">Baharu…</string>
+    <string name="menu_connect">Sambungkan Aplikasi…</string>
+    <string name="menu_edit">Edit</string>
+    <string name="menu_undo">Buat Asal</string>
+    <string name="menu_redo">Buat Semula</string>
+    <string name="menu_cut">Potong</string>
+    <string name="menu_copy">Salin</string>
+    <string name="menu_paste">Tampal</string>
+    <string name="menu_paste_plain">Tampal dan Padankan Gaya</string>
+    <string name="menu_delete">Padam</string>
+    <string name="menu_select_all">Pilih Semua</string>
+    <string name="menu_find">Cari…</string>
+    <string name="menu_search_bots">Cari Bot…</string>
+    <string name="menu_view">Paparan</string>
+    <string name="menu_sidebar">Togol Bar Sisi</string>
+    <string name="menu_details">Butiran Chat</string>
+    <string name="menu_actual_size">Saiz Sebenar</string>
+    <string name="menu_zoom_in">Zum Masuk</string>
+    <string name="menu_zoom_out">Zum Keluar</string>
+    <string name="menu_full_screen">Togol Skrin Penuh</string>
+    <string name="menu_go">Pergi</string>
+    <string name="menu_back">Kembali</string>
+    <string name="menu_forward">Ke Hadapan</string>
+    <string name="menu_next_bot">Bot Seterusnya</string>
+    <string name="menu_previous_bot">Bot Sebelumnya</string>
+    <string name="menu_command_menu">Menu Arahan…</string>
+    <string name="menu_window">Tetingkap</string>
+    <string name="menu_minimize">Minimumkan</string>
+    <string name="menu_zoom">Zum</string>
+    <string name="menu_close">Tutup Tetingkap</string>
+    <string name="menu_front">Bawa Semua ke Hadapan</string>
+    <string name="menu_help">Bantuan</string>
+    <string name="menu_shortcuts">Pintasan Papan Kekunci</string>
+    <string name="tray_recent">Bot Terkini</string>
+    <string name="tray_unread">%1$s, belum dibaca</string>
+    <string name="tray_open">Buka %1$s</string>
+</resources>

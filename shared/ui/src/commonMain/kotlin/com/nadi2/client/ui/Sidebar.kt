@@ -60,6 +60,8 @@ import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import com.nadi2.client.ui.updates.LocalAppUpdates
+import com.nadi2.client.ui.updates.UpdateRailButton
 
 /** Width of the computer's left icon bar, under the window's top strip. */
 val RailWidth = 52.dp
@@ -169,6 +171,7 @@ fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> 
             verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs),
         ) {
             RailBottomItems.forEach { item -> RailButton(item, item.destination == selected) { onSelect(item.destination) } }
+            LocalAppUpdates.current?.let { UpdateRailButton(it) }
             ProfileButton(account, usage, menu)
         }
         Spacer(Modifier.height(Nadi2Spacing.xs))

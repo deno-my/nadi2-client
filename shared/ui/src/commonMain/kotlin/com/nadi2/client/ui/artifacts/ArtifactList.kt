@@ -146,7 +146,7 @@ private fun FilterMenu(label: String, choices: List<Pair<String, Boolean>>, onPi
         if (open) CoversNativeViews()
         Nadi2Dropdown(open, onDismiss = { open = false }) {
             choices.forEachIndexed { index, (words, on) ->
-                DropdownChoice(words, checked = on) {
+                DropdownChoice(words, checked = on, picks = true) {
                     open = false
                     onPick(index)
                 }

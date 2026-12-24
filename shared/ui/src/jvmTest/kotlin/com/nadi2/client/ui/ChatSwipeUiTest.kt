@@ -2,9 +2,9 @@ package com.nadi2.client.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.nadi2.client.ui.haptics.HapticMoment
+import com.nadi2.client.ui.haptics.Haptics
+import com.nadi2.client.ui.haptics.LocalHaptics
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -43,10 +43,8 @@ import kotlinx.coroutines.cancel
 class ChatSwipeUiTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val row = ChatRow(FakeChat.BOT, ChatRow.Kind.BOT, "Nadi", "", null, "#2A92FE", emptyList(), pinned = false, unread = false)
-    private val felt = mutableListOf<HapticFeedbackType>()
-    private val haptics = object : HapticFeedback {
-        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { felt += hapticFeedbackType }
-    }
+    private val felt = mutableListOf<HapticMoment>()
+    private val haptics = Haptics { felt += it }
     private val mine = "Plan a day in Penang"
     private val reply = "Take the early ferry"
 
@@ -57,7 +55,7 @@ class ChatSwipeUiTest {
         val chat = FakeChat(messages ?: listOf(FakeChat.message("m1", 1, "user", mine), FakeChat.message("m2", 2, "bot", reply, "\"botId\":\"${FakeChat.BOT}\",")))
         val store = chat.store(scope).also { it.start() }
         setContent {
-            CompositionLocalProvider(LocalHapticFeedback provides haptics) {
+            CompositionLocalProvider(LocalHaptics provides haptics) {
                 Nadi2Theme(darkTheme = false, formFactor = form) {
                     ChatScreen(store, row.header(), wide = form == Nadi2FormFactor.DESKTOP, onBack = {})
                 }
@@ -88,7 +86,7 @@ class ChatSwipeUiTest {
             val other = left(if (text == reply) mine else reply)
             drag(text, 80)
             waitForIdle()
-            assertEquals(listOf(HapticFeedbackType.GestureThresholdActivate), felt)
+            assertEquals(listOf(HapticMoment.SELECTION), felt)
             assertTrue(left(text) > at + 40.dp, "moved ${left(text) - at}")
             assertEquals(other, left(if (text == reply) mine else reply), "only the one message moves")
             assertTrue(onNodeWithTag(REPLY_ARROW_TAG).getUnclippedBoundsInRoot().right < left(text))

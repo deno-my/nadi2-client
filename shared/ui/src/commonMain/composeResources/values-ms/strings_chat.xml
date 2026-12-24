@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Sembang yang dibuka. English is in values. No em dashes or middle dots in copy. -->
+<!-- Chat yang dibuka. English is in values. No em dashes or middle dots in copy. -->
 <resources>
     <string name="chat_bot_profile">Profil bot</string>
     <string name="chat_open_bot_profile">Buka profil bot</string>
-    <string name="chat_offline_empty">Anda di luar talian. Sembang ini akan dimuatkan apabila anda kembali dalam talian.</string>
-    <string name="chat_offline">Anda di luar talian. Mesej baharu akan dipaparkan apabila anda kembali dalam talian.</string>
+    <string name="chat_offline_empty">%1$s. Chat ini akan dimuatkan apabila anda disambungkan semula.</string>
     <string name="chat_say_hello">Sapa %1$s.</string>
     <string name="chat_composer_placeholder">Mesej %1$s</string>
     <!-- The line where the unread messages start; the longer words are for screen readers. -->
@@ -108,7 +107,7 @@
         <item>Ahd</item>
     </string-array>
     <string name="chat_jump_newest">Lompat ke mesej terbaharu</string>
-    <string name="find_in_chat">Cari dalam sembang</string>
+    <string name="find_in_chat">Cari dalam chat</string>
     <string name="find_no_matches">Tiada padanan</string>
     <string name="find_previous">Padanan sebelumnya</string>
     <string name="find_next">Padanan seterusnya</string>
@@ -116,11 +115,11 @@
     <string name="chat_reaction_remove">Tarik balik %1$s anda</string>
     <string name="chat_reaction_yours">Anda memberi reaksi</string>
     <string name="pins_title">Mesej disematkan</string>
-    <string name="pins_hint">Ketik satu untuk melihatnya dalam sembang. Untuk menyahsemat, tekan lama mesej itu.</string>
+    <string name="pins_hint">Ketik satu untuk melihatnya dalam chat. Untuk menyahsemat, tekan lama mesej itu.</string>
     <string name="pins_picture">Gambar</string>
     <string name="chat_pin">Semat mesej</string>
     <string name="chat_unpin">Nyahsemat mesej</string>
-    <string name="pins_gone">Mesej itu tiada lagi dalam sembang.</string>
+    <string name="pins_gone">Mesej itu tiada lagi dalam chat.</string>
     <string name="pins_you">Anda</string>
     <string name="pins_detail">%1$s, %2$s</string>
     <string name="chat_bots_paused">Langganan anda telah tamat, jadi bot anda dijeda. Langgan semula untuk terus menjalankan bot.</string>
@@ -144,4 +143,12 @@
     <plurals name="quote_count">
         <item quantity="other">%1$d petikan</item>
     </plurals>
+    <string name="chat_react_failed">Tidak dapat memberi reaksi. %1$s</string>
+    <string name="chat_stop_failed">Tidak dapat berhenti. %1$s</string>
+    <string name="chat_stop_helper_failed">Tidak dapat menghentikan pembantu. %1$s</string>
+    <string name="chat_retry_failed">Tidak dapat mencuba lagi. %1$s</string>
+    <string name="chat_pin_failed">Tidak dapat menyemat. %1$s</string>
+    <string name="chat_unpin_failed">Tidak dapat menyahsemat. %1$s</string>
+    <string name="chat_pins_full">Nyahsemat satu mesej sebelum menambah yang lain.</string>
+    <string name="chat_file_not_sent">%1$s tidak dimuat naik. %2$s</string>
 </resources>

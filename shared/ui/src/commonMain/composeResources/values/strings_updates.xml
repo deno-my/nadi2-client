@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="updates_title">Updates</string>
+    <string name="updates_app">Desktop app</string>
+    <string name="updates_check">Check for updates</string>
+    <string name="updates_checking">Checking…</string>
+    <string name="updates_downloading">Downloading…</string>
+    <string name="updates_downloading_percent">Downloading update… %1$d%</string>
+    <string name="updates_percent">%1$d%</string>
+    <string name="updates_restart">Restart to update</string>
+    <string name="updates_restarting">Restarting…</string>
+    <string name="updates_current">Up to date</string>
+    <string name="updates_later">Later</string>
+    <string name="updates_auto">Update automatically</string>
+    <string name="updates_auto_detail">Download new versions in the background and ask before restarting.</string>
+    <string name="updates_idle">Restart automatically when idle</string>
+    <string name="updates_idle_detail">Install a downloaded update when you’re away and nothing is running.</string>
+    <string name="updates_version">Version %1$s</string>
+    <string name="updates_ask_downloading">Downloading Nadi Bot %1$s…</string>
+    <string name="updates_ask_ready">Nadi Bot %1$s is ready to install.</string>
+    <string name="updates_ask_restart">Restart</string>
+    <string name="updates_ask_current">Nadi Bot is up to date.</string>
+    <string name="updates_ask_failed">Could not check for updates.</string>
+    <string name="updates_ask_install_failed">Could not install the update.</string>
+    <string name="updates_ask_ok">OK</string>
+    <string name="updates_problem_off">Automatic updates are turned off for this install.</string>
+    <string name="updates_problem_not_installed">Automatic updates only run in an installed build.</string>
+    <string name="updates_problem_none">No desktop releases are published for this build yet.</string>
+    <string name="updates_problem_move">Move Nadi Bot to Applications to install updates.</string>
+    <string name="updates_problem_disk">Free up disk space to install updates.</string>
+    <string name="updates_problem_unverified">This update could not be verified. Reinstall Nadi Bot from a trusted download.</string>
+    <string name="updates_problem_failed">The update could not be completed. Try again later.</string>
+    <string name="updates_problem_offline">Could not reach the update server.</string>
+    <string name="menu_updates_check">Check for Updates…</string>
+    <string name="menu_updates_checking">Checking for Updates…</string>
+    <string name="menu_updates_downloading">Downloading Update…</string>
+    <string name="menu_updates_restart">Restart to Update…</string>
+    <string name="menu_updates_installing">Installing Update…</string>
+</resources>

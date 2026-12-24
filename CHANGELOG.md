@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- When the server cannot be reached the app says so by name, shows when it tries again, and tries at once when you come back to it. A start without a connection has its own screen on iPhone and Mac. The Mac shows one notice, over the chat, also while the chat list is collapsed.
+- On iPhone, small taps are felt when a button is pressed, a choice changes, a message is sent or a reply is done, with a Haptics switch in Settings > General.
+- On iPhone, Siri and Shortcuts can send a bot a message, ask it something and use its reply, and open its chat. A shortcut finds its bot or routine again after the app shows another Space.
+- The Mac app has the full menu bar (File, Edit, View, Go, Window, Help), and an icon in the menu bar with the unread count and the bots that wrote last. Closing the window leaves the app running, the window opens where it was, the app can be drawn larger or smaller (Command-plus and Command-minus), and a three-finger swipe or a mouse's side buttons go back and forward.
+- The Mac app has a command menu (Command-K) that finds a bot or something to do, a list of every shortcut (Command-/), and keys for going back and forward, the next and previous bot, the message field, quoting selected text, dictating, chat details and App Connect. A letter typed outside any field goes in the message.
+- Links that start with `nadi2://` open the app at the right place on a Mac and an iPhone: a chat, a message in it, a bot's page, profile or routines, Artifacts, App Connect, or a section of Settings. A link only opens a screen; it never sends, joins, connects or deletes anything.
+- The Mac app updates itself: it looks for a new version in the background, downloads it, and asks before restarting. Settings has Updates, with a check and two choices: update automatically, and restart by itself when the Mac is idle. An update is installed only when it is signed by whoever signed the app.
+- An iPhone gets notifications while the app is closed: a reply, a question, a failed routine or a takeover, with the bot's name and picture. A tap opens the chat, also in another Space or organization, and signing out stops them. On a Mac they are in Notification Center, where an older one still opens its own chat.
 - A web address written out in a message is a link, in what a bot says and in what you write. A pasted invitation link opens in the app that way.
 - A Space can have a Vault and a memory provider of its own, from its page in Settings. Until then it uses those of the account, and it can go back to them.
 - A bot's page can be printed and saved as a PDF, with its colours. Share now sends the PDF, so any mail app can show it. Download still saves the page itself.
@@ -152,6 +160,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- On a Mac, Command-1 to Command-9 open a bot's chat instead of a Space, and the sidebar is Command-B and search Shift-Command-F, as in the Mac app before this one.
 - Settings on a phone lists its sections in a new order: General, Models, Approvals, Vault, Spaces, Memory, Voice and Computers, then Usage, Billing and Activity log. On a Mac, Approvals, Vault, Memory and Activity log are new sections.
 - The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.
 - "Continue in browser" and changing the server are only in development builds.
@@ -183,6 +192,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Being taken out of a Space with one of its chats open no longer signs you out of the app, and a shortcut for a bot there says it is gone.
+- Reasons the app gives itself, such as why a message was not sent, a pin or a reaction failed or a file did not open, show in Malay too. The Malay says "chat" everywhere.
 - On a phone, a menu opens under the button it belongs to instead of at the other side of the page.
 - A bot that helps in another bot's chat has its own picture there, on the Working row and on the lines between bots.
 - On a phone, a swipe back from a saved page open in a chat leads to the chat, and the page follows the finger. Before, it left the chat too.

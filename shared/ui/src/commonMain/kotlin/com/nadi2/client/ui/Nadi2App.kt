@@ -25,6 +25,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.compose.foundation.layout.padding
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.BrowserAuthLauncher
@@ -41,15 +42,24 @@ import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.ConfirmContent
+import com.nadi2.client.ui.components.LocalServerHost
 import com.nadi2.client.ui.components.Nadi2Dialog
+import com.nadi2.client.ui.haptics.LocalHaptics
+import com.nadi2.client.ui.haptics.rememberHaptics
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.app_loading
 import com.nadi2.client.ui.resources.billing_two_plans_body
 import com.nadi2.client.ui.resources.billing_two_plans_later
 import com.nadi2.client.ui.resources.billing_two_plans_manage
 import com.nadi2.client.ui.resources.billing_two_plans_title
+import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
+import com.nadi2.client.ui.updates.LocalAppUpdates
+import com.nadi2.client.ui.updates.UpdateDialogs
+import com.nadi2.client.ui.updates.UpdateMenuCheck
+import com.nadi2.client.ui.updates.UpdateNote
 
 /**
  * What a platform shell gives the shared app: where secrets are kept, how the browser opens for
@@ -73,6 +83,10 @@ class Nadi2Environment(
     val commands: AppCommands = AppCommands(),
     /** Whether sign-in offers another server. Only development builds do. */
     val canChangeServer: Boolean = false,
+    /** What the home tells the platform shell. */
+    val shell: AppShell = AppShell(),
+    /** The app's own updater, with the menu's way to ask it; null where a store updates the app. */
+    val updates: UpdateMenuCheck? = null,
 ) {
     val session: SessionManager = SessionManager(SessionTokenStore(secureStore), browser, defaultConfig)
 
@@ -94,7 +108,7 @@ class Nadi2Environment(
 fun Nadi2App(
     environment: Nadi2Environment = remember { Nadi2Environment.inMemory() },
     /** Where a desktop shell draws its menu bar, in the app's language. */
-    menu: @Composable (AppMenuLabels) -> Unit = {},
+    menu: @Composable () -> Unit = {},
 ) {
     Nadi2App(
         environment.session,
@@ -106,6 +120,8 @@ fun Nadi2App(
         environment.canChangeServer,
         environment.social,
         environment.sale,
+        environment.shell,
+        environment.updates,
         menu,
     )
 }
@@ -122,23 +138,48 @@ fun Nadi2App(
     canChangeServer: Boolean = false,
     social: SocialSignIn = SocialSignIn.None,
     sale: PlanSale = PlanSale.None,
-    menu: @Composable (AppMenuLabels) -> Unit = {},
+    shell: AppShell = remember { AppShell() },
+    updates: UpdateMenuCheck? = null,
+    menu: @Composable () -> Unit = {},
 ) {
     LaunchedEffect(session) { session.restore() }
-    // The next person to sign in here may have a new account.
-    LaunchedEffect(session) { session.state.collect { if (it is SessionState.SignedOut) preferences.setBoolean(ONBOARDED, false) } }
+    LaunchedEffect(session) {
+        session.state.collect {
+            commands.signedIn = it !is SessionState.SignedOut
+            if (it !is SessionState.SignedOut) return@collect
+            // The next person to sign in here may have a new account.
+            preferences.setBoolean(ONBOARDED, false)
+            preferences.setString(LAST_CHAT_KEY, "")
+            notifications.signedOut()
+        }
+    }
     val chosen by settings.settings.collectAsStateWithLifecycle()
     ProvideAppLanguage(chosen.language.tag) {
-        menu(appMenuLabels())
+        menu()
         Nadi2Theme(darkTheme = chosen.appearance.isDark(isSystemInDarkTheme())) {
-            val state by session.state.collectAsStateWithLifecycle()
-            Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
-                when (val s = state) {
-                    SessionState.Loading -> StartingUp()
-                    is SessionState.SignedOut -> OwnViewModels { SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer, preferences) }
-                    is SessionState.SignedIn -> key(s) {
-                        AiConsentQuestion(session.consent)
-                        SignedInApp(session, sale, preferences) { start, purchases -> HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social) }
+            CompositionLocalProvider(LocalHaptics provides rememberHaptics(chosen.haptics)) {
+                val state by session.state.collectAsStateWithLifecycle()
+                Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
+                    when (val s = state) {
+                        SessionState.Loading -> StartingUp()
+                        is SessionState.SignedOut -> OwnViewModels { SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer, preferences) }
+                        is SessionState.SignedIn -> key(s) {
+                            AiConsentQuestion(session.consent)
+                            SignedInApp(session, sale, preferences) { start, purchases ->
+                                CompositionLocalProvider(
+                                    LocalAppShell provides shell,
+                                    LocalAppUpdates provides updates?.updates,
+                                    LocalServerHost provides s.config.host.takeIf { s.config.baseUrl.trimEnd('/') != Nadi2Config.DEFAULT_BASE_URL },
+                                ) {
+                                    HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social)
+                                }
+                            }
+                        }
+                    }
+                    if (updates != null) {
+                        // Under the window's strip, where it covers neither the message box nor what was written last.
+                        UpdateNote(updates.updates, Modifier.align(Alignment.TopEnd).padding(top = Nadi2Layout.windowStripHeight + Nadi2Spacing.md, end = Nadi2Spacing.lg))
+                        UpdateDialogs(updates)
                     }
                 }
             }

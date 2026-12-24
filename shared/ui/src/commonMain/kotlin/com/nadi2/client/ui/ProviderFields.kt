@@ -96,7 +96,7 @@ internal fun LabelledField(label: String, modifier: Modifier = Modifier, help: S
         if (error != null) {
             Row(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Nadi2Icon(Nadi2Icons.CircleAlert, if (desktop) 14.dp else 16.dp, colors.destructive, Modifier.padding(top = 1.dp))
-                Text(error, color = colors.destructive, style = Nadi2Theme.type.caption)
+                Text(said(error), color = colors.destructive, style = Nadi2Theme.type.caption)
             }
         } else if (help != null) {
             Text(help, color = colors.mutedForeground, style = Nadi2Theme.type.caption)

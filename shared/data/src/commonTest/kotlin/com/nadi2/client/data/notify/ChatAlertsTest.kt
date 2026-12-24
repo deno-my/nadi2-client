@@ -64,7 +64,7 @@ class ChatAlertsTest {
         runCurrent()
         store.start()
         runCurrent()
-        assertEquals(listOf(ChatAlert(ChatAlert.Kind.REPLY, "Writer", "Done.", "b1")), seen)
+        assertEquals(listOf(ChatAlert(ChatAlert.Kind.REPLY, "Writer", "Done.", "b1", spaceId = "home", threadId = "t1")), seen)
         store.stop()
     }
 
@@ -103,6 +103,58 @@ class ChatAlertsTest {
         active.value = false
         alerts.emit(reply.copy(body = "Later."))
         assertEquals(listOf(reply.copy(body = "Later.")), shown)
+    }
+
+    @Test
+    fun whatIsPostedInFrontNeverNamesTheOpenChat() = runTest {
+        val reply = ChatAlert(ChatAlert.Kind.REPLY, "Writer", "Done.", "b1")
+        val question = ChatAlert(ChatAlert.Kind.HELP, "Ops", "Which one?", "b2")
+        suspend fun shown(inFront: NewsInFront, open: String?): List<String> {
+            val shown = mutableListOf<String>()
+            val alerts = MutableSharedFlow<ChatAlert>()
+            val job = backgroundScope.launch {
+                AppNotifications(MutableStateFlow(true), { alert, _ -> shown += alert.botId }, inFront).deliver(alerts, isOpen = { it.botId == open })
+            }
+            runCurrent()
+            alerts.emit(reply)
+            alerts.emit(question)
+            job.cancel()
+            return shown
+        }
+        assertEquals(listOf("b1", "b2"), shown(NewsInFront.OTHER_CHATS, open = null))
+        assertEquals(listOf("b2"), shown(NewsInFront.OTHER_CHATS, open = "b1"))
+        assertEquals(listOf("b2"), shown(NewsInFront.NEEDS_ATTENTION, open = null))
+        assertEquals(emptyList(), shown(NewsInFront.NEEDS_ATTENTION, open = "b2"))
+    }
+
+    @Test
+    fun aRepeatHasTheTagOfTheOneBefore() {
+        val reply = ChatAlert(ChatAlert.Kind.REPLY, "Writer", "Done.", "b1", threadId = "t1")
+        assertEquals(reply.tag, reply.copy(body = "Again.").tag)
+        assertEquals(false, reply.tag == reply.copy(kind = ChatAlert.Kind.HELP).tag)
+        assertEquals(false, reply.tag == reply.copy(threadId = "t2").tag)
+    }
+
+    @Test
+    fun aPushMayHaveChangedTheBadgeSoItIsWrittenAgainAfterALoad() = runTest {
+        val shown = mutableListOf<Int>()
+        val notifier = object : SystemNotifier {
+            override fun show(alert: ChatAlert, sound: Boolean) = Unit
+            override fun badge(unread: Int) { shown += unread }
+        }
+        val active = MutableStateFlow(true)
+        val unread = MutableStateFlow(2)
+        var loads = 0
+        val push = PushDevice("apns")
+        backgroundScope.launch { AppNotifications(active, notifier, push = push).showUnread(unread) { loads++; assertEquals(listOf(2), shown) } }
+        runCurrent()
+        active.value = false
+        runCurrent()
+        assertEquals(0, loads)
+        active.value = true
+        runCurrent()
+        assertEquals(1, loads)
+        assertEquals(listOf(2, 2), shown)
     }
 
     @Test

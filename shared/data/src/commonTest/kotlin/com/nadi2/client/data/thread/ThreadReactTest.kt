@@ -86,7 +86,7 @@ class ThreadReactTest {
         store.react("m2", "🎉")
         runCurrent()
         assertNull(store.chips())
-        assertEquals("Could not react: Message not found", store.state.value.notice)
+        assertEquals(FailedAction.Kind.REACT to "Message not found", store.state.value.notice?.let { it.kind to it.error.message })
         store.stop()
     }
 

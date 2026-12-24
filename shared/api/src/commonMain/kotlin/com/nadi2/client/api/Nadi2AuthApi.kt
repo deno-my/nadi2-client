@@ -3,6 +3,7 @@ package com.nadi2.client.api
 import com.nadi2.client.api.app.AuthSessionResponse
 import com.nadi2.client.api.app.AuthTokenRequest
 import com.nadi2.client.api.app.Nadi2AppApi
+import com.nadi2.client.core.AppMessages
 import com.nadi2.client.core.ClientBuild
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
@@ -55,7 +56,7 @@ class Nadi2AuthApi(
                 val error = result.error
                 Nadi2Result.Failure(
                     if (error is Nadi2Error.Http && error.code == INVALID_CODE) {
-                        Nadi2Error.Unexpected("That sign-in has expired. Try again.")
+                        Nadi2Error.Unexpected(AppMessages.SIGN_IN_EXPIRED)
                     } else {
                         error
                     },

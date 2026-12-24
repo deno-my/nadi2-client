@@ -29,15 +29,15 @@ val isMac: Boolean = System.getProperty("os.name").orEmpty().lowercase().startsW
  * has for title bars. Other systems keep their own title bar.
  */
 @Composable
-fun FrameWindowScope.NativeWindowChrome(content: @Composable () -> Unit) {
-    val chrome = remember(window) {
+fun FrameWindowScope.NativeWindowChrome(/** What the content is drawn larger by; the window's own buttons stay as they are. */ scale: Float = 1f, content: @Composable () -> Unit) {
+    val chrome = remember(window, scale) {
         if (isMac) {
             window.rootPane.putClientProperty("apple.awt.fullWindowContent", true)
             window.rootPane.putClientProperty("apple.awt.transparentTitleBar", true)
             window.rootPane.putClientProperty("apple.awt.windowTitleVisible", false)
             WindowChrome(
                 // The traffic lights end about 70 points from the left edge.
-                titleBarInset = 72.dp,
+                titleBarInset = 72.dp / scale,
                 dragArea = { modifier, inner -> WindowDraggableArea(modifier.onDoublePress { titleBarDoubleClicked(window) }) { inner() } },
             )
         } else {
@@ -61,27 +61,38 @@ private fun titleBarDoubleClicked(window: Frame) {
     }
 }
 
+/** Tells [onZoom] of each step of a trackpad pinch over [pane], and returns what stops it; null when Java has no gestures here. */
+private fun onTrackpadPinch(pane: JComponent, onZoom: (Float) -> Unit): (() -> Unit)? {
+    val magnification = runCatching { Class.forName("com.apple.eawt.event.MagnificationEvent").getMethod("getMagnification") }.getOrNull() ?: return null
+    return onGesture(pane, "MagnificationListener") { method, event -> if (method == "magnify") onZoom(1f + (magnification.invoke(event) as Double).toFloat()) }
+}
+
+/** Tells [onSwipe] of a three-finger swipe to the left (-1) or right (1) over [pane], and returns what stops it. */
+internal fun onTrackpadSwipe(pane: JComponent, onSwipe: (Int) -> Unit): (() -> Unit)? = onGesture(pane, "SwipeListener") { method, _ ->
+    when (method) {
+        "swipedLeft" -> onSwipe(-1)
+        "swipedRight" -> onSwipe(1)
+    }
+}
+
 /**
- * Tells [onZoom] of each step of a trackpad pinch over [pane], and returns what stops it. Java has
- * the Mac's gestures only in a package of its own that the app's `--add-exports` opens, so it is
- * called by name; null when it is not there.
+ * Java has the Mac's gestures only in a package of its own that the app's `--add-exports` opens, so
+ * its [listener] is called by name.
  */
-private fun onTrackpadPinch(pane: JComponent, onZoom: (Float) -> Unit): (() -> Unit)? = runCatching {
-    val listenerType = Class.forName("com.apple.eawt.event.MagnificationListener")
-    val magnification = Class.forName("com.apple.eawt.event.MagnificationEvent").getMethod("getMagnification")
-    val listener = Proxy.newProxyInstance(listenerType.classLoader, arrayOf(listenerType)) { proxy, method, args ->
+private fun onGesture(pane: JComponent, listener: String, heard: (method: String, event: Any) -> Unit): (() -> Unit)? = runCatching {
+    val type = Class.forName("com.apple.eawt.event.$listener")
+    val proxy = Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { self, method, args ->
         when (method.name) {
-            "magnify" -> onZoom(1f + (magnification.invoke(args[0]) as Double).toFloat())
-            "equals" -> proxy === args[0]
-            "hashCode" -> System.identityHashCode(proxy)
-            "toString" -> "Nadi2 pinch listener"
-            else -> null
+            "equals" -> self === args[0]
+            "hashCode" -> System.identityHashCode(self)
+            "toString" -> "Nadi Bot $listener"
+            else -> heard(method.name, args[0]).let { null }
         }
     }
     val gestures = Class.forName("com.apple.eawt.event.GestureUtilities")
     val gestureListener = Class.forName("com.apple.eawt.event.GestureListener")
-    gestures.getMethod("addGestureListenerTo", JComponent::class.java, gestureListener).invoke(null, pane, listener)
+    gestures.getMethod("addGestureListenerTo", JComponent::class.java, gestureListener).invoke(null, pane, proxy)
     val remove = gestures.getMethod("removeGestureListenerFrom", JComponent::class.java, gestureListener)
-    val stop: () -> Unit = { remove.invoke(null, pane, listener) }
+    val stop: () -> Unit = { remove.invoke(null, pane, proxy) }
     stop
-}.onFailure { System.err.println("Nadi Bot: no trackpad pinch: $it") }.getOrNull()
+}.onFailure { System.err.println("Nadi Bot: no trackpad gestures: $it") }.getOrNull()

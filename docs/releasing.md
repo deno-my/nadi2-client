@@ -55,6 +55,39 @@ The Compose desktop plugin has no separate debug bundle id, so `apps/desktop/bui
 
 - The paid plans on iPhone are the App Store subscriptions `com.nadi2.app.sub.monthly` and `com.nadi2.app.sub.yearly`. The app shows the price the store gives.
 
+### Mac updates
+
+There are two release lines, each with a feed of its own: Stable is the Mac app before this one, and Beta is this app. This app reads only a Beta feed. It refuses the Stable addresses, a feed that names another line, and an app without `NadiReleaseLine` = `beta` in its Info.plist, as both apps have the same bundle ID.
+
+A release build is given its feed's address, a folder on a web server:
+
+```sh
+./gradlew :apps:desktop:packageDmg -Pnadi2.macBundleId=com.nadi2.desktop -Pnadi2.updateFeed=https://<host>/<folder> <signing options as above>
+```
+
+A build without it, such as every local, CI and `.dev` build, never looks for updates. The folder holds `beta-mac.json` and the zipped, signed and notarized app for each kind of Mac:
+
+```json
+{
+  "line": "beta",
+  "version": "2.0.1",
+  "minimumSystemVersion": "13.0",
+  "files": [{ "arch": "arm64", "name": "Nadi-Bot-2.0.1-arm64.zip", "sha512": "<hex>", "size": 92811897 }]
+}
+```
+
+```sh
+ditto -c -k --keepParent "Nadi Bot.app" Nadi-Bot-2.0.1-arm64.zip
+shasum -a 512 Nadi-Bot-2.0.1-arm64.zip && stat -f %z Nadi-Bot-2.0.1-arm64.zip
+```
+
+Upload the zip first and `beta-mac.json` last. The version has to match `CFBundleShortVersionString`, and only plain versions such as 2.0.1 are offered. The app installs an update only when macOS confirms the running app's own designated requirement for it, so it has to be signed by the same team. `arch` is `arm64` or `x64`.
+
+### Notifications
+
+- iOS: the App ID needs the Push Notifications and Communication Notifications capabilities. The extension that adds the bot's picture has an App ID and a provisioning profile of its own, `com.nadi2.app.notifications`. A Debug build registers with Apple's sandbox and a Release build with production; the server has to send with the same one, for the same bundle ID.
+- Mac: nothing to set up. macOS lists the app in Notification settings once it has asked.
+
 ## Release process (planned)
 
 1. Update `CHANGELOG.md`: move entries from `Unreleased` into a new version section.

@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -41,7 +42,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -55,7 +55,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -79,6 +78,8 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.nadi2.client.data.thread.MESSAGE_REACTIONS
 import com.nadi2.client.ui.ReplyArrow
+import com.nadi2.client.ui.haptics.HapticMoment
+import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy
@@ -102,6 +103,9 @@ val LocalOnCopied = staticCompositionLocalOf<() -> Unit> { {} }
 
 /** Quotes the text selected in the message, or with null the message, in a reply; null where that is not possible. */
 internal val LocalOnQuote = compositionLocalOf<((selected: String?) -> Unit)?> { null }
+
+/** Of each message shown in a chat on a computer: quotes the text selected in it, and answers whether there was any. */
+internal val LocalSelections = staticCompositionLocalOf<MutableList<() -> Boolean>?> { null }
 
 /** What the message menu can do to its message besides Copy and Quote. */
 internal class MessageActions(
@@ -183,6 +187,16 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     // Read at the press: the button and the menu both take the focus, which drops the selection.
     var selected by remember { mutableStateOf("") }
     val readSelection = { selected = selection.text }
+    val quote by rememberUpdatedState(LocalOnQuote.current)
+    val selections = LocalSelections.current
+    DisposableEffect(selections, selection) {
+        val quoteSelection = {
+            val text = selection.text
+            (text.isNotBlank() && quote != null).also { if (it) quote?.invoke(text) }
+        }
+        selections?.add(quoteSelection)
+        onDispose { selections?.remove(quoteSelection) }
+    }
     val close = {
         open = false
         selected = ""
@@ -232,7 +246,7 @@ private fun TouchBubble(copyText: String, atEnd: Boolean, width: Modifier, bubbl
     var open by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     val selection = rememberSelectionState()
-    val haptics = LocalHapticFeedback.current
+    val haptics = LocalHaptics.current
     val options = stringResource(Res.string.chat_message_options)
     Column(horizontalAlignment = if (atEnd) Alignment.End else Alignment.Start) {
         if (selecting) {
@@ -245,7 +259,7 @@ private fun TouchBubble(copyText: String, atEnd: Boolean, width: Modifier, bubbl
                 .testTag(BUBBLE_TAG)
                 .semantics { onLongClick(options) { open = true; true } }
                 .onLongPress {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    haptics.perform(HapticMoment.IMPACT)
                     open = true
                 },
         ) {

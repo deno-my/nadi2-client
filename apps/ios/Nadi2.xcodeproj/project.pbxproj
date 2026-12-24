@@ -11,18 +11,46 @@
 		A10000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* ContentView.swift */; };
 		A10000000000000000000007 /* StoreKitShop.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* StoreKitShop.swift */; };
 		A10000000000000000000009 /* RoutineIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* RoutineIntents.swift */; };
+		A10000000000000000000030 /* BotIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000030 /* BotIntents.swift */; };
 		A1000000000000000000000A /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* Localizable.xcstrings */; };
 		A1000000000000000000000B /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* AppShortcuts.xcstrings */; };
 		A1000000000000000000000C /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* InfoPlist.xcstrings */; };
 		A10000000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* Assets.xcassets */; };
 		A10000000000000000000006 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* PrivacyInfo.xcprivacy */; };
+		A1000000000000000000000D /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000D /* NotificationService.swift */; };
+		A1000000000000000000000E /* Nadi2Notifications.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* Nadi2Notifications.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		AA0000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A70000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A50000000000000000000002;
+			remoteInfo = Nadi2Notifications;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A60000000000000000000004 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A1000000000000000000000E /* Nadi2Notifications.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		A20000000000000000000001 /* Nadi2App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Nadi2App.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A20000000000000000000007 /* StoreKitShop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreKitShop.swift; sourceTree = "<group>"; };
 		A20000000000000000000009 /* RoutineIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutineIntents.swift; sourceTree = "<group>"; };
+		A20000000000000000000030 /* BotIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotIntents.swift; sourceTree = "<group>"; };
 		A2000000000000000000000A /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A2000000000000000000000B /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AppShortcuts.xcstrings; sourceTree = "<group>"; };
 		A2000000000000000000000C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
@@ -31,10 +59,21 @@
 		A20000000000000000000005 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000000000000000000006 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A20000000000000000000004 /* Nadi Bot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Nadi Bot.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A2000000000000000000000D /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+		A2000000000000000000000E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A2000000000000000000000F /* Nadi2Notifications.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Nadi2Notifications.entitlements; sourceTree = "<group>"; };
+		A20000000000000000000010 /* Nadi2Notifications.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Nadi2Notifications.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A30000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A30000000000000000000002 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -48,6 +87,7 @@
 			isa = PBXGroup;
 			children = (
 				A40000000000000000000002 /* Nadi2 */,
+				A40000000000000000000004 /* Nadi2Notifications */,
 				A40000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -59,6 +99,7 @@
 				A20000000000000000000002 /* ContentView.swift */,
 				A20000000000000000000007 /* StoreKitShop.swift */,
 				A20000000000000000000009 /* RoutineIntents.swift */,
+				A20000000000000000000030 /* BotIntents.swift */,
 				A2000000000000000000000A /* Localizable.xcstrings */,
 				A2000000000000000000000B /* AppShortcuts.xcstrings */,
 				A2000000000000000000000C /* InfoPlist.xcstrings */,
@@ -74,8 +115,19 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000004 /* Nadi Bot.app */,
+				A20000000000000000000010 /* Nadi2Notifications.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000004 /* Nadi2Notifications */ = {
+			isa = PBXGroup;
+			children = (
+				A2000000000000000000000D /* NotificationService.swift */,
+				A2000000000000000000000E /* Info.plist */,
+				A2000000000000000000000F /* Nadi2Notifications.entitlements */,
+			);
+			path = Nadi2Notifications;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -89,15 +141,33 @@
 				A60000000000000000000002 /* Sources */,
 				A30000000000000000000001 /* Frameworks */,
 				A60000000000000000000003 /* Resources */,
+				A60000000000000000000004 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AB0000000000000000000001 /* PBXTargetDependency */,
 			);
 			name = Nadi2;
 			productName = Nadi2;
 			productReference = A20000000000000000000004 /* Nadi Bot.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A50000000000000000000002 /* Nadi2Notifications */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A80000000000000000000003 /* Build configuration list for PBXNativeTarget "Nadi2Notifications" */;
+			buildPhases = (
+				A60000000000000000000005 /* Sources */,
+				A30000000000000000000002 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Nadi2Notifications;
+			productName = Nadi2Notifications;
+			productReference = A20000000000000000000010 /* Nadi2Notifications.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -124,6 +194,7 @@
 			projectRoot = "";
 			targets = (
 				A50000000000000000000001 /* Nadi2 */,
+				A50000000000000000000002 /* Nadi2Notifications */,
 			);
 		};
 /* End PBXProject section */
@@ -174,10 +245,27 @@
 				A10000000000000000000002 /* ContentView.swift in Sources */,
 				A10000000000000000000007 /* StoreKitShop.swift in Sources */,
 				A10000000000000000000009 /* RoutineIntents.swift in Sources */,
+				A10000000000000000000030 /* BotIntents.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A60000000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000000000000000000000D /* NotificationService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AB0000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A50000000000000000000002 /* Nadi2Notifications */;
+			targetProxy = AA0000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A90000000000000000000001 /* Debug */ = {
@@ -230,6 +318,7 @@
 		A90000000000000000000003 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				APS_ENVIRONMENT = development;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Nadi2/Nadi2.entitlements;
 				CODE_SIGN_STYLE = Automatic;
@@ -255,6 +344,7 @@
 					"-framework",
 					Nadi2UI,
 				);
+				NADI_LINK_SCHEME = nadi2dev;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nadi2.app.dev;
 				PRODUCT_MODULE_NAME = Nadi2;
 				PRODUCT_NAME = "Nadi Bot";
@@ -266,6 +356,7 @@
 		A90000000000000000000004 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				APS_ENVIRONMENT = production;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Nadi2/Nadi2.entitlements;
 				CODE_SIGN_STYLE = Automatic;
@@ -291,9 +382,60 @@
 					"-framework",
 					Nadi2UI,
 				);
+				NADI_LINK_SCHEME = nadi2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nadi2.app;
 				PRODUCT_MODULE_NAME = Nadi2;
 				PRODUCT_NAME = "Nadi Bot";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A90000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Nadi2Notifications/Nadi2Notifications.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Nadi2Notifications/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Nadi Bot";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nadi2.app.dev.notifications;
+				PRODUCT_NAME = Nadi2Notifications;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A90000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Nadi2Notifications/Nadi2Notifications.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Nadi2Notifications/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Nadi Bot";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nadi2.app.notifications;
+				PRODUCT_NAME = Nadi2Notifications;
+				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -316,6 +458,15 @@
 			buildConfigurations = (
 				A90000000000000000000003 /* Debug */,
 				A90000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A80000000000000000000003 /* Build configuration list for PBXNativeTarget "Nadi2Notifications" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A90000000000000000000005 /* Debug */,
+				A90000000000000000000006 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
