@@ -1,5 +1,7 @@
 package com.nadi2.client.desktop.fake
 
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -21,19 +23,37 @@ class FakeAccount(
     /** Whether the paid plan has been paid for, as the server would hear from the payment page. */
     var paid: Boolean = false,
     var firstBotFails: Boolean = false,
+    /** Its plan as `GET /billing/plan` answers it, which also gives it credit and a history of it; null for one without any. */
+    var planWithCredit: String? = null,
+    private val balance: Double = 18.4,
+    /** The person's picture, as a `data:` address. */
+    var image: String? = null,
+    /** It is in two organizations, whose chats it reads together. */
+    var unifiedInbox: Boolean = false,
+    /** It is new, with its first things to do. */
+    var firstSteps: Boolean = false,
+    /** The server also takes an emailed code or a passkey. */
+    var newWaysIn: Boolean = false,
+    var offersPasskey: Boolean = false,
+    /** The organization whose sign-in is the only one it has. */
+    var sso: String? = null,
+    /** Who is there was confirmed. */
+    var known: Boolean = false,
 ) {
     private var plan = "none"
 
     class Answer(val status: Int, val body: String)
 
     fun answer(method: String, path: String, body: JsonObject): Answer? = when (path) {
-        "/api/app/auth/options" -> ok("""{"password":true,"signUp":true,"passwordReset":true,"resetUrl":"https://nadi.example/reset-password","apple":true,"googleClientId":"made-up"}""")
+        "/api/app/auth/options" -> ok("""{"password":true,"signUp":true,"passwordReset":true,"resetUrl":"https://nadi.example/reset-password","apple":true,"googleClientId":"made-up","emailCode":$newWaysIn,"passkeys":$newWaysIn}""")
         "/api/app/auth/sign-in/email" -> if (body.text("password") == "wrong") Answer(401, """{"code":"INVALID_EMAIL_OR_PASSWORD","status":401,"message":"Invalid email or password"}""") else signedIn()
         "/api/app/auth/sign-up/email" -> {
             needsSurvey = true
             needsModel = true
             if (verifyFirst) ok("""{"verificationRequired":true}""") else signedIn()
         }
+        "/api/app/auth/code" -> ok("""{"ok":true}""")
+        "/api/app/auth/sign-in/code" -> if (body.text("code") == "000000") Answer(400, """{"code":"INVALID_OTP","status":400,"message":"Invalid OTP"}""") else signedIn()
         "/api/app/auth/sign-in/apple", "/api/app/auth/sign-in/google" -> signedIn()
         "/api/auth/request-password-reset", "/api/auth/send-verification-email" -> ok("""{"status":true}""")
         "/api/app/onboarding/survey" -> {
@@ -46,6 +66,29 @@ class FakeAccount(
         }
         "/api/app/onboarding/first-bot" -> if (firstBotFails) Answer(503, """{"code":"UNAVAILABLE","status":503,"message":"Not now"}""") else ok("""{"botId":"${FakeBots.NADI}"}""")
         "/api/app/billing/plan" -> ok(planJson())
+        "/api/app/billing/redeem" -> if (verified) ok("""{"creditCents":1000}""") else Answer(403, """{"code":"CREDIT_CODE_EMAIL_UNVERIFIED","status":403,"message":"Verify your email address first"}""")
+        "/api/app/billing/referral" -> ok(if (planWithCredit == null) """{"referral":null}""" else """{"referral":{"url":"https://nadi.example/?ref=AINA24","rewards":2,"freeMonthsBanked":2}}""")
+        "/api/app/onboarding/checklist" -> ok("""{"eligible":$firstSteps,"steps":[{"id":"first_message","completed":true},{"id":"connect_app","completed":false},{"id":"create_routine","completed":false},{"id":"second_bot","completed":false}]}""")
+        "/api/app/account/security" -> ok("""{"hasPassword":${sso == null},"passwordChangeEnabled":true,"linkedProviderIds":["credential"],"emailDeletion":${sso == null},"passkeys":true,"addPasskeys":true,"offerPasskey":$offersPasskey,"ssoLinked":${sso != null},"sso":${sso?.let { """{"name":"$it"}""" }}}""")
+        "/api/app/account/confirm" -> {
+            known = true
+            ok("""{"ok":true}""")
+        }
+        "/api/app/api-keys" -> when {
+            method == "GET" -> ok("""[{"id":"k1","name":"Home server","start":"nk_7fQ2","createdAt":"2026-12-01T04:00:00.000Z","lastUsedAt":"${Clock.System.now() - 2.hours}"},{"id":"k2","name":"Backup script","start":"nk_b81x","createdAt":"2026-12-01T04:00:00.000Z","lastUsedAt":null}]""")
+            !known -> Answer(403, """{"code":"IDENTITY_CONFIRMATION_REQUIRED","status":403,"message":"Confirm it's you"}""")
+            else -> ok("""{"key":"nk_7fQ2vd90LmXaMadeUpKeyForAPicture"}""")
+        }
+        "/api/app/account/passkeys" -> ok(if (offersPasskey) "[]" else """[{"id":"p1","name":"Aina's iPhone","createdAt":"2026-11-03T04:00:00Z"},{"id":"p2","name":"MacBook Air","createdAt":"2026-08-21T04:00:00Z"}]""")
+        "/api/app/trusted-sites" -> ok("""["docs.example.com","maps.example.com"]""")
+        "/api/app/mcp-clients" -> ok("""[{"id":"m1","label":"Claude Code"}]""")
+        "/api/app/bots/avatar-designer" -> ok("""{"available":true,"canCreateDesigner":true}""")
+        "/api/app/approvals/mode" -> ok("""{"mode":"auto"}""")
+        "/api/app/billing/status" -> planWithCredit?.let { ok(FakeCredit.balance(balance)) }
+        "/api/app/usage/credit" -> planWithCredit?.let { ok(FakeCredit.PAGE) }
+        "/api/app/usage/credit/calls" -> ok(FakeCredit.CALLS)
+        "/api/app/usage" -> planWithCredit?.let { ok(FakeCredit.USAGE) }
+        "/api/app/usage/limits" -> ok(if (planWithCredit == null) "[]" else FakeCredit.LIMITS)
         "/api/app/billing/refresh" -> {
             if (paid) plan = "active"
             ok(planJson())
@@ -60,6 +103,7 @@ class FakeAccount(
             plan = "active"
             ok(planJson())
         }
+        "/api/app/organizations" -> ok("""{"activeOrganizationId":"o1","organizations":[${organization("o1", "Aina", "personal")}${if (unifiedInbox) "," + organization("o2", "Acme", "work") else ""}]}""")
         "/api/app/me/preferences" -> {
             body.text("timezone")?.let { timeZone = it }
             ok(meJson())
@@ -68,14 +112,16 @@ class FakeAccount(
         else -> null
     }
 
+    private fun organization(id: String, name: String, space: String) = """{"id":"$id","name":"$name","defaultSpaceId":"$space","spaceIds":["$space"],"canManage":true,"role":"owner","memberCount":1}"""
+
     private fun ok(body: String) = Answer(200, body)
 
     private fun signedIn() = ok("""{"token":"${FakeNadi2Server.TOKEN}","expiresAt":"2036-01-01T00:00:00Z"}""")
 
-    private fun planJson() =
+    private fun planJson() = planWithCredit ?:
         """{"access":${plan != "none"},"state":"$plan","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":$needsModel,"storePurchasesEnabled":true}"""
 
-    private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","spaceId":"personal",
+    private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","image":${image?.let { "\"$it\"" }},"spaceId":"personal","chatPreferences":{"notificationSounds":true,"unifiedInbox":$unifiedInbox},
         "needsModel":$needsModel,"needsSignupSurvey":$needsSurvey,"modelCreditsEnabled":$credits,"timezone":${timeZone?.let { "\"$it\"" }},
         "ticketBoardEnabled":false,"canChooseHostComputer":false,"sandboxProvider":"none",
         "avatarStyle":"organic","billingEnabled":$billing,"defaultProvider":"anthropic","defaultModel":"claude-sonnet-5-5"}"""

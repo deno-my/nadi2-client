@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -40,11 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -55,6 +53,8 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -69,14 +69,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.ComposerFilesState
 import com.nadi2.client.data.thread.Delivery
+import com.nadi2.client.data.thread.LiveCalls
 import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
+import com.nadi2.client.data.thread.PeerLine
+import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.ReactionCount
 import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.RunFailure
@@ -84,9 +88,8 @@ import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.data.thread.copyText
-import com.nadi2.client.data.thread.isSettled
-import com.nadi2.client.data.thread.PeerLine
 import com.nadi2.client.data.thread.isPeerReceipt
+import com.nadi2.client.data.thread.isSettled
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.PasteMenuAttaches
@@ -96,13 +99,13 @@ import com.nadi2.client.ui.attach.clipboardHoldsAttachments
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
 import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.LocalCardHost
+import com.nadi2.client.ui.cards.LocalRichCardHost
 import com.nadi2.client.ui.cards.LoginFormHost
 import com.nadi2.client.ui.cards.MessageCards
 import com.nadi2.client.ui.cards.RichCard
 import com.nadi2.client.ui.cards.RichCardHost
-import com.nadi2.client.ui.cards.LocalRichCardHost
-import com.nadi2.client.ui.cards.isRich
 import com.nadi2.client.ui.cards.ToolFormState
+import com.nadi2.client.ui.cards.isRich
 import com.nadi2.client.ui.components.AvatarMember
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.BotBubble
@@ -112,26 +115,24 @@ import com.nadi2.client.ui.components.Composer
 import com.nadi2.client.ui.components.CountBadge
 import com.nadi2.client.ui.components.DateSeparator
 import com.nadi2.client.ui.components.ErrorCard
+import com.nadi2.client.ui.components.JumpToNewest
+import com.nadi2.client.ui.components.LocalBubbleRing
+import com.nadi2.client.ui.components.LocalMessageActions
 import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.LocalOnQuote
-import com.nadi2.client.ui.components.LocalMessageActions
-import com.nadi2.client.ui.components.LocalBubbleRing
-import com.nadi2.client.data.thread.PinsStore
-import com.nadi2.client.ui.resources.pins_gone
 import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.MessageSlot
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
-import com.nadi2.client.ui.components.ReactionChips
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
 import com.nadi2.client.ui.components.PageCard
 import com.nadi2.client.ui.components.PaneHeader
+import com.nadi2.client.ui.components.ReactionChips
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.UserBubble
 import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.hairline
-import com.nadi2.client.ui.components.JumpToNewest
 import com.nadi2.client.ui.components.rememberAwayFromNewest
 import com.nadi2.client.ui.components.QueuedLine
 import com.nadi2.client.ui.files.ChatFileHost
@@ -148,10 +149,11 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.pages.LocalPageHost
 import com.nadi2.client.ui.pages.LocalPagePreviews
-import com.nadi2.client.ui.pages.PagePreviewCard
 import com.nadi2.client.ui.pages.PageContent
+import com.nadi2.client.ui.pages.PagePreviewCard
 import com.nadi2.client.ui.pages.PhonePageBar
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.billing_resubscribe
 import com.nadi2.client.ui.resources.card_waiting_for_you
 import com.nadi2.client.ui.resources.chat_attachment_file
 import com.nadi2.client.ui.resources.chat_attachment_image
@@ -159,6 +161,7 @@ import com.nadi2.client.ui.resources.chat_attachment_image_typed
 import com.nadi2.client.ui.resources.chat_attachment_text
 import com.nadi2.client.ui.resources.chat_bot_fallback_name
 import com.nadi2.client.ui.resources.chat_bot_profile
+import com.nadi2.client.ui.resources.chat_bots_paused
 import com.nadi2.client.ui.resources.chat_composer_placeholder
 import com.nadi2.client.ui.resources.chat_copied
 import com.nadi2.client.ui.resources.chat_delete
@@ -176,6 +179,7 @@ import com.nadi2.client.ui.resources.chat_sending
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.home_back_unread
 import com.nadi2.client.ui.resources.home_working
+import com.nadi2.client.ui.resources.pins_gone
 import com.nadi2.client.ui.resources.viewer_by
 import com.nadi2.client.ui.resources.viewer_you
 import com.nadi2.client.ui.theme.Nadi2Layout
@@ -194,9 +198,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -296,6 +300,25 @@ private fun Modifier.pulledUp(by: Dp): Modifier = if (by <= 0.dp) this else layo
  */
 data class FailureCopy(val title: StringResource, val text: StringResource?)
 
+/** The server's words for a run it did not start because the subscription ended. */
+private const val PLAN_ENDED = "Your subscription has ended, so your bots are paused. Resubscribe to keep running bots."
+
+/** The bots are paused until the plan is taken again, which only [onResubscribe] can do; null for someone who does not manage billing. */
+@Composable
+internal fun BotsPausedCard(onResubscribe: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val desktop = Nadi2Theme.isDesktop
+    val colors = Nadi2Theme.colors
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(if (desktop) 14.dp else 18.dp)).background(colors.warning.copy(alpha = 0.11f))
+            .padding(horizontal = 14.dp, vertical = if (desktop) 10.dp else 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.lg),
+    ) {
+        Text(stringResource(Res.string.chat_bots_paused), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.foreground, style = Nadi2Theme.type.secondary)
+        if (onResubscribe != null) Nadi2Button(stringResource(Res.string.billing_resubscribe), onResubscribe, size = ButtonSize.SMALL, height = if (desktop) null else 44.dp)
+    }
+}
+
 /** Picks the [FailureCopy] for the server's error text. */
 fun failureCopy(error: String): FailureCopy {
     val lower = error.lowercase()
@@ -356,6 +379,8 @@ fun ChatScreen(
     onOpenBot: ((String) -> Unit)? = null,
     /** Opens where credit is added, for someone who manages billing; null for anyone else. */
     onAddCredit: (() -> Unit)? = null,
+    /** Opens where the plan is taken again, for someone who manages billing; null for anyone else. */
+    onResubscribe: (() -> Unit)? = null,
     /** A message to show as the chat opens, such as a routine run's reply; [onJumpHandled] runs once it was looked for. */
     jumpRequest: String? = null,
     onJumpHandled: () -> Unit = {},
@@ -371,6 +396,7 @@ fun ChatScreen(
             value = Clock.System.now()
         }
     }
+    val choices = LocalChatChoices.current
     val zone = remember { TimeZone.currentSystemDefault() }
     val timeLabels = chatTimeLabels()
     // Which lines of messages with other bots are open, by their first receipt's id.
@@ -412,8 +438,8 @@ fun ChatScreen(
             ringed = null
         }
     }
-    val items = remember(transcript, now, header.group, timeLabels) {
-        chatItems(transcript.messages, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines)
+    val items = remember(transcript, now, header.group, timeLabels, choices.toolActivity) {
+        chatItems(transcript.messages.filter { choices.toolActivity || !it.isStepsOnly }, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines)
     }
     val toggleFold: (String) -> Unit = { id -> openPeerLines = if (id in openPeerLines) openPeerLines - id else openPeerLines + id }
     val members = remember(state.members, header.members, knownBots) { (knownBots + header.members + state.members).associateBy { it.botId } }
@@ -427,6 +453,7 @@ fun ChatScreen(
     val matches = remember(items, findQuery, find.open) { if (find.open) findMatches(items, findQuery) else emptyList() }
     val currentMatch = matches.getOrNull(find.index.coerceIn(0, (matches.size - 1).coerceAtLeast(0)))
     val retry: () -> Unit = { scope.launch { store.load(userInitiated = true) } }
+    val enterSends = choices.enterSends ?: wide
     val send: () -> Unit = {
         if (store.send(draft.text.text.toString(), draft.quote)) {
             draft.text.clearText()
@@ -475,7 +502,10 @@ fun ChatScreen(
     // The composer and its margins, in pixels: a drag reaches the keyboard at its top edge.
     var composerHeight by remember { mutableIntStateOf(0) }
     // A reply that waits for an answer shows as its card, not as being written.
-    val writing = state.writing
+    val writing = remember(state.writing, choices) { state.writing.map { it.shown(choices) } }
+    // A plan that ended is told over the message box, once, and not as a failed reply.
+    val botsPaused = readOnlyBanner == null && state.failures.any { it.message.trim() == PLAN_ENDED }
+    val failures = if (botsPaused) state.failures.filter { it.message.trim() != PLAN_ENDED } else state.failures
     val toolForms = remember(store) { HashMap<String, ToolFormState>() }
     val openSteps = remember(store) { OpenSteps() }
     // The login card whose form is open. The form is drawn here, not in the list, so a row leaving the screen does not close it.
@@ -504,9 +534,9 @@ fun ChatScreen(
             onClose = { loginFor = null },
         )
     }
-    val rows = remember(items, state.failures, writing) { chatRows(items, state.failures, writing) }
+    val rows = remember(items, failures, writing) { chatRows(items, failures, writing) }
     // Failed replies, then replies being written.
-    val liveKeys = state.failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
+    val liveKeys = failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
 
     LoadOlderWhenAtTop(listState, store, state)
     val jumpIndex by rememberUpdatedState(jumpTo?.let { id ->
@@ -707,17 +737,20 @@ fun ChatScreen(
                 (state.notice ?: pinsState?.notice ?: pinNotice ?: modelNotice)?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
+                if (botsPaused) BotsPausedCard(onResubscribe, Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified))
                 val composer = @Composable {
                     Composer(
                         draft.text,
                         placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
                         onSend = send,
+                        returnSends = enterSends && !wide,
                         modifier = Modifier
                             .widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)
                             .onPreviewKeyEvent { event ->
                                 when {
-                                    // On a computer Return sends and Shift+Return starts a new line.
-                                    wide && event.type == KeyEventType.KeyDown && event.key == Key.Enter && !event.isShiftPressed -> {
+                                    // Shift+Return always starts a new line. Command sends when Return alone does not.
+                                    event.type == KeyEventType.KeyDown && event.key == Key.Enter && !event.isShiftPressed &&
+                                        (enterSends || (wide && (event.isMetaPressed || event.isCtrlPressed))) -> {
                                         send()
                                         true
                                     }
@@ -867,6 +900,14 @@ internal fun workingBots(runs: List<LiveRun>, header: ChatHeader, members: Map<S
         logo = member?.logoAvatar ?: (!header.group && header.logoAvatar),
     )
 }
+
+/** The reply without what is turned off in Settings. The bot still shows as working. */
+private fun LiveRun.shown(choices: ChatChoices): LiveRun =
+    copy(text = if (choices.streamReplies) text else "", calls = if (choices.toolActivity) calls else LiveCalls())
+
+/** A bot's message with nothing but the tools it used. */
+private val ChatMessage.isStepsOnly: Boolean
+    get() = role == MessageRole.BOT && !isPeerReceipt && parts.isNotEmpty() && parts.all { it is MessagePart.Steps }
 
 /** Whether the reply has something to show over the working row yet. */
 internal val LiveRun.isWritten: Boolean get() = text.isNotBlank() || steps.isNotEmpty()
@@ -1053,7 +1094,7 @@ private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMem
             }
         }
         val indent = Modifier.padding(start = if (inGroup) 32.dp else 0.dp)
-        val steps = message.parts.filterIsInstance<MessagePart.Steps>()
+        val steps = if (LocalChatChoices.current.toolActivity) message.parts.filterIsInstance<MessagePart.Steps>() else emptyList()
         // The server puts the whole reply's time on its last group of steps.
         ToolSteps(steps.flatMap { it.steps }, steps.lastOrNull()?.durationMillis, running = false, messageId = message.id, runId = message.runId, modifier = indent.padding(bottom = Nadi2Spacing.sm))
         // A message of cards alone has no bubble, and leaves no empty room for one.

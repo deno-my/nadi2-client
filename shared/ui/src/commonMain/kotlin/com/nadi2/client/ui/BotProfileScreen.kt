@@ -108,6 +108,9 @@ fun BotProfilePane(
     /** Opens the edit form as soon as the bot has loaded, then [onEditOpened] runs. */
     openEdit: Boolean = false,
     onEditOpened: () -> Unit = {},
+    /** Opens the bot's routines at once, then [onRoutinesOpened] runs. */
+    openRoutines: Boolean = false,
+    onRoutinesOpened: () -> Unit = {},
     /** Fires when the server says a routine or a run changed, so open routine lists read again. */
     routineChanges: Flow<Unit> = emptyFlow(),
     /** Opens a group chat, for a routine run that went to one; null hides Open chat. */
@@ -138,6 +141,12 @@ fun BotProfilePane(
     var pages by remember(botId) { mutableStateOf(listOf<ProfileStep>()) }
     val open: (ProfileStep) -> Unit = { pages = pages + it }
     val back: () -> Unit = { pages = pages.dropLast(1) }
+    LaunchedEffect(openRoutines) {
+        if (openRoutines) {
+            pages = listOf(ProfileStep.Routines)
+            onRoutinesOpened()
+        }
+    }
     val botName = state.profile?.name.orEmpty()
     LaunchedEffect(state.savedChanges) {
         if (state.savedChanges > 0) onChanged()

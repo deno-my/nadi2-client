@@ -33,6 +33,10 @@ private val VIDEO = """{"kind":"file","artifactId":"art_video","name":"Jetty wal
 
 /** Replies with a table, a saved page and a video, and a plain one for the message menu and the "Copied" line. */
 internal val MESSAGE_SCREENS = linkedMapOf(
+    "2i-bots-paused" to CardScreen(
+        FakeBots.TRAVEL, "Can you add a lunch stop?", emptyList(), status = "failed",
+        error = "Your subscription has ended, so your bots are paused. Resubscribe to keep running bots.",
+    ),
     "table-narrow" to CardScreen(FakeBots.TRAVEL, "Compare three hotels in Penang for two nights.", listOf(said(NARROW)), status = null),
     "table-wide" to CardScreen(FakeBots.TRAVEL, "Now with everything you know about them.", listOf(said(WIDE)), status = null),
     "message-menu" to CardScreen(FakeBots.WRITER, "Draft a short thank you note to my team", listOf(said(NOTE)), status = null),

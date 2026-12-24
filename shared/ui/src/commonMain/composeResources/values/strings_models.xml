@@ -53,7 +53,6 @@
     <string name="role_same_as_main">Same as main model</string>
     <string name="role_needs_screen">Choose a model that can see the screen</string>
     <string name="role_main_note">Main model for all your bots</string>
-    <string name="role_fallbacks">Fallbacks</string>
     <string name="role_add_fallback">Add fallback</string>
     <string name="role_manage_model">Manage model</string>
     <string name="role_manage_provider">Manage provider</string>
@@ -84,4 +83,10 @@
         <item quantity="one">%1$d bot now uses the space default.</item>
         <item quantity="other">%1$d bots now use the space default.</item>
     </plurals>
+    <string name="space_models_none">None</string>
+    <string name="own_models_keep_one">%1$s keeps its own model</string>
+    <string name="own_models_keep_two">%1$s and %2$s keep their own model</string>
+    <string name="own_models_keep_many">%1$s keep their own model</string>
+    <string name="role_fallbacks_of">Fallbacks, %1$d of %2$d</string>
+    <string name="role_computer_more">Computer-use model…</string>
 </resources>

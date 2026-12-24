@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -36,6 +37,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import java.util.concurrent.CopyOnWriteArrayList
@@ -50,6 +52,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.TimeZone
 
 /** The real home at an iPhone's size: the Settings sheet, and going back with a swipe from the left edge. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
@@ -63,6 +66,9 @@ class PhoneSettingsUiTest {
     @AfterTest
     fun resetMain() = Dispatchers.resetMain()
 
+    /** The account's time zone. */
+    private var zone = TimeZone.currentSystemDefault().id
+
     private fun phone(reduceMotion: Boolean = false, dark: Boolean = false, security: String = PASSWORD_SECURITY, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(width = 390, height = 844) {
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         val engine = MockEngine { request ->
@@ -75,17 +81,22 @@ class PhoneSettingsUiTest {
                     HttpStatusCode.OK, json,
                 )
                 path == "/me" -> respond(
-                    """{"ticketBoardEnabled":false,"userId":"u","email":"aina@example.com","name":"Aina Rahman","spaceId":"home","needsModel":false,"defaultProvider":null,"defaultModel":null,"hostCredentialProvider":null,"computerHost":null,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":false}""",
+                    """{"ticketBoardEnabled":false,"userId":"u","email":"aina@example.com","name":"Aina Rahman","spaceId":"home","needsModel":false,"defaultProvider":null,"defaultModel":null,"hostCredentialProvider":null,"computerHost":null,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":false,"timezone":"$zone","locale":"en"}""",
                     HttpStatusCode.OK, json,
                 )
+                path == "/me/preferences" -> {
+                    val body = (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+                    calls += "$path $body"
+                    respond("""{"ticketBoardEnabled":false,"userId":"u","email":"aina@example.com","name":"Aina Rahman","spaceId":"home","needsModel":false,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":false}""", HttpStatusCode.OK, json)
+                }
                 path == "/openapi.json" -> respond("""{"paths":{"/billing/plan":{"get":{}},"/billing/checkout":{"post":{}},"/billing/credit":{"post":{}},"/usage/credit":{"get":{}}}}""", HttpStatusCode.OK, json)
                 path == "/billing/plan" -> respond(
                     """{"access":true,"state":"none","canManage":true,"freePlanOffered":true,"freePlan":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":false,"purchasedCreditUsd":18.4}""",
                     HttpStatusCode.OK, json,
                 )
-                path == "/usage/credit" -> respond(
-                    """{"live":[],"rows":[{"key":"m1","at":"2026-12-03T05:15:00.000Z","kind":"model","amountMicros":-460000,"botId":"writer","botName":"Writer","model":"Claude Sonnet 5.5","calls":14},
-                        {"key":"t1","at":"2026-12-03T05:10:00.000Z","kind":"topup","amountMicros":20000000}],"nextCursor":null,"totals":{"addedMicros":20000000,"computersMicros":0,"modelsMicros":-460000},"byBot":[],"balanceMicros":18400000}""",
+                path == "/usage/credit" && request.url.parameters["type"]?.let { calls.add("$path $it") } != false -> respond(
+                    """{"live":[],"rows":[{"key":"m1","at":"2026-12-03T05:15:00.000Z","kind":"model","amountMicros":-460000,"balanceAfterMicros":18440000,"botId":"writer","botName":"Writer","model":"Claude Sonnet 5.5","calls":14},
+                        {"key":"t1","at":"2026-12-03T05:10:00.000Z","kind":"topup","amountMicros":20000000}],"nextCursor":null,"totals":{"addedMicros":20000000,"computersMicros":0,"modelsMicros":-460000},"byBot":[{"botId":"writer","botName":"Writer","spentMicros":-640000}],"balanceMicros":18400000}""",
                     HttpStatusCode.OK, json,
                 )
                 path == "/usage/credit/calls" -> respond("""{"calls":[{"id":"c1","at":"2026-12-03T05:15:00.000Z","inputTokens":1200,"outputTokens":300,"amountMicros":-460000}],"total":1}""", HttpStatusCode.OK, json)
@@ -242,13 +253,13 @@ class PhoneSettingsUiTest {
         onNodeWithText("Delete account").performClick()
         // The store note is in the dialog, in the web's words.
         waitUntil(timeoutMillis = 5_000) { shows("Your App Store subscription keeps billing until you cancel it. Cancel it first in Settings › Apple Account › Subscriptions.") }
-        onNodeWithText("This permanently deletes your account and data.").assertIsDisplayed()
+        onNodeWithText("Delete your account?").assertIsDisplayed()
         onNodeWithText("Delete anyway").assertDoesNotExist()
         onNodeWithText("Send deletion code").assertDoesNotExist()
         onNodeWithText("Sign in again").assertDoesNotExist()
         onNodeWithContentDescription("Deletion code").assertDoesNotExist()
         onNodeWithContentDescription("Current password").performTextInput("secret")
-        onAllNodesWithText("Delete account").onLast().performClick()
+        onNodeWithText("Delete").performClick()
         waitUntil(timeoutMillis = 5_000) { session.state.value is SessionState.SignedOut }
     }
 
@@ -268,7 +279,7 @@ class PhoneSettingsUiTest {
         onNodeWithContentDescription("Deletion code").performTextInput("123456")
         onNodeWithText("Send deletion code").assertIsDisplayed()
         onNodeWithText("Sent to", substring = true).assertDoesNotExist()
-        onAllNodesWithText("Delete account").onLast().performClick()
+        onNodeWithText("Delete").performClick()
         waitUntil(timeoutMillis = 5_000) { session.state.value is SessionState.SignedOut }
     }
 
@@ -277,7 +288,7 @@ class PhoneSettingsUiTest {
         openSettings()
         onNodeWithText("General").performClick()
         waitForIdle()
-        for (name in listOf("Appearance", "System", "Light", "Dark", "Language", "English", "Bahasa Melayu")) onNodeWithText(name).assertIsDisplayed()
+        for (name in listOf("Appearance", "System", "Light", "Dark", "Language", "English", "Timezone")) onNodeWithText(name).assertIsDisplayed()
         onNodeWithText("Dark").performClick()
         waitForIdle()
         onNodeWithText("Dark").assertIsSelected()
@@ -290,18 +301,48 @@ class PhoneSettingsUiTest {
     }
 
     @Test
+    fun theLanguageAndTheTimeZoneOpenTheirPagesAndAreSaved() {
+        zone = if (TimeZone.currentSystemDefault().id == "Asia/Tokyo") "Europe/Paris" else "Asia/Tokyo"
+        phone {
+            // The home asks about the zone first.
+            waitUntil(timeoutMillis = 5_000) { shows("Keep") }
+            onNodeWithText("Keep").performClick()
+            openSettings()
+            onNodeWithText("General").performClick()
+            waitUntil(timeoutMillis = 5_000) { shows(zone) && shows("Use ${TimeZone.currentSystemDefault().id.replace('_', ' ')}") }
+            onNodeWithText("Timezone").performClick()
+            waitForIdle()
+            onAllNodes(hasSetTextAction()).onLast().performTextInput("auckland")
+            onNodeWithText("Pacific/Auckland").performClick()
+            waitUntil(timeoutMillis = 5_000) { calls.any { it == """/me/preferences {"timezone":"Pacific/Auckland"}""" } }
+            waitForIdle()
+            onNodeWithText("Language").performClick()
+            waitForIdle()
+            onNodeWithText("Bahasa Melayu").performClick()
+            waitUntil(timeoutMillis = 5_000) { calls.any { it == """/me/preferences {"locale":"ms"}""" } }
+        }
+    }
+
+    @Test
     fun billingHasThePlanTheCreditAndThePlansToBuy() = phone {
         openSettings()
         onNodeWithText("Billing").performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { shows("Free") && shows("Upgrade") && shows("Show all") }
-        onNodeWithText("$18.40 left").assertIsDisplayed()
-        onNodeWithText("Add credit").assertIsDisplayed()
+        onNodeWithText("Purchased credit").performScrollTo().assertIsDisplayed()
+        onNodeWithText("$18.40").assertExists()
+        onNodeWithText("Add credit").assertDoesNotExist()
         onNodeWithText("Coming soon").assertDoesNotExist()
         onNodeWithText("Show all").performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { shows("Credit usage") && shows("Balance now") }
-        onNodeWithText("Models, Claude Sonnet 5.5").performScrollTo().performClick()
+        onNodeWithText("Models, Claude Sonnet 5.5, 14 calls").performScrollTo().performClick()
         waitForIdle()
-        onNodeWithText("1.2K in, 300 out").assertExists()
+        for (text in listOf("Tokens in", "1,200", "300")) onNodeWithText(text).assertExists()
+        // What each bot used, what was left after each change, and the filters.
+        onNodeWithText("By bot").assertExists()
+        for (text in listOf("$0.64", "$18.44", "The grey amount is your balance after each one.")) onNodeWithText(text).assertExists()
+        onNodeWithContentDescription("Type").performScrollTo().performClick()
+        onNodeWithText("Refunds").performClick()
+        waitUntil(timeoutMillis = 5_000) { "/usage/credit refund" in calls && shows("Balance now") }
         onNodeWithContentDescription("Back").performClick()
         waitForIdle()
         onNodeWithText("Upgrade").performScrollTo().performClick()
@@ -322,7 +363,7 @@ class PhoneSettingsUiTest {
         openSettings()
         onNodeWithText("Usage").performClick()
         waitUntil(timeoutMillis = 5_000) { shows("$12.57") && shows("ChatGPT subscription") && shows("$18.40 left") }
-        for (text in listOf("34%", "128", "3.6M", "gpt-6", "OpenAI, 214 calls", "$8.92")) onNodeWithText(text).assertExists()
+        for (text in listOf("34%", "128", "3.6M", "gpt-6", "In 1, cached 1, out 1", "$8.92")) onNodeWithText(text).assertExists()
         onNodeWithText("By bot").performScrollTo().performClick()
         onNodeWithText("128 runs").assertExists()
         onNodeWithText("Credit usage").performScrollTo().performClick()

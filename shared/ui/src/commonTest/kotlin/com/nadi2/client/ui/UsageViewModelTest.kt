@@ -52,10 +52,15 @@ class UsageViewModelTest {
         model.loadMore()
         assertEquals(listOf("m1", "t1"), model.state.value.credit?.rows?.map { it.key })
         assertNull(model.state.value.credit?.nextCursor)
-        model.toggleCalls("m1")
+        model.toggle(FakeBilling.models)
         assertEquals(1, model.state.value.calls["m1"]?.total)
-        model.toggleCalls("m1")
+        model.toggle(FakeBilling.models)
         assertTrue(model.state.value.calls.isEmpty())
+        // The row of a shared computer says itself who started it.
+        val asked = api.done.size
+        model.toggle(FakeBilling.top.copy(key = "c1", kind = "computer", teamComputer = true))
+        assertEquals(setOf("c1"), model.state.value.calls.keys)
+        assertEquals(asked, api.done.size)
         model.narrowCredit(type = CreditType.MODEL)
         assertEquals("credit model null", api.done.last())
         assertEquals(1, model.state.value.credit?.rows?.size)

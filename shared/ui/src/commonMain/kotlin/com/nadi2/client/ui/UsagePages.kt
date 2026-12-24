@@ -8,11 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -21,6 +21,17 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.hoverable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -41,8 +53,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.billing.CreditCalls
 import com.nadi2.client.data.billing.CreditPage
@@ -50,7 +64,6 @@ import com.nadi2.client.data.billing.CreditRow
 import com.nadi2.client.data.billing.CreditType
 import com.nadi2.client.data.billing.PlanLimits
 import com.nadi2.client.data.billing.PlanWindow
-import com.nadi2.client.data.billing.TEAM_COMPUTER
 import com.nadi2.client.data.billing.Usage
 import com.nadi2.client.data.billing.UsageBot
 import com.nadi2.client.data.billing.UsageModel
@@ -74,14 +87,17 @@ import com.nadi2.client.ui.files.safeFileName
 import com.nadi2.client.ui.files.saveNotice
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.billing_transactions
 import com.nadi2.client.ui.resources.credit_3_months
-import com.nadi2.client.ui.resources.credit_activity
 import com.nadi2.client.ui.resources.credit_added
 import com.nadi2.client.ui.resources.credit_all_types
 import com.nadi2.client.ui.resources.credit_amount
 import com.nadi2.client.ui.resources.credit_balance
+import com.nadi2.client.ui.resources.credit_balance_note
 import com.nadi2.client.ui.resources.credit_balance_now
-import com.nadi2.client.ui.resources.credit_call_tokens
+import com.nadi2.client.ui.resources.credit_call_in
+import com.nadi2.client.ui.resources.credit_call_out
+import com.nadi2.client.ui.resources.credit_call_time
 import com.nadi2.client.ui.resources.credit_calls_close
 import com.nadi2.client.ui.resources.credit_calls_open
 import com.nadi2.client.ui.resources.credit_calls_shown
@@ -96,6 +112,9 @@ import com.nadi2.client.ui.resources.credit_more
 import com.nadi2.client.ui.resources.credit_none
 import com.nadi2.client.ui.resources.credit_range
 import com.nadi2.client.ui.resources.credit_refunds
+import com.nadi2.client.ui.resources.credit_started_by
+import com.nadi2.client.ui.resources.credit_started_close
+import com.nadi2.client.ui.resources.credit_started_open
 import com.nadi2.client.ui.resources.credit_this_month
 import com.nadi2.client.ui.resources.credit_top_ups
 import com.nadi2.client.ui.resources.credit_type
@@ -104,8 +123,8 @@ import com.nadi2.client.ui.resources.credit_when
 import com.nadi2.client.ui.resources.home_search
 import com.nadi2.client.ui.resources.provider_credit_left
 import com.nadi2.client.ui.resources.rail_usage
-import com.nadi2.client.ui.resources.usage_7_days
 import com.nadi2.client.ui.resources.usage_30_days
+import com.nadi2.client.ui.resources.usage_7_days
 import com.nadi2.client.ui.resources.usage_activity
 import com.nadi2.client.ui.resources.usage_all_bots
 import com.nadi2.client.ui.resources.usage_all_models
@@ -114,15 +133,16 @@ import com.nadi2.client.ui.resources.usage_bot
 import com.nadi2.client.ui.resources.usage_by_bot
 import com.nadi2.client.ui.resources.usage_by_model
 import com.nadi2.client.ui.resources.usage_cached
-import com.nadi2.client.ui.resources.usage_call_count
 import com.nadi2.client.ui.resources.usage_calls
-import com.nadi2.client.ui.resources.usage_chart
 import com.nadi2.client.ui.resources.usage_cost
 import com.nadi2.client.ui.resources.usage_credit
 import com.nadi2.client.ui.resources.usage_days
 import com.nadi2.client.ui.resources.usage_deleted_bot
 import com.nadi2.client.ui.resources.usage_deleted_named
+import com.nadi2.client.ui.resources.usage_grey_day
+import com.nadi2.client.ui.resources.usage_grey_month
 import com.nadi2.client.ui.resources.usage_hours
+import com.nadi2.client.ui.resources.usage_in_out
 import com.nadi2.client.ui.resources.usage_input
 import com.nadi2.client.ui.resources.usage_minutes
 import com.nadi2.client.ui.resources.usage_model
@@ -132,6 +152,7 @@ import com.nadi2.client.ui.resources.usage_output
 import com.nadi2.client.ui.resources.usage_over_time
 import com.nadi2.client.ui.resources.usage_percent
 import com.nadi2.client.ui.resources.usage_plans
+import com.nadi2.client.ui.resources.usage_point
 import com.nadi2.client.ui.resources.usage_resets
 import com.nadi2.client.ui.resources.usage_run_count
 import com.nadi2.client.ui.resources.usage_runs
@@ -143,6 +164,7 @@ import com.nadi2.client.ui.resources.usage_week
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -237,7 +259,7 @@ private fun PlanBars(plan: PlanLimits, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
             Text(plan.name, color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
-            Text(plan.label, Modifier.weight(1f), color = colors.mutedForeground, style = Nadi2Theme.type.secondary, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(plan.label, Modifier.weight(1f), color = colors.mutedForeground, style = Nadi2Theme.type.secondary, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         for (pair in plan.windows.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             for (window in pair) WindowBar(window, Modifier.weight(1f))
@@ -262,10 +284,17 @@ private fun WindowBar(window: PlanWindow, modifier: Modifier) {
             Text(label, Modifier.weight(1f), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
             Text(stringResource(Res.string.usage_percent, window.usedPercent.roundToInt()), color = colors.foreground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.SemiBold))
         }
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(colors.border)) {
-            Box(Modifier.fillMaxWidth(share).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(colors.link))
-        }
+        ShareBar(share, 4.dp, colors.border)
         window.resetsAt?.let { Text(stringResource(Res.string.usage_resets, timeLeft(it)), color = colors.mutedForeground, style = Nadi2Theme.type.caption) }
+    }
+}
+
+/** A bar filled by [share], from 0 to 1. The text beside it says the same. */
+@Composable
+internal fun ShareBar(share: Float, height: Dp, track: Color, ink: Color = Nadi2Theme.colors.link) {
+    val shape = RoundedCornerShape(height / 2)
+    Box(Modifier.fillMaxWidth().height(height).clip(shape).background(track)) {
+        Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).fillMaxHeight().clip(shape).background(ink))
     }
 }
 
@@ -332,14 +361,36 @@ private fun FilterField(label: String, options: List<SelectOption>, value: Strin
 
 /** A phone's filter: a card with what it narrows and the choice. */
 @Composable
-private fun FilterCard(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, modifier: Modifier) {
-    val colors = Nadi2Theme.colors
+private fun FilterCard(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, modifier: Modifier) =
+    PhoneFilter(label, options, value, onSelect, modifier, RoundedCornerShape(Nadi2Radius.group)) { shown ->
+        val colors = Nadi2Theme.colors
+        Row(Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+                Text(shown, color = colors.foreground, style = Nadi2Theme.type.control, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Nadi2Icon(Nadi2Icons.ChevronsUpDown, 16.dp, colors.mutedForeground)
+        }
+    }
+
+/** A smaller one, for three in a row: only the choice. */
+@Composable
+private fun FilterPill(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, modifier: Modifier) =
+    PhoneFilter(label, options, value, onSelect, modifier, RoundedCornerShape(12.dp)) { shown ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            Text(shown, Modifier.weight(1f, fill = false), color = Nadi2Theme.colors.foreground, style = sized(14, 18).copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Nadi2Icon(Nadi2Icons.ChevronDown, 14.dp, Nadi2Theme.colors.mutedForeground)
+        }
+    }
+
+@Composable
+private fun PhoneFilter(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, modifier: Modifier, shape: Shape, face: @Composable (shown: String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val query = rememberTextFieldState()
     val shown = options.firstOrNull { it.value == value }?.label.orEmpty()
     Box(modifier) {
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(Nadi2Radius.group)).background(colors.card)
+        Box(
+            Modifier.fillMaxWidth().clip(shape).background(Nadi2Theme.colors.card)
                 .clickable(role = Role.DropdownList) {
                     query.clearText()
                     open = true
@@ -347,16 +398,8 @@ private fun FilterCard(label: String, options: List<SelectOption>, value: String
                 .clearAndSetSemantics {
                     contentDescription = label
                     stateDescription = shown
-                }
-                .padding(horizontal = Nadi2Spacing.lg, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(label, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
-                Text(shown, color = colors.foreground, style = Nadi2Theme.type.control, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Nadi2Icon(Nadi2Icons.ChevronsUpDown, 16.dp, colors.mutedForeground)
-        }
+                },
+        ) { face(shown) }
         SelectMenu(open, query, options, value, onSelect, onClose = { open = false }, search = stringResource(Res.string.home_search))
     }
 }
@@ -382,31 +425,73 @@ private fun OverTime(usage: Usage) {
     val most = points.maxOf { it.totalTokens ?: 0 }
     val labels = chatTimeLabels()
     fun day(date: String) = runCatching { LocalDate.parse(date) }.getOrNull()?.let { labels.date(it, withYear = usage.overTimeUnit == "month") }.orEmpty()
-    val first = day(points.first().date)
-    val last = day(points.last().date)
-    val described = stringResource(Res.string.usage_chart, first, last, grouped(most))
-    SettingsSection(null) {
+    // Hovered with a pointer, or tapped, which also closes it.
+    var shown by remember(points) { mutableStateOf<Int?>(null) }
+    // With few bars each has its date; more would not fit.
+    val every = points.size <= 8
+    SettingsSection(null, footer = if (points.any { it.totalTokens == null }) stringResource(if (usage.overTimeUnit == "month") Res.string.usage_grey_month else Res.string.usage_grey_day) else null) {
         custom {
             Column(Modifier.fillMaxWidth().padding(Nadi2Spacing.lg)) {
                 Text(stringResource(Res.string.usage_over_time), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-                Row(
-                    Modifier.fillMaxWidth().padding(top = Nadi2Spacing.md).height(76.dp).semantics { contentDescription = described },
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    for (point in points) {
-                        val share = if (most > 0) (point.totalTokens ?: 0).toFloat() / most else 0f
-                        // A day without use keeps a faint mark.
-                        Box(Modifier.weight(1f).fillMaxHeight(share.coerceAtLeast(0.02f)).clip(RoundedCornerShape(2.dp)).background(colors.foreground.copy(alpha = if (share > 0) 0.68f else 0.15f)))
+                Row(Modifier.fillMaxWidth().padding(top = Nadi2Spacing.md).height(96.dp), horizontalArrangement = Arrangement.spacedBy(if (every) 8.dp else 2.dp)) {
+                    points.forEachIndexed { index, point ->
+                        val label = stringResource(Res.string.usage_point, day(point.date), count(point.totalTokens), cost(point.costUsd))
+                        UsageBar(point.totalTokens, most, label, shown == index, Modifier.weight(1f), onHover = { over -> if (over) shown = index else if (shown == index) shown = null }) { shown = index.takeIf { shown != index } }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp).clearAndSetSemantics {}, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(first, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
-                    if (points.size > 1) Text(last, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp).clearAndSetSemantics {}, horizontalArrangement = if (every) Arrangement.spacedBy(8.dp) else Arrangement.SpaceBetween) {
+                    for (point in if (every) points else listOf(points.first(), points.last())) {
+                        Text(day(point.date), if (every) Modifier.weight(1f) else Modifier, color = colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = if (every) TextAlign.Center else TextAlign.Start, maxLines = if (every) 2 else 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
     }
+}
+
+/** One day's or month's bar, grey and full when its [tokens] are not known. Its whole height answers the pointer, as a short bar would be hard to hit. */
+@Composable
+private fun UsageBar(tokens: Long?, most: Long, label: String, shown: Boolean, modifier: Modifier, onHover: (Boolean) -> Unit, onClick: () -> Unit) {
+    val colors = Nadi2Theme.colors
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val hover by rememberUpdatedState(onHover)
+    var before by remember { mutableStateOf(false) }
+    LaunchedEffect(hovered) {
+        // Not on the first look, which would close what a tap opened.
+        if (hovered != before) hover(hovered)
+        before = hovered
+    }
+    Box(
+        modifier.fillMaxHeight().hoverable(source).clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        val share = when {
+            tokens == null -> 1f
+            most > 0 && tokens > 0 -> (tokens.toFloat() / most).coerceAtLeast(0.04f)
+            // A day without use keeps a faint mark.
+            else -> 0.02f
+        }
+        val ink = if (tokens == null) colors.mutedForeground.copy(alpha = 0.25f) else colors.foreground.copy(alpha = if (tokens == 0L) 0.15f else if (shown) 1f else 0.68f)
+        Box(Modifier.fillMaxWidth().fillMaxHeight(share).clip(RoundedCornerShape(3.dp)).background(ink))
+        if (shown) BarTip(label)
+    }
+}
+
+/** The bar's numbers over it, kept inside the window. It takes no pointer, so the bar stays hovered. */
+@Composable
+private fun BarTip(text: String) = Popup(popupPositionProvider = remember { OverBar }, properties = PopupProperties(focusable = false, clippingEnabled = false)) {
+    Text(
+        text, Modifier.clip(RoundedCornerShape(8.dp)).background(Nadi2Theme.colors.foreground).padding(horizontal = 10.dp, vertical = 6.dp).clearAndSetSemantics {},
+        color = Nadi2Theme.colors.background, style = Nadi2Theme.type.secondary, maxLines = 1,
+    )
+}
+
+private object OverBar : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset(
+        (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+        (anchorBounds.top - popupContentSize.height - 4).coerceAtLeast(0),
+    )
 }
 
 @Composable
@@ -452,7 +537,7 @@ private fun PhoneBreakdown(usage: Usage, catalog: ModelCatalog?) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SegmentedControl(listOf(Segment(false, stringResource(Res.string.usage_by_model)), Segment(true, stringResource(Res.string.usage_by_bot))), byBot, { byBot = it }, Modifier.fillMaxWidth())
         val bots = usage.bots.filter { it.runs > 0 }.map { Triple(it.label(), pluralStringResource(Res.plurals.usage_run_count, it.runs, it.runs), cost(it.costUsd)) }
-        val models = usage.models.map { Triple(it.id.name(catalog), listOf(it.id.providerName(catalog), pluralStringResource(Res.plurals.usage_call_count, it.modelCalls, it.modelCalls)).joinToString(", "), cost(it.costUsd)) }
+        val models = usage.models.map { Triple(it.id.name(catalog), stringResource(Res.string.usage_in_out, count(it.inputTokens), count(it.cachedTokens), count(it.outputTokens)), cost(it.costUsd)) }
         SettingsSection(null) {
             if ((if (byBot) bots else models).isEmpty()) row(none, titleColor = muted)
             else if (byBot) for ((name, detail, cost) in bots) row(name, subtitle = detail, trailing = SettingsTrailing.Value(cost))
@@ -522,41 +607,54 @@ internal fun CreditContent(viewModel: UsageViewModel, state: UsageUiState) {
     val notice = exportFile(viewModel, state)
     if (desktop) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-            CreditFilters(viewModel, state)
+            CreditFilters(viewModel, state) { label, options, value, onSelect -> FilterField(label, options, value, onSelect) }
             Spacer(Modifier.weight(1f))
             Nadi2Button(stringResource(Res.string.credit_export), viewModel::exportCredit, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, busy = state.exporting)
         }
         ExportNotice(state, notice)
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+            CreditFilters(viewModel, state) { label, options, value, onSelect -> FilterPill(label, options, value, onSelect, Modifier.weight(1f)) }
+        }
     }
     val page = state.credit.takeUnless { state.creditStale }
     when {
         page == null && state.creditError != null -> RetryLine(state.creditError.userText(), viewModel::readCredit)
         page == null -> Spinner()
+        desktop -> {
+            DesktopCreditPage(viewModel, state, page)
+            MoreCredit(viewModel, state, page)
+        }
         else -> {
-            if (desktop) DesktopCreditPage(viewModel, state, page) else PhoneCreditPage(viewModel, state, page)
-            state.creditError?.let { ErrorLine(it.userText()) }
-            if (page.nextCursor != null) Nadi2Button(stringResource(Res.string.credit_more), viewModel::loadMore, if (desktop) Modifier else Modifier.fillMaxWidth(), variant = ButtonVariant.SECONDARY, size = if (desktop) ButtonSize.SMALL else ButtonSize.DEFAULT, busy = state.loadingMore)
-            if (!desktop) {
-                val export = stringResource(Res.string.credit_export)
-                val link = Nadi2Theme.colors.link
-                SettingsSection(null) { row(export, titleColor = link, trailing = SettingsTrailing.Custom { Nadi2Icon(Nadi2Icons.Share, 20.dp, link) }, onClick = viewModel::exportCredit) }
-                ExportNotice(state, notice)
-            }
+            PhoneCreditPage(viewModel, state, page)
+            val export = stringResource(Res.string.credit_export)
+            val link = Nadi2Theme.colors.link
+            SettingsSection(null) { row(export, titleColor = link, trailing = SettingsTrailing.Custom { Nadi2Icon(Nadi2Icons.Share, 20.dp, link) }, onClick = viewModel::exportCredit) }
+            ExportNotice(state, notice)
         }
     }
 }
 
+/** What went wrong under the list, and the way to its next page. */
 @Composable
-private fun RowScope.CreditFilters(viewModel: UsageViewModel, state: UsageUiState) {
+private fun MoreCredit(viewModel: UsageViewModel, state: UsageUiState, page: CreditPage) {
+    val desktop = Nadi2Theme.isDesktop
+    state.creditError?.let { ErrorLine(it.userText()) }
+    if (page.nextCursor != null) Nadi2Button(stringResource(Res.string.credit_more), viewModel::loadMore, if (desktop) Modifier else Modifier.fillMaxWidth(), variant = ButtonVariant.SECONDARY, size = if (desktop) ButtonSize.SMALL else ButtonSize.DEFAULT, busy = state.loadingMore)
+}
+
+/** The dates, the bot and the type, each drawn by [filter]. */
+@Composable
+private fun CreditFilters(viewModel: UsageViewModel, state: UsageUiState, filter: @Composable (label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit) -> Unit) {
     val ranges = CreditRange.entries.map { SelectOption(it.name, stringResource(it.label)) }
     // The chosen bot stays in the list when it used nothing in these dates.
     val spenders = state.credit?.byBot.orEmpty().filter { it.botId != null }
     val bots = listOf(SelectOption("", stringResource(Res.string.usage_all_bots))) + spenders.map { SelectOption(it.botId.orEmpty(), creditBotName(it.botId, it.botName)) } +
         listOfNotNull(state.botId?.takeIf { id -> spenders.none { it.botId == id } }?.let { SelectOption(it, creditBotName(it, state.credit?.rows?.firstOrNull { row -> row.botId == it }?.botName)) })
     val types = listOf(SelectOption("", stringResource(Res.string.credit_all_types))) + CreditType.entries.map { SelectOption(it.wire, stringResource(it.label)) }
-    FilterField(stringResource(Res.string.credit_range), ranges, state.range.name, { viewModel.narrowCredit(range = CreditRange.valueOf(it)) })
-    FilterField(stringResource(Res.string.usage_bot), bots, state.botId.orEmpty(), { viewModel.narrowCredit(botId = it.ifEmpty { null }) })
-    FilterField(stringResource(Res.string.credit_type), types, state.type?.wire.orEmpty(), { wire -> viewModel.narrowCredit(type = CreditType.entries.firstOrNull { it.wire == wire }) })
+    filter(stringResource(Res.string.credit_range), ranges, state.range.name) { viewModel.narrowCredit(range = CreditRange.valueOf(it)) }
+    filter(stringResource(Res.string.usage_bot), bots, state.botId.orEmpty()) { viewModel.narrowCredit(botId = it.ifEmpty { null }) }
+    filter(stringResource(Res.string.credit_type), types, state.type?.wire.orEmpty()) { wire -> viewModel.narrowCredit(type = CreditType.entries.firstOrNull { it.wire == wire }) }
 }
 
 @Composable
@@ -585,54 +683,63 @@ private fun DesktopCreditPage(viewModel: UsageViewModel, state: UsageUiState, pa
         }
         val rows = page.live + page.rows
         if (rows.isEmpty()) custom { TableRow { Cell(none, weight = 1f, ink = muted) } }
-        for (row in rows) custom { DesktopCreditRow(row, state.catalog, row.key in state.calls, state.calls[row.key]) { viewModel.toggleCalls(row.key) } }
+        for (row in rows) custom { DesktopCreditRow(row, page.balanceAfter(row), state.catalog, row.key in state.calls, state.calls[row.key]) { viewModel.toggle(row) } }
     }
     val spenders = page.byBot.filter { it.spentMicros != 0L }
     if (spenders.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(Res.string.usage_by_bot), color = colors.foreground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.Medium))
-        for (bot in spenders) Text("${creditBotName(bot.botId, bot.botName)} ${creditMoney(bot.spentMicros, signed = false).removePrefix("−")}", color = muted, style = Nadi2Theme.type.secondary)
+        for (bot in spenders) Text("${creditBotName(bot.botId, bot.botName)} ${creditMoney(abs(bot.spentMicros), signed = false)}", color = muted, style = Nadi2Theme.type.secondary)
     }
 }
 
+/** What was left after [row]. One still running stands at the balance now. */
+private fun CreditPage.balanceAfter(row: CreditRow): Long? = if (row.live) balanceMicros else row.balanceAfterMicros
+
 @Composable
-private fun DesktopCreditRow(row: CreditRow, catalog: ModelCatalog?, open: Boolean, calls: CreditCalls?, onToggle: () -> Unit) {
-    val opens = row.kind == "model" && !row.live
-    val toggle = stringResource(if (open) Res.string.credit_calls_close else Res.string.credit_calls_open)
+private fun DesktopCreditRow(row: CreditRow, balance: Long?, catalog: ModelCatalog?, open: Boolean, calls: CreditCalls?, onToggle: () -> Unit) {
+    val toggle = stringResource(
+        if (row.teamComputer) (if (open) Res.string.credit_started_close else Res.string.credit_started_open)
+        else if (open) Res.string.credit_calls_close else Res.string.credit_calls_open,
+    )
     Column {
-        TableRow(if (opens) Modifier.clickable(onClickLabel = toggle, role = Role.Button, onClick = onToggle) else Modifier) {
+        TableRow(if (row.opens) Modifier.clickable(onClickLabel = toggle, role = Role.Button, onClick = onToggle) else Modifier) {
             Cell(row.whenText(), width = WhenWidth)
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (row.live) LiveMark()
                 Cell(listOfNotNull(row.title(catalog), row.callCount()).joinToString(", "))
-                if (opens) Nadi2Icon(if (open) Nadi2Icons.ChevronUp else Nadi2Icons.ChevronDown, 14.dp, Nadi2Theme.colors.mutedForeground)
+                if (row.opens) Nadi2Icon(if (open) Nadi2Icons.ChevronUp else Nadi2Icons.ChevronDown, 14.dp, Nadi2Theme.colors.mutedForeground)
             }
             Cell(row.owner().orEmpty(), width = 130.dp)
             Cell(creditMoney(row.amountMicros), width = 80.dp, end = true, ink = creditInk(row.amountMicros))
-            Cell(row.balanceAfterMicros?.let { creditMoney(it, signed = false) }.orEmpty(), width = 80.dp, end = true, ink = Nadi2Theme.colors.mutedForeground)
+            Cell(balance?.let { creditMoney(it, signed = false) }.orEmpty(), width = 80.dp, end = true, ink = Nadi2Theme.colors.mutedForeground)
         }
-        if (open) Calls(calls)
+        if (open) Behind(row, calls)
     }
 }
 
-/** The calls behind a row of model use. */
+/** What an open row shows: the calls behind model use, or who started the computer the bots share. */
 @Composable
-private fun Calls(calls: CreditCalls?) {
-    if (calls == null) return Spinner()
+private fun Behind(row: CreditRow, calls: CreditCalls?) {
+    if (row.kind == "model" && calls == null) return Spinner()
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
+    val style = Nadi2Theme.type.caption
     Column(
-        Modifier.fillMaxWidth().background(colors.secondary).padding(start = if (desktop) 126.dp else Nadi2Spacing.lg, end = if (desktop) 14.dp else Nadi2Spacing.lg, top = 8.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().background(colors.secondary).padding(start = if (desktop) 146.dp else Nadi2Spacing.lg, end = if (desktop) 14.dp else Nadi2Spacing.lg, top = 8.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        for (call in calls.calls) Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
-            val style = Nadi2Theme.type.caption
-            Text(call.at.dayAndTime(), color = colors.mutedForeground, style = style)
-            val tokens = if (call.inputTokens == null && call.outputTokens == null) "" else stringResource(Res.string.credit_call_tokens, compact(call.inputTokens ?: 0), compact(call.outputTokens ?: 0))
-            Text(tokens, Modifier.weight(1f), color = colors.mutedForeground, style = style, maxLines = 1)
-            Text(creditMoney(call.amountMicros), color = colors.foreground, style = style)
-        }
-        if (calls.total > calls.calls.size) Text(stringResource(Res.string.credit_calls_shown, calls.calls.size, calls.total), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+        if (calls == null) return@Column Text(stringResource(Res.string.credit_started_by, creditBotName(row.botId, row.botName)), color = colors.mutedForeground, style = style)
+        CallLine(stringResource(Res.string.credit_call_time), stringResource(Res.string.credit_call_in), stringResource(Res.string.credit_call_out), stringResource(Res.string.usage_cost), colors.mutedForeground)
+        for (call in calls.calls) CallLine(call.at.clock(), count(call.inputTokens), count(call.outputTokens), callCost(call.amountMicros), colors.foreground)
+        if (calls.total > calls.calls.size) Text(stringResource(Res.string.credit_calls_shown, calls.calls.size, calls.total), color = colors.mutedForeground, style = style)
     }
+}
+
+@Composable
+private fun CallLine(time: String, tokensIn: String, tokensOut: String, cost: String, ink: Color) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
+    val style = Nadi2Theme.type.caption
+    Text(time, Modifier.weight(0.8f), color = ink, style = style, maxLines = 1)
+    for (number in listOf(tokensIn, tokensOut, cost)) Text(number, Modifier.weight(1f), color = ink, style = style, textAlign = TextAlign.End, maxLines = 1)
 }
 
 @Composable
@@ -640,15 +747,19 @@ private fun PhoneCreditPage(viewModel: UsageViewModel, state: UsageUiState, page
     val stats = creditStats(page)
     val none = stringResource(Res.string.credit_none)
     val muted = Nadi2Theme.colors.mutedForeground
-    SettingsSection(stringResource(state.range.label)) { for (stat in stats) row(stat.label, trailing = amount(stat.value, stat.ink)) }
-    SettingsSection(stringResource(Res.string.credit_activity)) {
-        val rows = page.live + page.rows
+    val spenders = page.byBot.filter { it.spentMicros != 0L }.map { creditBotName(it.botId, it.botName) to creditMoney(abs(it.spentMicros), signed = false) }
+    if (spenders.isNotEmpty()) SettingsSection(stringResource(Res.string.usage_by_bot)) { for ((name, spent) in spenders) row(name, trailing = SettingsTrailing.Value(spent)) }
+    val rows = page.live + page.rows
+    SettingsSection(stringResource(Res.string.billing_transactions), footer = if (rows.isEmpty()) null else stringResource(Res.string.credit_balance_note)) {
         if (rows.isEmpty()) row(none, titleColor = muted)
-        for (row in rows) {
-            val opens = row.kind == "model" && !row.live
-            creditRow(row, state.catalog, onClick = if (opens) ({ viewModel.toggleCalls(row.key) }) else null, under = if (row.key in state.calls) ({ Calls(state.calls[row.key]) }) else null)
-        }
+        for (row in rows) creditRow(
+            row, state.catalog, page.balanceAfter(row), withBalance = true,
+            onClick = if (row.opens) ({ viewModel.toggle(row) }) else null,
+            under = if (row.key in state.calls) ({ Behind(row, state.calls[row.key]) }) else null,
+        )
     }
+    MoreCredit(viewModel, state, page)
+    SettingsSection(stringResource(state.range.label)) { for (stat in stats) row(stat.label, trailing = amount(stat.value, stat.ink)) }
 }
 
 @Composable

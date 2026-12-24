@@ -130,4 +130,5 @@
         <item quantity="one">%1$d more row</item>
         <item quantity="other">%1$d more rows</item>
     </plurals>
+    <string name="card_products_show_photos">Show photos</string>
 </resources>

@@ -11,6 +11,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.data.bots.ModelChoice
+import com.nadi2.client.data.onboarding.PlanStatus
+import com.nadi2.client.data.onboarding.StoreCredit
 import com.nadi2.client.data.onboarding.SurveyUse
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -36,6 +39,12 @@ class OnboardingUiTest {
         makeFirstBot = { pressed += "bot" },
         leaveFirstBot = { pressed += "leave" },
         signOut = { pressed += "out" },
+        manageBilling = { pressed += "manage" },
+        chooseModel = { pressed += it.id },
+        confirmModel = { pressed += "model" },
+        back = { pressed += "back" },
+        addCredit = { pressed += "add $it" },
+        skipCredit = { pressed += "skip" },
     )
     private val offers = listOf(PlanOffer(PlanChoice.FREE), PlanOffer(PlanChoice.MONTHLY, "$5"), PlanOffer(PlanChoice.YEARLY, "$50", monthsFree = 2))
 
@@ -90,7 +99,7 @@ class OnboardingUiTest {
     @Test
     fun whilePayingInTheBrowserItWaitsAndCanBeAsked() = page(OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.MONTHLY, paying = true), forms = listOf(Nadi2FormFactor.DESKTOP)) {
         onNodeWithText("Finish paying in your browser.", substring = true).assertExists()
-        onNodeWithText("Check again").performScrollTo().performClick()
+        onNodeWithText("Check again").performClick()
         assertEquals(listOf("check"), pressed)
     }
 
@@ -109,6 +118,68 @@ class OnboardingUiTest {
         }
         assertEquals(listOf("own", "credit", "later"), pressed.take(3))
         page(OnboardingUiState(OnboardingStep.AI)) { onNodeWithText("Nadi Bot Credit", substring = true).assertDoesNotExist() }
+    }
+
+    private val unpaid = PlanStatus(false, "unpaid", canManage = true, hasCustomer = true)
+
+    @Test
+    fun anUnpaidPlanIsManagedAndCheckedAgain() = page(OnboardingUiState(OnboardingStep.PLAN, plan = unpaid)) {
+        onNodeWithText("Subscribe to Nadi Bot").assertExists()
+        onNodeWithText("Your last payment didn’t go through").assertExists()
+        onNodeWithText("Subscribe").assertDoesNotExist()
+        onNodeWithText("Manage billing").performClick()
+        onNodeWithText("Check again").performClick()
+        assertEquals(listOf("manage", "check"), pressed.takeLast(2))
+    }
+
+    @Test
+    fun aMemberReadsThatTheOwnerChooses() = page(OnboardingUiState(OnboardingStep.PLAN, plan = PlanStatus(false, "none", canManage = false))) {
+        onNodeWithText("Only the owner of this account can choose a plan.").assertExists()
+        onNodeWithText("Manage billing").assertDoesNotExist()
+        onNodeWithText("Check again").assertExists()
+    }
+
+    @Test
+    fun theMainModelIsPickedFromAShortListThatOpens() {
+        val models = (1..7).map { ModelChoice("anthropic", "m$it", "Model $it", recommended = false, credit = true, creditOfferingId = "o$it") }
+        page(OnboardingUiState(OnboardingStep.MODEL, models = models, starter = models[0], model = models[0])) {
+            onNodeWithText("Default").assertExists()
+            onNodeWithText("Model 7").assertDoesNotExist()
+            onNodeWithText("Show all models").performScrollTo().performClick()
+            onNodeWithText("Model 7", substring = true).performScrollTo().performClick()
+            onNodeWithText("Continue").performClick()
+            onNodeWithText("Back").performClick()
+        }
+        assertEquals(listOf("m7", "model", "back"), pressed.take(3))
+    }
+
+    @Test
+    fun creditShowsWhatItCostsWithTheFee() = page(OnboardingUiState(OnboardingStep.CREDIT, credit = CreditOffer(1.0, 500)), forms = listOf(Nadi2FormFactor.DESKTOP)) {
+        onNodeWithText("Balance $1.00. Credit never expires.").assertExists()
+        onNodeWithText("$21.00", substring = true).assertExists()
+        onNodeWithText("$50").performClick()
+        onNodeWithText("$52.50", substring = true).assertExists()
+        onNodeWithText("Continue to checkout").performClick()
+        onNodeWithText("Skip").performClick()
+        assertEquals(listOf("add 50", "skip"), pressed)
+    }
+
+    @Test
+    fun anIphoneSellsTheStoresAmounts() = page(OnboardingUiState(OnboardingStep.CREDIT, credit = CreditOffer(1.0, 500, listOf(StoreCredit(10, "RM 49.90"), StoreCredit(20, "RM 99.90")))), store = true, forms = listOf(Nadi2FormFactor.TOUCH)) {
+        onNodeWithText("RM 99.90, bought through the App Store.").assertExists()
+        onNodeWithText("Other").assertDoesNotExist()
+        onNodeWithText("$10").performClick()
+        onNodeWithText("Add $10 credit").performClick()
+        assertEquals(listOf("add 10"), pressed)
+    }
+
+    @Test
+    fun readyNamesTheFreeCreditOnlyWhenThereIsSome() {
+        page(OnboardingUiState(OnboardingStep.READY, welcomeCreditCents = 100)) { onNodeWithText("$1.00 of free credit", substring = true).assertExists() }
+        page(OnboardingUiState(OnboardingStep.READY)) {
+            onNodeWithText("You’re ready.").assertExists()
+            onNodeWithText("free credit", substring = true).assertDoesNotExist()
+        }
     }
 
     @Test

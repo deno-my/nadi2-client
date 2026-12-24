@@ -230,7 +230,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 } else {
                     spacesServed.incrementAndGet()
-                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups), HttpStatusCode.OK, json)
+                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups).let { if (account.unifiedInbox) inOrganizations(it) else it }, HttpStatusCode.OK, json)
                 }
                 "/api/app/models" -> respond(MODELS_JSON, HttpStatusCode.OK, json)
                 "/api/app/models/credentials" -> respond(CREDENTIALS_JSON, HttpStatusCode.OK, json)
@@ -550,6 +550,11 @@ private fun emptySpacesJson(): String {
         "externalConversations":[],"botSections":[]}"""
     return """{"current":{"id":"personal","name":"Personal","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[$personal]}"""
 }
+
+/** The personal space in one organization and the others in a second, as the unified inbox lists them. */
+private fun inOrganizations(json: String): String = json
+    .replace(""""isDefault":true,"hasContent"""", """"isDefault":true,"inboxOrganization":{"id":"o1","name":"Personal"},"hasContent"""")
+    .replace(""""isDefault":false,"hasContent"""", """"isDefault":false,"inboxOrganization":{"id":"o2","name":"Acme"},"hasContent"""")
 
 private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, chats: Map<String, FakeChat>, more: List<String>, spaces: List<FakeSpace>, sections: Map<String, String>, removedGroups: Set<String>): String {
     val now = Clock.System.now()

@@ -54,10 +54,10 @@ import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
+import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
-import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.coming_soon_body
@@ -66,6 +66,7 @@ import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.common_close
 import com.nadi2.client.ui.resources.home_profile
 import com.nadi2.client.ui.resources.home_spaces
+import com.nadi2.client.ui.resources.invite_open
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_activity_log
@@ -74,10 +75,12 @@ import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_change_password
 import com.nadi2.client.ui.resources.settings_computers
 import com.nadi2.client.ui.resources.settings_general
+import com.nadi2.client.ui.resources.settings_language
 import com.nadi2.client.ui.resources.settings_memory
 import com.nadi2.client.ui.resources.settings_models
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_signing_out
+import com.nadi2.client.ui.resources.settings_time_zone
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.settings_vault
 import com.nadi2.client.ui.resources.settings_version
@@ -132,12 +135,15 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
     val state by viewModel.state.collectAsStateWithLifecycle()
     val providersState by models.providers.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.openPage, spaceId, providersState.catalog) { if (state.openPage == SettingsPage.MODELS) models.spaceModels.load(spaceId) }
+    LaunchedEffect(Unit) { models.usage.readLimits() }
     LaunchedEffect(state.openPage) {
         when (state.openPage) {
             SettingsPage.MODELS -> models.providers.load()
             SettingsPage.BILLING -> models.billing.open()
             SettingsPage.USAGE -> models.usage.open()
             SettingsPage.ACCOUNT -> models.account.load()
+            // The time zone may have been set elsewhere since.
+            SettingsPage.GENERAL -> viewModel.readAccount()
             else -> Unit
         }
     }
@@ -156,11 +162,16 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
                     SettingsPage.BILLING -> models.usage.back() || models.billing.back()
                     SettingsPage.USAGE -> models.usage.back()
                     SettingsPage.ACCOUNT -> models.account.close()
+                    SettingsPage.GENERAL -> viewModel.closeGeneral()
                     else -> false
                 }
                 if (!within) viewModel.closePage()
             }
             PhonePages(phoneSettingsPages(models, state, providersState, back, close), onBack = back, inSheet = true)
+            if (state.openPage == SettingsPage.MODELS && providersState.atRoot) {
+                val spaceModelsState by models.spaceModels.state.collectAsStateWithLifecycle()
+                KeepOwnNotice(models.spaceModels, spaceModelsState, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            }
         }
     }
 }
@@ -181,7 +192,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
     add(
         PhonePage("settings") {
             SheetPage(stringResource(Res.string.settings_title), onBack = null, onClose = close) {
-                SettingsHome(state, viewModel::openRow, viewModel::requestSignOut)
+                SettingsHome(state, usageState, viewModel::openRow, viewModel::requestSignOut, models.onInvite)
             }
         },
     )
@@ -196,13 +207,36 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
                 }
             },
         )
-        state.openPage == SettingsPage.GENERAL -> add(
-            PhonePage(SettingsPage.GENERAL) {
-                SheetPage(stringResource(SettingsPage.GENERAL.title), onBack = viewModel::closePage, onClose = close) {
-                    AppearanceAndLanguage(state, viewModel::setAppearance, viewModel::setLanguage)
-                }
-            },
-        )
+        state.openPage == SettingsPage.GENERAL -> {
+            add(
+                PhonePage(SettingsPage.GENERAL) {
+                    SheetPage(stringResource(SettingsPage.GENERAL.title), onBack = back, onClose = close) { PhoneGeneral(state, viewModel) }
+                },
+            )
+            when (state.generalPage) {
+                GeneralPage.LANGUAGE -> add(
+                    PhonePage(GeneralPage.LANGUAGE) {
+                        SheetPage(stringResource(Res.string.settings_language), onBack = back, onClose = close) {
+                            LanguageChoices(state.language, state.languages) {
+                                viewModel.setLanguage(it)
+                                viewModel.closeGeneral()
+                            }
+                        }
+                    },
+                )
+                GeneralPage.TIME_ZONE -> add(
+                    PhonePage(GeneralPage.TIME_ZONE) {
+                        SheetFrame(stringResource(Res.string.settings_time_zone), onBack = back, onClose = close) {
+                            TimeZoneChoices(state.account.timeZone) {
+                                viewModel.setTimeZone(it)
+                                viewModel.closeGeneral()
+                            }
+                        }
+                    },
+                )
+                null -> Unit
+            }
+        }
         state.openPage == SettingsPage.ACCOUNT -> {
             add(
                 PhonePage(SettingsPage.ACCOUNT) {
@@ -227,9 +261,9 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
             )
         }
         state.openPage == SettingsPage.BILLING -> {
-            for (choosing in listOfNotNull(false, true.takeIf { billingState.choosing })) add(
-                PhonePage("billing $choosing") {
-                    SheetPage(billingPageTitle(choosing), onBack = back, onClose = close) { BillingPageContent(billing, billingState, models.showCredit, choosing) }
+            for (page in setOf(BillingPage.PLAN, billingState.page)) add(
+                PhonePage(page) {
+                    SheetPage(billingPageTitle(billingState, page), onBack = back, onClose = close) { BillingPageContent(billing, billingState, models.showCredit, page = page) }
                 },
             )
             if (usageState.page == UsagePage.CREDIT) add(creditPage)
@@ -290,14 +324,19 @@ private fun SheetButton(icon: ImageVector, label: String, iconSize: Dp, modifier
 
 /** The first page: who is signed in, the sections, Sign out, and the app with its version. */
 @Composable
-private fun SettingsHome(state: SettingsUiState, onOpen: (PhoneSettingsRow) -> Unit, onSignOut: () -> Unit) {
+private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (PhoneSettingsRow) -> Unit, onSignOut: () -> Unit, onInvite: (() -> Unit)?) {
     val colors = Nadi2Theme.colors
     ProfileCard(state.account) { onOpen(PhoneSettingsRow.PROFILE) }
+    if (usage.hasLimits) SettingsSection(null) { custom { LimitRows(usage, { onOpen(PhoneSettingsRow.BILLING) }, { onOpen(PhoneSettingsRow.USAGE) }) } }
     PhoneSettingsGroups.forEach { group ->
         val titles = group.map { stringResource(it.title) }
         SettingsSection(null) {
             group.forEachIndexed { i, entry -> row(titles[i], icon = entry.icon, trailing = SettingsTrailing.Chevron, onClick = { onOpen(entry) }) }
         }
+    }
+    if (onInvite != null) {
+        val invite = stringResource(Res.string.invite_open)
+        SettingsSection(null) { row(invite, icon = Nadi2Icons.Gift, onClick = onInvite) }
     }
     Nadi2Button(
         stringResource(if (state.signingOut) Res.string.settings_signing_out else Res.string.settings_sign_out),

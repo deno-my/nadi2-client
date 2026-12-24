@@ -1,5 +1,6 @@
 package com.nadi2.client.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -12,17 +13,19 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.bots.BotModel
+import com.nadi2.client.data.bots.MAX_ROLE_BACKUPS
 import com.nadi2.client.data.models.ConnectionKind
 import com.nadi2.client.data.models.ModelRole
 import com.nadi2.client.data.models.ProviderConnection
 import com.nadi2.client.data.models.ProviderModel
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 
 @OptIn(ExperimentalTestApi::class)
 class SpaceModelsUiTest {
@@ -40,7 +43,10 @@ class SpaceModelsUiTest {
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = formFactor) {
                 val state by vm.state.collectAsState()
-                Column { SpaceModelsContent(vm, state, manage) }
+                Box {
+                    Column { SpaceModelsContent(vm, state, manage) }
+                    KeepOwnNotice(vm, state)
+                }
             }
         }
         waitForIdle()
@@ -85,7 +91,7 @@ class SpaceModelsUiTest {
     @Test
     fun theMenuSetsThinkingAndRemoves() = runComposeUiTest {
         show(Nadi2FormFactor.TOUCH)
-        onNodeWithText("Nadi Bot Credit, Thinking: Medium").assertExists()
+        onNodeWithText("Nadi Bot Credit, Thinking: Default").assertExists()
         onNodeWithContentDescription("Claude Sonnet 5.5 options").performClick()
         onNodeWithText("Manage provider").assertDoesNotExist()
         onNodeWithText("Thinking").performClick()
@@ -93,21 +99,55 @@ class SpaceModelsUiTest {
         waitForIdle()
         assertEquals("high", main.main?.thinking)
         onNodeWithContentDescription("Claude Sonnet 5.5 options").performClick()
+        onNodeWithText("Thinking").performClick()
+        onNodeWithText("Default").performClick()
+        waitForIdle()
+        assertEquals(null, main.main?.thinking)
+        onNodeWithContentDescription("Claude Sonnet 5.5 options").performClick()
         onNodeWithText("Remove").performClick()
         waitForIdle()
         assertEquals(OnHaiku, main.main)
     }
 
     @Test
+    fun theApprovalModelShowsOnlyWhileAModelApproves() = runComposeUiTest {
+        roles.approvesByModel = false
+        show(Nadi2FormFactor.DESKTOP)
+        onNodeWithText("Approval model").assertDoesNotExist()
+    }
+
+    @Test
     fun theOtherRolesSayWhatRunsUntilOneIsChosen() = runComposeUiTest {
         show(Nadi2FormFactor.DESKTOP)
         onNodeWithText("Default (Claude Opus 5.5)").assertExists()
+        // The main model sees the screen, so this one is only there when asked for.
+        onNodeWithText("Same as main model").assertDoesNotExist()
+        onNodeWithContentDescription("Claude Sonnet 5.5 options").performClick()
+        onNodeWithText("Computer-use model…").performClick()
         onNodeWithText("Same as main model").performClick()
         waitForIdle()
         onNodeWithText("GPT-6.1 Sol").assertDoesNotExist()
         onNodeWithText("Claude Opus 5.5").performClick()
         waitForIdle()
         assertEquals("opus", roles.roles.getValue(ModelRole.COMPUTER).chosen.main?.modelId)
+    }
+
+    @Test
+    fun aMainModelThatSeesNoScreenBringsTheComputerModel() = runComposeUiTest {
+        roles.roles[ModelRole.MAIN] = roles.roles.getValue(ModelRole.MAIN).copy(seesImages = false)
+        show(Nadi2FormFactor.TOUCH)
+        onNodeWithText("Computer-use model").assertExists()
+    }
+
+    @Test
+    fun theServersOwnModelTakesFallbacks() = runComposeUiTest {
+        show(Nadi2FormFactor.DESKTOP)
+        onNodeWithContentDescription("Claude Opus 5.5 options").performClick()
+        onNodeWithText("Remove").assertDoesNotExist()
+        onNodeWithText("Add fallback").performClick()
+        waitForIdle()
+        // In the main row, and offered by the open picker.
+        onAllNodesWithText("Claude Sonnet 5.5", substring = true).assertCountEquals(2)
     }
 
     @Test
@@ -118,6 +158,53 @@ class SpaceModelsUiTest {
         onNodeWithText("Flux OpenRouter (Work)").performClick()
         waitForIdle()
         assertEquals(roles.otherImage, roles.shownMedia.image.chosen)
+    }
+
+    @Test
+    fun aRoleOffersASixthFallbackAndStopsAtTen() = runComposeUiTest {
+        fun with(count: Int) = roles.roles.getValue(ModelRole.MAIN).let { it.copy(chosen = it.chosen.copy(backups = List(count) { n -> BotModel("openrouter", "m$n") }, maxBackups = MAX_ROLE_BACKUPS)) }
+        roles.roles[ModelRole.MAIN] = with(9)
+        show(Nadi2FormFactor.DESKTOP)
+        onNodeWithText("9 fallbacks").performClick()
+        onNodeWithText("Fallbacks, 9 of 10").assertExists()
+        onNodeWithText("Add fallback").performClick()
+        waitForIdle()
+        onNodeWithText("Claude Opus 5.5").performClick()
+        waitForIdle()
+        assertEquals(10, main.backups.size)
+        onNodeWithText("Add fallback").assertDoesNotExist()
+    }
+
+    @Test
+    fun theImageModelCanBeCleared() = runComposeUiTest {
+        show(Nadi2FormFactor.TOUCH)
+        onNodeWithText("GPT Image 2").performClick()
+        onNodeWithText("None").performClick()
+        waitForIdle()
+        assertEquals(null, roles.shownMedia.image.chosen)
+        onNodeWithText("None").assertExists()
+    }
+
+    @Test
+    fun withNoImageModelTheMainOneIsNamedWhereItMakesThem() = runComposeUiTest {
+        roles.shownMedia = roles.shownMedia.copy(image = roles.shownMedia.image.choose(null).copy(usesMainModel = true))
+        show(Nadi2FormFactor.TOUCH)
+        onAllNodesWithText("Same as main model").assertCountEquals(1)
+        onNodeWithText("None").assertDoesNotExist()
+    }
+
+    @Test
+    fun theBotsThatKeepTheirOwnModelAreNamedAndMovedAtOnce() = runComposeUiTest {
+        show(Nadi2FormFactor.TOUCH)
+        onNodeWithText("Writer and Researcher keep their own model").assertDoesNotExist()
+        // The first fallback steps up.
+        onNodeWithContentDescription("Claude Sonnet 5.5 options").performClick()
+        onNodeWithText("Remove").performClick()
+        onNodeWithText("Writer and Researcher keep their own model").assertExists()
+        onNodeWithText("Use main model").performClick()
+        waitForIdle()
+        assertEquals(listOf("w", "r"), cleared)
+        onNodeWithText("Writer and Researcher keep their own model").assertDoesNotExist()
     }
 
     private fun ComposeUiTest.confirm() {

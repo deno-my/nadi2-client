@@ -74,8 +74,7 @@ class BytesUploadBody(private val bytes: ByteArray) : UploadBody {
 }
 
 /** [body] as a request body of raw bytes, sent in chunks as it is read. */
-private class StreamedBody(private val body: UploadBody, private val onProgress: (Long) -> Unit) : OutgoingContent.WriteChannelContent() {
-    override val contentType: ContentType = ContentType.Application.OctetStream
+private class StreamedBody(private val body: UploadBody, override val contentType: ContentType, private val onProgress: (Long) -> Unit) : OutgoingContent.WriteChannelContent() {
     override val contentLength: Long = body.length
 
     override suspend fun writeTo(channel: ByteWriteChannel) {
@@ -271,12 +270,13 @@ class AppApiTransport(
         headers: List<Pair<String, String>>,
         body: UploadBody,
         deserializer: DeserializationStrategy<T>,
+        contentType: ContentType = ContentType.Application.OctetStream,
         onProgress: (Long) -> Unit = {},
     ): Nadi2Result<T> = call(deserializer) {
         method = HttpMethod.Post
         target(path, query)
         for ((name, value) in headers) header(name, value)
-        setBody(StreamedBody(body, onProgress))
+        setBody(StreamedBody(body, contentType, onProgress))
     }
 
     /**

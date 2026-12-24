@@ -9,7 +9,6 @@ import com.nadi2.client.data.bots.BotModel
 import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChoice
-import com.nadi2.client.data.bots.savedThinking
 import com.nadi2.client.data.models.MediaKind
 import com.nadi2.client.data.models.MediaModel
 import com.nadi2.client.data.models.MediaModels
@@ -51,6 +50,10 @@ data class SpaceModelsUiState(
     val catalog: ModelCatalog? = null,
     /** The shown space's bots that do not follow the main model. */
     val ownModels: List<OwnModelBot> = emptyList(),
+    /** Those of them to name after the main model changed, as it does not change theirs. */
+    val keepOwn: List<OwnModelBot> = emptyList(),
+    /** A role's picker is open. It would cover [keepOwn]'s notice. */
+    val picking: Boolean = false,
     /** Asking before their models are cleared. */
     val confirming: Boolean = false,
     val busy: Boolean = false,
@@ -64,6 +67,8 @@ data class SpaceModelsUiState(
     /** An older server, which cannot change them. */
     val fixed: Boolean = false,
     val media: MediaModels? = null,
+    /** A model decides which actions need the person. Also true on a server that does not say. */
+    val approvesByModel: Boolean = false,
     val mediaNotice: BotMessage? = null,
 )
 
@@ -93,10 +98,11 @@ class SpaceModelsViewModel(
             editors = editorsOf(spaceId)
         }
         this.spaceId = spaceId
-        mutableState.update { it.copy(result = null, error = null, mediaNotice = null, options = emptyMap()) }
+        mutableState.update { it.copy(result = null, keepOwn = emptyList(), error = null, mediaNotice = null, options = emptyMap()) }
         loading?.cancel()
         loading = scope.launch {
             val catalog = async { readCatalog() }
+            launch { rolesIn(spaceId).approvesByModel().let { answer -> mutableState.update { it.copy(approvesByModel = answer.getOrNull() ?: true) } } }
             for ((role, editor) in editors) launch {
                 editor.load()
                 // Some models only approve, so no other list has their names.
@@ -145,10 +151,8 @@ class SpaceModelsViewModel(
     /** Takes the model out, and the first fallback steps up. */
     fun removeMain(role: ModelRole) = change(role) { it.withoutMain() }
 
-    fun setThinking(role: ModelRole, level: String) = change(role) { models ->
-        val main = models.main ?: return@change models
-        models.withThinking(savedLevel(role, main, level))
-    }
+    /** A null [level] leaves it to the model. */
+    fun setThinking(role: ModelRole, level: String?) = change(role) { if (it.main == null) it else it.withThinking(level) }
 
     /** Puts a model at [index] of the fallbacks, at the end when that is one past the last. */
     fun setFallback(role: ModelRole, index: Int, model: ModelChoice, credentialId: String? = null) = change(role) { models ->
@@ -161,9 +165,9 @@ class SpaceModelsViewModel(
         }
     }
 
-    fun setFallbackThinking(role: ModelRole, index: Int, level: String) = change(role) { models ->
+    fun setFallbackThinking(role: ModelRole, index: Int, level: String?) = change(role) { models ->
         val fallback = models.backups.getOrNull(index) ?: return@change models
-        models.replaceBackup(index, fallback.copy(thinking = savedLevel(role, fallback, level)))
+        models.replaceBackup(index, fallback.copy(thinking = level))
     }
 
     fun moveFallback(role: ModelRole, from: Int, to: Int) = change(role) { it.moveBackup(from, to) }
@@ -174,13 +178,8 @@ class SpaceModelsViewModel(
 
     private fun ModelChoice.toSave(credentialId: String?) = BotModel(provider, id, credentialId, creditOfferingId = creditOfferingId.takeIf { credentialId == null })
 
-    private fun savedLevel(role: ModelRole, model: BotModel, level: String): String? {
-        val choice = (state.value.options[role] ?: state.value.catalog)?.find(model.provider, model.modelId)
-        return if (choice == null) level else choice.savedThinking(level)
-    }
-
-    /** Shows the choice at once, and puts it back with the reason when the server refuses. */
-    fun setMedia(kind: MediaKind, model: MediaModel) {
+    /** Shows the choice at once, and puts it back with the reason when the server refuses. A null [model] chooses none. */
+    fun setMedia(kind: MediaKind, model: MediaModel?) {
         val before = state.value.media ?: return
         if (savingMedia?.isActive == true || before[kind].chosen == model) return
         val space = spaceId
@@ -258,6 +257,8 @@ class SpaceModelsViewModel(
                         if (role == ModelRole.MAIN && result.value.chosen.main != before.chosen.main) {
                             onMainChanged()
                             scope.launch { readCatalog() }
+                            val main = result.value.chosen.main
+                            if (main != null && before.chosen.main?.sameModel(main) != true) scope.launch { nameThoseThatKeepTheirOwn() }
                         }
                         // A newer change goes out next.
                         if (wanted === next) {
@@ -275,6 +276,24 @@ class SpaceModelsViewModel(
         }
     }
 
+    /** The main model changed, and the bots with a model of their own did not follow. */
+    private suspend fun nameThoseThatKeepTheirOwn() {
+        val space = spaceId
+        val bots = loadOwnModels(space).getOrNull() ?: return
+        if (space != spaceId || state.value.busy) return
+        mutableState.update { it.copy(ownModels = bots, keepOwn = bots, result = null) }
+    }
+
+    fun setPicking(open: Boolean) = mutableState.update { it.copy(picking = open) }
+
+    fun dismissKeepOwn() = mutableState.update { it.copy(keepOwn = emptyList()) }
+
+    /** Puts the bots just named on the main model. The button says so, and nothing more is asked, as on the web. */
+    fun useMainModel() {
+        val bots = state.value.keepOwn
+        if (bots.isNotEmpty() && !state.value.busy) clearOwnModels(bots)
+    }
+
     fun askToSwitch() = mutableState.update { if (it.ownModels.isEmpty() || it.busy) it else it.copy(confirming = true, result = null) }
 
     fun cancelSwitch() = mutableState.update { if (it.busy) it else it.copy(confirming = false) }
@@ -282,13 +301,16 @@ class SpaceModelsViewModel(
     /** Puts every listed bot back on the default. One that fails stays listed, to try again. */
     fun switchToDefault() {
         val before = state.value
-        if (!before.confirming || before.busy) return
+        if (before.confirming && !before.busy) clearOwnModels(before.ownModels)
+    }
+
+    private fun clearOwnModels(bots: List<OwnModelBot>) {
         loading?.cancel()
-        mutableState.update { it.copy(busy = true) }
+        mutableState.update { it.copy(busy = true, keepOwn = emptyList(), result = null) }
         scope.launch {
-            val failed = before.ownModels.filter { clearModel(spaceId, it.id) is Nadi2Result.Failure }
+            val failed = bots.filter { clearModel(spaceId, it.id) is Nadi2Result.Failure }
             mutableState.update {
-                it.copy(ownModels = failed, confirming = false, busy = false, result = OwnModelsResult(before.ownModels.size - failed.size, failed.map(OwnModelBot::name)))
+                it.copy(ownModels = failed, confirming = false, busy = false, result = OwnModelsResult(bots.size - failed.size, failed.map(OwnModelBot::name)))
             }
         }
     }

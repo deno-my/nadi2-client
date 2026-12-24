@@ -69,6 +69,7 @@ import com.nadi2.client.ui.resources.card_helper_stopped
 import com.nadi2.client.ui.resources.card_import_setup
 import com.nadi2.client.ui.resources.card_products_next
 import com.nadi2.client.ui.resources.card_products_previous
+import com.nadi2.client.ui.resources.card_products_show_photos
 import com.nadi2.client.ui.resources.card_pull_request
 import com.nadi2.client.ui.resources.card_receipt
 import com.nadi2.client.ui.resources.card_routine_created
@@ -289,26 +290,31 @@ private fun ProductsCard(items: List<Product>, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     val atEnd by remember(state) { derivedStateOf { !state.canScrollForward } }
     val atStart by remember(state) { derivedStateOf { !state.canScrollBackward } }
-    Box(modifier.fillMaxWidth()) {
-        LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-            items(items) { ProductTile(it, if (desktop) 176.dp else 168.dp) }
+    val images = LocalRemoteImages.current
+    val held = items.mapNotNull { it.image }.filter { isHeld(it) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+        Box(Modifier.fillMaxWidth()) {
+            LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                items(items) { ProductTile(it, if (desktop) 176.dp else 168.dp) }
+            }
+            if (!atStart) {
+                Nadi2IconButton(
+                    Nadi2Icons.ChevronLeft, stringResource(Res.string.card_products_previous),
+                    { scope.launch { state.animateScrollToItem((state.firstVisibleItemIndex - 1).coerceAtLeast(0)) } },
+                    Modifier.align(Alignment.CenterStart).clip(CircleShape).background(colors.popover).hairline(colors.border, CircleShape),
+                    size = 32.dp, iconSize = 16.dp,
+                )
+            }
+            if (!atEnd) {
+                Nadi2IconButton(
+                    Nadi2Icons.ChevronRight, stringResource(Res.string.card_products_next),
+                    { scope.launch { state.animateScrollToItem(state.firstVisibleItemIndex + 1) } },
+                    Modifier.align(Alignment.CenterEnd).clip(CircleShape).background(colors.popover).hairline(colors.border, CircleShape),
+                    size = 32.dp, iconSize = 16.dp,
+                )
+            }
         }
-        if (!atStart) {
-            Nadi2IconButton(
-                Nadi2Icons.ChevronLeft, stringResource(Res.string.card_products_previous),
-                { scope.launch { state.animateScrollToItem((state.firstVisibleItemIndex - 1).coerceAtLeast(0)) } },
-                Modifier.align(Alignment.CenterStart).clip(CircleShape).background(colors.popover).hairline(colors.border, CircleShape),
-                size = 32.dp, iconSize = 16.dp,
-            )
-        }
-        if (!atEnd) {
-            Nadi2IconButton(
-                Nadi2Icons.ChevronRight, stringResource(Res.string.card_products_next),
-                { scope.launch { state.animateScrollToItem(state.firstVisibleItemIndex + 1) } },
-                Modifier.align(Alignment.CenterEnd).clip(CircleShape).background(colors.popover).hairline(colors.border, CircleShape),
-                size = 32.dp, iconSize = 16.dp,
-            )
-        }
+        if (held.isNotEmpty()) Nadi2Button(stringResource(Res.string.card_products_show_photos), { held.forEach { images?.ask(it) } }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL, icon = Nadi2Icons.Image)
     }
 }
 

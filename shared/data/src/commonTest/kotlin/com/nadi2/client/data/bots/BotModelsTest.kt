@@ -112,4 +112,13 @@ class BotModelsTest {
         assertNull(model("low", "medium").savedThinking("medium"))
         assertEquals("low", model("low", "medium").savedThinking("low"))
     }
+
+    @Test
+    fun aRoleTakesTenBackupsAndStillDoesAfterItsModelChanges() {
+        val role = BotModels(BotModel("p", "main"), maxBackups = MAX_ROLE_BACKUPS).withMain(BotModel("p", "other"))
+        val full = (1..12).fold(role) { models, n -> models.addBackup(BotModel("p", "b$n")) }
+        assertEquals(10, full.backups.size)
+        assertFalse(full.canAddBackup)
+        assertTrue(full.removeBackup(0).canAddBackup)
+    }
 }

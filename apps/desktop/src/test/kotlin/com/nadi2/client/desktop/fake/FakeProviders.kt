@@ -1,15 +1,31 @@
 package com.nadi2.client.desktop.fake
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /** Made-up model providers behind the `/models/...` routes: what can be connected and what is. */
-class FakeProviders {
+class FakeProviders(
+    /** The server can change the default models; an older one answers 404. */
+    private val roles: Boolean = false,
+) {
+    private var main = Json.parseToJsonElement(
+        """{"primary":{"provider":"anthropic","modelId":"claude-sonnet-5-5"},"backups":[{"provider":"openai-codex","modelId":"gpt-6-codex","credentialId":"c-chatgpt"},{"provider":"openrouter","modelId":"deepseek-v4","credentialId":"c-openrouter"}],"seesImages":true}""",
+    ).jsonObject
+    private val media = mutableMapOf("image" to "null", "video" to "null")
+
+    private fun mediaView(): String {
+        fun option(id: String, label: String) = """{"credentialId":"c-openrouter","modelId":"$id","label":"$label","provider":"openrouter","connectionLabel":"OpenRouter (Work)"}"""
+        return """{"image":{"options":[${option("nano-banana-2", "Nano Banana 2")},${option("gpt-image-2", "GPT Image 2")}],"selected":${media["image"]}},
+            "video":{"options":[${option("veo-4", "Veo 4")}],"selected":${media["video"]},"usesMainModel":true}}"""
+    }
+
     /** What a request is answered with. */
     data class Answer(val body: String, val status: Int = 200)
 
@@ -52,6 +68,17 @@ class FakeProviders {
         return when {
             path == "/api/app/billing/status" -> Answer("""{"access":true,"balanceUsd":12.4}""")
             path == "/api/app/models" -> Answer(MODELS)
+            roles && path == "/api/app/models/media" -> Answer(mediaView())
+            roles && parts.getOrNull(1) == "media" -> {
+                media[parts[2]] = if (text("modelId") == null) "null" else body.toString()
+                Answer(mediaView())
+            }
+            roles && path.endsWith("/options") -> Answer(MODELS)
+            roles && parts.getOrNull(1) == "roles" -> {
+                if (parts[2] != "main") return Answer("""{"primary":null,"backups":[]}""")
+                main = JsonObject(main + body.filterKeys { it == "primary" || it == "backups" })
+                Answer(main.toString())
+            }
             path == "/api/app/models/credentials" && method == "GET" -> Answer(credentials())
             path == "/api/app/models/credentials" -> {
                 if (refuseKeys) return Answer("""{"message":"API key was rejected by the provider.","code":"BAD_REQUEST","status":400}""", 400)

@@ -28,14 +28,11 @@
     <string name="settings_security">Keselamatan</string>
     <string name="settings_password">Kata laluan</string>
     <string name="settings_change_password">Tukar kata laluan</string>
-    <string name="settings_link_google">Pautkan Google</string>
     <string name="settings_passkeys">Kunci laluan</string>
     <string name="settings_data">Data</string>
     <string name="settings_delete_account">Padam akaun</string>
     <string name="settings_time_zone">Zon waktu</string>
     <string name="settings_time_zone_unset">Belum ditetapkan</string>
-    <string name="settings_kept_computer">Rupa dan bahasa disimpan pada komputer ini. Zon waktu disimpan dalam akaun anda.</string>
-    <string name="settings_kept_device">Rupa dan bahasa disimpan pada peranti ini.</string>
     <string name="settings_selected">Dipilih</string>
     <string name="settings_sign_out">Log keluar</string>
     <string name="settings_sign_out_confirm_title">Log keluar?</string>
@@ -65,4 +62,13 @@
     <string name="app_loading">Membuka Nadi Bot</string>
     <string name="menu_find_in_chat">Cari dalam Sembang</string>
     <string name="menu_search_chats">Cari Sembang</string>
+    <string name="settings_time_zone_use">Guna %1$s</string>
+    <string name="settings_saved_account">Bahasa dan zon waktu disimpan dalam akaun anda. E-mel dan rutin menggunakannya.</string>
+    <string name="settings_chat">Sembang</string>
+    <string name="settings_chat_enter">Hantar dengan Enter</string>
+    <string name="settings_chat_model_picker">Pemilih model dalam sembang</string>
+    <string name="settings_chat_stream">Papar balasan semasa ditulis</string>
+    <string name="settings_chat_tools">Tunjukkan aktiviti alat dan pemikiran</string>
+    <string name="settings_chat_web_images">Muatkan imej web secara automatik</string>
+    <string name="settings_chat_failed">Tidak dapat disimpan. Cuba lagi.</string>
 </resources>

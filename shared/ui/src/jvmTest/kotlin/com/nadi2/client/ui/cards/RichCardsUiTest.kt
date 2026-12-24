@@ -7,21 +7,24 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import com.nadi2.client.api.Nadi2Json
+import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.ui.BotParts
+import com.nadi2.client.ui.LocalChatChoices
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
-import kotlinx.serialization.json.JsonArray
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.serialization.json.JsonArray
 
 @OptIn(ExperimentalTestApi::class)
 class RichCardsUiTest {
@@ -62,6 +65,21 @@ class RichCardsUiTest {
         onNodeWithText("Shown as a table").assertExists()
         onNodeWithText("kg").assertExists()
         onNodeWithText("72").assertExists()
+    }
+
+    @Test
+    fun productPhotosWaitToBeAskedForWhenTurnedOff() = runComposeUiTest {
+        val fetched = CopyOnWriteArrayList<String>()
+        val images = RemoteImages { fetched += it; null }
+        val parts = (Nadi2Json.parseToJsonElement("""[{"kind":"products","items":[{"title":"Lamp","images":["https://shop.example.test/lamp.png"]}]}]""") as JsonArray).mapNotNull { ChatMessage.partOf(it) }
+        show(desktop = true) {
+            CompositionLocalProvider(LocalRemoteImages provides images, LocalChatChoices provides ChatChoices(webImages = false)) { BotParts(parts, messageId = "m7") }
+        }
+        waitForIdle()
+        assertEquals(emptyList(), fetched.toList())
+        onNodeWithText("Show photos").performClick()
+        waitUntil(timeoutMillis = 5_000) { fetched.toList() == listOf("https://shop.example.test/lamp.png") }
+        onNodeWithText("Show photos").assertDoesNotExist()
     }
 
     @Test

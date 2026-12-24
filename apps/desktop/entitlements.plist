@@ -14,5 +14,10 @@
 	<array>
 		<string>Default</string>
 	</array>
+	<!-- The server's passkeys. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>webcredentials:nadi.bot</string>
+	</array>
 </dict>
 </plist>

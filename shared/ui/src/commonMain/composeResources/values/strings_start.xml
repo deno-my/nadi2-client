@@ -60,4 +60,67 @@
     <string name="zone_failed">Could not update your time zone</string>
     <string name="banner_low_credit">You're low on credit. Bot computers and hosted models need credit to run.</string>
     <string name="banner_low_credit_member">You're low on credit. Bot computers and hosted models need credit to run. Ask the account owner to add credit.</string>
+    <string name="plan_title_subscribe">Subscribe to %1$s</string>
+    <string name="plan_owner_only">Only the owner of this account can choose a plan.</string>
+    <string name="plan_payment_failed">Your last payment didn’t go through</string>
+    <string name="plan_payment_failed_detail">Update your card to keep your plan.</string>
+    <string name="ai_cannot_run">This connection can’t run your main model.</string>
+    <string name="start_model_title">Main model</string>
+    <string name="start_model_detail">The model your bots use by default. You can change it later.</string>
+    <string name="start_model_default">Default</string>
+    <string name="start_model_more">Show all models</string>
+    <string name="start_credit_detail">Credit pays for bot computers and %1$s models. Your own AI subscription or key doesn’t use credit.</string>
+    <string name="start_credit_balance">Balance $%1$s.</string>
+    <string name="start_credit_never">Credit never expires.</string>
+    <string name="start_credit_add">Add $%1$d credit</string>
+    <string name="start_credit_store">%1$s, bought through the App Store.</string>
+    <string name="start_skip">Skip</string>
+    <string name="start_ready">You’re ready.</string>
+    <string name="start_ready_credit">We’ve added $%1$s of free credit to get you started. %2$s needs credit or your own AI to keep working.</string>
+    <string name="start_ready_detail">%1$s needs credit or your own AI to keep working.</string>
+    <string name="settings_density">Sidebar density</string>
+    <string name="settings_density_comfortable">Comfortable</string>
+    <string name="settings_density_compact">Compact</string>
+    <string name="settings_inbox">Inbox</string>
+    <string name="settings_unified_inbox">Unified inbox</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_sounds">Sound for alerts that need attention</string>
+    <string name="settings_sounds_short">Sound for important alerts</string>
+    <string name="settings_notifications_open">Notification settings</string>
+    <plurals name="plan_free_days_month">
+        <item quantity="one">Free for %1$d day, then %2$s every month.</item>
+        <item quantity="other">Free for %1$d days, then %2$s every month.</item>
+    </plurals>
+    <plurals name="plan_free_days_year">
+        <item quantity="one">Free for %1$d day, then %2$s every year.</item>
+        <item quantity="other">Free for %1$d days, then %2$s every year.</item>
+    </plurals>
+    <plurals name="plan_later_month">
+        <item quantity="one">The plan’s %1$s is charged after %2$d day, then every month until you cancel.</item>
+        <item quantity="other">The plan’s %1$s is charged after %2$d days, then every month until you cancel.</item>
+    </plurals>
+    <plurals name="plan_later_year">
+        <item quantity="one">The plan’s %1$s is charged after %2$d day, then every year until you cancel.</item>
+        <item quantity="other">The plan’s %1$s is charged after %2$d days, then every year until you cancel.</item>
+    </plurals>
+    <string name="plan_includes">Includes %1$s of credit every month. Use beyond that comes from credit you add.</string>
+    <string name="plan_add_credit">Add credit now</string>
+    <string name="plan_add_credit_detail">Computers and hosted models are paid from credit.</string>
+    <string name="plan_charged_today">Charged today</string>
+    <string name="plan_also_month">The plan’s %1$s is also charged today, then every month until you cancel.</string>
+    <string name="plan_also_year">The plan’s %1$s is also charged today, then every year until you cancel.</string>
+    <string name="plan_invited">You’ve been invited to %1$s</string>
+    <string name="plan_join">Join</string>
+    <string name="start_title">Get started</string>
+    <string name="start_all_set">All set</string>
+    <string name="start_message">Write a message</string>
+    <string name="start_app">Connect an app</string>
+    <string name="start_routine">Create a routine</string>
+    <string name="start_second_bot">Create a second bot</string>
+    <string name="start_done">Done</string>
+    <string name="settings_style">Bot style</string>
+    <string name="settings_style_original">Original</string>
+    <string name="settings_style_custom">Custom</string>
+    <string name="settings_style_failed">Couldn’t start making the pictures. Try again.</string>
+    <string name="settings_style_request">Make a matching set of profile pictures for every other bot in this space. Ask me what style I’d like first. Then make one picture per bot, all at once, and show me the set. Once I’m happy, set each one as that bot’s picture. Keep them here so I can swap one later.</string>
 </resources>

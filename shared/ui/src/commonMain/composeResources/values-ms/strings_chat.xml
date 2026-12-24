@@ -109,4 +109,5 @@
     <string name="pins_gone">Mesej itu tiada lagi dalam sembang.</string>
     <string name="pins_you">Anda</string>
     <string name="pins_detail">%1$s, %2$s</string>
+    <string name="chat_bots_paused">Langganan anda telah tamat, jadi bot anda dijeda. Langgan semula untuk terus menjalankan bot.</string>
 </resources>

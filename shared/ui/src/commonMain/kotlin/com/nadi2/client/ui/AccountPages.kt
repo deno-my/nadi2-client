@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -32,6 +33,7 @@ import com.nadi2.client.data.auth.AccountProblem
 import com.nadi2.client.data.auth.AccountSecurity
 import com.nadi2.client.data.auth.DeletionProof
 import com.nadi2.client.data.auth.Passkey
+import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SubscriptionStore
 import com.nadi2.client.data.auth.accountProblem
 import com.nadi2.client.ui.components.ButtonSize
@@ -55,15 +57,19 @@ import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.account_again_note
+import com.nadi2.client.ui.resources.account_apple
 import com.nadi2.client.ui.resources.account_delete
 import com.nadi2.client.ui.resources.account_delete_body
 import com.nadi2.client.ui.resources.account_delete_code
 import com.nadi2.client.ui.resources.account_delete_code_send
+import com.nadi2.client.ui.resources.account_delete_title
 import com.nadi2.client.ui.resources.account_delete_unavailable
 import com.nadi2.client.ui.resources.account_edit
 import com.nadi2.client.ui.resources.account_google
 import com.nadi2.client.ui.resources.account_google_linked
 import com.nadi2.client.ui.resources.account_google_waiting
+import com.nadi2.client.ui.resources.account_link
 import com.nadi2.client.ui.resources.account_name
 import com.nadi2.client.ui.resources.account_passkey
 import com.nadi2.client.ui.resources.account_passkey_add
@@ -77,24 +83,29 @@ import com.nadi2.client.ui.resources.account_password_changed
 import com.nadi2.client.ui.resources.account_password_current
 import com.nadi2.client.ui.resources.account_password_new
 import com.nadi2.client.ui.resources.account_password_note
+import com.nadi2.client.ui.resources.account_problem_apple
 import com.nadi2.client.ui.resources.account_problem_code
 import com.nadi2.client.ui.resources.account_problem_differ
-import com.nadi2.client.ui.resources.account_problem_google_email
-import com.nadi2.client.ui.resources.account_problem_google_taken
 import com.nadi2.client.ui.resources.account_problem_length
+import com.nadi2.client.ui.resources.account_problem_link_email
+import com.nadi2.client.ui.resources.account_problem_link_taken
+import com.nadi2.client.ui.resources.account_problem_old_sign_in
+import com.nadi2.client.ui.resources.account_problem_other_account
+import com.nadi2.client.ui.resources.account_problem_passkey
 import com.nadi2.client.ui.resources.account_problem_password
 import com.nadi2.client.ui.resources.account_rename
 import com.nadi2.client.ui.resources.account_save
 import com.nadi2.client.ui.resources.account_store_apple
 import com.nadi2.client.ui.resources.account_store_google
+import com.nadi2.client.ui.resources.banner_dismiss
 import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.common_cancel
+import com.nadi2.client.ui.resources.passkey_offer
 import com.nadi2.client.ui.resources.settings_account
 import com.nadi2.client.ui.resources.settings_change_password
 import com.nadi2.client.ui.resources.settings_data
 import com.nadi2.client.ui.resources.settings_delete_account
 import com.nadi2.client.ui.resources.settings_edit_name
-import com.nadi2.client.ui.resources.settings_link_google
 import com.nadi2.client.ui.resources.settings_passkeys
 import com.nadi2.client.ui.resources.settings_password
 import com.nadi2.client.ui.resources.settings_security
@@ -113,15 +124,19 @@ private const val MAX_PASSKEY_NAME = 100
 internal const val APPLE_SUBSCRIPTIONS = "https://apps.apple.com/account/subscriptions"
 
 @Composable
-private fun AccountIssue.text(): String = when (this) {
+private fun AccountIssue.text(about: String = ""): String = when (this) {
+    AccountIssue.AppleFailed -> stringResource(Res.string.account_problem_apple)
+    AccountIssue.PasskeyFailed -> stringResource(Res.string.account_problem_passkey)
     AccountIssue.ShortPassword -> stringResource(Res.string.account_problem_length)
     AccountIssue.PasswordsDiffer -> stringResource(Res.string.account_problem_differ)
     is AccountIssue.Refused -> when (accountProblem(error)) {
         AccountProblem.WRONG_PASSWORD -> stringResource(Res.string.account_problem_password)
         AccountProblem.PASSWORD_LENGTH -> stringResource(Res.string.account_problem_length)
         AccountProblem.WRONG_CODE -> stringResource(Res.string.account_problem_code)
-        AccountProblem.GOOGLE_EMAIL -> stringResource(Res.string.account_problem_google_email)
-        AccountProblem.GOOGLE_TAKEN -> stringResource(Res.string.account_problem_google_taken)
+        AccountProblem.OTHER_EMAIL -> stringResource(Res.string.account_problem_link_email, about)
+        AccountProblem.LINK_TAKEN -> stringResource(Res.string.account_problem_link_taken, about)
+        AccountProblem.OLD_SIGN_IN -> stringResource(Res.string.account_problem_old_sign_in)
+        AccountProblem.OTHER_ACCOUNT -> stringResource(Res.string.account_problem_other_account)
         null -> error.userText()
     }
 }
@@ -153,37 +168,71 @@ internal fun AccountSettings(viewModel: AccountViewModel, state: AccountUiState,
     if (state.loadError != null) RetryLine(state.loadError.userText(), viewModel::load)
     if (security == null) return
     if (state.passwordChanged) PasswordChangedLine()
-    val google = stringResource(Res.string.account_google)
-    val linkGoogle = stringResource(Res.string.settings_link_google)
+    val links = accountLinks(viewModel, state, security)
+    val linkNames = links.map { stringResource(Res.string.account_link, it.name) }
     val linked = stringResource(Res.string.account_google_linked)
     val password = stringResource(Res.string.settings_change_password)
     val canChangePassword = security.hasPassword && security.passwordChangeEnabled
-    if (state.canLinkGoogle || canChangePassword) Column {
+    if (links.isNotEmpty() || canChangePassword) Column {
         SettingsSection(null) {
-            if (security.googleLinked) row(google, trailing = SettingsTrailing.Value(linked))
-            else if (state.canLinkGoogle) row(linkGoogle, trailing = SettingsTrailing.Chevron, onClick = viewModel::linkGoogle)
+            links.forEachIndexed { i, link ->
+                if (link.onLink == null) row(link.name, trailing = SettingsTrailing.Value(linked)) else row(linkNames[i], trailing = SettingsTrailing.Chevron, onClick = link.onLink)
+            }
             if (canChangePassword) row(password, trailing = SettingsTrailing.Chevron, onClick = { viewModel.open(AccountStep.Password) })
         }
-        state.linkIssue?.let { ErrorLine(it.text()) }
+        LinkIssue(state)
     }
-    if (security.passkeys) PhonePasskeys(viewModel, state.passkeys)
-    val delete = stringResource(Res.string.settings_delete_account)
-    val red = Nadi2Theme.colors.destructive
-    SettingsSection(null) { row(delete, titleColor = red, onClick = { viewModel.open(AccountStep.Delete) }) }
+    if (security.passkeys) PhonePasskeys(viewModel, state)
+    viewModel.access?.let { AccessSections(it) { viewModel.data?.let { data -> ApiKeysSection(data) } } }
+    PhoneData(viewModel.data) { viewModel.open(AccountStep.Delete) }
+    viewModel.data?.let { DataQuestions(it, security) }
+}
+
+/** Another way to sign in: linked, or with [onLink] to link it. */
+private class AccountLink(val name: String, val onLink: (() -> Unit)?, val waiting: Boolean = false)
+
+@Composable
+private fun SocialProvider.label(): String = stringResource(if (this == SocialProvider.APPLE) Res.string.account_apple else Res.string.account_google)
+
+@Composable
+private fun accountLinks(viewModel: AccountViewModel, state: AccountUiState, security: AccountSecurity): List<AccountLink> {
+    val browser = LocalUriHandler.current
+    return buildList {
+        for (provider in SocialProvider.entries) {
+            val linked = provider.id in security.linkedProviderIds
+            if (linked || provider in state.linkable) add(AccountLink(provider.label(), if (linked) null else ({ viewModel.link(provider) }), state.linking == provider && provider == SocialProvider.GOOGLE))
+        }
+        // The organization's sign-in is linked on the web, which signs the person in there first.
+        security.sso?.let { sso ->
+            val page = security.ssoLinkUrl
+            if (security.ssoLinked) add(AccountLink(sso.name, null)) else if (page != null) add(AccountLink(sso.name, { runCatching { browser.openUri(page) } }))
+        }
+    }
 }
 
 @Composable
-private fun PhonePasskeys(viewModel: AccountViewModel, passkeys: List<Passkey>) {
+private fun LinkIssue(state: AccountUiState) {
+    val about = state.linked?.label().orEmpty()
+    state.linkIssue?.let { ErrorLine(it.text(about)) }
+}
+
+@Composable
+private fun PhonePasskeys(viewModel: AccountViewModel, state: AccountUiState) {
+    val passkeys = state.passkeys
+    val link = Nadi2Theme.colors.link
     val add = stringResource(Res.string.account_passkey_add)
     val soon = comingSoon()
     val labels = passkeys.map { it.label() }
     val days = passkeys.map { it.createdAt?.day() }
-    SettingsSection(stringResource(Res.string.settings_passkeys)) {
-        passkeys.forEachIndexed { i, passkey ->
-            row(labels[i], subtitle = days[i], trailing = SettingsTrailing.Custom { PasskeyMenuButton(viewModel, passkey) })
+    Column {
+        SettingsSection(stringResource(Res.string.settings_passkeys)) {
+            passkeys.forEachIndexed { i, passkey ->
+                row(labels[i], subtitle = days[i], trailing = SettingsTrailing.Custom { PasskeyMenuButton(viewModel, passkey) })
+            }
+            // Making a passkey needs the app and the server's address tied together at Apple.
+            if (state.canAddPasskey) row(add, titleColor = link, onClick = viewModel::addPasskey) else row(add, trailing = soon)
         }
-        // Making a passkey needs the app and the server's address tied together at Apple.
-        row(add, trailing = soon)
+        state.passkeyIssue?.let { ErrorLine(it.text()) }
     }
 }
 
@@ -240,12 +289,11 @@ internal fun AccountQuestions(viewModel: AccountViewModel, state: AccountUiState
 @Composable
 private fun DeleteDialogs(viewModel: AccountViewModel, state: AccountUiState, security: AccountSecurity, issue: String?, dismiss: () -> Unit) {
     val proof = rememberTextFieldState()
-    val ready = proof.text.isNotBlank()
-    val delete = { if (ready) viewModel.delete(deletionProof(security, proof)) }
-    val title = stringResource(Res.string.settings_delete_account)
+    val ready = state.signedInAgain || proof.text.isNotBlank()
+    val delete = { if (ready) viewModel.delete(if (state.signedInAgain) DeletionProof.SignedInAgain else deletionProof(security, proof)) }
     Nadi2Dialog(dismiss) {
         ConfirmContent(
-            title, stringResource(Res.string.account_delete_body), title,
+            stringResource(Res.string.account_delete_title), stringResource(Res.string.account_delete_body), stringResource(Res.string.account_delete),
             delete, dismiss, destructive = true, confirmEnabled = ready, busy = state.busy, error = issue,
         ) {
             state.store?.let { Text(it.note(), Modifier.padding(top = Nadi2Spacing.md), color = Nadi2Theme.colors.warning, style = Nadi2Theme.type.secondary) }
@@ -258,6 +306,20 @@ private fun DeleteDialogs(viewModel: AccountViewModel, state: AccountUiState, se
 /** Said inside the question to delete an account whose store subscription goes on billing, in the web's words. */
 @Composable
 private fun SubscriptionStore.note() = stringResource(if (this == SubscriptionStore.APP_STORE) Res.string.account_store_apple else Res.string.account_store_google)
+
+/** Suggests a passkey at the end of the chat list, once, to a new account. */
+@Composable
+internal fun PasskeyOffer(state: AccountUiState, onAdd: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val desktop = Nadi2Theme.isDesktop
+    HomeCard(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.passkey_offer), Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.body)
+            Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.banner_dismiss), onDismiss, tint = Nadi2Theme.colors.mutedForeground, iconSize = if (desktop) 15.dp else 18.dp, size = if (desktop) 26.dp else 40.dp, square = desktop)
+        }
+        Nadi2Button(stringResource(Res.string.account_passkey_add), onAdd, Modifier.padding(top = if (desktop) 4.dp else 6.dp, bottom = 4.dp), size = if (desktop) ButtonSize.SMALL else ButtonSize.DEFAULT, busy = state.addingPasskey, enabled = !state.addingPasskey)
+        state.passkeyIssue?.let { ErrorLine(it.text(), Modifier.padding(bottom = 4.dp)) }
+    }
+}
 
 // ---------- A computer ----------
 
@@ -289,8 +351,8 @@ internal fun SecuritySection(viewModel: AccountViewModel, state: AccountUiState)
     val security = state.security ?: return
     val password = stringResource(Res.string.settings_password)
     val change = stringResource(Res.string.settings_change_password)
-    val google = stringResource(Res.string.account_google)
-    val link = stringResource(Res.string.settings_link_google)
+    val links = accountLinks(viewModel, state, security)
+    val linkNames = links.map { stringResource(Res.string.account_link, it.name) }
     val linked = stringResource(Res.string.account_google_linked)
     val waiting = stringResource(Res.string.account_google_waiting)
     val passkeys = stringResource(Res.string.settings_passkeys)
@@ -310,15 +372,17 @@ internal fun SecuritySection(viewModel: AccountViewModel, state: AccountUiState)
                     row(password, trailing = SettingsTrailing.Button(change) { viewModel.open(AccountStep.Password) })
                 }
             }
-            if (security.googleLinked) row(google, trailing = SettingsTrailing.Value(linked))
-            else if (state.canLinkGoogle) row(google, subtitle = waiting.takeIf { state.linking }, trailing = SettingsTrailing.Button(link, viewModel::linkGoogle))
+            links.forEachIndexed { i, link ->
+                row(link.name, subtitle = waiting.takeIf { link.waiting }, trailing = link.onLink?.let { SettingsTrailing.Button(linkNames[i], it) } ?: SettingsTrailing.Value(linked))
+            }
             if (security.passkeys) {
                 // Making a passkey needs the app and the server's address tied together at Apple.
-                row(passkeys, trailing = SettingsTrailing.Value("$add: $soon"))
+                row(passkeys, trailing = if (state.canAddPasskey) SettingsTrailing.Button(add, viewModel::addPasskey) else SettingsTrailing.Value("$add: $soon"))
                 state.passkeys.forEach { passkey -> custom { DesktopPasskey(viewModel, state, passkey) } }
             }
         }
-        state.linkIssue?.let { ErrorLine(it.text()) }
+        LinkIssue(state)
+        state.passkeyIssue?.let { ErrorLine(it.text()) }
         if (state.passwordChanged) PasswordChangedLine()
     }
 }
@@ -342,13 +406,15 @@ private fun DesktopPasskey(viewModel: AccountViewModel, state: AccountUiState, p
     }
 }
 
-/** A computer's Data: deleting the account, with its questions in the same place. */
+/** A computer's Data: all of it out and in, and deleting the account, with its questions in the same place. */
 @Composable
 internal fun DeleteSection(viewModel: AccountViewModel, state: AccountUiState) {
     val security = state.security ?: return
     val title = stringResource(Res.string.settings_delete_account)
     val delete = stringResource(Res.string.account_delete)
+    val moves = viewModel.data?.let { dataRows(it) }
     SettingsSection(stringResource(Res.string.settings_data)) {
+        moves?.invoke(this)
         if (state.step != AccountStep.Delete) {
             row(title, trailing = SettingsTrailing.Custom {
                 Nadi2Button(delete, { viewModel.open(AccountStep.Delete) }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, icon = Nadi2Icons.Trash2, ink = Nadi2Theme.colors.destructive)
@@ -362,6 +428,10 @@ internal fun DeleteSection(viewModel: AccountViewModel, state: AccountUiState) {
             }
         }
     }
+    viewModel.data?.let {
+        DataNotes(it)
+        DataQuestions(it, security)
+    }
 }
 
 @Composable
@@ -369,8 +439,8 @@ private fun DeleteForm(viewModel: AccountViewModel, state: AccountUiState, secur
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(Nadi2Radius.card)
     val proof = rememberTextFieldState()
-    val ready = proof.text.isNotBlank() && !state.busy
-    val delete = { if (ready) viewModel.delete(deletionProof(security, proof)) }
+    val ready = (state.signedInAgain || proof.text.isNotBlank()) && !state.busy
+    val delete = { if (ready) viewModel.delete(if (state.signedInAgain) DeletionProof.SignedInAgain else deletionProof(security, proof)) }
     Column(
         Modifier.fillMaxWidth().clip(shape).background(colors.destructive.copy(alpha = 0.07f)).hairline(colors.destructive.copy(alpha = 0.4f), shape).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
@@ -397,7 +467,12 @@ private fun deletionProof(security: AccountSecurity, typed: TextFieldState): Del
 @Composable
 private fun ColumnScope.DeletionProofFields(viewModel: AccountViewModel, state: AccountUiState, security: AccountSecurity, proof: TextFieldState, onDone: () -> Unit) {
     if (security.hasPassword) return FormField(proof, stringResource(Res.string.account_password_current), "", FormFieldKind.PASSWORD, onDone = onDone)
-    if (!security.emailDeletion) return Text(stringResource(Res.string.account_delete_unavailable), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.secondary)
+    if (security.confirmsWithSso && viewModel.data != null) {
+        Text(stringResource(Res.string.account_again_note), Modifier.padding(bottom = Nadi2Spacing.md), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
+        SignInAgainButton(security.sso?.name.orEmpty(), state.signingInAgain, state.signedInAgain, viewModel::signInAgain)
+        if (state.signedInAgain || !security.emailDeletion) return
+        FieldGap()
+    } else if (!security.emailDeletion) return Text(stringResource(Res.string.account_delete_unavailable), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.secondary)
     val desktop = Nadi2Theme.isDesktop
     Nadi2Button(
         stringResource(Res.string.account_delete_code_send), viewModel::sendDeletionCode,

@@ -33,7 +33,12 @@ data class ModelUsage(
 
 /** One bar of the chart: the day it starts on, such as `2026-12-18`, and the tokens used. */
 @Serializable
-data class UsagePoint(val date: String, val totalTokens: Long? = null)
+data class UsagePoint(
+    val date: String,
+    /** Null when there were runs whose tokens the provider did not report. */
+    val totalTokens: Long? = null,
+    val costUsd: Double? = null,
+)
 
 /** What the person's bots used. [bots] and [modelOptions] are the choices to narrow it by. */
 @Serializable

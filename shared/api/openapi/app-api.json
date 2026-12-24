@@ -1026,6 +1026,9 @@
                           ],
                           "default": null
                         },
+                        "unifiedInbox": {
+                          "type": "boolean"
+                        },
                         "notificationSounds": {
                           "type": "boolean"
                         }
@@ -1135,6 +1138,9 @@
                         "type": "boolean"
                       },
                       "streamReplies": {
+                        "type": "boolean"
+                      },
+                      "unifiedInbox": {
                         "type": "boolean"
                       },
                       "notificationSounds": {
@@ -1378,6 +1384,9 @@
                           ],
                           "default": null
                         },
+                        "unifiedInbox": {
+                          "type": "boolean"
+                        },
                         "notificationSounds": {
                           "type": "boolean"
                         }
@@ -1462,6 +1471,15 @@
         "parameters": [
           {
             "name": "avatarFiles",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "inbox",
             "in": "query",
             "schema": {
               "type": "boolean"
@@ -2142,6 +2160,26 @@
                           },
                           "name": {
                             "type": "string"
+                          },
+                          "inboxOrganizationId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "inboxOrganization": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
                           },
                           "isDefault": {
                             "type": "boolean"

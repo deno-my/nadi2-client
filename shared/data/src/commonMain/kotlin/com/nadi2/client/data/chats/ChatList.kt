@@ -43,6 +43,9 @@ data class ChatRow(
 /** A name the person keeps some of a space's chats under. */
 data class ChatSection(val id: String, val name: String)
 
+/** The organization a space is in, named only while the unified inbox shows those of several. */
+data class SpaceOrganization(val id: String, val name: String)
+
 /** One space: its chats, and its sections in the person's order. */
 data class ChatSpace(
     val spaceId: String,
@@ -53,6 +56,9 @@ data class ChatSpace(
     val sections: List<ChatSection> = emptyList(),
     /** The account's first space. */
     val isDefault: Boolean = false,
+    val organization: SpaceOrganization? = null,
+    /** People from outside the organization are in it. */
+    val hasGuests: Boolean = false,
 ) {
     /** How many chats have something new. A snoozed chat counts once it is back. */
     fun unread(now: Instant): Int = rows.count { it.unread && !it.isSnoozed(now) }
@@ -61,6 +67,29 @@ data class ChatSpace(
 /** Every space of the account and its chats. */
 data class ChatList(val spaces: List<ChatSpace>) {
     val isEmpty: Boolean get() = spaces.all { it.rows.isEmpty() }
+
+    /**
+     * What each space is called among those of other organizations, by its id: "Acme / Design", or
+     * just the organization where the two share a name. Two organizations with one name get a number.
+     * Empty unless the unified inbox is on and there are several.
+     */
+    val origins: Map<String, String> by lazy {
+        val organizations = spaces.mapNotNull { it.organization }.associate { it.id to it.name }
+        if (organizations.size < 2) return@lazy emptyMap()
+        val taken = organizations.values.toMutableSet()
+        val next = HashMap<String, Int>()
+        val labels = organizations.mapValues { (_, name) ->
+            if (organizations.values.count { it == name } < 2) return@mapValues name
+            var n = next[name] ?: 1
+            while ("$name ($n)" in taken) n++
+            next[name] = n + 1
+            "$name ($n)"
+        }
+        spaces.associate { space ->
+            val label = labels[space.organization?.id]
+            space.spaceId to if (label != null && space.organization?.name != space.title) "$label / ${space.title}" else label ?: space.title
+        }
+    }
 
     /** How many chats of all spaces have something new. */
     fun unread(now: Instant): Int = spaces.sumOf { it.unread(now) }
@@ -129,6 +158,8 @@ data class ChatList(val spaces: List<ChatSpace>) {
                     rows = (bots + groups).sortedWith(ROW_ORDER),
                     sections = space.botSections.sortedBy { it.position }.map { ChatSection(it.id, it.name) },
                     isDefault = space.isDefault,
+                    organization = space.inboxOrganization?.let { SpaceOrganization(it.id, it.name) },
+                    hasGuests = space.hasGuests == true,
                 )
             })
         }

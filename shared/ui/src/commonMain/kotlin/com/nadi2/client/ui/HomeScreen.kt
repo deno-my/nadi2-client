@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -57,6 +58,8 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.currentClientKind
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.map
+import com.nadi2.client.data.auth.AppApiAccountAccess
+import com.nadi2.client.data.auth.AppApiAccountData
 import com.nadi2.client.data.auth.AppApiAccountSettings
 import com.nadi2.client.data.auth.SocialCredential
 import com.nadi2.client.data.auth.SocialProvider
@@ -64,6 +67,11 @@ import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactsApi
+import com.nadi2.client.data.billing.Referral
+import com.nadi2.client.data.bots.AvatarDesigner
+import com.nadi2.client.data.onboarding.FirstStep
+import com.nadi2.client.data.onboarding.checklist
+import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.ui.artifacts.ArtifactBots
 import com.nadi2.client.ui.artifacts.ArtifactsPage
 import com.nadi2.client.ui.artifacts.ArtifactsViewModel
@@ -143,6 +151,7 @@ import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_close
+import com.nadi2.client.ui.resources.settings_style_request
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.templates_add_from
 import com.nadi2.client.ui.templates.BotTemplatesFlow
@@ -280,6 +289,7 @@ fun HomeScreen(
         val api = AppsApi(session.appTransport())
         AppCards(AppsViewModel(AppsStore(api, appSignInMode { url -> runCatching { browser.openUri(url) }.isSuccess }), appsScope))
     }
+    val appSettings by settings.settings.collectAsStateWithLifecycle()
     val appLogos = remember(signedIn) {
         AppLogoPainters(AppLogos(AppsApi(session.appTransport()), platformFileCacheDisk() ?: MemoryFileCacheDisk()))
     }
@@ -295,6 +305,7 @@ fun HomeScreen(
         LocalProviderConnect provides connect,
         LocalAppCards provides appCards,
         LocalAppLogos provides appLogos,
+        LocalChatChoices provides appSettings.chat,
     ) {
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
@@ -335,12 +346,16 @@ private fun HomeContent(
         store.start()
         onDispose { store.stop() }
     }
+    // What opens the bot that draws the others, once the rest of the home is there to open it in.
+    val openDesigner = remember(signedIn) { arrayOfNulls<suspend (String) -> Boolean>(1) }
+    val shownSpaceId = { preferences.string(SPACE_KEY) }
     val settingsModel = viewModel {
         SettingsViewModel(
             settings,
             server = signedIn.config.host,
             loadAccount = {
-                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, timeZone = it.timezone) }
+                val inSeveral = (session.appApi().organizationsList() as? Nadi2Result.Success)?.value?.organizations.orEmpty().size > 1
+                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, id = it.userId, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies, chat.notificationSounds, chat.unifiedInbox.takeIf { inSeveral }) }) }
             },
             signOut = { session.signOut() },
             saveZone = { zone ->
@@ -348,26 +363,40 @@ private fun HomeContent(
                 if (saved) HomeNoticesViewModel.keep(preferences, TimeZone.currentSystemDefault().id, zone)
                 saved
             },
+            saveChat = { session.appApi().preferencesUpdate(PreferencesUpdateRequest(chatPreferences = PreferencesUpdateRequest.ChatPreferences(it.modelPicker, it.streamReplies, it.sounds, it.unifiedInbox))) is Nadi2Result.Success },
+            loadCustomStyle = {
+                serverRoutes(session.appTransport())?.contains(ServerRoute.AVATAR_DESIGNER) == true &&
+                    (AvatarDesigner(session.appTransport(shownSpaceId)).available() as? Nadi2Result.Success)?.value == true
+            },
+            designBots = { request -> (AvatarDesigner(session.appTransport(shownSpaceId)).create(request) as? Nadi2Result.Success)?.let { openDesigner[0]?.invoke(it.value) } == true },
+            saveLanguage = { session.appApi().preferencesUpdate(PreferencesUpdateRequest(locale = it.tag)) is Nadi2Result.Success },
         )
     }
     val settingsState by settingsModel.state.collectAsStateWithLifecycle()
     val account = settingsState.account
+    val browser = LocalUriHandler.current
     val accountModel = viewModel(key = "account") {
         // Changing the password starts the home over with a new token, so it opens where the person was.
         if (signedIn.passwordChanged) settingsModel.openPage(SettingsPage.ACCOUNT)
         AccountViewModel(
             AppApiAccountSettings(session.appTransport()),
-            googleAvailable = { SocialProvider.GOOGLE in social.providers && session.signInOptions().getOrNull()?.googleClientId != null },
-            askGoogle = {
+            linkable = { session.signInOptions().getOrNull()?.let { it.providers intersect social.providers }.orEmpty() },
+            ask = { provider ->
                 when (val options = session.signInOptions()) {
                     is Nadi2Result.Failure -> options
-                    is Nadi2Result.Success -> social.credential(SocialProvider.GOOGLE, options.value).map { it as? SocialCredential.Google }
+                    is Nadi2Result.Success -> social.credential(provider, options.value)
                 }
             },
             onNameChanged = settingsModel::readAccount,
             onPasswordChanged = session::onPasswordChanged,
             onDeleted = { session.onSessionRefused(signedIn.token) },
             passwordChanged = signedIn.passwordChanged,
+            access = AppApiAccountAccess(session.appTransport()),
+            devicePasskeys = social.passkeys,
+            dataApi = AppApiAccountData(session.appTransport()),
+            askToSignIn = session::signInAgain,
+            webUrl = signedIn.config.baseUrl.trimEnd('/'),
+            openUrl = { runCatching { browser.openUri(it) } },
         )
     }
     val noticesModel = viewModel {
@@ -378,11 +407,17 @@ private fun HomeContent(
             deviceZone = { TimeZone.currentSystemDefault().id },
             preferences = preferences,
             loadCredit = { session.appTransport().creditBalance().map { CreditStatus(it.balanceUsd, it.access, it.canManage == true, it.creditPurchasesEnabled) } },
+            loadPlan = { AppApiOnboarding(session.appTransport()).plan() },
         )
     }
     val notices by noticesModel.state.collectAsStateWithLifecycle()
     val window = LocalWindowInfo.current
-    LaunchedEffect(noticesModel) { snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it) noticesModel.returned() } }
+    LaunchedEffect(noticesModel) { snapshotFlow { window.isWindowFocused }.drop(1).collect {
+        if (it) {
+            noticesModel.returned()
+            settingsModel.returned()
+        }
+    } }
     // Add credit, from the low credit notice or a chat's credit card: the billing page, asking how much at once.
     var addCreditAsked by remember { mutableStateOf(0) }
     val addCredit: () -> Unit = { addCreditAsked++ }
@@ -393,17 +428,18 @@ private fun HomeContent(
         }
     }
     val providers = viewModel(key = "providers") { ProvidersViewModel(connect.repository) }
-    val browser = LocalUriHandler.current
     val state by store.state.collectAsStateWithLifecycle()
     val sidebar = viewModel { SidebarViewModel(preferences) }
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
     val splitWidths = viewModel { SplitWidthsViewModel(preferences) }
     val splitWidthsState by splitWidths.state.collectAsStateWithLifecycle()
-    var destination by remember { mutableStateOf(if (signedIn.passwordChanged) Destination.SETTINGS else initialDestination) }
+    var destination by remember { mutableStateOf(if (signedIn.passwordChanged || signedIn.redeeming != null) Destination.SETTINGS else initialDestination) }
     var openChat by remember { mutableStateOf<ChatRow?>(null) }
     // The space whose chats show, kept between launches, and the chat left open in each of the others.
     var shownSpace by remember { mutableStateOf(preferences.string(SPACE_KEY)) }
     val leftOpen = remember { HashMap<String?, ChatRow?>() }
+    // With the unified inbox on, its "All" tab is the one chosen until the person picks a space.
+    var allChats by remember { mutableStateOf(true) }
     // Asked for each time, as commands are heard by a composition long past.
     fun spaceNow() = state.list.spaces.let { all -> all.firstOrNull { it.spaceId == shownSpace } ?: all.firstOrNull { it.isCurrent } ?: all.firstOrNull() }
     val space = spaceNow()
@@ -415,6 +451,11 @@ private fun HomeContent(
             shownSpace = id
             preferences.setString(SPACE_KEY, id)
         }
+    }
+    // From the tabs: a space, or null for "All".
+    val selectSpace: (String?) -> Unit = { id ->
+        allChats = id == null
+        showSpace(id)
     }
     // A chat opens in its own space.
     val openRow: (ChatRow) -> Unit = { row ->
@@ -450,7 +491,23 @@ private fun HomeContent(
             sale = sale,
             openUrl = { runCatching { browser.openUri(it) } },
             loadCatalog = { botsIn(spaceNow()?.spaceId).models().getOrNull() },
-        )
+            address = AddressCheck(
+                send = { session.sendSignInCode(settingsModel.state.value.account.email.orEmpty()) },
+                verify = { code, redeeming -> session.verifyToRedeem(settingsModel.state.value.account.email.orEmpty(), code, redeeming) },
+            ),
+        ).also { model ->
+            // Verifying the address started the home over with a new token, so it goes on where the person was.
+            signedIn.redeeming?.let {
+                model.redeemOnOpening(it)
+                settingsModel.openPage(SettingsPage.BILLING)
+            }
+        }
+    }
+    // Resubscribe, from a chat whose bots are paused.
+    val openBilling: () -> Unit = {
+        billing.back()
+        settingsModel.openPage(SettingsPage.BILLING)
+        destination = Destination.SETTINGS
     }
     LaunchedEffect(purchases) {
         if (purchases > 0) {
@@ -594,6 +651,7 @@ private fun HomeContent(
             onOpenBot = { id -> state.list.botRow(id)?.let(openRow) },
             knownBots = remember(state.list, row.spaceId) { state.list.botsOf(row.spaceId) },
             onAddCredit = if (notices.canAddCredit) addCredit else null,
+            onResubscribe = if (notices.canManagePlan) openBilling else null,
             draft = drafts.of(row),
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
@@ -620,6 +678,8 @@ private fun HomeContent(
         scope.launch { store.refresh() }
         archived.onDeleted(botId)
     }
+    // The bot whose profile opens with its routines, from the first things to do.
+    var routinesOf by remember { mutableStateOf<String?>(null) }
     val profile: @Composable (String, Boolean, Modifier) -> Unit = { botId, wide, modifier ->
         BotProfilePane(
             botsIn(state.list.botRow(botId)?.spaceId),
@@ -629,6 +689,8 @@ private fun HomeContent(
             onChanged = { scope.launch { store.refresh() } },
             onArchived = { onArchived(botId) },
             openEdit = editBot == botId,
+            openRoutines = routinesOf == botId,
+            onRoutinesOpened = { routinesOf = null },
             onEditOpened = { editBot = null },
             routineChanges = store.routineChanges,
             onOpenRun = { groupId, messageId ->
@@ -675,7 +737,7 @@ private fun HomeContent(
     val searchFocus = remember { FocusRequester() }
     var focusSearch by remember { mutableStateOf(0) }
     // Chat news becomes a system notification while the app is in the background.
-    LaunchedEffect(store, notifications) { notifications.deliver(store.alerts) }
+    LaunchedEffect(store, notifications) { notifications.deliver(store.alerts) { settingsModel.state.value.account.chat?.sounds ?: true } }
     // The app icon counts the unread chats of every space. A snoozed chat joins them as it comes back.
     LaunchedEffect(store, notifications) {
         val minutes = flow { while (true) { emit(Unit); delay(1.minutes) } }
@@ -703,6 +765,7 @@ private fun HomeContent(
                 }
                 AppCommand.Settings -> destination = Destination.SETTINGS
                 is AppCommand.ShowSpace -> store.state.value.list.spaces.getOrNull(command.index)?.let {
+                    allChats = false
                     showSpace(it.spaceId)
                     destination = Destination.CHATS
                 }
@@ -720,12 +783,62 @@ private fun HomeContent(
             }
         }
     }
+    // The first things to do in a new account, read again as the person moves about.
+    val started = remember(signedIn, account.id) { account.id?.let { GetStarted(preferences, it) { session.appTransport().checklist() } } }
+    LaunchedEffect(started, routes, destination, openChat?.key, newBot, profileBot) { if (ServerRoute.CHECKLIST in routes) started?.refresh() }
+    LaunchedEffect(started) { snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it && ServerRoute.CHECKLIST in routes) started?.refresh() } }
+    val firstSteps: @Composable () -> Unit = {
+        val steps = started?.state?.collectAsStateWithLifecycle()?.value ?: GetStartedState()
+        // The bot whose chat is open, or the first there is.
+        fun bot() = openChat?.takeIf { it.kind == ChatRow.Kind.BOT } ?: space?.rows?.firstOrNull { it.kind == ChatRow.Kind.BOT }
+        val offerKey = "passkeyOffer.dismissed.${account.id}"
+        var closed by remember(account.id) { mutableStateOf(preferences.boolean(offerKey) == true) }
+        val accountState by accountModel.state.collectAsStateWithLifecycle()
+        LaunchedEffect(account.id) { if (!closed && account.id != null && social.passkeys != null) accountModel.load() }
+        if (accountState.offersPasskey && !closed) PasskeyOffer(accountState, accountModel::addPasskey, onDismiss = {
+            preferences.setBoolean(offerKey, true)
+            closed = true
+        }, modifier = Modifier.padding(horizontal = if (Nadi2Theme.isDesktop) 9.dp else Nadi2Spacing.lg, vertical = Nadi2Spacing.sm))
+        GetStartedCard(steps, onFold = { started?.fold() }, onDismiss = { started?.dismiss() }, onStep = { step ->
+            when (step) {
+                FirstStep.MESSAGE -> bot()?.let(openRow)
+                FirstStep.APP -> destination = Destination.CONNECT
+                FirstStep.ROUTINE -> bot()?.let {
+                    openRow(it)
+                    routinesOf = it.id
+                    profileBot = it.id
+                }
+                FirstStep.SECOND_BOT -> openNewBot()
+            }
+        }, modifier = Modifier.padding(horizontal = if (Nadi2Theme.isDesktop) 9.dp else Nadi2Spacing.lg, vertical = Nadi2Spacing.sm))
+    }
+    // The person's link for a friend, read again each time the place that offers it opens.
+    var referral by remember { mutableStateOf<Referral?>(null) }
+    var inviting by remember { mutableStateOf(false) }
+    val readReferral: () -> Unit = {
+        if (ServerRoute.REFERRAL in routes) scope.launch { (AppApiBilling(session.appTransport()).referral() as? Nadi2Result.Success)?.let { referral = it.value } }
+    }
+    LaunchedEffect(routes, destination == Destination.SETTINGS) { readReferral() }
+    val invite: (() -> Unit)? = if (referral != null) ({ inviting = true }) else null
+    val designRequest = stringResource(Res.string.settings_style_request)
+    SideEffect {
+        openDesigner[0] = { botId ->
+            store.refresh()
+            // The web leaves the request to send, or to say more in first.
+            store.state.value.list.botRow(botId)?.let { row ->
+                drafts.of(row).text.setTextAndPlaceCursorAtEnd(designRequest)
+                openRow(row)
+                profileBot = null
+                destination = Destination.CHATS
+            } != null
+        }
+    }
     val settingsPage: @Composable () -> Unit = {
         val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = {
             usage.turnTo(UsagePage.CREDIT)
             destination = Destination.USAGE
         })
-        SettingsScreen(settingsModels, space?.spaceId)
+        SettingsScreen(settingsModels, space?.spaceId, onClose = { destination = Destination.CHATS })
     }
 
     // "+ Provider" on a computer leads here, and what the New bot form holds is kept.
@@ -794,6 +907,27 @@ private fun HomeContent(
                             if (it == Destination.SETTINGS && destination != Destination.SETTINGS) settingsModel.openPage(SettingsPage.GENERAL)
                             destination = it
                         },
+                        usage = usageState,
+                        menu = AccountMenuActions(
+                            onOpen = {
+                                usage.readLimits()
+                                readReferral()
+                            },
+                            onInvite = invite,
+                            onCredit = {
+                                settingsModel.openPage(SettingsPage.BILLING)
+                                destination = Destination.SETTINGS
+                            },
+                            onUsage = {
+                                usage.turnTo(UsagePage.ACTIVITY)
+                                destination = Destination.USAGE
+                            },
+                            onSettings = {
+                                if (destination != Destination.SETTINGS) settingsModel.openPage(SettingsPage.GENERAL)
+                                destination = Destination.SETTINGS
+                            },
+                            onSignOut = settingsModel::requestSignOut,
+                        ),
                     )
                     val page = Modifier.weight(1f).fillMaxHeight()
                     // The chat list and the chat, or the Settings sections and the page: one panel, split by a line that can be dragged.
@@ -842,7 +976,9 @@ private fun HomeContent(
                                         onNewBot = openNewBot,
                                         onFromTemplate = openTemplates,
                                         spaceId = space?.spaceId,
-                                        onSelectSpace = showSpace,
+                                        onSelectSpace = selectSpace,
+                                        allChats = allChats,
+                                        compact = settingsState.density == ListDensity.COMPACT,
                                         selected = open?.key,
                                         onOpenChat = showChat,
                                         searchFocus = searchFocus,
@@ -858,6 +994,7 @@ private fun HomeContent(
                                         onCleared = onCleared,
                                         onDelete = { deleting = it },
                                         banner = banner,
+                                        bottom = firstSteps,
                                     )
                                 }
                             },
@@ -923,7 +1060,8 @@ private fun HomeContent(
                             onNewBot = openNewBot,
                             onFromTemplate = openTemplates,
                             spaceId = space?.spaceId,
-                            onSelectSpace = showSpace,
+                            onSelectSpace = selectSpace,
+                            allChats = allChats,
                             account = account,
                             onOpenSettings = {
                                 settingsModel.closePage()
@@ -943,6 +1081,7 @@ private fun HomeContent(
                             onCleared = onCleared,
                             onDelete = { deleting = it },
                             banner = banner,
+                            bottom = firstSteps,
                         )
                     },
                 )
@@ -983,7 +1122,7 @@ private fun HomeContent(
                 // A saved page open in the chat goes back to the chat first.
                 swipes = pages?.request == null || phonePages.last().id != open?.key,
             )
-            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }) {
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite) {
                 PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
             }
             // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.
@@ -992,6 +1131,7 @@ private fun HomeContent(
     }
 
     SignOutQuestion(settingsModel, settingsState)
+    referral?.takeIf { inviting }?.let { InviteFriend(it, onDismiss = { inviting = false }) }
     ZoneDialog(notices, noticesModel::switchZone, noticesModel::keepZone)
     deleting?.let { row ->
         DeleteBotDialog(
@@ -1101,6 +1241,8 @@ private fun OpenChat(
     knownBots: List<ChatMember> = emptyList(),
     /** Opens the billing page to add credit; null for someone who does not manage billing. */
     onAddCredit: (() -> Unit)? = null,
+    /** Opens the billing page to take the plan again; null for someone who does not manage billing. */
+    onResubscribe: (() -> Unit)? = null,
     /** Reads and changes the bot's models; null when the chat is only read. */
     bots: BotRepository? = null,
     commands: AppCommands? = null,
@@ -1152,6 +1294,7 @@ private fun OpenChat(
                                 onOpenBot = onOpenBot,
                                 knownBots = knownBots,
                                 onAddCredit = onAddCredit,
+                                onResubscribe = onResubscribe,
                                 jumpRequest = jumpRequest,
                                 onJumpHandled = onJumpHandled,
                                 onConnectApp = { message, card -> appCards?.connect(card.appId, message.botId ?: row.target.botId, message.id) },
@@ -1186,7 +1329,8 @@ private fun WithBotModels(
     commands: AppCommands?,
     content: @Composable (modelButton: @Composable () -> Unit, modelMenu: @Composable () -> Unit, modelNotice: String?) -> Unit,
 ) {
-    if (bots == null || row.kind != ChatRow.Kind.BOT) {
+    // Turned off in Settings, its shortcuts go with it.
+    if (bots == null || row.kind != ChatRow.Kind.BOT || !LocalChatChoices.current.modelPicker) {
         content({}, {}, null)
         return
     }

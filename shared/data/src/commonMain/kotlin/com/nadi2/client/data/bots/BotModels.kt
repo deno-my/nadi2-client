@@ -3,6 +3,9 @@ package com.nadi2.client.data.bots
 /** The most backups a bot can have, as the server allows (`MAX_BOT_MODEL_FALLBACKS`). */
 const val MAX_BACKUP_MODELS: Int = 5
 
+/** The most backups one of the default models can have, as the server allows. */
+const val MAX_ROLE_BACKUPS: Int = 10
+
 /** A model a bot is set to: the main one or a backup. */
 data class BotModel(
     val provider: String,
@@ -37,18 +40,21 @@ data class BotModels(
     val backups: List<BotModel> = emptyList(),
     /** The thinking level of a bot that follows the default. */
     val defaultThinking: String? = null,
+    val maxBackups: Int = MAX_BACKUP_MODELS,
+    /** Something runs without a [main], so backups can stand behind it: the server's own model for one of the default models. */
+    val runsWithoutMain: Boolean = false,
 ) {
     val followsDefault: Boolean get() = main == null
 
     val thinking: String? get() = if (main == null) defaultThinking else main.thinking
 
-    val canAddBackup: Boolean get() = main != null && backups.size < MAX_BACKUP_MODELS
+    val canAddBackup: Boolean get() = (main != null || runsWithoutMain) && backups.size < maxBackups
 
     /** What a save sends: the main model, then the backups. Empty puts the bot back on the default. */
     val toSave: List<BotModel> get() = if (main == null) emptyList() else listOf(main) + backups
 
     /** True when [model] is the main model or a backup. */
-    operator fun contains(model: BotModel): Boolean = toSave.any { it.sameModel(model) }
+    operator fun contains(model: BotModel): Boolean = (listOfNotNull(main) + backups).any { it.sameModel(model) }
 
     /**
      * [model] becomes the main model and the backups stay. If it was a backup it leaves them and
@@ -62,9 +68,10 @@ data class BotModels(
         }
         val at = backups.indexOfFirst { it.sameModel(model) }
         val payer = if (model.namesPayer) model else backups.getOrNull(at) ?: model
-        return BotModels(
+        return copy(
             main = model.paidAs(payer).copy(thinking = null),
             backups = backups.filterIndexed { index, _ -> index != at },
+            defaultThinking = null,
         )
     }
 

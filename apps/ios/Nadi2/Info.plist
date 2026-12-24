@@ -26,6 +26,9 @@
 	<!-- Never shown: pictures are chosen in the system picker, which needs no permission. App Store Connect can ask for this text because the app links the photo classes. -->
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose pictures to send in a chat or to use for a bot.</string>
+	<!-- Turns passkeys on in the app. Goes with the associated domain in Nadi2.entitlements. -->
+	<key>NadiPasskeyDomain</key>
+	<string>nadi.bot</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- Lets a development build reach a Nadi2 server on this Mac over http (127.0.0.1, localhost). -->

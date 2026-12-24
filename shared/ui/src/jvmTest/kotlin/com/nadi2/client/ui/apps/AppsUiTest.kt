@@ -44,7 +44,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.http.content.OutgoingContent
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -81,7 +81,7 @@ class AppsUiTest {
 
     /** A made-up App API with [accounts], and the requests it saw with their bodies. */
     private inner class Server(var accounts: List<String> = emptyList(), val refuseKey: Boolean = false, val catalog: String = this@AppsUiTest.catalog) {
-        val requests: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val requests: MutableList<String> = CopyOnWriteArrayList()
         val api = AppsApi(
             AppApiTransport(
                 Nadi2Config("https://example.test"), { "t" },

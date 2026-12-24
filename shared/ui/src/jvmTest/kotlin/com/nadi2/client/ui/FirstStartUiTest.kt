@@ -102,7 +102,7 @@ class FirstStartUiTest {
         model = false
         app {
             waitFor("Nadi")
-            assertTrue(calls.none { "onboarding" in it })
+            assertTrue(calls.none { "onboarding" in it && !it.endsWith("/checklist") })
             assertEquals(true, preferences.boolean(ONBOARDED))
         }
     }

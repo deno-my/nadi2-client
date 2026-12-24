@@ -4,15 +4,18 @@ import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.Appearance
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
+import com.nadi2.client.data.settings.ChatChoices
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 
 private val AINA = Account("Aina Rahman", "aina@example.com", "127.0.0.1:3100")
 
@@ -25,7 +28,9 @@ class SettingsViewModelTest {
         loadAccount: suspend () -> Account? = { AINA },
         signOut: suspend () -> Unit = { signOuts++ },
         saveZone: suspend (String) -> Boolean = { true },
-    ) = SettingsViewModel(store, "127.0.0.1:3100", loadAccount, signOut, saveZone, backgroundScope)
+        saveLanguage: suspend (AppLanguage) -> Boolean = { true },
+        saveChat: suspend (AccountChat) -> Boolean = { true },
+    ) = SettingsViewModel(store, "127.0.0.1:3100", loadAccount, signOut, saveZone, saveLanguage, saveChat, { "Asia/Kuala_Lumpur" }, backgroundScope)
 
     @Test
     fun showsTheServerUntilTheAccountLoads() = runTest {
@@ -73,6 +78,120 @@ class SettingsViewModelTest {
         assertEquals(AppLanguage.MALAY, vm.state.value.language)
         assertEquals("dark", prefs.string(AppSettingsStore.KEY_APPEARANCE))
         assertEquals("ms", prefs.string(AppSettingsStore.KEY_LANGUAGE))
+    }
+
+    @Test
+    fun theLanguageIsSavedToTheAccount() = runTest {
+        val saved = mutableListOf<AppLanguage>()
+        var works = false
+        val vm = model(loadAccount = { AINA.copy(language = "en") }, saveLanguage = { saved += it; works })
+        runCurrent()
+        // The account has it already.
+        assertEquals(emptyList(), saved)
+        vm.setLanguage(AppLanguage.MALAY)
+        runCurrent()
+        assertEquals(listOf(AppLanguage.MALAY), saved)
+        // It failed, so it is sent again on coming back, until it is saved.
+        works = true
+        vm.returned()
+        runCurrent()
+        vm.returned()
+        runCurrent()
+        assertEquals(listOf(AppLanguage.MALAY, AppLanguage.MALAY), saved)
+    }
+
+    @Test
+    fun theAccountGetsTheLanguageTheAppIsIn() = runTest {
+        val saved = mutableListOf<AppLanguage>()
+        model(loadAccount = { AINA }, saveLanguage = { saved += it; true })
+        model(loadAccount = { AINA.copy(language = "ms") }, saveLanguage = { saved += it; true })
+        runCurrent()
+        assertEquals(listOf(AppLanguage.ENGLISH, AppLanguage.ENGLISH), saved)
+    }
+
+    @Test
+    fun aLanguageThisAppIsNotWrittenInStaysUntilOneIsChosen() = runTest {
+        val saved = mutableListOf<AppLanguage>()
+        val vm = model(loadAccount = { AINA.copy(language = "de") }, saveLanguage = { saved += it; true })
+        runCurrent()
+        assertEquals(emptyList(), saved)
+        vm.setLanguage(AppLanguage.ENGLISH)
+        runCurrent()
+        assertEquals(listOf(AppLanguage.ENGLISH), saved)
+    }
+
+    @Test
+    fun theAccountsChatSwitchesComeFromItAndAreSavedToIt() = runTest {
+        val saved = mutableListOf<AccountChat>()
+        val vm = model(loadAccount = { AINA.copy(chat = AccountChat(streamReplies = false)) }, saveChat = { saved += it; true })
+        runCurrent()
+        assertEquals(ChatChoices(streamReplies = false), vm.state.value.chat)
+
+        vm.setChat(vm.state.value.chat.copy(modelPicker = false))
+        vm.setChat(vm.state.value.chat.copy(toolActivity = false))
+        vm.setChat(vm.state.value.chat.copy(enterSends = false))
+        runCurrent()
+        assertEquals(listOf(AccountChat(modelPicker = false)), saved)
+        assertEquals(ChatChoices(enterSends = false, modelPicker = false, streamReplies = false, toolActivity = false), AppSettingsStore(prefs, "en").settings.value.chat)
+    }
+
+    @Test
+    fun aChatSwitchThatCouldNotBeSavedGoesBack() = runTest {
+        val vm = model(loadAccount = { AINA.copy(chat = AccountChat()) }, saveChat = { false })
+        runCurrent()
+        vm.setChat(vm.state.value.chat.copy(streamReplies = false))
+        assertFalse(vm.state.value.chatFailed)
+        runCurrent()
+        assertTrue(vm.state.value.chatFailed)
+        assertTrue(vm.state.value.chat.streamReplies)
+    }
+
+    @Test
+    fun theSoundAndTheInboxAreTheAccountsAndGoBackWhenNotSaved() = runTest {
+        val saved = mutableListOf<AccountChat>()
+        val vm = model(loadAccount = { AINA.copy(chat = AccountChat(sounds = true, unifiedInbox = false)) }, saveChat = { saved += it; it.sounds != null })
+        runCurrent()
+        vm.setSounds(false)
+        vm.setUnifiedInbox(true)
+        assertEquals(AccountChat(sounds = false, unifiedInbox = true), vm.state.value.account.chat)
+        runCurrent()
+        assertEquals(listOf(AccountChat(sounds = false), AccountChat(unifiedInbox = true)), saved)
+        assertEquals(AccountChat(sounds = false, unifiedInbox = false), vm.state.value.account.chat)
+        assertFalse(vm.state.value.soundsFailed)
+        assertTrue(vm.state.value.inboxFailed)
+    }
+
+    @Test
+    fun aSwitchChangedWhileTheAccountIsReadStays() = runTest {
+        val me = CompletableDeferred<Account?>()
+        val vm = model(loadAccount = { me.await() })
+        runCurrent()
+        vm.setChat(vm.state.value.chat.copy(modelPicker = false))
+        me.complete(AINA.copy(chat = AccountChat(modelPicker = true)))
+        runCurrent()
+        assertFalse(vm.state.value.chat.modelPicker)
+    }
+
+    @Test
+    fun aServerThatKeepsNoSwitchesLeavesThemOnTheDevice() = runTest {
+        val saved = mutableListOf<AccountChat>()
+        val vm = model(saveChat = { saved += it; false })
+        runCurrent()
+        vm.setChat(vm.state.value.chat.copy(modelPicker = false))
+        runCurrent()
+        assertEquals(emptyList(), saved)
+        assertFalse(vm.state.value.chat.modelPicker)
+    }
+
+    @Test
+    fun theDevicesZoneIsOfferedWhileTheAccountHasAnother() = runTest {
+        val vm = model(loadAccount = { AINA.copy(timeZone = "Asia/Tokyo") })
+        assertNull(vm.state.value.otherZone)
+        runCurrent()
+        assertEquals("Asia/Kuala_Lumpur", vm.state.value.otherZone)
+        vm.setTimeZone("Asia/Kuala_Lumpur")
+        runCurrent()
+        assertNull(vm.state.value.otherZone)
     }
 
     @Test
@@ -222,5 +341,24 @@ class PhoneSettingsRowTest {
             mapOf(PhoneSettingsRow.USAGE to SettingsPage.USAGE, PhoneSettingsRow.ARTIFACTS to SettingsPage.ARTIFACTS, PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS, PhoneSettingsRow.BILLING to SettingsPage.BILLING, PhoneSettingsRow.PROFILE to SettingsPage.ACCOUNT),
             PhoneSettingsRow.entries.mapNotNull { row -> row.page?.let { row to it } }.toMap(),
         )
+    }
+
+    @Test
+    fun aBotStyleTriedAgainAsksForTheSameBot() = runTest {
+        val asked = mutableListOf<String>()
+        var works = false
+        val model = SettingsViewModel(
+            AppSettingsStore(InMemoryLocalPreferences(), null), "nadi2.test", loadAccount = { null }, signOut = {},
+            loadCustomStyle = { true }, designBots = { asked += it; works }, scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
+        )
+        assertEquals(true, model.state.value.customStyle)
+        model.makeCustomStyle()
+        assertEquals(true, model.state.value.styleFailed)
+        works = true
+        model.makeCustomStyle()
+        model.makeCustomStyle()
+        assertEquals(asked[0], asked[1])
+        assertEquals(2, asked.toSet().size)
+        assertEquals(false, model.state.value.styleFailed)
     }
 }

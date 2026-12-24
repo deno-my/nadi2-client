@@ -27,6 +27,8 @@ sealed interface SessionState {
         val token: String,
         /** The token took the place of another one, as a new password ends every sign-in before it. */
         val passwordChanged: Boolean = false,
+        /** The credit code to go on with, now that the account's address is verified. */
+        val redeeming: String? = null,
     ) : SessionState {
         override fun toString(): String = "SignedIn(server=${config.baseUrl})"
         override fun equals(other: Any?): Boolean = other is SignedIn && other.config == config && other.token == token
@@ -116,6 +118,19 @@ class SessionManager(
         }
     }
 
+    /**
+     * Has the person sign in again in the browser, for what asks who is there; null when they changed
+     * their mind. It signs this app in to nothing: the server only takes it as a proof for this session.
+     */
+    suspend fun signInAgain(): Nadi2Result<SignedInAgain?> {
+        val pkce = Pkce.create()
+        return withAuth { auth ->
+            val callback = browser.authenticate { redirectUri -> auth.authorizeUrl(pkce, redirectUri, confirm = true) } ?: return@withAuth Nadi2Result.Success(null)
+            if ("error=access_denied" in callback.url) return@withAuth Nadi2Result.Success(null)
+            Nadi2AuthApi.codeFromCallback(callback.url, callback.redirectUri, pkce.state).map { SignedInAgain(it, pkce.verifier, callback.redirectUri) }
+        }
+    }
+
     /** The ways in that the server has. */
     suspend fun signInOptions(): Nadi2Result<SignInOptions> = withAccounts { it.options() }
 
@@ -125,6 +140,22 @@ class SessionManager(
 
     /** Signs in, or up the first time, with what Apple or Google gave. */
     suspend fun signInWith(credential: SocialCredential): Nadi2Result<SignInStep> = enter { it.signInWith(credential) }
+
+    suspend fun sendSignInCode(email: String): Nadi2Result<Unit> = withAccounts { it.sendCode(email.trim()) }
+
+    suspend fun signInWithCode(email: String, code: String): Nadi2Result<SignInStep> = enter { it.signInWithCode(email.trim(), code) }
+
+    /** Signs in with a passkey the person chooses in [passkeys]; null when they changed their mind. */
+    suspend fun signInWithPasskey(passkeys: DevicePasskeys): Nadi2Result<SignInStep>? {
+        val challenge = when (val asked = withAccounts { it.passkeyChallenge() }) {
+            is Nadi2Result.Failure -> return asked
+            is Nadi2Result.Success -> asked.value
+        }
+        return when (val signed = passkeys.sign(challenge.options)) {
+            is Nadi2Result.Failure -> signed
+            is Nadi2Result.Success -> signed.value?.let { answer -> enter { it.signInWithPasskey(challenge.ceremony, answer) } }
+        }
+    }
 
     suspend fun requestPasswordReset(email: String, redirectTo: String?): Nadi2Result<Unit> = withAccounts { it.requestPasswordReset(email.trim(), redirectTo) }
 
@@ -178,6 +209,25 @@ class SessionManager(
         val signedIn = state.value as? SessionState.SignedIn ?: return
         guard { tokens.saveToken(signedIn.config, token) }
         mutableState.value = SessionState.SignedIn(signedIn.config, token, passwordChanged = true)
+    }
+
+    /**
+     * Verifies the account's own [email] with the [code] sent to it, then goes on redeeming the credit
+     * code [redeeming]. The server ends every sign-in from before that, this one too, and gives a new one.
+     */
+    suspend fun verifyToRedeem(email: String, code: String, redeeming: String): Nadi2Result<Unit> {
+        val signedIn = state.value as? SessionState.SignedIn ?: return Nadi2Result.Failure(Nadi2Error.Unexpected(""))
+        return when (val answer = withAccounts { it.signInWithCode(email.trim(), code) }) {
+            is Nadi2Result.Failure -> answer
+            is Nadi2Result.Success -> when (val step = answer.value) {
+                SignInAnswer.VerifyEmail -> Nadi2Result.Failure(Nadi2Error.Unexpected(""))
+                is SignInAnswer.Token -> {
+                    guard { tokens.saveToken(signedIn.config, step.token) }
+                    mutableState.value = SessionState.SignedIn(signedIn.config, step.token, redeeming = redeeming)
+                    Nadi2Result.Success(Unit)
+                }
+            }
+        }
     }
 
     /** A client for the App API on the current server, sending the current token. */

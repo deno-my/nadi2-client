@@ -47,11 +47,13 @@ class SpaceModelsViewModelTest {
         model.setMain(ModelRole.MAIN, Opus)
         model.setThinking(ModelRole.MAIN, "high")
         assertEquals(BotModel("anthropic", "opus", thinking = "high", creditOfferingId = "o2"), model.chosen().main)
-        // Medium is the model's own level, so it is not saved as a choice.
+        // A level is kept even when the model starts at it; only Default leaves it to the model.
         model.setThinking(ModelRole.MAIN, "medium")
+        assertEquals("medium", roles.saves.last().second.main?.thinking)
+        model.setThinking(ModelRole.MAIN, null)
         assertEquals(null, roles.saves.last().second.main?.thinking)
         assertEquals(listOf(OnHaiku, OnSol), model.chosen().backups)
-        assertEquals(3, mainChanges)
+        assertEquals(4, mainChanges)
     }
 
     @Test
@@ -126,6 +128,19 @@ class SpaceModelsViewModelTest {
     }
 
     @Test
+    fun clearsTheImageModelAndPutsItBackWhenRefused() = runTest {
+        val model = model()
+        model.setMedia(MediaKind.IMAGE, null)
+        assertEquals(null, model.state.value.media?.image?.chosen)
+        assertEquals(null, roles.shownMedia.image.chosen)
+        model.setMedia(MediaKind.IMAGE, roles.image)
+        roles.failure = Nadi2Error.Unexpected("")
+        model.setMedia(MediaKind.IMAGE, null)
+        assertEquals(roles.image, model.state.value.media?.image?.chosen)
+        assertTrue(model.state.value.mediaNotice != null)
+    }
+
+    @Test
     fun nothingIsClearedBeforeItIsConfirmed() = runTest {
         val model = model()
         assertEquals(listOf(writer, researcher), model.state.value.ownModels)
@@ -146,6 +161,33 @@ class SpaceModelsViewModelTest {
         assertEquals(OwnModelsResult(2, emptyList()), model.state.value.result)
         assertTrue(model.state.value.ownModels.isEmpty())
         assertFalse(model.state.value.confirming || model.state.value.busy)
+    }
+
+    @Test
+    fun aNewMainModelNamesTheBotsThatKeepTheirOwnAndMovesThemWhenAsked() = runTest {
+        val model = model()
+        model.setThinking(ModelRole.MAIN, "high")
+        model.removeFallback(ModelRole.MAIN, 0)
+        assertTrue(model.state.value.keepOwn.isEmpty())
+        model.setMain(ModelRole.MAIN, Opus)
+        assertEquals(listOf(writer, researcher), model.state.value.keepOwn)
+        assertTrue(cleared.isEmpty())
+        model.useMainModel()
+        assertEquals(listOf<Pair<String?, String>>("personal" to "w", "personal" to "r"), cleared)
+        assertTrue(model.state.value.keepOwn.isEmpty() && model.state.value.ownModels.isEmpty())
+        assertEquals(OwnModelsResult(2, emptyList()), model.state.value.result)
+    }
+
+    @Test
+    fun nobodyIsNamedWhenEveryBotFollowsOrTheChangeIsRefused() = runTest {
+        val model = model()
+        roles.failure = Nadi2Error.Unexpected("")
+        model.setMain(ModelRole.MAIN, Opus)
+        assertTrue(model.state.value.keepOwn.isEmpty())
+        roles.failure = null
+        bots["personal"] = emptyList()
+        model.setMain(ModelRole.MAIN, Opus)
+        assertTrue(model.state.value.keepOwn.isEmpty())
     }
 
     @Test

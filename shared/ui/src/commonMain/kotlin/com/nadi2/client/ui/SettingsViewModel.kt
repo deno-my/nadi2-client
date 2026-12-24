@@ -2,6 +2,11 @@ package com.nadi2.client.ui
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import com.nadi2.client.data.settings.AppLanguage
+import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.data.settings.Appearance
+import com.nadi2.client.data.settings.ChatChoices
+import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_usage
@@ -9,10 +14,8 @@ import com.nadi2.client.ui.resources.settings_account
 import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_general
 import com.nadi2.client.ui.resources.settings_models
-import org.jetbrains.compose.resources.StringResource
-import com.nadi2.client.data.settings.AppLanguage
-import com.nadi2.client.data.settings.AppSettingsStore
-import com.nadi2.client.data.settings.Appearance
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +26,21 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.TimeZone
+import org.jetbrains.compose.resources.StringResource
+
+/** The chat switches kept in the account. Null in one says it was never chosen, or, when saving, that it stays. */
+@Immutable
+data class AccountChat(
+    val modelPicker: Boolean? = null,
+    val streamReplies: Boolean? = null,
+    /** Alerts that need attention make a sound. Null in one read says the server does not keep it. */
+    val sounds: Boolean? = null,
+    /** The chat list shows every organization's chats together. Null in one read says there is nothing to put together. */
+    val unifiedInbox: Boolean? = null,
+)
 
 /** Who is signed in, as far as the app knows yet. */
 @Immutable
@@ -34,6 +52,12 @@ data class Account(
     val pictureUrl: String? = null,
     /** The zone the bots tell the time in (`Asia/Kuala_Lumpur`); null when none is saved. */
     val timeZone: String? = null,
+    /** The language its emails are in, as a tag; null when none is saved. */
+    val language: String? = null,
+    /** The chat switches the account keeps; null when the server keeps none. */
+    val chat: AccountChat? = null,
+    /** The person's id; null until the server answers. */
+    val id: String? = null,
 ) {
     val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: email ?: server
 }
@@ -61,6 +85,9 @@ enum class SettingsPage(val title: StringResource) {
 /** A computer's sections, in the order listed. */
 val DesktopSettingsPages: List<SettingsPage> = SettingsPage.entries - setOf(SettingsPage.ACCOUNT, SettingsPage.USAGE, SettingsPage.ARTIFACTS)
 
+/** A page over a phone's General. */
+enum class GeneralPage { LANGUAGE, TIME_ZONE }
+
 /** Everything the Settings screen shows. */
 @Immutable
 data class SettingsUiState(
@@ -84,7 +111,26 @@ data class SettingsUiState(
     val signingOut: Boolean = false,
     /** The account did not take the chosen time zone, so the one before is back. */
     val zoneFailed: Boolean = false,
+    /** The zone this device is in. */
+    val deviceZone: String? = null,
+    /** The page open over a phone's General. */
+    val generalPage: GeneralPage? = null,
+    val chat: ChatChoices = ChatChoices(),
+    /** The account did not take a chat switch, so it is back as it was. */
+    val chatFailed: Boolean = false,
+    /** The same for the sound of alerts. */
+    val soundsFailed: Boolean = false,
+    /** The same for the unified inbox. */
+    val inboxFailed: Boolean = false,
+    val density: ListDensity = ListDensity.COMFORTABLE,
+    /** A bot can draw matching pictures for the others. */
+    val customStyle: Boolean = false,
+    val stylingBots: Boolean = false,
+    val styleFailed: Boolean = false,
 ) {
+    /** This device's zone, to switch the account to; null while it has it, or when none was read yet. */
+    val otherZone: String? get() = deviceZone?.takeIf { account.timeZone != null && it != account.timeZone }
+
     /** The section a computer shows beside the list. */
     val shownPage: SettingsPage get() = openPage?.takeIf { it in pages } ?: pages.first()
 }
@@ -103,35 +149,163 @@ class SettingsViewModel(
     private val signOut: suspend () -> Unit,
     /** Saves the time zone to the account, and answers whether it did. */
     private val saveZone: suspend (zone: String) -> Boolean = { false },
+    /** Saves the app's language to the account, which its emails are written in, and answers whether it did. */
+    private val saveLanguage: suspend (AppLanguage) -> Boolean = { false },
+    /** Saves a chat switch to the account, and answers whether it did. */
+    private val saveChat: suspend (AccountChat) -> Boolean = { false },
+    private val deviceZone: () -> String = { TimeZone.currentSystemDefault().id },
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** Whether a bot can draw matching pictures for the others. */
+    private val loadCustomStyle: suspend () -> Boolean = { false },
+    /** Makes that bot and opens its chat, and answers whether it did. The same request makes one bot. */
+    private val designBots: suspend (requestId: String) -> Boolean = { false },
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(
-        settings.settings.value.let { SettingsUiState(Account(null, null, server), it.appearance, it.language) },
+        settings.settings.value.let { SettingsUiState(Account(null, null, server), it.appearance, it.language, chat = it.chat, density = it.density) },
     )
 
     val state: StateFlow<SettingsUiState> = mutableState.asStateFlow()
 
     private var zoneChanges = 0
+    private var switchChanges = 0
+    private var chatChanges = 0
+    private var chatSaves = 0
+    private val savingChat = Mutex()
+
+    /** The language last sent to the account. */
+    private class Report(val language: AppLanguage) {
+        var failed = false
+    }
+
+    private var report: Report? = null
+    private val reporting = Mutex()
+    private var accountRead = false
+    private var languageChosen = false
 
     init {
         settings.settings
-            .onEach { s -> mutableState.update { it.copy(appearance = s.appearance, language = s.language) } }
+            .onEach { s -> mutableState.update { it.copy(appearance = s.appearance, language = s.language, chat = s.chat, density = s.density) } }
             .launchIn(scope)
         readAccount()
     }
 
+    /** Kept until a bot was made, so that trying again does not make a second one. */
+    private var designRequest: String? = null
+
+    /** The pictures are the web's other bot style: a new bot draws them, and asks how they should look. */
+    @OptIn(ExperimentalUuidApi::class)
+    fun makeCustomStyle() {
+        if (state.value.stylingBots) return
+        val request = designRequest ?: Uuid.random().toString().also { designRequest = it }
+        mutableState.update { it.copy(stylingBots = true, styleFailed = false) }
+        scope.launch {
+            val made = designBots(request)
+            if (made) designRequest = null
+            mutableState.update { it.copy(stylingBots = false, styleFailed = !made) }
+        }
+    }
+
+    fun setDensity(density: ListDensity) = settings.setDensity(density)
+
     fun setAppearance(appearance: Appearance) = settings.setAppearance(appearance)
 
-    fun setLanguage(language: AppLanguage) = settings.setLanguage(language)
+    fun setLanguage(language: AppLanguage) {
+        languageChosen = true
+        settings.setLanguage(language)
+        reportLanguage()
+    }
+
+    /** The app is in front again: a language that could not be saved is tried again. */
+    fun returned() = reportLanguage()
+
+    /** Keeps the account's language the app's, so its emails are written in it. */
+    private fun reportLanguage() {
+        if (!accountRead) return
+        val language = settings.settings.value.language
+        val saved = state.value.account.language
+        val last = report
+        if (if (last != null) last.language == language && !last.failed else language.tag == saved) return
+        // A language this app is not written in was chosen on the web, and stays until one is chosen here.
+        if (!languageChosen && saved != null && AppLanguage.fromTag(saved) == null) return
+        val next = Report(language)
+        report = next
+        // One after the other, so the last choice is what the account keeps.
+        scope.launch { reporting.withLock { if (report === next) next.failed = !saveLanguage(language) } }
+    }
 
     /** Reads the account again, as when Settings opens: its time zone may have been set since, here or on another device. */
     fun readAccount() {
         val before = zoneChanges
+        val switchesBefore = switchChanges
+        val chatBefore = chatChanges.takeIf { chatSaves == 0 }
         scope.launch {
+            mutableState.update { it.copy(deviceZone = deviceZone()) }
+            launch { loadCustomStyle().let { can -> mutableState.update { it.copy(customStyle = can) } } }
             val account = runCatching { loadAccount() }.getOrNull() ?: return@launch
             // A zone chosen meanwhile is newer than the one read.
-            mutableState.update { it.copy(account = if (zoneChanges == before) account else account.copy(timeZone = it.account.timeZone)) }
+            mutableState.update {
+                var read = if (zoneChanges == before) account else account.copy(timeZone = it.account.timeZone)
+                if (switchChanges != switchesBefore) read = read.copy(chat = read.chat?.copy(sounds = it.account.chat?.sounds, unifiedInbox = it.account.chat?.unifiedInbox))
+                it.copy(account = read)
+            }
+            accountRead = true
+            if (chatBefore == chatChanges) account.chat?.let { saved ->
+                val chat = settings.settings.value.chat
+                settings.setChat(chat.copy(modelPicker = saved.modelPicker ?: chat.modelPicker, streamReplies = saved.streamReplies ?: chat.streamReplies))
+            }
+            reportLanguage()
+        }
+    }
+
+    /** Applies at once. The switches the account keeps are saved to it, and go back when that fails. */
+    fun setChat(chat: ChatChoices) {
+        val before = settings.settings.value.chat
+        settings.setChat(chat)
+        // At once, so a second switch pressed right after builds on this one.
+        mutableState.update { it.copy(chat = chat) }
+        val change = AccountChat(chat.modelPicker.takeIf { it != before.modelPicker }, chat.streamReplies.takeIf { it != before.streamReplies })
+        // A server that keeps none leaves them on this device.
+        if (change == AccountChat() || (accountRead && state.value.account.chat == null)) return
+        chatChanges++
+        chatSaves++
+        mutableState.update { it.copy(chatFailed = false) }
+        scope.launch {
+            try {
+                // One after the other, so the last choice is what the account keeps.
+                if (savingChat.withLock { saveChat(change) }) return@launch
+                // A newer choice is not undone by an older one that failed.
+                val now = settings.settings.value.chat
+                settings.setChat(
+                    now.copy(
+                        modelPicker = if (now.modelPicker == change.modelPicker) before.modelPicker else now.modelPicker,
+                        streamReplies = if (now.streamReplies == change.streamReplies) before.streamReplies else now.streamReplies,
+                    ),
+                )
+                mutableState.update { it.copy(chatFailed = true) }
+            } finally {
+                chatSaves--
+            }
+        }
+    }
+
+    /** Whether alerts that need attention make a sound. */
+    fun setSounds(on: Boolean) = setAccountSwitch(on, { it.sounds }, { chat, value -> chat.copy(sounds = value) }) { s, failed -> s.copy(soundsFailed = failed) }
+
+    /** Whether the chat list shows the chats of every organization together. */
+    fun setUnifiedInbox(on: Boolean) = setAccountSwitch(on, { it.unifiedInbox }, { chat, value -> chat.copy(unifiedInbox = value) }) { s, failed -> s.copy(inboxFailed = failed) }
+
+    /** Shows it at once, and puts it back when it could not be saved. A switch the account does not have does nothing. */
+    private fun setAccountSwitch(on: Boolean, read: (AccountChat) -> Boolean?, write: (AccountChat, Boolean) -> AccountChat, note: (SettingsUiState, Boolean) -> SettingsUiState) {
+        val before = state.value.account.chat?.let(read) ?: return
+        if (on == before) return
+        fun show(on: Boolean, failed: Boolean) = mutableState.update { note(it.copy(account = it.account.copy(chat = it.account.chat?.let { chat -> write(chat, on) })), failed) }
+        switchChanges++
+        show(on, failed = false)
+        scope.launch {
+            // One after the other, so the last choice is what the account keeps.
+            val saved = savingChat.withLock { saveChat(write(AccountChat(), on)) }
+            if (!saved && state.value.account.chat?.let(read) == on) show(before, failed = true)
         }
     }
 
@@ -148,13 +322,18 @@ class SettingsViewModel(
         }
     }
 
-    fun openPage(page: SettingsPage) = mutableState.update { it.copy(openPage = page, openSoon = null) }
+    fun openGeneral(page: GeneralPage) = mutableState.update { it.copy(generalPage = page) }
+
+    /** Back to a phone's General; false when it already shows. */
+    fun closeGeneral(): Boolean = (state.value.generalPage != null).also { mutableState.update { it.copy(generalPage = null) } }
+
+    fun openPage(page: SettingsPage) = mutableState.update { it.copy(openPage = page, openSoon = null, generalPage = null) }
 
     /** Opens what a row of the phone's list leads to. */
-    fun openRow(row: PhoneSettingsRow) = mutableState.update { it.copy(openPage = row.page, openSoon = row.takeIf { row.page == null }) }
+    fun openRow(row: PhoneSettingsRow) = mutableState.update { it.copy(openPage = row.page, openSoon = row.takeIf { row.page == null }, generalPage = null) }
 
     /** Back from a section to the sections list. */
-    fun closePage() = mutableState.update { it.copy(openPage = null, openSoon = null) }
+    fun closePage() = mutableState.update { it.copy(openPage = null, openSoon = null, generalPage = null) }
 
     fun requestSignOut() = mutableState.update { if (it.signingOut) it else it.copy(confirmingSignOut = true) }
 

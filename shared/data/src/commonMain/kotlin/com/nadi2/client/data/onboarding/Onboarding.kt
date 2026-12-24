@@ -24,9 +24,43 @@ data class PlanPrices(val month: Int, val year: Int) {
     fun of(interval: PlanInterval): Int = if (interval == PlanInterval.YEAR) year else month
 }
 
-/** Credit that comes with the plan and is gone at [expiresAt]. */
+/** Credit that is gone at [expiresAt]. [totalUsd] is what the period started with, where the server says it. */
 @Serializable
-data class MonthlyCredit(val usd: Double, val expiresAt: Instant)
+data class DatedCredit(val usd: Double, val expiresAt: Instant, val totalUsd: Double? = null)
+
+/** What is left of one allowance, in dollars. */
+@Serializable
+data class AllowanceUsage(val leftUsd: Double, val limitUsd: Double)
+
+/** What the plan includes, used before any credit. */
+@Serializable
+data class Allowances(
+    /** Null where the server has no live voice. */
+    val voice: AllowanceUsage? = null,
+    val computer: AllowanceUsage,
+    /** When they refill, or when Free's only period ends or ended. */
+    val endsAt: Instant,
+    /** Free's only period, which never refills. */
+    val oneTime: Boolean = false,
+)
+
+/** An hour of a computer, in millionths of a dollar: the usual price, and the one during a promotion. */
+@Serializable
+data class ComputerRate(val listMicros: Long, val effectiveMicros: Long)
+
+/** What computers cost now. [sizes] are by the server's name of the size. */
+@Serializable
+data class ComputerPricing(val promoActive: Boolean = false, val sizes: Map<String, ComputerRate> = emptyMap()) {
+    /** An hour of the smallest computer, which is also the credit a computer needs to start. */
+    val smallestHourUsd: Double? get() = sizes["s"]?.let { (if (promoActive) it.effectiveMicros else it.listMicros) / 1_000_000.0 }
+}
+
+/** A web subscription left unpaid beside an app store's plan. It still bills. */
+@Serializable
+data class StuckSubscription(val cancelAtPeriodEnd: Boolean = false)
+
+@Serializable
+data class StarterModel(val provider: String, val modelId: String)
 
 /** The workspace's plan. What an older server does not say keeps its default. */
 @Serializable
@@ -56,17 +90,49 @@ data class PlanStatus(
     val trialEndsAt: Instant? = null,
     val currentPeriodEndsAt: Instant? = null,
     val cancelAtPeriodEnd: Boolean = false,
+    /** The subscription ended, or its payment is no longer retried. */
+    val lapsed: Boolean = false,
     val endedAt: Instant? = null,
-    val monthlyCredit: MonthlyCredit? = null,
+    /** Comes with the plan. */
+    val monthlyCredit: DatedCredit? = null,
+    /** Given by Nadi Bot, on any plan. */
+    val bonusCredit: DatedCredit? = null,
     val purchasedCreditUsd: Double? = null,
+    /** Null without a plan, and from an older server. */
+    val allowances: Allowances? = null,
+    val computerPricing: ComputerPricing? = null,
     val creditPurchasesEnabled: Boolean = true,
     /** Added to a credit payment, in hundredths of a percent. */
     val processingFeeBps: Int = 0,
+    /** Said of a store purchase: the workspace had a plan already, so both bill. */
+    val doubleSubscription: Boolean = false,
+    /** The model credit runs in a new workspace, which is offered first. */
+    val starterModel: StarterModel? = null,
+    /** The free credit a new workspace was given, in cents. */
+    val welcomeCreditCents: Int? = null,
+    /** Free days that the next payment page adds before the first charge. */
+    val freeDays: Int = 0,
+    /** How a subscription that ended was billed, to offer the same first. */
+    val lastInterval: String? = null,
+    /** Free months earned and not used yet, which renewals use before charging. */
+    val freeMonthsBanked: Int = 0,
+    val stuckWebSubscription: StuckSubscription? = null,
+    /** When an earlier release took the credit left after the plan ended. */
+    val creditForfeitedAt: Instant? = null,
+    /** The owner may end the trial now and pay for the first period. */
+    val canEndTrial: Boolean = false,
+    /** Ending the trial gives up days an invitation added. */
+    val trialHasBonusDays: Boolean = false,
 ) {
     val billedEvery: PlanInterval? get() = PlanInterval.entries.firstOrNull { it.wire == interval }
 
-    /** A first plan is still to be chosen. */
-    val choosing: Boolean get() = !access && canManage && (state == "none" || state == "incomplete")
+    /** The last payment failed for good or the plan is paused. Paying again on the same subscription is the way back, as a new one would bill twice. */
+    val resumable: Boolean get() = state == "unpaid" || state == "paused"
+
+    val soldByStore: Boolean get() = subscriptionStore == "app_store" || subscriptionStore == "google_play"
+
+    /** The payment provider has a page to put this right on. */
+    val fixableOnTheWeb: Boolean get() = canManage && hasCustomer && !soldByStore && (resumable || state == "past_due" || state == "incomplete" || state == "canceled")
 }
 
 /** What a new account goes through once it is signed in. */
@@ -78,8 +144,8 @@ interface OnboardingApi {
     suspend fun refreshPlan(): Nadi2Result<PlanStatus>
     suspend fun startFree(): Nadi2Result<PlanStatus>
 
-    /** The page where a computer pays for a plan. */
-    suspend fun checkout(interval: PlanInterval): Nadi2Result<String>
+    /** The page where a computer pays for a plan, and for [creditDollars] of credit with it. */
+    suspend fun checkout(interval: PlanInterval, creditDollars: Int? = null): Nadi2Result<String>
 
     /** The id a store purchase carries, which ties it to this workspace. */
     suspend fun storeAccountToken(): Nadi2Result<String>
@@ -120,8 +186,8 @@ class AppApiOnboarding(private val transport: AppApiTransport) : OnboardingApi {
 
     override suspend fun startFree() = post("/billing/start-free", PlanStatus.serializer())
 
-    override suspend fun checkout(interval: PlanInterval) =
-        post("/billing/checkout", CheckoutBody("desktop", interval.wire), CheckoutBody.serializer(), CheckoutAnswer.serializer()).map { it.url }
+    override suspend fun checkout(interval: PlanInterval, creditDollars: Int?) =
+        post("/billing/checkout", CheckoutBody("desktop", interval.wire, creditDollars?.times(100)), CheckoutBody.serializer(), CheckoutAnswer.serializer()).map { it.url }
 
     override suspend fun storeAccountToken() = post("/billing/store-account", StoreAccountAnswer.serializer()).map { it.appAccountToken }
 
@@ -149,7 +215,7 @@ class AppApiOnboarding(private val transport: AppApiTransport) : OnboardingApi {
     private class SurveyBody(val use: String? = null, val teamSize: String? = null, val source: String? = null, val reason: String? = null)
 
     @Serializable
-    private class CheckoutBody(val client: String, val interval: String)
+    private class CheckoutBody(val client: String, val interval: String, val creditCents: Int? = null)
 
     @Serializable
     private class CheckoutAnswer(val url: String)

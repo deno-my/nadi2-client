@@ -86,7 +86,7 @@ class AccountSettingsApiTest {
         val api = AppApiAccountSettings(session("/account/delete" to ok, "/account/google" to ok, "/account/passkeys/k1/remove" to ok).appTransport())
         api.delete(DeletionProof.Password("secret"))
         api.delete(DeletionProof.Code("123456"))
-        api.linkGoogle(SocialCredential.Google("c", "v", "r", "i"))
+        api.link(SocialCredential.Google("c", "v", "r", "i"))
         api.removePasskey("k1")
         assertEquals(
             listOf(
@@ -102,7 +102,7 @@ class AccountSettingsApiTest {
         val api = AppApiAccountSettings(session("/account/delete" to (400 to """{"code":"INVALID_PASSWORD","status":400,"message":"Invalid password"}""")).appTransport())
         val refused = assertIs<Nadi2Result.Failure>(api.delete(DeletionProof.Password("wrong"))).error
         assertEquals(AccountProblem.WRONG_PASSWORD, accountProblem(refused))
-        assertEquals(AccountProblem.GOOGLE_EMAIL, accountProblem(Nadi2Error.Http(422, "", "email_does_not_match")))
+        assertEquals(AccountProblem.OTHER_EMAIL, accountProblem(Nadi2Error.Http(422, "", "email_does_not_match")))
         assertEquals(null, accountProblem(Nadi2Error.Network("offline")))
     }
 }

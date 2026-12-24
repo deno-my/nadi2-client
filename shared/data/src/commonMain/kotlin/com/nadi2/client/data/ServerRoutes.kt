@@ -34,10 +34,19 @@ enum class ServerRoute(val method: String, val path: String) {
     SWITCH_PLAN("POST", "/billing/switch"),
     CANCEL_PLAN("POST", "/billing/cancel"),
     CREDIT_USAGE("GET", "/usage/credit"),
+
+    /** A server with it also takes credit at the plan's payment page. */
+    END_TRIAL("POST", "/billing/end-trial"),
+    INVITATIONS("GET", "/invitations"),
+    REFERRAL("GET", "/billing/referral"),
+    REDEEM("POST", "/billing/redeem"),
+    CHECKLIST("GET", "/onboarding/checklist"),
+    AVATAR_DESIGNER("GET", "/bots/avatar-designer"),
     REACT("POST", "/thread/react"),
     PINS("GET", "/thread/pins"),
     STOP_HELPER("POST", "/thread/stop-helper"),
     APPS_CATALOG("GET", "/apps/catalog"),
+    MODEL_ROLES("GET", "/models/roles/{role}/options"),
 }
 
 /** The routes this server has, or null when it could not be asked. A server with no description has none of them. */

@@ -53,6 +53,7 @@ import com.nadi2.client.ui.components.HoverLabelPlace
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.home_all_chats
 import com.nadi2.client.ui.resources.home_more_spaces
 import com.nadi2.client.ui.resources.home_more_spaces_unread
 import com.nadi2.client.ui.resources.home_space_unread
@@ -93,10 +94,11 @@ internal val ChatSpace.icon: ImageVector get() = if (isDefault) Nadi2Icons.UserR
  * The account's spaces as tabs over the chat list, each with how many of its chats are unread.
  * When they do not fit, the row scrolls sideways and fades at its edges, where a button says how
  * many unread chats are out of view and scrolls to them. On a computer a tab's tooltip has its
- * shortcut. With one space there is nothing to choose, so the list leaves this out.
+ * shortcut. While spaces of several organizations are listed ([origins] names them), a first tab,
+ * "All", stands for every chat together, chosen when [selected] is null. With one space there is nothing to choose, so the list leaves this out.
  */
 @Composable
-fun SpaceTabs(spaces: List<ChatSpace>, selected: String?, now: Instant, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+fun SpaceTabs(spaces: List<ChatSpace>, selected: String?, now: Instant, onSelect: (String?) -> Unit, modifier: Modifier = Modifier, origins: Map<String, String> = emptyMap()) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val density = LocalDensity.current
@@ -124,10 +126,13 @@ fun SpaceTabs(spaces: List<ChatSpace>, selected: String?, now: Instant, onSelect
                 .semantics { contentDescription = label },
             horizontalArrangement = Arrangement.spacedBy(if (desktop) 2.dp else 4.dp),
         ) {
+            if (origins.isNotEmpty()) {
+                SpaceTab(stringResource(Res.string.home_all_chats), Nadi2Icons.Inbox, spaces.sumOf { it.unread(now) }, selected == null, shortcut = null, onClick = { onSelect(null) }, Modifier)
+            }
             spaces.forEachIndexed { i, space ->
                 val unread = space.unread(now)
                 SpaceTab(
-                    space, unread, space.spaceId == selected, shortcut = if (desktop && i < MAX_SHORTCUTS) "\u2318${i + 1}" else null,
+                    origins[space.spaceId] ?: space.title, space.icon, unread, space.spaceId == selected, shortcut = if (desktop && i < MAX_SHORTCUTS) "\u2318${i + 1}" else null,
                     onClick = { onSelect(space.spaceId) },
                     modifier = Modifier.onPlaced {
                         val start = it.positionInParent().x.roundToInt()
@@ -156,7 +161,7 @@ private const val SCROLL_PART = 0.6f
 const val MAX_SHORTCUTS: Int = 9
 
 @Composable
-private fun SpaceTab(space: ChatSpace, unread: Int, selected: Boolean, shortcut: String?, onClick: () -> Unit, modifier: Modifier) {
+private fun SpaceTab(title: String, icon: ImageVector, unread: Int, selected: Boolean, shortcut: String?, onClick: () -> Unit, modifier: Modifier) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val interaction = remember { MutableInteractionSource() }
@@ -164,9 +169,9 @@ private fun SpaceTab(space: ChatSpace, unread: Int, selected: Boolean, shortcut:
     val pressed by interaction.collectIsPressedAsState()
     val ink = if (selected || (hovered && desktop)) colors.foreground else colors.mutedForeground
     val weight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-    val said = if (unread > 0) stringResource(Res.string.home_space_unread, space.title, unread.toString()) else space.title
+    val said = if (unread > 0) stringResource(Res.string.home_space_unread, title, unread.toString()) else title
     val inset = if (desktop) 5.dp else 10.dp
-    HoverLabel(if (shortcut != null) "${space.title} $shortcut" else null, HoverLabelPlace.BELOW, modifier) {
+    HoverLabel(if (shortcut != null) "$title $shortcut" else null, HoverLabelPlace.BELOW, modifier) {
         Box(
             Modifier
                 .fillMaxHeight()
@@ -180,9 +185,9 @@ private fun SpaceTab(space: ChatSpace, unread: Int, selected: Boolean, shortcut:
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (desktop) 5.dp else 6.dp),
             ) {
-                Nadi2Icon(space.icon, if (desktop) 14.dp else 17.dp, ink)
+                Nadi2Icon(icon, if (desktop) 14.dp else 17.dp, ink)
                 Text(
-                    space.title,
+                    title,
                     color = ink,
                     style = if (desktop) Nadi2Theme.type.control.copy(fontWeight = weight) else Nadi2Theme.type.secondary.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = weight),
                     maxLines = 1,

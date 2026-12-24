@@ -39,7 +39,7 @@ internal val OnSol = BotModel("openrouter", "sol", "c1")
 internal class FakeModelRoles(main: BotModels = BotModels(BotModel("anthropic", "sonnet", creditOfferingId = "o1"), listOf(OnHaiku, OnSol))) : ModelRolesApi {
     val roles = mutableMapOf(
         ModelRole.MAIN to RoleModels(main, seesImages = true),
-        ModelRole.APPROVAL to RoleModels(BotModels(null), serverDefault = BotModel("anthropic", "opus")),
+        ModelRole.APPROVAL to RoleModels(BotModels(null, runsWithoutMain = true), serverDefault = BotModel("anthropic", "opus")),
         ModelRole.COMPUTER to RoleModels(BotModels(null)),
     )
     val image = MediaModel("c1", "img", "GPT Image 2", "OpenRouter (Work)")
@@ -52,6 +52,10 @@ internal class FakeModelRoles(main: BotModels = BotModels(BotModel("anthropic", 
     var gate: CompletableDeferred<Unit>? = null
 
     private fun <T> answer(value: () -> T): Nadi2Result<T> = failure?.let { Nadi2Result.Failure(it) } ?: Nadi2Result.Success(value())
+
+    var approvesByModel = true
+
+    override suspend fun approvesByModel() = answer { approvesByModel }
 
     override suspend fun role(role: ModelRole) = answer { roles.getValue(role) }
 
@@ -67,5 +71,5 @@ internal class FakeModelRoles(main: BotModels = BotModels(BotModel("anthropic", 
 
     override suspend fun media() = answer { shownMedia }
 
-    override suspend fun setMedia(kind: MediaKind, model: MediaModel) = answer { shownMedia.with(kind, shownMedia[kind].choose(model)).also { shownMedia = it } }
+    override suspend fun setMedia(kind: MediaKind, model: MediaModel?) = answer { shownMedia.with(kind, shownMedia[kind].choose(model)).also { shownMedia = it } }
 }

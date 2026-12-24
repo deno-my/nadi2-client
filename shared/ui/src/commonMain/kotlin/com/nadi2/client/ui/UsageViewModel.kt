@@ -10,6 +10,7 @@ import com.nadi2.client.data.billing.CreditCalls
 import com.nadi2.client.data.billing.CreditCsv
 import com.nadi2.client.data.billing.CreditFilter
 import com.nadi2.client.data.billing.CreditPage
+import com.nadi2.client.data.billing.CreditRow
 import com.nadi2.client.data.billing.CreditType
 import com.nadi2.client.data.billing.PlanLimits
 import com.nadi2.client.data.billing.Usage
@@ -73,7 +74,7 @@ data class UsageUiState(
     val creditStale: Boolean = false,
     val creditError: Nadi2Error? = null,
     val loadingMore: Boolean = false,
-    /** The rows of model use that are open, with their calls: null while those load. */
+    /** The open rows by key, with the calls of model use: null while those load, and for a computer. */
     val calls: Map<String, CreditCalls?> = emptyMap(),
     val exporting: Boolean = false,
     /** The file is ready to be saved or shared. */
@@ -103,12 +104,17 @@ class UsageViewModel(
     /** The page to show when Usage opens next. */
     fun turnTo(page: UsagePage) = mutableState.update { it.copy(page = page) }
 
+    /** What is left of the credit and the linked subscriptions, for the account menu. */
+    fun readLimits() {
+        scope.launch { api.planLimits().getOrNull()?.let { limits -> mutableState.update { it.copy(limits = limits) } } }
+        scope.launch { loadBalance().let { balance -> mutableState.update { it.copy(balanceUsd = balance) } } }
+    }
+
     /** Shows [page] and reads everything again. */
     fun open(page: UsagePage = state.value.page) {
         mutableState.update { it.copy(page = page) }
         scope.launch { loadCatalog()?.let { catalog -> mutableState.update { it.copy(catalog = catalog) } } }
-        scope.launch { api.planLimits().getOrNull()?.let { limits -> mutableState.update { it.copy(limits = limits) } } }
-        scope.launch { loadBalance().let { balance -> mutableState.update { it.copy(balanceUsd = balance) } } }
+        readLimits()
         readUsage()
         if (page == UsagePage.CREDIT) readCredit()
     }
@@ -181,10 +187,13 @@ class UsageViewModel(
         }
     }
 
-    /** Opens the calls behind a row of model use, or closes them. */
-    fun toggleCalls(key: String) {
+    /** Opens what is behind a row, or closes it: the calls of model use, or who started the computer the bots share. */
+    fun toggle(row: CreditRow) {
+        val key = row.key
         if (key in state.value.calls) return mutableState.update { it.copy(calls = it.calls - key) }
         mutableState.update { it.copy(calls = it.calls + (key to null), creditError = null) }
+        // The row itself says who started a computer.
+        if (row.kind != "model") return
         scope.launch {
             val answer = api.creditCalls(key)
             mutableState.update {

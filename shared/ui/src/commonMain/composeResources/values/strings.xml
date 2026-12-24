@@ -28,14 +28,11 @@
     <string name="settings_security">Security</string>
     <string name="settings_password">Password</string>
     <string name="settings_change_password">Change password</string>
-    <string name="settings_link_google">Link Google</string>
     <string name="settings_passkeys">Passkeys</string>
     <string name="settings_data">Data</string>
     <string name="settings_delete_account">Delete account</string>
-    <string name="settings_time_zone">Time zone</string>
+    <string name="settings_time_zone">Timezone</string>
     <string name="settings_time_zone_unset">Not set</string>
-    <string name="settings_kept_computer">Appearance and language are saved on this computer. The time zone is saved to your account.</string>
-    <string name="settings_kept_device">Appearance and language are saved on this device.</string>
     <string name="settings_selected">Selected</string>
     <string name="settings_sign_out">Sign out</string>
     <string name="settings_sign_out_confirm_title">Sign out?</string>
@@ -65,4 +62,13 @@
     <string name="app_loading">Opening Nadi Bot</string>
     <string name="menu_find_in_chat">Find in Chat</string>
     <string name="menu_search_chats">Search Chats</string>
+    <string name="settings_time_zone_use">Use %1$s</string>
+    <string name="settings_saved_account">Language and timezone are saved to your account. Emails and routines use them.</string>
+    <string name="settings_chat">Chat</string>
+    <string name="settings_chat_enter">Send with Enter</string>
+    <string name="settings_chat_model_picker">Model picker in chat</string>
+    <string name="settings_chat_stream">Stream replies</string>
+    <string name="settings_chat_tools">Show tool activity and thinking</string>
+    <string name="settings_chat_web_images">Load web images automatically</string>
+    <string name="settings_chat_failed">Could not save. Try again.</string>
 </resources>

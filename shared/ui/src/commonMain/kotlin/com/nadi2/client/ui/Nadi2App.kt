@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -39,8 +40,14 @@ import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.ui.components.BrandMark
+import com.nadi2.client.ui.components.ConfirmContent
+import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.app_loading
+import com.nadi2.client.ui.resources.billing_two_plans_body
+import com.nadi2.client.ui.resources.billing_two_plans_later
+import com.nadi2.client.ui.resources.billing_two_plans_manage
+import com.nadi2.client.ui.resources.billing_two_plans_title
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
 
@@ -128,7 +135,7 @@ fun Nadi2App(
             Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                 when (val s = state) {
                     SessionState.Loading -> StartingUp()
-                    is SessionState.SignedOut -> OwnViewModels { SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer) }
+                    is SessionState.SignedOut -> OwnViewModels { SignInScreen(session, s.config, social, browserSignInAvailable, canChangeServer, preferences) }
                     is SessionState.SignedIn -> key(s) {
                         SignedInApp(session, sale, preferences) { start, purchases -> HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social) }
                     }
@@ -151,7 +158,7 @@ private fun SignedInApp(session: SessionManager, sale: PlanSale, preferences: Lo
         // A purchase can arrive by itself: one a parent approved, or one the app closed on.
         LaunchedEffect(sale) {
             val api = AppApiOnboarding(session.appTransport())
-            sale.store.updates.collect { if (deliverPurchase(api, sale.store, it) is Nadi2Result.Success) arrived++ }
+            sale.store.updates.collect { if (deliverPurchase(api, sale, it) is Nadi2Result.Success) arrived++ }
         }
     }
     val begun = start
@@ -159,13 +166,40 @@ private fun SignedInApp(session: SessionManager, sale: PlanSale, preferences: Lo
         home(begun, arrived)
     } else {
         OwnViewModels {
-            OnboardingScreen(session, sale, arrived) { end ->
+            OnboardingScreen(session, sale, arrived, onSpace = { preferences.setString(SPACE_KEY, it) }) { end ->
                 if (end.finished) preferences.setBoolean(ONBOARDED, true)
                 start = HomeStart(chatWithBot = end.botId)
             }
         }
     }
+    if (sale is PlanSale.Store) TwoPlansQuestion(sale)
 }
+
+/** After any purchase that left the workspace with two plans, wherever it was made. */
+@Composable
+private fun TwoPlansQuestion(sale: PlanSale.Store) {
+    val asks by sale.twoPlans.collectAsStateWithLifecycle()
+    if (!asks) return
+    val browser = LocalUriHandler.current
+    val close = { sale.twoPlans.value = false }
+    Nadi2Dialog(close) {
+        TwoPlansContent(
+            onManage = {
+                close()
+                runCatching { browser.openUri(APPLE_SUBSCRIPTIONS) }
+            },
+            onDismiss = close,
+        )
+    }
+}
+
+/** [onManage] leads to where Apple's subscriptions are cancelled, as the new plan is one. */
+@Composable
+fun TwoPlansContent(onManage: () -> Unit, onDismiss: () -> Unit) = ConfirmContent(
+    stringResource(Res.string.billing_two_plans_title), stringResource(Res.string.billing_two_plans_body), stringResource(Res.string.billing_two_plans_manage),
+    onConfirm = onManage, onDismiss = onDismiss,
+    dismissLabel = stringResource(Res.string.billing_two_plans_later),
+)
 
 /** View models that end with [content], so nothing typed or answered there is left for the next person. */
 @Composable

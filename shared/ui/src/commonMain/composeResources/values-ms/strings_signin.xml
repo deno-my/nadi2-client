@@ -48,4 +48,15 @@
     <string name="signin_problem_not_allowed">Pelayan ini tidak menerima alamat e-mel itu.</string>
     <string name="signin_problem_not_ready">Pelayan ini belum boleh log masuk anda daripada aplikasi.</string>
     <string name="signin_problem_apple">Log masuk Apple tidak selesai. Cuba lagi atau gunakan cara lain untuk log masuk.</string>
+    <string name="signin_did_you_mean">Adakah anda maksudkan %1$s?</string>
+    <string name="signin_last_used">Terakhir</string>
+    <string name="signin_password_optional">Kata laluan (pilihan)</string>
+    <string name="signin_code_note">Biarkan kata laluan kosong untuk mendapat kod melalui e-mel.</string>
+    <string name="signin_continue">Teruskan</string>
+    <string name="signin_with_passkey">Teruskan dengan kunci laluan</string>
+    <string name="signin_code">Kod</string>
+    <string name="signin_code_sent">Masukkan kod yang dihantar ke %1$s</string>
+    <string name="signin_code_new">Hantar kod baharu</string>
+    <string name="signin_back">Kembali</string>
+    <string name="signin_problem_passkey">Kunci laluan itu tidak dapat melog masuk anda. Cuba lagi atau gunakan cara lain untuk log masuk.</string>
 </resources>

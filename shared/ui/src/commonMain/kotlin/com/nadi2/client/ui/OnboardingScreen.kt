@@ -52,12 +52,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nadi2.client.data.billing.AppApiBilling
+import com.nadi2.client.data.billing.creditBalance
+import com.nadi2.client.data.bots.ModelChoice
+import com.nadi2.client.data.models.AppApiModelRoles
+import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.AppInfo
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.currentClientKind
 import com.nadi2.client.core.map
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.models.AppApiProviderRepository
+import com.nadi2.client.data.onboarding.InvitationsApi
+import com.nadi2.client.data.onboarding.OrganizationInvitation
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.onboarding.SurveyUse
 import com.nadi2.client.data.onboarding.TeamSize
@@ -66,6 +73,7 @@ import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.BusyIcon
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.CheckRow
 import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.ErrorLine
 import com.nadi2.client.ui.components.FormButton
@@ -80,6 +88,7 @@ import com.nadi2.client.ui.components.SkyCard
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.ai_cannot_run
 import com.nadi2.client.ui.resources.ai_credit
 import com.nadi2.client.ui.resources.ai_credit_detail
 import com.nadi2.client.ui.resources.ai_detail
@@ -87,8 +96,17 @@ import com.nadi2.client.ui.resources.ai_later
 import com.nadi2.client.ui.resources.ai_own
 import com.nadi2.client.ui.resources.ai_own_detail
 import com.nadi2.client.ui.resources.ai_title
+import com.nadi2.client.ui.resources.billing_add_checkout
+import com.nadi2.client.ui.resources.billing_elsewhere_apple
+import com.nadi2.client.ui.resources.billing_elsewhere_google
+import com.nadi2.client.ui.resources.billing_manage_web
+import com.nadi2.client.ui.resources.plan_add_credit
+import com.nadi2.client.ui.resources.plan_add_credit_detail
+import com.nadi2.client.ui.resources.plan_also_month
+import com.nadi2.client.ui.resources.plan_also_year
 import com.nadi2.client.ui.resources.plan_approval
 import com.nadi2.client.ui.resources.plan_charged_month
+import com.nadi2.client.ui.resources.plan_charged_today
 import com.nadi2.client.ui.resources.plan_charged_year
 import com.nadi2.client.ui.resources.plan_check
 import com.nadi2.client.ui.resources.plan_failed
@@ -97,12 +115,22 @@ import com.nadi2.client.ui.resources.plan_feature_computer
 import com.nadi2.client.ui.resources.plan_feature_key
 import com.nadi2.client.ui.resources.plan_feature_routines
 import com.nadi2.client.ui.resources.plan_free
+import com.nadi2.client.ui.resources.plan_free_days_month
+import com.nadi2.client.ui.resources.plan_free_days_year
 import com.nadi2.client.ui.resources.plan_free_detail
 import com.nadi2.client.ui.resources.plan_free_price
+import com.nadi2.client.ui.resources.plan_includes
+import com.nadi2.client.ui.resources.plan_invited
+import com.nadi2.client.ui.resources.plan_join
+import com.nadi2.client.ui.resources.plan_later_month
+import com.nadi2.client.ui.resources.plan_later_year
 import com.nadi2.client.ui.resources.plan_monthly
 import com.nadi2.client.ui.resources.plan_months_free
 import com.nadi2.client.ui.resources.plan_nothing_to_restore
+import com.nadi2.client.ui.resources.plan_owner_only
 import com.nadi2.client.ui.resources.plan_paying
+import com.nadi2.client.ui.resources.plan_payment_failed
+import com.nadi2.client.ui.resources.plan_payment_failed_detail
 import com.nadi2.client.ui.resources.plan_per_month
 import com.nadi2.client.ui.resources.plan_per_year
 import com.nadi2.client.ui.resources.plan_prices_missing
@@ -114,6 +142,7 @@ import com.nadi2.client.ui.resources.plan_store_terms_year
 import com.nadi2.client.ui.resources.plan_subscribe
 import com.nadi2.client.ui.resources.plan_terms
 import com.nadi2.client.ui.resources.plan_title
+import com.nadi2.client.ui.resources.plan_title_subscribe
 import com.nadi2.client.ui.resources.plan_yearly
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_computer
@@ -139,6 +168,7 @@ import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** What the pages of [OnboardingContent] can do. */
@@ -159,6 +189,18 @@ class OnboardingActions(
     val makeFirstBot: () -> Unit = {},
     val leaveFirstBot: () -> Unit = {},
     val signOut: () -> Unit = {},
+    val manageBilling: () -> Unit = {},
+    val chooseModel: (ModelChoice) -> Unit = {},
+    val confirmModel: () -> Unit = {},
+    val loadModels: () -> Unit = {},
+    val back: () -> Unit = {},
+    val addCredit: (Int) -> Unit = {},
+    val loadPacks: () -> Unit = {},
+    val skipCredit: () -> Unit = {},
+    val leaveReady: () -> Unit = {},
+    val setAddsCredit: (Boolean) -> Unit = {},
+    val setCreditDollars: (Int?) -> Unit = {},
+    val acceptInvitation: (OrganizationInvitation) -> Unit = {},
 )
 
 /**
@@ -166,7 +208,7 @@ class OnboardingActions(
  * plan, and [checks] goes up when a purchase arrived by itself, which may have started the plan.
  */
 @Composable
-fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onDone: (OnboardingEnd) -> Unit) {
+fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onSpace: (String) -> Unit, onDone: (OnboardingEnd) -> Unit) {
     val browser = LocalUriHandler.current
     val done by rememberUpdatedState(onDone)
     val scope = rememberCoroutineScope()
@@ -182,6 +224,11 @@ fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onDon
             sale = sale,
             openUrl = { runCatching { browser.openUri(it) } },
             onDone = { done(it) },
+            billing = AppApiBilling(session.appTransport()),
+            modelRoles = AppApiModelRoles(session.appTransport()),
+            loadBalance = { session.appTransport().creditBalance().getOrNull()?.balanceUsd },
+            loadInvitations = { InvitationsApi(session.appTransport()).pending().getOrNull().orEmpty() },
+            join = { invitation -> InvitationsApi(session.appTransport()).accept(invitation.id).map { onSpace(it) } },
         )
     }
     val state by model.state.collectAsStateWithLifecycle()
@@ -194,8 +241,11 @@ fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onDon
         OnboardingActions(
             model.source, model.reason, model::chooseUse, model::chooseTeam, model::continueSurvey, model::choosePlan, model::confirmPlan, model::checkPayment, model::loadPlans,
             model::restorePurchases, { connecting = true }, model::useCredit, model::decideLater, model::makeFirstBot, model::leaveFirstBot, { scope.launch { session.signOut() } },
+            model::manageBilling, model::chooseModel, model::confirmModel, model::loadModels, model::back, model::addCredit, model::loadPacks, model::skipCredit, model::leaveReady,
+            model::setAddsCredit, model::setCreditDollars, model::acceptInvitation,
         )
     }
+    SystemBack(enabled = state.step == OnboardingStep.MODEL, onBack = model::back)
     OnboardingContent(state, actions, soldInStore = sale is PlanSale.Store)
     if (connecting) {
         val repository = remember { AppApiProviderRepository(session.appTransport(), currentClientKind().removeSuffix("-native")) }
@@ -208,13 +258,18 @@ fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onDon
 fun OnboardingContent(state: OnboardingUiState, actions: OnboardingActions, soldInStore: Boolean) {
     var leaving by remember { mutableStateOf(false) }
     val account: @Composable () -> Unit = { AccountCorner { leaving = true } }
+    // The step's place among those this account goes through.
+    val progress = state.step?.let { step -> state.parts.indexOf(step).takeIf { it >= 0 }?.let { StepsDone(it, state.parts.size) } }
     // A step starts at its top, whatever the one before was scrolled to.
     key(state.step) {
         when (state.step) {
             null -> StartingUp()
-            OnboardingStep.SURVEY -> StepPage(account, progress = 0, footer = { FormButton(stringResource(Res.string.start_continue), actions.continueSurvey, busy = state.busy) }) { Survey(state, actions) }
-            OnboardingStep.PLAN -> StepPage(account, progress = null, footer = { PlanFooter(state, actions, soldInStore) }) { Plan(state, actions) }
-            OnboardingStep.AI -> StepPage(account, progress = 1, footer = { FormLink(stringResource(Res.string.ai_later), { if (!state.busy) actions.decideLater() }, quiet = true) }) { SetUpAi(state, actions) }
+            OnboardingStep.SURVEY -> StepPage(account, progress, footer = { FormButton(stringResource(Res.string.start_continue), actions.continueSurvey, busy = state.busy) }) { Survey(state, actions) }
+            OnboardingStep.PLAN -> StepPage(account, progress = null, footer = { PlanStepFooter(state, actions, soldInStore) }) { Plan(state, actions) }
+            OnboardingStep.AI -> StepPage(account, progress, footer = { FormLink(stringResource(Res.string.ai_later), { if (!state.busy) actions.decideLater() }, quiet = true) }) { SetUpAi(state, actions) }
+            OnboardingStep.MODEL -> StepPage(account, progress, footer = { ModelFooter(state, actions) }) { ChooseModel(state, actions) }
+            OnboardingStep.CREDIT -> CreditStep(state, actions, soldInStore) { footer, content -> StepPage(account, progress, footer, content) }
+            OnboardingStep.READY -> StepPage(account, progress, footer = { FormButton(stringResource(Res.string.start_continue), actions.leaveReady, busy = state.busy) }) { Ready(state) }
             OnboardingStep.FIRST_BOT -> FirstBot(state, actions, account)
         }
     }
@@ -246,14 +301,17 @@ private fun AccountCorner(onClick: () -> Unit) {
     }
 }
 
-/** [progress] is the part of the five that is done; null leaves the bar out, and the page starts beside the account button. */
+/** How many of [parts] come before the step on screen. */
+private class StepsDone(val before: Int, val parts: Int)
+
+/** Null [progress] leaves the bar out, and the page starts beside the account button. */
 @Composable
-private fun StepPage(account: @Composable () -> Unit, progress: Int?, footer: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun StepPage(account: @Composable () -> Unit, progress: StepsDone?, footer: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
     if (Nadi2Theme.isDesktop) {
         SkyCard(480.dp, corner = account) {
             if (progress != null) StepProgress(progress)
             content()
-            Spacer(Modifier.height(if (progress == null || progress == 1) 18.dp else 20.dp))
+            Spacer(Modifier.height(20.dp))
             footer()
         }
         return
@@ -271,21 +329,18 @@ private fun StepPage(account: @Composable () -> Unit, progress: Int?, footer: @C
 }
 
 @Composable
-private fun StepProgress(done: Int, modifier: Modifier = Modifier) {
+private fun StepProgress(done: StepsDone, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     Row(
-        modifier.fillMaxWidth().semantics { progressBarRangeInfo = ProgressBarRangeInfo(done + 1f, 0f..STEPS.toFloat(), STEPS - 1) },
+        modifier.fillMaxWidth().semantics { progressBarRangeInfo = ProgressBarRangeInfo(done.before + 1f, 0f..done.parts.toFloat(), (done.parts - 1).coerceAtLeast(0)) },
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        repeat(STEPS) { Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(4.dp)).background(if (it <= done) colors.mutedForeground else colors.secondary)) }
+        repeat(done.parts) { Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(4.dp)).background(if (it <= done.before) colors.mutedForeground else colors.secondary)) }
     }
 }
 
-/** The web's onboarding has five parts, and the bar counts them the same way. */
-private const val STEPS = 5
-
 @Composable
-private fun StepTitle(text: String) = FormTitle(text, Modifier.padding(top = if (Nadi2Theme.isDesktop) 18.dp else 22.dp), align = TextAlign.Start)
+internal fun StepTitle(text: String) = FormTitle(text, Modifier.padding(top = if (Nadi2Theme.isDesktop) 18.dp else 22.dp), align = TextAlign.Start)
 
 // ---- survey ----
 
@@ -359,9 +414,13 @@ private fun Choice(selected: Boolean, onSelect: () -> Unit, shape: Shape, modifi
 private fun ColumnScope.Plan(state: OnboardingUiState, actions: OnboardingActions) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
+    Invitations(state, actions)
     BrandMark(if (desktop) 48.dp else 52.dp, Modifier.align(Alignment.CenterHorizontally))
-    FormTitle(stringResource(Res.string.plan_title, AppInfo.NAME), Modifier.padding(top = 14.dp, bottom = 18.dp))
-    Column(verticalArrangement = Arrangement.spacedBy(if (desktop) 9.dp else 11.dp)) {
+    FormTitle(stringResource(if (state.offers.any { it.choice == PlanChoice.FREE }) Res.string.plan_title else Res.string.plan_title_subscribe, AppInfo.NAME), Modifier.padding(top = 14.dp, bottom = 18.dp))
+    // Someone else pays, so there is nothing to compare.
+    if (state.plan?.canManage == false) return SmallNote(stringResource(Res.string.plan_owner_only))
+    // The amounts take their place, as together they are too long to read.
+    if (!state.withCredit) Column(Modifier.padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(if (desktop) 9.dp else 11.dp)) {
         for (feature in listOf(
             stringResource(Res.string.plan_feature_computer),
             stringResource(Res.string.plan_feature_routines),
@@ -374,8 +433,96 @@ private fun ColumnScope.Plan(state: OnboardingUiState, actions: OnboardingAction
             }
         }
     }
-    Spacer(Modifier.height(20.dp))
     PlanCards(state, actions)
+    PlanExtras(state, actions)
+    if (state.plan?.resumable == true) PaymentFailed()
+}
+
+/** The card was refused: said over the button to the page that changes it. */
+@Composable
+private fun PaymentFailed() = WarningBox(stringResource(Res.string.plan_payment_failed), stringResource(Res.string.plan_payment_failed_detail))
+
+/** Something about the plan to put right, with the buttons for it under the words. */
+@Composable
+internal fun WarningBox(title: String, detail: String, buttons: @Composable ColumnScope.() -> Unit = {}) {
+    val colors = Nadi2Theme.colors
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.warning.copy(alpha = 0.10f)).padding(horizontal = 14.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Nadi2Icon(Nadi2Icons.CircleAlert, 17.dp, colors.warning, Modifier.padding(top = 2.dp))
+        Column {
+            Text(title, color = colors.foreground, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.SemiBold))
+            Text(detail, color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+            buttons()
+        }
+    }
+}
+
+/** Organizations that wait for the person, over the plans: one of them may pay already. */
+@Composable
+private fun Invitations(state: OnboardingUiState, actions: OnboardingActions) {
+    val colors = Nadi2Theme.colors
+    // Below the account button, which floats over the page of a phone.
+    if (state.invitations.isNotEmpty() && !Nadi2Theme.isDesktop) Spacer(Modifier.height(48.dp))
+    for (invitation in state.invitations) Row(
+        Modifier.padding(bottom = 18.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.secondary).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(Res.string.plan_invited, invitation.organizationName), Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium))
+        Nadi2Button(stringResource(Res.string.plan_join), { actions.acceptInvitation(invitation) }, size = ButtonSize.SMALL, enabled = !state.busy)
+    }
+}
+
+/** What a paid plan includes each month, in cents. The server does not say it, so it is written here as on the web. */
+private const val INCLUDED_CREDIT_CENTS = 500
+
+/** Under the plans: what the chosen one starts with, and in the browser credit to pay for together with it. */
+@Composable
+internal fun PlanExtras(state: OnboardingUiState, actions: OnboardingActions) {
+    val offer = state.offers.firstOrNull { it.choice == state.choice } ?: return
+    val desktop = Nadi2Theme.isDesktop
+    val days = state.freeDays
+    val month = offer.choice == PlanChoice.MONTHLY
+    val includes = stringResource(Res.string.plan_includes, priceText(INCLUDED_CREDIT_CENTS))
+    if (offer.choice != PlanChoice.FREE) {
+        val free = if (days > 0) pluralStringResource(if (month) Res.plurals.plan_free_days_month else Res.plurals.plan_free_days_year, days, days, offer.price.orEmpty()) else null
+        Text(listOfNotNull(free, includes).joinToString(" "), Modifier.padding(top = 14.dp), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.body)
+    }
+    if (!state.sellsCreditToo) return
+    CheckRow(
+        stringResource(Res.string.plan_add_credit), state.addsCredit, actions.setAddsCredit, Modifier.padding(top = 16.dp), detail = stringResource(Res.string.plan_add_credit_detail),
+        style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium),
+    )
+    if (!state.addsCredit) return
+    CreditAmounts(actions.setCreditDollars, actions.confirmPlan, Modifier.padding(top = 14.dp))
+    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { CreditLines(state.creditDollars, state.plan?.processingFeeBps ?: 0, stringResource(Res.string.plan_charged_today)) }
+}
+
+/** The days before the first charge. A store's plan has its own, which the store says. */
+private val OnboardingUiState.freeDays: Int get() = if (sellsCreditToo) plan?.freeDays ?: 0 else 0
+
+@Composable
+private fun SmallNote(text: String) = Text(text, Modifier.fillMaxWidth(), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.body, textAlign = TextAlign.Center)
+
+/** Under the plans: buying one, the page to put a payment right on, or only a way to look again. */
+@Composable
+private fun PlanStepFooter(state: OnboardingUiState, actions: OnboardingActions, soldInStore: Boolean) {
+    val plan = state.plan
+    val bought = plan?.soldByStore == true
+    val manages = plan != null && plan.canManage && if (bought) soldInStore && plan.subscriptionStore == "app_store" else plan.fixableOnTheWeb
+    val sells = state.offers.isNotEmpty() || state.plansMissing
+    if (sells) PlanFooter(state, actions, soldInStore)
+    if (bought && !manages) SmallNote(stringResource(if (plan.subscriptionStore == "google_play") Res.string.billing_elsewhere_google else Res.string.billing_elsewhere_apple))
+    if (manages) {
+        if (sells) Spacer(Modifier.height(10.dp))
+        FormButton(stringResource(Res.string.billing_manage_web), actions.manageBilling, primary = !sells, busy = state.busy && !sells, enabled = !state.busy || !sells)
+    }
+    if (!sells) {
+        state.error?.let { ErrorLine(it.userText()) }
+        Spacer(Modifier.height(if (Nadi2Theme.isDesktop) 12.dp else 4.dp))
+        FormLink(stringResource(Res.string.plan_check), { if (!state.busy) actions.checkPayment() }, Modifier.fillMaxWidth(), quiet = true)
+    }
 }
 
 /** The plans to pick from, and a way to read them again when the store did not give its prices. */
@@ -446,13 +593,21 @@ private fun PlanCard(offer: PlanOffer, selected: Boolean, onSelect: () -> Unit) 
 @Composable
 internal fun PlanFooter(state: OnboardingUiState, actions: OnboardingActions, soldInStore: Boolean) {
     val free = state.choice == PlanChoice.FREE
-    if (state.choice != null) FormButton(stringResource(if (free) Res.string.plan_start_free else Res.string.plan_subscribe), actions.confirmPlan, busy = state.busy)
+    if (state.choice != null) FormButton(
+        stringResource(if (state.withCredit) Res.string.billing_add_checkout else if (free) Res.string.plan_start_free else Res.string.plan_subscribe),
+        actions.confirmPlan, busy = state.busy, enabled = !state.withCredit || state.creditDollars != null,
+    )
     state.error?.let { ErrorLine(if (it is Nadi2Error.Unexpected && it.message.isBlank()) stringResource(Res.string.plan_failed) else it.userText()) }
     state.notice?.let { SmallPrint(stringResource(if (it == PlanNotice.WAITING_FOR_APPROVAL) Res.string.plan_approval else Res.string.plan_nothing_to_restore), live = true) }
     val price = state.offers.firstOrNull { it.choice == state.choice }?.price
     if (state.paying) {
         SmallPrint(stringResource(Res.string.plan_paying), live = true)
         FormLink(stringResource(Res.string.plan_check), actions.checkPayment, quiet = false, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+    } else if (price != null && state.freeDays > 0) {
+        // The words under the plans say the rest.
+        if (state.withCredit) SmallPrint(pluralStringResource(if (state.choice == PlanChoice.MONTHLY) Res.plurals.plan_later_month else Res.plurals.plan_later_year, state.freeDays, price, state.freeDays))
+    } else if (price != null && state.withCredit) {
+        SmallPrint(stringResource(if (state.choice == PlanChoice.MONTHLY) Res.string.plan_also_month else Res.string.plan_also_year, price))
     } else if (price != null) {
         val month = state.choice == PlanChoice.MONTHLY
         SmallPrint(
@@ -473,7 +628,7 @@ internal fun PlanFooter(state: OnboardingUiState, actions: OnboardingActions, so
 }
 
 @Composable
-private fun SmallPrint(text: String, live: Boolean = false) = Text(
+internal fun SmallPrint(text: String, live: Boolean = false) = Text(
     text,
     Modifier.fillMaxWidth().padding(top = 10.dp).then(if (live) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier),
     color = Nadi2Theme.colors.mutedForeground,
@@ -501,6 +656,7 @@ private fun SetUpAi(state: OnboardingUiState, actions: OnboardingActions) {
         }
     }
     state.error?.let { ErrorLine(it.userText()) }
+    if (state.cannotRunMain) ErrorLine(stringResource(Res.string.ai_cannot_run))
 }
 
 @Composable
@@ -543,7 +699,7 @@ private fun FirstBot(state: OnboardingUiState, actions: OnboardingActions, accou
         }
         return
     }
-    StepPage(account, progress = STEPS - 1, footer = {
+    StepPage(account, progress = null, footer = {
         FormButton(stringResource(Res.string.start_try_again), actions.makeFirstBot, busy = state.busy)
         Spacer(Modifier.height(if (Nadi2Theme.isDesktop) 14.dp else 4.dp))
         FormLink(stringResource(Res.string.start_open_chats), actions.leaveFirstBot, quiet = true)

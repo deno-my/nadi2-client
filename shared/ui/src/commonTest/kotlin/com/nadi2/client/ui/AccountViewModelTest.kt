@@ -5,9 +5,17 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.AccountSecurity
 import com.nadi2.client.data.auth.AccountSettingsApi
 import com.nadi2.client.data.auth.DeletionProof
+import com.nadi2.client.data.auth.DevicePasskeys
 import com.nadi2.client.data.auth.Passkey
+import com.nadi2.client.data.auth.PasskeyChallenge
+import com.nadi2.client.data.auth.PasskeyCreation
+import com.nadi2.client.data.auth.PasskeyRequest
+import com.nadi2.client.data.auth.SignedInAgain
+import com.nadi2.client.data.auth.SingleSignOn
 import com.nadi2.client.data.auth.SocialCredential
+import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SubscriptionStore
+import kotlin.test.assertIs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -17,6 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonObject
 
 /** An account that takes every change; [refuse] makes the next ones fail. */
 class FakeAccountSettings(
@@ -36,7 +45,9 @@ class FakeAccountSettings(
     override suspend fun security() = security
     override suspend fun rename(name: String) = answer("name $name", Unit)
     override suspend fun changePassword(current: String, new: String) = answer("password $current $new", "next-token")
-    override suspend fun linkGoogle(credential: SocialCredential.Google) = answer("google ${credential.code}", Unit)
+    override suspend fun link(credential: SocialCredential) = answer(if (credential is SocialCredential.Google) "google ${credential.code}" else "apple", Unit)
+    override suspend fun passkeyChallenge() = Nadi2Result.Success(PasskeyChallenge("c1", PasskeyCreation("example.test", byteArrayOf(1), byteArrayOf(1), "aina", emptyList())))
+    override suspend fun addPasskey(ceremony: String, response: JsonObject) = answer("add passkey $ceremony", Passkey("k3"))
     override suspend fun passkeys() = Nadi2Result.Success(keys)
     override suspend fun renamePasskey(id: String, name: String) = answer("passkey $id $name", Unit)
     override suspend fun removePasskey(id: String) = answer("remove $id", Unit)
@@ -46,6 +57,7 @@ class FakeAccountSettings(
         when (proof) {
             is DeletionProof.Password -> "delete with password ${proof.password}"
             is DeletionProof.Code -> "delete with code ${proof.code}"
+            DeletionProof.SignedInAgain -> "delete signed in again"
         },
         Unit,
     )
@@ -54,12 +66,20 @@ class FakeAccountSettings(
 class AccountViewModelTest {
     private val api = FakeAccountSettings()
     private var google: suspend () -> Nadi2Result<SocialCredential.Google?> = { Nadi2Result.Success(SocialCredential.Google("c", "v", "r", "i")) }
+    private val data = FakeAccountData()
+    private var signedIn: SignedInAgain? = SignedInAgain("c", "v", "r")
+    private var made: Nadi2Result<JsonObject?> = Nadi2Result.Success(JsonObject(emptyMap()))
+    private val device = object : DevicePasskeys {
+        override suspend fun create(options: PasskeyCreation) = made
+        override suspend fun sign(options: PasskeyRequest) = Nadi2Result.Success(null)
+    }
     private var named = 0
     private val tokens = mutableListOf<String>()
     private var deleted = false
 
     private fun TestScope.model() = AccountViewModel(
-        api, { true }, { google() }, { named++ }, { tokens += it }, { deleted = true },
+        api, { SocialProvider.entries.toSet() }, { provider -> if (provider == SocialProvider.GOOGLE) google() else Nadi2Result.Success(SocialCredential.Apple("t", "n", null)) }, { named++ }, { tokens += it }, { deleted = true },
+        devicePasskeys = device, dataApi = data, askToSignIn = { Nadi2Result.Success(signedIn) },
         scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
     ).also { it.load() }
 
@@ -110,18 +130,18 @@ class AccountViewModelTest {
     fun googleCanBeTriedAgainWhenItsPageNeverAnswers() = runTest {
         google = { CompletableDeferred<Nothing>().await() }
         val model = model()
-        model.linkGoogle()
-        assertTrue(model.now.linking)
+        model.link(SocialProvider.GOOGLE)
+        assertEquals(SocialProvider.GOOGLE, model.now.linking)
         // The rest of the page works meanwhile.
         model.open(AccountStep.Name)
         assertEquals(AccountStep.Name, model.now.step)
         google = { Nadi2Result.Success(null) }
-        model.linkGoogle()
-        assertFalse(model.now.linking)
+        model.link(SocialProvider.GOOGLE)
+        assertNull(model.now.linking)
         assertTrue(api.done.isEmpty())
         google = { Nadi2Result.Success(SocialCredential.Google("c", "v", "r", "i")) }
         api.security = Nadi2Result.Success(AccountSecurity(hasPassword = true, linkedProviderIds = listOf("google")))
-        model.linkGoogle()
+        model.link(SocialProvider.GOOGLE)
         assertEquals(listOf("google c"), api.done)
         assertTrue(model.now.security!!.googleLinked)
     }
@@ -159,5 +179,57 @@ class AccountViewModelTest {
         val offline = Nadi2Error.Network("offline")
         api.security = Nadi2Result.Failure(offline)
         assertEquals(offline, model().now.loadError)
+    }
+
+    @Test
+    fun appleIsLinkedToo() = runTest {
+        val model = model()
+        model.link(SocialProvider.APPLE)
+        assertEquals(listOf("apple"), api.done)
+        assertNull(model.now.linkIssue)
+        assertNull(model.now.linking)
+    }
+
+    @Test
+    fun aPasskeyIsAddedWhereTheServerAndTheAppCan() = runTest {
+        assertEquals(false, model().now.canAddPasskey)
+        api.security = Nadi2Result.Success(AccountSecurity(hasPassword = true, passkeys = true, addPasskeys = true, offerPasskey = true))
+        val model = model()
+        assertEquals(true, model.now.canAddPasskey)
+        assertEquals(false, model.now.offersPasskey)
+
+        made = Nadi2Result.Success(null)
+        model.addPasskey()
+        assertEquals(emptyList(), api.done)
+        assertNull(model.now.passkeyIssue)
+        made = Nadi2Result.Failure(Nadi2Error.Unexpected("developer words"))
+        model.addPasskey()
+        assertEquals(AccountIssue.PasskeyFailed, model.now.passkeyIssue)
+        made = Nadi2Result.Success(JsonObject(emptyMap()))
+        model.addPasskey()
+        assertEquals("k3", model.now.passkeys.last().id)
+        assertNull(model.now.passkeyIssue)
+
+        api.keys = emptyList()
+        assertEquals(true, model().now.offersPasskey)
+    }
+
+    @Test
+    fun anOrganizationsAccountSignsInAgainBeforeItIsDeleted() = runTest {
+        api.security = Nadi2Result.Success(AccountSecurity(hasPassword = false, sso = SingleSignOn("Acme"), ssoLinked = true))
+        val model = model()
+        model.open(AccountStep.Delete)
+        signedIn = null
+        model.signInAgain()
+        assertEquals(false, model.now.signedInAgain)
+        signedIn = SignedInAgain("c", "v", "r")
+        data.refuse = Nadi2Error.Http(403, "", "DIFFERENT_ACCOUNT")
+        model.signInAgain()
+        assertIs<AccountIssue.Refused>(model.now.issue)
+        data.refuse = null
+        model.signInAgain()
+        assertEquals(true, model.now.signedInAgain)
+        model.delete(DeletionProof.SignedInAgain)
+        assertEquals(true, deleted)
     }
 }

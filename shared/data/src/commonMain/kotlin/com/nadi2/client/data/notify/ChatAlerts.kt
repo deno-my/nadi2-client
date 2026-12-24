@@ -21,6 +21,9 @@ data class ChatAlert(
 ) {
     enum class Kind { REPLY, FAILURE, HELP, TAKEOVER }
 
+    /** The person has to do something, so a sound may go with it. A reply never makes one. */
+    val needsAttention: Boolean get() = kind != Kind.REPLY
+
     companion object {
         /** Reads the server's alert kind (`completion`, `failure`, `help`, `takeover`); null for one this app does not know. */
         fun kindOf(value: String): Kind? = when (value) {
@@ -35,7 +38,7 @@ data class ChatAlert(
 
 /** Shows one system notification. Each platform shell brings its own; [None] shows nothing. */
 fun interface SystemNotifier {
-    fun show(alert: ChatAlert)
+    fun show(alert: ChatAlert, sound: Boolean)
 
     /** Asks the system for permission to notify, where it needs asking. Called once someone is signed in. */
     fun requestPermission() {}
@@ -44,7 +47,7 @@ fun interface SystemNotifier {
     fun badge(unread: Int) {}
 
     companion object {
-        val None: SystemNotifier = SystemNotifier { }
+        val None: SystemNotifier = SystemNotifier { _, _ -> }
     }
 }
 
@@ -58,10 +61,10 @@ class AppNotifications(
     val appActive: StateFlow<Boolean>,
     private val notifier: SystemNotifier,
 ) {
-    /** Posts each of [alerts] that arrives while the app is in the background, until cancelled. */
-    suspend fun deliver(alerts: Flow<ChatAlert>) {
+    /** Posts each of [alerts] that arrives while the app is in the background, until cancelled. [sounds] is whether those that need attention may be heard. */
+    suspend fun deliver(alerts: Flow<ChatAlert>, sounds: () -> Boolean = { true }) {
         notifier.requestPermission()
-        alerts.collect { if (!appActive.value) notifier.show(it) }
+        alerts.collect { if (!appActive.value) notifier.show(it, sound = it.needsAttention && sounds()) }
     }
 
     /** Keeps the app icon's badge at each of [unread], and takes it off when cancelled, as signing out does. */

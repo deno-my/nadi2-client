@@ -43,18 +43,29 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.auth.DevicePasskeys
+import com.nadi2.client.data.auth.PasskeyCreation
+import com.nadi2.client.data.auth.PasskeyRequest
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SignInOptions
 import com.nadi2.client.data.auth.SocialCredential
 import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
+import com.nadi2.client.data.auth.createdPasskey
+import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.chats.SnoozePreset
+import com.nadi2.client.data.onboarding.OrganizationInvitation
+import com.nadi2.client.data.onboarding.PlanStatus
+import com.nadi2.client.data.onboarding.StoreCredit
 import com.nadi2.client.data.onboarding.SurveyUse
 import com.nadi2.client.data.onboarding.TeamSize
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeChat
+import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.FakeProviders
 import com.nadi2.client.desktop.fake.FakeSpace
@@ -64,6 +75,7 @@ import com.nadi2.client.ui.BotFormActions
 import com.nadi2.client.ui.BotFormCard
 import com.nadi2.client.ui.BotFormSheetContent
 import com.nadi2.client.ui.ChatHeader
+import com.nadi2.client.ui.CreditOffer
 import com.nadi2.client.ui.DEFAULT_LOOK
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.HomeScreen
@@ -77,6 +89,7 @@ import com.nadi2.client.ui.PlanOffer
 import com.nadi2.client.ui.PlanSale
 import com.nadi2.client.ui.SidebarViewModel
 import com.nadi2.client.ui.SignInScreen
+import com.nadi2.client.ui.TwoPlansContent
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.DialogScrim
 import com.nadi2.client.ui.components.LocalAvatarClock
@@ -89,6 +102,7 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import java.io.File
 import kotlin.io.encoding.Base64
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlinx.datetime.TimeZone
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.EncodedImageFormat
@@ -145,6 +159,35 @@ fun main(args: Array<String>) {
                 interact(scene)
             }, content = signInPage)
             signInShot("c1-signin")
+            fun newWaysShot(screen: String, interact: (ImageComposeScene) -> Unit = {}) = shot(screen, setup = { server.account = FakeAccount(newWaysIn = true) }, interact = { scene ->
+                scene.settle(millis = 600)
+                interact(scene)
+            }, content = signInPage)
+            newWaysShot("1a-sign-in-passkey")
+            newWaysShot("1b-sign-in-code") { scene ->
+                scene.typeInto("Email", "aina@example.com")
+                scene.press("Continue")
+                scene.settle(millis = 600)
+                scene.typeInto("Code", "418")
+            }
+            newWaysShot("1b-sign-in-code-wrong") { scene ->
+                scene.typeInto("Email", "aina@example.com")
+                scene.press("Continue")
+                scene.settle(millis = 600)
+                scene.typeInto("Code", "000000")
+                scene.settle(millis = 600)
+            }
+            signInShot("1b-email-typo") { scene ->
+                scene.press("Sign up")
+                scene.typeInto("Email", "aina@gmial.com")
+                scene.typeInto("Name", "Aina")
+            }
+            shot("1a-last-used", interact = { it.settle(millis = 600) }) {
+                val session = remember { server.session(signedIn = false) }
+                val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() } }
+                val kept = remember { InMemoryLocalPreferences().apply { setString("signin.last", "GOOGLE") } }
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { SignInScreen(session, Nadi2Config(), EveryWayIn, browserSignInAvailable = false, canChangeServer = false, preferences = kept) }
+            }
             signInShot("c1-signin-error") { scene ->
                 scene.typeInto("Email", "aina@example.com")
                 scene.typeInto("Password", "wrong")
@@ -164,6 +207,19 @@ fun main(args: Array<String>) {
             homeNotice("c8-timezone", { FakeAccount(timeZone = if (TimeZone.currentSystemDefault().id == "Asia/Tokyo") "Europe/London" else "Asia/Tokyo") })
             fun startShot(screen: String, state: OnboardingUiState) = shot(screen) { OnboardingContent(state, remember { OnboardingActions() }, soldInStore = phone) }
             val offers = listOf(PlanOffer(PlanChoice.FREE), PlanOffer(PlanChoice.MONTHLY, "$5"), PlanOffer(PlanChoice.YEARLY, "$50", monthsFree = 2))
+            val steps = listOf(OnboardingStep.SURVEY, OnboardingStep.AI, OnboardingStep.MODEL, OnboardingStep.CREDIT, OnboardingStep.READY)
+            val creditModels = listOf("anthropic" to "Claude Sonnet 5.5", "anthropic" to "Claude Opus 5.5", "openai" to "GPT-6 Luna", "google" to "Gemini 3 Pro", "deepseek" to "DeepSeek V4", "xai" to "Grok 5")
+                .map { (provider, name) -> ModelChoice(provider, name, name, recommended = false, credit = true, creditOfferingId = name) }
+            val begins = PlanStatus(false, "none", canManage = true, processingFeeBps = 500, freeDays = 7)
+            startShot("1c-plan-credit", OnboardingUiState(OnboardingStep.PLAN, plan = begins, offers = offers.drop(1), choice = PlanChoice.MONTHLY, sellsCreditToo = !phone, addsCredit = true))
+            startShot("1d-plan-invited", OnboardingUiState(OnboardingStep.PLAN, plan = begins.copy(freeDays = 0), offers = offers.drop(1), choice = PlanChoice.MONTHLY, invitations = listOf(OrganizationInvitation("i1", "Rahman Studio"))))
+            startShot("1d-plan-ended", OnboardingUiState(OnboardingStep.PLAN, plan = PlanStatus(false, "unpaid", canManage = true, hasCustomer = true)))
+            startShot("1d-plan-canceled", OnboardingUiState(OnboardingStep.PLAN, plan = PlanStatus(false, "canceled", canManage = true, hasCustomer = true), offers = offers.drop(1), choice = PlanChoice.MONTHLY))
+            startShot("1e-owner-only", OnboardingUiState(OnboardingStep.PLAN, plan = PlanStatus(false, "none", canManage = false)))
+            startShot("1f-main-model", OnboardingUiState(OnboardingStep.MODEL, parts = steps, models = creditModels, starter = creditModels[0], model = creditModels[0]))
+            startShot("1g-add-credit", OnboardingUiState(OnboardingStep.CREDIT, parts = steps, credit = CreditOffer(1.0, 500, listOf(StoreCredit(10, "$12.99"), StoreCredit(20, "$24.99"), StoreCredit(50, "$59.99")))))
+            startShot("1h-ready", OnboardingUiState(OnboardingStep.READY, parts = steps, welcomeCreditCents = 100))
+            shot("1i-get-started", ready = loaded, setup = { server.account = FakeAccount(firstSteps = true) }) { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL)) }
             startShot("c5-survey", OnboardingUiState(OnboardingStep.SURVEY, use = SurveyUse.WORK, teamSize = TeamSize.UP_TO_10))
             startShot("c6-setup-ai", OnboardingUiState(OnboardingStep.AI, creditOffered = true))
             startShot("c6-first-bot-failed", OnboardingUiState(OnboardingStep.FIRST_BOT, error = Nadi2Error.Http(503, "Not now")))
@@ -203,6 +259,191 @@ fun main(args: Array<String>) {
                 scene.press("Billing")
                 scene.settle(millis = 800)
                 scene.press("Upgrade")
+            }) { Home(Destination.SETTINGS) }
+            // Round 2, group 1: the shots are named as their mockups.
+            val withCredit = { more: String -> { server.account = FakeAccount(planWithCredit = FakeCredit.plan(more)) } }
+            shot("2e-credit-usage", ready = inSettings, setup = withCredit(""), interact = { scene ->
+                if (phone) scene.press("Usage")
+                scene.settle(millis = 500)
+                scene.press("Credit usage")
+            }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            shot("2e-credit-usage-calls", ready = inSettings, setup = withCredit(""), interact = { scene ->
+                if (phone) scene.press("Usage")
+                scene.settle(millis = 500)
+                scene.press("Credit usage")
+                scene.settle(millis = 500)
+                scene.press("Models, Claude Sonnet 5.5, 14 calls")
+            }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            shot("account-photo", ready = inSettings, setup = { server.account = FakeAccount(image = madeUpPhoto) }) { Home(Destination.SETTINGS) }
+            val inTokyo = { server.account = FakeAccount(timeZone = "Asia/Tokyo") }
+            shot("3a-preferences", ready = inSettings, setup = inTokyo, interact = { scene ->
+                scene.press("Keep")
+                if (phone) scene.press("General")
+            }) { Home(Destination.SETTINGS) }
+            shot("3a-preferences-chat", ready = inSettings, setup = { server.account = FakeAccount() }, interact = { scene ->
+                if (phone) scene.press("General")
+            }) { Home(Destination.SETTINGS) }
+            shot("3a-preferences-end", ready = inSettings, setup = { server.account = FakeAccount(unifiedInbox = true) }, interact = { scene ->
+                if (phone) scene.press("General")
+                scene.reveal("Notifications")
+            }) { Home(Destination.SETTINGS) }
+            shot("3d-access-and-data", ready = inSettings, setup = { server.account = FakeAccount() }, interact = { scene ->
+                if (phone) scene.press("Aina Rahman")
+                scene.settle(millis = 500)
+                scene.reveal("Delete account")
+            }) { Home(Destination.SETTINGS) }
+            fun accountShot(screen: String, account: () -> FakeAccount = { FakeAccount() }, interact: (ImageComposeScene) -> Unit) = shot(screen, ready = inSettings, setup = { server.account = account() }, interact = { scene ->
+                if (phone) scene.press("Aina Rahman")
+                scene.settle(millis = 500)
+                interact(scene)
+            }) { Home(Destination.SETTINGS) }
+            accountShot("3b-security") { if (!phone) it.reveal("MacBook Air") }
+            accountShot("3c-delete-sign-in-again", { FakeAccount(sso = "Acme") }) { scene ->
+                scene.reveal("Delete account")
+                scene.press(if (phone) "Delete account" else "Delete")
+            }
+            accountShot("3e-confirm-you") { scene ->
+                scene.reveal("Create key")
+                scene.press("Create key")
+                scene.typeInto("Key name", "Home server")
+                scene.press("Create")
+            }
+            accountShot("3e-create-key") { scene ->
+                scene.reveal("Create key")
+                scene.press("Create key")
+                scene.typeInto("Key name", "Home server")
+            }
+            accountShot("3e-key-created", { FakeAccount(known = true) }) { scene ->
+                scene.reveal("Create key")
+                scene.press("Create key")
+                scene.typeInto("Key name", "Home server")
+                scene.press("Create")
+            }
+            accountShot("3e-delete-key") { scene ->
+                scene.reveal("Create key")
+                scene.press("Delete Home server")
+            }
+            shot("1j-passkey-offer", ready = loaded, setup = { server.account = FakeAccount(offersPasskey = true) }, interact = { it.settle(millis = 500) }) { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL)) }
+            shot("3a-unified-inbox", ready = loaded, setup = { server.account = FakeAccount(unifiedInbox = true) }) { Home() }
+            if (!phone) shot("3a-compact", ready = loaded, setup = botsAtWork) { Home(density = ListDensity.COMPACT) }
+            val used = { interact: (ImageComposeScene) -> Unit -> { scene: ImageComposeScene ->
+                if (phone) scene.press("Usage")
+                scene.settle(millis = 800)
+                interact(scene)
+            } }
+            shot("2f-usage-chart", ready = inSettings, setup = withCredit(""), interact = used { it.pressNamed("tokens") }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            shot("2g-account-limits", ready = inSettings, setup = withCredit(""), interact = { if (!phone) it.press("Aina Rahman") }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
+            shot("2g-invite", ready = inSettings, setup = withCredit(""), interact = { scene ->
+                if (!phone) scene.press("Aina Rahman") else scene.reveal("Sign out")
+                scene.press("Invite friends")
+            }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
+            // Redeeming a code is for computers: a phone's Billing goes without the row.
+            if (phone) shot("2h-billing-no-redeem", ready = inSettings, setup = withCredit(""), interact = { scene ->
+                scene.press("Billing")
+                scene.settle(millis = 800)
+                scene.reveal("Show all")
+            }) { Home(Destination.SETTINGS) }
+            if (!phone) {
+                fun redeemShot(screen: String, verified: Boolean = true, interact: (ImageComposeScene) -> Unit) = shot(screen, ready = inSettings, setup = {
+                    withCredit("")()
+                    server.account.verified = verified
+                }, interact = { scene ->
+                    scene.press("Billing")
+                    scene.settle(millis = 800)
+                    scene.reveal("Redeem a code")
+                    scene.press("Redeem a code")
+                    scene.settle(millis = 400)
+                    scene.typeInto("Code", "WELCOME-2026")
+                    interact(scene)
+                }) { Home(Destination.SETTINGS) }
+                redeemShot("2h-redeem") {}
+                redeemShot("2h-redeem-done") { it.press("Redeem") }
+                redeemShot("2h-redeem-verify", verified = false) { scene ->
+                    scene.press("Redeem")
+                    scene.settle(millis = 500)
+                    scene.typeInto("Code", "418")
+                }
+                shot("2h-billing-redeem-row", ready = inSettings, setup = withCredit(""), interact = { scene ->
+                    scene.press("Billing")
+                    scene.settle(millis = 800)
+                    scene.reveal("Redeem a code")
+                }) { Home(Destination.SETTINGS) }
+            }
+            if (!phone) shot("2h-cannot-switch", ready = inSettings, setup = withCredit(""","cancelAtPeriodEnd":true"""), interact = { scene ->
+                scene.press("Billing")
+                scene.settle(millis = 800)
+                scene.press("Switch to yearly")
+            }) { Home(Destination.SETTINGS) }
+            shot("2h-ended", ready = inSettings, setup = withCredit(""","access":false,"state":"canceled","endedAt":"2026-12-16T04:00:00Z","currentPeriodEndsAt":null,"monthlyCredit":null"""), interact = { it.press("Billing") }) { Home(Destination.SETTINGS) }
+            if (phone) shot("3a-timezone", ready = inSettings, setup = inTokyo, interact = { scene ->
+                scene.press("Keep")
+                scene.press("General")
+                scene.press("Timezone")
+            }) { Home(Destination.SETTINGS) }
+            val billing = { scene: ImageComposeScene -> scene.press("Billing") }
+            val inTrial = ""","state":"trialing","trialEndsAt":"${Clock.System.now() + 5.days}","canEndTrial":true,"trialHasBonusDays":true"""
+            shot("2a-free-months", ready = inSettings, setup = withCredit(""","interval":"year","freeMonthsBanked":2"""), interact = billing) { Home(Destination.SETTINGS) }
+            if (!phone) shot("2b-start-now", ready = inSettings, setup = withCredit(inTrial), interact = { scene ->
+                scene.press("Billing")
+                scene.settle(millis = 800)
+                scene.press("Start subscription now")
+            }) { Home(Destination.SETTINGS) }
+            shot("2c-unpaid-web-plan", ready = inSettings, setup = withCredit(""","subscriptionStore":"app_store","stuckWebSubscription":{"cancelAtPeriodEnd":false}"""), interact = billing) { Home(Destination.SETTINGS) }
+            shot("2a-trial", ready = inSettings, setup = withCredit(""","state":"trialing","trialEndsAt":"${Clock.System.now() + 5.days}","canEndTrial":true,"freeMonthsBanked":2"""), interact = billing) { Home(Destination.SETTINGS) }
+            val creditTo = { title: String ->
+                { scene: ImageComposeScene ->
+                    scene.press("Billing")
+                    scene.settle(millis = 800)
+                    scene.reveal(title)
+                }
+            }
+            val toCredit = creditTo("Credit")
+            shot("2d-credit-cards", ready = inSettings, setup = withCredit(FakeCredit.CARDS), interact = toCredit) { Home(Destination.SETTINGS) }
+            // The cards are taller than a phone.
+            if (phone) shot("2d-credit-cards-end", ready = inSettings, setup = withCredit(FakeCredit.CARDS), interact = creditTo("Purchased credit")) { Home(Destination.SETTINGS) }
+            // The credit is low, and the computers' allowance is used up.
+            shot("2d-credit-cards-low", ready = inSettings, setup = {
+                server.account = FakeAccount(planWithCredit = FakeCredit.plan(FakeCredit.CARDS + ""","monthlyCredit":{"usd":0.0,"totalUsd":5,"expiresAt":"2027-01-16T04:00:00Z"},"bonusCredit":null,"purchasedCreditUsd":0.12,"allowances":{"voice":{"leftUsd":0.8,"limitUsd":1},"computer":{"leftUsd":0,"limitUsd":2},"endsAt":"2027-01-16T04:00:00Z","oneTime":false}"""), balance = 0.12)
+            }, interact = toCredit) { Home(Destination.SETTINGS) }
+            // The banner over the chats, which stays away while computer allowance is left.
+            for ((name, left) in listOf("2d-low-credit-banner" to 0.0, "2d-low-credit-banner-allowance-left" to 1.1)) {
+                shot(name, ready = loaded, setup = {
+                    server.account = FakeAccount(planWithCredit = FakeCredit.plan(""","allowances":{"voice":null,"computer":{"leftUsd":$left,"limitUsd":2},"endsAt":"2027-01-16T04:00:00Z","oneTime":false}"""), balance = 0.12)
+                }) { Home() }
+            }
+            shot("2d-credit-cards-free", ready = inSettings, setup = withCredit(""","state":"none","freePlan":true,"interval":null,"monthlyCredit":null,"allowances":{"voice":null,"computer":{"leftUsd":0.4,"limitUsd":1},"endsAt":"2027-01-16T04:00:00Z","oneTime":true}"""), interact = toCredit) { Home(Destination.SETTINGS) }
+            // Over the chats: a real dialog covers the Settings sheet, which here would cover it.
+            if (phone) shot("2c-two-plans", ready = loaded) {
+                Home()
+                DialogScrim(onDismiss = {}) { TwoPlansContent({}, {}) }
+            }
+            val withRoles = { server.providers = FakeProviders(roles = true) }
+            shot("4a-media-none", ready = inSettings, setup = withRoles, interact = { scene ->
+                scene.press("Models")
+                scene.settle(millis = 800)
+                scene.reveal(if (phone) "Image model" else "Default models")
+                if (phone) scene.press("None") else scene.pressNamed("Image model")
+            }) { Home(Destination.SETTINGS) }
+            shot("4b-thinking-default", ready = inSettings, setup = withRoles, interact = { scene ->
+                scene.press("Models")
+                scene.settle(millis = 800)
+                scene.reveal("Default models")
+                scene.pressNamed("Claude Sonnet 5.5 options")
+                scene.press("Thinking")
+            }) { Home(Destination.SETTINGS) }
+            shot("4c-own-model-notice", ready = inSettings, setup = withRoles, interact = { scene ->
+                scene.press("Models")
+                scene.settle(millis = 800)
+                scene.reveal("Default models")
+                scene.pressNamed("Claude Sonnet 5.5 options")
+                scene.press("Remove")
+                scene.settle(millis = 800)
+            }) { Home(Destination.SETTINGS) }
+            shot("4d-fallbacks-of-ten", ready = inSettings, setup = withRoles, interact = { scene ->
+                scene.press("Models")
+                scene.settle(millis = 800)
+                scene.reveal("Default models")
+                scene.press("2 fallbacks")
             }) { Home(Destination.SETTINGS) }
             if (!phone) shot("settings-models", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { scene ->
                 scene.press("Models")
@@ -483,7 +724,10 @@ fun main(args: Array<String>) {
             }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
             if (!phone) shot("models-newbot", ready = loaded, interact = { it.press("Model") }) { Home(HomeStart(newBot = true)) }
             for ((screen, messages) in MESSAGE_SCREENS) {
-                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = messages.json() }, interact = { scene ->
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
+                    server.thread = messages.json()
+                    if (messages.error != null) server.account = FakeAccount(planWithCredit = FakeCredit.plan())
+                }, interact = { scene ->
                     when (screen) {
                         "message-menu" -> scene.openMessageMenu("Thank you for all", touch = phone)
                         // The poster is read on another thread. The page and the player are the Mac's own views: see runDemo for those.
@@ -544,20 +788,27 @@ fun main(args: Array<String>) {
         }
     }
 
+    val failed = mutableListOf<String>()
     for (shot in shots) {
         if (only != null && only.split(',').none(shot.fileName::startsWith)) continue
-        val png = render(out, shot)
+        // One that fails leaves the others to be drawn, and fails the run at its end.
+        val png = runCatching { render(out, shot) }.onFailure { failed += shot.fileName }.getOrNull()
         val reference = mockups?.let { File(it, "${if (shot.screen in CARD_SCREENS) "04-" else ""}${shot.screen.removePrefix("steps-")}-${shot.device.label}-${if (shot.dark) "dark" else "light"}.png") }
         if (png != null && reference != null && reference.isFile) {
             compare(reference, png, File(out, "compare/${shot.fileName}"))
         }
     }
     println("Wrote screenshots to ${out.absolutePath}")
+    check(failed.isEmpty()) { "Not drawn: $failed" }
 }
 
 /** Both buttons, neither of which leads anywhere. */
 private object EveryWayIn : SocialSignIn {
     override val providers = SocialProvider.entries.toSet()
+    override val passkeys = object : DevicePasskeys {
+        override suspend fun create(options: PasskeyCreation) = Nadi2Result.Success(createdPasskey(byteArrayOf(1), byteArrayOf(1), byteArrayOf(1)))
+        override suspend fun sign(options: PasskeyRequest) = Nadi2Result.Success(null)
+    }
     override suspend fun credential(provider: SocialProvider, options: SignInOptions) = Nadi2Result.Success<SocialCredential?>(null)
 }
 
@@ -616,6 +867,7 @@ private fun Home(start: HomeStart) = Home(Destination.CHATS, start = start)
 @Composable
 private fun Home(
     destination: Destination = Destination.CHATS,
+    density: ListDensity = ListDensity.COMFORTABLE,
     listOpen: Boolean = true,
     start: HomeStart = HomeStart(),
     chatPaneHeader: ChatHeader? = null,
@@ -623,8 +875,8 @@ private fun Home(
 ) {
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
-    val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)) }
-    HomeScreen(session, signedIn, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
+    val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)).also { it.setString(AppSettingsStore.KEY_DENSITY, density.name) } }
+    HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = PlanSale.Browser)
 }
 
 /** A chat specimen: the whole phone screen, or the Mac home with the specimen in its chat pane. */
@@ -749,9 +1001,17 @@ private fun ImageComposeScene.press(text: String) {
     settle(millis = 700)
 }
 
-/** Presses the button whose name for screen readers starts with [name]. */
+/** Scrolls the page until the last [text] on it is near its top, or as far as the page goes. */
+private fun ImageComposeScene.reveal(text: String) {
+    val at = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
+    val page = generateSequence(at.parent) { it.parent }.first { n -> SemanticsActions.ScrollBy in n.config && n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }
+    page.config[SemanticsActions.ScrollBy].action?.invoke(0f, at.positionInRoot.y - page.positionInRoot.y - 40f)
+    settle(millis = 700)
+}
+
+/** Presses the button whose name for screen readers contains [name]. */
 private fun ImageComposeScene.pressNamed(name: String) {
-    val node = nodes().last { n -> SemanticsActions.OnClick in n.config && n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(name) } }
+    val node = nodes().last { n -> SemanticsActions.OnClick in n.config && n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { name in it } }
     node.config[SemanticsActions.OnClick].action?.invoke()
     settle(millis = 700)
 }

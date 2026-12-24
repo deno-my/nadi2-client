@@ -6,7 +6,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
 /** A chat whose last reply waits on a card, as the server sends it. */
-internal class CardScreen(val bot: String, val asked: String?, val blocks: List<String>, val status: String? = "waiting_input") {
+internal class CardScreen(val bot: String, val asked: String?, val blocks: List<String>, val status: String? = "waiting_input", val error: String? = null) {
     fun json(): String {
         val now = Clock.System.now()
         fun message(seq: Int, role: String, block: String, run: String) =
@@ -15,9 +15,9 @@ internal class CardScreen(val bot: String, val asked: String?, val blocks: List<
         val messages = listOfNotNull(asked?.let { message(1, "user", """{"kind":"text","text":${JsonPrimitive(it)}}""", "r") }) +
             blocks.mapIndexed { i, block -> message(i + 2, "bot", block, "r") }
         val run = status?.let {
-            """{"id":"r","userId":"u1","botId":"$bot","threadId":"t","taskId":"k","status":"$it","trigger":"user","createdAt":"$now"}"""
+            """{"id":"r","userId":"u1","botId":"$bot","threadId":"t","taskId":"k","status":"$it","trigger":"user","createdAt":"$now"${error?.let { ",\"error\":\"$it\"" }.orEmpty()}}"""
         }.orEmpty()
-        return """{"threadId":"t","botId":"$bot","cursor":9,"olderCursor":null,"messages":[${messages.joinToString(",")}],"activeRuns":[$run]}"""
+        return """{"threadId":"t","botId":"$bot","cursor":9,"olderCursor":null,"messages":[${messages.joinToString(",")}],${if (error == null) "\"activeRuns\":[$run]" else "\"activeRuns\":[],\"run\":$run"}}"""
     }
 }
 

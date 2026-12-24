@@ -17,6 +17,7 @@ import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.data.onboarding.PlanStore
 import com.nadi2.client.data.onboarding.PurchaseOutcome
 import com.nadi2.client.data.onboarding.StoreCredit
+import com.nadi2.client.data.onboarding.StuckSubscription
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,7 +68,32 @@ sealed interface BillingStep {
     /** [preview] is null in a trial, when nothing is charged yet. */
     data class Switch(val to: PlanInterval, val preview: SwitchPreview?) : BillingStep
     data object Cancel : BillingStep
+
+    /** Switching has to wait for the plan to be resumed, or for its payment. */
+    data object CannotSwitch : BillingStep
+
+    /** Ending the trial today, which charges the card. */
+    data object StartNow : BillingStep
+
+    /** Ending a web subscription left unpaid beside the store's plan. */
+    data object CancelWeb : BillingStep
 }
+
+/** Redeeming a credit code, on its own page over Billing. */
+data class RedeemState(
+    /** The credit code that waits for the account's address to be verified, with the code emailed to it. */
+    val verifying: String? = null,
+    val busy: Boolean = false,
+    val error: Nadi2Error? = null,
+    /** The credit that was added. */
+    val addedCents: Int? = null,
+)
+
+/** Verifies the address of the account, which redeeming needs: emails a code, and signs in again with it. */
+class AddressCheck(val send: suspend () -> Nadi2Result<Unit>, val verify: suspend (code: String, redeeming: String) -> Nadi2Result<Unit>)
+
+/** The pages of Billing. */
+enum class BillingPage { PLAN, PLANS, REDEEM }
 
 @Immutable
 data class BillingUiState(
@@ -86,6 +112,8 @@ data class BillingUiState(
     val choosing: Boolean = false,
     /** The plans to buy and how buying goes, for the same cards a new account chooses from. */
     val plans: OnboardingUiState = OnboardingUiState(),
+    /** Null while its page is closed. */
+    val redeem: RedeemState? = null,
     val routes: Set<ServerRoute> = emptySet(),
     /** This app buys in the device's store. */
     val soldInStore: Boolean = false,
@@ -94,11 +122,17 @@ data class BillingUiState(
     val busy: Boolean = false,
     /** Why the last change was refused. */
     val refused: Nadi2Error? = null,
+    /** The card did not take the first charge, so the trial goes on. */
+    val trialUncharged: Boolean = false,
     /** Someone else must approve the credit that was bought, such as a parent. */
     val creditPending: Boolean = false,
     /** A page to pay or manage on is open in the browser, so the plan and the credit are read again on coming back. */
     val inBrowser: Boolean = false,
 ) {
+    val page: BillingPage get() = if (redeem != null) BillingPage.REDEEM else if (choosing) BillingPage.PLANS else BillingPage.PLAN
+
+    val canRedeem: Boolean get() = plan?.canManage == true && balanceUsd != null && ServerRoute.REDEEM in routes
+
     /** This person can buy a plan in this app, and the workspace has no subscription and was given none. */
     val canSubscribe: Boolean get() = plan?.let { it.canManage && !it.subscribed && !it.complimentary } == true && (plans.offers.isNotEmpty() || plans.plansMissing)
 
@@ -115,9 +149,15 @@ data class BillingUiState(
     val canManage: Boolean get() = changeable && (soldInStore || (ServerRoute.BILLING_PORTAL in routes && plan?.hasCustomer == true))
     val canCancel: Boolean get() = changeable && !soldInStore && ServerRoute.CANCEL_PLAN in routes
 
-    /** The interval to switch to. Not while the last payment failed or the plan is ending: that is settled first. */
+    /** The trial can end today, so that the plan and its credit start. */
+    val canStartNow: Boolean get() = changeable && !soldInStore && plan?.canEndTrial == true && plan.billedEvery != null && ServerRoute.END_TRIAL in routes
+
+    /** The unpaid web subscription beside the store's plan, which the owner can put right or end. */
+    val stuckWeb: StuckSubscription? get() = plan?.takeIf { it.canManage && it.soldByStore }?.stuckWebSubscription
+
+    /** The interval to switch to. While the last payment failed or the plan is ending, asking for it says what to settle first. */
     val switchTo: PlanInterval?
-        get() = plan?.billedEvery?.takeIf { changeable && !soldInStore && ServerRoute.SWITCH_PLAN in routes && !plan.cancelAtPeriodEnd && plan.standing != PlanStanding.PAYMENT_FAILED }
+        get() = plan?.billedEvery?.takeIf { changeable && !soldInStore && ServerRoute.SWITCH_PLAN in routes }
             ?.let { if (it == PlanInterval.YEAR) PlanInterval.MONTH else PlanInterval.YEAR }
 }
 
@@ -132,6 +172,7 @@ class BillingViewModel(
     private val loadCatalog: suspend () -> ModelCatalog?,
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val address: AddressCheck? = null,
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(BillingUiState(soldInStore = sale is PlanSale.Store))
 
@@ -139,12 +180,16 @@ class BillingViewModel(
 
     private var routesKnown = false
     private var askForCredit = false
+    private var redeemNext: String? = null
 
     /** The page opens, on the plan rather than on the plans to buy. */
     fun open() {
-        back()
-        mutableState.update { it.copy(step = null, refused = null, creditPending = false, inBrowser = false) }
-        load()
+        closePlans()
+        mutableState.update { it.copy(step = null, refused = null, creditPending = false, inBrowser = false, redeem = null) }
+        val code = redeemNext.also { redeemNext = null }
+        if (code == null) return load()
+        openRedeem()
+        redeem(code)
     }
 
     /** Reads everything again. */
@@ -178,7 +223,7 @@ class BillingViewModel(
                 val balance = loadBalance()
                 mutableState.update { it.copy(plan = plan.value, balanceUsd = (balance.getOrNull() ?: it.balanceUsd), error = (balance as? Nadi2Result.Failure)?.error, unused = false) }
                 // It started elsewhere, as when a store purchase arrived by itself: nothing is left to choose.
-                if (plan.value.subscribed) back()
+                if (plan.value.subscribed) closePlans()
                 if (askForCredit) askToAddCredit()
                 readOffers(plan.value)
                 readTransactions(plan.value)
@@ -198,15 +243,67 @@ class BillingViewModel(
     private suspend fun readOffers(plan: PlanStatus) {
         if (!plan.canManage || plan.subscribed || plan.complimentary) return editPlans { it.copy(offers = emptyList(), plansMissing = false) }
         val (offers, missing) = paidOffers(plan, sale, state.value.routes)
-        editPlans { it.copy(offers = offers, plansMissing = missing, choice = it.choice ?: offers.firstOrNull()?.choice) }
+        editPlans { it.copy(plan = plan, offers = offers, plansMissing = missing, choice = it.choice ?: offers.first(plan)?.choice, sellsCreditToo = sellsCreditToo(plan, sale, state.value.routes)) }
     }
 
     fun loadPlans() = work { readOffers(state.value.plan ?: return@work) }
 
+    /** Buys the ended plan again without the page of plans, which has nothing more to say to someone who had one. */
+    fun resubscribe(interval: PlanInterval) = change { openPage(api.checkout(interval)) }
+
     fun openPlans() = mutableState.update { if (it.canSubscribe) it.copy(choosing = true) else it }
 
-    /** Back from the plans. False when they are not open. */
+    /** The next [open] goes on with a credit code, once its account's address was verified. */
+    fun redeemOnOpening(code: String) {
+        redeemNext = code
+    }
+
+    fun openRedeem() = mutableState.update { it.copy(redeem = RedeemState()) }
+
+    fun redeem(code: String) = redeeming {
+        when (val answer = billing.redeem(code.trim())) {
+            is Nadi2Result.Success -> {
+                editRedeem { it.copy(addedCents = answer.value) }
+                load()
+            }
+            is Nadi2Result.Failure -> {
+                val unverified = (answer.error as? Nadi2Error.Http)?.code == "CREDIT_CODE_EMAIL_UNVERIFIED"
+                // Without an email that reaches the person the refusal itself is the answer.
+                if (unverified && address?.send?.invoke() is Nadi2Result.Success) editRedeem { it.copy(verifying = code.trim()) }
+                else editRedeem { it.copy(error = answer.error) }
+            }
+        }
+    }
+
+    fun sendAddressCode() = redeeming {
+        (address?.send?.invoke() as? Nadi2Result.Failure)?.let { failed -> editRedeem { it.copy(error = failed.error) } }
+    }
+
+    /** Verifies the address. The app then starts over with a new sign-in and redeems the code that waited. */
+    fun verifyAddress(code: String) = redeeming {
+        val waiting = state.value.redeem?.verifying ?: return@redeeming
+        (address?.verify?.invoke(code, waiting) as? Nadi2Result.Failure)?.let { failed -> editRedeem { it.copy(error = failed.error) } }
+    }
+
+    private fun redeeming(block: suspend () -> Unit) {
+        if (state.value.redeem?.busy != false) return
+        editRedeem { it.copy(busy = true, error = null) }
+        scope.launch {
+            block()
+            editRedeem { it.copy(busy = false) }
+        }
+    }
+
+    private fun editRedeem(change: (RedeemState) -> RedeemState) = mutableState.update { it.copy(redeem = it.redeem?.let(change)) }
+
+    /** Back from the page over Billing. False when none is open. */
     fun back(): Boolean {
+        val redeem = state.value.redeem ?: return closePlans()
+        mutableState.update { it.copy(redeem = if (redeem.verifying != null && redeem.addedCents == null) RedeemState() else null) }
+        return true
+    }
+
+    private fun closePlans(): Boolean {
         if (!state.value.choosing) return false
         mutableState.update { it.copy(choosing = false, plans = it.plans.copy(paying = false, notice = null, error = null)) }
         return true
@@ -216,11 +313,17 @@ class BillingViewModel(
         if (!state.value.plans.busy) editPlans { it.copy(choice = choice, paying = false, notice = null, error = null) }
     }
 
+    fun setAddsCredit(adds: Boolean) = editPlans { it.copy(addsCredit = adds, creditDollars = USUAL_AMOUNT) }
+
+    fun setCreditDollars(dollars: Int?) = editPlans { it.copy(creditDollars = dollars) }
+
     /** Opens the payment page in the browser, or the store's own purchase sheet. */
     fun subscribe() = work {
-        val interval = state.value.plans.choice?.interval ?: return@work
-        if (sale is PlanSale.Store) return@work buy(sale.store, interval)
-        when (val page = api.checkout(interval)) {
+        val plans = state.value.plans
+        val interval = plans.choice?.interval ?: return@work
+        if (sale is PlanSale.Store) return@work buy(sale, interval)
+        if (plans.withCredit && plans.creditWithPlan == null) return@work
+        when (val page = api.checkout(interval, plans.creditWithPlan)) {
             is Nadi2Result.Failure -> fail(page.error)
             is Nadi2Result.Success -> {
                 editPlans { it.copy(paying = true) }
@@ -229,13 +332,13 @@ class BillingViewModel(
         }
     }
 
-    private suspend fun buy(store: PlanStore, interval: PlanInterval) {
+    private suspend fun buy(sale: PlanSale.Store, interval: PlanInterval) {
         val account = when (val token = api.storeAccountToken()) {
             is Nadi2Result.Failure -> return fail(token.error)
             is Nadi2Result.Success -> token.value
         }
-        when (val outcome = store.buy(interval, account)) {
-            is PurchaseOutcome.Bought -> answered(deliverPurchase(api, store, outcome.purchase))
+        when (val outcome = sale.store.buy(interval, account)) {
+            is PurchaseOutcome.Bought -> answered(deliverPurchase(api, sale, outcome.purchase))
             PurchaseOutcome.Pending -> editPlans { it.copy(notice = PlanNotice.WAITING_FOR_APPROVAL) }
             PurchaseOutcome.Cancelled -> Unit
             PurchaseOutcome.Failed -> fail(Nadi2Error.Unexpected(""))
@@ -243,11 +346,11 @@ class BillingViewModel(
     }
 
     fun restorePurchases() = work {
-        val store = (sale as? PlanSale.Store)?.store ?: return@work
-        val owned = store.restore()
+        if (sale !is PlanSale.Store) return@work
+        val owned = sale.store.restore()
         if (owned.isEmpty()) editPlans { it.copy(notice = PlanNotice.NOTHING_TO_RESTORE) }
         for (purchase in owned) {
-            answered(deliverPurchase(api, store, purchase))
+            answered(deliverPurchase(api, sale, purchase))
             if (!state.value.choosing) return@work
         }
     }
@@ -279,13 +382,13 @@ class BillingViewModel(
 
     /** Pays for [dollars] of credit, in the browser or in the store. */
     fun addCredit(dollars: Int) = change {
-        val store = (sale as? PlanSale.Store)?.store ?: return@change openPage(billing.addCredit(dollars))
+        if (sale !is PlanSale.Store) return@change openPage(billing.addCredit(dollars))
         val account = when (val token = api.storeAccountToken()) {
             is Nadi2Result.Failure -> return@change refuse(token.error)
             is Nadi2Result.Success -> token.value
         }
-        when (val outcome = store.buyCredit(dollars, account)) {
-            is PurchaseOutcome.Bought -> settle(deliverPurchase(api, store, outcome.purchase))
+        when (val outcome = sale.store.buyCredit(dollars, account)) {
+            is PurchaseOutcome.Bought -> settle(deliverPurchase(api, sale, outcome.purchase))
             PurchaseOutcome.Pending -> mutableState.update { it.copy(step = null, creditPending = true) }
             PurchaseOutcome.Cancelled -> Unit
             PurchaseOutcome.Failed -> refuse(Nadi2Error.Unexpected(""))
@@ -303,8 +406,33 @@ class BillingViewModel(
         }
     }
 
+    fun askToStartNow() {
+        if (state.value.canStartNow && !state.value.busy) ask(BillingStep.StartNow)
+    }
+
+    /** Ends the trial and charges the first period. The question closes either way, as the page says how it went. */
+    fun startNow() = change {
+        val answer = billing.endTrial()
+        mutableState.update { it.copy(step = null, trialUncharged = ((answer as? Nadi2Result.Failure)?.error as? Nadi2Error.Http)?.status == 402) }
+        settle(answer)
+    }
+
+    /** The payment provider's page for the web subscription beside the store's plan. */
+    fun manageWeb() {
+        if (state.value.stuckWeb != null) change { openPage(billing.portal()) }
+    }
+
+    fun askToCancelWeb() {
+        if (state.value.stuckWeb != null && !state.value.busy) ask(BillingStep.CancelWeb)
+    }
+
     fun askToSwitch() {
         val to = state.value.switchTo ?: return
+        val plan = state.value.plan ?: return
+        if (plan.cancelAtPeriodEnd || plan.standing == PlanStanding.PAYMENT_FAILED) {
+            if (!state.value.busy) ask(BillingStep.CannotSwitch)
+            return
+        }
         change {
             if (state.value.plan?.standing == PlanStanding.TRIAL) return@change ask(BillingStep.Switch(to, null))
             when (val preview = billing.previewSwitch(to)) {
@@ -356,7 +484,7 @@ class BillingViewModel(
 
     private fun change(block: suspend () -> Unit) {
         if (state.value.busy) return
-        mutableState.update { it.copy(busy = true, refused = null) }
+        mutableState.update { it.copy(busy = true, refused = null, trialUncharged = false) }
         scope.launch {
             block()
             mutableState.update { it.copy(busy = false) }

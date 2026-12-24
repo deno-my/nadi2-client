@@ -8,6 +8,7 @@ import java.awt.Color
 import java.awt.RenderingHints
 import java.awt.SystemTray
 import java.awt.Taskbar
+import java.awt.Toolkit
 import java.awt.TrayIcon
 import java.awt.image.BufferedImage
 import javax.swing.SwingUtilities
@@ -24,12 +25,14 @@ class TrayNotifier(private val onOpen: (ChatAlert) -> Unit) : SystemNotifier {
     @Volatile
     private var last: ChatAlert? = null
 
-    override fun show(alert: ChatAlert) {
+    override fun show(alert: ChatAlert, sound: Boolean) {
         if (!SystemTray.isSupported()) return
         SwingUtilities.invokeLater {
             val tray = icon ?: runCatching { createIcon().also { SystemTray.getSystemTray().add(it) } }.getOrNull()?.also { icon = it } ?: return@invokeLater
             last = alert
             tray.displayMessage(alert.title, alert.body, TrayIcon.MessageType.NONE)
+            // The tray posts it without one. This is the alert sound chosen in the system's settings.
+            if (sound) Toolkit.getDefaultToolkit().beep()
         }
     }
 

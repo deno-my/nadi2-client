@@ -51,7 +51,6 @@
     <string name="role_same_as_main">Sama dengan model utama</string>
     <string name="role_needs_screen">Pilih model yang boleh melihat skrin</string>
     <string name="role_main_note">Model utama untuk semua bot anda</string>
-    <string name="role_fallbacks">Sandaran</string>
     <string name="role_add_fallback">Tambah sandaran</string>
     <string name="role_manage_model">Urus model</string>
     <string name="role_manage_provider">Urus penyedia</string>
@@ -78,4 +77,10 @@
     <plurals name="own_models_done">
         <item quantity="other">%1$d bot kini menggunakan lalai ruang.</item>
     </plurals>
+    <string name="space_models_none">Tiada</string>
+    <string name="own_models_keep_one">%1$s mengekalkan modelnya sendiri</string>
+    <string name="own_models_keep_two">%1$s dan %2$s mengekalkan model sendiri</string>
+    <string name="own_models_keep_many">%1$s mengekalkan model sendiri</string>
+    <string name="role_fallbacks_of">Sandaran, %1$d daripada %2$d</string>
+    <string name="role_computer_more">Model guna komputer…</string>
 </resources>

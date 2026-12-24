@@ -33,11 +33,11 @@ internal object IosNotifier : SystemNotifier {
         center.requestAuthorizationWithOptions(UNAuthorizationOptionAlert or UNAuthorizationOptionSound or UNAuthorizationOptionBadge) { _, _ -> }
     }
 
-    override fun show(alert: ChatAlert) {
+    override fun show(alert: ChatAlert, sound: Boolean) {
         val content = UNMutableNotificationContent().apply {
             setTitle(alert.title)
             setBody(alert.body)
-            setSound(UNNotificationSound.defaultSound)
+            if (sound) setSound(UNNotificationSound.defaultSound)
             setThreadIdentifier(alert.groupId ?: alert.botId)
             setUserInfo(buildMap<Any?, Any?> {
                 put(BOT, alert.botId)

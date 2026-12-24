@@ -8,6 +8,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Billing on a Mac: redeem a credit code. An account whose email is not verified enters the code emailed to it first. iPhone and Android phones do not offer it, because of Apple's rules.
+- Account: add a passkey, link Apple or your organization's sign-in, make API keys, export and import your data, and sign in again to delete an account without a password. A new account is offered a passkey once.
+- Sign in with a code sent by email, by leaving the password empty, and with a passkey once the app is tied to the server's domain.
+- Passkeys are on in the iPhone app and in a Mac app signed for release, both tied to nadi.bot.
+- Settings has Bot style: Custom makes a bot that draws matching pictures for the others, and opens its chat with the request ready to send.
+- Default models: the approval model shows only while a model decides which actions need you.
+- The account page lists trusted sites, with Remove, and MCP clients, with Disconnect.
+- A new account has Get started at the end of its chat list: the first things to do, each leading to its place. It can be folded or put away.
+- Invite friends, in the Mac's account menu and an iPhone's Settings, shows the link that gives a friend free days and the free months it earned.
+- Choosing a plan says what it includes and its free days, and on a Mac credit can be paid for together with it. An invitation to another organization shows over the plans, with Join.
+- Billing shows free months waiting to be used, lets a Mac end the trial and start the subscription today, warns about an unpaid web subscription beside a store's plan, and says when credit was forfeited.
+- Settings has a sound for alerts that need attention, and on an iPhone the way to the system's notification settings. An ordinary reply makes no sound.
+- A Mac's chat list can be compact, with a name on each row and no last message.
+- With chats in more than one organization, the unified inbox puts them in one list under an "All" tab, each with where it is from.
+- Default models: the computer-use model shows only when the main model cannot see the screen, when one is chosen or when asked for, the server's own model can have fallbacks, and a change is the account's rather than one space's.
+- The Mac's avatar opens an account menu with the credit left, how much of each linked subscription is used and when it resets, Settings and Sign out. An iPhone's Settings shows the same limits.
+- The usage chart says the day, tokens and cost of a bar on hover or tap, dates each bar when there are few, and draws a grey bar where the provider reported no tokens. An iPhone lists the tokens in, cached and out of each model.
+- Switching a plan that is ending or unpaid says what to settle first. A Mac buys an ended plan again in one step, monthly or yearly, and an iPhone says what becomes of the credit.
+- The first steps of a new account choose the main model from those credit runs, offer more credit, and say when all is ready. The bar over them counts the steps the account really has, and the model step goes back.
+- An account whose plan was not paid or has ended gets Manage billing and Check again in the first steps, and a member is told that only the owner can choose a plan.
+- Sign-up asks about a likely typo in the email, and sign-in says which way in was used last.
+- Credit usage on an iPhone has filters, what each bot used, and the balance after each change.
+- An iPhone purchase that leaves the workspace with two plans says so, and opens the subscriptions to cancel one.
+- When the subscription has ended, a chat says the bots are paused and offers Resubscribe to those who can manage the plan.
+- Billing says how many days of a trial are left.
+- Billing's credit has a card for each kind, numbered in the order they are used: the allowance, monthly and bonus credit (what expires first goes first), and purchased credit. Each says what is left and when it refills or expires. On a Mac monthly, bonus and purchased credit sit side by side. When the computer allowance is used up and credit is low, it says what a computer needs to start.
+- The time zone can be changed on an iPhone, both apps offer this device's zone, and the language is saved to the account.
+- The picture of your Google or Apple account shows in place of your initial.
+- Settings has five switches for chats: Send with Enter, Model picker in chat, Stream replies, Show tool activity and thinking, and Load web images automatically.
+- Default models: the image and video model can be cleared, thinking can be left at Default, up to ten fallbacks, and after the main model changes a notice names the bots that keep their own model, with Use main model.
 - App Connect: connect the apps your bots use. On a Mac it is one page with the apps as cards by category, See all, search and a Connected table, and an app opens in a sheet over it. On an iPhone it opens from the chat list, with the same parts as grouped rows and pages. An app connects with its own sign-in page (the system sign-in sheet on an iPhone, the browser on a Mac), with an API key the app checks before it is saved, or with nothing to sign in to. Each account shows how it stands and which bots can use it, with Check connection, Rename, Sign in again or Update key, and Disconnect. A bot's profile lists the apps it can use with a switch for each, and a chat's app card connects the app, offers Use in the bot, or says Connected.
 - Artifacts: the files your bots make, in one place. On a Mac it is a page of its own with search, filters by bot, date and maker, a card or list view, and a preview with versions, Copy, Share, Download and Delete. On an iPhone it opens from Settings, and a file opens full screen with Share, Save to Files and its versions. Markdown and text show as in chat, pictures and videos in their viewers, PDFs in QuickLook or the system viewer, and HTML in an isolated web view with no access to your account. A bot's profile counts the files it made and lists them. Delete shows only to those who may change the file's bot, and a refused delete says why. On an iPhone, VoiceOver reads each version in the Versions sheet as one button.
 - Sign-in through the system browser (the flow the Nadi2 mobile app uses) and with a code sent by email, and sign-out. The session token is kept in the Keychain on iOS, an Android Keystore key on Android and the OS keyring on the desktop.
@@ -63,7 +93,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - React to a message from its menu with one of six emoji. Each person has one of each emoji on a message: picking it again, or tapping your own chip, takes it back. Your own reactions are lit. Needs a server with POST /thread/react; the pinned App API description now has it.
 - Pinned messages: Pin message and Unpin message in a message's menu, and a pin button that lists the chat's pins (under the button on a computer, in a sheet on a phone). Picking one loads it if it is further back, scrolls to it and rings it for a moment. A full list says why in the server's words.
 - A running helper's card has Stop, which stops only that helper, on a server with POST /thread/stop-helper. The card of a bot this one made opens that bot's chat.
-- A low credit notice above the chat list when the space has under $0.30 of credit and can buy more. Someone who manages billing gets Add credit, which opens the billing page asking how much; anyone else is told to ask the account owner. A chat's credit notice offers Add credit to them too.
+- A low credit notice above the chat list when the space has under $0.30 of credit and can buy more. It stays hidden while any computer allowance is left. Someone who manages billing gets Add credit, which opens the billing page asking how much; anyone else is told to ask the account owner. A chat's credit notice offers Add credit to them too.
 
 - A bot's profile has a Routines section: the three that run soonest, a + to make one and "Show all" for the full list. Each says what starts it and when it runs next, or why it is off ("Paused after 5 failed runs" when the server switched it off). A switch turns one on or off at once; a run going now shows "Running" with a green dot and Stop. On a phone a row swipes right to pause or resume and left to delete. The list reads again when the app comes back and when the server says a routine changed.
 
