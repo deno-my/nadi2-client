@@ -1,4 +1,4 @@
-// Controlling one window of this computer's desktop, for the desktop app. A pilot: no app depends on this module yet.
+// Letting bots use this computer, for the Mac app: the terminal, files, and one window of the desktop at a time.
 plugins {
     id("nadi2.kotlin.jvm")
     id("nadi2.kotlin.serialization")
@@ -6,7 +6,10 @@ plugins {
 
 dependencies {
     api(libs.kotlinx.coroutines.core)
+    api(project(":shared:data"))
     implementation(libs.kotlinx.serialization.json)
+    // The system calls that start a command in a group of its own, and that say what macOS allows the app.
+    implementation(libs.jna)
 
     testImplementation(libs.kotlinx.coroutines.test)
 }
