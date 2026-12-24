@@ -118,6 +118,7 @@ import com.nadi2.client.data.thread.sideChatStart
 import com.nadi2.client.data.thread.speech
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.data.thread.unreadDividerId
+import com.nadi2.client.data.thread.workingLine
 import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.apps.LocalChatBot
 import com.nadi2.client.ui.attach.AttachSource
@@ -171,6 +172,7 @@ import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.UnreadDivider
 import com.nadi2.client.ui.components.UserBubble
 import com.nadi2.client.ui.components.WorkingRow
+import com.nadi2.client.ui.components.workingWords
 import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.components.hairline
@@ -714,6 +716,8 @@ fun ChatScreen(
     var dragging by remember { mutableStateOf(false) }
     // A reply that waits for an answer shows as its card, not as being written.
     val writing = remember(state.writing, choices) { state.writing.map { it.shown(choices) } }
+    // From all of what the bots do, also what Settings leaves out of the reply, as on the web.
+    val workingLine = remember(state.writing) { workingLine(state.writing) }
     // A plan that ended is told over the message box, once, and not as a failed reply.
     val fixes = RunErrorFixes(onChooseModel, onConnectModel, onAddCredit, onResubscribe)
     val botsPaused = readOnlyBanner == null && state.failures.any { it.message.trim() == PLAN_ENDED }
@@ -923,7 +927,7 @@ fun ChatScreen(
                                             // Close under a reply being written, a message's distance from anything else.
                                             val pull = if (writing.none { it.isWritten }) 0.dp else Nadi2Theme.dimens.messageGap - 6.dp
                                             val names = if (header.group) row.runs.mapNotNull { run -> run.botId?.let { members[it] }?.name }.distinct().joinToString().ifEmpty { null } else null
-                                            Box(Modifier.pulledUp(pull)) { WorkingRow(workingBots(row.runs, header, members), names = names) }
+                                            Box(Modifier.pulledUp(pull)) { WorkingRow(workingBots(row.runs, header, members), workingWords(workingLine), names = names) }
                                         }
                                         is ChatRowItem.Live -> SwipedRow(swipe, row.key, time = { null }) { LiveReply(row.run, header, members) }
                                         is ChatRowItem.Failed -> FailedReply(row.failure, if (readOnlyBanner == null) fixes else RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } })

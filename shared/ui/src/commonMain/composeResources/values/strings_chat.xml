@@ -34,6 +34,19 @@
     <string name="chat_table_close">Close table</string>
     <string name="chat_diagram">Diagram</string>
     <string name="chat_diagram_copy">Copy diagram source</string>
+    <!-- The row under an open chat while a bot works: what it is doing. One line, with no dots at the end. The bot's own words come first; these stand in for them. -->
+    <string name="chat_working_thinking">Thinking</string>
+    <string name="chat_working_web_search">Searching the web</string>
+    <string name="chat_working_web_page">Reading a page</string>
+    <string name="chat_working_browser">Browsing</string>
+    <string name="chat_working_files">Working with files</string>
+    <string name="chat_working_command">Running a command</string>
+    <string name="chat_working_other">Putting it together</string>
+    <!-- A routine's name. -->
+    <string name="chat_working_routine">Running %1$s</string>
+    <string name="chat_working_retry">Retrying the model request</string>
+    <!-- A time, such as 4:05 PM, with the date before it when that is not today. -->
+    <string name="chat_working_quota">Usage limit reached, next try %1$s</string>
     <string name="chat_tool_done">Done</string>
     <string name="chat_tool_failed">Failed</string>
     <!-- The tools a reply used: "5 steps, 1 failed, 12s" over the reply, then one row for each tool. -->

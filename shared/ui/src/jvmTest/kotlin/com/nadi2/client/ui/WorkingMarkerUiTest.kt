@@ -51,8 +51,10 @@ import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import java.io.File
+import java.util.Locale
 import javax.imageio.ImageIO
 import kotlin.io.encoding.Base64
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -64,9 +66,28 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import com.nadi2.client.data.settings.ChatChoices
+import com.nadi2.client.data.thread.ModelWait
+import com.nadi2.client.data.thread.StepKind
+import com.nadi2.client.data.thread.WorkingLine
+import com.nadi2.client.ui.components.workingWords
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 
 @OptIn(ExperimentalTestApi::class)
 class WorkingMarkerUiTest {
+    private val locale = Locale.getDefault()
+
+    /** Malay is set for the whole process. */
+    @AfterTest
+    fun restoreLanguage() = Locale.setDefault(locale)
+
     @Test
     fun workingStandsInForTheLastMessageUntilTheBotIsDone() = runComposeUiTest {
         var working by mutableStateOf(true)
@@ -171,7 +192,7 @@ class WorkingMarkerUiTest {
     fun theWorkingRowHasOneDotForOneBotOrSeveral() = runComposeUiTest {
         val (photos, photo) = redPhoto()
         var bots by mutableStateOf(listOf(AvatarMember("bot-nadi-225", "#FF781C")))
-        val green = green { CompositionLocalProvider(LocalBotPhotos provides photos) { WorkingRow(bots) } }
+        val green = green { CompositionLocalProvider(LocalBotPhotos provides photos) { WorkingRow(bots, "Thinking") } }
         val one = green()
         assertTrue(one > 10, "a drawn bot")
         bots = listOf(AvatarMember("bot-nadi-225", photo))
@@ -196,11 +217,105 @@ class WorkingMarkerUiTest {
             }
             waitUntil(timeoutMillis = 5_000) { store.state.value.writing.size == 2 }
             waitForIdle()
-            onAllNodesWithText("Working").assertCountEquals(1)
+            onAllNodesWithText("Thinking").assertCountEquals(1)
             System.getenv("NADI2_PEER_SHOTS")?.takeIf { it.isNotBlank() }?.let { folder ->
                 File(folder).mkdirs()
                 ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(folder, "working-together-${if (phone) "iphone" else "mac"}.png"))
             }
+            scope.cancel()
+        }
+    }
+
+    /** What the row says for each line, in English and in Malay. */
+    private val said = listOf(
+        WorkingLine.Activity("Searching the web: injury news") to ("Searching the web: injury news" to "Searching the web: injury news"),
+        WorkingLine.Waiting(ModelWait.Retry) to ("Retrying the model request" to "Mencuba semula permintaan model"),
+        WorkingLine.Routine("Morning brief") to ("Running Morning brief" to "Menjalankan Morning brief"),
+        WorkingLine.Step(StepKind.WEB_SEARCH) to ("Searching the web" to "Mencari di web"),
+        WorkingLine.Step(StepKind.WEB_PAGE) to ("Reading a page" to "Membaca halaman"),
+        WorkingLine.Step(StepKind.BROWSER) to ("Browsing" to "Melayari web"),
+        WorkingLine.Step(StepKind.FILES) to ("Working with files" to "Menguruskan fail"),
+        WorkingLine.Step(StepKind.COMMAND) to ("Running a command" to "Menjalankan arahan"),
+        WorkingLine.Step(StepKind.OTHER) to ("Putting it together" to "Menyatukan semuanya"),
+        WorkingLine.Thinking to ("Thinking" to "Sedang berfikir"),
+    )
+
+    @Test
+    fun everyLineHasItsWordsInBothLanguages() {
+        for (language in listOf("en", "ms")) runComposeUiTest {
+            var line by mutableStateOf(said.first().first)
+            var shown = ""
+            setContent { ProvideAppLanguage(language) { shown = workingWords(line) } }
+            for ((next, words) in said) {
+                line = next
+                waitForIdle()
+                assertEquals(if (language == "en") words.first else words.second, shown)
+            }
+            val now = Clock.System.now()
+            fun quota(until: Instant): String {
+                line = WorkingLine.Waiting(ModelWait.Quota(until))
+                waitForIdle()
+                return shown
+            }
+            val start = if (language == "en") "Usage limit reached, next try " else "Had penggunaan dicapai, cuba lagi "
+            val today = quota(now)
+            val later = quota(now + 60.days)
+            assertTrue(today.startsWith(start) && today.length > start.length, today)
+            assertTrue(later.startsWith(start) && later.length > today.length, "$later has its date")
+            for (words in said.drop(1).map { it.second }.flatMap { listOf(it.first, it.second) } + today + later) {
+                assertTrue(words.none { it in "·—…" } && !words.endsWith("."), words)
+            }
+        }
+    }
+
+    @Test
+    fun longWordsAreCutToOneLineAlsoInTheLargestText() {
+        val long = "Reading: A first visit to George Town, its street food, its clan houses and the best time to go up Penang Hill"
+        for (scale in listOf(1f, 3.2f)) for (phone in listOf(true, false)) runComposeUiTest {
+            setContent {
+                Nadi2Theme(darkTheme = false, formFactor = if (phone) Nadi2FormFactor.TOUCH else Nadi2FormFactor.DESKTOP) {
+                    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                        Box(Modifier.width(320.dp)) { WorkingRow(listOf(AvatarMember("bot-nadi-225", "#FF781C")), long) }
+                    }
+                }
+            }
+            // Screen readers have all of it, and are not told of each change.
+            val node = onNodeWithText(long)
+            node.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+            assertEquals(1, layouts.single().lineCount)
+            assertTrue(layouts.single().isLineEllipsized(0), "cut with an ellipsis at $scale")
+            assertTrue(node.getUnclippedBoundsInRoot().right <= 320.dp)
+        }
+    }
+
+    @Test
+    fun theOpenChatSaysWhatTheBotDoesAlsoWithToolActivityOff() {
+        for (steps in listOf(true, false)) runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val chat = FakeChat(listOf(FakeChat.message("m1", 1, "user", "Any news?")))
+            val store = chat.store(scope).also { it.start() }
+            setContent {
+                Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.TOUCH) {
+                    CompositionLocalProvider(LocalChatChoices provides ChatChoices(toolActivity = steps)) {
+                        ChatScreen(store, ChatHeader(title = "Nadi", botColor = "#FF781C", group = false, avatar = {}), wide = false, onBack = {})
+                    }
+                }
+            }
+            fun says(words: String) {
+                waitUntil(words, timeoutMillis = 5_000) { onAllNodesWithText(words).fetchSemanticsNodes().size == 1 }
+                onNodeWithText("Working").assertDoesNotExist()
+            }
+            waitUntil(timeoutMillis = 5_000) { store.state.value.live }
+            chat.event(10, "run.started", """{"trigger":"user"}""")
+            says("Thinking")
+            chat.event(11, "agent.tool.called", """{"name":"web_search","executionId":"x1"}""")
+            says("Searching the web")
+            chat.event(12, "thread.progress", """{"text":"Searching the web: injury news","activity":true}""")
+            says("Searching the web: injury news")
+            chat.event(13, "run.completed", "{}")
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Searching the web", substring = true).fetchSemanticsNodes().isEmpty() }
             scope.cancel()
         }
     }
@@ -251,7 +366,7 @@ class WorkingMarkerUiTest {
         mainClock.autoAdvance = false
         setContent {
             Nadi2Theme(darkTheme = true, formFactor = Nadi2FormFactor.DESKTOP, reduceMotion = still) {
-                key(now) { CompositionLocalProvider(LocalAvatarClock provides { now }) { Box(Modifier.testTag("shown")) { WorkingWord() } } }
+                key(now) { CompositionLocalProvider(LocalAvatarClock provides { now }) { Box(Modifier.testTag("shown")) { WorkingWord("Thinking") } } }
             }
         }
         fun at(time: Long): List<Color> {

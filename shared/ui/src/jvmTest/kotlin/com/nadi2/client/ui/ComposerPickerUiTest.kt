@@ -140,7 +140,7 @@ class ComposerPickerUiTest {
     fun compactIsNotOfferedWhileTheBotIsAtWork() {
         chat = FakeChat(threadExtra = ""","activeRuns":[{"id":"r1","taskId":"k1","botId":"${FakeChat.BOT}","threadId":"t","status":"running","trigger":"user","createdAt":"2026-12-09T10:02:30.000Z"}]""")
         composer {
-            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Working", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Thinking").fetchSemanticsNodes().isNotEmpty() }
             type("/")
             onNodeWithText("Chat Settings").assertExists()
             onNodeWithText("Compact").assertDoesNotExist()

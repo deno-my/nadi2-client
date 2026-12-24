@@ -148,7 +148,7 @@ fun ChattingHistory() {
             )
         }
     }
-    WorkingRow(listOf(AvatarMember(FakeBots.TRAVEL, FakeBots.TRAVEL_COLOR)))
+    WorkingRow(listOf(AvatarMember(FakeBots.TRAVEL, FakeBots.TRAVEL_COLOR)), "Searching the web: ferry times")
 }
 
 /** A short exchange in a group chat: your bubble takes the neutral grey there. */
@@ -391,7 +391,7 @@ fun ComponentSheet() {
             Spacer(Modifier.height(8.dp))
             ErrorCard("Could not reach the model", "Check your connection, then try again.", onRetry = {}, onDetails = {})
             Spacer(Modifier.height(8.dp))
-            WorkingRow(listOf(AvatarMember(FakeBots.TRAVEL, FakeBots.TRAVEL_COLOR)))
+            WorkingRow(listOf(AvatarMember(FakeBots.TRAVEL, FakeBots.TRAVEL_COLOR)), "Searching the web: ferry times")
         }
     }
 }

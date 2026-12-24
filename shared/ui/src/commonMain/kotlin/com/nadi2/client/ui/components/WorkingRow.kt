@@ -18,44 +18,92 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.home_working
-import com.nadi2.client.ui.theme.LocalReduceMotion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nadi2.client.data.thread.ModelWait
+import com.nadi2.client.data.thread.StepKind
+import com.nadi2.client.data.thread.WorkingLine
+import com.nadi2.client.ui.chatTimeLabels
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.chat_working_browser
+import com.nadi2.client.ui.resources.chat_working_command
+import com.nadi2.client.ui.resources.chat_working_files
+import com.nadi2.client.ui.resources.chat_working_other
+import com.nadi2.client.ui.resources.chat_working_quota
+import com.nadi2.client.ui.resources.chat_working_retry
+import com.nadi2.client.ui.resources.chat_working_routine
+import com.nadi2.client.ui.resources.chat_working_thinking
+import com.nadi2.client.ui.resources.chat_working_web_page
+import com.nadi2.client.ui.resources.chat_working_web_search
+import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.tokenColor
+import kotlin.time.Clock
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * The [bots] at work in a chat, under what they have done so far: their moving avatars with the
- * green dot, and "Working". Several, such as a bot and its helper, share one avatar and one row,
- * as on the web. [names] says who they are to screen readers, where the chat itself does not.
+ * green dot, and what they are doing ([words]). Several, such as a bot and its helper, share one
+ * avatar and one row, as on the web. [names] says who they are to screen readers, where the chat
+ * itself does not. The words are read out like any others, and not again each time they change.
  */
 @Composable
-fun WorkingRow(bots: List<AvatarMember>, modifier: Modifier = Modifier, names: String? = null) {
+fun WorkingRow(bots: List<AvatarMember>, words: String, modifier: Modifier = Modifier, names: String? = null) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         GroupAvatar(bots, if (Nadi2Theme.isDesktop) 26.dp else 30.dp, if (names == null) Modifier else Modifier.semantics { contentDescription = names }, working = true)
-        WorkingWord()
+        WorkingWord(words, Modifier.weight(1f, fill = false))
     }
 }
 
-/** How long the light takes over the word. */
+/** [line] in the app's language. */
+@Composable
+internal fun workingWords(line: WorkingLine): String = when (line) {
+    is WorkingLine.Activity -> line.text
+    is WorkingLine.Waiting -> when (val wait = line.wait) {
+        ModelWait.Retry -> stringResource(Res.string.chat_working_retry)
+        is ModelWait.Quota -> {
+            val zone = TimeZone.currentSystemDefault()
+            val at = wait.until.toLocalDateTime(zone)
+            val today = Clock.System.now().toLocalDateTime(zone).date
+            val labels = chatTimeLabels()
+            val time = labels.time(at.time)
+            stringResource(Res.string.chat_working_quota, if (at.date == today) time else "${labels.date(at.date, withYear = at.date.year != today.year)} $time")
+        }
+    }
+    is WorkingLine.Routine -> stringResource(Res.string.chat_working_routine, line.name)
+    is WorkingLine.Step -> stringResource(
+        when (line.kind) {
+            StepKind.WEB_SEARCH -> Res.string.chat_working_web_search
+            StepKind.WEB_PAGE -> Res.string.chat_working_web_page
+            StepKind.BROWSER -> Res.string.chat_working_browser
+            StepKind.FILES -> Res.string.chat_working_files
+            StepKind.COMMAND -> Res.string.chat_working_command
+            StepKind.OTHER -> Res.string.chat_working_other
+        },
+    )
+    WorkingLine.Thinking -> stringResource(Res.string.chat_working_thinking)
+}
+
+/** How long the light takes over the words. */
 private const val SWEEP_MS = 2_000L
 
-/** "Working" with a light passing over it, to say it goes on. It is plain grey with Reduce Motion on. */
+/** [words] on one line with a light passing over them, to say the work goes on. They are plain grey with Reduce Motion on. */
 @Composable
-fun WorkingWord(modifier: Modifier = Modifier) {
+fun WorkingWord(words: String, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     Text(
-        stringResource(Res.string.home_working),
+        words,
         if (LocalReduceMotion.current) modifier else modifier.shimmer(if (colors.isDark) Color.White else tokenColor("#C9CCD2")),
         color = colors.mutedForeground,
         style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium),
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 

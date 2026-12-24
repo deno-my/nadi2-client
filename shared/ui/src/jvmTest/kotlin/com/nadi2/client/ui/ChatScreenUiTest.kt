@@ -171,16 +171,16 @@ class ChatScreenUiTest {
     @Test
     fun aReplyWaitsUntilItIsDoneWhenStreamingIsOff() = runComposeUiTest {
         show(FakeChat(halfWritten, writing), choices = ChatChoices(streamReplies = false))
-        waitFor("Working")
+        waitFor("Thinking")
         onNodeWithText("First, the ferry").assertDoesNotExist()
     }
 
     @Test
-    fun aReplyBeingMadeSaysWorking() = runComposeUiTest {
+    fun aReplyBeingMadeSaysThinking() = runComposeUiTest {
         val chat = FakeChat()
         show(chat)
         startWork(chat)
-        onNodeWithText("Working").assertExists()
+        onNodeWithText("Thinking").assertExists()
     }
 
     private val ended = ""","run":{"id":"r1","userId":"u1","botId":"${FakeChat.BOT}","threadId":"t","taskId":"k","status":"failed","trigger":"user","createdAt":"2026-12-09T10:00:00.000Z","error":"Your subscription has ended, so your bots are paused. Resubscribe to keep running bots."}"""
@@ -369,7 +369,7 @@ class ChatScreenUiTest {
     /** Opens [trip] with the bot at work on r1 and sends "Make it two days", which the server has as m4. */
     private fun ComposeUiTest.queueOne(chat: FakeChat) {
         show(chat, wide = false)
-        waitFor("Working")
+        waitFor("Thinking")
         composer().performTextInput("Make it two days")
         onNodeWithContentDescription("Send").performClick()
         waitUntil(timeoutMillis = 5_000) { chat.sent.size == 1 }
@@ -378,17 +378,17 @@ class ChatScreenUiTest {
     }
 
     @Test
-    fun aMessageToABotAtWorkLooksSentAndWorkingStaysLast() = runComposeUiTest {
+    fun aMessageToABotAtWorkLooksSentAndTheWorkingRowStaysLast() = runComposeUiTest {
         val chat = FakeChat(trip, threadExtra = busy)
         queueOne(chat)
         mainClock.advanceTimeBy(5_000)
         waitForIdle()
         assertEquals(0, sendingLines(), "the server has it, so it waits without a mark")
-        assertTrue(top("Working") > top("Make it two days"))
+        assertTrue(top("Thinking") > top("Make it two days"))
 
         chat.event(12, "run.steering.claimed", """{"steeringIds":["s1"],"nextMessageSeq":5}""")
         waitForIdle()
-        assertTrue(top("Working") > top("Make it two days"))
+        assertTrue(top("Thinking") > top("Make it two days"))
     }
 
     /** Sends a message the server does not answer until [FakeChat.releaseSends]. */
@@ -409,15 +409,15 @@ class ChatScreenUiTest {
     fun aMessageStillSendingAfterSomeSecondsHasALineUntilTheServerHasIt() = runComposeUiTest {
         val chat = FakeChat(trip, threadExtra = busy)
         show(chat, wide = false)
-        waitFor("Working")
+        waitFor("Thinking")
         sendSlowly(chat)
         val line = onNodeWithTag(SENDING_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue(line.top >= onNodeWithText("Make it two days").fetchSemanticsNode().boundsInRoot.bottom)
-        assertTrue(top("Working") > line.bottom)
+        assertTrue(top("Thinking") > line.bottom)
         // The server has it, though its copy is still to come.
         chat.releaseSends()
         waitUntil(timeoutMillis = 5_000) { sendingLines() == 0 }
-        assertTrue(top("Working") > top("Make it two days"))
+        assertTrue(top("Thinking") > top("Make it two days"))
     }
 
     @Test
@@ -439,9 +439,9 @@ class ChatScreenUiTest {
         chat.event(12, "thread.message.created", """{"role":"bot","messageId":"m5","blocks":[{"kind":"text","text":"Here is a day"}]}""")
         waitFor("Here is a day")
         assertTrue(top("Here is a day") < top("Make it two days"))
-        assertTrue(top("Make it two days") < top("Working"))
+        assertTrue(top("Make it two days") < top("Thinking"))
         chat.event(13, "run.completed", "{}")
-        waitUntil(timeoutMillis = 5_000) { !has("Working") && sendingLines() == 0 }
+        waitUntil(timeoutMillis = 5_000) { !has("Thinking") && sendingLines() == 0 }
         assertTrue(top("Here is a day") < top("Make it two days"))
     }
 
@@ -454,7 +454,7 @@ class ChatScreenUiTest {
         onNodeWithContentDescription("Send").performClick()
         waitFor("Make it two days")
         assertEquals(0, sendingLines())
-        waitFor("Working")
+        waitFor("Thinking")
         assertEquals(0, sendingLines())
     }
 
@@ -463,12 +463,12 @@ class ChatScreenUiTest {
         val chat = FakeChat(trip, threadExtra = busy)
         chat.sends = false
         show(chat, wide = false)
-        waitFor("Working")
+        waitFor("Thinking")
         composer().performTextInput("Make it two days")
         onNodeWithContentDescription("Send").performClick()
         waitFor("Not sent. Tap to retry")
         waitUntil(timeoutMillis = 5_000) { sendingLines() == 0 }
-        assertTrue(top("Not sent. Tap to retry") < top("Working"))
+        assertTrue(top("Not sent. Tap to retry") < top("Thinking"))
 
         chat.sends = true
         onNodeWithText("Not sent. Tap to retry").performClick()

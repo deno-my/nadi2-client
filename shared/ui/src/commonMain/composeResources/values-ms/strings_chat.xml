@@ -34,6 +34,16 @@
     <string name="chat_table_close">Tutup jadual</string>
     <string name="chat_diagram">Rajah</string>
     <string name="chat_diagram_copy">Salin sumber rajah</string>
+    <string name="chat_working_thinking">Sedang berfikir</string>
+    <string name="chat_working_web_search">Mencari di web</string>
+    <string name="chat_working_web_page">Membaca halaman</string>
+    <string name="chat_working_browser">Melayari web</string>
+    <string name="chat_working_files">Menguruskan fail</string>
+    <string name="chat_working_command">Menjalankan arahan</string>
+    <string name="chat_working_other">Menyatukan semuanya</string>
+    <string name="chat_working_routine">Menjalankan %1$s</string>
+    <string name="chat_working_retry">Mencuba semula permintaan model</string>
+    <string name="chat_working_quota">Had penggunaan dicapai, cuba lagi %1$s</string>
     <string name="chat_tool_done">Selesai</string>
     <string name="chat_tool_failed">Gagal</string>
     <plurals name="chat_steps_count">
