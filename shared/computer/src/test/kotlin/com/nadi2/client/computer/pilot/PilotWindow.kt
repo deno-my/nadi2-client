@@ -30,6 +30,9 @@ internal data class WindowState(
     val stripeClicks: Int,
     val sheetPresses: Int,
     val dialogPresses: Int,
+    val alertPresses: Int,
+    /** Whether its sheet, dialog or alert is open. */
+    val ownOpen: Boolean,
     val mouse: List<Double>,
     val list: List<Double>,
 )
@@ -38,6 +41,7 @@ internal data class WindowState(
 internal class PilotWindow(binary: Path, val name: String) : AutoCloseable {
     private val process = ProcessBuilder(binary.toString(), "--name", name).redirectError(ProcessBuilder.Redirect.DISCARD).start()
     val pid: Long get() = process.pid()
+    val isAlive: Boolean get() = process.isAlive
     private val answers = LinkedBlockingQueue<String>()
 
     init {

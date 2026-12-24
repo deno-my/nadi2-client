@@ -56,14 +56,14 @@ class PilotStepsTest {
     @Test
     fun `a missing control fails its step only`() = runTest {
         val steps = steps()
-        steps.step("Pick") { throw StepFailed("no control called Green") }
+        steps.step(PilotTask.Pick) { throw StepFailed("no control called Green") }
         steps.part("Measure") { throw StepFailed("no control called Name") }
-        steps.step("Scroll") { true }
+        steps.step(PilotTask.Scroll) { true }
         val report = steps.report()
         assertFalse(steps.allOk)
-        assertTrue("- FAILED Pick: no control called Green" in report, report)
+        assertTrue("- FAILED Pick from a menu: no control called Green" in report, report)
         assertTrue("- FAILED Measure: no control called Name" in report, report)
-        assertTrue("| Scroll | 1/1 |" in report, report)
+        assertTrue("| Scroll to a hidden item and press it | 1/1 |" in report, report)
     }
 
     @Test
@@ -71,11 +71,46 @@ class PilotStepsTest {
         var ours = true
         val steps = steps { check(ours) { "another app came to the front" } }
         assertFailsWith<IllegalStateException> {
-            steps.step("Pick") {
+            steps.step(PilotTask.Pick) {
                 ours = false
                 throw StepFailed("no control called Green")
             }
         }
         assertFailsWith<IllegalStateException> { steps.part("Measure") { throw StepFailed("no control called Name") } }
+    }
+
+    @Test
+    fun `every planned step is in the report, run or not`() = runTest {
+        val steps = steps()
+        repeat(2) { steps.step(PilotTask.PressByName) { true } }
+        val report = steps.report()
+        assertTrue("| Press a button (by name) | 2/2, 3 NOT RUN |" in report, report)
+        for (task in PilotTask.entries - PilotTask.PressByName) assertTrue("| ${task.title} | NOT RUN |" in report, report)
+        assertFalse(steps.allOk)
+    }
+
+    @Test
+    fun `a run is good only when everything planned ran and worked`() = runTest {
+        val steps = steps()
+        for (task in PilotTask.entries) repeat(task.times) { assertTrue(steps.step(task) { true }) }
+        assertTrue(steps.allOk)
+        assertFalse("NOT RUN" in steps.report())
+        assertFalse(steps.step(PilotTask.Fill) { false })
+        assertFalse(steps.allOk)
+    }
+
+    @Test
+    fun `the step during which the run ended is not called not run`() = runTest {
+        var ours = true
+        val steps = steps { check(ours) { "another app came to the front" } }
+        assertFailsWith<IllegalStateException> {
+            steps.step(PilotTask.DialogByName) {
+                ours = false
+                true
+            }
+        }
+        val report = steps.report()
+        assertTrue("| Press a button in a dialog (by name) | 0/1 |" in report, report)
+        assertTrue("- FAILED Press a button in a dialog (by name): the run ended during it" in report, report)
     }
 }

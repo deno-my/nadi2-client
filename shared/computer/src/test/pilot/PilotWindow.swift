@@ -70,7 +70,12 @@ final class Pilot: NSObject, NSApplicationDelegate {
 	var menuOpens = 0
 	var sheetPresses = 0
 	var dialogPresses = 0
+	var alertPresses = 0
 	var sheet: NSWindow?
+	/// From the command that opens a modal window until its loop has ended.
+	var modalOpen = false
+	/// Over other windows and the menu bar, under pop-up menus.
+	let cover = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
 		guard let screen = NSScreen.screens.first else { exit(1) }
@@ -121,8 +126,7 @@ final class Pilot: NSObject, NSApplicationDelegate {
 
 		window = CoverWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
 		window.title = "Nadi Bot pilot \(name)"
-		// Over other windows and the menu bar, under pop-up menus.
-		window.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+		window.level = cover
 		window.contentView = content
 		window.setFrame(screen.frame, display: true)
 		NSApp.presentationOptions = [.hideDock, .hideMenuBar]
@@ -171,16 +175,60 @@ final class Pilot: NSObject, NSApplicationDelegate {
 		window.beginSheet(sheet)
 	}
 
-	/// Returns when its button is pressed. Not called from a command itself: no other would be read until then.
+	/// Not from the command itself: no other would be read until the modal window is closed.
+	func openModal(_ open: Selector) {
+		modalOpen = true
+		perform(open, with: nil, afterDelay: 0)
+	}
+
+	/// AppKit puts a modal window at level 8 while it runs, whatever level it was given. This window has to be
+	/// at the ordinary level 0 meanwhile, as in other apps, or it would cover its own dialog.
+	func whileModal(_ run: () -> Void) {
+		window.level = .normal
+		run()
+		window.level = cover
+		modalOpen = false
+	}
+
 	@objc func openDialog() {
 		let dialog = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 120), styleMask: .titled, backing: .buffered, defer: false)
 		dialog.title = "Nadi Bot pilot dialog"
 		dialog.isReleasedWhenClosed = false
 		dialog.contentView?.addSubview(button("Dialog button", at: NSRect(x: 80, y: 40, width: 200, height: 32), #selector(dialogPressed)))
 		dialog.center()
-		dialog.level = NSWindow.Level(rawValue: window.level.rawValue + 1)
-		NSApp.runModal(for: dialog)
-		dialog.close()
+		whileModal {
+			NSApp.runModal(for: dialog)
+			dialog.close()
+		}
+	}
+
+	/// The system's own dialog, which most apps use.
+	@objc func openAlert() {
+		let alert = NSAlert()
+		alert.messageText = "Nadi Bot pilot alert"
+		alert.informativeText = "Made-up content."
+		alert.addButton(withTitle: "Alert button")
+		whileModal {
+			if alert.runModal() == .alertFirstButtonReturn { alertPresses += 1 }
+		}
+	}
+
+	/// Closes a sheet, dialog or alert without its button. Commands are read during a modal loop too.
+	func closeOwn() {
+		if let sheet { window.endSheet(sheet) }
+		sheet = nil
+		guard modalOpen else { return }
+		if NSApp.modalWindow != nil {
+			NSApp.stopModal(withCode: .abort)
+		} else {
+			NSObject.cancelPreviousPerformRequests(withTarget: self)
+			modalOpen = false
+		}
+	}
+
+	/// Lets another process come to the front. macOS can refuse one that the active app has not let.
+	func yield(to pid: pid_t) {
+		if let other = NSRunningApplication(processIdentifier: pid) { NSApp.yieldActivation(to: other) }
 	}
 
 	@objc func menuOpened() {
@@ -197,10 +245,14 @@ final class Pilot: NSObject, NSApplicationDelegate {
 			window.displayIfNeeded()
 		case "restore": stripes.isHidden = true
 		case "sheet": openSheet()
-		case "dialog": perform(#selector(openDialog), with: nil, afterDelay: 0)
+		case "dialog": openModal(#selector(openDialog))
+		case "alert": openModal(#selector(openAlert))
+		case "closeOwn": closeOwn()
 		case "closeMenu": colours.menu?.cancelTracking()
 		case "quit": exit(0)
-		default: break
+		default:
+			let words = command.split(separator: " ")
+			if words.count == 2, words[0] == "yield", let pid = pid_t(words[1]) { yield(to: pid) }
 		}
 		let mouse = NSEvent.mouseLocation
 		let frame = window.convertToScreen(list.convert(list.bounds, to: nil))
@@ -210,7 +262,8 @@ final class Pilot: NSObject, NSApplicationDelegate {
 			"presses": presses, "field": field.stringValue, "colour": colours.titleOfSelectedItem ?? "",
 			"menuOpen": menuOpen, "menuOpens": menuOpens,
 			"hiddenPresses": hiddenPresses, "shortcuts": shortcuts, "stripeClicks": stripes.clicks,
-			"sheetPresses": sheetPresses, "dialogPresses": dialogPresses,
+			"sheetPresses": sheetPresses, "dialogPresses": dialogPresses, "alertPresses": alertPresses,
+			"ownOpen": sheet != nil || modalOpen,
 			"mouse": [mouse.x, height - mouse.y],
 			"list": [frame.minX, height - frame.maxY, frame.width, frame.height],
 		])

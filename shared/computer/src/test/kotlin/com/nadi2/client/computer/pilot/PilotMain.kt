@@ -24,7 +24,7 @@ import kotlinx.coroutines.runBlocking
  *     shared/computer/build/pilot/pilot.sh <check|run> [report file]
  *
  * - `check` prints what macOS allows and which program it names. It captures nothing and asks for nothing.
- * - `run` moves the mouse, types and captures its own test windows, for about a minute. They cover the main
+ * - `run` moves the mouse, types and captures its own test windows, for one to two minutes. They cover the main
  *   screen. It starts only once someone presses Return in a terminal. Pictures and texts are measured and
  *   dropped, never saved. The report goes to REAL-RUN-HELPER.md beside pilot.sh unless another file is named.
  */
@@ -45,7 +45,7 @@ fun main(args: Array<String>) {
     } else {
         check(allowed.screenRecording && allowed.accessibility) { "Allow both for the program above first. Nothing was started." }
         val console = checkNotNull(System.console()) { "This needs someone at a terminal. Nothing was started." }
-        println("This moves the mouse, types and captures its own test windows for about a minute.")
+        println("This moves the mouse, types and captures its own test windows for one to two minutes.")
         console.readLine("Press Return to start, Control-C to stop. ")
         val pilot = PilotRun(window, helper)
         val done = runBlocking { pilot.run() }
@@ -87,11 +87,8 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
     private var decoy: PilotWindow? = null
     private lateinit var backend: HelperBackend
 
-    /** Why the next menu cannot be tried: the one before it did not go away. */
-    private var menuStuck: String? = null
-
     suspend fun run(): Boolean {
-        println("Starting in 5 seconds. Leave the mouse and keyboard alone for about a minute. Escape ends it.")
+        println("Starting in 5 seconds. Leave the mouse and keyboard alone for one to two minutes. Escape ends it.")
         Thread.sleep(5_000)
         target = PilotWindow(windowBinary, "Target")
         try {
@@ -99,25 +96,31 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
             check(target.waitFor(5_000) { it.active }) { "the test window did not come to the front" }
             Thread.sleep(500)
             covered()
-            backend = HelperBackend.start(listOf(helper.toString()))
+            // It explains what it saw of the test windows when one of them is not found.
+            backend = HelperBackend.start(listOf(helper.toString(), "--explain"))
             try {
                 backend.open(windowOf(target))
-                steps.part("Measure sizes") { sizes() }
-                repeat(5) { pressByName() }
-                repeat(3) { pressByMouse() }
-                repeat(5) { fillField(it) }
+                steps.step(PilotTask.Sizes) { sizes() }
+                repeat(PilotTask.PressByName.times) { pressByName() }
+                repeat(PilotTask.PressByMouse.times) { pressByMouse() }
+                repeat(PilotTask.Fill.times) { fillField(it) }
                 typeWithKeys()
-                repeat(3) { pickFromMenu(if (it % 2 == 0) "Blue" else "Green") }
-                repeat(2) { pickInOneCall(if (it % 2 == 0) "Red" else "Green") }
+                repeat(PilotTask.Pick.times) { pickFromMenu(if (it % 2 == 0) "Blue" else "Green") }
+                repeat(PilotTask.PickInOneCall.times) { pickInOneCall(if (it % 2 == 0) "Red" else "Green") }
                 scrollToHidden()
-                repeat(3) { shortcut() }
+                repeat(PilotTask.Shortcut.times) { shortcut() }
                 steps.part("Click on old pictures") { staleClick() }
-                for (byMouse in listOf(false, true)) {
-                    ownWindow("sheet", "Sheet button", byMouse) { it.sheetPresses }
-                    ownWindow("dialog", "Dialog button", byMouse) { it.dialogPresses }
-                }
+                // Before the sheets and dialogs, which can go wrong in more ways.
+                noPorts(PilotTask.NoPorts)
                 steps.part("Work behind another app") { behindAnotherApp() }
-                noPorts()
+                targetInFrontAgain()
+                ownWindow(PilotTask.SheetByName, "sheet") { it.sheetPresses }
+                ownWindow(PilotTask.DialogByName, "dialog") { it.dialogPresses }
+                ownWindow(PilotTask.AlertByName, "alert") { it.alertPresses }
+                ownWindow(PilotTask.SheetByMouse, "sheet", byMouse = true) { it.sheetPresses }
+                ownWindow(PilotTask.DialogByMouse, "dialog", byMouse = true) { it.dialogPresses }
+                ownWindow(PilotTask.AlertByMouse, "alert", byMouse = true) { it.alertPresses }
+                noPorts(PilotTask.NoPortsAtEnd)
             } finally {
                 backend.close()
             }
@@ -150,14 +153,15 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
         val tree = look { backend.readControls() } as UiTree.Full
         // Nothing at all is a poor reading, not one of another window.
         val fits = tree.controls.isEmpty() || tree.controls.any { it.name == "Window Target" }
-        check(fits) { "the controls read are not those of the target" }
+        // They are not returned, so nothing can be pressed in it.
+        if (!fits) throw StepFailed("the controls read are not those of the target")
         return tree.controls
     }
 
     private suspend fun control(name: String): UiControl =
         controls().firstOrNull { it.name == name } ?: throw StepFailed("no control called $name")
 
-    private suspend fun sizes() {
+    private suspend fun sizes(): Boolean {
         look {
             val tree = backend.readControls() as UiTree.Full
             notes += "Full tree: ${tree.controls.size} controls, ${tree.controls.asLines().length} characters as lines"
@@ -174,6 +178,7 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
         notes += "Screenshot: ${picture.jpeg.size} bytes, ${picture.width}x${picture.height}"
         val again = look { backend.screenshot(since = picture.frame) }
         notes += "Asked again with nothing changed: ${if (again is Screenshot.Unchanged) "not sent again" else "sent again"}"
+        return true
     }
 
     private fun List<UiControl>.asLines() = joinToString("\n") {
@@ -183,7 +188,7 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
 
     private suspend fun pressByName() {
         val before = target.state().presses
-        steps.step("Press a button (by name)") {
+        steps.step(PilotTask.PressByName) {
             backend.press(control("Press me"))
             target.waitFor { it.presses == before + 1 }
         }
@@ -191,7 +196,7 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
 
     private suspend fun pressByMouse() {
         val before = target.state().presses
-        steps.step("Press a button (with the mouse)") {
+        steps.step(PilotTask.PressByMouse) {
             val middle = control("Press me").bounds.center!!
             val frame = look { backend.screenshot() }.frame
             backend.click(ClickTarget.OnScreen(middle, frame))
@@ -199,12 +204,12 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
         }
     }
 
-    private suspend fun fillField(round: Int) = steps.step("Fill a text field") {
+    private suspend fun fillField(round: Int) = steps.step(PilotTask.Fill) {
         backend.setText(control("Name"), "Aminah $round")
         target.waitFor { it.field == "Aminah $round" }
     }
 
-    private suspend fun typeWithKeys() = steps.step("Type with the keyboard") {
+    private suspend fun typeWithKeys() = steps.step(PilotTask.Type) {
         backend.setText(control("Name"), "")
         val middle = control("Name").bounds.center!!
         backend.click(ClickTarget.OnScreen(middle, look { backend.screenshot() }.frame))
@@ -214,8 +219,7 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
     }
 
     private suspend fun pickFromMenu(colour: String) {
-        steps.step("Pick from a menu") {
-            menuStuck?.let { throw StepFailed(it) }
+        steps.step(PilotTask.Pick) {
             val opens = target.state().menuOpens
             val menu = control("Colour")
             // A menu keeps its app busy while it is open, so the press that opens it may be reported as failed.
@@ -233,43 +237,45 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
             notes += "Menu for $colour: the window $said; " +
                 "the driver ${if (reading.asWanted) "showed" else "did NOT show"} the item after $reading"
             if (!reading.asWanted) {
-                // Only ever a test window's: controls() ends the run on any other.
+                // Only ever a test window's: controls() returns no other.
                 notes += "Controls read instead of $colour: ${reading.controls.joinToString { it.name }.ifEmpty { "none" }}"
+                explain("menu")
                 throw StepFailed("no control called $colour after $reading")
             }
             backend.press(reading.controls.first { it.name == colour })
             target.waitFor { it.colour == colour }
         }
-        menuStuck = closeMenu(colour)
+        steps.part("Close the menu") { closeMenu(colour) }
     }
 
     private suspend fun pickInOneCall(colour: String) {
-        steps.step("Pick from a menu (one call)") {
-            menuStuck?.let { throw StepFailed(it) }
-            backend.pick(control("Colour"), colour)
+        steps.step(PilotTask.PickInOneCall) {
+            val menu = control("Colour")
+            try {
+                backend.pick(menu, colour)
+            } catch (e: ComputerUseException.Failed) {
+                explain("menu")
+                throw e
+            }
             target.waitFor { it.colour == colour }
         }
-        menuStuck = closeMenu(colour)
+        steps.part("Close the menu") { closeMenu(colour) }
     }
 
-    /** Returns null once the menu is gone, both for the window and for the driver, or else what is wrong. */
-    private suspend fun closeMenu(colour: String): String? {
+    /** Returns once the menu is gone, both for the window and for the driver. When it stays, the next step gets a fresh window. */
+    private suspend fun closeMenu(colour: String) {
         target.send("closeMenu")
         val closed = target.waitFor(MENU_LIMIT.inWholeMilliseconds) { !it.menuOpen }
         val reading = readUntil(MENU_LIMIT, read = ::controls) { all -> all.any { it.name == "Colour" } && all.none { it.name in COLOURS } }
         notes += "After $colour: the window's menu was ${if (closed) "closed" else "STILL OPEN"}; " +
             "the driver ${if (reading.asWanted) "showed it gone" else "did NOT show it gone"} after $reading"
-        return when {
-            !closed -> "the menu before it was still open"
-            !reading.asWanted -> "the driver did not show that the menu before it was gone"
-            else -> null
-        }
+        if (!closed || !reading.asWanted) freshTarget("the menu for $colour did not go away")
     }
 
     private suspend fun scrollToHidden() {
         val before = target.state().hiddenPresses
         val (x, y, width, height) = target.state().list
-        steps.step("Scroll to a hidden item and press it") {
+        steps.step(PilotTask.Scroll) {
             var clicks = -5
             var item = control("Hidden item")
             var tries = 0
@@ -292,7 +298,7 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
 
     private suspend fun shortcut() {
         val before = target.state().shortcuts
-        steps.step("Use a shortcut key") {
+        steps.step(PilotTask.Shortcut) {
             backend.hotkey(listOf("cmd", "k"))
             target.waitFor { it.shortcuts == before + 1 }
         }
@@ -301,7 +307,7 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
     private suspend fun staleClick() {
         val middle = control("Press me").bounds.center!!
         val before = target.state()
-        steps.step("A click on an old picture is refused") {
+        steps.step(PilotTask.StaleClick) {
             val frame = look { backend.screenshot() }.frame
             target.send("change")
             Thread.sleep(200)
@@ -313,20 +319,27 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
         Thread.sleep(200)
     }
 
-    /** A sheet or a dialog is a window of its own. Pressing its button also closes it. */
-    private suspend fun ownWindow(what: String, button: String, byMouse: Boolean, presses: (WindowState) -> Int) {
+    /** A sheet, a dialog or an alert is a window of its own. Pressing its button also closes it. */
+    private suspend fun ownWindow(task: PilotTask, what: String, byMouse: Boolean = false, presses: (WindowState) -> Int) {
+        val button = "${what.replaceFirstChar { it.uppercase() }} button"
         val before = presses(target.state())
-        steps.step("Press a button in a $what (${if (byMouse) "with the mouse" else "by name"})") {
+        val worked = steps.step(task) {
             target.send(what)
             val reading = readUntil(MENU_LIMIT, read = ::controls) { all -> all.any { it.name == button } }
-            if (!reading.asWanted) throw StepFailed("the $what's button did not show after $reading")
+            if (!reading.asWanted) {
+                explain(what)
+                throw StepFailed("the $what's button did not show after $reading")
+            }
             // It slides or fades in, and is refused while it moves.
             Thread.sleep(700)
             val found = control(button)
             if (byMouse) {
                 val middle = found.bounds.center!!
                 val own = backend.windows().firstOrNull { it.belongsToTarget && middle in it.bounds }
-                    ?: throw StepFailed("the $what was not listed as belonging to the target")
+                if (own == null) {
+                    explain(what)
+                    throw StepFailed("the $what was not listed as belonging to the target")
+                }
                 val frame = look { backend.screenshot(window = own) }.frame
                 backend.click(ClickTarget.OnScreen(middle, frame))
             } else {
@@ -334,9 +347,59 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
             }
             target.waitFor { presses(it) == before + 1 }
         }
-        // Not left open for the steps after it.
-        if (presses(target.state()) == before) throw IllegalStateException("the $what stayed open")
+        closeOwn(what, worked)
         Thread.sleep(700)
+    }
+
+    /** Nothing is left open for the steps after it. The window closes it itself when the step did not. */
+    private suspend fun closeOwn(what: String, worked: Boolean) {
+        if (worked && target.waitFor { !it.ownOpen }) return
+        if (!target.state().ownOpen) return
+        target.send("closeOwn")
+        if (target.waitFor(3_000) { !it.ownOpen }) {
+            notes += "The $what was still open, and the window closed it itself"
+        } else {
+            freshTarget("the $what could not be closed")
+        }
+    }
+
+    /** Writes down how the helper saw the windows of the test app, while the one that is missing should be open. */
+    private suspend fun explain(what: String) {
+        try {
+            val lines = look { backend.explainWindows() }.asLines()
+            notes += "The $what was not found. The test app's windows as the helper saw them, front to back:"
+            notes += lines.ifEmpty { listOf("none") }.map { "    $it" }
+        } catch (e: ComputerUseException) {
+            notes += "The $what was not found, and the helper could not say what it saw: ${e.message}"
+        }
+    }
+
+    /** Ends the second app, and has the target in front before anything else is done. */
+    private suspend fun targetInFrontAgain() {
+        val other = decoy ?: return
+        val back = bringToFront(target, from = other)
+        other.close()
+        decoy = null
+        if (!back && !target.waitFor(2_000) { it.active }) freshTarget("it did not come back to the front")
+        Thread.sleep(700)
+    }
+
+    /** macOS may keep an app from coming to the front unless the one that is there lets it. */
+    private fun bringToFront(window: PilotWindow, from: PilotWindow): Boolean {
+        from.send("yield ${window.pid}")
+        window.send("front")
+        return window.waitFor(3_000) { it.active }
+    }
+
+    /** Only for a window that is stuck. One that was closed, as by Escape, ends the run. */
+    private suspend fun freshTarget(why: String) {
+        check(target.isAlive) { "the Target window was closed" }
+        notes += "Started a fresh test window: $why"
+        target.close()
+        target = PilotWindow(windowBinary, "Target")
+        check(target.waitFor(5_000) { it.active }) { "the fresh test window did not come to the front" }
+        Thread.sleep(500)
+        backend.open(windowOf(target))
     }
 
     /** Nothing may reach the app in front, which has the same controls in the same places. */
@@ -345,38 +408,41 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
         val middle = approved.bounds.center!!
         val frame = look { backend.screenshot() }.frame
         val other = PilotWindow(windowBinary, "Decoy").also { decoy = it }
-        check(other.waitFor(5_000) { it.active }) { "the second test window did not come to the front" }
+        if (!other.waitFor(3_000) { it.active } && !bringToFront(other, from = target)) {
+            throw StepFailed("the second test window did not come to the front")
+        }
         Thread.sleep(700)
 
-        steps.step("With another app in front, only the target is read") {
-            // controls() ends the run when they are not the target's.
+        steps.step(PilotTask.OnlyTargetRead) {
+            // controls() fails when they are not the target's.
             controls().none { it.name == "Window Decoy" }
         }
-        steps.step("A screenshot shows only the target under the other window") {
+        steps.step(PilotTask.OnlyTargetSeen) {
             val colours = WindowColours.of((look { backend.screenshot() } as Screenshot.Image).jpeg)
             notes += "Screenshot with the other window over the target: " +
                 "${colours.target}% in the target's colour, ${colours.decoy}% in the other's"
             colours.target > 50 && colours.decoy == 0
         }
-        refusedBehind(other, "A click") { backend.click(ClickTarget.OnScreen(middle, frame)) }
-        refusedBehind(other, "Scrolling") { backend.scroll(middle, -3) }
-        refusedBehind(other, "Typing") { backend.type("x") }
-        refusedBehind(other, "A shortcut") { backend.hotkey(listOf("cmd", "k")) }
+        refusedBehind(other, PilotTask.ClickBehind) { backend.click(ClickTarget.OnScreen(middle, frame)) }
+        refusedBehind(other, PilotTask.ScrollBehind) { backend.scroll(middle, -3) }
+        refusedBehind(other, PilotTask.TypeBehind) { backend.type("x") }
+        refusedBehind(other, PilotTask.ShortcutBehind) { backend.hotkey(listOf("cmd", "k")) }
 
         val before = target.state().presses to other.state().done()
-        steps.step("A press by name from behind does not reach the other app") {
+        steps.step(PilotTask.PressBehind) {
             val failure = runCatching { backend.press(approved) }.exceptionOrNull()
             Thread.sleep(300)
             val pressed = target.state().presses == before.first + 1
             notes += "Pressing the target's button from behind: " +
                 if (pressed) "worked without being in front" else "did nothing (${failure?.message})"
+            notes += "The other app's button was pressed ${other.state().presses} times"
             other.state().done() == before.second && (pressed || failure is ComputerUseException)
         }
     }
 
-    private suspend fun refusedBehind(other: PilotWindow, what: String, action: suspend () -> Unit) {
+    private suspend fun refusedBehind(other: PilotWindow, task: PilotTask, action: suspend () -> Unit) {
         val before = target.state().done() to other.state().done()
-        steps.step("$what is refused with another app in front") {
+        steps.step(task) {
             val failure = runCatching { action() }.exceptionOrNull()
             Thread.sleep(300)
             if (target.state().done() to other.state().done() != before) throw StepFailed("something was pressed or typed")
@@ -387,9 +453,12 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path)
 
     private fun WindowState.done() = listOf(presses, hiddenPresses, shortcuts, stripeClicks, menuOpens, field, colour, list)
 
-    /** At the end, when the helper has used everything it uses. */
-    private suspend fun noPorts() = steps.step("The helper has no network port open") {
-        val open = OpenFiles.of(backend.processId)
+    private suspend fun noPorts(task: PilotTask) = steps.step(task) {
+        val open = try {
+            OpenFiles.of(backend.processId)
+        } catch (e: IllegalStateException) {
+            throw StepFailed(e.message.orEmpty())
+        }
         notes += "Open in the helper, by lsof: ${open.count} files, ${open.ports.size} network ports, ${open.sockets} Unix sockets"
         open.ports.isEmpty()
     }
