@@ -52,6 +52,7 @@ import java.util.prefs.Preferences
  *
  * NADI2_DEMO_PLAN gives it credit and a plan in a state [FakeCredit.planIn] names.
  * NADI2_DEMO_PACE is how many milliseconds each thing a bot does before it writes its reply takes.
+ * NADI2_DEMO_UPLOADS=hold keeps every upload from ending.
  * NADI2_DEMO_STEPS names a file whose lines work the window, for screenshots (see [followSteps]).
  *
  * Dev only: this file is in the test source set, so it is not in the app's classpath or in any
@@ -69,6 +70,7 @@ fun main() {
     if (System.getenv("NADI2_DEMO_UNVERIFIED") == "true") server.account.verified = false
     System.getenv("NADI2_DEMO_ZONE")?.let { server.account.timeZone = it }
     System.getenv("NADI2_DEMO_PLAN")?.let { server.account.planWithCredit = FakeCredit.planIn(it) }
+    server.holdsUploads = System.getenv("NADI2_DEMO_UPLOADS") == "hold"
     System.getenv("NADI2_DEMO_PACE")?.toLongOrNull()?.let { server.workPace = it }
     val session = server.session(signedIn = start == null)
     println("Nadi Bot demo: made-up data from an in-memory server, nothing goes over the network.")

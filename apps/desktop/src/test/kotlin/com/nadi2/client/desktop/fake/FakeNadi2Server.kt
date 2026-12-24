@@ -189,6 +189,24 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
 
     private val streams = ConcurrentHashMap<String, ByteChannel>()
     private val seq = AtomicLong(100)
+
+    /** What was said in each chat since the start, so that it is still there when the chat is opened again. */
+    private val written = ConcurrentHashMap<String, List<JsonObject>>()
+
+    /** False while the server finds no quoted passage in its message, and so leaves each out. */
+    @Volatile
+    var findsQuotes = true
+
+    /** True while uploads do not end. */
+    @Volatile
+    var holdsUploads = false
+
+    /** [thread], as `GET /thread` answers it, with what was [written] in the chat [key] after it. */
+    private fun withWritten(key: String?, thread: String): String {
+        val added = key?.let { written[it] } ?: return thread
+        val answer = Json.parseToJsonElement(thread).jsonObject
+        return JsonObject(answer + ("messages" to JsonArray((answer["messages"] as? JsonArray).orEmpty() + added))).toString()
+    }
     private val replies = ConcurrentHashMap<String, Job>()
     private val replyScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -241,7 +259,16 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             }
             voice.answer(request.url.encodedPath.removePrefix("/api/app/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             when (request.url.encodedPath) {
-                "/api/app/thread" -> if (query["sideThreadId"] != null) respond(sideThread, HttpStatusCode.OK, json) else if (query["botId"].let { it != null && it in clearedChats }) respond(threadJson(query["botId"], null, fresh = true), HttpStatusCode.OK, json) else if (showcase && !oneThread && query["botId"] in Showcase.threads) respond(Showcase.thread(query["botId"]!!), HttpStatusCode.OK, json) else respond(thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)
+                "/api/app/thread" -> respond(
+                    withWritten(
+                        chatKey(query["botId"], query["groupId"]).takeIf { query["sideThreadId"] == null },
+                        if (query["sideThreadId"] != null) sideThread
+                        else if (query["botId"].let { it != null && it in clearedChats }) threadJson(query["botId"], null, fresh = true)
+                        else if (showcase && !oneThread && query["botId"] in Showcase.threads) Showcase.thread(query["botId"]!!)
+                        else thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }),
+                    ),
+                    HttpStatusCode.OK, json,
+                )
                 "/api/app/thread/messages" -> {
                     val body = if (showcase && !oneThread && query["includePeerRuns"] == "true") Showcase.history(query["botId"], query["before"]?.toIntOrNull()) else """{"threadId":"t","olderCursor":null,"messages":[]}"""
                     if (peerHistorySlow) delay(1.minutes)
@@ -281,7 +308,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 "/api/app/bots/archived" -> respond(bots.values.filter { chats[it.id]?.archived == true }.joinToString(",", "[", "]") { it.json() }, HttpStatusCode.OK, json)
                 "/api/app/openapi.json" -> respond(openApi(if (today) listOf("/bots/{botId}/remove" to "post") else ServerRoute.entries.map { it.path to it.method.lowercase() }), HttpStatusCode.OK, json)
                 "/api/app/thread/clear" -> {
-                    Json.parseToJsonElement(bodyText(request)).jsonObject["botId"]?.jsonPrimitive?.contentOrNull?.let { clearedChats += it }
+                    Json.parseToJsonElement(bodyText(request)).jsonObject["botId"]?.jsonPrimitive?.contentOrNull?.let {
+                        clearedChats += it
+                        written.remove(chatKey(it, null))
+                    }
                     respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/export" -> respond("""{"fileName":"chat.md","markdown":"# Chat"}""", HttpStatusCode.OK, json)
@@ -360,7 +390,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                         headersOf(HttpHeaders.ContentType, "text/event-stream"),
                     )
                 }
-                "/api/app/files" -> respond("""{"id":"file-${seq.incrementAndGet()}","name":"file","mimeType":"application/pdf","size":1}""", HttpStatusCode.OK, json)
+                "/api/app/files" -> if (holdsUploads) kotlinx.coroutines.awaitCancellation() else respond("""{"id":"file-${seq.incrementAndGet()}","name":"file","mimeType":"application/pdf","size":1}""", HttpStatusCode.OK, json)
                 "/api/app/files/${Showcase.videoId}" -> respond(Showcase.video(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "video/mp4"))
                 else -> if (showcase && request.url.encodedPath.startsWith("/api/app/files/")) {
                     val chosen = Showcase.file(request.url.encodedPath.substringAfterLast('/'))
@@ -504,15 +534,28 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     /** The user's message, then the canned reply a few words at a time, as a model streams it. */
     private suspend fun streamReply(key: String, botId: String, runId: String, text: String, sent: JsonObject, routine: String? = null) {
         suspend fun emit(type: String, payload: String) {
-            val channel = streams[key] ?: return
             val n = seq.incrementAndGet()
+            if (type == "thread.message.created") {
+                val said = Json.parseToJsonElement(payload).jsonObject
+                val by = if (said["role"]?.jsonPrimitive?.content == "bot") """"botId":"$botId",""" else ""
+                val head = Json.parseToJsonElement("""{"id":${said["messageId"]},"threadId":"t",$by"seq":$n,"createdAt":"${Clock.System.now()}"}""").jsonObject
+                written.merge(key, listOf(JsonObject(said + head))) { before, new -> before + new }
+            }
             val event = """{"id":"e$n","spaceId":"personal","threadId":"t","botId":"$botId","seq":$n,"type":"$type","runId":"$runId",""" +
                 """"createdAt":"${Clock.System.now()}","payload":$payload}"""
+            val channel = streams[key] ?: return
             if (channel.isClosedForWrite) return
             channel.writeStringUtf8("event: message\ndata: $event\n\n")
             channel.flush()
         }
-        val quote = sent["replyToMessageId"]?.let { """"replyToMessageId":$it,"replyQuote":${sent["replyQuote"] ?: "\"\""},""" }.orEmpty()
+        val passages = (sent["replyQuotes"] as? JsonArray).orEmpty().map { it.jsonObject }
+        // As the real server keeps them: a passage's words under another name, or without them what is answered.
+        val quotes = if (!findsQuotes) emptyList() else passages.map { JsonObject(it - "text" + ("quote" to it.getValue("text"))) }
+        val answered = passages.firstOrNull()?.get("messageId") ?: sent["replyToMessageId"]
+        val quote = answered?.let {
+            """"replyToMessageId":$it,"replyQuote":${quotes.firstOrNull()?.get("quote") ?: sent["replyQuote"] ?: "\"\""},"replyQuotes":${JsonArray(quotes)},""" +
+                """"replyPreview":{"role":"bot","text":"The message this answers"},"""
+        }.orEmpty()
         val blocks = (sent["artifactIds"] as? JsonArray).orEmpty().map { """{"kind":"file","artifactId":$it,"name":"Deadlines.pdf","mimeType":"application/pdf","size":240009}""" } +
             """{"kind":"text","text":${JsonPrimitive(text)}}"""
         var finished = false

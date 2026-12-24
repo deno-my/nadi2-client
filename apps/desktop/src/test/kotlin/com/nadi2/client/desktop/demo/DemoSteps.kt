@@ -12,6 +12,11 @@ import com.nadi2.client.desktop.fake.FakeBots
 import java.awt.Component
 import java.awt.EventQueue
 import java.awt.Window
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
+import java.awt.dnd.DnDConstants
+import java.awt.dnd.DropTargetDragEvent
+import java.awt.dnd.DropTargetDropEvent
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 import java.awt.event.MouseEvent
@@ -24,7 +29,7 @@ import org.jetbrains.skiko.SkiaLayer
 /**
  * Works the demo's window from a file, for screenshots of the real app without taking the mouse:
  * each line added to [file] is one step, with points from the window's top left corner. `click x
- * y`, `menu x y` (right click), `move x y`, `wheel x y n` (down by n notches), `key CODE [meta]` with a [KeyEvent] code, `type words`, `size w h`, and
+ * y`, `menu x y` (right click), `move x y`, `drag x y x y` (from one point to the other), `drop x y FILE` (a file dragged from the Finder), `wheel x y n` (down by n notches), `key CODE [meta]` with a [KeyEvent] code, `type words`, `size w h`, and
  * `alert`, a bot's news as a notification. `menus`, `window` and `fields` print the menus, the window's place and what is typed in its fields, and
  * `choose File > New…` picks a menu's item; one title alone is of the menu bar icon's menu.
  * `shot FILE` saves what the window shows as a PNG, where the screen itself cannot be captured.
@@ -74,6 +79,14 @@ private fun take(window: Window, step: List<String>) {
         "click" -> press(window, numbers[0], numbers[1], MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK)
         "menu" -> press(window, numbers[0], numbers[1], MouseEvent.BUTTON3, InputEvent.BUTTON3_DOWN_MASK)
         "move" -> mouse(window, MouseEvent.MOUSE_MOVED, numbers[0], numbers[1])
+        "drag" -> {
+            val (fromX, fromY, toX, toY) = numbers
+            mouse(window, MouseEvent.MOUSE_MOVED, fromX, fromY)
+            mouse(window, MouseEvent.MOUSE_PRESSED, fromX, fromY, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK)
+            for (i in 1..DRAG_MOVES) mouse(window, MouseEvent.MOUSE_DRAGGED, fromX + (toX - fromX) * i / DRAG_MOVES, fromY + (toY - fromY) * i / DRAG_MOVES, MouseEvent.NOBUTTON, InputEvent.BUTTON1_DOWN_MASK)
+            mouse(window, MouseEvent.MOUSE_RELEASED, toX, toY, MouseEvent.BUTTON1)
+        }
+        "drop" -> drop(window, numbers[0], numbers[1], File(step.drop(3).joinToString(" ")))
         "wheel" -> {
             val target = canvas(window)
             val at = javax.swing.SwingUtilities.convertPoint(window, numbers[0], numbers[1], target)
@@ -94,6 +107,39 @@ private fun take(window: Window, step: List<String>) {
             for (l in target.keyListeners) if (kind == KeyEvent.KEY_PRESSED) l.keyPressed(event) else l.keyReleased(event)
         }
     }
+}
+
+private const val DRAG_MOVES = 12
+
+/** Lets [file] go over the window, as the Finder does. Only a real drag has a source to ask, so the events carry the file themselves. */
+private fun drop(window: Window, x: Int, y: Int, file: File) {
+    val target = all(window).firstNotNullOf { it.dropTarget?.takeIf { drop -> drop.isActive } }
+    val at = javax.swing.SwingUtilities.convertPoint(window, x, y, target.component)
+    val carried = object : Transferable {
+        override fun getTransferDataFlavors() = arrayOf(DataFlavor.javaFileListFlavor)
+        override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.javaFileListFlavor
+        override fun getTransferData(flavor: DataFlavor): Any = listOf(file)
+    }
+    val copy = DnDConstants.ACTION_COPY
+    fun over() = object : DropTargetDragEvent(target.dropTargetContext, at, copy, copy) {
+        override fun getTransferable() = carried
+        override fun getCurrentDataFlavors() = carried.transferDataFlavors
+        override fun getCurrentDataFlavorsAsList() = carried.transferDataFlavors.toList()
+        override fun isDataFlavorSupported(flavor: DataFlavor) = carried.isDataFlavorSupported(flavor)
+        override fun acceptDrag(action: Int) = Unit
+        override fun rejectDrag() = Unit
+    }
+    target.dragEnter(over())
+    target.dragOver(over())
+    target.drop(object : DropTargetDropEvent(target.dropTargetContext, at, copy, copy) {
+        override fun getTransferable() = carried
+        override fun getCurrentDataFlavors() = carried.transferDataFlavors
+        override fun getCurrentDataFlavorsAsList() = carried.transferDataFlavors.toList()
+        override fun isDataFlavorSupported(flavor: DataFlavor) = carried.isDataFlavorSupported(flavor)
+        override fun acceptDrop(action: Int) = Unit
+        override fun rejectDrop() = Unit
+        override fun dropComplete(success: Boolean) = Unit
+    })
 }
 
 private fun press(window: Window, x: Int, y: Int, button: Int, mask: Int) {

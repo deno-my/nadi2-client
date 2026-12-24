@@ -35,6 +35,9 @@ import java.util.concurrent.Executors
  *
  * `ask=Hello&bot=<id>` has that bot answer in its chat, open in the app, `routine=<name>` as a routine's run, and `pace=2500` has each thing it does first take that many milliseconds.
  *
+ * `quotes=drop` has the server find no quoted passage in its message, until `quotes=find`, and
+ * `uploads=hold` keeps every upload from ending, until `uploads=take`.
+ *
  * `alert=help&bot=<id>&space=<id>&title=Writer&body=Which%20one%3F` sends an alert about a chat, and
  * `organizations=true` puts the spaces in two organizations.
  *
@@ -85,6 +88,8 @@ private fun change(fake: FakeNadi2Server, exchange: HttpExchange) {
         fake.peerHistorySlow = it == "slow"
         fake.peerHistory = """{"threadId":"t","olderCursor":null,"messages":[]}""".takeIf { _ -> it == "none" }
     }
+    asked["quotes"]?.let { fake.findsQuotes = it != "drop" }
+    asked["uploads"]?.let { fake.holdsUploads = it == "hold" }
     asked["zone"]?.let { fake.account.timeZone = it }
     flag("organizations") { fake.account.twoOrganizations = it }
     asked["pace"]?.toLongOrNull()?.let { fake.workPace = it }
