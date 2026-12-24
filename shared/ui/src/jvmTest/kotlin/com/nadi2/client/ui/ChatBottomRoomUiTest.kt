@@ -125,7 +125,8 @@ class ChatBottomRoomUiTest {
     fun theListReachesTheEndOfTheScreenAndItsLastMessageStopsOverTheBox() = chat {
         near(end(), list().fetchSemanticsNode().boundsInRoot.bottom, "the list's end")
         assertTrue(message("Message 40").bottom < box().top)
-        assertTrue(box().top - message("Message 40").bottom < 60f)
+        // Between them is the room for the row of the bots at work.
+        assertTrue(box().top - message("Message 40").bottom in 60f..110f, "${box().top - message("Message 40").bottom}")
     }
 
     @Test

@@ -18,10 +18,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nadi2.client.data.thread.ModelWait
@@ -42,10 +44,19 @@ import com.nadi2.client.ui.resources.chat_working_web_search
 import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.tokenColor
+import kotlin.math.ceil
 import kotlin.time.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
+
+/** A bot's avatar in its [WorkingRow]. */
+@Composable
+private fun workingAvatar(): Dp = if (Nadi2Theme.isDesktop) 26.dp else 30.dp
+
+/** How high a [WorkingRow] is, to the pixel, which an open chat keeps free under its newest message. */
+@Composable
+internal fun workingRowHeight(): Dp = maxOf(workingAvatar(), with(LocalDensity.current) { ceil(Nadi2Theme.type.body.lineHeight.toPx()).toDp() })
 
 /**
  * The [bots] at work in a chat, under what they have done so far: their moving avatars with the
@@ -56,7 +67,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun WorkingRow(bots: List<AvatarMember>, words: String, modifier: Modifier = Modifier, names: String? = null) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        GroupAvatar(bots, if (Nadi2Theme.isDesktop) 26.dp else 30.dp, if (names == null) Modifier else Modifier.semantics { contentDescription = names }, working = true)
+        GroupAvatar(bots, workingAvatar(), if (names == null) Modifier else Modifier.semantics { contentDescription = names }, working = true)
         WorkingWord(words, Modifier.weight(1f, fill = false))
     }
 }

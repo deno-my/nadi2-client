@@ -25,7 +25,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.nadi2.client.ui.components.JUMP_TO_NEWEST_DISTANCE
+import com.nadi2.client.ui.components.isAwayFromNewest
+import com.nadi2.client.ui.components.workingRowHeight
+import com.nadi2.client.ui.theme.Nadi2Theme
 
 /** The message box with the files, quotes and skills on it. */
 internal const val MESSAGE_BOX_TAG = "message-box"
@@ -44,7 +46,7 @@ private val FadeHeight = 34.dp
  * end of the screen, so whatever has to stay in sight keeps this much clear.
  */
 @Stable
-internal class ChatBottomRoom(private val list: LazyListState, private val density: Density, private val under: Density.() -> Int) {
+internal class ChatBottomRoom(private val list: LazyListState, private val density: Density, private val workingRoom: Dp, private val under: Density.() -> Int) {
     /** The message box and what stands on it, in pixels. */
     var box by mutableIntStateOf(0)
         private set
@@ -63,20 +65,24 @@ internal class ChatBottomRoom(private val list: LazyListState, private val densi
         val first = box == 0
         box = height
         if (first || grown == 0 || list.isScrollInProgress) return
-        val away = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { JUMP_TO_NEWEST_DISTANCE.roundToPx() }
-        if (away) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset + grown)
+        if (list.isAwayFromNewest(density, workingRoom)) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset + grown)
     }
 }
+
+/** What an open chat keeps free under its newest message for the row of the bots at work, with the gap over it. */
+@Composable
+internal fun workingRoom(): Dp = workingRowHeight() + Nadi2Theme.dimens.messageGap
 
 /** On a phone the chat reaches under the home indicator and stands on the keyboard. A computer's box is [wideGap] over the panel's end. */
 @Composable
 internal fun rememberChatBottomRoom(list: LazyListState, wideGap: Dp?): ChatBottomRoom {
     val density = LocalDensity.current
+    val working = workingRoom()
     val keyboard = WindowInsets.ime
     val bars = WindowInsets.navigationBars
     val buttons = WindowInsets.tappableElement
-    return remember(list, density, wideGap, keyboard, bars, buttons) {
-        ChatBottomRoom(list, density) {
+    return remember(list, density, working, wideGap, keyboard, bars, buttons) {
+        ChatBottomRoom(list, density, working) {
             if (wideGap != null) return@ChatBottomRoom wideGap.roundToPx()
             val stands = keyboard.getBottom(this)
             maxOf(maxOf(stands, buttons.getBottom(this)) + BoxGap.roundToPx(), bars.getBottom(this)) - stands

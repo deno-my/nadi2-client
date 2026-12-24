@@ -845,7 +845,8 @@ private fun HomeContent(
         }
     }
     // The open chat as the list now has it, so a rename or new colour shows at once.
-    val open = openChat?.let { o -> state.list.row(o.kind, o.id) ?: o }
+    // The same row as before while nothing in it changed: news of another chat must not draw the open one again.
+    val open = openChat?.let { o -> state.list.row(o.kind, o.id) ?: o }.let { remember(it) { it } }
     val unreadElsewhere = remember(state.list, space?.spaceId) {
         val now = Clock.System.now()
         state.list.spaces.filter { it.spaceId != space?.spaceId }.sumOf { it.unread(now) }
@@ -862,7 +863,11 @@ private fun HomeContent(
     var newRoutine by remember { mutableStateOf<Pair<String, NewRoutine>?>(null) }
     var joining by remember { mutableStateOf<InviteLink?>(null) }
     val trusted = remember(routes) { TrustedLinks(session.appTransport(), routes) }
-    val links = ChatLinks(signedIn.config.baseUrl, trusted, openAll = account.chat?.openLinks == true, onInvite = { link: InviteLink -> joining = link }.takeIf { ServerRoute.PREVIEW_INVITE in routes })
+    // Kept, as everything in the chat is drawn again for new ones.
+    val opensAll = account.chat?.openLinks == true
+    val links = remember(signedIn, trusted, opensAll, routes) {
+        ChatLinks(signedIn.config.baseUrl, trusted, openAll = opensAll, onInvite = { link: InviteLink -> joining = link }.takeIf { ServerRoute.PREVIEW_INVITE in routes })
+    }
     val openVoice: (() -> Unit)? = if (ServerRoute.VOICE_SETTINGS in routes) ({
         settingsModel.openPage(SettingsPage.VOICE)
         destination = Destination.SETTINGS
@@ -879,7 +884,7 @@ private fun HomeContent(
             routes = routes,
             onPins = { chatPins = it },
             onOpenBot = { id -> state.list.botRow(id)?.let(openRow) },
-            knownBots = remember(state.list, row.spaceId) { state.list.botsOf(row.spaceId) },
+            knownBots = state.list.botsOf(row.spaceId).let { remember(it) { it } },
             onAddCredit = if (notices.canAddCredit) addCredit else null,
             onResubscribe = if (notices.canManagePlan) openBilling else null,
             onConnectModel = {

@@ -122,7 +122,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The chat list ends with Archived and how many there are in the Space.
 - On a computer, a resting bot turns its eyes toward the pointer while it is over the bot's row in the chat list.
 - With Reduce Motion on (macOS, iOS and the web) or animations off (Android), bots do not move.
-- Replying with a quote: choose Quote in a message's menu to answer the whole message, or select part of its text first to quote only that. On a phone, Select text in the menu comes first. The quote shows over the composer until you send it or remove it.
+- Replying with a quote: Reply beside a message on a computer, or Quote in its menu on a phone, answers the whole message. Select part of its text first to quote only that; on a phone, Select text in the menu comes first. The quote shows over the composer until you send it or remove it.
 - Each chat keeps its own typed text, attached files and quote while you look at other chats, until you sign out or quit.
 - On a Mac, a double-click on the top strip zooms the window, or does what the system's setting for a title bar's double-click says.
 - In the photo viewer, scrolling or a trackpad pinch zooms around the pointer. A zoomed photo fills the window and can be dragged.
@@ -210,6 +210,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- An open chat holds still while a bot replies. The room for the "Thinking" line is kept under the newest message, so nothing jumps as a bot starts, saves its reply and is done. News of another chat no longer draws the open one again.
 - On a computer, a message's menu opens at its "..." button, under it or over it when there is no room below. In a narrow window it opened at the other end of the message. A right-click opens it at the pointer.
 - A file in Artifacts opens again when the Space shown last on this device is one you have left or belongs to another account. The list came from the right Space, but the file was looked for in the old one and could not be loaded. This is for pictures, text, pages, PDFs and any other file, on a Mac and an iPhone.
 - A model the server no longer lists shows a name, such as DeepSeek V4.1 Flash 1017, in place of its id.

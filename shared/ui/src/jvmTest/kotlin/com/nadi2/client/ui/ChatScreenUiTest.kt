@@ -1,5 +1,6 @@
 package com.nadi2.client.ui
 
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
@@ -265,12 +266,15 @@ class ChatScreenUiTest {
             val chat = FakeChat(long, threadExtra = busy)
             show(chat, wide = wide)
             waitFor("Thinking")
-            val bottom = onNodeWithText("Thinking").fetchSemanticsNode().boundsInRoot.bottom
-            rowComesAndGoes(chat) { row ->
-                val last = if (row != null) onNodeWithText(row) else onNodeWithText("Two ferries leave early.", substring = true)
-                last.assertIsDisplayed()
-                // A reply has a little room of its own under its words.
-                assertEquals(bottom, last.fetchSemanticsNode().boundsInRoot.bottom, 16f, "$row, wide $wide")
+            val row = onNodeWithText("Thinking").fetchSemanticsNode().boundsInRoot
+            var reply: Float? = null
+            rowComesAndGoes(chat) { words ->
+                // The row is always in the same place, and the reply ends over it whether it says something or not.
+                if (words != null) assertEquals(row.bottom, onNodeWithText(words).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.bottom, 1f, "$words, wide $wide")
+                val end = onNodeWithText("Two ferries leave early.", substring = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.bottom
+                assertTrue(end < row.top, "$words, wide $wide")
+                assertEquals(reply ?: end, end, 1f, "$words, wide $wide")
+                reply = end
             }
         }
     }
@@ -646,5 +650,36 @@ class ChatScreenUiTest {
         onNodeWithContentDescription("Jump to the newest message").assertExists().performClick()
         waitUntil(timeoutMillis = 5_000) { runCatching { onNodeWithText("Line number 30").assertIsDisplayed() }.isSuccess }
         waitUntil(timeoutMillis = 5_000) { runCatching { onNodeWithContentDescription("Jump to the newest message").assertDoesNotExist() }.isSuccess }
+    }
+
+    /** In a group the bot's name and avatar are over its reply, and stay there as it is saved. */
+    @Test
+    fun aGroupsReplyKeepsItsPlaceAsItIsSaved() {
+        for (form in Nadi2FormFactor.entries) runComposeUiTest {
+            val chat = FakeChat(
+                listOf(FakeChat.message("m1", 1, "user", "Plan it")),
+                threadExtra = ""","members":[{"botId":"${FakeChat.BOT}","name":"Travel","color":"#2A92FE","avatarSet":""}]""",
+            )
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val store = chat.store(scope).also { it.start() }
+            setContent { Nadi2Theme(darkTheme = false, formFactor = form) { ChatScreen(store, ChatHeader(title = "Trip", botColor = null, group = true, avatar = {}), wide = form == Nadi2FormFactor.DESKTOP, onBack = {}) } }
+            val words = "Take the early ferry. ".repeat(12).trim()
+            waitUntil(timeoutMillis = 5_000) { store.state.value.live }
+            chat.event(10, "run.started", "{}")
+            chat.event(11, "thread.progress", """{"delta":"$words","streaming":true}""")
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(words).fetchSemanticsNodes().isNotEmpty() }
+            waitForIdle()
+            fun places() = listOf(words, "Travel", "Plan it").map { onNodeWithText(it).getUnclippedBoundsInRoot() }
+            val written = places()
+            chat.event(12, "thread.message.created", """{"role":"bot","messageId":"m2","blocks":[{"kind":"text","text":"$words"}]}""")
+            waitUntil(timeoutMillis = 5_000) { store.state.value.messages.size == 2 }
+            waitForIdle()
+            assertEquals(written, places(), "$form")
+            chat.event(13, "run.completed", "{}")
+            waitUntil(timeoutMillis = 5_000) { store.state.value.runs.isEmpty() }
+            waitForIdle()
+            assertEquals(written, places(), "$form")
+            scope.cancel()
+        }
     }
 }
