@@ -103,6 +103,7 @@ import com.nadi2.client.ui.resources.common_close
 import com.nadi2.client.ui.resources.files_loading
 import com.nadi2.client.ui.resources.home_try_again
 import com.nadi2.client.ui.theme.Nadi2Colors
+import com.nadi2.client.ui.theme.LocalNadi2Colors
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -337,13 +338,17 @@ private fun PeerTranscript(host: PeerChatHost, conversation: PeerConversation, p
 /** One bot's message, with its name on top: the chat's own bot on the right, the other on the left. */
 @Composable
 private fun PeerBubble(message: PeerMessage, name: String, tint: Color) {
+    val colors = Nadi2Theme.colors
     BubbleSlot(if (Nadi2Theme.isDesktop) 0.70f else 0.85f, atEnd = message.sent, copyText = message.text) {
-        Column(Modifier.clip(RoundedCornerShape(Nadi2Radius.bubble)).background(Nadi2Theme.colors.muted).padding(Nadi2Theme.dimens.bubblePadding)) {
+        Column(Modifier.clip(RoundedCornerShape(Nadi2Radius.bubble)).background(colors.muted).padding(Nadi2Theme.dimens.bubblePadding)) {
             DisableSelection { Text(name, color = tint, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Spacer(Modifier.height(3.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                if (message.text.isNotBlank()) MarkdownContent(message.text)
-                if (message.parts.isNotEmpty()) DisableSelection { PeerParts(message) }
+            // A card's own grey hardly shows on the bubble's, so cards have the page's colour here.
+            CompositionLocalProvider(LocalNadi2Colors provides colors.copy(card = colors.background)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                    if (message.text.isNotBlank()) MarkdownContent(message.text)
+                    if (message.parts.isNotEmpty()) DisableSelection { PeerParts(message) }
+                }
             }
         }
     }
