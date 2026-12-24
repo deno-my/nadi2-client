@@ -99,7 +99,7 @@ private val chipHeight: Dp @Composable get() = if (Nadi2Theme.isDesktop) 42.dp e
  * The files waiting in the composer, as chips that wrap: a picture as its thumbnail, any other
  * file as a card with its name, kind and size. A chip uploading shows a progress ring; a failed
  * one is outlined in red with Retry. Each has a remove badge at its corner. A press on a picture
- * goes to [onOpen].
+ * goes to [onOpen], also on the small one in a failed chip.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -119,10 +119,12 @@ fun ComposerFileChips(
     ) {
         for (file in files) {
             Box(Modifier.padding(top = 7.dp, end = 7.dp)) {
-                val picture = if (file.image && file.status !is UploadStatus.Failed) thumbnail(file) else null
-                val open: (() -> Unit)? = if (onOpen == null || !file.image || file.status is UploadStatus.Failed) null else { { onOpen(file.id) } }
-                if (picture != null) PictureChip(file, picture, named = open == null) else FileChip(file, onRetry = { onRetry(file.id) })
-                if (open != null) OpenPicture(file, open, Modifier.matchParentSize())
+                val picture = if (file.image) thumbnail(file) else null
+                val open: (() -> Unit)? = if (onOpen == null || !file.image) null else { { onOpen(file.id) } }
+                val failed = file.status is UploadStatus.Failed
+                if (picture != null && !failed) PictureChip(file, picture, named = open == null) else FileChip(file, picture, open.takeIf { failed }, onRetry = { onRetry(file.id) })
+                // The rest of a failed chip uploads it again.
+                if (open != null && !failed) OpenPicture(file, open, Modifier.matchParentSize())
                 RemoveBadge(file.name, { onRemove(file.id) }, Modifier.align(Alignment.TopEnd).offset(BADGE_OUT, -BADGE_OUT))
             }
         }
@@ -183,9 +185,9 @@ private fun PictureChip(file: PendingFile, picture: ImageBitmap, named: Boolean)
     }
 }
 
-/** A file's card: an icon (or the progress ring) on a tile, the name, and its kind and size. */
+/** A file's card: its [picture], an icon or the progress ring on a tile, which [onOpen] opens, the name, and its kind and size. */
 @Composable
-private fun FileChip(file: PendingFile, onRetry: () -> Unit) {
+private fun FileChip(file: PendingFile, picture: ImageBitmap?, onOpen: (() -> Unit)?, onRetry: () -> Unit) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val shape = RoundedCornerShape(12.dp)
@@ -204,8 +206,14 @@ private fun FileChip(file: PendingFile, onRetry: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
     ) {
         val tile = chipHeight - 12.dp
-        Box(Modifier.size(tile).clip(RoundedCornerShape(8.dp)).background(colors.muted), contentAlignment = Alignment.Center) {
+        val view = stringResource(Res.string.attach_view, file.name)
+        Box(
+            Modifier.size(tile).clip(RoundedCornerShape(8.dp)).background(colors.muted)
+                .then(if (onOpen != null) Modifier.clickable(onClickLabel = view, role = Role.Button, onClick = onOpen).semantics { contentDescription = view } else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
             when {
+                picture != null -> Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 failed -> Nadi2Icon(Nadi2Icons.CircleAlert, if (desktop) 16.dp else 19.dp, colors.destructive)
                 uploading != null -> ProgressRing(uploading, file.size, colors.link, colors.border, if (desktop) 16.dp else 19.dp)
                 else -> Nadi2Icon(if (file.image) Nadi2Icons.Image else Nadi2Icons.FileText, if (desktop) 16.dp else 19.dp, colors.mutedForeground)

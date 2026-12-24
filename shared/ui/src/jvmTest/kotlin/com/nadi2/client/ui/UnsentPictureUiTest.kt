@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -168,6 +169,25 @@ class UnsentPictureUiTest {
         waitForPicture("one.png")
         onNodeWithContentDescription("one.png").performTouchInput { swipeLeft() }
         waitForPicture("two.png")
+    }
+
+    @Test
+    fun withNoNetworkAPictureStillOpensAndTheRestOfItsChipTriesAgain() = runComposeUiTest {
+        var tries = 0
+        val files = composer("one.png", uploader = { _, _, _, _, _ ->
+            tries++
+            Nadi2Result.Failure(Nadi2Error.Network("offline"))
+        })
+        chat(files)
+        waitUntil { onAllNodesWithText("Upload failed. Retry", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        val before = tries
+        onNodeWithContentDescription("View one.png").assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).performClick()
+        waitForPicture("one.png")
+        assertEquals(before, tries)
+        onNodeWithContentDescription("Close").performClick()
+        onNodeWithContentDescription("Upload one.png again").performClick()
+        waitUntil { tries > before }
+        assertNull(host.request)
     }
 
     @Test
