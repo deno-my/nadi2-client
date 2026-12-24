@@ -150,6 +150,8 @@ import com.nadi2.client.ui.apps.AppCards
 import com.nadi2.client.ui.apps.AppConnectPage
 import com.nadi2.client.ui.apps.AppLogoPainters
 import com.nadi2.client.ui.apps.AppsTab
+import com.nadi2.client.ui.apps.ConnectPages
+import com.nadi2.client.ui.apps.loopbackReturn
 import com.nadi2.client.ui.apps.AppsViewModel
 import com.nadi2.client.ui.apps.LocalAppCards
 import com.nadi2.client.ui.apps.LocalAppLogos
@@ -418,7 +420,8 @@ private fun OrganizationHome(
     val browser = LocalUriHandler.current
     val appCards = remember(signedIn) {
         val api = AppsApi(session.appTransport())
-        AppCards(AppsViewModel(AppsStore(api, appSignInMode { url -> runCatching { browser.openUri(url) }.isSuccess }), appsScope))
+        val openPage = { url: String -> runCatching { browser.openUri(url) }.isSuccess }
+        AppCards(AppsViewModel(AppsStore(api, appSignInMode(openPage)), appsScope, ConnectPages(openPage, loopbackReturn(openPage))))
     }
     val appSettings by settings.settings.collectAsStateWithLifecycle()
     val speechSpeed = remember { SpeechSpeed(preferences) }
@@ -1630,7 +1633,7 @@ private fun HomeContent(
                 if (destination == Destination.CONNECT) {
                     add(page("connect") { PhoneAppConnectPage(apps, artifactBots.rows, onBack = leaveConnect) })
                     appsCategory?.let { id -> add(page("connect category $id") { PhoneAppCategoryPage(apps, id, onBack = { apps.showCategory(null) }) }) }
-                    appsOpen?.let { key -> add(page("connect app $key") { PhoneAppPage(apps, key, artifactBots.rows, onBack = { apps.open(null) }) }) }
+                    appsOpen?.let { key -> add(page("connect app $key") { PhoneAppPage(apps, key, artifactBots.rows, onBack = apps::back) }) }
                 }
             }
             PhonePages(
@@ -1638,7 +1641,7 @@ private fun HomeContent(
                 onBack = {
                     when {
                         phoneArtifact != null -> phoneArtifact = null
-                        destination == Destination.CONNECT && appsOpen != null -> apps.open(null)
+                        destination == Destination.CONNECT && appsOpen != null -> apps.back()
                         destination == Destination.CONNECT && appsCategory != null -> apps.showCategory(null)
                         destination == Destination.CONNECT -> leaveConnect()
                         linkedPageAlone -> pages?.close()

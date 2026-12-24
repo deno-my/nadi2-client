@@ -75,6 +75,7 @@
     <string name="error_no_sign_in_page">This app cannot open a sign-in page here.</string>
     <string name="error_microsoft">The Microsoft sign-in did not finish.</string>
     <string name="error_browser">The browser could not open.</string>
+    <string name="error_could_not_connect">Could not connect</string>
     <string name="error_sign_in_start">The server did not start the sign-in.</string>
     <string name="error_sign_out_first">Sign out before you change the server.</string>
     <string name="error_server_address">Enter an https:// address, or http:// for a server on this computer.</string>

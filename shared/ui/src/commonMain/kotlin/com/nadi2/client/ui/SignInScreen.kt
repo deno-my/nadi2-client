@@ -89,6 +89,7 @@ import com.nadi2.client.ui.resources.common_cancel
 import com.nadi2.client.ui.resources.email_check_title
 import com.nadi2.client.ui.resources.error_app_not_listed
 import com.nadi2.client.ui.resources.error_browser
+import com.nadi2.client.ui.resources.error_could_not_connect
 import com.nadi2.client.ui.resources.error_file_large
 import com.nadi2.client.ui.resources.error_file_open
 import com.nadi2.client.ui.resources.error_file_read
@@ -586,6 +587,7 @@ private val OWN_MESSAGES: Map<String, StringResource> by lazy {
         AppMessages.NO_SIGN_IN_PAGE to Res.string.error_no_sign_in_page,
         AppMessages.MICROSOFT_UNFINISHED to Res.string.error_microsoft,
         AppMessages.BROWSER_NOT_OPENED to Res.string.error_browser,
+        AppMessages.COULD_NOT_CONNECT to Res.string.error_could_not_connect,
         AppMessages.SIGN_IN_NOT_STARTED to Res.string.error_sign_in_start,
         AppMessages.SIGN_OUT_FIRST to Res.string.error_sign_out_first,
         AppMessages.SERVER_ADDRESS to Res.string.error_server_address,
