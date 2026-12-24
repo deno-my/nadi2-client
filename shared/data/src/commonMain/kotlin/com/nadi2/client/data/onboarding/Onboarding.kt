@@ -24,9 +24,9 @@ data class PlanPrices(val month: Int, val year: Int) {
     fun of(interval: PlanInterval): Int = if (interval == PlanInterval.YEAR) year else month
 }
 
-/** Credit that is gone at [expiresAt]. [totalUsd] is what the period started with, where the server says it. */
+/** Credit that is gone at [expiresAt]. */
 @Serializable
-data class DatedCredit(val usd: Double, val expiresAt: Instant, val totalUsd: Double? = null)
+data class DatedCredit(val usd: Double, val expiresAt: Instant)
 
 /** What is left of one allowance, in dollars. */
 @Serializable
