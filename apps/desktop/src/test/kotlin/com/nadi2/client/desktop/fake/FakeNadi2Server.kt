@@ -491,8 +491,18 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     private fun bodyText(request: io.ktor.client.request.HttpRequestData): String =
         (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString() ?: "{}"
 
+    /** How long each thing a bot does before it writes its canned reply takes, in milliseconds. */
+    @Volatile
+    var workPace = 700L
+
+    /** Has [botId] answer [text] in its open chat, as if it was sent from another device, or as the [routine] of that name. */
+    fun ask(text: String, botId: String, routine: String? = null) {
+        val key = chatKey(botId, null)
+        replies[key] = replyScope.launch { streamReply(key, botId, "run-${seq.incrementAndGet()}", text, JsonObject(emptyMap()), routine) }
+    }
+
     /** The user's message, then the canned reply a few words at a time, as a model streams it. */
-    private suspend fun streamReply(key: String, botId: String, runId: String, text: String, sent: JsonObject) {
+    private suspend fun streamReply(key: String, botId: String, runId: String, text: String, sent: JsonObject, routine: String? = null) {
         suspend fun emit(type: String, payload: String) {
             val channel = streams[key] ?: return
             val n = seq.incrementAndGet()
@@ -508,16 +518,17 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         var finished = false
         try {
             emit("thread.message.created", """{"seq":${seq.get() + 1},"role":"user","messageId":"m-$runId-u",$quote"blocks":[${blocks.joinToString(",")}]}""")
-            emit("run.started", "{}")
-            emit("thread.progress", """{"text":"Thinking","activity":true}""")
-            delay(1_200)
-            for ((tool, outcome) in listOf("web_search" to "succeeded", "web_fetch" to "succeeded", "web_fetch" to "error")) {
+            emit("run.started", if (routine == null) """{"trigger":"user"}""" else """{"trigger":"routine","routineId":"routine-1","routineName":${JsonPrimitive(routine)}}""")
+            delay(workPace)
+            // Each tool, with the bot's words for the call. Between two calls it has none, and the app names the step itself.
+            for ((tool, words, outcome) in CANNED_WORK) {
                 val call = "x-${seq.get()}"
                 emit("agent.tool.called", """{"name":"$tool","executionId":"$call"}""")
-                emit("thread.progress", """{"text":"Looking up places in George Town","activity":true}""")
-                delay(900)
+                emit("thread.progress", """{"text":${JsonPrimitive(words)},"activity":true}""")
+                delay(workPace)
                 emit("agent.tool.completed", """{"name":"$tool","executionId":"$call","durationMs":900,"outcome":"$outcome"}""")
-                delay(250)
+                emit("thread.progress", """{"text":"","activity":true}""")
+                delay(workPace)
             }
             for (piece in CANNED_REPLY.split(Regex("(?<= )"))) {
                 emit("thread.progress", """{"delta":${JsonPrimitive(piece)},"streaming":true}""")
@@ -551,6 +562,12 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         private const val APP_ACCOUNTS = """{"accounts":[{"id":"a1","appId":"notion","name":"Notion","allBots":true,"kind":"sign_in"},""" +
             """{"id":"a2","appId":"linear","name":"Linear","allBots":true,"kind":"sign_in","status":"needs_sign_in"},""" +
             """{"id":"a3","appId":"outlook","name":"Outlook","allBots":true,"kind":"microsoft"}]}"""
+        /** The tools of the canned reply, with the bot's words for each and how it ended. */
+        private val CANNED_WORK = listOf(
+            Triple("web_search", "Searching the web: a day in George Town", "succeeded"),
+            Triple("web_fetch", "Reading: A first visit to George Town, its street food, its clan houses and the best time to go up Penang Hill", "succeeded"),
+            Triple("web_fetch", "Reading: Ferry times", "error"),
+        )
         private const val CANNED_STEPS = """{"kind":"steps","durationMs":9000,"steps":[{"label":"Web search","count":1,"outcomes":{"succeeded":1}},""" +
             """{"label":"Web fetch","count":2,"outcomes":{"succeeded":1,"failed":1}}]}"""
         private val CANNED_REPLY = """Here is a relaxed day in **George Town**:
