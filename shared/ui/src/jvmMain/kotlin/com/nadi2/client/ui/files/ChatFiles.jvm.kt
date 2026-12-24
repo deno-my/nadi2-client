@@ -23,14 +23,31 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /**
- * Chat files on a computer: on a Mac in `~/Library/Caches/Nadi2/files`, elsewhere under the
- * system's temporary folder. Each file is named by its id.
+ * Chat files on a computer, in the person's own cache folder ([cacheFolder]), or in the folder the
+ * system property [CACHE_DIR_PROPERTY] names, as the tests do. Each file is named by its id.
  */
-actual fun platformFileCacheDisk(): FileCacheDisk? = runCatching { JvmFileCacheDisk(cacheFolder()) }.getOrNull()
+actual fun platformFileCacheDisk(): FileCacheDisk? = runCatching {
+    val folder = System.getProperty(CACHE_DIR_PROPERTY)?.takeIf { it.isNotBlank() }?.let(::File)
+        ?: cacheFolder(System.getProperty("os.name").orEmpty(), File(System.getProperty("user.home")), System::getenv)
+    JvmFileCacheDisk(folder)
+}.getOrNull()
 
-private fun cacheFolder(): File {
-    val mac = System.getProperty("os.name").orEmpty().lowercase().startsWith("mac")
-    val base = if (mac) File(System.getProperty("user.home"), "Library/Caches/Nadi2") else File(System.getProperty("java.io.tmpdir"), "nadi2-cache")
+/** Names the folder for chat files instead of the person's cache folder. */
+internal const val CACHE_DIR_PROPERTY = "nadi2.cacheDir"
+
+/**
+ * Where a person's chat files are kept on the computer [os] names: on a Mac in
+ * `~/Library/Caches/Nadi2/files`, on Windows in the local app data, elsewhere in the XDG cache
+ * folder, `~/.cache` when none is set. Never in the system's temporary folder: on Linux that is
+ * one for all people of the computer, who could read each other's files and not write their own.
+ */
+internal fun cacheFolder(os: String, home: File, env: (String) -> String?): File {
+    val name = os.lowercase()
+    val base = when {
+        name.startsWith("mac") -> File(home, "Library/Caches/Nadi2")
+        name.startsWith("windows") -> File(env("LOCALAPPDATA")?.takeIf { File(it).isAbsolute }?.let(::File) ?: File(home, "AppData/Local"), "Nadi Bot/Cache")
+        else -> File(env("XDG_CACHE_HOME")?.takeIf { File(it).isAbsolute }?.let(::File) ?: File(home, ".cache"), "nadi-bot")
+    }
     return File(base, "files")
 }
 

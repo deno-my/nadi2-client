@@ -204,6 +204,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On Linux and Windows, the app keeps the files it has read in your own cache folder, not in the computer's shared temporary folder. On a Linux computer with more than one person, others could read them, and their own app could not open files.
 - On a computer, the Artifacts page could show its files with none of them open, until another was clicked. It happened when the page opened while the Space was still being read.
 - A model the server no longer lists shows a name, such as DeepSeek V4.1 Flash 1017, in place of its id.
 - The bot's picture on an iPhone notification shows whole: no corner of it is cut off by the circle.
