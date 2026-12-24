@@ -30,6 +30,7 @@ import com.nadi2.client.data.computer.BotComputer
 import com.nadi2.client.data.computer.BotComputerState
 import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.computer.ComputerProblem
+import com.nadi2.client.data.computer.ComputerQuestion
 import com.nadi2.client.ui.computers.ComputersArea
 import com.nadi2.client.ui.computers.LocalBotComputer
 import com.nadi2.client.ui.theme.Nadi2FormFactor
@@ -73,6 +74,21 @@ class ComputersUiTest {
         override fun turnOff() {
             did += "off"
             state.update { it.copy(on = false, connected = false) }
+        }
+
+        override fun allow(question: ComputerQuestion) {
+            did += "allow ${question.id}"
+            state.update { it.copy(on = true, connected = true, question = null) }
+        }
+
+        override fun refuse(question: ComputerQuestion) {
+            did += "refuse ${question.id}"
+            state.update { it.copy(on = false, question = null) }
+        }
+
+        override fun putOff(question: ComputerQuestion) {
+            did += "put off ${question.id}"
+            state.update { it.copy(question = null) }
         }
 
         override fun openSettings(permission: ComputerPermission) {

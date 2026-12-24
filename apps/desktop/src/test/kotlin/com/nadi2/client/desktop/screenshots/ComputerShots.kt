@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.getOrNull
 import com.nadi2.client.data.computer.BotComputer
 import com.nadi2.client.data.computer.BotComputerState
 import com.nadi2.client.data.computer.ComputerPermission
+import com.nadi2.client.data.computer.ComputerQuestion
 import com.nadi2.client.data.computer.ComputerProblem
 import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.ui.components.Nadi2Dialog
@@ -23,6 +24,9 @@ private class ShownComputer(state: BotComputerState, override val systemVersion:
     override val state = MutableStateFlow(state)
     override fun turnOn() = Unit
     override fun turnOff() = Unit
+    override fun allow(question: ComputerQuestion) = Unit
+    override fun refuse(question: ComputerQuestion) = Unit
+    override fun putOff(question: ComputerQuestion) = Unit
     override fun openSettings(permission: ComputerPermission) = Unit
     override suspend fun watchPermissions() = awaitCancellation()
 }

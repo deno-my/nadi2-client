@@ -12,6 +12,7 @@ import com.nadi2.client.data.computer.BotComputer
 import com.nadi2.client.data.computer.BotComputerState
 import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.computer.ComputerProblem
+import com.nadi2.client.data.computer.ComputerQuestion
 import com.nadi2.client.data.prefs.LocalPreferences
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -41,6 +42,10 @@ class MacBotComputerFiles(val root: Path, val helper: Path, val home: Path = Pat
  * This Mac for the bots of the person signed in. While it is on there is a line to the server, over which the
  * bots' work arrives, and the helper runs once one needs the screen. While it is off there is neither.
  *
+ * Before the person chose either way there is the line, so that a bot can ask, but nothing runs: a bot's work
+ * waits for their answer to one question, see [AskFirst]. Allow lets it through on the same line, Cancel turns
+ * it off for good and gives the pairing back, and closing the question refuses only what waits.
+ *
  * Off, signing out and quitting are the same stop, and it does not wait for the server or for anything else.
  */
 class MacBotComputer internal constructor(
@@ -67,10 +72,26 @@ class MacBotComputer internal constructor(
 
     private data class Account(val config: Nadi2Config, val userId: String)
 
-    /** One time that it is on: what runs, and the way to stop it. */
-    private class Serving(val runner: HostRunner, val screen: HostScreen) {
-        /** Commands and copies end before this returns. */
-        fun stop() = runner.close()
+    /** One time that it is on, or that a bot can ask: what runs, and the way to stop it. */
+    private class Serving(val account: Account, val runner: HostRunner, val screen: HostScreen, val shellPath: ShellPath, val gate: AskFirst?) {
+        val answers: HostAnswers get() = gate ?: runner
+
+        /** Whether bots use it, rather than only ask. */
+        val allowed: Boolean get() = gate?.allowed ?: true
+
+        /** What the line says, which is shown only once bots use it. */
+        @Volatile var connected = false
+
+        @Volatile var problem: ComputerProblem? = null
+
+        /** Cancel was pressed: the pairing goes back to the server once the line is closed. */
+        @Volatile var givesBack = false
+
+        /** Commands and copies end before this returns, and nothing that waits starts. */
+        fun stop() {
+            gate?.close()
+            runner.close()
+        }
     }
 
     private val mutableState = MutableStateFlow(BotComputerState())
@@ -82,6 +103,7 @@ class MacBotComputer internal constructor(
     /** Which time it is on, as each one starts afresh; null while it is off. */
     private val on = MutableStateFlow<Int?>(null)
     private val turns = AtomicInteger()
+    private val questions = AtomicInteger()
     private val pairing = Pairing(secrets, mac)
 
     @Volatile
@@ -105,9 +127,52 @@ class MacBotComputer internal constructor(
     override fun turnOn() {
         val account = account.value ?: return
         preferences.setBoolean(choice(account), true)
+        if (letThrough(account)) return
         turnedOnNow = true
         mutableState.update { it.copy(on = true, connected = false, problem = null) }
         on.value = turns.incrementAndGet()
+    }
+
+    override fun allow(question: ComputerQuestion) {
+        val serving = asked(question) ?: return
+        preferences.setBoolean(choice(serving.account), true)
+        letThrough(serving.account)
+    }
+
+    override fun refuse(question: ComputerQuestion) {
+        val serving = asked(question) ?: return
+        // Decided first, so that nothing that waits can still run.
+        if (serving.gate?.refuse() != true) return
+        preferences.setBoolean(choice(serving.account), false)
+        serving.givesBack = true
+        stopNow()
+        mutableState.update { it.copy(on = false, question = null) }
+    }
+
+    override fun putOff(question: ComputerQuestion) {
+        val serving = asked(question) ?: return
+        serving.gate?.putOff()
+        mutableState.update { if (it.question == question) it.copy(question = null) else it }
+    }
+
+    /** The time that serves the account whose bot asked [question], while it is still the one asked. */
+    private fun asked(question: ComputerQuestion): Serving? = serving?.takeIf { state.value.question == question && it.account == account.value && it.gate?.undecided == true }
+
+    /**
+     * Allowed while a bot could ask: what waits goes ahead on the same pairing and line, which stay as they are.
+     * False when there is no such time to let through.
+     */
+    private fun letThrough(account: Account): Boolean {
+        val serving = serving?.takeIf { it.account == account && on.value != null } ?: return false
+        if (serving.gate?.allow() != true) return false
+        serving.shellPath.refresh()
+        mutableState.update { it.copy(on = true, question = null, connected = serving.connected, problem = serving.problem) }
+        return true
+    }
+
+    /** The first bot that waits opens the question, of the account it asked. */
+    private fun ask(serving: Serving, botId: String) = mutableState.update {
+        if (this.serving === serving && it.question == null && serving.gate?.undecided == true) it.copy(question = ComputerQuestion(botId, questions.incrementAndGet())) else it
     }
 
     override fun turnOff() {
@@ -127,7 +192,7 @@ class MacBotComputer internal constructor(
     private fun stopNow() {
         serving?.stop()
         on.value = null
-        mutableState.update { it.copy(connected = false, problem = null) }
+        mutableState.update { it.copy(connected = false, problem = null, question = null) }
     }
 
     /** Learns whose choice counts. The server is asked only the first time after a sign-in. */
@@ -149,10 +214,11 @@ class MacBotComputer internal constructor(
             if (userId != null) {
                 remember(state, userId)
                 val account = Account(state.config, userId)
-                val chosen = preferences.boolean(choice(account)) == true
+                // Never chosen, a bot can ask; a choice of off, also one the web made, is kept.
+                val chosen = preferences.boolean(choice(account))
                 this.account.value = account
-                on.value = if (chosen) turns.incrementAndGet() else null
-                mutableState.update { it.copy(on = chosen) }
+                on.value = if (chosen != false) turns.incrementAndGet() else null
+                mutableState.update { it.copy(on = chosen == true) }
                 return
             }
             delay(pause.milliseconds)
@@ -165,12 +231,15 @@ class MacBotComputer internal constructor(
         val shellPath = ShellPath(scope, userHome, environment["SHELL"]?.takeIf { it.isNotEmpty() } ?: "/bin/zsh", environment)
         val screen = HelperScreen(scope, MacApps(userHome), permissions, startHelper)
         val runner = HostRunner(files.root, userHome, Terminal(userHome, shellPath, environment), UserFiles(userHome), FolderFacts(userHome) { environment }, screen)
-        val serving = Serving(runner, screen)
+        var made: Serving? = null
+        val gate = if (preferences.boolean(choice(account)) == null) AskFirst(runner, asks = { botId -> made?.let { ask(it, botId) } }) else null
+        val serving = Serving(account, runner, screen, shellPath, gate).also { made = it }
         this.serving = serving
         try {
             // Turned off in the moment before.
             if (on.value != turn) return
-            shellPath.refresh()
+            // Not even the login shell is asked for its path before the person allows it.
+            if (gate == null) shellPath.refresh()
             var pause = times.firstRetryMillis
             while (true) {
                 val known = pairing.saved(account.config, account.userId)
@@ -179,19 +248,19 @@ class MacBotComputer internal constructor(
                 if (answer !is PairAnswer.Ok) {
                     // Signs the person out if the account is refused as well, which ends this too.
                     if (answer is PairAnswer.SignInRefused && token != null) session.onSessionRefused(token)
-                    show(serving) { it.copy(problem = (answer as? PairAnswer.Refused)?.problem ?: ComputerProblem.OFFLINE) }
+                    show(serving, connected = false, problem = (answer as? PairAnswer.Refused)?.problem ?: ComputerProblem.OFFLINE)
                     delay(pause.milliseconds)
                     pause = minOf(pause * 2, times.lastRetryMillis)
                     continue
                 }
                 val paired = answer.paired
                 var reached = false
-                val line = ServerConnection(account.config, paired.token, runner, times) { connected ->
+                val line = ServerConnection(account.config, paired.token, serving.answers, times) { connected ->
                     if (connected) {
                         reached = true
                         turnedOnNow = false
                     }
-                    show(serving) { it.copy(connected = connected, problem = ComputerProblem.OFFLINE.takeIf { !connected }) }
+                    show(serving, connected, ComputerProblem.OFFLINE.takeIf { !connected })
                 }
                 val end = line.run()
                 pairing.forget(account.config)
@@ -201,19 +270,30 @@ class MacBotComputer internal constructor(
                     return
                 }
                 if (reached) pause = times.firstRetryMillis
-                show(serving) { it.copy(connected = false, problem = null) }
+                show(serving, connected = false, problem = null)
                 delay(pause.milliseconds)
                 pause = minOf(pause * 2, times.lastRetryMillis)
             }
         } finally {
             serving.stop()
-            withContext(NonCancellable) { screen.close() }
+            withContext(NonCancellable) {
+                screen.close()
+                // Once the refusals went out over the line, so that the server takes no more requests for it.
+                if (serving.givesBack) pairing.giveBack(account.config, account.userId)
+            }
             if (this.serving === serving) this.serving = null
         }
     }
 
-    /** What an earlier time says after it ended is not shown. */
-    private fun show(from: Serving, change: (BotComputerState) -> BotComputerState) = mutableState.update { if (serving === from && on.value != null) change(it) else it }
+    /**
+     * What an earlier time says after it ended is not shown, and nothing is said before the person allowed it:
+     * the switch is off, and a refused pairing is not their concern then.
+     */
+    private fun show(from: Serving, connected: Boolean, problem: ComputerProblem?) {
+        from.connected = connected
+        from.problem = problem
+        mutableState.update { if (serving === from && on.value != null && from.allowed) it.copy(connected = connected, problem = problem) else it }
+    }
 
     override fun openSettings(permission: ComputerPermission) {
         scope.launch(Dispatchers.IO) {

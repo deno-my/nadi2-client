@@ -61,7 +61,7 @@ internal class HostRunner(
     private val screen: HostScreen,
     private val shell: String = System.getenv("SHELL")?.takeIf { it.isNotEmpty() } ?: "/bin/sh",
     private val aliveMillis: Long = 30_000,
-) {
+) : HostAnswers {
     private class Work(val pool: HostPool, val botId: String, val runId: String?, val command: Boolean) {
         val stopped = CompletableDeferred<Unit>()
     }
@@ -76,7 +76,10 @@ internal class HostRunner(
      * Answers one request through [send], which may take its time. Cancelling this stops the request, and then
      * nothing more is sent.
      */
-    suspend fun answer(input: JsonElement, send: suspend (HostFrame) -> Unit) {
+    override suspend fun answer(input: JsonElement, send: suspend (HostFrame) -> Unit) = answer(input, send, waitedMillis = 0)
+
+    /** As above, for a request that already waited [waitedMillis] of its time for the person. */
+    suspend fun answer(input: JsonElement, send: suspend (HostFrame) -> Unit, waitedMillis: Long) {
         val request = readRequest(input) ?: return send(HostFrame.Failed("Local computer request is invalid"))
         val work = Work(request.pool, request.botId, request.runId, request is HostRequest.Execute)
         val refusal = admit(work)
@@ -86,7 +89,7 @@ internal class HostRunner(
                 var end: HostFrame = HostFrame.Failed(STOPPED)
                 val doing: Job = launch(start = CoroutineStart.LAZY) { end = done(request, work, send) }
                 val stop = launch { work.stopped.await().also { doing.cancel() } }
-                val deadline = launch { delay(request.deadlineMillis.milliseconds).also { doing.cancel() } }
+                val deadline = launch { delay((request.deadlineMillis - waitedMillis).coerceAtLeast(0).milliseconds).also { doing.cancel() } }
                 val alive = launch {
                     while (true) {
                         delay(aliveMillis.milliseconds)
@@ -113,8 +116,7 @@ internal class HostRunner(
         files.abortAll()
     }
 
-    /** Removes copies that are not complete, once nobody can finish them. */
-    fun dropCopies() = files.abortAll()
+    override fun dropCopies() = files.abortAll()
 
     private suspend fun done(request: HostRequest, work: Work, send: suspend (HostFrame) -> Unit): HostFrame = try {
         dispatch(request, work) { value ->

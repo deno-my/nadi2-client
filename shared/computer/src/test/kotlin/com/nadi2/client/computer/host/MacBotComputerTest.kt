@@ -10,6 +10,7 @@ import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
 import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.computer.ComputerProblem
+import com.nadi2.client.data.computer.ComputerQuestion
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -127,7 +128,18 @@ class MacBotComputerTest {
         ).also { computers += it }
     }
 
-    private suspend fun signedIn(times: ConnectionTimes = ConnectionTimes(20, 100, 30_000)): MacBotComputer {
+    /** What the person chose here before, for the account signed in; null for never. */
+    private fun chose(value: Boolean?, user: String = userId) {
+        val key = "computer.allowed:${config.baseUrl.trimEnd('/').lowercase()}:$user"
+        // Each test has its own preferences, where nothing was chosen yet.
+        if (value != null) preferences.setBoolean(key, value)
+    }
+
+    private fun choice(user: String = userId): Boolean? = preferences.boolean("computer.allowed:${config.baseUrl.trimEnd('/').lowercase()}:$user")
+
+    /** Signed in with the switch off, as the tests of the switch begin; [chosen] null for a person who never chose. */
+    private suspend fun signedIn(times: ConnectionTimes = ConnectionTimes(20, 100, 30_000), chosen: Boolean? = false): MacBotComputer {
+        chose(chosen)
         SessionTokenStore(secrets).saveToken(config, "n2app_one")
         val computer = computer(times = times)
         session.restore()
@@ -150,7 +162,7 @@ class MacBotComputerTest {
     }
 
     @Test
-    fun itIsOffUntilThePersonTurnsItOn() = runBlocking<Unit> {
+    fun aSavedOffNeverConnects() = runBlocking<Unit> {
         val computer = signedIn()
         assertEquals(false, computer.state.value.on)
         delay(200)
@@ -221,6 +233,7 @@ class MacBotComputerTest {
 
     @Test
     fun aHelperThatCrashesLeavesTheTerminalWorking() = runBlocking<Unit> {
+        chose(false)
         SessionTokenStore(secrets).saveToken(config, "n2app_one")
         val computer = computer(helper = "crash")
         session.restore()
@@ -261,6 +274,7 @@ class MacBotComputerTest {
         session.signOut()
         eventually("signed out") { computer.state.value.on == null }
         userId = "user-2"
+        chose(false)
         SessionTokenStore(secrets).saveToken(config, "n2app_two")
         session.restore()
         eventually("the other account is known") { computer.state.value.on != null }
@@ -301,6 +315,7 @@ class MacBotComputerTest {
 
     @Test
     fun aSilentNetworkIsNoticed() = runBlocking<Unit> {
+        chose(false)
         SessionTokenStore(secrets).saveToken(config, "n2app_one")
         val computer = computer(times = ConnectionTimes(20, 100, pingMillis = 100))
         session.restore()
@@ -523,5 +538,309 @@ class MacBotComputerTest {
         assertEquals(listOf("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"), opened.toList())
         assertEquals(listOf("screen", "accessibility"), permissions.asked.toList())
         assertNotNull(computer.systemVersion)
+    }
+
+    // A bot asks: the person never chose.
+
+    private suspend fun undecided(): MacBotComputer = signedIn(chosen = null).also { eventually("the line is open") { server.isOpen } }
+
+    private suspend fun MacBotComputer.asked(): ComputerQuestion {
+        eventually("a bot asks") { state.value.question != null }
+        return checkNotNull(state.value.question)
+    }
+
+    private val made: Boolean get() = Files.exists(base.resolve("computers"))
+
+    @Test
+    fun neverChosenItPairsAndKeepsTheLineButRunsNothing() = runBlocking<Unit> {
+        val computer = undecided()
+        delay(200)
+        assertEquals(1, pairs)
+        assertEquals(listOf("computer-1"), server.lines.toList())
+        assertEquals(false, computer.state.value.on)
+        assertFalse(computer.state.value.connected)
+        assertNull(computer.state.value.problem)
+        assertNull(computer.state.value.question)
+        assertNull(choice())
+        assertTrue(helpers.isEmpty())
+        assertTrue(permissions.asked.isEmpty())
+        assertFalse(made)
+    }
+
+    @Test
+    fun aRefusedPairingSaysNothingBeforeThePersonChose() = runBlocking<Unit> {
+        for (no in listOf("USER_DEVICE_LIMIT", "UNVERIFIED_USER_DEVICE_LIMIT")) {
+            refusal = no
+            val computer = signedIn(chosen = null)
+            eventually("it tried") { keys().size >= 2 }
+            assertNull(computer.state.value.problem)
+            assertEquals(false, computer.state.value.on)
+            assertNull(computer.state.value.question)
+            computer.quit()
+            session.signOut()
+        }
+    }
+
+    @Test
+    fun aBotsRequestsWaitOnOneQuestion() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"rexi"}""")
+        server.ask("b", execute("echo hello"))
+        val question = computer.asked()
+        assertEquals("rexi", question.botId)
+        server.ask("c", """{"method":"listFiles","botId":"other","path":"."}""")
+        delay(300)
+        assertEquals(question, computer.state.value.question)
+        for (id in listOf("a", "b", "c")) assertFalse(server.ended(id), id)
+        assertFalse(made)
+        assertTrue(helpers.isEmpty())
+    }
+
+    @Test
+    fun whatCannotExistYetAndWhatTheServerAsksByItselfIsAnsweredAtOnce() = runBlocking<Unit> {
+        val computer = undecided()
+        val asked = mapOf(
+            "running" to """{"method":"isRunning","botId":"bot"}""",
+            "stop" to """{"method":"stop","botId":"bot"}""",
+            "destroy" to """{"method":"destroy","botId":"bot"}""",
+            "cancel" to """{"method":"cancelRunWork","botId":"bot","targetRunId":"r"}""",
+            "probe" to """{"method":"factProbe","botId":"bot","probe":{"kind":"git","folder":"~"}}""",
+            "route" to """{"method":"browserEgressStatus","botId":"bot"}""",
+            "egress" to """{"method":"browserEgress","botId":"bot"}""",
+            "check" to """{"method":"screenCheck","botId":"bot"}""",
+            "session" to """{"method":"screenSession","botId":"bot"}""",
+            "watch" to """{"method":"screenWatch","botId":"bot"}""",
+        )
+        asked.forEach { (id, request) -> server.ask(id, request) }
+        eventually("all are answered") { asked.keys.all(server::ended) }
+        assertEquals(listOf("""{"value":false}""", """{"done":true}"""), server.answers("running").map { it.toString() })
+        assertEquals(listOf("""{"value":false}""", """{"done":true}"""), server.answers("check").map { it.toString() })
+        for (id in listOf("stop", "destroy", "cancel", "route", "session")) assertEquals(listOf("""{"value":null}""", """{"done":true}"""), server.answers(id).map { it.toString() }, id)
+        assertEquals(listOf("""{"done":true}"""), server.answers("watch").map { it.toString() })
+        assertEquals(NOT_ALLOWED, server.error("probe"))
+        assertEquals(NOT_ALLOWED, server.error("egress"))
+        delay(200)
+        assertNull(computer.state.value.question)
+        assertFalse(made)
+    }
+
+    @Test
+    fun allowLetsWhatWaitsThroughOnTheSameLine() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        eventually("it waits") { computer.state.value.question != null }
+        computer.allow(computer.asked())
+        eventually("it is ready") { server.ended("a") }
+        assertNull(server.error("a"))
+        server.ask("b", execute("echo hello"))
+        eventually("the command ended") { server.ended("b") }
+        assertEquals("""{"value":{"type":"stdout","data":"hello\n"}}""", server.answers("b").first().toString())
+        assertEquals(true, choice())
+        assertEquals(true, computer.state.value.on)
+        assertTrue(computer.state.value.connected)
+        assertNull(computer.state.value.question)
+        assertEquals(1, pairs)
+        assertEquals(listOf("computer-1"), server.lines.toList())
+    }
+
+    @Test
+    fun theSwitchLetsWhatWaitsThroughToo() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        computer.asked()
+        computer.turnOn()
+        eventually("it is ready") { server.ended("a") }
+        assertNull(server.error("a"))
+        assertNull(computer.state.value.question)
+        assertEquals(true, choice())
+        assertEquals(listOf("computer-1"), server.lines.toList())
+    }
+
+    @Test
+    fun cancelRefusesAllSavesOffAndGivesThePairingBack() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        server.ask("b", execute("touch '${base.resolve("ran")}'"))
+        computer.refuse(computer.asked())
+        eventually("the bot is told") { server.error("a") == REFUSED && server.error("b") == REFUSED }
+        assertEquals(false, choice())
+        assertEquals(false, computer.state.value.on)
+        assertNull(computer.state.value.question)
+        eventually("the pairing is given back") { "computer-1" in server.deleted }
+        eventually("the line is closed") { !server.isOpen }
+        eventually("nothing is kept") { runBlocking { secrets.read("computer:${server.address}") == null } }
+        assertFalse(Files.exists(base.resolve("ran")))
+        // Bots cannot ask again, also after the app opens again.
+        computer.quit()
+        val next = computer()
+        eventually("the account is known") { next.state.value.on != null }
+        delay(300)
+        assertEquals(1, server.lines.size)
+        assertEquals(1, pairs)
+    }
+
+    @Test
+    fun closingTheQuestionRefusesWhatWaitsAndKeepsNothing() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", execute("echo a", run = "r1"))
+        val question = computer.asked()
+        computer.putOff(question)
+        eventually("the bot is told") { server.error("a") == NOT_ANSWERED }
+        assertNull(computer.state.value.question)
+        assertNull(choice())
+        assertTrue(server.isOpen)
+        // The same run is not asked about again.
+        server.ask("b", execute("echo b", run = "r1"))
+        eventually("it is refused at once") { server.error("b") == NOT_ANSWERED }
+        delay(200)
+        assertNull(computer.state.value.question)
+        // A later run may ask.
+        server.ask("c", """{"method":"provision","botId":"bot","runId":"r2"}""")
+        val again = computer.asked()
+        assertTrue(again != question)
+        assertFalse(server.ended("c"))
+        computer.allow(again)
+        eventually("it ran") { server.ended("c") }
+        assertNull(server.error("c"))
+    }
+
+    @Test
+    fun aQuestionWhoseRequestsEndedStaysAndAllowStillWorks() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        val question = computer.asked()
+        server.send("""{"type":"cancel","id":"a"}""")
+        delay(300)
+        assertEquals(question, computer.state.value.question)
+        assertTrue(server.answers("a").isEmpty())
+        computer.allow(question)
+        eventually("it is on") { computer.state.value.on == true && computer.state.value.connected }
+        server.ask("b", """{"method":"provision","botId":"bot"}""")
+        eventually("it ran") { server.ended("b") }
+        assertNull(server.error("b"))
+        assertTrue(server.answers("a").isEmpty())
+    }
+
+    @Test
+    fun aQuestionWhoseRequestsEndedStaysAndCancelStillWorks() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        val question = computer.asked()
+        server.send("""{"type":"cancel","id":"a"}""")
+        delay(300)
+        computer.refuse(question)
+        assertEquals(false, choice())
+        eventually("the pairing is given back") { "computer-1" in server.deleted }
+        assertTrue(server.answers("a").isEmpty())
+    }
+
+    @Test
+    fun signingOutEndsWhatWaitsAndKeepsNothing() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        val question = computer.asked()
+        session.signOut()
+        eventually("nobody's choice counts") { computer.state.value.on == null }
+        assertNull(computer.state.value.question)
+        computer.allow(question)
+        computer.refuse(question)
+        assertNull(choice())
+        // The next sign-in has not chosen either, so a bot can ask again.
+        SessionTokenStore(secrets).saveToken(config, "n2app_two")
+        session.restore()
+        eventually("it is connected again") { server.lines.size == 2 && server.isOpen }
+        assertEquals(false, computer.state.value.on)
+        assertNull(choice())
+        assertFalse(made)
+    }
+
+    @Test
+    fun quittingEndsWhatWaitsAndKeepsNothing() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        computer.asked()
+        computer.quit()
+        eventually("the line is closed") { !server.isOpen }
+        assertNull(choice())
+        val next = computer()
+        eventually("a bot can ask again") { server.lines.size == 2 && server.isOpen }
+        assertEquals(listOf("computer-1", "computer-1"), server.lines.toList())
+        assertEquals(false, next.state.value.on)
+    }
+
+    @Test
+    fun aLostLineEndsWhatWaitsAndKeepsTheQuestion() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        val question = computer.asked()
+        server.drop()
+        eventually("the line is back") { server.lines.size == 2 && server.isOpen }
+        assertEquals(question, computer.state.value.question)
+        computer.allow(question)
+        server.ask("b", """{"method":"provision","botId":"bot"}""")
+        eventually("it ran") { server.ended("b") }
+        assertNull(server.error("b"))
+        assertEquals(1, pairs)
+    }
+
+    @Test
+    fun removedOnTheWebWhileABotWaitsTurnsItOff() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        computer.asked()
+        server.send("""{"type":"revoked"}""")
+        eventually("it is off") { choice() == false }
+        eventually("the question is gone") { computer.state.value.question == null }
+        assertEquals(false, computer.state.value.on)
+        delay(200)
+        assertEquals(1, server.lines.size)
+    }
+
+    @Test
+    fun oneAccountsAnswerChangesNothingForAnother() = runBlocking<Unit> {
+        val computer = undecided()
+        server.ask("a", """{"method":"provision","botId":"bot"}""")
+        val first = computer.asked()
+        session.signOut()
+        eventually("signed out") { computer.state.value.on == null }
+        userId = "user-2"
+        SessionTokenStore(secrets).saveToken(config, "n2app_two")
+        session.restore()
+        eventually("the other account's line is open") { server.lines.size == 2 && server.isOpen }
+        // What the first account was asked counts for nobody now.
+        computer.allow(first)
+        computer.refuse(first)
+        computer.putOff(first)
+        assertNull(choice("user-1"))
+        assertNull(choice("user-2"))
+        server.ask("b", """{"method":"provision","botId":"bot2"}""")
+        val second = computer.asked()
+        assertTrue(second != first)
+        assertEquals("bot2", second.botId)
+        computer.allow(second)
+        eventually("it ran") { server.ended("b") }
+        assertEquals(true, choice("user-2"))
+        assertNull(choice("user-1"))
+    }
+
+    @Test
+    fun allowAndCancelAtOnceNeverRunWhatWasRefused() = runBlocking<Unit> {
+        val computer = undecided()
+        val ran = base.resolve("ran")
+        server.ask("ready", """{"method":"provision","botId":"bot"}""")
+        val question = computer.asked()
+        val both = listOf(scope.launch { computer.allow(question) }, scope.launch { computer.refuse(question) })
+        both.forEach { it.join() }
+        eventually("the first ends") { server.ended("ready") }
+        if (server.error("ready") == REFUSED) {
+            assertEquals(false, choice())
+            eventually("the line is closed") { !server.isOpen }
+        } else {
+            assertNull(server.error("ready"))
+            assertEquals(true, choice())
+            server.ask("b", execute("touch '$ran'"))
+            eventually("it ran") { server.ended("b") }
+            assertTrue(Files.exists(ran))
+        }
     }
 }

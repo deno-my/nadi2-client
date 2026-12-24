@@ -77,6 +77,12 @@ internal class Pairing(private val store: SecureStore, private val mac: ThisMac)
         return PairAnswer.Refused(ComputerProblem.OFFLINE)
     }
 
+    /** Ends this computer's pairing on the server, as the person did not want it, and forgets it here. */
+    suspend fun giveBack(config: Nadi2Config, userId: String) {
+        saved(config, userId)?.let { giveBack(config, it) }
+        forget(config)
+    }
+
     private suspend fun ask(transport: AppApiTransport): Nadi2Result<Paired> {
         val key = key ?: ByteArray(32).also(SecureRandom()::nextBytes).hex().also { key = it }
         val answer = transport.send("POST", "/devices/pair", emptyList(), PairRequest(mac.name, "darwin", key, mac.idHash), PairRequest.serializer(), Paired.serializer())

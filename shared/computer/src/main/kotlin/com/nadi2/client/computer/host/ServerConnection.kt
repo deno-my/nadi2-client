@@ -47,7 +47,7 @@ internal class ConnectionTimes(val firstRetryMillis: Long = 1_000, val lastRetry
 internal class ServerConnection(
     config: Nadi2Config,
     private val token: String,
-    private val runner: HostRunner,
+    private val runner: HostAnswers,
     private val times: ConnectionTimes,
     private val connected: (Boolean) -> Unit,
 ) {
