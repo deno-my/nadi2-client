@@ -1,0 +1,356 @@
+//! The messages: one JSON object on each line, requests on stdin and one answer to each on stdout.
+//!
+//! `{"v":1,"id":7,"method":"press","params":{…}}` is answered by `{"v":1,"id":7,"ok":{…}}` or
+//! `{"v":1,"id":7,"error":{"code":"stale","message":"…"}}`. The README lists the methods.
+
+use axp_cu::ClickButton;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+pub const VERSION: u64 = 1;
+pub const MAX_LINE: usize = 1 << 20;
+
+/// Why nothing was done. The app decides by this and never by the message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Code {
+    BadRequest,
+    UnsupportedVersion,
+    NoPermission,
+    /// No target is open, or the request names an earlier one.
+    WrongTarget,
+    WindowGone,
+    /// The window's number now belongs to another process.
+    WindowChanged,
+    NotInFront,
+    /// Another window is over that place.
+    Covered,
+    OutsideWindow,
+    /// What the action was based on is out of date. Look again.
+    Stale,
+    NotFound,
+    /// Two windows or controls fit and it cannot be told which one is meant.
+    Ambiguous,
+    UserTookOver,
+    Cancelled,
+    /// It was waiting behind an action that found the window changed or the user in control.
+    Dropped,
+    Failed,
+}
+
+impl Code {
+    /// Whether the actions waiting behind this one are dropped too.
+    pub fn ends_queue(self) -> bool {
+        matches!(
+            self,
+            Self::WindowGone
+                | Self::WindowChanged
+                | Self::NotInFront
+                | Self::Covered
+                | Self::UserTookOver
+        )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Refusal {
+    pub code: Code,
+    pub message: String,
+}
+
+impl Refusal {
+    pub fn new(code: Code, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Request {
+    pub id: u64,
+    pub call: Call,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Call {
+    Status,
+    Windows,
+    Open(Open),
+    Controls(Controls),
+    Screenshot(Screenshot),
+    Press(Press),
+    Fill(Fill),
+    Pick(Pick),
+    Click(Click),
+    Scroll(Scroll),
+    Type(Type),
+    Hotkey(Hotkey),
+    Cancel,
+    Close,
+}
+
+impl Call {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Status => "status",
+            Self::Windows => "windows",
+            Self::Open(_) => "open",
+            Self::Controls(_) => "controls",
+            Self::Screenshot(_) => "screenshot",
+            Self::Press(_) => "press",
+            Self::Fill(_) => "fill",
+            Self::Pick(_) => "pick",
+            Self::Click(_) => "click",
+            Self::Scroll(_) => "scroll",
+            Self::Type(_) => "type",
+            Self::Hotkey(_) => "hotkey",
+            Self::Cancel => "cancel",
+            Self::Close => "close",
+        }
+    }
+
+    /// Whether it changes something on the screen.
+    pub fn acts(&self) -> bool {
+        matches!(
+            self,
+            Self::Press(_)
+                | Self::Fill(_)
+                | Self::Pick(_)
+                | Self::Click(_)
+                | Self::Scroll(_)
+                | Self::Type(_)
+                | Self::Hotkey(_)
+        )
+    }
+}
+
+/// The window to work on, exactly as `windows` gave it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Open {
+    pub window: u32,
+    pub pid: i32,
+    pub started_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Controls {
+    pub target: u64,
+    pub since: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Screenshot {
+    pub target: u64,
+    /// One of the windows that belong to the target; the target itself when absent.
+    pub window: Option<u32>,
+    pub max_width: u32,
+    pub quality: u8,
+    pub since: Option<u64>,
+}
+
+/// A control as the app last saw it. The helper reads it again and refuses when it is not the same.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Seen {
+    pub id: String,
+    pub role: String,
+    pub name: String,
+    pub bounds: [i32; 4],
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Press {
+    pub target: u64,
+    pub control: Seen,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fill {
+    pub target: u64,
+    pub control: Seen,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pick {
+    pub target: u64,
+    /// The control that opens the menu.
+    pub control: Seen,
+    /// The whole name of the item.
+    pub item: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Click {
+    pub target: u64,
+    /// The screenshot the place was chosen on.
+    pub frame: u64,
+    pub x: f64,
+    pub y: f64,
+    /// The size of the picture `x` and `y` are pixels of. Absent when they are a place on the screen.
+    pub image: Option<[u32; 2]>,
+    pub button: Button,
+    #[serde(default)]
+    pub double: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Button {
+    Left,
+    Right,
+    Middle,
+}
+
+impl From<Button> for ClickButton {
+    fn from(button: Button) -> Self {
+        match button {
+            Button::Left => Self::Left,
+            Button::Right => Self::Right,
+            Button::Middle => Self::Middle,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Scroll {
+    pub target: u64,
+    pub x: f64,
+    pub y: f64,
+    /// Above zero is up.
+    pub clicks: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Type {
+    pub target: u64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hotkey {
+    pub target: u64,
+    pub keys: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Envelope {
+    v: u64,
+    method: String,
+    #[serde(default)]
+    params: Value,
+}
+
+/// Reads one line. The error carries the request's id when there is one to answer to.
+pub fn parse(line: &[u8]) -> Result<Request, (Option<u64>, Refusal)> {
+    // Without the parser's own message: it can quote what was to be typed.
+    let bad = |what: &str| Refusal::new(Code::BadRequest, what);
+    let value: Value =
+        serde_json::from_slice(line).map_err(|_| (None, bad("The line is not JSON")))?;
+    let id = value
+        .get("id")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| (None, bad("The request has no id")))?;
+    let envelope: Envelope = serde_json::from_value(value)
+        .map_err(|_| (Some(id), bad("The request has no version or method")))?;
+    if envelope.v != VERSION {
+        let message = format!("This helper speaks version {VERSION}");
+        return Err((Some(id), Refusal::new(Code::UnsupportedVersion, message)));
+    }
+    let params = envelope.params;
+    let call = match envelope.method.as_str() {
+        "status" => Ok(Call::Status),
+        "windows" => Ok(Call::Windows),
+        "open" => read(params).map(Call::Open),
+        "controls" => read(params).map(Call::Controls),
+        "screenshot" => read(params).map(Call::Screenshot),
+        "press" => read(params).map(Call::Press),
+        "fill" => read(params).map(Call::Fill),
+        "pick" => read(params).map(Call::Pick),
+        "click" => read(params).map(Call::Click),
+        "scroll" => read(params).map(Call::Scroll),
+        "type" => read(params).map(Call::Type),
+        "hotkey" => read(params).map(Call::Hotkey),
+        "cancel" => Ok(Call::Cancel),
+        "close" => Ok(Call::Close),
+        _ => return Err((Some(id), bad("There is no such method"))),
+    };
+    match call {
+        Ok(call) => Ok(Request { id, call }),
+        Err(()) => Err((Some(id), bad("The parameters do not fit the method"))),
+    }
+}
+
+fn read<T: DeserializeOwned>(params: Value) -> Result<T, ()> {
+    serde_json::from_value(params).map_err(|_| ())
+}
+
+pub fn answer(id: Option<u64>, result: &Result<Value, Refusal>) -> String {
+    match result {
+        Ok(value) => json!({"v": VERSION, "id": id, "ok": value}).to_string(),
+        Err(refusal) => json!({"v": VERSION, "id": id, "error": refusal}).to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn code(line: &str) -> (Option<u64>, Code) {
+        let (id, refusal) = parse(line.as_bytes()).unwrap_err();
+        (id, refusal.code)
+    }
+
+    #[test]
+    fn a_request_is_read() {
+        let request = parse(br#"{"v":1,"id":7,"method":"type","params":{"target":2,"text":"hi"}}"#);
+        let call = Call::Type(Type {
+            target: 2,
+            text: "hi".into(),
+        });
+        assert_eq!(request, Ok(Request { id: 7, call }));
+        assert!(parse(br#"{"v":1,"id":8,"method":"status"}"#).is_ok());
+    }
+
+    #[test]
+    fn a_request_that_is_not_understood_is_refused_with_its_id() {
+        assert_eq!(code("nonsense"), (None, Code::BadRequest));
+        assert_eq!(
+            code(r#"{"v":1,"method":"status"}"#),
+            (None, Code::BadRequest)
+        );
+        assert_eq!(
+            code(r#"{"v":2,"id":1,"method":"status"}"#),
+            (Some(1), Code::UnsupportedVersion)
+        );
+        assert_eq!(
+            code(r#"{"v":1,"id":1,"method":"shell"}"#),
+            (Some(1), Code::BadRequest)
+        );
+        // A field that is not known may be one that was meant to limit the action.
+        assert_eq!(
+            code(r#"{"v":1,"id":1,"method":"type","params":{"target":1,"text":"a","only_if":1}}"#),
+            (Some(1), Code::BadRequest)
+        );
+    }
+
+    #[test]
+    fn a_refusal_does_not_repeat_what_was_to_be_typed() {
+        let line = br#"{"v":1,"id":1,"method":"type","params":{"target":"hunter2","text":3}}"#;
+        let (id, refusal) = parse(line).unwrap_err();
+        assert!(!answer(id, &Err(refusal)).contains("hunter2"));
+    }
+}

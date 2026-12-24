@@ -1,0 +1,759 @@
+//! The open target and the rules an action has to pass. Nothing here is particular to one system.
+//!
+//! An action is checked, then what it is based on is compared with the screen as it is now, and then it is
+//! checked once more right before the input is sent. A check that cannot be made is a refusal.
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+use axp_cu::core::media_encode::encode_resized_jpeg;
+use axp_cu::{
+    A11yFilter, CompactA11yNode, CompactA11ySnapshot, CoordSpace, PatchVerifyConfig, RawFrame,
+    compact_a11y_snapshot, compute_a11y_delta, verify_patch,
+};
+use base64::Engine;
+use serde_json::{Value, json};
+
+use crate::desktop::{Answer, Desktop, Kind, Window, failed};
+use crate::protocol::{
+    Call, Click, Code, Controls, Fill, Hotkey, Open, Pick, Press, Refusal, Screenshot, Scroll,
+    Seen, Type, VERSION,
+};
+
+const TREES_KEPT: usize = 8;
+/// A picture of a large screen takes 60 MB.
+const FRAMES_KEPT: usize = 2;
+/// How far the mouse may be from where it was left before that counts as the person moving it.
+const DRIFT: f64 = 18.0;
+/// How long the system may take to move the mouse to where a click was sent.
+const MOVING: Duration = Duration::from_millis(150);
+const MENU_WAIT: Duration = Duration::from_secs(2);
+const MENU_PAUSE: Duration = Duration::from_millis(40);
+/// What the library sends as one key event. The checks are made again before each.
+const PIECE_UNITS: usize = 20;
+const MAX_TEXT: usize = 100_000;
+const MAX_SCROLL: i32 = 100;
+
+/// Tells a running action to stop: the number has moved on since the action was asked for.
+#[derive(Clone)]
+pub struct Stop {
+    now: Arc<AtomicU64>,
+    asked_at: u64,
+}
+
+impl Stop {
+    pub fn new(now: Arc<AtomicU64>, asked_at: u64) -> Self {
+        Self { now, asked_at }
+    }
+
+    fn check(&self) -> Answer<()> {
+        if self.now.load(Ordering::SeqCst) == self.asked_at {
+            Ok(())
+        } else {
+            Err(Refusal::new(Code::Cancelled, "It was cancelled"))
+        }
+    }
+}
+
+struct Target {
+    number: u64,
+    id: u32,
+    pid: i32,
+    started_ms: u64,
+    revision: u64,
+    trees: VecDeque<(u64, CompactA11ySnapshot)>,
+    frames: VecDeque<Frame>,
+    next_frame: u64,
+}
+
+struct Frame {
+    number: u64,
+    window: u32,
+    raw: RawFrame,
+}
+
+/// Where the mouse was left, to notice that the person moved it.
+#[derive(Default)]
+struct Mouse {
+    left_at: Option<(i32, i32)>,
+    /// Where it may still be while the system carries out the last click.
+    before: Option<((i32, i32), Instant)>,
+}
+
+#[derive(Clone, Copy)]
+enum Place {
+    /// Press by name: goes to a control of a window, wherever that window is.
+    Inside(u32),
+    /// The mouse, and the window it must hit. None: any that belongs to the target.
+    At(i32, i32, Option<u32>),
+    Keyboard,
+}
+
+pub struct Session<D> {
+    desktop: D,
+    target: Option<Target>,
+    next_target: u64,
+    mouse: Mouse,
+}
+
+impl<D: Desktop> Session<D> {
+    pub fn new(desktop: D) -> Self {
+        Self {
+            desktop,
+            target: None,
+            next_target: 1,
+            mouse: Mouse::default(),
+        }
+    }
+
+    pub fn release(&mut self) {
+        self.desktop.release();
+    }
+
+    /// `first` when nothing was running or waiting before it. The mouse may be anywhere then.
+    pub fn run(&mut self, call: &Call, stop: &Stop, first: bool) -> Answer<Value> {
+        stop.check()?;
+        if first && call.acts() {
+            self.mouse = Mouse {
+                left_at: self.desktop.cursor(),
+                before: None,
+            };
+        }
+        match call {
+            Call::Status => Ok(self.status()),
+            Call::Windows => self.windows(),
+            Call::Open(open) => self.open(open),
+            Call::Controls(ask) => self.controls(ask),
+            Call::Screenshot(ask) => self.screenshot(ask),
+            Call::Press(ask) => self.press(ask, stop),
+            Call::Fill(ask) => self.fill(ask, stop),
+            Call::Pick(ask) => self.pick(ask, stop),
+            Call::Click(ask) => self.click(ask, stop),
+            Call::Scroll(ask) => self.scroll(ask, stop),
+            Call::Type(ask) => self.type_text(ask, stop),
+            Call::Hotkey(ask) => self.hotkey(ask, stop),
+            Call::Cancel => {
+                self.release();
+                Ok(json!({}))
+            }
+            Call::Close => {
+                self.release();
+                self.target = None;
+                Ok(json!({}))
+            }
+        }
+    }
+
+    fn status(&self) -> Value {
+        let permissions = self.desktop.permissions();
+        json!({
+            "protocol": VERSION,
+            "helper": env!("CARGO_PKG_VERSION"),
+            "platform": self.desktop.platform(),
+            "screen_recording": permissions.screen_recording,
+            "accessibility": permissions.accessibility,
+        })
+    }
+
+    fn windows(&self) -> Answer<Value> {
+        let windows = self.desktop.windows()?;
+        let mut related = Vec::new();
+        if let Some(target) = &self.target
+            && let Ok(window) = self.identified(target, &windows)
+        {
+            related = self.desktop.belonging(window, &windows)?;
+        }
+        let list: Vec<Value> = windows
+            .iter()
+            .filter(|w| !w.invisible && !w.system_overlay)
+            .filter_map(|w| {
+                // Without it the window could not be opened.
+                let started = self.desktop.process_start(w.pid)?;
+                let kind = related.iter().find(|(id, _)| *id == w.id).map(|r| r.1);
+                Some(json!({
+                    "window": w.id,
+                    "pid": w.pid,
+                    "started_ms": started,
+                    "app": w.app,
+                    "title": w.title,
+                    "bounds": w.bounds.as_array(),
+                    "belongs_as": kind,
+                }))
+            })
+            .collect();
+        Ok(json!({ "windows": list }))
+    }
+
+    fn open(&mut self, ask: &Open) -> Answer<Value> {
+        self.target = None;
+        let windows = self.desktop.windows()?;
+        let target = Target {
+            number: self.next_target,
+            id: ask.window,
+            pid: ask.pid,
+            started_ms: ask.started_ms,
+            revision: 0,
+            trees: VecDeque::new(),
+            frames: VecDeque::new(),
+            next_frame: 1,
+        };
+        self.identified(&target, &windows)?;
+        self.next_target += 1;
+        let number = target.number;
+        self.target = Some(target);
+        Ok(json!({ "target": number }))
+    }
+
+    fn controls(&mut self, ask: &Controls) -> Answer<Value> {
+        self.opened(ask.target)?;
+        self.need_accessibility()?;
+        let tree = self.read_tree()?;
+        let target = self.opened_mut(ask.target)?;
+        let known = target.trees.back();
+        if known.is_none_or(|(_, last)| !last.content_eq(&tree)) {
+            target.revision += 1;
+            target.trees.push_back((target.revision, tree));
+            if target.trees.len() > TREES_KEPT {
+                target.trees.pop_front();
+            }
+        }
+        let Some((revision, now)) = target.trees.back() else {
+            return Err(Refusal::new(Code::Failed, "The controls were not kept"));
+        };
+        let since = ask
+            .since
+            .and_then(|since| target.trees.iter().find(|(number, _)| *number == since));
+        Ok(match since {
+            Some((number, before)) => {
+                let delta = compute_a11y_delta(Some(before), now, *revision, Some(*number));
+                json!({
+                    "revision": revision,
+                    "full": false,
+                    "added": delta.added,
+                    "changed": delta.changed,
+                    "removed": delta.removed,
+                })
+            }
+            None => json!({
+                "revision": revision,
+                "full": true,
+                "controls": now.nodes,
+                "truncated": now.truncated,
+            }),
+        })
+    }
+
+    fn screenshot(&mut self, ask: &Screenshot) -> Answer<Value> {
+        self.opened(ask.target)?;
+        self.need_screen_recording()?;
+        let window = ask.window.unwrap_or(self.opened(ask.target)?.id);
+        self.check_window(window)?;
+        let raw = self.desktop.capture(window)?;
+        // The number could have passed to another window meanwhile.
+        self.check_window(window)?;
+
+        let target = self.opened_mut(ask.target)?;
+        if let Some(since) = ask.since
+            && let Some(frame) = target.frames.iter().find(|f| f.number == since)
+            && frame.window == window
+            && frame.raw == raw
+        {
+            return Ok(json!({ "frame": since, "window": window, "unchanged": true }));
+        }
+        let image = encode_resized_jpeg(&raw, ask.max_width, ask.quality)
+            .map_err(|e| failed("Packing the screenshot", &e))?;
+        let number = target.next_frame;
+        target.next_frame += 1;
+        target.frames.push_back(Frame {
+            number,
+            window,
+            raw,
+        });
+        if target.frames.len() > FRAMES_KEPT {
+            target.frames.pop_front();
+        }
+        Ok(json!({
+            "frame": number,
+            "window": window,
+            "unchanged": false,
+            "width": image.width,
+            "height": image.height,
+            "jpeg": base64::engine::general_purpose::STANDARD.encode(&image.bytes),
+        }))
+    }
+
+    fn press(&mut self, ask: &Press, stop: &Stop) -> Answer<Value> {
+        self.opened(ask.target)?;
+        let (window, node) = self.locate(&ask.control)?;
+        self.check(Place::Inside(window), stop)?;
+        self.desktop.press(window, &node)?;
+        Ok(json!({}))
+    }
+
+    fn fill(&mut self, ask: &Fill, stop: &Stop) -> Answer<Value> {
+        self.opened(ask.target)?;
+        typeable(&ask.text)?;
+        let (window, node) = self.locate(&ask.control)?;
+        self.check(Place::Inside(window), stop)?;
+        self.desktop.set_text(window, &node, &ask.text)?;
+        Ok(json!({}))
+    }
+
+    /// Opens a menu and presses an item in it. A menu that opened without the item is left open.
+    fn pick(&mut self, ask: &Pick, stop: &Stop) -> Answer<Value> {
+        self.opened(ask.target)?;
+        let (window, node) = self.locate(&ask.control)?;
+        self.check(Place::Inside(window), stop)?;
+        // An app is busy with its menu while it is open, so this can be reported as failed and have worked.
+        let opened = self.desktop.press(window, &node);
+        let start = Instant::now();
+        loop {
+            stop.check()?;
+            // Reading can fail for the same reason.
+            let items: Vec<CompactA11yNode> = match self.read_window(window) {
+                Ok(tree) => tree
+                    .nodes
+                    .into_iter()
+                    .filter(|n| n.role == "AXMenuItem" && n.name == ask.item)
+                    .collect(),
+                Err(e) if e.code == Code::Failed => Vec::new(),
+                Err(e) => return Err(e),
+            };
+            match items.as_slice() {
+                [item] => {
+                    self.check(Place::Inside(window), stop)?;
+                    self.desktop.press(window, &item.id)?;
+                    return Ok(json!({}));
+                }
+                [] => {}
+                _ => {
+                    let message = "The menu has more than one item of that name";
+                    return Err(Refusal::new(Code::Ambiguous, message));
+                }
+            }
+            if start.elapsed() >= MENU_WAIT {
+                opened?;
+                let message = "The menu did not show an item of that name";
+                return Err(Refusal::new(Code::NotFound, message));
+            }
+            std::thread::sleep(MENU_PAUSE);
+        }
+    }
+
+    fn click(&mut self, ask: &Click, stop: &Stop) -> Answer<Value> {
+        self.need_screen_recording()?;
+        let target = self.opened(ask.target)?;
+        let Some(frame) = target.frames.iter().find(|f| f.number == ask.frame) else {
+            let message = "That screenshot is no longer known";
+            return Err(Refusal::new(Code::Stale, message));
+        };
+        let window = frame.window;
+        let Some(display) = frame.raw.display else {
+            let message = "The screenshot does not say where it was";
+            return Err(Refusal::new(Code::Failed, message));
+        };
+        let (space, size) = match ask.image {
+            Some([width, height]) => (CoordSpace::Image, Some((width, height))),
+            None => (CoordSpace::Logical, None),
+        };
+        let (width, height) = (frame.raw.width, frame.raw.height);
+        let pixel = display.to_frame_pixel(ask.x, ask.y, space, width, height, size);
+        let Some(pixel) = pixel else {
+            let message = "That place is not in the window";
+            return Err(Refusal::new(Code::OutsideWindow, message));
+        };
+        let (x, y) = display.to_input_coords(ask.x, ask.y, space, size);
+
+        self.check(Place::At(x, y, Some(window)), stop)?;
+        let now = self.desktop.capture(window)?;
+        let target = self.opened(ask.target)?;
+        let frame = target.frames.iter().find(|f| f.number == ask.frame);
+        let same = frame.is_some_and(|before| {
+            before.raw.display == now.display
+                && verify_patch(
+                    &before.raw,
+                    &now,
+                    pixel.0,
+                    pixel.1,
+                    PatchVerifyConfig::default(),
+                )
+                .is_ok_and(|patch| patch.unchanged)
+        });
+        if !same {
+            let message = "The window changed there since the screenshot";
+            return Err(Refusal::new(Code::Stale, message));
+        }
+        self.check(Place::At(x, y, Some(window)), stop)?;
+        let sent = self.desktop.click(x, y, ask.button.into(), ask.double);
+        self.mouse_sent_to(x, y);
+        sent.map(|()| json!({}))
+    }
+
+    fn scroll(&mut self, ask: &Scroll, stop: &Stop) -> Answer<Value> {
+        self.opened(ask.target)?;
+        if !ask.x.is_finite() || !ask.y.is_finite() || ask.clicks.abs() > MAX_SCROLL {
+            let message = "The place or the amount to scroll is not usable";
+            return Err(Refusal::new(Code::BadRequest, message));
+        }
+        let (x, y) = (ask.x.round() as i32, ask.y.round() as i32);
+        self.check(Place::At(x, y, None), stop)?;
+        let sent = self.desktop.scroll(x, y, ask.clicks);
+        self.mouse_sent_to(x, y);
+        sent.map(|()| json!({}))
+    }
+
+    fn type_text(&mut self, ask: &Type, stop: &Stop) -> Answer<Value> {
+        self.opened(ask.target)?;
+        typeable(&ask.text)?;
+        for piece in pieces(&ask.text) {
+            self.check(Place::Keyboard, stop)?;
+            self.desktop.type_text(piece)?;
+        }
+        Ok(json!({}))
+    }
+
+    fn hotkey(&mut self, ask: &Hotkey, stop: &Stop) -> Answer<Value> {
+        self.opened(ask.target)?;
+        if leaves_the_window(&ask.keys) {
+            let message = "The system takes that shortcut, not the window";
+            return Err(Refusal::new(Code::BadRequest, message));
+        }
+        self.check(Place::Keyboard, stop)?;
+        self.desktop.hotkey(&ask.keys)?;
+        Ok(json!({}))
+    }
+
+    fn opened(&self, number: u64) -> Answer<&Target> {
+        self.target
+            .as_ref()
+            .filter(|t| t.number == number)
+            .ok_or_else(wrong_target)
+    }
+
+    fn opened_mut(&mut self, number: u64) -> Answer<&mut Target> {
+        self.target
+            .as_mut()
+            .filter(|t| t.number == number)
+            .ok_or_else(wrong_target)
+    }
+
+    fn need_accessibility(&self) -> Answer<()> {
+        if self.desktop.permissions().accessibility {
+            return Ok(());
+        }
+        let message = "Accessibility is not allowed for this app";
+        Err(Refusal::new(Code::NoPermission, message))
+    }
+
+    fn need_screen_recording(&self) -> Answer<()> {
+        if self.desktop.permissions().screen_recording {
+            return Ok(());
+        }
+        let message = "Screen Recording is not allowed for this app";
+        Err(Refusal::new(Code::NoPermission, message))
+    }
+
+    /// The target in this list, if it is still the same window of the same process.
+    fn identified<'a>(&self, target: &Target, windows: &'a [Window]) -> Answer<&'a Window> {
+        let Some(window) = windows.iter().find(|w| w.id == target.id) else {
+            let message = "The window is not on the screen any more";
+            return Err(Refusal::new(Code::WindowGone, message));
+        };
+        let started = self.desktop.process_start(window.pid);
+        if window.pid != target.pid || started != Some(target.started_ms) {
+            let message = "The window now belongs to another process";
+            return Err(Refusal::new(Code::WindowChanged, message));
+        }
+        Ok(window)
+    }
+
+    /// Whether `id` is the target or belongs to it, now.
+    fn check_window(&self, id: u32) -> Answer<(Window, Vec<Window>)> {
+        let target = self.target.as_ref().ok_or_else(wrong_target)?;
+        let windows = self.desktop.windows()?;
+        let window = self.identified(target, &windows)?.clone();
+        if id == window.id {
+            return Ok((window, windows));
+        }
+        let related = self.desktop.belonging(&window, &windows)?;
+        let found = windows.iter().find(|w| w.id == id);
+        match found {
+            Some(found) if related.iter().any(|(other, _)| *other == id) => {
+                Ok((found.clone(), windows))
+            }
+            Some(_) => {
+                let message = "That window does not belong to the target";
+                Err(Refusal::new(Code::WrongTarget, message))
+            }
+            None => {
+                let message = "That window is not on the screen any more";
+                Err(Refusal::new(Code::WindowGone, message))
+            }
+        }
+    }
+
+    /// The last thing before input is sent. What can change fastest is looked at last.
+    fn check(&self, place: Place, stop: &Stop) -> Answer<()> {
+        self.need_accessibility()?;
+        let target = self.target.as_ref().ok_or_else(wrong_target)?;
+        let windows = self.desktop.windows()?;
+        let window = self.identified(target, &windows)?;
+
+        let expected = match place {
+            Place::Inside(id) => self.check_window(id)?.0,
+            Place::At(x, y, wanted) => {
+                let hit = self.window_at(x, y, window, &windows)?;
+                if wanted.is_some_and(|wanted| wanted != hit.id) {
+                    return Err(covered_or_outside(x, y, wanted, &windows));
+                }
+                self.in_front(&windows)?;
+                hit
+            }
+            Place::Keyboard => {
+                let focus = self.in_front(&windows)?;
+                let related = self.desktop.belonging(window, &windows)?;
+                let ours = |id: u32| {
+                    let takes_keys =
+                        |(other, kind): &(u32, Kind)| *other == id && *kind != Kind::Menu;
+                    id == window.id || related.iter().any(takes_keys)
+                };
+                let focused = focus.filter(|id| ours(*id)).ok_or_else(not_in_front)?;
+                self.check_window(focused)?.0
+            }
+        };
+
+        self.check_mouse()?;
+        let now = self.desktop.windows()?;
+        self.identified(target, &now)?;
+        let same = now.iter().find(|w| w.id == expected.id);
+        if same.is_none_or(|w| w.pid != expected.pid) {
+            let message = "The window is not on the screen any more";
+            return Err(Refusal::new(Code::WindowGone, message));
+        }
+        if let Place::At(x, y, _) = place
+            && top_at(x, y, &now).map(|w| w.id) != Some(expected.id)
+        {
+            return Err(covered_or_outside(x, y, Some(expected.id), &now));
+        }
+        stop.check()
+    }
+
+    /// The app of the target must have the keyboard. Returns the window that has it, if that is known.
+    fn in_front(&self, windows: &[Window]) -> Answer<Option<u32>> {
+        let target = self.target.as_ref().ok_or_else(wrong_target)?;
+        let focus = self.desktop.focus(windows)?;
+        if focus.pid == target.pid {
+            Ok(focus.window)
+        } else {
+            Err(not_in_front())
+        }
+    }
+
+    /// The window a click at this place goes to, if it is the target or belongs to it.
+    fn window_at(&self, x: i32, y: i32, target: &Window, windows: &[Window]) -> Answer<Window> {
+        let refused = || covered_or_outside(x, y, Some(target.id), windows);
+        let hit = top_at(x, y, windows).ok_or_else(refused)?;
+        if hit.pid != target.pid {
+            return Err(refused());
+        }
+        if hit.id != target.id {
+            let related = self.desktop.belonging(target, windows)?;
+            if !related.iter().any(|(id, _)| *id == hit.id) {
+                return Err(refused());
+            }
+        }
+        // The system's own word on it. It must agree, and must be there when a window was looked through.
+        let looked_through = windows
+            .iter()
+            .take_while(|w| w.id != hit.id)
+            .any(|w| w.system_overlay && w.bounds.contains(x, y));
+        match self.desktop.owner_at(x, y) {
+            Some(pid) if pid == target.pid => Ok(hit.clone()),
+            None if !looked_through => Ok(hit.clone()),
+            _ => Err(Refusal::new(
+                Code::Covered,
+                "Something else is over that place",
+            )),
+        }
+    }
+
+    fn check_mouse(&self) -> Answer<()> {
+        let (Some(left_at), Some(now)) = (self.mouse.left_at, self.desktop.cursor()) else {
+            return Ok(());
+        };
+        let near = |(x, y): (i32, i32)| {
+            f64::hypot(
+                f64::from(now.0) - f64::from(x),
+                f64::from(now.1) - f64::from(y),
+            ) < DRIFT
+        };
+        let still_moving = self
+            .mouse
+            .before
+            .is_some_and(|(before, sent)| sent.elapsed() < MOVING && near(before));
+        if near(left_at) || still_moving {
+            return Ok(());
+        }
+        Err(Refusal::new(Code::UserTookOver, "The mouse was moved"))
+    }
+
+    fn mouse_sent_to(&mut self, x: i32, y: i32) {
+        let before = self.mouse.left_at.map(|at| (at, Instant::now()));
+        self.mouse = Mouse {
+            left_at: Some((x, y)),
+            before,
+        };
+    }
+
+    /// The controls of the target and of its dialogs. Its menus, sheets and popovers are in its own tree.
+    fn read_tree(&mut self) -> Answer<CompactA11ySnapshot> {
+        let target = self.target.as_ref().ok_or_else(wrong_target)?;
+        let id = target.id;
+        let (window, windows) = self.check_window(id)?;
+        let mut tree = self.read_window(id)?;
+        for (other, kind) in self.desktop.belonging(&window, &windows)? {
+            if kind != Kind::Dialog {
+                continue;
+            }
+            let more = self.read_window(other)?;
+            tree.truncated |= more.truncated;
+            tree.nodes
+                .extend(more.nodes.into_iter().map(|n| named(other, n)));
+        }
+        // Each id says which window it is in. The app only hands it back.
+        for node in &mut tree.nodes {
+            if !node.id.contains('/') {
+                node.id = format!("{id}/{}", node.id);
+            }
+        }
+        tree.total_nodes = tree.nodes.len();
+        Ok(tree)
+    }
+
+    /// Reads one window, with the ids that `Desktop::press` takes.
+    fn read_window(&mut self, id: u32) -> Answer<CompactA11ySnapshot> {
+        let (window, _) = self.check_window(id)?;
+        let raw = self.desktop.read(&window)?;
+        self.check_window(id)?;
+        Ok(compact_a11y_snapshot(&raw, A11yFilter::default()))
+    }
+
+    /// Reads the control's window again and finds the control in it, if it is still as the app saw it.
+    fn locate(&mut self, seen: &Seen) -> Answer<(u32, String)> {
+        self.need_accessibility()?;
+        let (window, node) = seen
+            .id
+            .split_once('/')
+            .and_then(|(window, node)| Some((window.parse::<u32>().ok()?, node)))
+            .ok_or_else(|| Refusal::new(Code::BadRequest, "The control's id is not one of ours"))?;
+        let tree = self.read_window(window)?;
+        let same = tree.nodes.iter().any(|now| {
+            now.id == node
+                && now.role == seen.role
+                && now.name == seen.name
+                && now.bounds == seen.bounds
+        });
+        if !same {
+            let message = "The control is not there any more, or not as it was";
+            return Err(Refusal::new(Code::Stale, message));
+        }
+        Ok((window, node.to_string()))
+    }
+}
+
+fn named(window: u32, mut node: CompactA11yNode) -> CompactA11yNode {
+    node.id = format!("{window}/{}", node.id);
+    node
+}
+
+fn wrong_target() -> Refusal {
+    Refusal::new(Code::WrongTarget, "That target is not open")
+}
+
+fn not_in_front() -> Refusal {
+    Refusal::new(Code::NotInFront, "The window is not in front")
+}
+
+/// The window in front at a place, without the system's layers that let clicks through.
+fn top_at(x: i32, y: i32, windows: &[Window]) -> Option<&Window> {
+    windows
+        .iter()
+        .find(|w| !w.invisible && !w.system_overlay && w.bounds.contains(x, y))
+}
+
+fn covered_or_outside(x: i32, y: i32, wanted: Option<u32>, windows: &[Window]) -> Refusal {
+    let inside = windows
+        .iter()
+        .any(|w| Some(w.id) == wanted && w.bounds.contains(x, y));
+    if inside {
+        Refusal::new(Code::Covered, "Another window is over that place")
+    } else {
+        Refusal::new(Code::OutsideWindow, "That place is not in the window")
+    }
+}
+
+fn typeable(text: &str) -> Answer<()> {
+    if text.contains('\0') || text.len() > MAX_TEXT {
+        let message = "The text is too long or has a NUL in it";
+        return Err(Refusal::new(Code::BadRequest, message));
+    }
+    Ok(())
+}
+
+/// `text` in pieces that each fit one key event, never cut inside a character.
+fn pieces(text: &str) -> Vec<&str> {
+    let mut pieces = Vec::new();
+    let (mut start, mut units) = (0, 0);
+    for (at, c) in text.char_indices() {
+        if units + c.len_utf16() > PIECE_UNITS {
+            pieces.push(&text[start..at]);
+            (start, units) = (at, 0);
+        }
+        units += c.len_utf16();
+    }
+    if start < text.len() {
+        pieces.push(&text[start..]);
+    }
+    pieces
+}
+
+/// The Mac's own shortcuts that switch apps, open Spotlight, save a screenshot or lock the screen. A person
+/// can set others, so this is no promise; the next action is checked again in any case.
+fn leaves_the_window(keys: &[String]) -> bool {
+    let mut command = false;
+    let mut others = Vec::new();
+    for key in keys {
+        match key.trim().to_ascii_lowercase().as_str() {
+            "cmd" | "command" | "meta" | "super" | "win" | "windows" | "os" | "primary"
+            | "super_l" | "meta_l" | "super_r" | "meta_r" | "rcommand" | "rcmd" => command = true,
+            other => others.push(other.to_string()),
+        }
+    }
+    let has = |names: &[&str]| others.iter().any(|k| names.contains(&k.as_str()));
+    let space = has(&["space", "spacebar"]) || keys.iter().any(|k| k == " ");
+    let shift = has(&["shift", "lshift", "shift_l", "rshift", "shift_r"]);
+    let option = has(&[
+        "alt", "option", "opt", "lalt", "alt_l", "ralt", "alt_r", "roption",
+    ]);
+    let control = has(&[
+        "ctrl",
+        "control",
+        "lctrl",
+        "ctrl_l",
+        "control_l",
+        "rctrl",
+        "ctrl_r",
+    ]);
+    command
+        && (space
+            || has(&["tab"])
+            || (shift && has(&["3", "4", "5", "6"]))
+            || (option && has(&["esc", "escape"]))
+            || (control && has(&["q"])))
+}
+
+#[cfg(test)]
+#[path = "session_tests.rs"]
+mod tests;
