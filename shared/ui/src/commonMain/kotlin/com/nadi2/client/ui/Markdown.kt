@@ -20,19 +20,29 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.components.BubbleList
 import com.nadi2.client.ui.components.BubbleText
 import com.nadi2.client.ui.components.CodeBlock
+import com.nadi2.client.ui.components.NestedList
 import com.nadi2.client.ui.components.inlineMarkdown
 import com.nadi2.client.ui.components.parseInlineMarkdown
+import com.nadi2.client.ui.components.serverText
 import com.nadi2.client.ui.drawings.DiagramBlock
 import com.nadi2.client.ui.drawings.FormulaBlock
 import com.nadi2.client.ui.drawings.formulaContent
 import com.nadi2.client.ui.drawings.isDiagram
 import com.nadi2.client.ui.drawings.mathAt
+import com.nadi2.client.ui.quotes.LocalQuotePart
+import com.nadi2.client.ui.quotes.SHOWN_AS
+import com.nadi2.client.ui.quotes.TextPlace
+import com.nadi2.client.ui.quotes.isHtmlBlock
+import com.nadi2.client.ui.quotes.itemMarks
+import com.nadi2.client.ui.quotes.lineMarks
+import com.nadi2.client.ui.quotes.placed
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -43,7 +53,11 @@ sealed interface MdBlock {
     data class Paragraph(val text: String) : MdBlock
     data class Heading(val level: Int, val text: String) : MdBlock
     data class Bullets(val items: List<String>) : MdBlock
-    data class Numbered(val items: List<String>) : MdBlock
+    data class Numbered(val items: List<String>, val start: Int = 1) : MdBlock
+
+    /** A list with lists inside it, in the order it is read. */
+    data class Nested(val items: List<MdItem>) : MdBlock
+
     /** Not [closed] while its closing fence is still to be written. */
     data class Code(val language: String, val code: String, val closed: Boolean = true) : MdBlock
 
@@ -56,12 +70,28 @@ sealed interface MdBlock {
     data class Table(val header: List<String>, val alignments: List<MdAlign>, val rows: List<List<String>>) : MdBlock
 }
 
+/** An item of a list [level] lists deep, with its [number] in a numbered one. */
+data class MdItem(val text: String, val level: Int, val number: Int? = null)
+
 /** The side a table column's text keeps to. */
 enum class MdAlign { START, CENTER, END }
 
 private val HEADING = Regex("^(#{1,6})\\s+(.*?)\\s*#*\\s*$")
 private val BULLET = Regex("^\\s{0,3}[-*+]\\s+(.*)$")
 private val NUMBERED = Regex("^\\s{0,3}\\d{1,9}[.)]\\s+(.*)$")
+
+/** An item of a list at any depth. */
+private val ITEM = Regex("^(\\s*)([-*+]|(\\d{1,9})[.)])(\\s+)(.*)$")
+
+/** Within a paragraph a list starts only at 1: any other number is one of its words. */
+private val FIRST_ITEM = Regex("^\\s*1[.)]")
+
+/** Under a paragraph, it makes that a heading. */
+private val UNDERLINE = Regex("^\\s{0,3}=+\\s*$")
+
+/** Where `[words][name]` leads, which is on a line of its own that is not shown. */
+private val REFERENCE = Regex("^ {0,3}\\[(?!\\^)([^\\[\\]]+)]:\\s*<?([^\\s<>]+)>?(?:\\s+(?:\"[^\"]*\"|'[^']*'|\\([^()]*\\)))?\\s*$")
+private val REFERS = Regex("(?<!\\\\)(!?)\\[((?:[^\\[\\]\\\\]|\\\\.)+)](?:\\[([^\\[\\]]*)])?(?![(:])")
 private val FENCE = Regex("^\\s{0,3}(```+|~~~+)\\s*([\\w+#.-]*).*$")
 private val MATH_FENCE = Regex("^\\s{0,3}\\$\\$\\s*$")
 private val RULE = Regex("^\\s{0,3}([-*_])(\\s*\\1){2,}\\s*$")
@@ -150,6 +180,87 @@ private fun paragraphBlocks(text: String): List<MdBlock> {
     return blocks
 }
 
+/** A list, and the line after its last one. */
+private class ListRead(val block: MdBlock, val end: Int)
+
+/** Reads the list that starts at [from]. An item is inside the one above it when its mark is under that one's words. */
+private fun readList(lines: List<String>, from: Int): ListRead {
+    val ordered = NUMBERED.matches(lines[from])
+    val items = mutableListOf<MdItem>()
+    // For each list open at this line: where the words of its items start, and its last number.
+    val columns = ArrayDeque<Int>()
+    val numbers = ArrayDeque<Int?>()
+    var i = from
+    while (i < lines.size) {
+        val line = lines[i]
+        if (line.isBlank()) {
+            // Only a list inside this one can go on after an empty line.
+            val next = (i until lines.size).firstOrNull { lines[it].isNotBlank() } ?: break
+            val item = ITEM.matchEntire(lines[next]) ?: break
+            if (item.groupValues[1].length < columns.first()) break
+            i = next
+            continue
+        }
+        val item = ITEM.matchEntire(line)?.takeUnless { RULE.matches(line) }
+        if (item == null) {
+            // An indented line continues the item above it. Code has a block of its own.
+            if (!line.startsWith("  ") || FENCE.matches(line.trimStart())) break
+            items[items.lastIndex] = items.last().let { it.copy(text = it.text + "\n" + line.trim()) }
+            i++
+            continue
+        }
+        val (indent, mark, number, gap, text) = item.destructured
+        var level = columns.size
+        while (level > 0 && indent.length < columns[level - 1]) level--
+        if (level == 0 && items.isNotEmpty() && (number.isNotEmpty() != ordered || indent.length > 3)) break
+        val continues = level < columns.size && (numbers[level] != null) == number.isNotEmpty()
+        val shown = if (number.isEmpty()) null else if (continues) numbers[level]!! + 1 else number.toInt()
+        while (columns.size > level) {
+            columns.removeLast()
+            numbers.removeLast()
+        }
+        columns.addLast(indent.length + mark.length + (if (gap.length > 4) 1 else gap.length))
+        numbers.addLast(shown)
+        items += MdItem(text, level, shown)
+        i++
+    }
+    val block = when {
+        items.any { it.level > 0 } -> MdBlock.Nested(items)
+        ordered -> MdBlock.Numbered(items.map { it.text }, items.first().number!!)
+        else -> MdBlock.Bullets(items.map { it.text })
+    }
+    return ListRead(block, i)
+}
+
+/** [lines] with each `[words][name]` written as `[words](address)`, and without the lines that say where the names lead. */
+private fun withReferences(lines: List<String>): List<String> {
+    if (lines.none { REFERENCE.matches(it) }) return lines
+    fun name(text: String) = text.trim().lowercase()
+    var fence: String? = null
+    val inCode = lines.map { line ->
+        val mark = FENCE.matchEntire(line)?.groupValues?.get(1)
+        val open = fence
+        if (open == null) fence = mark else if (line.trimStart().startsWith(open)) fence = null
+        open != null || mark != null
+    }
+    val leads = HashMap<String, String>()
+    val shown = lines.indices.filter { i ->
+        val line = lines[i]
+        val found = if (inCode[i]) null else REFERENCE.matchEntire(line)
+        // Only a line that starts a paragraph, or follows another such line, says where a name leads.
+        val starts = i == 0 || lines[i - 1].isBlank() || REFERENCE.matches(lines[i - 1]) || startsOtherBlock(lines[i - 1])
+        if (found != null && starts) leads.getOrPut(name(found.groupValues[1])) { found.groupValues[2] }
+        found == null || !starts
+    }
+    return shown.map { i ->
+        if (inCode[i]) return@map lines[i]
+        REFERS.replace(lines[i]) { found ->
+            val (image, words, by) = found.destructured
+            leads[name(by.ifBlank { words })]?.let { "$image[$words]($it)" } ?: found.value
+        }
+    }
+}
+
 private fun startsOtherBlock(line: String): Boolean =
     line.isBlank() || listOf(FENCE, RULE, HEADING, BULLET, NUMBERED, QUOTE).any { it.matches(line) }
 
@@ -159,7 +270,7 @@ private fun startsOtherBlock(line: String): Boolean =
  * the end, which is how a reply still being written looks.
  */
 fun parseMarkdown(source: String): List<MdBlock> {
-    val lines = source.replace("\r\n", "\n").split('\n')
+    val lines = withReferences(source.replace("\r\n", "\n").split('\n'))
     val blocks = mutableListOf<MdBlock>()
     val paragraph = mutableListOf<String>()
     var i = 0
@@ -197,6 +308,10 @@ fun parseMarkdown(source: String): List<MdBlock> {
                 continue
             }
             line.isBlank() -> flushParagraph()
+            paragraph.isNotEmpty() && UNDERLINE.matches(line) -> {
+                blocks += MdBlock.Heading(1, paragraph.joinToString("\n"))
+                paragraph.clear()
+            }
             RULE.matches(line) -> {
                 flushParagraph()
                 blocks += MdBlock.Rule
@@ -206,23 +321,11 @@ fun parseMarkdown(source: String): List<MdBlock> {
                 val m = HEADING.matchEntire(line)!!
                 blocks += MdBlock.Heading(m.groupValues[1].length, m.groupValues[2])
             }
-            BULLET.matches(line) || NUMBERED.matches(line) -> {
+            BULLET.matches(line) || (NUMBERED.matches(line) && (paragraph.isEmpty() || FIRST_ITEM.containsMatchIn(line))) -> {
                 flushParagraph()
-                val ordered = NUMBERED.matches(line)
-                val pattern = if (ordered) NUMBERED else BULLET
-                val items = mutableListOf<String>()
-                while (i < lines.size) {
-                    val item = pattern.matchEntire(lines[i])
-                    when {
-                        item != null -> items += item.groupValues[1]
-                        // An indented line continues the item above it.
-                        lines[i].startsWith("  ") && lines[i].isNotBlank() && items.isNotEmpty() ->
-                            items[items.lastIndex] = items.last() + "\n" + lines[i].trim()
-                        else -> break
-                    }
-                    i++
-                }
-                blocks += if (ordered) MdBlock.Numbered(items) else MdBlock.Bullets(items)
+                val list = readList(lines, i)
+                blocks += list.block
+                i = list.end
                 continue
             }
             QUOTE.matches(line) -> {
@@ -263,6 +366,7 @@ private fun findSources(block: MdBlock): List<String> = when (block) {
     is MdBlock.Heading -> listOf(block.text)
     is MdBlock.Bullets -> block.items
     is MdBlock.Numbered -> block.items
+    is MdBlock.Nested -> block.items.map { it.text }
     is MdBlock.Quote -> listOf(block.text)
     is MdBlock.Table -> block.header + block.rows.flatten()
     is MdBlock.Code, is MdBlock.Math, MdBlock.Rule -> emptyList()
@@ -272,6 +376,26 @@ private fun findSources(block: MdBlock): List<String> = when (block) {
 fun markdownFindSegments(source: String): List<String> = parseMarkdown(source).flatMap(::blockFindSegments)
 
 private fun blockFindSegments(block: MdBlock): List<String> = findSources(block).map { parseInlineMarkdown(it, LightColors, FontFamily.Monospace).text }
+
+/** How many texts [MarkdownContent] draws for [block]. */
+private fun textCount(block: MdBlock): Int = if (block is MdBlock.Code || block is MdBlock.Math) 1 else findSources(block).size
+
+/** The marks of the line itself in text [source] of [block], which are drawn as they are written. */
+private fun blockLineMarks(block: MdBlock, source: String): List<IntRange> = when (block) {
+    is MdBlock.Bullets, is MdBlock.Numbered, is MdBlock.Nested -> itemMarks(source)
+    is MdBlock.Quote -> lineMarks(source)
+    else -> emptyList()
+}
+
+/** Each text [MarkdownContent] draws for [source], in its order, as the server shows it. */
+internal fun markdownServerTexts(source: String): List<String> = parseMarkdown(source).flatMap { block ->
+    when (block) {
+        is MdBlock.Code -> listOf(block.code)
+        is MdBlock.Math -> listOf(serverText(block.source))
+        is MdBlock.Paragraph -> listOf(if (isHtmlBlock(block.text)) "" else serverText(block.text))
+        else -> findSources(block).map { serverText(it, blockLineMarks(block, it)) }
+    }
+}
 
 /**
  * A message's Markdown, laid out with the bubble components. Code blocks copy to the clipboard.
@@ -286,41 +410,62 @@ fun MarkdownContent(source: String, findFrom: Int = 0) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     val marks = LocalFindMarks.current
+    val part = LocalQuotePart.current
     // Where each block's matches start among the message's, so every text marks the right current match.
     val starts = remember(blocks, marks?.query, findFrom) {
         var seen = findFrom
         blocks.map { block -> seen.also { seen += if (marks == null) 0 else findCount(blockFindSegments(block), marks.query) } }
     }
-    @Composable
-    fun marked(texts: List<String>, from: Int): List<AnnotatedString> {
-        var seen = from
-        return texts.map { text ->
-            val inline = inlineMarkdown(text)
-            inline.findMarked(seen).also { if (marks != null) seen += findRanges(inline.text, marks.query).size }
-        }
-    }
+    // Where each block's texts start among the part's, for a quote.
+    val places = remember(blocks) { blocks.runningFold(0) { before, block -> before + textCount(block) } }
     blocks.forEachIndexed { index, block ->
         val at = starts[index]
+        val place = TextPlace(part, places[index])
+        @Composable
+        fun marked(texts: List<String>): List<AnnotatedString> {
+            var seen = at
+            return texts.mapIndexed { i, text ->
+                val lineMarks = remember(block, text) { blockLineMarks(block, text) }
+                val inline = inlineMarkdown(text, lineMarks)
+                // HTML is not in what the server shows, so it has no place to quote.
+                val here = place.copy(index = place.index + i).takeUnless { block is MdBlock.Paragraph && isHtmlBlock(text) }
+                remember(inline, here) { inline.placed(here) }.findMarked(seen).also { if (marks != null) seen += findRanges(inline.text, marks.query).size }
+            }
+        }
         when (block) {
-            is MdBlock.Paragraph -> BubbleText(marked(listOf(block.text), at).single())
+            is MdBlock.Paragraph -> BubbleText(marked(listOf(block.text)).single())
             is MdBlock.Heading -> {
                 val style = (if (block.level <= 2) type.cardTitle else type.body).copy(fontWeight = FontWeight.SemiBold)
-                val text = marked(listOf(block.text), at).single()
+                val text = marked(listOf(block.text)).single()
                 Text(text, color = colors.foreground, style = style, inlineContent = formulaContent(text, style, colors.foreground))
             }
-            is MdBlock.Bullets -> BubbleList(marked(block.items, at))
-            is MdBlock.Numbered -> BubbleList(marked(block.items, at), ordered = true)
-            is MdBlock.Math -> if (block.tex == null) BubbleText(AnnotatedString(block.source)) else FormulaBlock(block.tex, block.source)
-            is MdBlock.Code -> if (block.closed && isDiagram(block.language)) DiagramBlock(block.code) else CodeBlock(block.code, block.language.ifBlank { "text" }, onCopy = { clipboard.setText(AnnotatedString(block.code)) })
+            is MdBlock.Bullets -> BubbleList(marked(block.items))
+            is MdBlock.Numbered -> BubbleList(marked(block.items), ordered = true, start = block.start)
+            is MdBlock.Nested -> NestedList(marked(block.items.map { it.text }), block.items.map { it.level }, block.items.map { it.number })
+            is MdBlock.Math -> {
+                val written = remember(block, place) { writtenFormula(block.source).placed(place) }
+                if (block.tex == null) BubbleText(written) else FormulaBlock(block.tex, written)
+            }
+            is MdBlock.Code -> if (block.closed && isDiagram(block.language)) {
+                DiagramBlock(block.code, place)
+            } else {
+                CodeBlock(block.code, block.language.ifBlank { "text" }, onCopy = { clipboard.setText(AnnotatedString(block.code)) }, place)
+            }
             is MdBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                 Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(colors.border))
                 Column(Modifier.fillMaxWidth()) {
-                    val text = marked(listOf(block.text), at).single()
+                    val text = marked(listOf(block.text)).single()
                     Text(text, color = colors.mutedForeground, style = type.body, inlineContent = formulaContent(text, type.body, colors.mutedForeground))
                 }
             }
-            is MdBlock.Table -> MessageTable(block, marked(block.header + block.rows.flatten(), at))
+            is MdBlock.Table -> MessageTable(block, marked(block.header + block.rows.flatten()))
             MdBlock.Rule -> HorizontalDivider(Modifier.padding(vertical = Nadi2Spacing.xs), thickness = Nadi2Layout.hairline, color = colors.border)
         }
     }
+}
+
+/** A formula as it is written, for where it is not drawn. */
+private fun writtenFormula(source: String): AnnotatedString = buildAnnotatedString {
+    append(source)
+    addStringAnnotation(SHOWN_AS, serverText(source), 0, source.length)
 }

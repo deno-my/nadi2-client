@@ -202,6 +202,7 @@ import com.nadi2.client.ui.pages.PhonePageBar
 import com.nadi2.client.ui.quotes.ANSWER_COUNTER_FROM
 import com.nadi2.client.ui.quotes.ANSWER_LIMIT
 import com.nadi2.client.ui.quotes.CiteTextField
+import com.nadi2.client.ui.quotes.LocalQuotePart
 import com.nadi2.client.ui.quotes.MAX_CITES
 import com.nadi2.client.ui.quotes.Passage
 import com.nadi2.client.ui.quotes.citeInto
@@ -1546,7 +1547,7 @@ internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, a
             BotBubble(copyText = parts.copyText()) {
                 inBubble.forEachIndexed { i, part ->
                     when (part) {
-                        is MessagePart.Text -> MarkdownContent(part.text, findFrom[i])
+                        is MessagePart.Text -> CompositionLocalProvider(LocalQuotePart provides parts.indexOfFirst { it === part }) { MarkdownContent(part.text, findFrom[i]) }
                         is MessagePart.Notice -> Text(AnnotatedString(part.text).findMarked(findFrom[i]), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
                         is MessagePart.Card -> CardTable(part)
                         else -> Unit

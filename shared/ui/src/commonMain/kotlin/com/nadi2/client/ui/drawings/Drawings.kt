@@ -48,6 +48,7 @@ import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.quotes.TextPlace
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_diagram
 import com.nadi2.client.ui.resources.chat_diagram_copy
@@ -140,7 +141,7 @@ internal fun formulaContent(text: AnnotatedString, style: TextStyle, color: Colo
 
 /** A formula on lines of its own: centred, scrolling sideways when it is wider than the message. */
 @Composable
-internal fun FormulaBlock(tex: String, source: String) {
+internal fun FormulaBlock(tex: String, source: AnnotatedString) {
     val colors = Nadi2Theme.colors
     val style = Nadi2Theme.type.body
     val drawings = LocalMessageDrawings.current
@@ -165,7 +166,7 @@ private const val SMALLEST_DIAGRAM = 0.8f
 /** A Mermaid diagram, or its [source] in a code block while it is drawn and when it cannot be. */
 @Suppress("DEPRECATION") // LocalClipboard needs a platform ClipEntry; the text clipboard works on every target.
 @Composable
-internal fun DiagramBlock(source: String) {
+internal fun DiagramBlock(source: String, place: TextPlace? = null) {
     val colors = Nadi2Theme.colors
     val dark = colors.isDark
     val clipboard = LocalClipboardManager.current
@@ -178,7 +179,7 @@ internal fun DiagramBlock(source: String) {
     }
     val picture = drawn
     if (picture == null) {
-        CodeBlock(source, "mermaid", onCopy = { clipboard.setText(AnnotatedString(source)) })
+        CodeBlock(source, "mermaid", onCopy = { clipboard.setText(AnnotatedString(source)) }, place)
         return
     }
     val shape = RoundedCornerShape(Nadi2Radius.inset)
