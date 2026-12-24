@@ -140,7 +140,7 @@ impl<W: Write> Shared<W> {
 }
 
 /// Returns once `input` has closed and nothing is held any more. False when the last call would not end.
-pub fn serve<D, R, W>(desktop: D, mut input: R, output: W) -> bool
+pub fn serve<D, R, W>(session: Session<D>, mut input: R, output: W) -> bool
 where
     D: Desktop + 'static,
     R: BufRead,
@@ -153,7 +153,6 @@ where
         out: Mutex::new(output),
     });
     let worker = Arc::clone(&shared);
-    let session = Session::new(desktop);
     let thread = thread::spawn(move || worker.work(session));
 
     while !thread.is_finished() {

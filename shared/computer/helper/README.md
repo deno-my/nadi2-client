@@ -37,6 +37,8 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 
 Codes: `bad_request`, `unsupported_version`, `no_permission`, `wrong_target`, `window_gone`, `window_changed`, `not_in_front`, `covered`, `outside_window`, `stale`, `not_found`, `ambiguous`, `user_took_over`, `cancelled`, `dropped`, `failed`.
 
+Started with `--explain`, the helper also answers `explain` with a `target`: for each window of the target's process its layer, order, bounds, what Accessibility lists it as, and why it was counted or not. It gives no titles. Only the pilot does this, with its own test windows.
+
 ## The window rule
 
 The target is a window number, a process id and the time that process started. All three are checked before each action and again right before the input. If the check fails, nothing is sent. For a long text the check is repeated before every 20 characters.
@@ -48,8 +50,12 @@ The target is a window number, a process id and the time that process started. A
 
 A window belongs to the target when it is of the same process, is in front of it, and one of these holds:
 
-1. Accessibility lists it as a window that is modal, or a dialog (`dialog`). Any other window of the app does not belong.
+1. Accessibility lists it as a window that is modal, or a dialog (`dialog`). Any other window of the app does not belong. When it can be two of the listed windows, by place and title, both have to be dialogs.
 2. Accessibility does not list it as a window, as with menus, sheets and popovers, and the element at its middle leads up to the target. An element that leads up to the app without passing a window, as in the menu bar, counts while the target is the app's focused window (`menu` or `attached`).
+
+macOS puts a window at level 8 while `NSApp.runModal` runs it, whatever level it had. So the modal dialog of a window that is itself on a higher level ends up behind that window, and does not belong. Ordinary windows are at level 0.
+
+`src/belonging.rs` has this rule.
 
 When a window cannot be matched to one Accessibility window for certain, the action is refused as `ambiguous`.
 

@@ -16,10 +16,11 @@ use axp_cu::{
 use base64::Engine;
 use serde_json::{Value, json};
 
-use crate::desktop::{Answer, Desktop, Kind, Window, failed};
+use crate::belonging::Kind;
+use crate::desktop::{Answer, Desktop, Window, failed};
 use crate::protocol::{
-    Call, Click, Code, Controls, Fill, Hotkey, Open, Pick, Press, Refusal, Screenshot, Scroll,
-    Seen, Type, VERSION,
+    Call, Click, Code, Controls, Explain, Fill, Hotkey, Open, Pick, Press, Refusal, Screenshot,
+    Scroll, Seen, Type, VERSION,
 };
 
 const TREES_KEPT: usize = 8;
@@ -96,6 +97,7 @@ pub struct Session<D> {
     target: Option<Target>,
     next_target: u64,
     mouse: Mouse,
+    explains: bool,
 }
 
 impl<D: Desktop> Session<D> {
@@ -105,7 +107,14 @@ impl<D: Desktop> Session<D> {
             target: None,
             next_target: 1,
             mouse: Mouse::default(),
+            explains: false,
         }
+    }
+
+    /// Lets `explain` be asked. Only the pilot does, about its own test windows.
+    pub fn explaining(mut self, allowed: bool) -> Self {
+        self.explains = allowed;
+        self
     }
 
     pub fn release(&mut self) {
@@ -124,6 +133,7 @@ impl<D: Desktop> Session<D> {
         match call {
             Call::Status => Ok(self.status()),
             Call::Windows => self.windows(),
+            Call::Explain(ask) => self.explain(ask),
             Call::Open(open) => self.open(open),
             Call::Controls(ask) => self.controls(ask),
             Call::Screenshot(ask) => self.screenshot(ask),
@@ -163,7 +173,7 @@ impl<D: Desktop> Session<D> {
         if let Some(target) = &self.target
             && let Ok(window) = self.identified(target, &windows)
         {
-            related = self.desktop.belonging(window, &windows)?;
+            related = self.desktop.belonging(window)?;
         }
         let list: Vec<Value> = windows
             .iter()
@@ -184,6 +194,18 @@ impl<D: Desktop> Session<D> {
             })
             .collect();
         Ok(json!({ "windows": list }))
+    }
+
+    /// How the windows of the target's process look to the rule in `belonging.rs`, and what it makes of them.
+    fn explain(&self, ask: &Explain) -> Answer<Value> {
+        if !self.explains {
+            return Err(Refusal::new(Code::BadRequest, "There is no such method"));
+        }
+        let target = self.opened(ask.target)?;
+        self.need_accessibility()?;
+        let windows = self.desktop.windows()?;
+        let window = self.identified(target, &windows)?;
+        Ok(self.desktop.own_windows(window, true)?.explained())
     }
 
     fn open(&mut self, ask: &Open) -> Answer<Value> {
@@ -477,7 +499,7 @@ impl<D: Desktop> Session<D> {
         if id == window.id {
             return Ok((window, windows));
         }
-        let related = self.desktop.belonging(&window, &windows)?;
+        let related = self.desktop.belonging(&window)?;
         let found = windows.iter().find(|w| w.id == id);
         match found {
             Some(found) if related.iter().any(|(other, _)| *other == id) => {
@@ -513,7 +535,7 @@ impl<D: Desktop> Session<D> {
             }
             Place::Keyboard => {
                 let focus = self.in_front(&windows)?;
-                let related = self.desktop.belonging(window, &windows)?;
+                let related = self.desktop.belonging(window)?;
                 let ours = |id: u32| {
                     let takes_keys =
                         |(other, kind): &(u32, Kind)| *other == id && *kind != Kind::Menu;
@@ -559,7 +581,7 @@ impl<D: Desktop> Session<D> {
             return Err(refused());
         }
         if hit.id != target.id {
-            let related = self.desktop.belonging(target, windows)?;
+            let related = self.desktop.belonging(target)?;
             if !related.iter().any(|(id, _)| *id == hit.id) {
                 return Err(refused());
             }
@@ -611,9 +633,9 @@ impl<D: Desktop> Session<D> {
     fn read_tree(&mut self) -> Answer<CompactA11ySnapshot> {
         let target = self.target.as_ref().ok_or_else(wrong_target)?;
         let id = target.id;
-        let (window, windows) = self.check_window(id)?;
+        let (window, _) = self.check_window(id)?;
         let mut tree = self.read_window(id)?;
-        for (other, kind) in self.desktop.belonging(&window, &windows)? {
+        for (other, kind) in self.desktop.belonging(&window)? {
             if kind != Kind::Dialog {
                 continue;
             }

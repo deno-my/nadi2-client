@@ -32,8 +32,8 @@ impl Rig {
         let demo = Demo::default();
         let (read, write) = pipe().unwrap();
         let (send, answers) = channel();
-        let desktop = demo.clone();
-        let server = thread::spawn(move || serve(desktop, BufReader::new(read), Lines(send)));
+        let session = Session::new(demo.clone());
+        let server = thread::spawn(move || serve(session, BufReader::new(read), Lines(send)));
         let mut rig = Self {
             demo,
             input: Some(write),

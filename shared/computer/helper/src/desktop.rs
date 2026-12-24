@@ -1,8 +1,8 @@
 //! What the helper needs of a desktop. One implementation for each system, and a made-up one for tests.
 
 use axp_cu::{A11ySnapshot, ClickButton, RawFrame};
-use serde::Serialize;
 
+use crate::belonging::{Kind, OwnWindows};
 use crate::protocol::{Code, Refusal};
 
 pub type Answer<T> = Result<T, Refusal>;
@@ -39,16 +39,6 @@ pub struct Window {
     pub system_overlay: bool,
 }
 
-/// How a window other than the target belongs to it. See `Desktop::belonging`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Kind {
-    Menu,
-    /// A sheet or a popover.
-    Attached,
-    Dialog,
-}
-
 /// Where typed keys go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Focus {
@@ -75,9 +65,15 @@ pub trait Desktop: Send {
     /// When a process started, in milliseconds since 1970. With the pid it names one process for good.
     fn process_start(&self, pid: i32) -> Option<u64>;
 
-    /// The windows of the target's own process, in front of it, that belong to it: its open menus, sheets,
-    /// popovers and dialogs. Another ordinary window of the same app does not.
-    fn belonging(&self, target: &Window, windows: &[Window]) -> Answer<Vec<(u32, Kind)>>;
+    /// What is known of the windows of the target's own process. Unless `all`, those that cannot belong to
+    /// it, because they are not in front of it, may be left out.
+    fn own_windows(&self, target: &Window, all: bool) -> Answer<OwnWindows>;
+
+    /// The windows that belong to the target: its open menus, sheets, popovers and dialogs. Another
+    /// ordinary window of the same app does not. See `Own::judge`.
+    fn belonging(&self, target: &Window) -> Answer<Vec<(u32, Kind)>> {
+        Ok(self.own_windows(target, false)?.belonging())
+    }
 
     /// Never from a cache.
     fn focus(&self, windows: &[Window]) -> Answer<Focus>;

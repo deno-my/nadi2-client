@@ -4,7 +4,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::demo::{APP, DECOY, Demo, OTHER_APP, STARTED, TARGET, node, window};
+use crate::belonging::{Listed, Middle};
+use crate::demo::{APP, DECOY, Demo, OTHER_APP, STARTED, State, TARGET, listed, node, window};
 use crate::desktop::{Focus, Permissions};
 use crate::protocol::parse;
 
@@ -324,7 +325,7 @@ fn a_window_that_belongs_to_the_target_can_be_clicked_and_another_of_the_app_can
     let look = json!({"target": 1, "window": 12, "max_width": 0, "quality": 50});
     assert_eq!(rig.refused("screenshot", look.clone()), Code::WrongTarget);
 
-    rig.demo.state().belongs = vec![(12, Kind::Attached)];
+    rig.demo.state().middles = vec![(12, Middle::InTarget)];
     // The place was chosen on a picture without the sheet.
     assert_eq!(rig.refused("click", click), Code::Covered);
     let sheet = rig.call("screenshot", look).unwrap();
@@ -346,7 +347,7 @@ fn keys_go_to_the_targets_own_dialog_and_not_to_another_window_of_the_app() {
         state.focus.window = Some(12);
     }
     assert_eq!(rig.refused("type", typed("x")), Code::NotInFront);
-    rig.demo.state().belongs = vec![(12, Kind::Dialog)];
+    rig.demo.state().listed = vec![(12, listed("AXDialog", false))];
     rig.call("type", typed("x")).unwrap();
     rig.demo.state().focus.window = None;
     assert_eq!(rig.refused("type", typed("y")), Code::NotInFront);
@@ -361,7 +362,7 @@ fn the_controls_of_a_dialog_are_read_and_pressed_in_the_dialog() {
         state
             .windows
             .insert(0, window(12, APP, [100, 100, 200, 200]));
-        state.belongs = vec![(12, Kind::Dialog)];
+        state.listed = vec![(12, listed("AXStandardWindow", true))];
         let same = node("AXButton", "Press me", [120, 120, 80, 30]);
         state.nodes.push((12, same));
     }
@@ -515,7 +516,8 @@ fn windows_are_listed_with_what_open_needs() {
         .state()
         .windows
         .insert(0, window(12, APP, [0, 0, 9, 9]));
-    rig.demo.state().belongs = vec![(12, Kind::Menu)];
+    rig.demo.state().menus = vec![12];
+    rig.demo.state().middles = vec![(12, Middle::InAppOfFocusedTarget)];
     let list = rig.call("windows", json!({})).unwrap();
     let list = list["windows"].as_array().unwrap();
     assert_eq!(list.len(), 2);
@@ -525,5 +527,151 @@ fn windows_are_listed_with_what_open_needs() {
     assert_eq!(
         (&target["window"], &target["pid"], &target["started_ms"]),
         (&json!(TARGET), &json!(APP), &json!(STARTED))
+    );
+}
+
+/// What the rule makes of window 12 of the app, once `change` has set the scene.
+fn judged(change: impl FnOnce(&mut State)) -> (Value, Value) {
+    let mut rig = Rig::new();
+    rig.session.explains = true;
+    {
+        let mut state = rig.demo.state();
+        state.windows.insert(0, window(12, APP, [200, 200, 50, 50]));
+        change(&mut state);
+    }
+    let related = rig.call("windows", json!({})).unwrap();
+    let related = related["windows"].as_array().unwrap();
+    let as_listed = related.iter().find(|w| w["window"] == 12);
+    let as_listed = as_listed.map_or(Value::Null, |w| w["belongs_as"].clone());
+    let all = rig.call("explain", json!({"target": 1})).unwrap();
+    let own = all["on_screen"].as_array().unwrap();
+    let own = own.iter().find(|w| w["window"] == 12).unwrap();
+    assert_eq!(own["counted_as"], as_listed, "both must say the same");
+    (own["counted_as"].clone(), own["why_not"].clone())
+}
+
+fn counted(change: impl FnOnce(&mut State)) -> Value {
+    let (kind, why) = judged(change);
+    assert_eq!(why, Value::Null);
+    kind
+}
+
+fn not_counted(change: impl FnOnce(&mut State)) -> Value {
+    let (kind, why) = judged(change);
+    assert_eq!(kind, Value::Null);
+    why
+}
+
+#[test]
+fn a_dialog_counts_when_it_is_modal_or_says_it_is_a_dialog() {
+    let modal = |s: &mut State| s.listed = vec![(12, listed("AXStandardWindow", true))];
+    assert_eq!(counted(modal), "dialog");
+    // An alert, or a panel without a title bar.
+    assert_eq!(
+        counted(|s| s.listed = vec![(12, listed("AXUnknown", true))]),
+        "dialog"
+    );
+    assert_eq!(
+        counted(|s| s.listed = vec![(12, listed("AXDialog", false))]),
+        "dialog"
+    );
+}
+
+/// What the pilot's dialog was on 24 December: modal, and put below its full-screen window by the system.
+#[test]
+fn a_modal_window_behind_the_target_does_not_count_and_is_explained() {
+    let why = not_counted(|s| {
+        s.windows.swap(0, 1);
+        s.listed = vec![(12, listed("AXDialog", true))];
+    });
+    assert_eq!(why, "behind_target");
+}
+
+#[test]
+fn an_ordinary_second_window_does_not_count() {
+    let ordinary = || listed("AXStandardWindow", false);
+    assert_eq!(
+        not_counted(|s| s.listed = vec![(12, ordinary())]),
+        "ordinary_window"
+    );
+    // Not even when something in its middle seems to be the target's.
+    let why = not_counted(|s| {
+        s.listed = vec![(12, ordinary())];
+        s.middles = vec![(12, Middle::InTarget)];
+    });
+    assert_eq!(why, "ordinary_window");
+    assert_eq!(not_counted(|s| s.windows[0].invisible = true), "invisible");
+}
+
+#[test]
+fn a_window_that_may_be_an_ordinary_one_or_the_target_does_not_count() {
+    let dialog = || (12, listed("AXDialog", true));
+    let why = not_counted(|s| s.listed = vec![(12, listed("AXStandardWindow", false)), dialog()]);
+    assert_eq!(why, "ambiguous");
+    let target = Listed {
+        is_target: true,
+        ..listed("AXStandardWindow", false)
+    };
+    assert_eq!(
+        not_counted(|s| s.listed = vec![dialog(), (12, target)]),
+        "ambiguous"
+    );
+}
+
+#[test]
+fn a_window_accessibility_does_not_list_counts_only_by_what_is_in_it() {
+    assert_eq!(not_counted(|_| {}), "leads_elsewhere");
+    assert_eq!(
+        not_counted(|s| s.middles = vec![(12, Middle::Elsewhere)]),
+        "leads_elsewhere"
+    );
+    assert_eq!(
+        counted(|s| s.middles = vec![(12, Middle::InTarget)]),
+        "attached"
+    );
+    let menu = counted(|s| {
+        s.menus = vec![12];
+        s.middles = vec![(12, Middle::InAppOfFocusedTarget)];
+    });
+    assert_eq!(menu, "menu");
+}
+
+#[test]
+fn a_window_of_another_app_never_counts_and_is_not_explained() {
+    let mut rig = Rig::new();
+    rig.session.explains = true;
+    {
+        let mut state = rig.demo.state();
+        state.windows.reverse();
+        state.listed = vec![(DECOY, listed("AXDialog", true))];
+        state.middles = vec![(DECOY, Middle::InTarget)];
+    }
+    let list = rig.call("windows", json!({})).unwrap();
+    assert_eq!(list["windows"][0]["window"], DECOY);
+    assert_eq!(list["windows"][0]["belongs_as"], Value::Null);
+    let all = rig.call("explain", json!({"target": 1})).unwrap();
+    assert_eq!(all["on_screen"].as_array().unwrap().len(), 1);
+    assert_eq!(all["on_screen"][0]["why_not"], "is_target");
+}
+
+#[test]
+fn a_dialog_that_never_came_to_the_screen_is_explained() {
+    let mut rig = Rig::new();
+    rig.session.explains = true;
+    rig.demo.state().listed = vec![(12, listed("AXDialog", true))];
+    let all = rig.call("explain", json!({"target": 1})).unwrap();
+    let missing = &all["not_on_screen"][0]["listed"];
+    assert_eq!(
+        (&missing["subrole"], &missing["modal"]),
+        (&json!("AXDialog"), &json!(true))
+    );
+}
+
+#[test]
+fn windows_are_not_explained_unless_the_helper_was_started_for_it() {
+    let mut rig = Rig::new();
+    assert_eq!(
+        rig.refused("explain", json!({"target": 1})),
+        Code::BadRequest
     );
 }

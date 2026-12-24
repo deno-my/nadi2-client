@@ -1,5 +1,6 @@
 //! Sees and controls one window for the Nadi Bot desktop app. See README.md.
 
+mod belonging;
 #[cfg(any(test, feature = "demo"))]
 mod demo;
 mod desktop;
@@ -11,6 +12,8 @@ mod session;
 
 use std::io::{stdin, stdout};
 use std::process::ExitCode;
+
+use session::Session;
 
 fn main() -> ExitCode {
     // A panic's own message can quote what was on the screen.
@@ -30,10 +33,11 @@ fn ended(well: bool) -> ExitCode {
 }
 
 fn run() -> ExitCode {
+    let asked = |flag: &str| std::env::args().skip(1).any(|arg| arg == flag);
     #[cfg(feature = "demo")]
-    if std::env::args().nth(1).as_deref() == Some("--demo") {
+    if asked("--demo") {
         return ended(server::serve(
-            demo::Demo::default(),
+            Session::new(demo::Demo::default()).explaining(asked("--explain")),
             stdin().lock(),
             stdout(),
         ));
@@ -42,7 +46,10 @@ fn run() -> ExitCode {
     {
         macos::forbid_other_programs();
         match macos::Mac::new() {
-            Ok(desktop) => ended(server::serve(desktop, stdin().lock(), stdout())),
+            Ok(desktop) => {
+                let session = Session::new(desktop).explaining(asked("--explain"));
+                ended(server::serve(session, stdin().lock(), stdout()))
+            }
             Err(e) => {
                 eprintln!("could not start: {e}");
                 ExitCode::FAILURE

@@ -29,7 +29,8 @@ use core_graphics_types_01::geometry::{CGPoint, CGSize};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tokio::runtime::Runtime;
 
-use crate::desktop::{Answer, Bounds, Desktop, Focus, Kind, Permissions, Window, failed};
+use crate::belonging::{Listed, Middle, Order, Own, OwnWindows, of_the_process};
+use crate::desktop::{Answer, Bounds, Desktop, Focus, Permissions, Window, failed};
 use crate::protocol::{Code, Refusal};
 
 /// `kCGPopUpMenuWindowLevel`.
@@ -225,14 +226,47 @@ fn element_at(x: i32, y: i32) -> Option<AXUIElement> {
     }
 }
 
-fn is_dialog(window: &AXUIElement) -> bool {
+/// A window as Accessibility lists it, with its place and title.
+struct Shown {
+    place: Option<Bounds>,
+    title: String,
+    listed: Listed,
+}
+
+fn shown(window: &AXUIElement, target: Option<&AXUIElement>) -> Shown {
     let modal = window
         .attribute(&AXAttribute::new(&CFString09::new("AXModal")))
         .ok()
         .and_then(|v| v.downcast::<CFBoolean09>())
         .is_some_and(bool::from);
-    let subrole = window.subrole().map(|s| s.to_string()).unwrap_or_default();
-    modal || matches!(subrole.as_str(), "AXDialog" | "AXSystemDialog")
+    Shown {
+        place: frame(window),
+        title: window.title().map(|t| t.to_string()).unwrap_or_default(),
+        listed: Listed {
+            role: role(window),
+            subrole: window.subrole().map(|s| s.to_string()).unwrap_or_default(),
+            modal,
+            is_target: target == Some(window),
+        },
+    }
+}
+
+/// The listed windows that `window` can be: those at its place, and of these the ones with its title if
+/// there are any.
+fn listed_as(window: &Window, all: &[Shown]) -> Vec<Listed> {
+    let here: Vec<&Shown> = all
+        .iter()
+        .filter(|s| {
+            s.place
+                .is_some_and(|place| same_place(place, window.bounds))
+        })
+        .collect();
+    let titled = |s: &&&Shown| s.title == window.title;
+    let by_title = here.iter().any(|s| titled(&s));
+    here.iter()
+        .filter(|s| !by_title || titled(s))
+        .map(|s| s.listed.clone())
+        .collect()
 }
 
 type Info = CFDictionary<CFString, CFType>;
@@ -326,50 +360,68 @@ impl Desktop for Mac {
         seconds.checked_mul(1000).filter(|started| *started > 0)
     }
 
-    /// Of the windows of the same process that are in front of the target:
-    /// - one that Accessibility lists as a window belongs if it is modal or a dialog, and otherwise not;
-    /// - any other is a menu, sheet or popover. It belongs if what is in its middle is inside the target. If
-    ///   that is in the app but in none of its windows, as for the menu bar, it belongs while the target has
-    ///   the keyboard.
-    fn belonging(&self, target: &Window, _windows: &[Window]) -> Answer<Vec<(u32, Kind)>> {
+    fn own_windows(&self, target: &Window, all: bool) -> Answer<OwnWindows> {
         let windows = windows_and_layers()?;
-        let in_front: Vec<&(Window, i32)> = windows
-            .iter()
-            .take_while(|(w, _)| w.id != target.id)
-            .filter(|(w, _)| w.pid == target.pid && !w.invisible)
-            .collect();
-        if in_front.is_empty() {
-            return Ok(Vec::new());
+        let own = of_the_process(target, &windows);
+        let may_belong =
+            |order: Order, window: &Window| order == Order::InFront && !window.invisible;
+        if !all && !own.iter().any(|(order, w, _)| may_belong(*order, w)) {
+            return Ok(OwnWindows::default());
         }
-        let root = ax_window(target)?;
-        let listed = ax_windows(target.pid)?;
-        let mut related = Vec::new();
-        for (window, layer) in in_front {
-            let as_window = listed
-                .iter()
-                .find(|w| frame(w).is_some_and(|f| same_place(f, window.bounds)));
-            if let Some(element) = as_window {
-                if *element != root && is_dialog(element) {
-                    related.push((window.id, Kind::Dialog));
-                }
-                continue;
-            }
+        let root = match ax_window(target) {
+            Ok(root) => Some(root),
+            // An explanation is wanted most when something is not as it should be.
+            Err(_) if all => None,
+            Err(refusal) => return Err(refusal),
+        };
+        let shown: Vec<Shown> = ax_windows(target.pid)?
+            .iter()
+            .map(|w| shown(w, root.as_ref()))
+            .collect();
+        let middle = |window: &Window| {
             let bounds = window.bounds;
             let (x, y) = (bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-            let ours = element_at(x, y).is_some_and(|element| match place_of(&element, &root) {
-                Belongs::Window => true,
-                Belongs::App => application(target.pid)
-                    .focused_window()
-                    .is_ok_and(|focused| focused == root),
-                Belongs::Elsewhere => false,
-            });
-            if ours {
-                let menu = *layer == MENU_LAYER;
-                let kind = if menu { Kind::Menu } else { Kind::Attached };
-                related.push((window.id, kind));
+            let (Some(element), Some(root)) = (element_at(x, y), &root) else {
+                return Middle::Elsewhere;
+            };
+            let focused = || {
+                let window = application(target.pid).focused_window();
+                window.is_ok_and(|focused| focused == *root)
+            };
+            match place_of(&element, root) {
+                Belongs::Window => Middle::InTarget,
+                Belongs::App if focused() => Middle::InAppOfFocusedTarget,
+                Belongs::App | Belongs::Elsewhere => Middle::Elsewhere,
             }
-        }
-        Ok(related)
+        };
+        let on_screen: Vec<Own> = own
+            .into_iter()
+            .filter(|(order, window, _)| all || may_belong(*order, window))
+            .map(|(order, window, layer)| {
+                let listed = listed_as(window, &shown);
+                let look = listed.is_empty() && may_belong(order, window);
+                Own {
+                    layer,
+                    is_menu: layer == MENU_LAYER,
+                    order,
+                    middle: look.then(|| middle(window)),
+                    listed,
+                    window: window.clone(),
+                }
+            })
+            .collect();
+        let not_on_screen = shown
+            .into_iter()
+            .filter(|s| {
+                let here = |own: &Own| s.place.is_some_and(|p| same_place(p, own.window.bounds));
+                !on_screen.iter().any(here)
+            })
+            .map(|s| (s.place, s.listed))
+            .collect();
+        Ok(OwnWindows {
+            on_screen,
+            not_on_screen,
+        })
     }
 
     fn focus(&self, windows: &[Window]) -> Answer<Focus> {
@@ -511,6 +563,32 @@ mod tests {
         };
         assert!(same_place(place(5, 100), place(6, 99)));
         assert!(!same_place(place(5, 100), place(7, 100)));
+    }
+
+    #[test]
+    fn windows_in_one_place_are_told_apart_by_title_or_not_at_all() {
+        let window = crate::demo::window(1, 1, [0, 0, 9, 9]);
+        let shown = |title: &str, modal| Shown {
+            place: Some(window.bounds),
+            title: title.into(),
+            listed: Listed {
+                modal,
+                ..Listed::default()
+            },
+        };
+        let modal = |all: &[Shown]| -> Vec<bool> {
+            let listed = listed_as(&window, all);
+            listed.into_iter().map(|l| l.modal).collect()
+        };
+        let other = || shown("Other", false);
+        assert_eq!(modal(&[other(), shown("Window 1", true)]), [true]);
+        assert_eq!(modal(&[other(), shown("Another", true)]), [false, true]);
+        assert_eq!(modal(&[other()]), [false]);
+        let elsewhere = Shown {
+            place: None,
+            ..shown("Window 1", true)
+        };
+        assert!(modal(&[elsewhere]).is_empty());
     }
 
     #[test]

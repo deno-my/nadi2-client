@@ -8,7 +8,8 @@ use axp_cu::{
     PixelFormat, RawFrame,
 };
 
-use crate::desktop::{Answer, Bounds, Desktop, Focus, Kind, Permissions, Window};
+use crate::belonging::{Listed, Middle, Own, OwnWindows, of_the_process};
+use crate::desktop::{Answer, Bounds, Desktop, Focus, Permissions, Window};
 use crate::protocol::{Code, Refusal};
 
 pub const TARGET: u32 = 11;
@@ -23,7 +24,11 @@ pub struct State {
     pub permissions: Permissions,
     /// Front to back.
     pub windows: Vec<Window>,
-    pub belongs: Vec<(u32, Kind)>,
+    /// The windows Accessibility lists, by number. The target is always listed.
+    pub listed: Vec<(u32, Listed)>,
+    /// What the middle of a window leads to that is not listed.
+    pub middles: Vec<(u32, Middle)>,
+    pub menus: Vec<u32>,
     pub started: Vec<(i32, u64)>,
     pub focus: Focus,
     pub owner: Option<i32>,
@@ -57,6 +62,15 @@ pub fn window(id: u32, pid: i32, bounds: [i32; 4]) -> Window {
     }
 }
 
+pub fn listed(subrole: &str, modal: bool) -> Listed {
+    Listed {
+        role: "AXWindow".into(),
+        subrole: subrole.into(),
+        modal,
+        is_target: false,
+    }
+}
+
 pub fn node(role: &str, name: &str, bounds: [i32; 4]) -> A11yNode {
     let [x, y, w, h] = bounds;
     A11yNode {
@@ -85,7 +99,9 @@ impl Default for Demo {
                 window(TARGET, APP, [100, 100, 400, 300]),
                 window(DECOY, OTHER_APP, [100, 100, 400, 300]),
             ],
-            belongs: Vec::new(),
+            listed: Vec::new(),
+            middles: Vec::new(),
+            menus: Vec::new(),
             started: vec![(APP, STARTED), (OTHER_APP, STARTED)],
             focus: Focus {
                 pid: APP,
@@ -171,8 +187,43 @@ impl Desktop for Demo {
         state.started.iter().find(|(p, _)| *p == pid).map(|p| p.1)
     }
 
-    fn belonging(&self, _target: &Window, _windows: &[Window]) -> Answer<Vec<(u32, Kind)>> {
-        Ok(self.state().belongs.clone())
+    fn own_windows(&self, target: &Window, _all: bool) -> Answer<OwnWindows> {
+        let state = self.state();
+        let windows: Vec<(Window, i32)> = state.windows.iter().map(|w| (w.clone(), 0)).collect();
+        let the_target = Listed {
+            is_target: true,
+            ..listed("AXStandardWindow", false)
+        };
+        let on_screen: Vec<Own> = of_the_process(target, &windows)
+            .into_iter()
+            .map(|(order, window, layer)| Own {
+                layer,
+                is_menu: state.menus.contains(&window.id),
+                order,
+                listed: std::iter::once(&(target.id, the_target.clone()))
+                    .chain(&state.listed)
+                    .filter(|(id, _)| *id == window.id)
+                    .map(|(_, listed)| listed.clone())
+                    .collect(),
+                middle: state
+                    .middles
+                    .iter()
+                    .find(|(id, _)| *id == window.id)
+                    .map(|(_, middle)| *middle),
+                window: window.clone(),
+            })
+            .collect();
+        let shown = |id: u32| windows.iter().any(|(w, _)| w.id == id);
+        let not_on_screen = state
+            .listed
+            .iter()
+            .filter(|(id, _)| !shown(*id))
+            .map(|(_, listed)| (None, listed.clone()))
+            .collect();
+        Ok(OwnWindows {
+            on_screen,
+            not_on_screen,
+        })
     }
 
     fn focus(&self, _windows: &[Window]) -> Answer<Focus> {

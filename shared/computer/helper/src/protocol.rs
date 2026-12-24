@@ -78,6 +78,7 @@ pub struct Request {
 pub enum Call {
     Status,
     Windows,
+    Explain(Explain),
     Open(Open),
     Controls(Controls),
     Screenshot(Screenshot),
@@ -97,6 +98,7 @@ impl Call {
         match self {
             Self::Status => "status",
             Self::Windows => "windows",
+            Self::Explain(_) => "explain",
             Self::Open(_) => "open",
             Self::Controls(_) => "controls",
             Self::Screenshot(_) => "screenshot",
@@ -134,6 +136,13 @@ pub struct Open {
     pub window: u32,
     pub pid: i32,
     pub started_ms: u64,
+}
+
+/// Refused unless the helper was started with `--explain`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Explain {
+    pub target: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -274,6 +283,7 @@ pub fn parse(line: &[u8]) -> Result<Request, (Option<u64>, Refusal)> {
     let call = match envelope.method.as_str() {
         "status" => Ok(Call::Status),
         "windows" => Ok(Call::Windows),
+        "explain" => read(params).map(Call::Explain),
         "open" => read(params).map(Call::Open),
         "controls" => read(params).map(Call::Controls),
         "screenshot" => read(params).map(Call::Screenshot),
