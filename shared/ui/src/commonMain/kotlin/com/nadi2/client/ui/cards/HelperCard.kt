@@ -34,6 +34,7 @@ import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.LocalMessageActions
+import com.nadi2.client.ui.components.LocalMessageTime
 import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.Nadi2Button
@@ -126,7 +127,7 @@ private fun HelperState(status: HelperStatus) {
 private fun HelperWork(helper: MessagePart.Helper, messageId: String, actions: HelperActions, modifier: Modifier = Modifier) {
     var stopping by remember(helper.status) { mutableStateOf(false) }
     // The chat's own menu acts on the message the helper stands in, not on these.
-    CompositionLocalProvider(LocalOnQuote provides null, LocalMessageActions provides MessageActions()) {
+    CompositionLocalProvider(LocalOnQuote provides null, LocalMessageActions provides MessageActions(), LocalMessageTime provides null) {
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Nadi2Theme.dimens.messageGap)) {
             // The bot wrote the task, so it has the neutral grey and not the person's colour.
             if (helper.task.isNotBlank()) UserBubble(helper.task, userBubbleColors(Nadi2Theme.colors, null, group = true), copyText = helper.task)

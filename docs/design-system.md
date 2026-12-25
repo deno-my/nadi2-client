@@ -115,6 +115,10 @@ The pages before the chat list use `components/Forms.kt`: `SkyCard` (the card on
 
 `MenuRequest` describes a menu once; a computer draws it at the pointer, 188 wide with a second menu beside it, and a phone draws it as a card 262 wide that goes to the second menu in place. Groups are parted by a line, the choice in force has a check, and one that deletes for good is red. `ConfirmDialog` asks before archiving, clearing and deleting. `NameDialog` asks for a name.
 
+On a computer a message's buttons stand beside its bubble while the pointer is over it: Reply, then the "..." of its menu, 28 square and 6 apart, and past them the time of day in footnote size. The time has no part in the layout, so no bubble moves for it, and is under the buttons where the chat is too narrow. The menu opens under the "...", or over it with no room below, and at the pointer from a right-click. Text selected with the mouse has a Quote button over it (`SelectionQuote`). On a Mac two fingers to the right on the trackpad answer the message (`TrackpadSwipe`); a mouse never swipes. A phone has Quote in the menu and swipes both ways.
+
+The last row of an open chat is always as high as the row for the bots at work (`workingRowHeight`), also while it says nothing. A reply being written and the saved one share one layout (`BotColumn`). `ChatFramesUiTest` looks at every frame of a reply, on a Mac's and an iPhone's size: whatever changes a row there must not move the others.
+
 A quoted passage in the composer (`CiteTextField`) is a chip in the bot's colour at 15%, 22 high on a computer and 26 on touch, its label on the words' own line. A press opens the passage over it, with Show in chat and Remove. In a sent bubble each passage is one line with the quote mark, opened by a press, and its comment stands under it.
 
 The list for `/` and `@` (`ComposerPicker`) lies over the composer and is as wide. It never takes the focus. On a computer the row the keys or the pointer are on is white on blue; a phone lights none.
@@ -132,6 +136,10 @@ On a computer a page opens at the right of the chat, which narrows to 380, with 
 A side chat (`SideChatPane`) takes the page's place at the right, 380 wide, with its name and a close button in a bar as high as the chat's. The profile, a page, a side chat and a helper's work close one another. On a phone it slides over the chat.
 
 A helper's work (`HelperPane`) opens the same way from its card (`HelperCard`): the task as a grey message at the right, the tools as in a reply, and what it says as the bot's message, with Reply, Stop and View files in chat under them. In a side chat it opens under the card.
+
+On a computer the messages, the message box and what stands on it are one column at most 960 wide (`Nadi2Dimens.threadMaxWidth`), and so is a conversation between two bots. A message takes at most 70% of it for the person and 85% for a bot, never more than 624 (`bubbleMaxWidth`). Both limits are the web app's. On touch the column stops at 720.
+
+A question and a permission (`AskCard`, `ChoiceCard`) are read before they are answered, so their title, detail and options are one size in `foreground` (`askTextStyle`): 15/22 on a computer and 16/21 on touch, with the title semibold and the hint under the options at 13/18 or 14/18 in `mutedForeground`. A command stays in monospace. An option's letter stands beside its first line. The other cards keep their short line under the title at `caption`.
 
 Cards about skills, tool servers and the bot's computer (`WorkCards.kt`) are `CardShell`s whose state and calls live in `ChatCards`, one for each open chat, so scrolling away loses nothing. A card whose route the server lacks keeps the line that says to use the web, as calls and connected app views do. A computer card shows a picture of the screen; controlling it opens the bot's chat on the web. Once answered it is one quiet line (`SettledRow`), like an answered permission.
 

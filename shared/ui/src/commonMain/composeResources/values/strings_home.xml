@@ -9,7 +9,7 @@
     <string name="home_pinned_unread">Pinned, unread</string>
     <string name="home_pinned_working">Pinned, working</string>
     <string name="home_pinned_unread_working">Pinned, unread, working</string>
-    <string name="home_working">Working</string>
+    <string name="home_working">Working…</string>
     <string name="home_search">Search</string>
     <string name="home_no_chats">No chats yet</string>
     <string name="home_no_chats_body">Start a chat with a bot and it will show up here.</string>

@@ -44,19 +44,19 @@ interface CacheWrite {
 
 /**
  * The files of the chats, read once from the server and kept on disk by id. Two readers of the
- * same file share one download. [fetch] reads a file's bytes for its chat into the write it gets;
- * a file of the Space's Artifacts has no chat to name, and its target is null.
+ * same file share one download. [fetch] reads a file's bytes from its chat or its Space into the
+ * write it gets.
  */
 class ChatFileCache(
     private val disk: FileCacheDisk,
-    private val fetch: suspend (artifactId: String, target: ChatTarget?, onChunk: suspend (ByteArray, Int) -> Unit) -> Nadi2Result<*>,
+    private val fetch: suspend (artifactId: String, source: FileSource?, onChunk: suspend (ByteArray, Int) -> Unit) -> Nadi2Result<*>,
     private val maxBytes: Long = DEFAULT_MAX_BYTES,
 ) {
     private val locks = HashMap<String, Mutex>()
     private val locksLock = Mutex()
 
-    /** Where the file is on this device, reading it first when it is not stored yet. A null [target] reads it without a chat. */
-    suspend fun file(artifactId: String, target: ChatTarget?): Nadi2Result<String> {
+    /** Where the file is on this device, reading it first when it is not stored yet. */
+    suspend fun file(artifactId: String, source: FileSource?): Nadi2Result<String> {
         if (!isCacheKey(artifactId)) return Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.FILE_CANNOT_OPEN))
         disk.find(artifactId)?.let { return Nadi2Result.Success(it) }
         val lock = locksLock.withLock { locks.getOrPut(artifactId) { Mutex() } }
@@ -64,7 +64,7 @@ class ChatFileCache(
             disk.find(artifactId)?.let { return@withLock Nadi2Result.Success(it) }
             val write = disk.begin(artifactId)
             val result = try {
-                fetch(artifactId, target) { bytes, count -> write.write(bytes, count) }
+                fetch(artifactId, source) { bytes, count -> write.write(bytes, count) }
             } catch (e: Throwable) {
                 write.abort()
                 if (e is CancellationException) throw e

@@ -80,6 +80,12 @@ internal val LONG_CHAT: String = run {
     """{"threadId":"t","botId":"${FakeBots.TRAVEL}","cursor":${texts.size},"olderCursor":null,"messages":[${messages.joinToString(",")}],"activeRuns":[]}"""
 }
 
+/** The same chat with the bot at work on the next reply. */
+internal val LONG_CHAT_WORKING: String = LONG_CHAT.replace(
+    "\"activeRuns\":[]",
+    """"activeRuns":[{"id":"run-next","botId":"${FakeBots.TRAVEL}","threadId":"t","taskId":"k","status":"running","trigger":"user","createdAt":"${Clock.System.now()}","updatedAt":"${Clock.System.now()}"}]""",
+)
+
 /** A message of many lines, still being written. */
 internal const val TALL_DRAFT = "Yes, book the fast lane.\n\nMy mother needs a seat on the way up, so please ask for one.\n\nAlso find a place for dinner on Saturday, not too loud, near the hotel."
 

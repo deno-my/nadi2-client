@@ -115,7 +115,7 @@ private fun VideoViewer(request: VideoRequest, onClose: () -> Unit) {
     var failed by remember(request) { mutableStateOf(false) }
     val name = openFileName(request.file.name, request.file.mimeType, fallback = "video")
     LaunchedEffect(request) {
-        when (val result = files?.path(request.file.artifactId, request.target)) {
+        when (val result = files?.path(request.file.artifactId, request.source)) {
             is Nadi2Result.Success -> {
                 path = result.value
                 player = videoPlayer(result.value, name).also { it.play() }

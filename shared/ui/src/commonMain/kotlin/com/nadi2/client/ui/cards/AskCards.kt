@@ -27,12 +27,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -174,6 +177,7 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
         ).joinToString("\n"),
         onDismiss = if (open && !busy && ask.staysOpen && !ask.approval) onDismiss else null,
         modifier = modifier,
+        asks = true,
     ) {
         if (!ask.answered && access != CardAccess.CLOSED) AskReview(ask, hideDetail = note != null)
         if (open) existingRuleText(ask.existingRule)?.let { CardHint(it, Nadi2Icons.Info) }
@@ -216,7 +220,7 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
 fun ChoiceCard(choice: MessagePart.Choice, access: CardAccess, sent: CardSend?, onChoose: (String) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val answered = choice.answerId != null
     val enabled = !answered && access == CardAccess.OPEN && sent?.busy != true
-    CardShell(Nadi2Icons.CircleQuestionMark, choice.question, choice.subtitle.orEmpty(), modifier, onDismiss = if (enabled) onDismiss else null) {
+    CardShell(Nadi2Icons.CircleQuestionMark, choice.question, choice.subtitle.orEmpty(), modifier, onDismiss = if (enabled) onDismiss else null, asks = true) {
         CardOptions(choice.options, chosen = choice.answerId, answered = answered, enabled = enabled, sent = sent?.takeIf { it.busy }?.answer, onChoose)
         if (!answered) {
             CardSendLine(sent?.takeIf { !it.busy })
@@ -237,7 +241,12 @@ private fun AskOptions(ask: MessagePart.Ask, enabled: Boolean, sent: String?, on
 private fun CardOptions(options: List<ChoiceOption>, chosen: String?, answered: Boolean, enabled: Boolean, sent: String?, onAnswer: (String) -> Unit) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
-    val style = Nadi2Theme.type.body.let { if (desktop) Nadi2Theme.type.secondary else it.copy(fontSize = 16.sp, lineHeight = 21.sp) }
+    val style = askTextStyle()
+    val tile = 24.dp
+    // The letter stays beside an option's first line, however many it takes.
+    val line = with(LocalDensity.current) { style.lineHeight.toDp() }
+    val tileTop = ((line - tile) / 2).coerceAtLeast(0.dp)
+    val textTop = ((tile - line) / 2).coerceAtLeast(0.dp)
     Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
         for (option in options) {
             val on = option.id == chosen
@@ -252,29 +261,36 @@ private fun CardOptions(options: List<ChoiceOption>, chosen: String?, answered: 
                     .clickable(enabled = enabled, role = Role.Button) { onAnswer(option.id) }
                     .semantics { if (answered) selected = on }
                     .padding(horizontal = if (desktop) 10.dp else 12.dp, vertical = if (desktop) 8.dp else 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
-                    Modifier.size(if (desktop) 20.dp else 24.dp).clip(RoundedCornerShape(Nadi2Radius.mark)).background(if (on) colors.primary else colors.muted),
+                    Modifier.padding(top = tileTop).size(tile).testTag(OPTION_LETTER_TAG).clip(RoundedCornerShape(Nadi2Radius.mark)).background(if (on) colors.primary else colors.muted),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (on) {
-                        Nadi2Icon(Nadi2Icons.Check, if (desktop) 12.dp else 14.dp, colors.primaryForeground)
+                        Nadi2Icon(Nadi2Icons.Check, 14.dp, colors.primaryForeground)
                     } else {
                         Text(
                             option.letter,
                             color = colors.mutedForeground,
-                            style = Nadi2Theme.type.footnote.copy(fontSize = if (desktop) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold),
+                            style = Nadi2Theme.type.footnote.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                         )
                     }
                 }
-                Text(option.label, Modifier.weight(1f), color = colors.foreground, style = style)
-                if (sending) Text(stringResource(Res.string.card_sending), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+                Text(option.label, Modifier.weight(1f).alignByBaseline().padding(top = textTop), color = colors.foreground, style = style)
+                if (sending) Text(stringResource(Res.string.card_sending), Modifier.alignByBaseline(), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
             }
         }
     }
 }
+
+/** An option's letter or check, for tests. */
+internal const val OPTION_LETTER_TAG = "option letter"
+
+/** The words of a question or an approval: its title, its detail and its options are one size, as all of them are read to answer. */
+@Composable
+internal fun askTextStyle(): TextStyle = with(Nadi2Theme.type.body) { if (Nadi2Theme.isDesktop) copy(fontSize = 15.sp, lineHeight = 22.sp) else copy(fontSize = 16.sp, lineHeight = 21.sp) }
 
 /** A, B, C and so on, so a typed "B" means that option. */
 internal fun optionLetter(index: Int): String = ('A' + index).toString()
@@ -375,7 +391,7 @@ private fun AskReview(ask: MessagePart.Ask, hideDetail: Boolean) {
             if (receipt.more > 0) CardText(stringResource(Res.string.card_receipt_more, receipt.more), muted = true)
             receipt.total?.let { ReceiptLine(stringResource(Res.string.card_receipt_total), it, strong = true) }
         }
-        ask.detail != null && !hideDetail -> if (ask.detailIsCode) MonoBlock(ask.detail!!) else CardText(ask.detail!!)
+        ask.detail != null && !hideDetail -> if (ask.detailIsCode) MonoBlock(ask.detail!!) else Text(ask.detail!!, color = Nadi2Theme.colors.foreground, style = askTextStyle())
     }
 }
 
@@ -422,6 +438,9 @@ internal fun CardShell(
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null,
     tile: (@Composable () -> Unit)? = null,
+    /** A question to answer: larger words, and [sub] is a part of it to read ([subIsDetail]) instead of a short quiet line. */
+    asks: Boolean = false,
+    subIsDetail: Boolean = asks,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Nadi2Theme.colors
@@ -441,7 +460,7 @@ internal fun CardShell(
             Box(Modifier.size(if (desktop) 30.dp else 34.dp).clip(RoundedCornerShape(9.dp)).background(colors.muted), contentAlignment = Alignment.Center) {
                 if (tile != null) tile() else Nadi2Icon(icon, 17.dp, colors.mutedForeground)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xxs)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (subIsDetail) Nadi2Spacing.xs else Nadi2Spacing.xxs)) {
                 if (title.isNotBlank()) {
                     Text(
                         title,
@@ -449,12 +468,12 @@ internal fun CardShell(
                         color = colors.foreground,
                         style = Nadi2Theme.type.body.copy(
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = if (desktop) 14.sp else 16.sp,
-                            lineHeight = if (desktop) 20.sp else 21.sp,
+                            fontSize = if (!desktop) 16.sp else if (asks) 15.sp else 14.sp,
+                            lineHeight = if (!desktop) 21.sp else if (asks) 22.sp else 20.sp,
                         ),
                     )
                 }
-                if (sub.isNotBlank()) Text(sub, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+                if (sub.isNotBlank()) Text(sub, color = if (subIsDetail) colors.foreground else colors.mutedForeground, style = if (subIsDetail) askTextStyle() else Nadi2Theme.type.caption)
             }
             if (onDismiss != null) {
                 Nadi2IconButton(
@@ -484,7 +503,7 @@ private fun CardHint(text: String, icon: ImageVector? = null) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         // Beside the first line when the words need more than one.
         if (icon != null) Nadi2Icon(icon, 14.dp, colors.mutedForeground, Modifier.padding(top = 2.dp))
-        Text(text, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+        Text(text, color = colors.mutedForeground, style = if (Nadi2Theme.isDesktop) Nadi2Theme.type.secondary else Nadi2Theme.type.caption)
     }
 }
 

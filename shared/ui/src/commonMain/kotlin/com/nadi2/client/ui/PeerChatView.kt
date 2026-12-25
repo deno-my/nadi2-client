@@ -107,7 +107,6 @@ import com.nadi2.client.ui.resources.files_loading
 import com.nadi2.client.ui.resources.home_try_again
 import com.nadi2.client.ui.theme.Nadi2Colors
 import com.nadi2.client.ui.theme.LocalNadi2Colors
-import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -332,7 +331,7 @@ private fun PeerTranscript(host: PeerChatHost, conversation: PeerConversation, p
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 items(rows, key = { it.first }) { (_, message) ->
-                    Box(Modifier.widthIn(max = Nadi2Layout.threadMaxWidth).fillMaxWidth()) {
+                    Box(Modifier.widthIn(max = Nadi2Theme.dimens.threadMaxWidth).fillMaxWidth()) {
                         PeerBubble(message, if (message.sent) selfName else peerName, nameColor(if (message.sent) host.self else host.peer))
                     }
                 }

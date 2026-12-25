@@ -117,7 +117,7 @@ fun UnreadDivider(modifier: Modifier = Modifier) {
 /**
  * Your own message: right-aligned, in [colors] (the bot's colour in a bot's chat, the neutral
  * grey in a group, see [com.nadi2.client.ui.theme.userBubbleColors]), at most 82% of the width
- * on touch and 70% on desktop, with what it quotes [above] its text. [copyText] gives it the message menu, which copies that.
+ * on touch, and 70% on desktop up to 624 points, with what it quotes [above] its text. [copyText] gives it the message menu, which copies that.
  */
 @Composable
 fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier, copyText: String? = null, above: (@Composable () -> Unit)? = null) {
@@ -132,7 +132,11 @@ fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             above?.invoke()
-            if (above == null || text.isNotBlank()) Text(remember(text, colors) { withWebAddresses(text, colors.foreground).placed(OWN_WORDS) }.findMarked(0), color = colors.foreground, style = Nadi2Theme.type.body)
+            if (above == null || text.isNotBlank()) {
+                val words = remember(text, colors) { withWebAddresses(text, colors.foreground).placed(OWN_WORDS) }.findMarked(0)
+                val spot = rememberQuotable(words)
+                Text(words, Modifier.quotable(spot), color = colors.foreground, style = Nadi2Theme.type.body, onTextLayout = { spot?.layout = it })
+            }
         }
     }
 }
@@ -142,7 +146,7 @@ private val OWN_WORDS = TextPlace(0, MAX_CITES)
 
 /**
  * The bot's message: left-aligned on the muted fill, at most 90% of the width on touch and 85%
- * on desktop. Fill it with [BubbleText], [BubbleList] and [CodeBlock]; parts stack 8 points apart.
+ * on desktop, up to 624 points there. Fill it with [BubbleText], [BubbleList] and [CodeBlock]; parts stack 8 points apart.
  * [copyText] gives it the message menu, which copies that.
  */
 @Composable
@@ -195,7 +199,8 @@ fun MessageSlot(fraction: Float, alignment: Alignment, modifier: Modifier = Modi
 fun BubbleText(text: AnnotatedString, modifier: Modifier = Modifier) {
     val color = Nadi2Theme.colors.foreground
     val style = Nadi2Theme.type.body
-    Text(text, modifier, color = color, style = style, inlineContent = formulaContent(text, style, color))
+    val spot = rememberQuotable(text)
+    Text(text, modifier.quotable(spot), color = color, style = style, inlineContent = formulaContent(text, style, color), onTextLayout = { spot?.layout = it })
 }
 
 /** A bulleted or numbered list inside a message: faint markers in an 18-point gutter. */
@@ -371,6 +376,7 @@ internal fun CodeBlock(code: String, language: String, onCopy: () -> Unit, place
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     val highlighted = remember(code, colors, place) { highlightCode(code, colors).placed(place) }
+    val spot = rememberQuotable(highlighted)
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Nadi2Radius.inset)).background(colors.secondary)) {
         Row(
             Modifier.fillMaxWidth().padding(start = Nadi2Spacing.md, end = Nadi2Spacing.xs, top = Nadi2Spacing.xs, bottom = Nadi2Spacing.xs),
@@ -382,10 +388,11 @@ internal fun CodeBlock(code: String, language: String, onCopy: () -> Unit, place
         HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
         Text(
             highlighted,
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.md, vertical = 10.dp),
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.md, vertical = 10.dp).quotable(spot),
             color = colors.foreground,
             style = type.mono,
             softWrap = false,
+            onTextLayout = { spot?.layout = it },
         )
     }
 }

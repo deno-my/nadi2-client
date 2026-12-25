@@ -34,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -61,7 +60,10 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -156,9 +158,11 @@ import com.nadi2.client.ui.components.JumpToNewest
 import com.nadi2.client.ui.components.LocalBubbleRing
 import com.nadi2.client.ui.components.LocalListOffline
 import com.nadi2.client.ui.components.LocalMessageActions
+import com.nadi2.client.ui.components.LocalMessageTime
 import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.LocalSelections
+import com.nadi2.client.ui.components.LocalShownArea
 import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.MessageSlot
@@ -175,6 +179,7 @@ import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.UnreadDivider
 import com.nadi2.client.ui.components.UserBubble
 import com.nadi2.client.ui.components.WorkingRow
+import com.nadi2.client.ui.components.workingRowHeight
 import com.nadi2.client.ui.components.workingWords
 import com.nadi2.client.ui.components.TextSelecting
 import com.nadi2.client.ui.components.botLook
@@ -415,7 +420,7 @@ private fun sameDay(a: Instant, b: Instant, zone: TimeZone): Boolean = a.toLocal
 /**
  * An open chat: its header, the transcript (newest at the bottom; scrolling up loads older
  * messages), and the offline banner. On a phone it fills the screen with a back button; in the
- * wide layout it is the pane beside the chat list, with the transcript centred to 720 points.
+ * wide layout it is the pane beside the chat list, with the transcript centred, no wider than [com.nadi2.client.ui.theme.Nadi2Dimens.threadMaxWidth].
  */
 @Composable
 fun ChatScreen(
@@ -555,7 +560,8 @@ fun ChatScreen(
     val members = remember(state.members, header.members, knownBots) { (knownBots + header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
     val room = rememberChatBottomRoom(listState, wideGap = if (!wide) null else if (narrow) 12.dp else 18.dp)
-    val swipe = if (Nadi2Theme.isDesktop) null else rememberChatSwipe()
+    val swipe = rememberChatSwipe()
+    val trackpad = if (Nadi2Theme.isDesktop) rememberTrackpadReplies(swipe) else null
     val find = remember(store) { FindInChatState() }
     val findQuery = find.query.text.toString()
     val matches = remember(items, findQuery, find.open) { if (find.open) findMatches(items, findQuery) else emptyList() }
@@ -663,6 +669,8 @@ fun ChatScreen(
             }
         }
     }
+    /** What a swipe on the message does; null for one that cannot be answered. */
+    val swipeReply: (ChatMessage?) -> (() -> Unit)? = { message -> if (onQuote == null || message == null || !message.takesReply) null else message.quote()?.let { { onQuote(it) } } }
     val reply: (String) -> Unit = { id -> store.state.value.messages.firstOrNull { it.id == id }?.quote()?.let { onQuote?.invoke(it) } }
     LaunchedEffect(replyRequest) {
         if (replyRequest != null) {
@@ -762,7 +770,6 @@ fun ChatScreen(
         )
     }
     val rows = remember(items, failures, writing, workingLine != null) { chatRows(items, failures, writing, atWork = workingLine != null) }
-    StayWhereReading(listState, workingRow = rows.lastOrNull() is ChatRowItem.Working)
     // Failed replies, then replies being written.
     val liveKeys = failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
 
@@ -790,7 +797,8 @@ fun ChatScreen(
         listState.animateScrollToItem(index, -listState.shownHeight / 3)
     }
     // A new message at the bottom scrolls into view when the reader was already at the bottom, and
-    // the reader's own from anywhere.
+    // the reader's own from anywhere. The first row is the room for the bots at work, and the message
+    // that was the newest before is the third.
     LaunchedEffect(items.lastOrNull()?.key) {
         val sending = (items.lastOrNull() as? ChatItem.Message)?.takeIf { it.message.delivery == Delivery.SENDING }
         if (sending != null) {
@@ -798,12 +806,12 @@ fun ChatScreen(
             // above as much of that as leaves it in view. With less under it this is the bottom.
             val index = rows.asReversed().indexOfFirst { it.key == sending.key }.coerceAtLeast(0)
             listState.animateScrollToItem(index, -listState.shownHeight * 3 / 5)
-        } else if (listState.firstVisibleItemIndex <= 1) {
+        } else if (listState.firstVisibleItemIndex <= 2) {
             listState.animateScrollToItem(0)
         }
     }
     LaunchedEffect(liveKeys.lastOrNull()) {
-        if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
+        if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 2) listState.animateScrollToItem(0)
     }
 
     // Opened from here, so a table stays open when its message scrolls away.
@@ -821,7 +829,12 @@ fun ChatScreen(
         )
     }
     val selecting = LocalTextSelecting.current ?: remember { TextSelecting() }
+    val listArea = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val shownArea = remember(room) {
+        { listArea[0]?.takeIf { it.isAttached }?.boundsInWindow()?.let { it.copy(bottom = it.bottom - room.covered) } }
+    }
     CompositionLocalProvider(
+        LocalShownArea provides shownArea,
         LocalTextSelecting provides selecting,
         LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied, LocalSelections provides selections,
         LocalRichCardHost provides richCards, LocalChatCards provides cards, LocalReadAloud provides readAloud, LocalExpandTable provides { table = it },
@@ -906,9 +919,10 @@ fun ChatScreen(
                         },
                     )
                 }
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { listArea[0] = it }, contentAlignment = Alignment.TopCenter) {
                     val side = if (narrow) 16.dp else if (wide) 32.dp else 20.dp
                     val density = LocalDensity.current
+                    val columnWidth = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified
                     val padding = remember(side, density, room) { RoomPadding(side, 14.dp, density, room) }
                     when {
                         state.loading && state.messages.isEmpty() -> Box(Modifier.fillMaxSize().roomBelow(room::covered)) { Spinner() }
@@ -922,9 +936,8 @@ fun ChatScreen(
                         )
                         else -> LazyColumn(
                             Modifier.fillMaxSize().fadesBehindBox(room, colors.background, crowded).then(
-                                if (swipe == null) Modifier else Modifier.chatSwipes(swipe, listState) { key ->
-                                    val message = items.firstNotNullOfOrNull { (it as? ChatItem.Message)?.takeIf { row -> row.key == key }?.message }
-                                    if (onQuote == null || message == null || !message.takesReply) null else message.quote()?.let { { onQuote(it) } }
+                                if (trackpad != null) Modifier else Modifier.chatSwipes(swipe, listState) { key ->
+                                    swipeReply(items.firstNotNullOfOrNull { (it as? ChatItem.Message)?.takeIf { row -> row.key == key }?.message })
                                 },
                             ),
                             state = listState,
@@ -933,17 +946,16 @@ fun ChatScreen(
                             verticalArrangement = Arrangement.spacedBy(Nadi2Theme.dimens.messageGap),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            val width = Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified).fillMaxWidth()
+                            val width = Modifier.widthIn(max = columnWidth).fillMaxWidth()
                             items(rows.asReversed(), key = { it.key }) { row ->
                                 Box(width) {
                                     when (row) {
-                                        is ChatRowItem.Working -> if (workingLine != null) {
-                                            // Close under a reply being written, a message's distance from anything else.
-                                            val pull = if (writing.none { it.isWritten }) 0.dp else Nadi2Theme.dimens.messageGap - 6.dp
+                                        // As high without a bot at work, so that nothing moves as one begins or ends.
+                                        is ChatRowItem.Working -> Box(Modifier.heightIn(min = workingRowHeight()), contentAlignment = Alignment.CenterStart) { if (workingLine != null && row.runs.isNotEmpty()) {
                                             val names = if (header.group) row.runs.mapNotNull { run -> run.botId?.let { members[it] }?.name }.distinct().joinToString().ifEmpty { null } else null
-                                            Box(Modifier.pulledUp(pull)) { WorkingRow(workingBots(row.runs, header, members), workingWords(workingLine), names = names) }
-                                        }
-                                        is ChatRowItem.Live -> SwipedRow(swipe, row.key, time = { null }) { LiveReply(row.run, header, members) }
+                                            WorkingRow(workingBots(row.runs, header, members), workingWords(workingLine), names = names)
+                                        } }
+                                        is ChatRowItem.Live -> SwipedRow(swipe, row.key, time = { null }) { LiveReply(row.run, header, members, showAuthor = startsRun(rows, row)) }
                                         is ChatRowItem.Failed -> FailedReply(row.failure, if (readOnlyBanner == null) fixes else RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } })
                                         is ChatRowItem.Item -> when (val item = row.item) {
                                             is ChatItem.Separator -> DateSeparator(item.text)
@@ -955,8 +967,9 @@ fun ChatScreen(
                                                     null
                                                 }
                                                 val time = { item.message.createdAt?.let { timeLabels.time(it.toLocalDateTime(zone).time) } }
-                                                CompositionLocalProvider(LocalFindMarks provides marks) {
-                                                    SwipedRow(swipe.takeIf { item.message.role != MessageRole.SYSTEM }, item.key, time) {
+                                                CompositionLocalProvider(LocalFindMarks provides marks, LocalMessageTime provides if (keyboard) time() else null) {
+                                                    val fingers = if (trackpad == null) Modifier else Modifier.trackpadReply(trackpad, item.key) { swipeReply(item.message) }
+                                                    SwipedRow(swipe.takeIf { item.message.role != MessageRole.SYSTEM }, item.key, time, fingers) {
                                                         MessageRow(
                                                             item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onOpenPeer = openPeerChat, onReact = onReact,
                                                             onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
@@ -978,7 +991,7 @@ fun ChatScreen(
                         FindBar(find, matches.size, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp))
                     }
                     JumpToNewest(
-                        rememberAwayFromNewest(listState),
+                        rememberAwayFromNewest(listState, room = workingRoom()),
                         onClick = { scope.launch { listState.animateScrollToItem(0) } },
                         modifier = Modifier.align(Alignment.BottomCenter).roomBelow(room::covered).padding(bottom = 12.dp),
                     )
@@ -1007,10 +1020,10 @@ fun ChatScreen(
                 notice?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
-                if (botsPaused) BotsPausedCard(onResubscribe, Modifier.keepsTouches().widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified))
+                if (botsPaused) BotsPausedCard(onResubscribe, Modifier.keepsTouches().widthIn(max = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified))
                 val composer = @Composable {
                     val picked = draft.apps.map { it.name }
-                    WithComposerPicker(composerPicker, Modifier.testTag(MESSAGE_BOX_TAG).keepsTouches().widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)) { Composer(
+                    WithComposerPicker(composerPicker, Modifier.testTag(MESSAGE_BOX_TAG).keepsTouches().widthIn(max = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified)) { Composer(
                         draft.text,
                         placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
                         onSend = send,
@@ -1260,16 +1273,41 @@ internal val LiveRun.isWritten: Boolean get() = text.isNotBlank() || steps.isNot
 
 /** A reply being written: its steps, and the reply so far. The bot at work is in the [WorkingRow] under it. */
 @Composable
-internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, ChatMember>, steps: List<ToolStep> = run.steps) {
-    val member = run.botId?.let { members[it] }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (header.group && member != null) {
-            Text(member.name, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold))
-        }
-        ToolSteps(steps, durationMillis = null, running = true, messageId = null, runId = run.runId)
-        if (run.text.isNotBlank()) BotBubble(copyText = run.text) { MarkdownContent(run.text) }
+internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, ChatMember>, steps: List<ToolStep> = run.steps, showAuthor: Boolean = true) {
+    BotColumn(header.group, showAuthor, run.botId?.let { members[it] }, run.botId.orEmpty(), authorName = null) { indent ->
+        BotSteps(steps, durationMillis = null, running = true, messageId = null, runId = run.runId, indent)
+        if (run.text.isNotBlank()) Box(indent) { BotBubble(copyText = run.text) { MarkdownContent(run.text) } }
     }
 }
+
+/** Whether [live] is the first of its bot's replies in a row, which has the bot's name over it in a group. */
+private fun startsRun(rows: List<ChatRowItem>, live: ChatRowItem.Live): Boolean = when (val before = rows.getOrNull(rows.indexOf(live) - 1)) {
+    is ChatRowItem.Live -> before.run.botId != live.run.botId
+    is ChatRowItem.Item -> (before.item as? ChatItem.Message)?.message?.let { it.role != MessageRole.BOT || it.botId != live.run.botId } != false
+    else -> true
+}
+
+/** A bot's reply, saved or being written: laid out the same, so that saving it moves nothing. In a group the bot is over it. */
+@Composable
+private fun BotColumn(group: Boolean, showAuthor: Boolean, member: ChatMember?, botId: String, authorName: String?, content: @Composable ColumnScope.(indent: Modifier) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (group && showAuthor) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                BotAvatar(member?.color, botId, 24.dp, logo = member?.logoAvatar == true)
+                Text(
+                    member?.name?.takeIf { it.isNotBlank() } ?: authorName ?: stringResource(Res.string.chat_bot_fallback_name),
+                    color = Nadi2Theme.colors.mutedForeground,
+                    style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                )
+            }
+        }
+        content(Modifier.padding(start = if (group) 32.dp else 0.dp))
+    }
+}
+
+@Composable
+private fun BotSteps(steps: List<ToolStep>, durationMillis: Long?, running: Boolean, messageId: String?, runId: String?, indent: Modifier) =
+    ToolSteps(steps, durationMillis, running, messageId, runId, indent.padding(bottom = Nadi2Spacing.sm))
 
 /** The top of a chat with older messages: a spinner while they load, or [offline], why they do not. */
 @Composable
@@ -1287,23 +1325,6 @@ private fun OlderMessages(loading: Boolean, offline: String?, modifier: Modifier
 }
 
 private val OLDER_HEIGHT = 48.dp
-
-/**
- * Holds the chat still as the [workingRow] comes and goes. The list keeps its place by the row at
- * its end, so the row coming, also together with a message, would stay out of sight for whoever is
- * at the bottom, and the row going could leave them a little above it. Anyone further up is not moved.
- */
-@Composable
-private fun StayWhereReading(listState: LazyListState, workingRow: Boolean) {
-    val before = remember(listState) { booleanArrayOf(workingRow) }
-    // Before the list is measured with the new rows, so the place read here is still the old one.
-    SideEffect {
-        val changed = before[0] != workingRow
-        before[0] = workingRow
-        if (!changed || listState.isScrollInProgress || listState.firstVisibleItemIndex > 0) return@SideEffect
-        if (!workingRow || listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
-    }
-}
 
 @Composable
 private fun LoadOlderWhenAtTop(listState: LazyListState, store: ThreadStore, state: ThreadState) {
@@ -1513,7 +1534,7 @@ private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard:
 internal fun UserMessage(message: ChatMessage, header: ChatHeader, onShowInChat: ((String) -> Unit)? = null) {
     val bubble = userBubbleColors(Nadi2Theme.colors, header.botColor, header.group)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        message.reply?.let { AnsweredQuote(it.text, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End)) }
+        message.reply?.let { AnsweredQuote(it.text, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End).widthIn(max = Nadi2Theme.dimens.bubbleMaxWidth)) }
         val text = message.plainText
         Attachments(message.parts, Alignment.CenterEnd, arrow = text.isBlank() && message.quotes.isEmpty())
         val quotes = message.quotes
@@ -1524,23 +1545,10 @@ internal fun UserMessage(message: ChatMessage, header: ChatHeader, onShowInChat:
 
 @Composable
 private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMember?, showAuthor: Boolean) {
-    val colors = Nadi2Theme.colors
-    val inGroup = header.group
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (inGroup && showAuthor) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                BotAvatar(member?.color, message.botId ?: message.id, 24.dp, logo = member?.logoAvatar == true)
-                Text(
-                    member?.name?.takeIf { it.isNotBlank() } ?: message.authorName ?: stringResource(Res.string.chat_bot_fallback_name),
-                    color = colors.mutedForeground,
-                    style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                )
-            }
-        }
-        val indent = Modifier.padding(start = if (inGroup) 32.dp else 0.dp)
+    BotColumn(header.group, showAuthor, member, message.botId ?: message.id, message.authorName) { indent ->
         val steps = if (LocalChatChoices.current.toolActivity) message.parts.filterIsInstance<MessagePart.Steps>() else emptyList()
         // The server puts the whole reply's time on its last group of steps.
-        ToolSteps(steps.flatMap { it.steps }, steps.lastOrNull()?.durationMillis, running = false, messageId = message.id, runId = message.runId, modifier = indent.padding(bottom = Nadi2Spacing.sm))
+        BotSteps(steps.flatMap { it.steps }, steps.lastOrNull()?.durationMillis, running = false, messageId = message.id, runId = message.runId, indent)
         // A message of cards alone has no bubble, and leaves no empty room for one.
         if (message.parts.any { !it.isCard && it !is MessagePart.Steps }) {
             BotParts(message.parts, indent, message.createdAt, messageId = message.id)

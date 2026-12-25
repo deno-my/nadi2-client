@@ -30,6 +30,8 @@ import com.nadi2.client.ui.components.CodeBlock
 import com.nadi2.client.ui.components.NestedList
 import com.nadi2.client.ui.components.inlineMarkdown
 import com.nadi2.client.ui.components.parseInlineMarkdown
+import com.nadi2.client.ui.components.quotable
+import com.nadi2.client.ui.components.rememberQuotable
 import com.nadi2.client.ui.components.serverText
 import com.nadi2.client.ui.drawings.DiagramBlock
 import com.nadi2.client.ui.drawings.FormulaBlock
@@ -437,7 +439,8 @@ fun MarkdownContent(source: String, findFrom: Int = 0) {
             is MdBlock.Heading -> {
                 val style = (if (block.level <= 2) type.cardTitle else type.body).copy(fontWeight = FontWeight.SemiBold)
                 val text = marked(listOf(block.text)).single()
-                Text(text, color = colors.foreground, style = style, inlineContent = formulaContent(text, style, colors.foreground))
+                val spot = rememberQuotable(text)
+                Text(text, Modifier.quotable(spot), color = colors.foreground, style = style, inlineContent = formulaContent(text, style, colors.foreground), onTextLayout = { spot?.layout = it })
             }
             is MdBlock.Bullets -> BubbleList(marked(block.items))
             is MdBlock.Numbered -> BubbleList(marked(block.items), ordered = true, start = block.start)
@@ -455,7 +458,8 @@ fun MarkdownContent(source: String, findFrom: Int = 0) {
                 Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(colors.border))
                 Column(Modifier.fillMaxWidth()) {
                     val text = marked(listOf(block.text)).single()
-                    Text(text, color = colors.mutedForeground, style = type.body, inlineContent = formulaContent(text, type.body, colors.mutedForeground))
+                    val spot = rememberQuotable(text)
+                    Text(text, Modifier.quotable(spot), color = colors.mutedForeground, style = type.body, inlineContent = formulaContent(text, type.body, colors.mutedForeground), onTextLayout = { spot?.layout = it })
                 }
             }
             is MdBlock.Table -> MessageTable(block, marked(block.header + block.rows.flatten()))

@@ -93,7 +93,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Result
-import com.nadi2.client.data.thread.ChatTarget
+import com.nadi2.client.data.thread.FileSource
 import com.nadi2.client.ui.SystemBack
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -131,7 +131,7 @@ data class ViewerImage(val artifactId: String, val name: String, val caption: St
  * With [unsent] they are the ones waiting in a composer, and the viewer follows what is there.
  */
 @Immutable
-data class ViewerRequest(val images: List<ViewerImage>, val start: Int, val target: ChatTarget?, val unsent: UnsentPictures? = null)
+data class ViewerRequest(val images: List<ViewerImage>, val start: Int, val source: FileSource?, val unsent: UnsentPictures? = null)
 
 /** Where a chat asks for the viewer: it is drawn over the whole window, above the panes. */
 @Stable
@@ -180,7 +180,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
         LaunchedEffect(Unit) { onClose() }
         return
     }
-    val pictures = remember(request, files) { unsent ?: files?.let { SentPictures(it, request.target) } }
+    val pictures = remember(request, files) { unsent ?: files?.let { SentPictures(it, request.source) } }
     // A chat can have the same file twice; the composer has each once, and its place changes.
     val keyOf = { page: Int -> images[page].artifactId + if (unsent == null) "#$page" else "" }
     val pager = rememberPagerState(initialPage = request.start) { images.size }
@@ -219,7 +219,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
         val image = images[current]
         val chatFiles = files ?: return
         scope.launch {
-            when (val result = chatFiles.path(image.artifactId, request.target)) {
+            when (val result = chatFiles.path(image.artifactId, request.source)) {
                 is Nadi2Result.Success -> then(result.value, image)
                 is Nadi2Result.Failure -> notice = getString(Res.string.files_open_failed, image.name)
             }

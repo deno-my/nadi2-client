@@ -179,7 +179,7 @@ class ChatSwipeUiTest {
     }
 
     @Test
-    fun aComputerHasNoSwipes() = runComposeUiTest {
+    fun aComputerHasNoSwipesByDragging() = runComposeUiTest {
         show(Nadi2FormFactor.DESKTOP)
         val at = left(reply)
         drag(reply, -120)

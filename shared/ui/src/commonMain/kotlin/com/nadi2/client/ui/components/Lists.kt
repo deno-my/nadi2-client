@@ -97,7 +97,7 @@ fun SectionHeader(
  * One chat in a list: avatar, name, the time on the right, and the last message below. An
  * unread chat shows a bolder name, a blue dot after the time and its last message in full colour. On desktop
  * the row is an inset pill that takes the selected fill when [selected]. While the bot is
- * [working] the last message gives way to "Working". A resting bot in [avatar] turns toward the
+ * [working] the last message gives way to "Working…". A resting bot in [avatar] turns toward the
  * pointer while it is over the row.
  *
  * On a computer [hoverAction] takes the time's place while the pointer is over the row, and

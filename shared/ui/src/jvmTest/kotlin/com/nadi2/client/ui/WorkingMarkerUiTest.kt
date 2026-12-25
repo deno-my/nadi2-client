@@ -30,6 +30,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -96,12 +97,26 @@ class WorkingMarkerUiTest {
                 ChatRowItem("Nadi", "Your plan is ready", "09:40", unread = false, working = working) {}
             }
         }
-        onNodeWithText("Working", useUnmergedTree = true).assertExists()
+        onNodeWithText("Working…", useUnmergedTree = true).assertExists()
         onNodeWithText("Your plan is ready", useUnmergedTree = true).assertDoesNotExist()
 
         working = false
-        onNodeWithText("Working", useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithText("Working…", useUnmergedTree = true).assertDoesNotExist()
         onNodeWithText("Your plan is ready", useUnmergedTree = true).assertExists()
+    }
+
+    /** The dots are in the words themselves, so a screen reader says the name and then "Working". */
+    @Test
+    fun workingHasItsDotsInBothLanguagesOnAComputerAndAPhone() {
+        for ((language, words) in listOf("en" to "Working…", "ms" to "Sedang bekerja…")) for (form in Nadi2FormFactor.entries) {
+            Locale.setDefault(Locale.forLanguageTag(language))
+            runComposeUiTest {
+                setContent {
+                    Nadi2Theme(darkTheme = false, formFactor = form) { ChatRowItem("Nadi", "Your plan is ready", "09:40", unread = false, working = true) {} }
+                }
+                onNode(hasText("Nadi") and hasText(words)).assertExists("$language $form")
+            }
+        }
     }
 
     @Test
@@ -305,7 +320,7 @@ class WorkingMarkerUiTest {
             }
             fun says(words: String) {
                 waitUntil(words, timeoutMillis = 5_000) { onAllNodesWithText(words).fetchSemanticsNodes().size == 1 }
-                onNodeWithText("Working").assertDoesNotExist()
+                onNodeWithText("Working", substring = true).assertDoesNotExist()
             }
             waitUntil(timeoutMillis = 5_000) { store.state.value.live }
             chat.event(10, "run.started", """{"trigger":"user"}""")
@@ -353,7 +368,7 @@ class WorkingMarkerUiTest {
         }
         val steps = onNodeWithContentDescription("1 step, Web search, Running").getUnclippedBoundsInRoot()
         onNodeWithText("Still working on it").assertDoesNotExist()
-        onNodeWithText("Working").assertDoesNotExist()
+        onNodeWithText("Working", substring = true).assertDoesNotExist()
 
         text = "Here is the plan."
         assertTrue(onNodeWithText("Here is the plan.").getUnclippedBoundsInRoot().top >= steps.bottom - 4.dp)

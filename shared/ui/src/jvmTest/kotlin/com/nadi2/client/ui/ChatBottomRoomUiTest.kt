@@ -4,7 +4,9 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -121,11 +123,38 @@ class ChatBottomRoomUiTest {
 
     private val lines = "One\nTwo\nThree\nFour\nFive"
 
+    /** A room made anew would know no box, and the messages would be behind it until it is measured again. */
+    @Test
+    fun theRoomStaysTheSameAsTheChatIsDrawnAgain() {
+        val boxes = HashMap<String, Set<Int>>()
+        for (wide in listOf(true, false)) runComposeUiTest {
+            var drawn by mutableIntStateOf(0)
+            val rooms = ArrayList<ChatBottomRoom>()
+            setContent {
+                Nadi2Theme(darkTheme = false, formFactor = if (wide) Nadi2FormFactor.DESKTOP else Nadi2FormFactor.TOUCH) {
+                    // A page opened beside the chat changes the gap too.
+                    val gap = if (!wide) null else if (drawn < 2) 18.dp else 12.dp
+                    rooms += rememberChatBottomRoom(rememberLazyListState(), gap.takeIf { drawn >= 0 })
+                    LaunchedEffect(Unit) { rooms.first().boxResized(82) }
+                }
+            }
+            repeat(3) {
+                waitForIdle()
+                drawn++
+            }
+            waitForIdle()
+            assertTrue(rooms.size > 3, "drawn again")
+            boxes[if (wide) "computer" else "phone"] = rooms.map { it.box }.toSet()
+        }
+        assertEquals(mapOf("computer" to setOf(82), "phone" to setOf(82)), boxes.toMap())
+    }
+
     @Test
     fun theListReachesTheEndOfTheScreenAndItsLastMessageStopsOverTheBox() = chat {
         near(end(), list().fetchSemanticsNode().boundsInRoot.bottom, "the list's end")
         assertTrue(message("Message 40").bottom < box().top)
-        assertTrue(box().top - message("Message 40").bottom < 60f)
+        // Between them is the room for the row of the bots at work.
+        assertTrue(box().top - message("Message 40").bottom in 60f..110f, "${box().top - message("Message 40").bottom}")
     }
 
     @Test
@@ -231,7 +260,7 @@ class ChatBottomRoomUiTest {
         }
         val box = box()
         near(0f, drag(Offset(box.center.x, box.bottom - 12f)), "from the box")
-        assertTrue(drag(Offset(box.left - 40f, box.center.y)) > 20f)
+        assertTrue(drag(Offset(box.left - 20f, box.center.y)) > 20f)
     }
 
     @Test

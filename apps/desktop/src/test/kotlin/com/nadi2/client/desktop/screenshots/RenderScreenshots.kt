@@ -676,6 +676,10 @@ fun main(args: Array<String>) {
             behindShot("chat-behind-tall") { it.typeInto("", TALL_DRAFT) }
             behindShot("chat-behind-tall-middle") { it.scrollBack(260f); it.typeInto("", TALL_DRAFT) }
             if (phone) behindShot("chat-behind-keyboard") { it.scrollBack(120f); keyboardOpen = true; it.settle(millis = 300) }
+            // The newest message is in the same place with the bot at work and without.
+            for ((screen, thread) in listOf("chat-idle" to LONG_CHAT, "chat-working" to LONG_CHAT_WORKING)) {
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = thread }, interact = { it.settle(millis = 600) }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+            }
             shot("chat-behind-paused", ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = MESSAGE_SCREENS.getValue("2i-bots-paused").json() }, edgeToEdge = true) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
 
             shot("chatting", ready = if (phone) ({ true }) else loaded) {
@@ -1605,7 +1609,6 @@ private fun ImageComposeScene.quote(text: String, touch: Boolean) {
         }
         sendPointerEvent(PointerEventType.Release, at.centerRight - Offset(2f, 0f))
         settle(millis = 200)
-        openMessageMenu(text, touch = false)
     }
     press("Quote")
 }

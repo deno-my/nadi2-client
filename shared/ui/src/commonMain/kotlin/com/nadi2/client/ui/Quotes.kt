@@ -39,6 +39,8 @@ import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.copyText
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.quotable
+import com.nadi2.client.ui.components.rememberQuotable
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.quotes.TextPlace
 import com.nadi2.client.ui.quotes.passagesOf
@@ -123,7 +125,11 @@ internal fun QuotedPassages(quotes: List<QuotedPassage>, ink: Color, onShowInCha
                     Nadi2IconButton(Nadi2Icons.CornerUpLeft, stringResource(Res.string.quote_show_in_chat), { onShowInChat(quote.messageId) }, tint = ink, iconSize = 14.dp, size = 22.dp)
                 }
             }
-            quote.comment?.let { Text(AnnotatedString(it).placed(TextPlace(0, index)).findMarked(0), color = ink, style = type.body) }
+            quote.comment?.let {
+                val comment = AnnotatedString(it).placed(TextPlace(0, index)).findMarked(0)
+                val spot = rememberQuotable(comment)
+                Text(comment, Modifier.quotable(spot), color = ink, style = type.body, onTextLayout = { spot?.layout = it })
+            }
         }
     }
 }

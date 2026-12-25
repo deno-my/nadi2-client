@@ -47,6 +47,8 @@ import com.nadi2.client.ui.components.CodeBlock
 import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.components.quotable
+import com.nadi2.client.ui.components.rememberQuotable
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.quotes.TextPlace
 import com.nadi2.client.ui.resources.Res
@@ -150,7 +152,8 @@ internal fun FormulaBlock(tex: String, source: AnnotatedString) {
     LaunchedEffect(drawings, formula) { drawings?.want(listOf(formula), density.density) }
     val drawn = drawings?.formula(formula)
     if (drawn == null) {
-        Text(source, color = colors.foreground, style = style)
+        val spot = rememberQuotable(source)
+        Text(source, Modifier.quotable(spot), color = colors.foreground, style = style, onTextLayout = { spot?.layout = it })
     } else {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(Modifier.horizontalScroll(rememberScrollState())) {

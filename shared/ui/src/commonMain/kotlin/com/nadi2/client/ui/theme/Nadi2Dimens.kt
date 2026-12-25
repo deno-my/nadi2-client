@@ -47,6 +47,10 @@ data class Nadi2Dimens(
     /** Your message's widest share of the transcript, and the bot's. */
     val userBubbleMaxFraction: Float,
     val botBubbleMaxFraction: Float,
+    /** No message is wider than this, whatever its share of the transcript. */
+    val bubbleMaxWidth: Dp,
+    /** The messages, the message box and what stands on it are one column, no wider than this in the wide layout. */
+    val threadMaxWidth: Dp,
     /** Space between messages. */
     val messageGap: Dp,
     val bubblePadding: PaddingValues,
@@ -82,6 +86,8 @@ object Nadi2DimensSets {
         settingsRowHeight = 48.dp,
         userBubbleMaxFraction = 0.82f,
         botBubbleMaxFraction = 0.90f,
+        bubbleMaxWidth = Dp.Infinity,
+        threadMaxWidth = 720.dp,
         messageGap = 12.dp,
         bubblePadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
     )
@@ -115,6 +121,8 @@ object Nadi2DimensSets {
         settingsRowHeight = Nadi2Layout.touchTarget,
         userBubbleMaxFraction = 0.70f,
         botBubbleMaxFraction = 0.85f,
+        bubbleMaxWidth = Nadi2Layout.bubbleMaxWidth,
+        threadMaxWidth = Nadi2Layout.threadMaxWidth,
         messageGap = 14.dp,
         bubblePadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     )

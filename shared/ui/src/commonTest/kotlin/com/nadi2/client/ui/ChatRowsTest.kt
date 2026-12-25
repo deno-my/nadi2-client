@@ -35,15 +35,21 @@ class ChatRowsTest {
     }
 
     @Test
-    fun theirRowCanBeLeftOutAndTheRepliesStay() {
-        assertEquals(listOf("run-r2"), chatRows(emptyList(), emptyList(), listOf(LiveRun("r1"), LiveRun("r2", text = "so far")), atWork = false).map { it.key })
+    fun theirRowSaysNothingWhileOneWritesAndKeepsItsRoom() {
+        val rows = chatRows(emptyList(), emptyList(), listOf(LiveRun("r1"), LiveRun("r2", text = "so far")), atWork = false)
+        assertEquals(listOf("run-r2", "working"), rows.map { it.key })
+        assertEquals(emptyList(), (rows.last() as ChatRowItem.Working).runs)
+        assertEquals(listOf("m1", "working"), rows(listOf(mine("m1", 1))))
     }
+
+    @Test
+    fun anEmptyChatHasNoRoomForIt() = assertEquals(emptyList(), rows(emptyList()))
 
     @Test
     fun aFailedReplyGoesAboveTheMessagesThatWaitedForIt() {
         val failed = listOf(RunFailure("r1", null, "x"))
         assertEquals(listOf("m1", "fail-r1", "m2", "run-r2", "working"), rows(listOf(mine("m1", 1), mine("m2", 2, "r1")), "r2", failures = failed))
-        assertEquals(listOf("m1", "fail-r1"), rows(listOf(mine("m1", 1)), failures = failed))
+        assertEquals(listOf("m1", "fail-r1", "working"), rows(listOf(mine("m1", 1)), failures = failed))
     }
 
     /** It is older than the reply above it, which must not look like the day going back. */
@@ -61,6 +67,6 @@ class ChatRowsTest {
         val reply = ChatMessage("b1", 3, MessageRole.BOT, listOf(MessagePart.Text("b1")), Instant.parse("2026-12-11T00:10:00Z"), sentDuring = setOf("r1"))
         val items = chatItems(listOf(mine("m1", 1), reply), Instant.parse("2026-12-11T10:00:00Z"), TimeZone.UTC, group = true, unreadFrom = "b1")
         assertEquals(listOf("sep-m1", "msg-m1", "sep-b1", "unread-b1", "msg-b1"), items.map { it.key })
-        assertEquals(listOf("sep-m1", "msg-m1", "fail-r1", "sep-b1", "unread-b1", "msg-b1"), chatRows(items, listOf(RunFailure("r1", null, "x")), emptyList()).map { it.key })
+        assertEquals(listOf("sep-m1", "msg-m1", "fail-r1", "sep-b1", "unread-b1", "msg-b1", "working"), chatRows(items, listOf(RunFailure("r1", null, "x")), emptyList()).map { it.key })
     }
 }

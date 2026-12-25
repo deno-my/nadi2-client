@@ -19,6 +19,7 @@ import com.nadi2.client.api.threadUpdates
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.OfflineNotice
 import com.nadi2.client.data.answered
+import com.nadi2.client.data.artifacts.ArtifactsApi
 import com.nadi2.client.data.bots.isLogoAvatarSet
 import com.nadi2.client.data.onboarding.OnboardingApi
 import com.nadi2.client.core.Nadi2Result
@@ -52,8 +53,17 @@ import kotlinx.serialization.json.longOrNull
 import kotlin.time.Clock
 import kotlin.time.Instant
 
+/** Where a file is read from: its chat ([ChatTarget]), or the Space whose Artifacts list it ([SpaceFiles]). */
+sealed interface FileSource
+
+/**
+ * The files [api] lists. They name no chat, so each is read through the same [api] as its list:
+ * in another Space the server does not find them.
+ */
+data class SpaceFiles(val api: ArtifactsApi) : FileSource
+
 /** Which chat: a bot's (by [botId]) or a group's (by [groupId]), never both. */
-data class ChatTarget(val botId: String? = null, val groupId: String? = null) {
+data class ChatTarget(val botId: String? = null, val groupId: String? = null) : FileSource {
     init {
         require((botId == null) != (groupId == null)) { "A chat is a bot's or a group's." }
     }

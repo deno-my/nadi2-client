@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- On a Mac, two fingers to the right on the trackpad over a message answer it, as a swipe does on a phone. A mouse does not swipe.
+- On a computer, a message has a Reply button beside its "..." button while the pointer is over it. One click answers the whole message. The message's time of day stands beside them. Quote is no longer in that menu.
+- On a computer, text selected in a message with the mouse has a Quote button right over it. One click puts those words in the message box as a quote. Copying the selection works as before.
 - Billing on an iPhone has Add credit beside the credit left, whatever the plan, for whoever manages billing. It opens the App Store's amounts. While there is no plan, it says first that the credit can be used after subscribing.
 - App Connect has More apps: a longer list to search and connect, for you or, for an owner or admin, the whole organization. Every bot can use them. Rename or disconnect an account, and see its tools.
 - App Connect links Telegram and Slack, so you can message your bots from there. Choose the bot and send it a code; a Mac also shows a QR code for your phone. A Slack workspace is added from a Mac or on the web.
@@ -119,7 +122,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The chat list ends with Archived and how many there are in the Space.
 - On a computer, a resting bot turns its eyes toward the pointer while it is over the bot's row in the chat list.
 - With Reduce Motion on (macOS, iOS and the web) or animations off (Android), bots do not move.
-- Replying with a quote: choose Quote in a message's menu to answer the whole message, or select part of its text first to quote only that. On a phone, Select text in the menu comes first. The quote shows over the composer until you send it or remove it.
+- Replying with a quote: Reply beside a message on a computer, or Quote in its menu on a phone, answers the whole message. Select part of its text first to quote only that; on a phone, Select text in the menu comes first. The quote shows over the composer until you send it or remove it.
 - Each chat keeps its own typed text, attached files and quote while you look at other chats, until you sign out or quit.
 - On a Mac, a double-click on the top strip zooms the window, or does what the system's setting for a title bar's double-click says.
 - In the photo viewer, scrolling or a trackpad pinch zooms around the pointer. A zoomed photo fills the window and can be dragged.
@@ -165,8 +168,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- On a Mac the chat is as wide as on the web: up to 960 points for the messages and the message box, instead of 720. A long message stops at 624, so its lines stay easy to read.
+- In the chat list, a bot at work says "Working…", with dots.
+- A bot's question and a request for permission are easier to read: the words under the title are as large and as dark as the rest, and on a Mac the whole card is larger. A letter stays beside the first line of an option that takes more than one.
 - The row under an open chat goes away while a bot writes its reply, avatar included, as on the web, and comes back when the bot turns to another step. A model request that is being retried, or that waits for a usage limit, still shows. The chat does not jump: at the end you stay at the end, and further up you keep your place.
-- The row under an open chat says what the bot is doing, as on the web: its own words, such as "Searching the web: injury news", the routine it runs, its last step, or "Thinking". A model request that is being retried, or that waits for a usage limit, is told of first. The chat list still says "Working".
+- The row under an open chat says what the bot is doing, as on the web: its own words, such as "Searching the web: injury news", the routine it runs, its last step, or "Thinking". A model request that is being retried, or that waits for a usage limit, is told of first. The chat list still says "Working…".
 - On an iPhone, tapping an amount of credit or Subscribe shows at once that the purchase is on its way, and Apple's payment sheet opens sooner.
 - A phone's page to subscribe shows a row of bots in place of the logo. With large text on a small phone, the terms, Restore purchases, Terms and Privacy can all be reached.
 - The chat runs on behind the message box to the end of the screen, fading as it goes, and its last message stops over the box. When the box or the keyboard opens or grows, someone at the end stays at the end, and someone reading further up keeps their place.
@@ -206,6 +212,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - On Linux and Windows, the app keeps the files it has read in your own cache folder, not in the computer's shared temporary folder. On a Linux computer with more than one person, others could read them, and their own app could not open files.
 - On a computer, the Artifacts page could show its files with none of them open, until another was clicked. It happened when the page opened while the Space was still being read.
+- The messages of an open chat no longer drop behind the message box for a moment when "Working…" comes or goes in the chat list, or when a message arrives.
+- An open chat holds still while a bot replies. The room for the "Thinking" line is kept under the newest message, so nothing jumps as a bot starts, saves its reply and is done. News of another chat no longer draws the open one again.
+- On a computer, a message's menu opens at its "..." button, under it or over it when there is no room below. In a narrow window it opened at the other end of the message. A right-click opens it at the pointer.
+- A file in Artifacts opens again when the Space shown last on this device is one you have left or belongs to another account. The list came from the right Space, but the file was looked for in the old one and could not be loaded. This is for pictures, text, pages, PDFs and any other file, on a Mac and an iPhone.
 - A model the server no longer lists shows a name, such as DeepSeek V4.1 Flash 1017, in place of its id.
 - The bot's picture on an iPhone notification shows whole: no corner of it is cut off by the circle.
 - Billing on a phone no longer shows the web's price for the first charge of a trial from the App Store, which has its own. It shows the day; the App Store's page shows the price.
