@@ -96,6 +96,16 @@ class ComputersStoreTest {
     }
 
     @Test
+    fun aSizeThisAppDoesNotKnowHidesOnlyThatSize() = runTest {
+        val server = FakeThreadServer(this).apply { devices() }
+        server.json("/api/app/spaces/s/computers", """[{"computerId":"c1","scope":"team","state":"running","configuredSize":"s","startedSize":"xl","canManage":true,"enabledSizes":["s","m","xl"]}]""")
+        val computer = server.store(cloud = true).apply { load() }.state.value.cloud!!.single()
+        assertNull(computer.size)
+        assertEquals(MachineSize.S, computer.configuredSize)
+        assertEquals(listOf(MachineSize.S, MachineSize.M), computer.enabledSizes)
+    }
+
+    @Test
     fun changesTheCloudComputersOfTheSpace() = runTest {
         val server = FakeThreadServer(this).apply { devices() }
         server.json(

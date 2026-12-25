@@ -12,13 +12,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** How large a cloud computer is. */
-@Serializable
 enum class MachineSize(val wire: String, val cpus: Int, val memoryGb: Int) {
-    @SerialName("s") S("s", 2, 4),
+    S("s", 2, 4), M("m", 4, 8), L("l", 8, 16);
 
-    @SerialName("m") M("m", 4, 8),
-
-    @SerialName("l") L("l", 8, 16),
+    companion object {
+        /** Null for a size this app does not know. */
+        fun of(wire: String?): MachineSize? = entries.firstOrNull { it.wire == wire }
+    }
 }
 
 @Serializable
@@ -34,16 +34,26 @@ data class CloudComputer(
     val unused: Boolean = false,
     val name: String? = null,
     val state: String = "",
-    val configuredSize: MachineSize = MachineSize.S,
-    /** The size it runs with now, which a change does not touch until it starts again. */
-    val startedSize: MachineSize? = null,
+    @SerialName("configuredSize") private val configured: String? = null,
+    @SerialName("startedSize") private val started: String? = null,
     val hasMachine: Boolean = false,
     val savedBytes: Long? = null,
     val bots: List<CloudBot> = emptyList(),
     val busyBotName: String? = null,
     val canManage: Boolean = false,
-    val enabledSizes: List<MachineSize> = emptyList(),
+    @SerialName("enabledSizes") private val sizes: List<String> = emptyList(),
 ) {
+    /** The size it is to have; null for one this app does not know. */
+    val configuredSize: MachineSize? get() = MachineSize.of(configured)
+
+    /** The size it runs with now, which a change does not touch until it starts again. */
+    val startedSize: MachineSize? get() = MachineSize.of(started)
+
+    /** What it has now, or gets when it starts. */
+    val size: MachineSize? get() = if (started != null) startedSize else configuredSize
+
+    val enabledSizes: List<MachineSize> get() = sizes.mapNotNull(MachineSize::of)
+
     val shared: Boolean get() = scope == "team"
 
     /** Tells it from the others in the list. */
