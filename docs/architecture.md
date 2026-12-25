@@ -10,7 +10,8 @@ nadi2-client/
 │   ├── core   Models, configuration, app constants, result and error types
 │   ├── api    HTTP clients for the Nadi Bot APIs (Ktor), App API client generated from OpenAPI
 │   ├── data   Sign-in, secure token storage and repositories for the UI
-│   └── ui     Compose Multiplatform screens and theme
+│   ├── ui     Compose Multiplatform screens and theme
+│   └── computer  Seeing and controlling this computer's desktop (JVM, a pilot no app uses yet)
 ├── apps/
 │   ├── ios        SwiftUI shell (Xcode project) that hosts the shared UI
 │   ├── desktop    Compose Desktop app for macOS, Windows and Linux (JVM)
@@ -115,6 +116,20 @@ To update a script, copy the web's version over the file and change the version 
 `playClip` plays one clip of speech and follows a speed that may change meanwhile: `AVAudioPlayer` on an iPhone, and the same class on a Mac through JNA (`MacVideo`), with `afplay` where that cannot load. `ReadAloud` reads one text at a time. `ReadNewReplies` gives it each reply that comes while the chat is in sight, once the bot is done, when the bot's switch says so. The speed (`SpeechSpeed`) is the device's.
 
 `Dictation` writes what the person says into the message box. It asks in this order: whether the server can transcribe, whether the voice service may have the recording, and only then for the microphone. `VoiceRecorder` is the platform's: `AVAudioRecorder` on an iPhone, and Java's sound on a Mac, packed by macOS's `afconvert`. Recordings stay in a temporary file that is deleted at once. Android and the browser have no recorder yet, so their message box has no microphone. A new reason for a system permission goes in `Info.plist` and `InfoPlist.xcstrings` for the iPhone, and in `build.gradle.kts` and `entitlements.plist` for the Mac.
+
+### shared/computer
+
+Lets the person's bots use this Mac, for the packaged Mac app only: the terminal, files, and one window of the screen at a time. Settings has one switch for all of it, for each account on this device. Nothing runs until the person allows it, there or in the question a bot opens.
+
+- `MacBotComputer` (`host/`) is the switch, and `BotComputer` in `shared/data` is what the Settings page sees of it. While it is on, the app opens a line to the server (`ServerConnection`), over which the bots' work arrives. It listens on no port. A saved off has no line. Before the person chose either way, the line is open but `AskFirst` stands before the runner: a bot's work waits on one question (`BotComputerState.question`), which Home shows over any screen, while what cannot exist yet and what the server asks by itself are answered at once. A bot's stop also ends its waiting requests, as the runner ends running ones. Allow lets it through on the same line and saves on only once that worked, so a Cancel, sign-out or closed line that came first leaves nothing saved; Cancel saves off and gives the pairing back, and closing the question refuses what waits and saves nothing. The shell's path, the terminal, files, the helper and the permissions are not touched before Allow. Turning it off, signing out and quitting are one stop, which waits for nobody: commands end with everything they started, half-copied files go, and the helper lets go of keys and mouse.
+- `Pairing` keeps this computer's own token in the Keychain. It is made with the person's sign-in and ends with it.
+- `HostRunner` answers what the server asks: a command (`Terminal`), files (`UserFiles`, `BotFolder`), or the screen (`HelperScreen`). Neither a command's output, typed text nor pictures are logged.
+- The warning shown each time it is turned on says what the helper does: bots see the windows of the apps they use and the names of other open windows, and the pictures go to the server. When the helper comes to see more or less than that, change the warning (`strings_computers.xml`, in both languages) with it.
+- Approvals are the server's. It asks the person first and sends only what they allowed, so the switch answers no approval.
+- `ComputerUseBackend` reads, captures and controls one window that was opened first. It names no driver, and `limits` says what a driver cannot promise. `HelperBackend` is the one driver.
+- `helper/`: our own small Rust program on the unmodified axp-cu 0.20.0 library. It checks the window before each action and refuses when it is not the right one. It starts when a bot first needs the screen and talks over its stdin and stdout. Its README has the messages, the window rule and what it cannot promise.
+- The packaged Mac app holds the helper in `Contents/Helpers`. An app run from Gradle has none, as macOS would give the permissions to the terminal it was started from, so its Settings has no Computers page.
+- `PilotMain` (in `src/test`) tries the helper on a Mac outside the app, on windows of its own.
 
 ## Dependency direction
 

@@ -1,0 +1,46 @@
+[package]
+name = "nadi2-computer-helper"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "Apache-2.0"
+description = "Sees and controls one window for the Nadi Bot desktop app, over its own stdin and stdout"
+publish = false
+
+[features]
+# A made-up desktop in memory behind `--demo`, for tests. Never build a release with it.
+demo = []
+
+[dependencies]
+# Exactly this version: what the helper promises was checked against its source.
+axp-cu = { version = "=0.20.0", default-features = false }
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+axp-cu = { version = "=0.20.0", default-features = false, features = ["macos"] }
+# What axp-cu itself uses on a Mac, for the window checks it does not offer.
+accessibility-ng = "=0.1.6"
+accessibility-sys-ng = "=0.1.3"
+core-foundation = "0.10"
+core-foundation-09 = { package = "core-foundation", version = "0.9" }
+core-graphics = "=0.24.0"
+core-graphics-types-01 = { package = "core-graphics-types", version = "0.1" }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+tokio = { version = "1", features = ["rt", "time"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[[test]]
+name = "process"
+required-features = ["demo"]

@@ -55,6 +55,19 @@ The Compose desktop plugin has no separate debug bundle id, so `apps/desktop/bui
 
 - The paid plans on iPhone are the App Store subscriptions `com.nadi2.app.sub.monthly` and `com.nadi2.app.sub.yearly`. The app shows the price the store gives.
 
+### The computer helper
+
+The Mac app holds a second program, `Contents/Helpers/nadi2-computer-helper`, built from `shared/computer/helper`. So every `createDistributable` and `package*` on a Mac needs [Rust](https://rustup.rs) 1.95 or later, for the kind of Mac the JDK is for.
+
+The packager signs only the Java runtime and the app. The build then signs the helper with the same certificate, with the hardened runtime and no entitlements, and signs the app again, as its signature covers the helper. A build without a certificate does the same with a signature that names nobody. Before a release is notarized, check that both name the same team:
+
+```sh
+codesign --verify --strict --deep "Nadi Bot.app"
+codesign -dvv "Nadi Bot.app/Contents/Helpers/nadi2-computer-helper" 2>&1 | grep -E "Authority|Team|flags"
+```
+
+macOS gives Screen Recording and Accessibility to the app, by its signature. An app signed by another team, or not at all, asks for them again. The licences of the helper's crates are in `Contents/Resources/computer-helper-notices.txt`, written by the build.
+
 ### Mac updates
 
 There are two release lines, each with a feed of its own: Stable is the Mac app before this one, and Beta is this app. This app reads only a Beta feed. It refuses the Stable addresses, a feed that names another line, and an app without `NadiReleaseLine` = `beta` in its Info.plist, as both apps have the same bundle ID.

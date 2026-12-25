@@ -1,0 +1,243 @@
+package com.nadi2.client.ui.computers
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nadi2.client.data.computer.BotComputer
+import com.nadi2.client.data.computer.BotComputerState
+import com.nadi2.client.data.computer.ComputerPermission
+import com.nadi2.client.data.computer.ComputerProblem
+import com.nadi2.client.ui.SettingsArea
+import com.nadi2.client.ui.SettingsAreaPage
+import com.nadi2.client.ui.components.BotAvatar
+import com.nadi2.client.ui.components.CheckRow
+import com.nadi2.client.ui.components.ConfirmContent
+import com.nadi2.client.ui.components.Nadi2Dialog
+import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.SettingsSection
+import com.nadi2.client.ui.components.SettingsTrailing
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.computers_accessibility
+import com.nadi2.client.ui.resources.computers_accessibility_detail
+import com.nadi2.client.ui.resources.computers_allow
+import com.nadi2.client.ui.resources.computers_allow_detail
+import com.nadi2.client.ui.resources.computers_allowed
+import com.nadi2.client.ui.resources.computers_asks
+import com.nadi2.client.ui.resources.computers_asks_off
+import com.nadi2.client.ui.resources.computers_asks_unknown
+import com.nadi2.client.ui.resources.computers_device_control
+import com.nadi2.client.ui.resources.computers_needs_permissions
+import com.nadi2.client.ui.resources.computers_offline
+import com.nadi2.client.ui.resources.computers_open
+import com.nadi2.client.ui.resources.computers_permissions
+import com.nadi2.client.ui.resources.computers_ready
+import com.nadi2.client.ui.resources.computers_screen_audio_recording
+import com.nadi2.client.ui.resources.computers_screen_detail
+import com.nadi2.client.ui.resources.computers_screen_detail_reopen
+import com.nadi2.client.ui.resources.computers_screen_recording
+import com.nadi2.client.ui.resources.computers_this
+import com.nadi2.client.ui.resources.computers_title
+import com.nadi2.client.ui.resources.computers_too_many
+import com.nadi2.client.ui.resources.computers_verify_email
+import com.nadi2.client.ui.resources.computers_warning_accept
+import com.nadi2.client.ui.resources.computers_warning_allow
+import com.nadi2.client.ui.resources.computers_warning_all
+import com.nadi2.client.ui.resources.computers_warning_off
+import com.nadi2.client.ui.resources.computers_warning_screen
+import com.nadi2.client.ui.resources.computers_warning_screenshots
+import com.nadi2.client.ui.resources.computers_warning_switch
+import com.nadi2.client.ui.resources.computers_warning_title
+import com.nadi2.client.ui.resources.server_connecting
+import com.nadi2.client.ui.theme.Nadi2Spacing
+import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+/** This computer, where bots can use it; null in every app but the Mac's. */
+val LocalBotComputer = staticCompositionLocalOf<BotComputer?> { null }
+
+/** Settings, Computers: whether bots may use this computer, and what the system still has to allow. */
+class ComputersArea(private val computer: BotComputer) : SettingsArea {
+    private var warns by mutableStateOf(false)
+
+    override fun open() = Unit
+
+    override fun leave() {
+        warns = false
+    }
+
+    override fun back() = false
+
+    @Composable
+    override fun pages(): List<SettingsAreaPage> = listOf(
+        SettingsAreaPage(this, stringResource(Res.string.computers_title)) {
+            val state by computer.state.collectAsStateWithLifecycle()
+            if (state.on == true) LaunchedEffect(computer) { computer.watchPermissions() }
+            ComputersPage(state, computer.systemVersion, onChange = { if (it) warns = true else computer.turnOff() }, onOpen = computer::openSettings)
+        },
+    )
+
+    @Composable
+    override fun Questions() {
+        if (!warns) return
+        val close = { warns = false }
+        Nadi2Dialog(close) {
+            // Allow here also lets through what a bot asked meanwhile.
+            ComputerWarning(
+                onAllow = {
+                    close()
+                    computer.turnOn()
+                },
+                onCancel = close,
+            )
+        }
+    }
+
+    /**
+     * The question a bot opened, over whatever is open, for the account whose bot asked. While the switch's own
+     * warning is open it waits: Allow there lets the bot through as well, and closed without it, this shows.
+     * Only Cancel saves off. Escape or a click outside hide it and save nothing.
+     */
+    @Composable
+    fun BotQuestion(askerOf: (botId: String) -> ComputerAsker) {
+        val state by computer.state.collectAsStateWithLifecycle()
+        val question = state.question ?: return
+        if (warns) return
+        key(question) {
+            Nadi2Dialog({ computer.putOff(question) }) {
+                ComputerWarning(onAllow = { computer.allow(question) }, onCancel = { computer.refuse(question) }, asker = askerOf(question.botId))
+            }
+        }
+    }
+}
+
+@Composable
+fun ComputersPage(state: BotComputerState, systemVersion: Int, onChange: (Boolean) -> Unit, onOpen: (ComputerPermission) -> Unit) {
+    val on = state.on == true
+    val allow = stringResource(Res.string.computers_allow)
+    val allowDetail = stringResource(Res.string.computers_allow_detail)
+    Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
+        SettingsSection(stringResource(Res.string.computers_this)) {
+            row(allow, subtitle = allowDetail, trailing = SettingsTrailing.Switch(on, state.on != null, onChange))
+        }
+        // Nothing is said before the system has answered, or an allowed one would flash as missing.
+        val allowed = state.allowed
+        if (on && allowed != null) {
+            val sees = ComputerPermission.SCREEN_RECORDING in allowed
+            val screen = stringResource(if (systemVersion >= 15) Res.string.computers_screen_audio_recording else Res.string.computers_screen_recording)
+            val screenDetail = stringResource(if (sees) Res.string.computers_screen_detail else Res.string.computers_screen_detail_reopen)
+            val control = stringResource(if (systemVersion >= 27) Res.string.computers_device_control else Res.string.computers_accessibility)
+            val controlDetail = stringResource(Res.string.computers_accessibility_detail)
+            val open = stringResource(Res.string.computers_open)
+            fun trailing(permission: ComputerPermission) =
+                if (permission in allowed) SettingsTrailing.Custom { Allowed() } else SettingsTrailing.Button(open) { onOpen(permission) }
+            SettingsSection(stringResource(Res.string.computers_permissions), footer = stringResource(state.footer(allowed)), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                row(screen, subtitle = screenDetail, trailing = trailing(ComputerPermission.SCREEN_RECORDING))
+                row(control, subtitle = controlDetail, trailing = trailing(ComputerPermission.ACCESSIBILITY))
+            }
+        }
+    }
+}
+
+/** It says what bots can do now, so never that they can use what they cannot reach. */
+private fun BotComputerState.footer(allowed: Set<ComputerPermission>): StringResource = when {
+    problem == ComputerProblem.OFFLINE -> Res.string.computers_offline
+    problem == ComputerProblem.VERIFY_EMAIL -> Res.string.computers_verify_email
+    problem == ComputerProblem.TOO_MANY -> Res.string.computers_too_many
+    !connected -> Res.string.server_connecting
+    allowed.containsAll(ComputerPermission.entries) -> Res.string.computers_ready
+    else -> Res.string.computers_needs_permissions
+}
+
+@Composable
+private fun Allowed() = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val color = Nadi2Theme.colors.success
+    Nadi2Icon(Nadi2Icons.Check, 16.dp, color)
+    Text(stringResource(Res.string.computers_allowed), color = color, style = Nadi2Theme.type.secondary)
+}
+
+/** The bot whose request opened the warning. A null [name] is a bot the app does not know, shown without a picture. */
+data class ComputerAsker(val id: String? = null, val name: String? = null, val color: String? = null)
+
+/**
+ * Shown each time it is turned on, with the box empty. Only a ticked box lets [onAllow] happen.
+ * With an [asker] it says which bot asked, what Cancel means, and that the switch in Settings changes it later.
+ * It then opens while the person may be typing elsewhere, so for a moment it takes no keys at all, and
+ * nothing in it starts focused.
+ */
+@Composable
+fun ComputerWarning(onAllow: () -> Unit, onCancel: () -> Unit, asker: ComputerAsker? = null) {
+    var accepted by remember { mutableStateOf(false) }
+    var settled by remember { mutableStateOf(asker == null) }
+    val focus = LocalFocusManager.current
+    if (!settled) LaunchedEffect(Unit) {
+        delay(SETTLE_MILLIS)
+        // Where a Tab typed meanwhile moved to does not stay ready for the next key.
+        focus.clearFocus()
+        settled = true
+    }
+    Box(Modifier.onPreviewKeyEvent { !settled }) { Warning(accepted, { accepted = it }, onAllow, onCancel, asker) }
+}
+
+/** Long enough that a key pressed as it appears is not taken as an answer. */
+const val SETTLE_MILLIS = 1_000L
+
+@Composable
+private fun Warning(accepted: Boolean, onAccept: (Boolean) -> Unit, onAllow: () -> Unit, onCancel: () -> Unit, asker: ComputerAsker?) {
+    ConfirmContent(
+        stringResource(Res.string.computers_warning_title), message = null, stringResource(Res.string.computers_warning_allow),
+        onConfirm = { if (accepted) onAllow() }, onDismiss = onCancel, confirmEnabled = accepted,
+    ) {
+        if (asker != null) Asker(asker)
+        Column(Modifier.padding(top = Nadi2Spacing.md), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Risk(Nadi2Icons.Terminal, Res.string.computers_warning_all)
+            Risk(Nadi2Icons.Monitor, Res.string.computers_warning_screen)
+            Risk(Nadi2Icons.Keyboard, Res.string.computers_warning_switch)
+            Risk(Nadi2Icons.Eye, Res.string.computers_warning_screenshots)
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(stringResource(if (asker != null) Res.string.computers_asks_off else Res.string.computers_warning_off), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
+        Spacer(Modifier.height(14.dp))
+        CheckRow(stringResource(Res.string.computers_warning_accept), accepted, onAccept, style = Nadi2Theme.type.secondary)
+    }
+}
+
+@Composable
+private fun Asker(asker: ComputerAsker) = Row(Modifier.padding(top = Nadi2Spacing.md), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val name = asker.name
+    // 20 and 6 put the words where the risks' words start, after their 16 and 10.
+    if (name != null && asker.id != null) BotAvatar(asker.color, asker.id, 20.dp)
+    val text = if (name != null) stringResource(Res.string.computers_asks, name) else stringResource(Res.string.computers_asks_unknown)
+    Text(text, Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.secondary)
+}
+
+@Composable
+private fun Risk(icon: ImageVector, text: StringResource) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Nadi2Icon(icon, 16.dp, Nadi2Theme.colors.mutedForeground, Modifier.padding(top = 1.dp))
+    Text(stringResource(text), Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.secondary)
+}

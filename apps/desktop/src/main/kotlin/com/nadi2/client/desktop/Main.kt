@@ -2,6 +2,7 @@ package com.nadi2.client.desktop
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.nadi2.client.computer.host.MacBotComputer
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.notify.NewsInFront
 import com.nadi2.client.data.notify.PushNews
@@ -60,11 +61,13 @@ fun main() {
     val development = System.getProperty("jpackage.app-path") == null
     val browser = LoopbackBrowserAuthLauncher { url -> openInBrowser(url) }
     window.onQuit = { exitProcess(0) }
-    val updates = macUpdates(preferences, shell, quit = window::quit)
+    val secrets = KeyringSecureStore.createOrNull() ?: InMemorySecureStore().also {
+        System.err.println("Nadi Bot: no OS keyring found; your sign-in is kept only until the app quits.")
+    }
+    var computer: MacBotComputer? = null
+    val updates = macUpdates(preferences, busy = { shell.busy || computer?.working == true }, quit = window::quit)
     val environment = Nadi2Environment(
-        secureStore = KeyringSecureStore.createOrNull() ?: InMemorySecureStore().also {
-            System.err.println("Nadi Bot: no OS keyring found; your sign-in is kept only until the app quits.")
-        },
+        secureStore = secrets,
         // Sign-in returns to a loopback port, so it works the same in the packaged app, in
         // `./gradlew run`, and on every desktop system, with no URL scheme to register.
         browser = browser,
@@ -78,6 +81,7 @@ fun main() {
         commands = commands,
         shell = shell,
         updates = updates,
+        computer = { session -> macComputer(session, secrets, preferences, onQuestion = window::attend).also { computer = it } },
     )
 
     onLinks { link -> if (commands.openLink(link)) window.show() }

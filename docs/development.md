@@ -11,6 +11,7 @@ All commands run from the repository root unless a step says otherwise. Use the 
 | JDK | 21 (Temurin recommended) | Everything |
 | Xcode | 27 or newer, with the iOS simulator runtime | iOS (macOS only) |
 | Android SDK | Platform 37.2 and build tools 36 or newer | Android, and any full `./gradlew build` |
+| [Rust](https://rustup.rs) | 1.95 or newer, with `rustfmt` and `clippy` | Packaging the Mac app, which holds the program in `shared/computer/helper` |
 | Android Studio or IntelliJ IDEA | Current stable | Optional, for editing Kotlin |
 
 Gradle, Kotlin, the Kotlin/Native toolchain and Node.js for the web build are downloaded automatically on first use. The first build takes several minutes.
@@ -229,6 +230,23 @@ Shared code is tested in `commonTest`. The quickest check runs those tests on th
 ./gradlew :shared:core:jvmTest :shared:api:jvmTest :shared:data:jvmTest :shared:ui:jvmTest :apps:cli:test
 ```
 
+What bots can do on a Mac is tested on one, with real commands in a temporary folder and the helper's made-up desktop. No screen, mouse or keyboard is touched. Without `NADI2_HELPER_DEMO` the tests that need the helper are skipped:
+
+```sh
+(cd shared/computer/helper && cargo test --features demo)
+NADI2_HELPER_DEMO=$PWD/shared/computer/helper/target/debug/nadi2-computer-helper ./gradlew :shared:computer:test
+```
+
+`RealServerTest` runs the same code against a real server on this computer: pairing, bots' commands and files, a restart, removal and signing out. It is skipped unless both of these are set, takes only addresses at `127.0.0.1`, and makes its own test accounts, so give it a scratch database:
+
+```sh
+NADI2_TEST_SERVER=http://127.0.0.1:3390 NADI2_TEST_SERVER_CONTROL=http://127.0.0.1:3391 ./gradlew :shared:computer:test --tests '*RealServerTest'
+```
+
+The control address is a small program of your own beside the server. It takes `POST` with JSON: `/start`, `/stop` and `/crash` (which answer once that is done), `/verify {email}` (answers the account's `id`), `/list {userId}` and `/rows {userId}` (its computers as the server lists them, and all it ever had with `revokedBy`), `/run {userId, request}` (sends a request to the computer as a bot's work is sent, and answers `values` and `error`), and `/runOwn`, the same with only the server's own time limit, which also answers `millis`. The server needs `NADI2_APP_API_ENABLED=true`. `howLongTheServerWaits` measures that limit for a request that waits for the person; it takes over ten minutes and runs only with `NADI2_TEST_SERVER_WAIT` set.
+
+Settings has the Computers page only in a packaged app (`createDistributable`), and only with a server that has `POST /devices/pair`.
+
 Run the shared tests on the iOS simulator (macOS only):
 
 ```sh
@@ -249,7 +267,7 @@ Run every test on every target available on your machine:
 
 | Job | Runner | What it checks |
 | --- | --- | --- |
-| `apple` | macOS | iOS simulator framework link, the Xcode shell built for the simulator without signing, and the macOS desktop app (compile and `createDistributable`) |
+| `apple` | macOS | iOS simulator framework link, the Xcode shell built for the simulator without signing, the computer helper (format, Clippy, tests), `:shared:computer:test`, and the macOS desktop app (compile and `createDistributable`) |
 | `jvm-android-web` | Ubuntu | Shared and CLI tests, Android debug build, desktop compile, Wasm compile |
 
 `.github/workflows/dco.yml` runs the `dco` job, which checks that every commit in a pull request is signed off.

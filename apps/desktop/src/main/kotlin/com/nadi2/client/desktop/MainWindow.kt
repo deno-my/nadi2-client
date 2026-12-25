@@ -31,6 +31,7 @@ import java.awt.Dimension
 import java.awt.Frame
 import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
+import java.awt.Taskbar
 import java.awt.Toolkit
 import java.awt.desktop.AppReopenedListener
 import java.awt.event.AWTEventListener
@@ -153,6 +154,29 @@ class MainWindow(private val preferences: LocalPreferences, private val commands
         }
     }
 
+    /**
+     * Has the person see a question that came by itself: a hidden or minimised window is shown, one behind other
+     * apps bounces the Dock icon once. The keyboard stays with the app the person types in.
+     */
+    fun attend() = SwingUtilities.invokeLater {
+        when (attentionFor(shown, state.isMinimized, active.value)) {
+            Attention.SHOW -> {
+                frame?.isAutoRequestFocus = false
+                shown = true
+                state.isMinimized = false
+                // Once the window is there again, as it takes the keyboard only when asked to.
+                SwingUtilities.invokeLater {
+                    frame?.let { if (it.extendedState and Frame.ICONIFIED != 0) it.extendedState = it.extendedState and Frame.ICONIFIED.inv() }
+                    SwingUtilities.invokeLater { frame?.isAutoRequestFocus = true }
+                }
+            }
+            Attention.BOUNCE -> runCatching {
+                Taskbar.getTaskbar().takeIf { it.isSupported(Taskbar.Feature.USER_ATTENTION) }?.requestUserAttention(true, false)
+            }
+            Attention.NONE -> Unit
+        }
+    }
+
     override fun close() {
         save()
         if (!isMac) return onQuit()
@@ -194,4 +218,14 @@ class MainWindow(private val preferences: LocalPreferences, private val commands
         const val SIDE_BACK = 4
         const val SIDE_FORWARD = 5
     }
+}
+
+/** What a question that came by itself asks of the window. */
+internal enum class Attention { SHOW, BOUNCE, NONE }
+
+/** Nothing while the window is in front, so that nothing moves under the person's hands. */
+internal fun attentionFor(shown: Boolean, minimized: Boolean, inFront: Boolean): Attention = when {
+    !shown || minimized -> Attention.SHOW
+    !inFront -> Attention.BOUNCE
+    else -> Attention.NONE
 }
