@@ -68,6 +68,9 @@ internal val ASKING_CHAT = CardScreen(
     listOf(said("Sure. I will look at what is in Downloads first, then sort it into folders by type.")), status = "running",
 )
 
+/** A computer that stands at [state] and does nothing. */
+internal fun shownComputer(state: BotComputerState): BotComputer = ShownComputer(state)
+
 /** A Mac whose person never chose, where the travel bot's request waits: Home opens the question itself. */
 internal fun askingComputer(): BotComputer = ShownComputer(BotComputerState(on = false, allowed = emptySet(), question = ComputerQuestion(FakeBots.TRAVEL, 1)))
 
