@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - A bot's helper shows in the chat as soon as it starts, with what it is doing, and not only once its card is saved. Its open page stays open as the card arrives, and a helper stops showing as running when its reply ends or waits for an answer.
+- Cards in a chat say all that the web's cards say. A permission shows what its command is for, a purchase as the page has it, what a paid job is quoted at, which commands no rule covers, and why it asks after outside content. New instructions for a bot can be changed before they apply. A change made to a bot from the chat has Undo. What is left to set up after an import opens where it is done. Messages from connected chat apps name the app, and what was pointed at on a computer shows its details.
 - On an iPhone, a link of the older emails that verify an address opens the app, which says whether the address is verified or the link has expired. Where the server wants to know who opened it, the link goes on to its page in the browser. Any other link of the site opens in the browser as before.
 - On a Mac, two fingers to the right on the trackpad over a message answer it, as a swipe does on a phone. A mouse does not swipe.
 - On a computer, a message has a Reply button beside its "..." button while the pointer is over it. One click answers the whole message. The message's time of day stands beside them. Quote is no longer in that menu.

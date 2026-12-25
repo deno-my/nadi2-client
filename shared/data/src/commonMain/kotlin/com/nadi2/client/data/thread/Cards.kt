@@ -23,8 +23,58 @@ data class AskAction(val id: String, val label: String, val outcome: String? = n
 /** One change to a routine, as the server names its [field]. */
 data class RoutineChange(val field: String, val before: JsonPrimitive?, val after: JsonPrimitive?)
 
-/** What a purchase card lists: names and amounts, and the total when known. */
-data class AskReceipt(val items: List<Pair<String, String>>, val total: String?, val more: Int = 0)
+/** One line of a receipt. [key] is the server's word for a line the app names itself, such as `length`. */
+data class ReceiptItem(val name: String, val amount: String, val key: String? = null, /** The service's cheapest choice, as none was picked. */ val cheapest: Boolean = false)
+
+/** A purchase as the page shows it, or a paid job as its service quoted it. Nothing in it is checked. */
+data class AskReceipt(
+    val items: List<ReceiptItem> = emptyList(),
+    /** What is paid. */
+    val amount: String? = null,
+    /** The page's total, beside a button that names an amount of its own. */
+    val total: String? = null,
+    val more: Int = 0,
+    /** The page may list even more than [more]. */
+    val moreAtLeast: Boolean = false,
+    /** The pay button's words. */
+    val button: String? = null,
+    /** [amount] is what the button says, and not the page's total. */
+    val amountOnButton: Boolean = false,
+    val quote: JobQuote? = null,
+)
+
+/** What a service asks for a job: [credits], or null when it did not say. */
+data class JobQuote(val service: String, val credits: Double?)
+
+/** Why a command asks every time: it is one that [ALWAYS] does, or no rule can speak for it. */
+enum class RuleLimit { ALWAYS, NO_RULE }
+
+/**
+ * The routines a card's call is part of, which the person has yet to approve: the bot wrote or
+ * changed them, [afterOutsideContent] after reading something from outside.
+ */
+data class UnapprovedRoutine(val afterOutsideContent: Boolean, val routines: List<Pair<String, String>>)
+
+/** How to undo a change to a bot. The server refuses it when the bot was changed since. */
+sealed interface BotUndo {
+    data class Instructions(val versionId: String, val expected: String) : BotUndo
+
+    /** Settings as the server wrote them, sent back as they are. */
+    data class Settings(val before: JsonObject, val expected: JsonObject) : BotUndo
+}
+
+/** Something to finish after a bot was brought in from elsewhere. */
+data class SetupItem(val name: String, val needs: List<SetupNeed>, val place: SetupPlace? = null, /** Nobody but the person can tell when it is done. */ val checkYourself: Boolean = false)
+
+/** What an item needs, by the server's [kind], and the names that go with it. */
+data class SetupNeed(val kind: String, val names: String = "")
+
+/** Where an item is finished. */
+sealed interface SetupPlace {
+    data object Models : SetupPlace
+    data class Server(val serverId: String) : SetupPlace
+    data class Routine(val routineId: String) : SetupPlace
+}
 
 /** A computer call another of the person's bots asked for. */
 data class ComputerAsk(val fromBot: String, val toBot: String, val computer: String, val app: String?, val ownerRequest: String?)
@@ -173,7 +223,7 @@ fun toolFormValues(fields: List<ToolField>, drafts: Map<String, FieldDraft>, zon
 
 /**
  * An `ask` block as a card, or null for the kinds that are not a question or a permission: what
- * [secretPart] reads, and notes about a change already made.
+ * [secretPart] and [botChangePart] read.
  */
 internal fun askPart(o: JsonObject): MessagePart.Ask? {
     if (o.str("input") == "secret" || o["settingsUpdate"] is JsonObject) return null
@@ -208,19 +258,91 @@ internal fun askPart(o: JsonObject): MessagePart.Ask? {
         routine = (o["routineUpdate"] as? JsonObject)?.objects("changes").orEmpty().map {
             RoutineChange(it.str("field").orEmpty(), it["before"] as? JsonPrimitive, it["after"] as? JsonPrimitive)
         },
-        receipt = (o["receipt"] as? JsonObject)?.let { r ->
-            AskReceipt(
-                r.objects("items").map { it.str("name").orEmpty() to it.str("amount").orEmpty() },
-                r.str("total") ?: r.str("amount"),
-                ((r["more"] as? JsonObject)?.get("count") as? JsonPrimitive)?.intOrNull ?: 0,
-            )
-        },
+        receipt = (o["receipt"] as? JsonObject)?.let(::receiptOf),
         computer = (o["botComputerAsk"] as? JsonObject)?.let {
             ComputerAsk(it.str("fromBotName").orEmpty(), it.str("toBotName").orEmpty(), it.str("computerName").orEmpty(), it.str("app"), it.str("ownerRequest"))
         },
         readOutsideContent = o["outsideContent"] is JsonObject,
+        outsideReason = (o["outsideContent"] as? JsonObject)?.str("reason")?.let(::plainReason),
+        commandPurpose = o.str("commandPurpose")?.trim()?.takeIf { it.isNotEmpty() },
+        detailIsMarkdown = !approval && o.bool("detailMarkdown") && o.str("detailFormat") != "code",
+        ruleLimit = when {
+            o.bool("alwaysAsks") -> RuleLimit.ALWAYS
+            o.bool("rulesCannotApprove") -> RuleLimit.NO_RULE
+            else -> null
+        },
+        uncovered = (o["uncovered"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+        unapprovedRoutine = (o["unapprovedRoutine"] as? JsonObject)?.let { r ->
+            r.objects("routines").mapNotNull { routine -> routine.str("id")?.let { it to routine.str("name").orEmpty() } }.takeIf { it.isNotEmpty() }
+                ?.let { UnapprovedRoutine(afterOutsideContent = r.str("approval") == "outside", it) }
+        },
+        anySite = approval && ANSWER_ALWAYS in ids && o.bool("anySite"),
+        newInstructions = instructions?.str("after"),
         existingRule = (o["existingRule"] as? JsonPrimitive)?.contentOrNull,
     )
+}
+
+private fun receiptOf(r: JsonObject): AskReceipt {
+    val more = r["more"] as? JsonObject
+    return AskReceipt(
+        items = r.objects("items").map { ReceiptItem(it.str("name").orEmpty(), it.str("amount").orEmpty(), it.str("key"), it.bool("cheapest")) },
+        amount = r.str("amount"),
+        total = r.str("total"),
+        more = (more?.get("count") as? JsonPrimitive)?.intOrNull ?: 0,
+        moreAtLeast = more?.bool("atLeast") == true,
+        button = r.str("button")?.takeIf { it.isNotBlank() },
+        amountOnButton = r.str("amountSource") == "button",
+        quote = if (r.str("amountSource") == "quote") JobQuote(r.str("quotedBy").orEmpty(), (r["credits"] as? JsonPrimitive)?.doubleOrNull) else null,
+    )
+}
+
+/** The lines of a page's order, without those that pose as the card's own, such as "Total due" for [own] "Total". */
+fun List<ReceiptItem>.withoutOwnRows(own: List<String>): List<ReceiptItem> = filterNot { item ->
+    val name = item.name.trim().lowercase()
+    own.map { it.trim().lowercase() }.any { it.isNotEmpty() && name.startsWith(it) && name.getOrNull(it.length)?.isLetterOrDigit() != true }
+}
+
+/** The approval check's reason as one plain line. */
+private fun plainReason(reason: String): String? = reason.replace(DASHES, "-").replace(SPACES, " ").trim().ifEmpty { null }
+
+private val DASHES = Regex("[\u2010-\u2015\u2212]")
+private val SPACES = Regex("\\s+")
+
+/** A note that a bot's instructions or settings were changed from the chat; null for any other `ask` block. */
+internal fun botChangePart(o: JsonObject): MessagePart.BotChange? {
+    val instructions = o["instructionUpdate"] as? JsonObject
+    val version = instructions?.str("undoVersionId")
+    if (version != null) return MessagePart.BotChange(instructions.str("botId") ?: return null, BotUndo.Instructions(version, instructions.str("after").orEmpty()))
+    val settings = o["settingsUpdate"] as? JsonObject ?: return null
+    val before = settings["before"] as? JsonObject ?: return null
+    if (before.isEmpty() || !UNDOABLE.containsAll(before.keys)) return null
+    return MessagePart.BotChange(settings.str("botId") ?: return null, BotUndo.Settings(before, settings["after"] as? JsonObject ?: return null))
+}
+
+/** The settings the App API writes. It drops a bot's voice without a word, so a change of that has no Undo here. */
+private val UNDOABLE = setOf("modelProvider", "modelId", "thinkingLevel")
+
+/** A `point_source` block; null without the app it is in. */
+internal fun pointedAtPart(o: JsonObject): MessagePart.PointedAt? {
+    val app = o.str("app")?.takeIf { it.isNotBlank() } ?: return null
+    return MessagePart.PointedAt(app, o.str("label").orEmpty(), listOf("text", "context", "windowTitle", "pageTitle", "pageUrl").mapNotNull { key -> o.str(key)?.takeIf { it.isNotBlank() } })
+}
+
+/** One line of an `import_setup` block's list. */
+internal fun setupItemOf(o: JsonObject): SetupItem? {
+    val name = (o.str("title") ?: o.str("name"))?.takeIf { it.isNotBlank() } ?: return null
+    val needs = o.objects("needs").map { need ->
+        val names = (need["names"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        val provider = need.str("provider")
+        val name = if (need.str("kind") == "chat_app" && provider != null) chatAppName(provider) else provider ?: need.str("name").orEmpty()
+        SetupNeed(need.str("kind").orEmpty(), if (names.isEmpty()) name else names.joinToString(", "))
+    }
+    return when (o.str("kind")) {
+        "model" -> SetupItem(name, listOf(SetupNeed("api_key", o.str("providerName") ?: o.str("provider").orEmpty())), SetupPlace.Models)
+        "routine" -> SetupItem(name, listOf(SetupNeed("turn_on")), o.str("routineId")?.let(SetupPlace::Routine))
+        "mcp" -> SetupItem(name, needs, o.str("serverId")?.let(SetupPlace::Server), checkYourself = needs.any { it.kind == "program" || it.kind == "local_paths" })
+        else -> SetupItem(name, needs, checkYourself = true)
+    }
 }
 
 /** A card's words without the server's markdown escapes: they are drawn as plain text. */

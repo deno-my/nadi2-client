@@ -2,6 +2,7 @@ package com.nadi2.client.ui.routines
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.nadi2.client.data.thread.chatAppName
 import com.nadi2.client.data.routines.CronLabels
 import com.nadi2.client.data.routines.EnglishCronLabels
 import com.nadi2.client.data.routines.MalayCronLabels
@@ -51,22 +52,6 @@ import kotlin.time.Instant
 /** The schedule words in the app's language. */
 @Composable
 fun cronLabels(): CronLabels = if (LocalAppLanguage.current.startsWith("ms")) MalayCronLabels else EnglishCronLabels
-
-/** The chat app a provider id names, as people know it. */
-fun chatAppName(provider: String): String {
-    Regex("^telegram-(.+)$").matchEntire(provider)?.let { return "Telegram (${it.groupValues[1]})" }
-    Regex("^photon-(.+)$").matchEntire(provider)?.let { return "iMessage (${it.groupValues[1]})" }
-    return when (provider) {
-        "sendblue", "linq" -> "iMessage"
-        "linq-whatsapp", "whatsapp" -> "WhatsApp"
-        "slack" -> "Slack"
-        "telegram" -> "Telegram"
-        "lark" -> "Feishu"
-        "photon" -> "iMessage (Photon)"
-        "teams" -> "Microsoft Teams"
-        else -> provider.replaceFirstChar(Char::uppercaseChar)
-    }
-}
 
 fun TriggerIcon.vector(): ImageVector = when (this) {
     TriggerIcon.CLOCK -> Nadi2Icons.Clock

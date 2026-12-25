@@ -221,6 +221,18 @@ class ChatApi(private val transport: AppApiTransport) {
             ?.map { (bytes, type) -> AudioClip(bytes, type) }
             ?: Nadi2Result.Failure(Nadi2Error.Network("The voice took too long."))
 
+    /** Undoes a change to [botId] made from the chat. The server refuses it when the bot was changed since. */
+    suspend fun undoBotChange(botId: String, undo: BotUndo): Nadi2Result<Unit> {
+        val bot = "/bots/${botId.encodeURLPathPart()}"
+        return when (undo) {
+            is BotUndo.Instructions -> send("$bot/instructions/restore", JsonObject(mapOf("versionId" to JsonPrimitive(undo.versionId), "expectedInstructions" to JsonPrimitive(undo.expected), "undo" to JsonPrimitive(true))))
+            is BotUndo.Settings -> send(bot, JsonObject(undo.before + ("expectedSettings" to undo.expected)))
+        }
+    }
+
+    private suspend fun send(path: String, body: JsonObject): Nadi2Result<Unit> =
+        transport.send("POST", path, emptyList(), body, JsonObject.serializer(), JsonElement.serializer()).map { }
+
     private suspend fun post(path: String, vararg fields: Pair<String, String?>): Nadi2Result<Unit> = transport.send(
         "POST", path, emptyList(), JsonObject(fields.mapNotNull { (k, v) -> v?.let { k to JsonPrimitive(it) } }.toMap()), JsonObject.serializer(), JsonElement.serializer(),
     ).map { }

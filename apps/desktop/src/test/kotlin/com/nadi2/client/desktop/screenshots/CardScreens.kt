@@ -131,6 +131,55 @@ internal val WORK_CARDS = mapOf(
     "card-computer-done" to CardScreen(FakeBots.TRAVEL, "Move our booking to Sunday.", listOf("""$COMPUTER"Done"}""", """$COMPUTER"Skipped"}""", said("The booking is now for Sunday.")), status = null),
 )
 
+private const val ASK = """{"kind":"ask","approvalEffectId":"e",$ACTIONS,"text":"""
+
+/** What a permission says beyond its question, and the small cards around a chat's messages. */
+internal val DETAIL_CARDS = linkedMapOf(
+    "card-command" to CardScreen(
+        FakeBots.NADI, "Clean up the old exports.",
+        listOf("""$ASK"Run on your computer?","detailFormat":"code","detail":"find ~/exports -mtime +30 -delete && ls ~/exports","commandPurpose":"Deletes exports older than 30 days, then lists what is left.","rulesCannotApprove":true,"uncovered":["find","ls"]}"""),
+    ),
+    "card-purchase" to CardScreen(
+        FakeBots.TRAVEL, "Buy the ferry tickets.",
+        listOf(
+            """$ASK"Allow this purchase on ferry.example?","anySite":true,"receipt":{"button":"Pay now","amount":"RM 98.00","amountSource":"button","total":"RM 105.00",""" +
+                """"items":[{"name":"Ferry, Saturday 9:00, 7 seats","amount":"RM 49.00"},{"name":"Ferry, Sunday 18:30, 7 seats","amount":"RM 49.00"}],"more":{"count":2,"atLeast":true}},""" +
+                """"outsideContent":{"reason":"The price was read on a page the bot opened."}}""",
+        ),
+    ),
+    "card-quote" to CardScreen(
+        FakeBots.NADI, "Make a short video of the jetties.",
+        listOf(
+            """$ASK"Allow Video Lab to make a video?","receipt":{"amountSource":"quote","quotedBy":"Video Lab","credits":1200,"items":[""" +
+                """{"name":"model","key":"model","amount":"Fast","cheapest":true},{"name":"length","key":"length","amount":"8 s"},{"name":"resolution","key":"resolution","amount":"1080p"}]}}""",
+        ),
+    ),
+    "card-routine-approval" to CardScreen(
+        FakeBots.NADI, null,
+        listOf("""$ASK"Allow Gmail send email?","detail":"To: team@example.com","unapprovedRoutine":{"approval":"outside","routines":[{"id":"r1","name":"Monday sales"}]}}"""),
+    ),
+    "card-instructions" to CardScreen(
+        FakeBots.NADI, "Always answer in short sentences.",
+        listOf(
+            """$ASK"Update instructions?","detailMarkdown":true,"detail":"Answer in short sentences. Give the result first, then the steps.",""" +
+                """"instructionUpdate":{"botId":"${FakeBots.NADI}","before":"Be helpful.","after":"Answer in short sentences. Give the result first, then the steps.","reason":"You asked for it"}}""",
+        ),
+    ),
+    "card-small" to CardScreen(
+        FakeBots.NADI, "Set yourself up.",
+        listOf(
+            """{"kind":"ask","text":"Instructions updated","instructionUpdate":{"botId":"${FakeBots.NADI}","before":"a","after":"b","reason":"","undoVersionId":"v1"}}""",
+            """{"kind":"routine_event","change":"created","name":"New orders","webhook":true,"needsApproval":true}""",
+            """{"kind":"channel_message","provider":"telegram","fromLabel":"Mei","text":"Is the plan ready?"}""",
+            """{"kind":"import_setup","items":[{"kind":"model","title":"DeepSeek V4","provider":"deepseek","providerName":"DeepSeek"},""" +
+                """{"kind":"mcp","serverId":"s1","name":"Trip docs","needs":[{"kind":"credentials","names":["Authorization"]}]},""" +
+                """{"kind":"routine","routineId":"r1","name":"Monday sales"},{"kind":"skill","name":"pdf","needs":[{"kind":"requires","names":["qpdf"]}]}]}""",
+        ),
+        status = null,
+        after = """"blocks":[{"kind":"point_source","app":"Safari","label":"Button","text":"Book now","pageTitle":"Areca Hotel"},{"kind":"text","text":"What does this one do?"}]""",
+    ),
+)
+
 /** A helper at work beside its bot's chat. */
 internal val HELPER = CardScreen(
     FakeBots.TRAVEL, "Find us a hotel in George Town.",

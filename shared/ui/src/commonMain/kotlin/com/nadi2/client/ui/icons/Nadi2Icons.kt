@@ -850,6 +850,13 @@ object Nadi2Icons {
         )
     }
 
+    val MousePointer: ImageVector by lazy {
+        lucide(
+            "MousePointer",
+            "M4.037 4.688a0.495 0.495 0 0 1 0.651 -0.651l16 6.5a0.5 0.5 0 0 1 -0.063 0.947l-6.124 1.58a2 2 0 0 0 -1.438 1.435l-1.579 6.126a0.5 0.5 0 0 1 -0.947 0.063Z",
+        )
+    }
+
     val Pause: ImageVector by lazy {
         lucide(
             "Pause",

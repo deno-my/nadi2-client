@@ -133,6 +133,8 @@ import com.nadi2.client.ui.attach.attachmentDropTarget
 import com.nadi2.client.ui.attach.clipboardAttachments
 import com.nadi2.client.ui.attach.clipboardHoldsAttachments
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
+import com.nadi2.client.ui.cards.ChannelMessageRow
+import com.nadi2.client.ui.cards.PointedAtCard
 import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.ChatCards
 import com.nadi2.client.ui.cards.DraftFormState
@@ -219,6 +221,7 @@ import com.nadi2.client.ui.quotes.Passage
 import com.nadi2.client.ui.quotes.citeInto
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.billing_resubscribe
+import com.nadi2.client.ui.resources.card_image_skipped
 import com.nadi2.client.ui.resources.card_waiting_for_you
 import com.nadi2.client.ui.resources.chat_attachment_file
 import com.nadi2.client.ui.resources.chat_attachment_image
@@ -1541,6 +1544,13 @@ internal fun UserMessage(message: ChatMessage, header: ChatHeader, onShowInChat:
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         message.reply?.let { AnsweredQuote(it.text, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End).widthIn(max = Nadi2Theme.dimens.bubbleMaxWidth)) }
         val text = message.plainText
+        message.parts.forEachIndexed { i, part ->
+            when (part) {
+                is MessagePart.PointedAt -> PointedAtCard(part, key = "${message.id}:$i")
+                is MessagePart.ChannelMessage -> ChannelMessageRow(part)
+                else -> Unit
+            }
+        }
         Attachments(message.parts, Alignment.CenterEnd, arrow = text.isBlank() && message.quotes.isEmpty())
         val quotes = message.quotes
         if (quotes.isNotEmpty()) UserBubble(text, bubble, copyText = message.copyText, above = { QuotedPassages(quotes, bubble.foreground, onShowInChat) })
@@ -1649,6 +1659,9 @@ private fun Attachments(parts: List<MessagePart>, alignment: Alignment, arrow: B
     val images = parts.filterIsInstance<MessagePart.Image>()
     if (images.isNotEmpty()) {
         AttachmentSlot(alignment, arrow) { PictureGrid(images, host.target, host.onOpenImage) }
+        for (image in images) if (image.skipped) {
+            Text(stringResource(Res.string.card_image_skipped, image.name), Modifier.fillMaxWidth(), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = if (alignment == Alignment.CenterEnd) TextAlign.End else TextAlign.Start)
+        }
     }
     for (part in parts) {
         if (part is MessagePart.File) {

@@ -799,6 +799,10 @@ fun main(args: Array<String>) {
                 it.press("Reply")
                 it.settle(millis = 1_500)
             }
+            for ((screen, card) in DETAIL_CARDS) chatShot(screen, card) { it.settle(millis = 800) }
+            chatShot("card-command-open", DETAIL_CARDS.getValue("card-command")) { it.press("Show command"); it.settle(millis = 400) }
+            chatShot("card-purchase-menu", DETAIL_CARDS.getValue("card-purchase")) { it.pressNamed("More approval options"); it.settle(millis = 400) }
+            chatShot("card-instructions-edit", DETAIL_CARDS.getValue("card-instructions")) { it.press("Edit"); it.settle(millis = 400) }
             for ((screen, card) in WORK_CARDS) chatShot(screen, card) {
                 it.settle(millis = 800)
                 if (screen == "card-computer-done") it.press("Computer")
