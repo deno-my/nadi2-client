@@ -194,6 +194,9 @@ import com.nadi2.client.ui.components.ServerUnreachable
 import com.nadi2.client.ui.components.TextSelecting
 import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.components.endsTextSelection
+import com.nadi2.client.ui.computers.ComputerAsker
+import com.nadi2.client.ui.computers.ComputersArea
+import com.nadi2.client.ui.computers.LocalBotComputer
 import com.nadi2.client.ui.drawings.LocalMessageDrawings
 import com.nadi2.client.ui.drawings.MessageDrawings
 import com.nadi2.client.ui.files.ChatFiles
@@ -1369,13 +1372,17 @@ private fun HomeContent(
         )
     }
     val updates = LocalAppUpdates.current
-    val settingsAreas = remember(voice, routes, memorySettings, approvals, vault, activityLog, accountModel, spacesModel, updates) {
+    val computer = LocalBotComputer.current
+    // Also where the server has no Computers page: a bot that reaches this Mac can still ask.
+    val computers = remember(computer) { computer?.let(::ComputersArea) }
+    val settingsAreas = remember(voice, routes, memorySettings, approvals, vault, activityLog, accountModel, spacesModel, updates, computers) {
         buildMap<SettingsPage, SettingsArea> {
             if (ServerRoute.APPROVAL_RULES in routes) put(SettingsPage.APPROVALS, ApprovalsArea(approvals))
             if (ServerRoute.VAULT in routes) put(SettingsPage.VAULT, VaultArea(vault, accountModel))
             if (ServerRoute.RENAME_SPACE in routes) put(SettingsPage.SPACES, SpacesArea(spacesModel, accountModel))
             if (ServerRoute.MEMORY in routes) put(SettingsPage.MEMORY, MemorySettingsArea(memorySettings))
             if (ServerRoute.VOICE_SETTINGS in routes) put(SettingsPage.VOICE, VoiceArea(voice, speechSpeed))
+            if (computers != null && ServerRoute.PAIR_COMPUTER in routes) put(SettingsPage.COMPUTERS, computers)
             if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
             if (updates != null) put(SettingsPage.UPDATES, UpdatesArea(updates))
         }
@@ -1726,6 +1733,8 @@ private fun HomeContent(
     if (shortcutsOpen) ShortcutsDialog(dictates = ServerRoute.TRANSCRIBE in routes, picksModel = settingsState.chat.modelPicker, onDismiss = { shortcutsOpen = false })
     newQuestion?.let { ListQuestionDialog(it, store, space?.spaceId, { send -> scope.launch { send() } }, onDone = { newQuestion = null }, onArchived = {}, onCleared = {}, onSpaceMade = { made -> selectSpace(made) }) }
     SignOutQuestion(settingsModel, settingsState)
+    // A bot the chat list does not have, as one of another Space, is "A bot".
+    computers?.BotQuestion { id -> state.list.botRow(id)?.let { ComputerAsker(id, it.name, it.color) } ?: ComputerAsker() }
     joining?.let { link ->
         val invites = remember { InviteLinksApi(session.appTransport()) }
         JoinQuestion(invites, link, onJoined = {

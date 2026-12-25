@@ -35,6 +35,7 @@ import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
 import com.nadi2.client.data.auth.SocialSignIn
+import com.nadi2.client.data.computer.BotComputer
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
@@ -44,6 +45,7 @@ import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.LocalServerHost
 import com.nadi2.client.ui.components.Nadi2Dialog
+import com.nadi2.client.ui.computers.LocalBotComputer
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.haptics.rememberHaptics
 import com.nadi2.client.ui.resources.Res
@@ -87,8 +89,12 @@ class Nadi2Environment(
     val shell: AppShell = AppShell(),
     /** The app's own updater, with the menu's way to ask it; null where a store updates the app. */
     val updates: UpdateMenuCheck? = null,
+    /** This computer for the bots of who is signed in; null where the app cannot offer one. */
+    computer: (SessionManager) -> BotComputer? = { null },
 ) {
     val session: SessionManager = SessionManager(SessionTokenStore(secureStore), browser, defaultConfig)
+
+    val computer: BotComputer? = computer(session)
 
     /** The theme and language chosen in Settings, kept in [preferences]. */
     val settings: AppSettingsStore = AppSettingsStore(preferences, systemLanguageTag())
@@ -122,6 +128,7 @@ fun Nadi2App(
         environment.sale,
         environment.shell,
         environment.updates,
+        environment.computer,
         menu,
     )
 }
@@ -140,6 +147,7 @@ fun Nadi2App(
     sale: PlanSale = PlanSale.None,
     shell: AppShell = remember { AppShell() },
     updates: UpdateMenuCheck? = null,
+    computer: BotComputer? = null,
     menu: @Composable () -> Unit = {},
 ) {
     LaunchedEffect(session) { session.restore() }
@@ -169,6 +177,7 @@ fun Nadi2App(
                                 CompositionLocalProvider(
                                     LocalAppShell provides shell,
                                     LocalAppUpdates provides updates?.updates,
+                                    LocalBotComputer provides computer,
                                     LocalServerHost provides s.config.host.takeIf { s.config.baseUrl.trimEnd('/') != Nadi2Config.DEFAULT_BASE_URL },
                                 ) {
                                     HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social)

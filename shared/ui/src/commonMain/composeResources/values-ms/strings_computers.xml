@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="computers_title">Komputer</string>
+    <string name="computers_this">Komputer ini</string>
+    <string name="computers_allow">Benarkan bot menggunakan komputer ini</string>
+    <string name="computers_allow_detail">Meliputi terminal, fail dan skrin sekali gus.</string>
+    <string name="computers_warning_title">Benarkan bot menggunakan komputer ini?</string>
+    <string name="computers_warning_all">Bot boleh menjalankan arahan, membaca dan mengubah fail, serta melihat dan mengawal skrin, tetikus dan papan kekunci.</string>
+    <string name="computers_warning_screen">Bot boleh melihat tetingkap aplikasi yang digunakannya, dan nama tetingkap lain yang terbuka.</string>
+    <string name="computers_warning_switch">Jika anda bertukar aplikasi semasa bot bekerja, bot mungkin mengklik atau menaip dalam aplikasi yang salah.</string>
+    <string name="computers_warning_screenshots">Tangkapan skrin aplikasi yang digunakan bot dihantar ke Nadi Bot.</string>
+    <string name="computers_warning_off">Anda boleh mematikannya pada bila-bila masa.</string>
+    <string name="computers_warning_accept">Saya faham risikonya</string>
+    <string name="computers_asks">%1$s mahu menggunakan komputer ini. Jika dibenarkan, semua bot anda boleh menggunakannya.</string>
+    <string name="computers_asks_unknown">Bot mahu menggunakan komputer ini. Jika dibenarkan, semua bot anda boleh menggunakannya.</string>
+    <string name="computers_asks_off">Jika anda membatalkannya, bot tidak boleh meminta lagi. Anda boleh mengubahnya pada bila-bila masa dalam Tetapan, Komputer.</string>
+    <string name="computers_warning_allow">Benarkan</string>
+    <string name="computers_permissions">Kebenaran Mac</string>
+    <string name="computers_screen_recording">Rakaman Skrin</string>
+    <string name="computers_screen_audio_recording">Rakaman Skrin &amp; Audio Sistem</string>
+    <string name="computers_screen_detail">Membolehkan bot melihat skrin.</string>
+    <string name="computers_screen_detail_reopen">Membolehkan bot melihat skrin. Anda mungkin perlu membuka semula Nadi Bot selepas membenarkannya.</string>
+    <string name="computers_accessibility">Kebolehcapaian</string>
+    <string name="computers_device_control">Kawalan Peranti dan Akses Data</string>
+    <string name="computers_accessibility_detail">Membolehkan bot mengawal tetikus dan papan kekunci.</string>
+    <string name="computers_open">Buka</string>
+    <string name="computers_allowed">Dibenarkan</string>
+    <string name="computers_needs_permissions">Bot boleh menggunakan terminal dan fail sekarang. Untuk menggunakan skrin, bot memerlukan kedua-dua kebenaran.</string>
+    <string name="computers_ready">Sedia. Bot boleh menggunakan terminal, fail dan skrin pada komputer ini.</string>
+    <string name="computers_offline">Tidak dapat menyambungkan komputer ini sekarang. Mencuba lagi…</string>
+    <string name="computers_verify_email">Sahkan e-mel anda untuk menyambungkan lebih banyak komputer.</string>
+    <string name="computers_too_many">Alih keluar satu komputer sebelum menambah yang lain.</string>
+</resources>

@@ -32,6 +32,7 @@ include(":shared:core")
 include(":shared:api")
 include(":shared:data")
 include(":shared:ui")
+include(":shared:computer")
 
 include(":apps:android")
 include(":apps:desktop")

@@ -9,6 +9,7 @@ plugins {
 
 dependencies {
     implementation(project(":shared:ui"))
+    implementation(project(":shared:computer"))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.kotlinx.coroutines.swing)
@@ -39,7 +40,7 @@ val desktopJvmArgs = listOf(
     emptyList()
 }
 
-// src/test holds only the screenshot harness and the demo run (renderScreenshots, runDemo), no tests.
+// src/test holds the screenshot harness and the demo run (renderScreenshots, runDemo), and a few tests of the shell.
 tasks.test {
     failOnNoDiscoveredTests = false
 }
@@ -140,6 +141,46 @@ if (System.getProperty("os.name").startsWith("Mac")) {
     }
 }
 
+// The program that sees and controls the screen, in Contents/Helpers, and the licences of what it is made of.
+// Both are copied in before the app is signed. The packager signs what is in the Java runtime and then the app,
+// so nothing would sign the helper with the app's own certificate: it is signed here, with whatever the app was,
+// and then the app again, as its signature covers what is inside it.
+if (System.getProperty("os.name").startsWith("Mac")) {
+    val macHelper = tasks.register<Sync>("macHelper") {
+        dependsOn(":shared:computer:helperNotices")
+        val made = project(":shared:computer").layout.projectDirectory
+        val target = if (System.getProperty("os.arch") == "aarch64") "aarch64-apple-darwin" else "x86_64-apple-darwin"
+        from(made.file("helper/target/$target/release/nadi2-computer-helper")) { into("Helpers") }
+        from(made.file("build/helper/computer-helper-notices.txt")) { into("Resources") }
+        into(layout.buildDirectory.dir("macHelper"))
+    }
+    val keychain = providers.gradleProperty("compose.desktop.mac.signing.keychain")
+    tasks.withType<AbstractJPackageTask>().configureEach {
+        if (targetFormat == TargetFormat.AppImage) {
+            inputs.files(macHelper)
+            for (folder in listOf("Helpers", "Resources")) freeArgs.addAll("--app-content", layout.buildDirectory.dir("macHelper/$folder").get().asFile.path)
+            val app = destinationDir.map { it.dir("${packageName.get()}.app").asFile }
+            val signingKeychain = keychain.orNull
+            doLast {
+                fun run(vararg command: String): String {
+                    val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+                    val said = process.inputStream.bufferedReader().readText()
+                    check(process.waitFor() == 0) { "${command.take(2).joinToString(" ")} failed: $said" }
+                    return said
+                }
+                val bundle = app.get().path
+                val signedBy = Regex("^Authority=(.+)$", RegexOption.MULTILINE).find(run("codesign", "--display", "--verbose=2", bundle))?.groupValues?.get(1)
+                // Without a certificate, as in a development build, the signature names nobody.
+                val how = if (signedBy == null) listOf("--sign", "-") else listOf("--sign", signedBy, "--timestamp", "--options", "runtime") + signingKeychain?.let { listOf("--keychain", it) }.orEmpty()
+                val sign = listOf("codesign", "--force") + how
+                run(*(sign + listOf("--identifier", "com.nadi2.desktop.computer-helper", "$bundle/Contents/Helpers/nadi2-computer-helper")).toTypedArray())
+                run(*(sign + listOf("--preserve-metadata=identifier,entitlements", bundle)).toTypedArray())
+                run("codesign", "--verify", "--strict", "--deep", bundle)
+            }
+        }
+    }
+}
+
 compose.desktop {
     application {
         mainClass = "com.nadi2.client.desktop.MainKt"
@@ -154,6 +195,8 @@ compose.desktop {
         nativeDistributions {
             // How each language and region writes dates; without it the packaged app knows only American English.
             modules("jdk.localedata")
+            // The line to the server over which bots use this computer.
+            modules("java.net.http")
             // macOS is the primary desktop target. Windows and Linux packages build from the same code.
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Nadi Bot"

@@ -54,6 +54,9 @@ class SessionManager(
 
     val state: StateFlow<SessionState> = mutableState.asStateFlow()
 
+    /** Runs first of all when the person signs out, before the server is asked, for what must not go on meanwhile. */
+    var onSigningOut: () -> Unit = {}
+
     /** Asks before what the person writes or says goes to an outside service. */
     val consent: AiConsent = AiConsent()
 
@@ -194,6 +197,7 @@ class SessionManager(
      */
     suspend fun signOut() {
         val signedIn = state.value as? SessionState.SignedIn ?: return
+        onSigningOut()
         withTimeoutOrNull(SIGN_OUT_TIMEOUT_MILLIS) { withAuth(signedIn.config) { it.signOut(signedIn.token) } }
         forget(signedIn.config)
     }
