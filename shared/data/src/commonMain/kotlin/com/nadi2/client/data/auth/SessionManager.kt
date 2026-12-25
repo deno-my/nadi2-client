@@ -57,6 +57,9 @@ class SessionManager(
     /** Runs first of all when the person signs out, before the server is asked, for what must not go on meanwhile. */
     var onSigningOut: () -> Unit = {}
 
+    /** Deletes what the device keeps of the account that is signed out, however that came about, before its token goes. */
+    var onForgetting: suspend () -> Unit = {}
+
     /** Asks before what the person writes or says goes to an outside service. */
     val consent: AiConsent = AiConsent()
 
@@ -304,6 +307,7 @@ class SessionManager(
     }
 
     private suspend fun forget(config: Nadi2Config) {
+        guard { onForgetting() }
         guard { tokens.clearToken(config) }
         mutableState.value = signedOut(config)
     }

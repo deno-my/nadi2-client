@@ -19,6 +19,7 @@ import com.nadi2.client.data.bots.BotChanges
 import com.nadi2.client.data.bots.SectionChange
 import com.nadi2.client.data.chats.ChatList.Companion.oneLine
 import com.nadi2.client.data.notify.ChatAlert
+import com.nadi2.client.data.offline.KeptList
 import com.nadi2.client.data.spaces.AppApiSpaces
 import com.nadi2.client.data.spaces.SpacesApi
 import com.nadi2.client.data.serverRoutes
@@ -55,6 +56,8 @@ data class ChatListState(
     val list: ChatList = ChatList.EMPTY,
     /** True until the first answer (or failure) of `GET /spaces`. */
     val loading: Boolean = true,
+    /** The device is looking for the list it keeps, which takes a moment not worth a word. */
+    val opening: Boolean = false,
     /** True while a refresh the person asked for (pull to refresh) is running. */
     val refreshing: Boolean = false,
     /** The last load failed for a reason other than the connection; shown with Try again. */
@@ -96,14 +99,16 @@ data class ExportedChat(val fileName: String, val markdown: String)
  *
  * @param transportIn The App API acting in the space with that id, or in the one the session opened for null.
  * @param onSessionRefused Called when the server refuses the session, so the app can sign out.
+ * @param kept The list the device keeps: it shows first, until the server answers.
  */
 class ChatListStore(
     private val transportIn: (String?) -> AppApiTransport,
     private val scope: CoroutineScope,
     private val onSessionRefused: suspend () -> Unit = {},
     private val refreshDebounceMillis: Long = 300,
+    private val kept: KeptList? = null,
 ) {
-    private val mutableState = MutableStateFlow(ChatListState())
+    private val mutableState = MutableStateFlow(ChatListState(opening = kept != null))
     private val mutableAlerts = MutableSharedFlow<ChatAlert>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val loadLock = Mutex()
     private val sendLock = Mutex()
@@ -137,7 +142,20 @@ class ChatListStore(
         serverRoutes(transport(null))?.let {
             mutableRoutes.value = it
             routesKnown = true
+            kept?.routes(it.map { route -> route.name })
         }
+    }
+
+    /** Shows the list the device keeps, before the server is asked. */
+    private suspend fun showKept() {
+        val last = kept?.open()
+        if (last != null && state.value.loading) {
+            serverList = ChatList.from(last.list)
+            last.questions.forEach { (botId, read) -> questions[botId] = read.first?.let { Instant.parseOrNull(it) } to read.second }
+            if (!routesKnown) mutableRoutes.value = last.routes.mapNotNullTo(HashSet()) { name -> ServerRoute.entries.firstOrNull { it.name == name } }
+            showList()
+        }
+        mutableState.update { it.copy(opening = false) }
     }
 
     /** The server's chat alerts (a bot replied, failed or needs help) as they arrive, for system notifications. */
@@ -313,6 +331,8 @@ class ChatListStore(
             questions[row.id] = row.updatedAt to questionOf(thread.messages.map { it.toChatMessage() })
         }
         loadLock.withLock { showList() }
+        val shown = serverList.spaces.flatMapTo(HashSet()) { space -> space.rows.map { it.id } }
+        kept?.questions(questions.filterKeys { it in shown })
     }
 
     /**
@@ -332,6 +352,7 @@ class ChatListStore(
                 showList()
                 mutableState.update { it.copy(loading = false, refreshing = false, error = null) }
                 notice.requestAnswered()
+                kept?.loaded(result.value, serverList.spaces.flatMap { it.rows })
                 scope.launch { readQuestions() }
             }
             is Nadi2Result.Failure -> {
@@ -376,6 +397,7 @@ class ChatListStore(
     fun start() {
         if (watchJob?.isActive == true) return
         watchJob = scope.launch {
+            if (state.value.opening) showKept()
             launch { refresh() }
             launch { loadRoutes() }
             var connectedBefore = false

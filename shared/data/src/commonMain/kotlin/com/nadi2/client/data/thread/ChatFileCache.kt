@@ -18,6 +18,9 @@ interface FileCacheDisk {
     /** Starts writing [key]; nothing shows under [find] until [CacheWrite.commit]. */
     fun begin(key: String): CacheWrite
 
+    /** The same for a file made here to be handed on, such as an exported chat, which is no file of the chats. */
+    fun beginPassing(key: String): CacheWrite = begin(key)
+
     /** The bytes of a stored file, or null when it cannot be read. */
     fun read(path: String): ByteArray?
 
@@ -62,7 +65,11 @@ class ChatFileCache(
         val lock = locksLock.withLock { locks.getOrPut(artifactId) { Mutex() } }
         return lock.withLock {
             disk.find(artifactId)?.let { return@withLock Nadi2Result.Success(it) }
-            val write = disk.begin(artifactId)
+            val write = try {
+                disk.begin(artifactId)
+            } catch (e: Exception) {
+                return@withLock Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.FILE_NOT_SAVED))
+            }
             val result = try {
                 fetch(artifactId, source) { bytes, count -> write.write(bytes, count) }
             } catch (e: Throwable) {
@@ -71,10 +78,13 @@ class ChatFileCache(
                 return@withLock Nadi2Result.Failure(Nadi2Error.Unexpected(e.message ?: AppMessages.FILE_NOT_SAVED))
             }
             when (result) {
-                is Nadi2Result.Success -> {
+                is Nadi2Result.Success -> try {
                     val path = write.commit()
                     disk.trim(maxBytes)
                     Nadi2Result.Success(path)
+                } catch (e: Exception) {
+                    write.abort()
+                    Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.FILE_NOT_SAVED))
                 }
                 is Nadi2Result.Failure -> {
                     write.abort()
@@ -90,7 +100,7 @@ class ChatFileCache(
     /** Stores a file made in the app, such as an exported chat, and answers where it is. */
     fun store(key: String, bytes: ByteArray): String {
         require(isCacheKey(key))
-        return disk.begin(key).run {
+        return disk.beginPassing(key).run {
             write(bytes, bytes.size)
             commit()
         }

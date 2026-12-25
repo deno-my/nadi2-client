@@ -21,6 +21,8 @@ import com.nadi2.client.data.OfflineNotice
 import com.nadi2.client.data.answered
 import com.nadi2.client.data.artifacts.ArtifactsApi
 import com.nadi2.client.data.bots.isLogoAvatarSet
+import com.nadi2.client.data.offline.KeptChat
+import com.nadi2.client.data.offline.KeptLook
 import com.nadi2.client.data.onboarding.OnboardingApi
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
@@ -28,6 +30,7 @@ import com.nadi2.client.core.map
 import com.nadi2.client.core.secureRandomBytes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
@@ -138,6 +141,8 @@ data class ThreadState(
     val messages: List<ChatMessage> = emptyList(),
     /** True until the first load answers. */
     val loading: Boolean = true,
+    /** The device is looking for the messages it keeps, which takes a moment not worth a word. */
+    val opening: Boolean = false,
     val loadingOlder: Boolean = false,
     /** Older messages did not load for lack of a network. They are asked for again by themselves once the server is reached. */
     val olderWaits: Boolean = false,
@@ -238,6 +243,7 @@ data class ThreadState(
  * @param readOnly An archived chat: it is loaded, but not followed or marked read, which the server refuses.
  * @param files The composer's files, sent with the next message; null where attaching is off.
  * @param onboarding Answers the first bot's question; null where no card takes an answer.
+ * @param kept What the device keeps of the chat: it shows first, until the server answers.
  */
 class ThreadStore(
     private val api: Nadi2AppApi,
@@ -252,8 +258,9 @@ class ThreadStore(
     private val reactions: Boolean = false,
     /** Takes the answers to a helper at work; without it they go to the bot. */
     private val chat: ChatApi? = null,
+    private val kept: KeptChat? = null,
 ) {
-    private val mutableState = MutableStateFlow(ThreadState())
+    private val mutableState = MutableStateFlow(ThreadState(opening = kept != null))
     private val loadLock = Mutex()
     private var olderCursor: Long? = null
 
@@ -292,6 +299,13 @@ class ThreadStore(
     }
     private var again: Job? = null
 
+    /** The ids of the messages shown from the device, until the server has given them again. Secrets are missing from these. */
+    private val unconfirmed = HashSet<String>()
+    private var confirming: Job? = null
+
+    /** What the device was last told of the chat's looks. */
+    private var keptLook: KeptLook? = null
+
     val state: StateFlow<ThreadState> = mutableState.asStateFlow()
 
     private val mutableDone = MutableSharedFlow<Unit>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -312,6 +326,7 @@ class ThreadStore(
             scope.launch { api.me().getOrNull()?.userId?.let { me -> mutableState.update { it.copy(userId = me) } } }
         }
         job = scope.launch {
+            if (state.value.opening) showKept()
             // Opened again: what came while it was away, and where that starts.
             if (cursor != null) {
                 readBoundaryKnown = false
@@ -333,6 +348,9 @@ class ThreadStore(
         job?.cancel()
         job = null
         again?.cancel()
+        confirming?.cancel()
+        // What was not made sure of is asked for again when the chat is next opened.
+        if (unconfirmed.isEmpty()) cursor?.let { kept?.left(it) }
         mutableState.update { it.copy(live = false, trying = false) }
     }
 
@@ -351,6 +369,75 @@ class ThreadStore(
     fun online() {
         reconnect()
         sendUnsent()
+    }
+
+    /** Shows what the device keeps, before the server is asked. */
+    private suspend fun showKept() {
+        val page = kept?.open()
+        if (page == null || cursor != null) return mutableState.update { it.copy(opening = false) }
+        page.messages.mapTo(unconfirmed) { it.id }
+        olderCursor = page.messages.first().seq.takeIf { page.older }
+        val look = page.look
+        mutableState.update { s ->
+            s.copy(
+                messages = sortForShow(page.messages + s.messages),
+                opening = false,
+                hasOlder = page.older,
+                members = look.members.map { ChatMember(it.botId, it.name, it.color, it.logo) },
+                runs = look.waiting.map { LiveRun(it.runId, it.botId, waiting = true, userId = it.userId, routineName = it.routineName) },
+                failures = look.failures.map { RunFailure(it.runId, it.botId, it.message, it.retryable) },
+                runTriggers = look.triggers,
+                userId = s.userId ?: page.userId?.ifEmpty { null },
+            )
+        }
+    }
+
+    /**
+     * Reads the pages before [from], until every message shown from the device was given by the
+     * server again and the device has what it keeps ([wanted]).
+     */
+    private fun confirm(from: Long?, wanted: Deferred<Boolean?>?) {
+        val kept = kept ?: return
+        confirming?.cancel()
+        confirming = scope.launch {
+            var before = from
+            var wants = wanted?.await() == true
+            while (wants || unconfirmed.isNotEmpty()) {
+                val at = before ?: return@launch
+                val page = api.threadsMessages(botId = target.botId, groupId = target.groupId, before = at).getOrNull() ?: return@launch
+                confirmed(at, page)
+                if (wants) wants = kept.loadedOlder(at, page).await() == true
+                before = page.olderCursor
+                if (unconfirmed.isEmpty()) delay(CONFIRM_PAUSE_MILLIS)
+            }
+        }
+    }
+
+    /** The server's [page] of the messages before [before] takes the place of what the device had of them. */
+    private fun confirmed(before: Long, page: ThreadsMessagesResponse) {
+        val shown = state.value.messages
+        val loaded = page.messages.map { it.toChatMessage() }
+        val from = loaded.firstOrNull()?.seq ?: before
+        val ids = loaded.mapTo(HashSet()) { it.id }
+        val gone = shown.filter { it.id in unconfirmed && it.id !in ids && it.seq < before && (it.seq >= from || page.olderCursor == null) }.mapTo(HashSet()) { it.id }
+        val oldest = shown.filter { it.delivery == Delivery.SENT && it.id !in gone }.minOfOrNull { it.seq } ?: before
+        unconfirmed -= ids
+        unconfirmed -= gone
+        // Those before the oldest shown wait until they are asked for.
+        mutableState.update { s -> s.copy(messages = merge(loaded.filter { it.seq >= oldest }, s.messages.filter { it.id !in gone }, keepOlderThan = null)) }
+        if (from <= oldest || page.olderCursor == null) {
+            olderCursor = oldest.takeIf { page.olderCursor != null || from < oldest }
+            mutableState.update { it.copy(hasOlder = olderCursor != null) }
+        }
+    }
+
+    /** Tells the device how the chat looks besides its messages, when that has changed. */
+    private fun keepLook() {
+        if (kept == null || cursor == null) return
+        val look = lookOf(state.value)
+        if (look == keptLook) return
+        if (keptLook != null) kept.looks(look)
+        keptLook = look
     }
 
     private fun loadSoon() {
@@ -378,7 +465,6 @@ class ThreadStore(
             is Nadi2Result.Success -> {
                 val thread = result.value
                 if (cursor == null || thread.cursor > cursor!!) cursor = thread.cursor
-                if (!readsBackFrom(thread.messages.firstOrNull()?.seq)) olderCursor = thread.olderCursor
                 threadId = thread.threadId
                 val (atWork, stored) = thread.messages.partition { LiveHelper.isLive(it.id) }
                 val (live, saved) = stored.partition { LiveRow.isLive(it.id) }
@@ -389,19 +475,25 @@ class ThreadStore(
                 val waits = waitsOf(loaded, thread)
                 // One that ended while the events were read stays ended.
                 val active = thread.activeRuns.orEmpty().filter { it.status in ACTIVE && it.id !in endedRuns }
+                val first = loaded.firstOrNull()?.seq
+                val fromDevice = state.value.messages.filter { m -> m.id in unconfirmed && loaded.none { it.id == m.id } }
+                val (older, deleted) = fromDevice.partition { first != null && thread.olderCursor != null && it.seq < first }
+                val gone = deleted.mapTo(HashSet()) { it.id }
+                if (older.isNotEmpty()) olderCursor = older.minOf { it.seq } else if (!readsBackFrom(thread.messages.firstOrNull()?.seq)) olderCursor = thread.olderCursor
                 mutableState.update { s ->
-                    val known = s.messages.mapTo(HashSet()) { it.id }
+                    val known = s.messages.mapTo(HashSet()) { it.id }.apply { removeAll(unconfirmed) }
                     // One the stream told of since is ahead of this answer; any other the server left out is over.
                     val told = liveHelpers.mapTo(HashSet()) { it.message.id }
                     s.copy(
                         helpers = liveHelpers.fold(s.helpers.filter { it.message.id in told || it.heardSeq > thread.cursor }) { all, next -> all.with(next) }.without(loaded),
                         messages = sortForShow(
-                            merge(loaded, s.messages, keepOlderThan = loaded.firstOrNull()?.seq).map { m ->
+                            merge(loaded, s.messages, keepOlderThan = first).filter { it.id !in gone }.map { m ->
                                 val placed = waits[m.id]?.let { m.waited(it, known = m.id in known) } ?: m
                                 if (placed.queued && placed.delivery == Delivery.SENT && active.none { it.id in placed.sentDuring }) placed.copy(queued = false) else placed
                             },
                         ),
                         loading = false,
+                        opening = false,
                         hasOlder = olderCursor != null,
                         error = null,
                         members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color, isLogoAvatarSet(it.avatarSet)) },
@@ -416,7 +508,12 @@ class ThreadStore(
                         runTriggers = s.runTriggers + (listOfNotNull(thread.run?.let { it.id to it.trigger }) + thread.activeRuns.orEmpty().map { it.id to it.trigger }),
                     )
                 }
+                unconfirmed -= gone
+                unconfirmed -= loaded.mapTo(HashSet()) { it.id }
                 notice.requestAnswered()
+                confirm(thread.olderCursor, kept?.loaded(thread))
+                keptLook = null
+                keepLook()
                 if (state.value.olderWaits) scope.launch { loadOlder() }
                 sendUnsent()
                 learnUser()
@@ -431,7 +528,7 @@ class ThreadStore(
      * missing between the two: the next older page is then still the one before the oldest shown.
      */
     private fun readsBackFrom(first: Long?): Boolean {
-        val shown = state.value.messages.filter { it.delivery == Delivery.SENT }
+        val shown = state.value.messages.filter { it.delivery == Delivery.SENT && it.id !in unconfirmed }
         if (first == null || shown.isEmpty()) return false
         return shown.minOf { it.seq } < first && shown.maxOf { it.seq } >= first - 1
     }
@@ -443,7 +540,7 @@ class ThreadStore(
      */
     private suspend fun waitsOf(loaded: List<ChatMessage>, thread: ThreadsGetResponse): Map<String, MessageWait> {
         if (readOnly) return emptyMap()
-        val shown = state.value.messages.associateBy { it.id }
+        val shown = state.value.messages.filter { it.id !in unconfirmed }.associateBy { it.id }
         val asked = sentToWorkingRuns(loaded, thread.activeRuns.orEmpty()).filter { m -> shown[m.id]?.queued != false }
         if (asked.isEmpty()) return emptyMap()
         val events = ArrayList<ThreadsSubscribeEvent>()
@@ -505,8 +602,10 @@ class ThreadStore(
     suspend fun loadOlder() {
         val before = olderCursor ?: return
         if (state.value.loadingOlder) return
-        mutableState.update { it.copy(loadingOlder = true, olderWaits = it.olderWaits || it.offline) }
+        mutableState.update { it.copy(loadingOlder = true) }
         try {
+            if (showKeptOlder(before)) return
+            mutableState.update { it.copy(olderWaits = it.olderWaits || it.offline) }
             when (val result = answered { api.threadsMessages(botId = target.botId, groupId = target.groupId, before = before) }) {
                 is Nadi2Result.Success -> {
                     // Cleared meanwhile: these messages are gone.
@@ -526,6 +625,22 @@ class ThreadStore(
             // Also when the screen that asked is gone, or nothing older would load again.
             mutableState.update { it.copy(loadingOlder = false) }
         }
+    }
+
+    /** The same from the device, at once and without a network. Answers whether it had any; the server's copies then take their place. */
+    private suspend fun showKeptOlder(before: Long): Boolean {
+        val page = kept?.older(before) ?: return false
+        // Cleared meanwhile, or gone on from elsewhere.
+        if (olderCursor != before) return true
+        val known = state.value.messages.mapTo(HashSet()) { it.id }
+        val older = page.messages.filter { it.id !in known }
+        if (older.isEmpty()) return false
+        older.mapTo(unconfirmed) { it.id }
+        olderCursor = older.first().seq.takeIf { page.older }
+        mutableState.update { s -> s.copy(messages = merge(older, s.messages, keepOlderThan = null), hasOlder = page.older) }
+        // One that is reading back already comes to these too.
+        if (cursor != null && confirming?.isActive != true) confirm(before, null)
+        return true
     }
 
     /**
@@ -633,6 +748,7 @@ class ThreadStore(
                         failures = if (message.role == MessageRole.USER) emptyList() else s.failures,
                     )
                 }
+                kept?.happened(event, message.seq)
                 if (state.value.runs.any { it.justSaved }) settleSaved()
                 if (message.role == MessageRole.BOT) scheduleRead()
                 if (message.replyToMessageId != null && state.value.pendingReactions.isNotEmpty()) settleReactions()
@@ -646,6 +762,7 @@ class ThreadStore(
                 mutableState.update { s ->
                     s.copy(messages = s.messages.map { if (it.id == id) it.copy(parts = parts, blocks = facts) else it })
                 }
+                kept?.happened(event, null)
             }
             "run.started", "run.waiting_input", "computer.takeover.requested" -> {
                 val runId = event.runId ?: return
@@ -763,14 +880,19 @@ class ThreadStore(
                 if ((payload["removed"] as? JsonPrimitive)?.booleanOrNull != true) return
                 val id = payload.string("messageId") ?: return
                 mutableState.update { s -> s.copy(messages = s.messages.filter { it.id != id }) }
+                kept?.happened(event, null)
                 settleReactions()
             }
             "thread.cleared" -> {
                 mutableState.update { it.copy(messages = it.messages.filter { m -> m.delivery != Delivery.SENT }, helpers = emptyList(), hasOlder = false, olderWaits = false) }
                 olderCursor = null
+                confirming?.cancel()
+                unconfirmed.clear()
+                kept?.happened(event, null)
             }
         }
         cursor = maxOf(cursor ?: event.seq, event.seq)
+        keepLook()
     }
 
     /**
@@ -1235,6 +1357,27 @@ class ThreadStore(
         /** How long after its message is saved a reply may take to end. */
         const val SAVED_ENDS_MILLIS = 1_000L
 
+        /** The pause between two pages read only to make sure of what the device keeps. */
+        const val CONFIRM_PAUSE_MILLIS = 400L
+
+        /** How many runs the device remembers the start of. */
+        private const val KEPT_TRIGGERS = 60
+
+        private fun lookOf(state: ThreadState) = KeptLook(
+            members = state.members.map { KeptLook.Member(it.botId, it.name, it.color, it.logoAvatar) },
+            waiting = state.runs.filter { it.waiting }.map { KeptLook.Run(it.runId, it.botId, it.userId, it.routineName) },
+            failures = state.failures.map { KeptLook.Failure(it.runId, it.botId, it.message, it.retryable) },
+            triggers = state.runTriggers.entries.toList().takeLast(KEPT_TRIGGERS).associate { it.key to it.value },
+        )
+
+        /** How a chat nobody has open looks besides its messages. */
+        fun lookOf(thread: ThreadsGetResponse) = KeptLook(
+            members = thread.members.orEmpty().map { KeptLook.Member(it.botId, it.name, it.color, isLogoAvatarSet(it.avatarSet)) },
+            waiting = thread.activeRuns.orEmpty().filter { it.status in WAITING }.map { run -> KeptLook.Run(run.id, run.botId, run.userId, run.routineName.takeIf { run.trigger == ROUTINE }) },
+            failures = listOfNotNull(thread.run?.takeIf { it.status == "failed" }?.let { KeptLook.Failure(it.id, it.botId, it.error ?: FAILED_REPLY, it.retryable == true) }),
+            triggers = (listOfNotNull(thread.run?.let { it.id to it.trigger }) + thread.activeRuns.orEmpty().map { it.id to it.trigger }).toMap(),
+        )
+
         /** Stopped until the person answers, or does something at the bot's computer. */
         val WAITING = setOf("waiting_input", "waiting_takeover")
 
@@ -1406,5 +1549,5 @@ class ThreadStore(
 internal fun ThreadsGetResponse.MessagesItem.toChatMessage() =
     ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) })
 
-private fun ThreadsMessagesResponse.MessagesItem.toChatMessage() =
+internal fun ThreadsMessagesResponse.MessagesItem.toChatMessage() =
     ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) })

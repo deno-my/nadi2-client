@@ -4,6 +4,7 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
+import com.nadi2.client.data.offline.KeptValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,7 +50,7 @@ data class SidebarPinsState(
 }
 
 /** The pinned pages of one Space. A change shows at once and is put back when the server refuses it. */
-class SidebarPinsStore(private val api: SidebarPinsApi) {
+class SidebarPinsStore(private val api: SidebarPinsApi, private val kept: KeptValue? = null) {
     private val mutableState = MutableStateFlow(SidebarPinsState())
     val state: StateFlow<SidebarPinsState> = mutableState.asStateFlow()
 
@@ -59,9 +60,17 @@ class SidebarPinsStore(private val api: SidebarPinsApi) {
     /** Reads the pins again. A list that cannot be read keeps what it showed. */
     suspend fun load() = lock.withLock { read() }
 
+    /** Shows the pins the device keeps until the server has given them. */
+    suspend fun showKept() {
+        val pages = kept?.read(ListSerializer(PinnedPage.serializer())) ?: return
+        mutableState.update { if (it.loaded) it else it.copy(pages = pages) }
+    }
+
     private suspend fun read() {
         val read = api.list()
-        if (read is Nadi2Result.Success) mutableState.update { s -> s.copy(pages = read.value.mapNotNull { it.page }, loaded = true) }
+        if (read !is Nadi2Result.Success) return
+        mutableState.update { s -> s.copy(pages = read.value.mapNotNull { it.page }, loaded = true) }
+        kept?.keep(ListSerializer(PinnedPage.serializer()), state.value.pages)
     }
 
     /** Pins [page] or takes it off. Returns whether the server did. */
