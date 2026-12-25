@@ -40,6 +40,8 @@ import com.nadi2.client.ui.notify.MacNotifications
 import com.nadi2.client.ui.toCommand
 import java.io.File
 import java.util.prefs.Preferences
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 
 /**
  * The real desktop app in a window, signed in to [FakeNadi2Server] with the screenshot harness's
@@ -58,6 +60,7 @@ import java.util.prefs.Preferences
  * NADI2_DEMO_WRITES=between has a bot write the start of its reply between two of its tools.
  * NADI2_DEMO_SPACE is the space shown last on this device, such as one the person has since left.
  * NADI2_DEMO_UPLOADS=hold keeps every upload from ending.
+ * NADI2_DEMO_LINK is a `nadi2://` link to open once the app is there, such as `nadi2://page?pageId=page-penang`.
  * NADI2_DEMO_STEPS names a file whose lines work the window, for screenshots (see [followSteps]).
  *
  * Dev only: this file is in the test source set, so it is not in the app's classpath or in any
@@ -83,6 +86,7 @@ fun main() {
     server.writesBetween = System.getenv("NADI2_DEMO_WRITES") == "between"
     server.holdsUploads = System.getenv("NADI2_DEMO_UPLOADS") == "hold"
     System.getenv("NADI2_DEMO_PACE")?.toLongOrNull()?.let { server.workPace = it }
+    server.pages.onAsked = { path, body -> println("Page: $path $body") }
     val session = server.session(signedIn = start == null)
     println("Nadi Bot demo: made-up data from an in-memory server, nothing goes over the network.")
     val preferences = System.getenv("NADI2_DEMO_PREFS_NODE")?.takeIf { it.isNotBlank() }
@@ -124,6 +128,11 @@ fun main() {
         window.Content("${AppInfo.NAME} (demo data)") {
             LaunchedEffect(Unit) { if (System.getenv("NADI2_DEMO_STEPS") != null) commands.commands.collect { println("Command: $it") } }
             LaunchedEffect(Unit) { System.getenv("NADI2_DEMO_STEPS")?.takeIf { it.isNotBlank() }?.let { followSteps(this@Content.window, File(it), notifier) } }
+            LaunchedEffect(Unit) {
+                val link = System.getenv("NADI2_DEMO_LINK") ?: return@LaunchedEffect
+                delay(3.seconds)
+                commands.openLink(link)
+            }
             // Signing out shows the sign-in screen with the fake server's sign-in options.
             Nadi2App(session, browserSignInAvailable = false, social = DemoSocial, sale = PlanSale.Browser, preferences = preferences, notifications = AppNotifications(window.active, notifier), commands = commands, shell = shell, updates = updates, menu = {
                 AppMenuBar(commands, window, updates)

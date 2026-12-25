@@ -105,6 +105,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     @Volatile
     var sideThread: String = """{"threadId":"side-1","cursor":0,"olderCursor":null,"messages":[]}"""
     val chatFiles = FakeChatFiles()
+    val pages = FakePages()
     val threadsServed = AtomicInteger()
     val spacesServed = AtomicInteger()
     val live = AtomicInteger()
@@ -113,6 +114,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
 
     fun reset() {
         chatFiles.reset()
+        pages.reset()
         thread = null
         unreadAfterSeq = null
         sideChats = "[]"
@@ -270,6 +272,11 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
             }
             chatFiles.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            if (Showcase.pageMode == null) {
+                val path = request.url.encodedPath.removePrefix("/api/app/")
+                if (path.startsWith("pages/") && path.endsWith("/source/events")) return@addHandler respond(io.ktor.utils.io.ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                pages.answer(path, request.method.value == "POST", bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            }
             chatFiles.picture(request.url.encodedPath.removePrefix("/api/app/files/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png")) }
             voice.answer(request.url.encodedPath.removePrefix("/api/app/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             val space = request.headers["x-nadi2-space-id"]
