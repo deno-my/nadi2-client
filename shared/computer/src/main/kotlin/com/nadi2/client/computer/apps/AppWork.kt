@@ -2,8 +2,10 @@ package com.nadi2.client.computer.apps
 
 import com.nadi2.client.data.computer.AppQuestion
 import java.time.DateTimeException
+import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -99,8 +101,9 @@ internal fun <T> JsonElement.strictly(what: DeserializationStrategy<T>): T = try
     refuse()
 }
 
-internal fun instant(text: String): java.time.Instant = try {
-    OffsetDateTime.parse(text).toInstant()
+/** Its text always has seconds, which a request can leave out, and no more of them than the helper reads. */
+internal fun instant(text: String): Instant = try {
+    OffsetDateTime.parse(text).toInstant().truncatedTo(ChronoUnit.MILLIS)
 } catch (_: DateTimeException) {
     refuse()
 }

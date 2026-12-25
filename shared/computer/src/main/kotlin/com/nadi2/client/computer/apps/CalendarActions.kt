@@ -8,6 +8,7 @@ import java.time.DateTimeException
 import java.time.Duration
 import java.time.LocalDate
 import kotlin.time.toKotlinInstant
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -49,12 +50,11 @@ internal val CALENDAR_ACTIONS = mapOf(
     },
     "create_calendar_event" to AppAction("calendar", writes = true) {
         input.only("calendar", "event")
-        val event = input.part("event").strictly(EventDraft.serializer()).let { it.copy(title = it.title.trim()) }
-        check(event)
+        val event = input.part("event").strictly(EventDraft.serializer()).checked()
         val calendar = calendar()
         if (!calendar.writable) refuse(DENIED)
         ask(AppQuestion.AddEvent(calendar.place(), event))
-        val wanted = fields("target" to calendar.target("calendarId"), "event" to JsonObject(input.part("event") + ("title" to JsonPrimitive(event.title))))
+        val wanted = fields("target" to calendar.target("calendarId"), "event" to Json.encodeToJsonElement(EventDraft.serializer(), event))
         ({ made(change("create-event", wanted), "calendar", input.part("calendar")) })
     },
 )
@@ -81,14 +81,14 @@ internal val REMINDER_ACTIONS = mapOf(
         input.only("list", "title", "notes", "due")
         val title = input.words("title", MOST_TITLE)
         val notes = input.optional("notes", MOST_NOTES)
-        val due = input["due"]?.strictly(ReminderDue.serializer())?.also {
-            instant(it.at)
+        val due = input["due"]?.strictly(ReminderDue.serializer())?.let {
             checkZone(it.timeZone)
+            it.copy(at = instant(it.at).toString())
         }
         val list = list()
         if (!list.writable) refuse(DENIED)
         ask(AppQuestion.AddReminder(list.place(), title, notes, due))
-        ({ made(change("create-reminder", fields("target" to list.target("listId"), "title" to title, "notes" to notes, "due" to input["due"])), "list", input.part("list")) })
+        ({ made(change("create-reminder", fields("target" to list.target("listId"), "title" to title, "notes" to notes, "due" to due?.let { Json.encodeToJsonElement(ReminderDue.serializer(), it) })), "list", input.part("list")) })
     },
     "complete_reminder" to AppAction("reminders", writes = true) {
         input.only("list", "reminderId")
@@ -106,14 +106,16 @@ internal val REMINDER_ACTIONS = mapOf(
     },
 )
 
-private fun check(event: EventDraft) {
+/** As it is shown and added. */
+private fun EventDraft.checked(): EventDraft {
+    val event = copy(title = title.trim(), timing = if (timing.allDay) timing else timing.copy(start = instant(timing.start).toString(), end = instant(timing.end).toString()))
     val timing = event.timing
     checkZone(timing.timeZone)
     val follows = if (timing.allDay) day(timing.start) < day(timing.end) else instant(timing.start) < instant(timing.end)
     val repeat = event.recurrence
     val repeats = repeat == null || repeat.frequency in setOf("daily", "weekly") && repeat.interval in 1..99 && (repeat.count ?: 2) in 2..999
     val fits = event.title.length in 1..MOST_TITLE && (event.location?.length ?: 0) <= 500 && (event.notes?.length ?: 0) <= MOST_NOTES
-    if (!follows || !repeats || !fits) refuse()
+    return if (follows && repeats && fits) event else refuse()
 }
 
 private fun day(text: String): LocalDate = try {

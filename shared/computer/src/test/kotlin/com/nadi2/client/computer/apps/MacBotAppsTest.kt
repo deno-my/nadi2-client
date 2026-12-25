@@ -257,6 +257,11 @@ class MacBotAppsTest {
         assertEquals(json("""{"status":"ok","data":{"id":"e9","calendar":$named}}"""), ask("create_calendar_event", everyAction.getValue("create_calendar_event")))
         assertEquals("Dentist", (asked.single() as AppQuestion.AddEvent).event.title)
         assertEquals(1, commands().count { it == "calendar create-event" })
+        // The time may come without seconds, which the helper does not read.
+        assertEquals("ok", status("create_calendar_event", everyAction.getValue("create_calendar_event").replace(":00:00+08:00", ":00+08:00")))
+        val timing = """{"allDay":false,"start":"2027-01-10T01:00:00Z","end":"2027-01-10T02:00:00Z","timeZone":"Asia/Kuala_Lumpur"}"""
+        assertEquals(json("""{"title":"Dentist","timing":$timing}"""), told.last().second["event"])
+        assertEquals("2027-01-10T01:00:00Z", (asked.single() as AppQuestion.AddEvent).event.timing.start)
         assertEquals("denied", status("create_calendar_event", everyAction.getValue("create_calendar_event").replace("c1", "c2")))
         assertTrue(asked.isEmpty())
         // Nothing the question would not show goes on.
