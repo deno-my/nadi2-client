@@ -82,6 +82,7 @@ import com.nadi2.client.data.billing.creditBalance
 import com.nadi2.client.data.bots.AppApiBotRepository
 import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.data.bots.AvatarDesigner
+import com.nadi2.client.data.bots.BotAccessApi
 import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
@@ -95,7 +96,7 @@ import com.nadi2.client.data.chats.SpaceOrganization
 import com.nadi2.client.data.computers.ComputersApi
 import com.nadi2.client.data.links.AppLink
 import com.nadi2.client.data.links.AppPlace
-import com.nadi2.client.data.links.LinkPreference
+import com.nadi2.client.data.links.NewerChatSwitches
 import com.nadi2.client.data.links.TrustedLinks
 import com.nadi2.client.data.models.AppApiModelRoles
 import com.nadi2.client.data.models.AppApiProviderRepository
@@ -223,7 +224,10 @@ import com.nadi2.client.ui.video.VideoLayer
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -468,8 +472,8 @@ private fun HomeContent(
             server = signedIn.config.host,
             loadAccount = {
                 val inSeveral = (session.appApi().organizationsList() as? Nadi2Result.Success)?.value?.organizations.orEmpty().size > 1
-                val openLinks = LinkPreference(session.appTransport()).openAll()
-                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, id = it.userId, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies, chat.notificationSounds, chat.unifiedInbox.takeIf { inSeveral }, openLinks) }) }
+                val newer = NewerChatSwitches(session.appTransport()).read()
+                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, id = it.userId, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies, chat.notificationSounds, chat.unifiedInbox.takeIf { inSeveral }, newer.openLinks, newer.shortReplies) }) }
             },
             signOut = { session.signOut() },
             saveZone = { zone ->
@@ -478,7 +482,8 @@ private fun HomeContent(
                 saved
             },
             saveChat = { change ->
-                change.openLinks?.let { LinkPreference(session.appTransport()).save(it) } ?: saveChatSwitches(session, change)
+                val newer = NewerChatSwitches(session.appTransport())
+                change.openLinks?.let { newer.saveOpenLinks(it) } ?: change.shortReplies?.let { newer.saveShortReplies(it) } ?: saveChatSwitches(session, change)
             },
             loadCustomStyle = {
                 serverRoutes(session.appTransport())?.contains(ServerRoute.AVATAR_DESIGNER) == true &&
@@ -593,7 +598,7 @@ private fun HomeContent(
         val spaces = HashMap<String?, BotRepository>();
         { space: String? -> spaces.getOrPut(space) { AppApiBotRepository(session.appTransport { space }) } }
     }
-    val spaceModels = viewModel(key = "space-models") {
+    val spaceModelsIn: (CoroutineScope?) -> SpaceModelsViewModel = { own ->
         SpaceModelsViewModel(
             loadCatalog = { botsIn(it).models() },
             loadOwnModels = { space ->
@@ -604,8 +609,10 @@ private fun HomeContent(
             clearModel = { space, botId -> botsIn(space).saveModels(botId, BotModels(main = null)) },
             rolesIn = { space -> AppApiModelRoles(session.appTransport { space }) },
             onMainChanged = { for (space in store.state.value.list.spaces.map { it.spaceId } + null) botsIn(space).mainModelChanged() },
+            scope = own ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         )
     }
+    val spaceModels = viewModel(key = "space-models") { spaceModelsIn(null) }
     // The place a bot's or a routine's own model is set, which needs what is remembered further down.
     val openOwnModel = remember { arrayOf<(OwnModel) -> Unit>({}) }
     val ownModels = viewModel(key = "own-models") {
@@ -982,6 +989,8 @@ private fun HomeContent(
             routes = routes,
             readVoices = if (ServerRoute.VOICE_SETTINGS in routes) ({ VoiceApi(session.appTransport()).voices().getOrNull().orEmpty() }) else null,
             sharedSpace = state.list.spaces.firstOrNull { it.spaceId == state.list.botRow(botId)?.spaceId }?.shared != false,
+            access = if (ServerRoute.BOT_ACCESS in routes) state.list.botRow(botId)?.let { row -> BotAccessApi(session.appTransport { row.spaceId }) } else null,
+            spaceName = state.list.spaces.firstOrNull { it.spaceId == state.list.botRow(botId)?.spaceId }?.title.orEmpty(),
             computer = state.list.botRow(botId)?.takeIf { !wide && botComputers.servedBy(routes) }?.let { row -> { ComputerProfileRow(botComputers, row) } },
             modifier = modifier,
         )
@@ -1311,6 +1320,7 @@ private fun HomeContent(
     val deviceSettings = rememberDeviceSettings(session, routes) { spaceNow()?.spaceId }
     val pairs = ServerRoute.PAIR_COMPUTER in routes
     val computers = remember(computer, deviceSettings, pairs) { if (computer == null && deviceSettings == null) null else ComputersArea(computer, deviceSettings, pairs) }
+    val desktopSettings = Nadi2Theme.isDesktop
     val settingsAreas = rememberSettingsAreas(
         session, store, preferences, routes, accountModel, computers, features.settings,
         shownSpace = { spaceNow()?.spaceId },
@@ -1327,6 +1337,11 @@ private fun HomeContent(
                 preferences.setString(SPACE_KEY, next)
             }
         },
+        organizations = organizations,
+        providers = connect.repository,
+        spaceModels = spaceModelsIn,
+        catalogIn = { botsIn(it).models().getOrNull() },
+        onArtifacts = { if (desktopSettings) destination = Destination.ARTIFACTS else settingsModel.openPage(SettingsPage.ARTIFACTS) },
     )
     LaunchedEffect(settingsAreas) { settingsModel.serve(settingsAreas.keys) }
     val settingsPage: @Composable () -> Unit = {
