@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Words selected on an open page have a Quote button, which puts them over the message box, and a Comment button. Buttons and ticks on a page work, and its live values stay fresh while it is open. A page can ask the app for these few things only, each after a press, and never has your sign-in. Shows once the server can.
 - A button on a page can run a routine. The app shows which one and asks first. Shows once the server can.
 - An open page has Share: only you, specific people, or anyone with the link, with what each choice means. A page stays yours alone until you change it. A pinned page has Share in its menu too. Print, PDF and download are in the page's "..." menu. Shows once the server can.
-- Comments on a page: write one about the whole page, a section or selected words, resolve it, or ask the bot for a new version and look at it before it is published. Shows once the server can.
+- Comments on a page: write one about a section you choose or about selected words, resolve it, or ask the bot for a new version and look at it before it is published. Shows once the server can.
 - Artifacts has Shared with me, the pages others shared with you. Shows once the server can.
 - A bot's reply can be made into a private page from its menu, ready to share. Shows once the server can.
 - Mark a picture: draw on it, box a part or drop a pin, and write what should change beside each number. It works on a picture you are about to send and, once the server can, on one already in the chat. The original stays as it was.
