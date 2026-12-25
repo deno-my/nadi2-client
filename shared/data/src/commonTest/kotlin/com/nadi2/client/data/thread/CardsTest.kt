@@ -287,6 +287,18 @@ class CardsTest {
     }
 
     @Test
+    fun anEmailToSomeoneNewSaysWhoGetsItAndWhatItSays() {
+        val email = assertIs<MessagePart.Ask>(
+            part(approval + ""","detail":"Your order\n\nHi Jo,\n\nIt is ready.","detailFormat":"text","emailEnvelope":{"to":["jo@example.org","mei@example.com"],"cc":["ops@example.com"]},"emailRecipients":["jo@example.org"]}"""),
+        ).email!!
+        assertEquals(listOf("jo@example.org", "mei@example.com") to listOf("ops@example.com"), email.to to email.cc)
+        assertEquals(setOf("jo@example.org"), email.new)
+        assertEquals("Your order" to "Hi Jo,\n\nIt is ready.", email.subject to email.body)
+        assertNull(assertIs<MessagePart.Ask>(part("$approval}")).email)
+        assertNull(assertIs<MessagePart.Ask>(part("""{"kind":"ask","text":"Which one?","emailEnvelope":{"to":["jo@example.org"],"cc":[]}}""")).email, "a question is not an approval")
+    }
+
+    @Test
     fun aPurchaseShowsWhatThePageSaysAndNoLinePosesAsItsTotal() {
         val receipt = assertIs<MessagePart.Ask>(
             part(
