@@ -65,7 +65,7 @@ class PinnedPagesUiTest {
         onNodeWithText("Weekly plan").performMouseInput { rightClick() }
         waitFor("Unpin")
         assertTrue(shows("Open"))
-        assertFalse(shows("Share"))
+        assertTrue(shows("Share…"))
         onNodeWithText("Unpin").performClick()
         waitGone("Weekly plan")
         assertFalse(shows("Pages"), "a section without pages is not there")
@@ -120,5 +120,33 @@ class PinnedPagesUiTest {
             assertFalse(shows("Weekly plan") || shows("Pages") || shows("Pin page"))
             assertTrue("/sidebar-pins" !in server.asked)
         }
+    }
+
+    @Test
+    fun aPinnedPageIsSharedFromItsMenuOnlyByAChoice() {
+        val server = server().apply {
+            answers["/pages/p1/visibility"] = { body -> 200 to if ("link" in body) """{"visibility":"link","shareUrl":"https://example.test/p/abc"}""" else """{"visibility":"private","shareUrl":null}""" }
+        }
+        server.open(Nadi2FormFactor.DESKTOP) {
+            waitFor("Weekly plan")
+            onNodeWithText("Weekly plan").performMouseInput { rightClick() }
+            waitFor("Share…")
+            onNodeWithText("Share…").performClick()
+            waitFor("Share “Weekly plan”")
+            waitFor("Only you")
+            waitForIdle()
+            assertEquals(emptyList(), server.sentTo("/pages/p1/visibility"), "looking shares nothing")
+            onNodeWithText("Anyone with the link").performClick()
+            waitFor("The shared link stops working")
+            assertEquals(listOf("""{"visibility":"link"}"""), server.sentTo("/pages/p1/visibility"))
+        }
+    }
+
+    @Test
+    fun aServerThatCannotShareOffersNoShare() = server(setOf(ServerRoute.SHARE_PAGE)).open(Nadi2FormFactor.DESKTOP) {
+        waitFor("Weekly plan")
+        onNodeWithText("Weekly plan").performMouseInput { rightClick() }
+        waitFor("Unpin")
+        assertFalse(shows("Share…"))
     }
 }
