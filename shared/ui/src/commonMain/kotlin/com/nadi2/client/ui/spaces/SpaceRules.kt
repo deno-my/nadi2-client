@@ -93,7 +93,11 @@ class SpaceRules(private val api: SpacesApi, private val catalogOf: suspend (spa
     private var saving: Job? = null
     private var first: ModelChoice? = null
 
+    /** Counts the times a page was opened, so that a save from before does not mix with what is read now. */
+    private var visit = 0
+
     fun open(spaceId: String) {
+        visit++
         saving = null
         saved = null
         first = null
@@ -155,11 +159,15 @@ class SpaceRules(private val api: SpacesApi, private val catalogOf: suspend (spa
         val spaceId = state.value.spaceId ?: return
         update(spaceId) { it.copy(policy = it.policy?.let(edit), problem = null) }
         if (saving?.isActive == true) return
+        val here = visit
         saving = scope.launch {
-            while (state.value.spaceId == spaceId) {
+            while (visit == here && state.value.spaceId == spaceId) {
                 val wanted = state.value.policy ?: break
                 if (wanted == saved) break
-                when (val answer = api.savePolicy(spaceId, wanted)) {
+                val answer = api.savePolicy(spaceId, wanted)
+                // Opened again meanwhile: what it read may be from before this save.
+                if (visit != here) return@launch load()
+                when (answer) {
                     is Nadi2Result.Success -> update(spaceId) {
                         // The server's own list of tools stays, as a save may answer without it.
                         saved = wanted
