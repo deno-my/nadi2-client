@@ -58,7 +58,7 @@ class SiriSession(
     private val engine: HttpClientEngine? = null,
 ) {
     /** Requests in [spaceId] as whoever is signed in; null when nobody is. */
-    internal suspend fun transport(spaceId: String?): AppApiTransport? {
+    suspend fun transport(spaceId: String?): AppApiTransport? {
         val config = tokens.lastServer()?.let { runCatching { Nadi2Config.fromUserInput(it) }.getOrNull() } ?: defaultConfig
         val token = tokens.token(config) ?: return null
         return AppApiTransport(config, token = { token }, spaceId = { spaceId }, engine = engine, before = { method, path, body -> unanswered(this, method, path, body) })
