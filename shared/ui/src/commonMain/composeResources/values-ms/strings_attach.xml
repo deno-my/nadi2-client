@@ -18,4 +18,6 @@
     <string name="attach_skipped_too_many">%1$s dilangkau (sehingga %2$d fail setiap mesej)</string>
     <string name="attach_skipped_empty">%1$s dilangkau (fail kosong)</string>
     <string name="attach_dismiss">Tutup</string>
+    <!-- For screen readers, on a picture that waits to be sent: %1$s is its file name. -->
+    <string name="attach_view">Lihat %1$s</string>
 </resources>

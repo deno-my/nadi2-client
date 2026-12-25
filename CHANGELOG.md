@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Billing on an iPhone has Add credit beside the credit left, whatever the plan, for whoever manages billing. It opens the App Store's amounts. While there is no plan, it says first that the credit can be used after subscribing.
+- App Connect has More apps: a longer list to search and connect, for you or, for an owner or admin, the whole organization. Every bot can use them. Rename or disconnect an account, and see its tools.
+- App Connect links Telegram and Slack, so you can message your bots from there. Choose the bot and send it a code; a Mac also shows a QR code for your phone. A Slack workspace is added from a Mac or on the web.
+- App Connect is in a phone's Settings too, beside Artifacts. Back returns to Settings from there, and to the chats when it was opened beside search.
+- Compact in the / menu has the bot sum up the chat so far to free up space. It is offered while the bot is not at work.
 - When the server cannot be reached the app says so by name, shows when it tries again, and tries at once when you come back to it. A start without a connection has its own screen on iPhone and Mac. The Mac shows one notice, over the chat, also while the chat list is collapsed.
 - On iPhone, small taps are felt when a button is pressed, a choice changes, a message is sent or a reply is done, with a Haptics switch in Settings > General.
 - On iPhone, Siri and Shortcuts can send a bot a message, ask it something and use its reply, and open its chat. A shortcut finds its bot or routine again after the app shows another Space.
@@ -80,7 +85,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An iPhone purchase that leaves the workspace with two plans says so, and opens the subscriptions to cancel one.
 - When the subscription has ended, a chat says the bots are paused and offers Resubscribe to those who can manage the plan.
 - Billing says how many days of a trial are left.
-- Billing's credit has a card for each kind, numbered in the order they are used: the allowance, monthly and bonus credit (what expires first goes first), and purchased credit. Each says what is left and when it refills or expires. On a Mac monthly, bonus and purchased credit sit side by side. When the computer allowance is used up and credit is low, it says what a computer needs to start.
+- Billing shows the allowance, which is used first, and all other credit in one card: the total with Add credit, then monthly, bonus and purchased credit in the order they are used (what expires first goes first), each with when it refills or expires. An iPhone says the plan, when it renews and its status in one row. When the computer allowance is used up and credit is low, it says what a computer needs to start.
 - The time zone can be changed on an iPhone, both apps offer this device's zone, and the language is saved to the account.
 - The picture of your Google or Apple account shows in place of your initial.
 - Settings has five switches for chats: Send with Enter, Model picker in chat, Stream replies, Show tool activity and thinking, and Load web images automatically.
@@ -156,10 +161,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A bot's profile has an Open work section under Routines: what the bot took on that needs more than one step, three at a time with "Show more" for the rest, parked items last with Reopen. A + adds an item (a sheet on a phone, a row at the top on a computer). Tapping an item opens it to change what needs doing, its notes and its status. Ticking an item marks it done, and removing one (a swipe on a phone, the X on a computer, or Remove in the item) needs no confirm: both show a toast with Undo. Someone who cannot edit the bot can add items but sees the boxes dimmed. An empty list keeps the section with a line saying what shows there. The list reads again when the profile opens, when the app comes back and when a run ends.
 
-- Messages between two bots show as on the web: a small grey line on the right, "Messaged" or "Message from" with the other bot's avatar and name, in place of what one bot said to the other. Lines in a row with one bot are one "3 messages with" line, and a tap opens it, with the replies folded under it.
+- Messages between two bots show as on the web: a small grey line on the right, "Messaged" or "Message from" with the other bot's avatar and name, in place of what one bot said to the other. Lines in a row with one bot are one "3 messages with" line. One tap on any of them opens everything the two bots said to each other: a sheet on a phone, and in place of the chat on a computer, where Escape closes it too. It is for reading only, with the pictures, files, charts and pages they sent, and the chat is where you left it when you close it.
 
 ### Changed
 
+- The row under an open chat goes away while a bot writes its reply, avatar included, as on the web, and comes back when the bot turns to another step. A model request that is being retried, or that waits for a usage limit, still shows. The chat does not jump: at the end you stay at the end, and further up you keep your place.
+- The row under an open chat says what the bot is doing, as on the web: its own words, such as "Searching the web: injury news", the routine it runs, its last step, or "Thinking". A model request that is being retried, or that waits for a usage limit, is told of first. The chat list still says "Working".
+- On an iPhone, tapping an amount of credit or Subscribe shows at once that the purchase is on its way, and Apple's payment sheet opens sooner.
+- A phone's page to subscribe shows a row of bots in place of the logo. With large text on a small phone, the terms, Restore purchases, Terms and Privacy can all be reached.
+- The chat runs on behind the message box to the end of the screen, fading as it goes, and its last message stops over the box. When the box or the keyboard opens or grows, someone at the end stays at the end, and someone reading further up keeps their place.
+- The page to subscribe on a phone shows only the paid plans, with one chosen already. A computer still offers Free, and a workspace on Free goes on as before.
+- A message you send looks sent at once, also while the bot is at work. Only one that is still on its way after three seconds has a moving line under it, until the server has it.
 - On a Mac, Command-1 to Command-9 open a bot's chat instead of a Space, and the sidebar is Command-B and search Shift-Command-F, as in the Mac app before this one.
 - Settings on a phone lists its sections in a new order: General, Models, Approvals, Vault, Spaces, Memory, Voice and Computers, then Usage, Billing and Activity log. On a Mac, Approvals, Vault, Memory and Activity log are new sections.
 - The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.
@@ -192,6 +204,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On Linux and Windows, the app keeps the files it has read in your own cache folder, not in the computer's shared temporary folder. On a Linux computer with more than one person, others could read them, and their own app could not open files.
+- On a computer, the Artifacts page could show its files with none of them open, until another was clicked. It happened when the page opened while the Space was still being read.
+- A model the server no longer lists shows a name, such as DeepSeek V4.1 Flash 1017, in place of its id.
+- The bot's picture on an iPhone notification shows whole: no corner of it is cut off by the circle.
+- Billing on a phone no longer shows the web's price for the first charge of a trial from the App Store, which has its own. It shows the day; the App Store's page shows the price.
+- Messages written without a connection send themselves once it is back, in the order you wrote them and each once, also when you left the chat meanwhile. One the server refused waits for you, as before.
+- Scrolling up in a chat without a connection no longer shows the loading animation for ever. The chat says that older messages will load when you are back, and loads them by itself, with your place kept.
+- The notice that the server cannot be reached no longer flashes when the app opens or comes back from the background. It shows when a request failed for lack of a network, or when the live connection has been down for a few seconds, the same in the chat list and in a chat.
 - Being taken out of a Space with one of its chats open no longer signs you out of the app, and a shortcut for a bot there says it is gone.
 - Reasons the app gives itself, such as why a message was not sent, a pin or a reaction failed or a file did not open, show in Malay too. The Malay says "chat" everywhere.
 - On a phone, a menu opens under the button it belongs to instead of at the other side of the page.

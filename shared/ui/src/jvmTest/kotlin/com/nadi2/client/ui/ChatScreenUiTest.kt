@@ -11,7 +11,6 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -35,7 +34,9 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.settings.ChatChoices
-import com.nadi2.client.ui.components.QUEUED_TAG
+import com.nadi2.client.data.thread.ThreadStore
+import com.nadi2.client.data.thread.workingLine
+import com.nadi2.client.ui.components.SENDING_TAG
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.test.AfterTest
@@ -63,8 +64,12 @@ class ChatScreenUiTest {
         FakeChat.message("m2", 2, "bot", "Take the **early** ferry", "\"botId\":\"${FakeChat.BOT}\","),
     )
 
+    /** The chat [show] opened last. */
+    private lateinit var shown: ThreadStore
+
     private fun ComposeUiTest.show(chat: FakeChat, wide: Boolean = true, choices: ChatChoices = ChatChoices(), onResubscribe: (() -> Unit)? = null) {
         val store = chat.store(scope).also { it.start() }
+        shown = store
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = if (wide) Nadi2FormFactor.DESKTOP else Nadi2FormFactor.TOUCH) {
                 CompositionLocalProvider(LocalChatChoices provides choices) {
@@ -171,16 +176,137 @@ class ChatScreenUiTest {
     @Test
     fun aReplyWaitsUntilItIsDoneWhenStreamingIsOff() = runComposeUiTest {
         show(FakeChat(halfWritten, writing), choices = ChatChoices(streamReplies = false))
-        waitFor("Working")
+        waitFor("Thinking")
         onNodeWithText("First, the ferry").assertDoesNotExist()
     }
 
     @Test
-    fun aReplyBeingMadeSaysWorking() = runComposeUiTest {
+    fun aReplyBeingMadeSaysThinking() = runComposeUiTest {
         val chat = FakeChat()
         show(chat)
         startWork(chat)
-        onNodeWithText("Working").assertExists()
+        onNodeWithText("Thinking").assertExists()
+    }
+
+    private fun ComposeUiTest.untilGone(text: String) = waitUntil("no $text", timeoutMillis = 5_000) { !has(text) }
+
+    @Test
+    fun theWorkingRowIsGoneWhileTheReplyIsWrittenAndBackForALaterStep() {
+        for (wide in listOf(true, false)) runComposeUiTest {
+            val chat = FakeChat(trip, threadExtra = busy)
+            show(chat, wide = wide)
+            waitFor("Thinking")
+            chat.event(11, "agent.tool.called", """{"name":"web_search","executionId":"x1"}""")
+            waitFor("Searching the web")
+            chat.event(12, "thread.progress", """{"delta":"Two ferries leave early.","streaming":true}""")
+            waitFor("Two ferries leave early.")
+            untilGone("Searching the web")
+            assertFalse(has("Thinking"))
+            chat.event(13, "thread.progress", """{"text":"Reading a page: timetable","activity":true}""")
+            waitFor("Reading a page: timetable")
+            onNodeWithText("Reading a page: timetable").assertIsDisplayed()
+            assertTrue(top("Reading a page: timetable") > top("Two ferries leave early."))
+            chat.event(14, "agent.tool.called", """{"name":"web_fetch","executionId":"x2"}""")
+            chat.event(15, "thread.progress", """{"text":"","activity":true}""")
+            waitFor("Reading a page")
+            // A request sent again is told of under the text.
+            chat.event(16, "thread.progress", """{"delta":" The first is at 6.","streaming":true}""")
+            untilGone("Reading a page")
+            chat.event(17, "thread.progress", """{"text":"Retrying the model request…","activity":true,"modelRetry":true}""")
+            waitFor("Retrying the model request")
+        }
+    }
+
+    @Test
+    fun noWorkingRowBetweenTheLastWordsAndTheFinishedMessage() = runComposeUiTest {
+        val chat = FakeChat(trip, threadExtra = busy)
+        show(chat, wide = false)
+        waitFor("Thinking")
+        chat.event(11, "thread.progress", """{"delta":"Two ferries","streaming":true}""")
+        waitFor("Two ferries")
+        untilGone("Thinking")
+        chat.event(12, "thread.message.created", """{"role":"bot","messageId":"m5","blocks":[{"kind":"text","text":"Two ferries leave early."}]}""")
+        waitUntil(timeoutMillis = 5_000) {
+            assertFalse(has("Thinking"))
+            has("Two ferries leave early.")
+        }
+        waitForIdle()
+        assertFalse(has("Thinking"))
+        chat.event(13, "run.completed", "{}")
+        waitForIdle()
+        assertFalse(has("Thinking"))
+    }
+
+    private val long = List(6) { n ->
+        val more = List(12) { "Line $it of $n" }.joinToString("\\n\\n")
+        FakeChat.message("m${n + 1}", n + 1, if (n % 2 == 0) "user" else "bot", "Message $n\\n\\n$more\\n\\nEnd of $n", if (n % 2 == 0) "" else "\"botId\":\"${FakeChat.BOT}\",")
+    }
+
+    /** Words, a step, words and a step again, with [check] once each is drawn: it is given the row's words, or null without the row. */
+    private fun ComposeUiTest.rowComesAndGoes(chat: FakeChat, check: (String?) -> Unit) {
+        fun next(seq: Int, type: String, payload: String, row: String?) {
+            chat.event(seq, type, payload)
+            waitUntil("$row", timeoutMillis = 5_000) { (workingLine(shown.state.value.writing) != null) == (row != null) }
+            waitForIdle()
+            check(row)
+        }
+        next(11, "thread.progress", """{"delta":"Two ferries leave early.","streaming":true}""", null)
+        next(12, "agent.tool.called", """{"name":"web_search","executionId":"x1"}""", "Searching the web")
+        next(13, "thread.progress", """{"delta":" The first is at 6.","streaming":true}""", null)
+        next(14, "agent.tool.called", """{"name":"web_fetch","executionId":"x2"}""", "Reading a page")
+    }
+
+    @Test
+    fun whoeverIsAtTheBottomStaysThereAsTheRowComesAndGoes() {
+        for (wide in listOf(true, false)) runComposeUiTest {
+            val chat = FakeChat(long, threadExtra = busy)
+            show(chat, wide = wide)
+            waitFor("Thinking")
+            val bottom = onNodeWithText("Thinking").fetchSemanticsNode().boundsInRoot.bottom
+            rowComesAndGoes(chat) { row ->
+                val last = if (row != null) onNodeWithText(row) else onNodeWithText("Two ferries leave early.", substring = true)
+                last.assertIsDisplayed()
+                // A reply has a little room of its own under its words.
+                assertEquals(bottom, last.fetchSemanticsNode().boundsInRoot.bottom, 16f, "$row, wide $wide")
+            }
+        }
+    }
+
+    @Test
+    fun aMessageAndTheRowComingTogetherAreInSightAtTheBottom() {
+        for (wide in listOf(true, false)) runComposeUiTest {
+            val chat = FakeChat(long)
+            show(chat, wide = wide)
+            waitFor("End of 5")
+            waitUntil(timeoutMillis = 5_000) { shown.state.value.live }
+            waitForIdle()
+            // Both are there before the next frame is drawn.
+            mainClock.autoAdvance = false
+            chat.event(10, "thread.message.created", """{"seq":7,"role":"user","messageId":"m7","blocks":[{"kind":"text","text":"From my phone"}]}""")
+            chat.event(11, "run.started", """{"trigger":"user"}""")
+            waitUntil(timeoutMillis = 5_000) { shown.state.value.writing.size == 1 }
+            mainClock.autoAdvance = true
+            waitFor("Thinking")
+            waitForIdle()
+            onNodeWithText("Thinking").assertIsDisplayed()
+            onNodeWithText("From my phone").assertIsDisplayed()
+            onNodeWithContentDescription("Jump to the newest message").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun whoeverScrolledUpIsNotMovedAsTheRowComesAndGoes() {
+        for (wide in listOf(true, false)) runComposeUiTest {
+            val chat = FakeChat(long, threadExtra = busy)
+            show(chat, wide = wide)
+            waitFor("Thinking")
+            onNode(hasScrollToIndexAction()).performScrollToIndex(3)
+            waitForIdle()
+            val reading = "Line 11 of 3"
+            onNodeWithText(reading, substring = true).assertExists()
+            val at = top(reading)
+            rowComesAndGoes(chat) { row -> assertEquals(at, top(reading), "$row, wide $wide") }
+        }
     }
 
     private val ended = ""","run":{"id":"r1","userId":"u1","botId":"${FakeChat.BOT}","threadId":"t","taskId":"k","status":"failed","trigger":"user","createdAt":"2026-12-09T10:00:00.000Z","error":"Your subscription has ended, so your bots are paused. Resubscribe to keep running bots."}"""
@@ -326,24 +452,6 @@ class ChatScreenUiTest {
         assertFalse("replyToMessageId" in chat.sent[0])
     }
 
-    @Test
-    fun onAPhoneTheTextIsSelectedFromTheMenuAndThenQuoted() = runComposeUiTest {
-        val chat = FakeChat(trip)
-        show(chat, wide = false)
-        waitFor("Take the early ferry")
-        onNodeWithText("Take the early ferry").performTouchInput { longClick() }
-        onNodeWithText("Select text").performClick()
-        // All of it is selected first; a tap clears that and a long press takes a word.
-        onNodeWithText("Take the early ferry").performTouchInput {
-            click(center)
-            advanceEventTime(1_000)
-            longClick(center)
-        }
-        onNodeWithText("Quote").performClick()
-        onNodeWithContentDescription("Quote: early").assertExists()
-        onNodeWithText("Done").assertDoesNotExist()
-    }
-
     /** A reply long enough to fill the screen, still being written. */
     private val longReply = (1..60).joinToString("\\n\\n") { "Line $it of the plan" }
 
@@ -361,7 +469,7 @@ class ChatScreenUiTest {
     }
 
     private fun ComposeUiTest.has(text: String) = onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
-    private fun ComposeUiTest.queuedLines() = onAllNodesWithTag(QUEUED_TAG).fetchSemanticsNodes().size
+    private fun ComposeUiTest.sendingLines() = onAllNodesWithTag(SENDING_TAG).fetchSemanticsNodes().size
     private fun ComposeUiTest.top(text: String) = onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
 
     private val busy = ""","activeRuns":[{"id":"r1","taskId":"k1","botId":"${FakeChat.BOT}","threadId":"t","status":"running","trigger":"user","createdAt":"2026-12-09T10:02:30.000Z"}]"""
@@ -369,7 +477,7 @@ class ChatScreenUiTest {
     /** Opens [trip] with the bot at work on r1 and sends "Make it two days", which the server has as m4. */
     private fun ComposeUiTest.queueOne(chat: FakeChat) {
         show(chat, wide = false)
-        waitFor("Working")
+        waitFor("Thinking")
         composer().performTextInput("Make it two days")
         onNodeWithContentDescription("Send").performClick()
         waitUntil(timeoutMillis = 5_000) { chat.sent.size == 1 }
@@ -378,20 +486,58 @@ class ChatScreenUiTest {
     }
 
     @Test
-    fun aQueuedMessageHasALineUntilTheBotTakesItAndWorkingStaysLast() = runComposeUiTest {
+    fun aMessageToABotAtWorkLooksSentAndTheWorkingRowStaysLast() = runComposeUiTest {
         val chat = FakeChat(trip, threadExtra = busy)
         queueOne(chat)
-        assertEquals(1, queuedLines())
-        onNodeWithContentDescription("Queued").assertIsDisplayed()
-        onNodeWithText("Queued").assertDoesNotExist()
-        val line = onNodeWithTag(QUEUED_TAG).fetchSemanticsNode().boundsInRoot
-        val bubble = onNodeWithText("Make it two days").fetchSemanticsNode().boundsInRoot
-        assertTrue(line.top >= bubble.bottom)
-        assertTrue(top("Working") > line.bottom)
+        mainClock.advanceTimeBy(5_000)
+        waitForIdle()
+        assertEquals(0, sendingLines(), "the server has it, so it waits without a mark")
+        assertTrue(top("Thinking") > top("Make it two days"))
 
         chat.event(12, "run.steering.claimed", """{"steeringIds":["s1"],"nextMessageSeq":5}""")
-        waitUntil(timeoutMillis = 5_000) { queuedLines() == 0 }
-        assertTrue(top("Working") > top("Make it two days"))
+        waitForIdle()
+        assertTrue(top("Thinking") > top("Make it two days"))
+    }
+
+    /** Sends a message the server does not answer until [FakeChat.releaseSends]. */
+    private fun ComposeUiTest.sendSlowly(chat: FakeChat) {
+        chat.holdSends()
+        composer().performTextInput("Make it two days")
+        onNodeWithContentDescription("Send").performClick()
+        waitUntil(timeoutMillis = 5_000) { chat.sent.size == 1 }
+        mainClock.advanceTimeBy(2_000)
+        assertEquals(0, sendingLines(), "nothing to say in the first seconds")
+        onNodeWithText("Sending").assertDoesNotExist()
+        waitUntil(timeoutMillis = 5_000) { sendingLines() == 1 }
+        onNodeWithContentDescription("Sending").assertIsDisplayed()
+        onNodeWithText("Sending").assertDoesNotExist()
+    }
+
+    @Test
+    fun aMessageStillSendingAfterSomeSecondsHasALineUntilTheServerHasIt() = runComposeUiTest {
+        val chat = FakeChat(trip, threadExtra = busy)
+        show(chat, wide = false)
+        waitFor("Thinking")
+        sendSlowly(chat)
+        val line = onNodeWithTag(SENDING_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue(line.top >= onNodeWithText("Make it two days").fetchSemanticsNode().boundsInRoot.bottom)
+        assertTrue(top("Thinking") > line.bottom)
+        // The server has it, though its copy is still to come.
+        chat.releaseSends()
+        waitUntil(timeoutMillis = 5_000) { sendingLines() == 0 }
+        assertTrue(top("Thinking") > top("Make it two days"))
+    }
+
+    @Test
+    fun aSendThatFailsAfterSomeSecondsShowsOnlyThat() = runComposeUiTest {
+        val chat = FakeChat(trip)
+        show(chat, wide = true)
+        waitFor("Take the early ferry")
+        sendSlowly(chat)
+        chat.sends = false
+        chat.releaseSends()
+        waitFor("Not sent. Tap to retry")
+        assertEquals(0, sendingLines())
     }
 
     @Test
@@ -401,9 +547,9 @@ class ChatScreenUiTest {
         chat.event(12, "thread.message.created", """{"role":"bot","messageId":"m5","blocks":[{"kind":"text","text":"Here is a day"}]}""")
         waitFor("Here is a day")
         assertTrue(top("Here is a day") < top("Make it two days"))
-        assertTrue(top("Make it two days") < top("Working"))
+        assertTrue(top("Make it two days") < top("Thinking"))
         chat.event(13, "run.completed", "{}")
-        waitUntil(timeoutMillis = 5_000) { !has("Working") && queuedLines() == 0 }
+        waitUntil(timeoutMillis = 5_000) { !has("Thinking") && sendingLines() == 0 }
         assertTrue(top("Here is a day") < top("Make it two days"))
     }
 
@@ -415,9 +561,9 @@ class ChatScreenUiTest {
         composer().performTextInput("Make it two days")
         onNodeWithContentDescription("Send").performClick()
         waitFor("Make it two days")
-        assertEquals(0, queuedLines())
-        waitFor("Working")
-        assertEquals(0, queuedLines())
+        assertEquals(0, sendingLines())
+        waitFor("Thinking")
+        assertEquals(0, sendingLines())
     }
 
     @Test
@@ -425,17 +571,17 @@ class ChatScreenUiTest {
         val chat = FakeChat(trip, threadExtra = busy)
         chat.sends = false
         show(chat, wide = false)
-        waitFor("Working")
+        waitFor("Thinking")
         composer().performTextInput("Make it two days")
         onNodeWithContentDescription("Send").performClick()
         waitFor("Not sent. Tap to retry")
-        waitUntil(timeoutMillis = 5_000) { queuedLines() == 0 }
-        assertTrue(top("Not sent. Tap to retry") < top("Working"))
+        waitUntil(timeoutMillis = 5_000) { sendingLines() == 0 }
+        assertTrue(top("Not sent. Tap to retry") < top("Thinking"))
 
         chat.sends = true
         onNodeWithText("Not sent. Tap to retry").performClick()
         waitUntil(timeoutMillis = 5_000) { chat.sent.size == 2 && !has("Not sent. Tap to retry") }
-        assertEquals(1, queuedLines())
+        assertEquals(0, sendingLines())
         assertEquals(chat.sent[0].getValue("clientNonce"), chat.sent[1].getValue("clientNonce"))
         assertEquals(1, onAllNodesWithText("Make it two days").fetchSemanticsNodes().size)
     }

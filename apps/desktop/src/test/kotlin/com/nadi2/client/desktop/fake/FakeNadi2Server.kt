@@ -20,6 +20,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +29,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -77,6 +80,20 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     /** A chat to serve in place of the usual opening exchange, as `GET /thread` JSON. */
     @Volatile
     var thread: String? = null
+
+    /** What two bots said to each other in place of the demo's own, as `GET /thread/messages` JSON. */
+    @Volatile
+    var peerHistory: String? = null
+
+    /** Reading it is refused, or takes a minute. */
+    @Volatile
+    var peerHistoryFails = false
+    @Volatile
+    var peerHistorySlow = false
+
+    /** [thread] also takes the place of the demo's own chats. */
+    @Volatile
+    var oneThread = false
 
     /** What a chat says was read before it was opened; null for nothing unread. */
     @Volatile
@@ -175,6 +192,31 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
 
     private val streams = ConcurrentHashMap<String, ByteChannel>()
     private val seq = AtomicLong(100)
+
+    /** What was said in each chat since the start, so that it is still there when the chat is opened again. */
+    private val written = ConcurrentHashMap<String, List<JsonObject>>()
+
+    /** False while the server finds no quoted passage in its message, and so leaves each out. */
+    @Volatile
+    var findsQuotes = true
+
+    /** Whether an open chat hears from the server now and then, without which the app takes it for gone. */
+    @Volatile
+    var heartbeats = false
+
+    /** One event is written at a time. */
+    private val writing = Mutex()
+
+    /** True while uploads do not end. */
+    @Volatile
+    var holdsUploads = false
+
+    /** [thread], as `GET /thread` answers it, with what was [written] in the chat [key] after it. */
+    private fun withWritten(key: String?, thread: String): String {
+        val added = key?.let { written[it] } ?: return thread
+        val answer = Json.parseToJsonElement(thread).jsonObject
+        return JsonObject(answer + ("messages" to JsonArray((answer["messages"] as? JsonArray).orEmpty() + added))).toString()
+    }
     private val replies = ConcurrentHashMap<String, Job>()
     private val replyScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -227,11 +269,30 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             }
             voice.answer(request.url.encodedPath.removePrefix("/api/app/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             when (request.url.encodedPath) {
-                "/api/app/thread" -> if (query["sideThreadId"] != null) respond(sideThread, HttpStatusCode.OK, json) else if (query["botId"].let { it != null && it in clearedChats }) respond(threadJson(query["botId"], null, fresh = true), HttpStatusCode.OK, json) else if (showcase && query["botId"] in Showcase.threads) respond(Showcase.thread(query["botId"]!!), HttpStatusCode.OK, json) else respond(thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)
-                "/api/app/thread/messages" -> respond("""{"threadId":"t","olderCursor":null,"messages":[]}""", HttpStatusCode.OK, json)
+                "/api/app/thread" -> respond(
+                    withWritten(
+                        chatKey(query["botId"], query["groupId"]).takeIf { query["sideThreadId"] == null },
+                        if (query["sideThreadId"] != null) sideThread
+                        else if (query["botId"].let { it != null && it in clearedChats }) threadJson(query["botId"], null, fresh = true)
+                        else if (showcase && !oneThread && query["botId"] in Showcase.threads) Showcase.thread(query["botId"]!!)
+                        else thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }),
+                    ),
+                    HttpStatusCode.OK, json,
+                )
+                "/api/app/thread/messages" -> {
+                    val body = if (showcase && !oneThread && query["includePeerRuns"] == "true") Showcase.history(query["botId"], query["before"]?.toIntOrNull()) else """{"threadId":"t","olderCursor":null,"messages":[]}"""
+                    if (peerHistorySlow) delay(1.minutes)
+                    respond(peerHistory ?: body, if (peerHistoryFails) HttpStatusCode.InternalServerError else HttpStatusCode.OK, json)
+                }
                 "/api/app/thread/events" -> {
                     val channel = ByteChannel()
                     streams[chatKey(query["botId"], query["groupId"])] = channel
+                    if (heartbeats) replyScope.launch {
+                        while (!channel.isClosedForWrite) {
+                            delay(20.seconds)
+                            writing.withLock { if (!channel.isClosedForWrite) runCatching { channel.writeStringUtf8(HEARTBEAT_EVENT); channel.flush() } }
+                        }
+                    }
                     respond(channel, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
                 }
                 "/api/app/thread/send" -> {
@@ -240,8 +301,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     val groupId = body["groupId"]?.jsonPrimitive?.contentOrNull
                     val text = body["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     val runId = "run-${seq.incrementAndGet()}"
-                    replies[chatKey(botId, groupId)] = replyScope.launch { streamReply(chatKey(botId, groupId), botId ?: FakeBots.TRAVEL, runId, text, body) }
-                    respond("""{"taskId":"task-$runId","runId":"$runId","seq":${seq.get()}}""", HttpStatusCode.OK, json)
+                    val said = seq.incrementAndGet()
+                    replies[chatKey(botId, groupId)] = replyScope.launch { streamReply(chatKey(botId, groupId), botId ?: FakeBots.TRAVEL, runId, text, body, said) }
+                    respond("""{"taskId":"task-$runId","runId":"$runId","seq":$said}""", HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/stop" -> {
                     val body = Json.parseToJsonElement(bodyText(request)).jsonObject
@@ -263,7 +325,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 "/api/app/bots/archived" -> respond(bots.values.filter { chats[it.id]?.archived == true }.joinToString(",", "[", "]") { it.json() }, HttpStatusCode.OK, json)
                 "/api/app/openapi.json" -> respond(openApi(if (today) listOf("/bots/{botId}/remove" to "post") else ServerRoute.entries.map { it.path to it.method.lowercase() }), HttpStatusCode.OK, json)
                 "/api/app/thread/clear" -> {
-                    Json.parseToJsonElement(bodyText(request)).jsonObject["botId"]?.jsonPrimitive?.contentOrNull?.let { clearedChats += it }
+                    Json.parseToJsonElement(bodyText(request)).jsonObject["botId"]?.jsonPrimitive?.contentOrNull?.let {
+                        clearedChats += it
+                        written.remove(chatKey(it, null))
+                    }
                     respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/export" -> respond("""{"fileName":"chat.md","markdown":"# Chat"}""", HttpStatusCode.OK, json)
@@ -342,7 +407,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                         headersOf(HttpHeaders.ContentType, "text/event-stream"),
                     )
                 }
-                "/api/app/files" -> respond("""{"id":"file-${seq.incrementAndGet()}","name":"file","mimeType":"application/pdf","size":1}""", HttpStatusCode.OK, json)
+                "/api/app/files" -> if (holdsUploads) kotlinx.coroutines.awaitCancellation() else respond("""{"id":"file-${seq.incrementAndGet()}","name":"file","mimeType":"application/pdf","size":1}""", HttpStatusCode.OK, json)
                 "/api/app/files/${Showcase.videoId}" -> respond(Showcase.video(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "video/mp4"))
                 else -> if (showcase && request.url.encodedPath.startsWith("/api/app/files/")) {
                     val chosen = Showcase.file(request.url.encodedPath.substringAfterLast('/'))
@@ -473,39 +538,78 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     private fun bodyText(request: io.ktor.client.request.HttpRequestData): String =
         (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString() ?: "{}"
 
+    /** How long each thing a bot does before it writes its canned reply takes, in milliseconds. */
+    @Volatile
+    var workPace = 700L
+
+    /** A bot writes the start of its reply after its first tool, then uses the others before the rest. */
+    @Volatile
+    var writesBetween = false
+
+    /** Has [botId] answer [text] in its open chat, as if it was sent from another device, or as the [routine] of that name. */
+    fun ask(text: String, botId: String, routine: String? = null) {
+        val key = chatKey(botId, null)
+        replies[key] = replyScope.launch { streamReply(key, botId, "run-${seq.incrementAndGet()}", text, JsonObject(emptyMap()), seq.incrementAndGet(), routine) }
+    }
+
     /** The user's message, then the canned reply a few words at a time, as a model streams it. */
-    private suspend fun streamReply(key: String, botId: String, runId: String, text: String, sent: JsonObject) {
-        suspend fun emit(type: String, payload: String) {
-            val channel = streams[key] ?: return
-            val n = seq.incrementAndGet()
+    private suspend fun streamReply(key: String, botId: String, runId: String, text: String, sent: JsonObject, said: Long, routine: String? = null) {
+        suspend fun emit(type: String, payload: String, n: Long = seq.incrementAndGet()) {
+            if (type == "thread.message.created") {
+                val said = Json.parseToJsonElement(payload).jsonObject
+                val by = if (said["role"]?.jsonPrimitive?.content == "bot") """"botId":"$botId",""" else ""
+                val head = Json.parseToJsonElement("""{"id":${said["messageId"]},"threadId":"t",$by"seq":$n,"createdAt":"${Clock.System.now()}"}""").jsonObject
+                written.merge(key, listOf(JsonObject(said + head))) { before, new -> before + new }
+            }
             val event = """{"id":"e$n","spaceId":"personal","threadId":"t","botId":"$botId","seq":$n,"type":"$type","runId":"$runId",""" +
                 """"createdAt":"${Clock.System.now()}","payload":$payload}"""
+            val channel = streams[key] ?: return
             if (channel.isClosedForWrite) return
-            channel.writeStringUtf8("event: message\ndata: $event\n\n")
-            channel.flush()
+            writing.withLock {
+                channel.writeStringUtf8("event: message\ndata: $event\n\n")
+                channel.flush()
+            }
         }
-        val quote = sent["replyToMessageId"]?.let { """"replyToMessageId":$it,"replyQuote":${sent["replyQuote"] ?: "\"\""},""" }.orEmpty()
+        val passages = (sent["replyQuotes"] as? JsonArray).orEmpty().map { it.jsonObject }
+        // As the real server keeps them: a passage's words under another name, or without them what is answered.
+        val quotes = if (!findsQuotes) emptyList() else passages.map { JsonObject(it - "text" + ("quote" to it.getValue("text"))) }
+        val answered = passages.firstOrNull()?.get("messageId") ?: sent["replyToMessageId"]
+        val quote = answered?.let {
+            """"replyToMessageId":$it,"replyQuote":${quotes.firstOrNull()?.get("quote") ?: sent["replyQuote"] ?: "\"\""},"replyQuotes":${JsonArray(quotes)},""" +
+                """"replyPreview":{"role":"bot","text":"The message this answers"},"""
+        }.orEmpty()
+        // What was said about a passage that is left out is still said.
+        val words = (if (findsQuotes) emptyList() else passages.mapNotNull { it["comment"]?.jsonPrimitive?.contentOrNull }).plus(text).filter { it.isNotEmpty() }.joinToString("\n\n")
         val blocks = (sent["artifactIds"] as? JsonArray).orEmpty().map { """{"kind":"file","artifactId":$it,"name":"Deadlines.pdf","mimeType":"application/pdf","size":240009}""" } +
-            """{"kind":"text","text":${JsonPrimitive(text)}}"""
+            """{"kind":"text","text":${JsonPrimitive(words)}}"""
         var finished = false
         try {
-            emit("thread.message.created", """{"seq":${seq.get() + 1},"role":"user","messageId":"m-$runId-u",$quote"blocks":[${blocks.joinToString(",")}]}""")
-            emit("run.started", "{}")
-            emit("thread.progress", """{"text":"Thinking","activity":true}""")
-            delay(1_200)
-            for ((tool, outcome) in listOf("web_search" to "succeeded", "web_fetch" to "succeeded", "web_fetch" to "error")) {
+            emit("thread.message.created", """{"seq":$said,"role":"user","messageId":"m-$runId-u",$quote"blocks":[${blocks.joinToString(",")}]}""", said)
+            emit("run.started", if (routine == null) """{"trigger":"user"}""" else """{"trigger":"routine","routineId":"routine-1","routineName":${JsonPrimitive(routine)}}""")
+            delay(workPace)
+            // Each tool, with the bot's words for the call. Between two calls it has none, and the app names the step itself.
+            suspend fun work(tools: List<Triple<String, String, String>>) = tools.forEach { (tool, words, outcome) ->
                 val call = "x-${seq.get()}"
                 emit("agent.tool.called", """{"name":"$tool","executionId":"$call"}""")
-                emit("thread.progress", """{"text":"Looking up places in George Town","activity":true}""")
-                delay(900)
+                emit("thread.progress", """{"text":${JsonPrimitive(words)},"activity":true}""")
+                delay(workPace)
                 emit("agent.tool.completed", """{"name":"$tool","executionId":"$call","durationMs":900,"outcome":"$outcome"}""")
-                delay(250)
+                emit("thread.progress", """{"text":"","activity":true}""")
+                delay(workPace)
             }
-            for (piece in CANNED_REPLY.split(Regex("(?<= )"))) {
+            suspend fun write(reply: String) = reply.split(Regex("(?<= )")).forEach { piece ->
                 emit("thread.progress", """{"delta":${JsonPrimitive(piece)},"streaming":true}""")
                 delay(90)
             }
-            emit("thread.message.created", """{"role":"bot","messageId":"m-$runId-b","blocks":[$CANNED_STEPS,{"kind":"text","text":${JsonPrimitive(CANNED_REPLY)}}]}""")
+            val start = if (writesBetween) CANNED_START else ""
+            if (writesBetween) {
+                work(CANNED_WORK.take(1))
+                write(start)
+                delay(workPace)
+            }
+            work(CANNED_WORK.drop(if (writesBetween) 1 else 0))
+            write(CANNED_REPLY)
+            emit("thread.message.created", """{"role":"bot","messageId":"m-$runId-b","blocks":[$CANNED_STEPS,{"kind":"text","text":${JsonPrimitive(start + CANNED_REPLY)}}]}""")
             emit("run.completed", "{}")
             finished = true
         } finally {
@@ -525,6 +629,8 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             routineOf("work-bot-0", "own-2", "Chase late payments", "anthropic", "claude-opus-5-5"),
         )
 
+        private const val HEARTBEAT_EVENT = "data: {\"id\":\"heartbeat\",\"spaceId\":\"personal\",\"threadId\":\"t\",\"botId\":\"\",\"seq\":0,\"type\":\"heartbeat\",\"createdAt\":\"\",\"payload\":{}}\n\n"
+
         private const val SKILLS = """[{"id":"s1","name":"weekly-report","description":"Writes the Friday summary from this week's chats"},""" +
             """{"id":"s2","name":"trip-planner","description":"Plans a trip day by day, with times, prices and a map"},""" +
             """{"id":"s3","name":"pdf","description":"Reads, fills in and creates PDF files"}]"""
@@ -533,8 +639,15 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         private const val APP_ACCOUNTS = """{"accounts":[{"id":"a1","appId":"notion","name":"Notion","allBots":true,"kind":"sign_in"},""" +
             """{"id":"a2","appId":"linear","name":"Linear","allBots":true,"kind":"sign_in","status":"needs_sign_in"},""" +
             """{"id":"a3","appId":"outlook","name":"Outlook","allBots":true,"kind":"microsoft"}]}"""
+        /** The tools of the canned reply, with the bot's words for each and how it ended. */
+        private val CANNED_WORK = listOf(
+            Triple("web_search", "Searching the web: a day in George Town", "succeeded"),
+            Triple("web_fetch", "Reading: A first visit to George Town, its street food, its clan houses and the best time to go up Penang Hill", "succeeded"),
+            Triple("web_fetch", "Reading: Ferry times", "error"),
+        )
         private const val CANNED_STEPS = """{"kind":"steps","durationMs":9000,"steps":[{"label":"Web search","count":1,"outcomes":{"succeeded":1}},""" +
             """{"label":"Web fetch","count":2,"outcomes":{"succeeded":1,"failed":1}}]}"""
+        private const val CANNED_START = "George Town is easy to see on foot, so one day is enough. I will check the opening hours and the ferry next.\n\n"
         private val CANNED_REPLY = """Here is a relaxed day in **George Town**:
 
 1. **08:30** breakfast at a kopitiam on Lebuh Chulia

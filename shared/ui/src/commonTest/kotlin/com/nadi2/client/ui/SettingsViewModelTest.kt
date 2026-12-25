@@ -341,7 +341,7 @@ class PhoneSettingsRowTest {
             listOf(
                 listOf("GENERAL", "MODEL", "APPROVALS", "VAULT", "SPACES", "MEMORY", "VOICE", "COMPUTERS"),
                 listOf("USAGE", "BILLING", "ACTIVITY_LOG"),
-                listOf("ARTIFACTS"),
+                listOf("APP_CONNECT", "ARTIFACTS"),
             ),
             PhoneSettingsGroups.map { group -> group.map { it.name } },
         )

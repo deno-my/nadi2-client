@@ -52,7 +52,7 @@ class OwnModelsReaderTest {
         val read = reader("s1", "s2").read()
         assertNull(read.error)
         assertEquals(
-            listOf(SpaceOwnModels("s1", "S1", listOf(OwnModel("b1", "Ledger", "gone-model", "r1", "Invoices"), OwnModel("b2", "Writer", "Claude Opus")))),
+            listOf(SpaceOwnModels("s1", "S1", listOf(OwnModel("b1", "Ledger", "Gone Model", "r1", "Invoices"), OwnModel("b2", "Writer", "Claude Opus")))),
             read.spaces,
         )
         assertEquals(2, read.count)

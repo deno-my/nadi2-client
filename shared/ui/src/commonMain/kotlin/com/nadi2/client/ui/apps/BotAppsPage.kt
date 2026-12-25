@@ -113,7 +113,7 @@ fun BotAppsContent(model: AppsViewModel, botId: String, botName: String, bots: L
                                     color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1,
                                 )
                                 when {
-                                    account.needsYou -> AccountStatusLine(account, tools = false)
+                                    account.needsYou -> AccountStatusLine(account.status, null)
                                     account.allBots -> Text(onForAll, color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
                                 }
                             }

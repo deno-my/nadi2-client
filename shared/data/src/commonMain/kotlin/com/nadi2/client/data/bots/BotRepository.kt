@@ -263,6 +263,9 @@ data class ModelCatalog(
     /** The model a bot that follows the default runs on, when the account names one. */
     val default: ModelChoice? get() = find(defaultProvider, defaultModel)
 
+    /** What to call that model, also when it is not one of [models]. Null when the account names none. */
+    val defaultName: String? get() = defaultModel?.let { nameOf(defaultProvider, it) }
+
     /** Labels that more than one provider offers, which a list must tell apart by provider. */
     val sharedLabels: Set<String> by lazy { models.groupingBy { it.label }.eachCount().filterValues { it > 1 }.keys }
 

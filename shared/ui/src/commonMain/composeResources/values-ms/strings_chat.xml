@@ -4,13 +4,13 @@
     <string name="chat_bot_profile">Profil bot</string>
     <string name="chat_open_bot_profile">Buka profil bot</string>
     <string name="chat_offline_empty">%1$s. Chat ini akan dimuatkan apabila anda disambungkan semula.</string>
+    <string name="chat_older_offline">Anda di luar talian. Mesej lama akan dimuatkan apabila anda disambungkan semula.</string>
     <string name="chat_say_hello">Sapa %1$s.</string>
     <string name="chat_composer_placeholder">Mesej %1$s</string>
     <!-- The line where the unread messages start; the longer words are for screen readers. -->
     <string name="chat_new">Baharu</string>
     <string name="chat_new_messages">Mesej baharu</string>
     <string name="chat_sending">Menghantar</string>
-    <string name="chat_queued">Dalam giliran</string>
     <string name="chat_not_sent">Tidak dihantar. Ketik untuk cuba lagi</string>
     <string name="chat_delete">Padam</string>
     <string name="chat_bot_fallback_name">Bot</string>
@@ -22,7 +22,8 @@
     <string name="chat_copied">Disalin</string>
     <string name="chat_quote">Petik</string>
     <string name="chat_select_text">Pilih teks</string>
-    <string name="chat_done">Selesai</string>
+    <!-- For screen readers. -->
+    <string name="chat_select_stop">Henti memilih teks</string>
     <string name="chat_remove_quote">Buang petikan</string>
     <string name="chat_message_options">Pilihan mesej</string>
     <string name="chat_copy_code">Salin kod</string>
@@ -34,6 +35,16 @@
     <string name="chat_table_close">Tutup jadual</string>
     <string name="chat_diagram">Rajah</string>
     <string name="chat_diagram_copy">Salin sumber rajah</string>
+    <string name="chat_working_thinking">Sedang berfikir</string>
+    <string name="chat_working_web_search">Mencari di web</string>
+    <string name="chat_working_web_page">Membaca halaman</string>
+    <string name="chat_working_browser">Melayari web</string>
+    <string name="chat_working_files">Menguruskan fail</string>
+    <string name="chat_working_command">Menjalankan arahan</string>
+    <string name="chat_working_other">Menyatukan semuanya</string>
+    <string name="chat_working_routine">Menjalankan %1$s</string>
+    <string name="chat_working_retry">Mencuba semula permintaan model</string>
+    <string name="chat_working_quota">Had penggunaan dicapai, cuba lagi %1$s</string>
     <string name="chat_tool_done">Selesai</string>
     <string name="chat_tool_failed">Gagal</string>
     <plurals name="chat_steps_count">
@@ -48,6 +59,9 @@
     <plurals name="chat_peer_exchange">
         <item quantity="other">%1$d mesej dengan %2$s</item>
     </plurals>
+    <string name="chat_peer_between">Mesej antara %1$s dan %2$s</string>
+    <string name="chat_peer_empty">Belum ada mesej dengan %1$s.</string>
+    <string name="chat_peer_failed">Tidak dapat memuatkan chat ini.</string>
     <string name="chat_steps_seconds">%1$ds</string>
     <string name="chat_steps_minutes">%1$dm %2$ds</string>
     <string name="chat_steps_show">Tunjukkan langkah</string>
@@ -127,6 +141,8 @@
     <string name="composer_settings_general">Tetapan: Umum</string>
     <string name="composer_settings_usage">Tetapan: Penggunaan</string>
     <string name="composer_side_chat">Chat sampingan</string>
+    <string name="composer_compact">Padatkan</string>
+    <string name="composer_compact_detail">Ringkaskan chat setakat ini</string>
     <string name="composer_remove_skill">Buang skill %1$s</string>
     <string name="side_chat_close">Tutup chat sampingan</string>
     <string name="side_chat_needs_message">Hantar mesej sebelum memulakan chat sampingan.</string>

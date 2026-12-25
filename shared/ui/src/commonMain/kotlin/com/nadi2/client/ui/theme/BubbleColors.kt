@@ -59,6 +59,26 @@ fun deepenForWhiteText(color: Color): Color {
     return current
 }
 
+/**
+ * [color] as small text on [surface]: itself where it stands out enough (4.5:1), or a step of 0.01 in
+ * OKLCH lightness at a time darker, or lighter on a dark surface, until it does. [fallback] is the
+ * surface's own text colour, for one that never does.
+ */
+fun readableOn(color: Color, surface: Color, fallback: Color): Color {
+    var current = color.opaqueRgb()
+    val (lightness, chroma, hue) = toOklch(current)
+    val step = if (relativeLuminance(surface) > relativeLuminance(fallback)) -0.01 else 0.01
+    var l = lightness
+    while (contrastRatio(current, surface) < SMALL_TEXT_CONTRAST) {
+        l += step
+        if (l <= 0 || l >= 1) return fallback
+        current = fromOklch(l, chroma, hue)
+    }
+    return current
+}
+
+private const val SMALL_TEXT_CONTRAST = 4.5
+
 /** WCAG contrast ratio between two opaque colours. */
 fun contrastRatio(a: Color, b: Color): Double {
     val la = relativeLuminance(a)

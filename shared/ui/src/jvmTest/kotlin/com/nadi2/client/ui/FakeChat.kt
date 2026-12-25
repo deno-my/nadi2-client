@@ -52,6 +52,17 @@ internal class FakeChat(
     /** False while a message sent does not reach the server. */
     @Volatile
     var sends = true
+    private var held: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** Messages sent from here on get no answer until [releaseSends]. */
+    fun holdSends() {
+        held = kotlinx.coroutines.CompletableDeferred()
+    }
+
+    fun releaseSends() {
+        held?.complete(Unit)
+    }
+
     private val events = ByteChannel()
 
     /** Sends one of the chat's live events. */
@@ -73,6 +84,7 @@ internal class FakeChat(
             "/api/app/thread/events" -> respond(events, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             "/api/app/thread/send" -> {
                 sent += Json.parseToJsonElement((request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()).jsonObject
+                held?.await()
                 if (!sends) throw IOException("offline")
                 val run = runs.incrementAndGet()
                 respond("""{"taskId":"t$run","runId":"r$run","seq":${20 + run}}""", HttpStatusCode.OK, json)

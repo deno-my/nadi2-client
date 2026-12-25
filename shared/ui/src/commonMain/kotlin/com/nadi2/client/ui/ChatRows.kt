@@ -28,9 +28,9 @@ internal sealed interface ChatRowItem {
 /**
  * The rows of the chat: the messages, then failed replies, then the replies with something written,
  * then one row for the bots at work, which stay last whatever is sent meanwhile. A failed reply goes above the messages that waited for it,
- * as the reply itself would have.
+ * as the reply itself would have. Without [atWork] the bots have no row of their own, as while one of them writes its reply.
  */
-internal fun chatRows(items: List<ChatItem>, failures: List<RunFailure>, writing: List<LiveRun>): List<ChatRowItem> {
+internal fun chatRows(items: List<ChatItem>, failures: List<RunFailure>, writing: List<LiveRun>, atWork: Boolean = true): List<ChatRowItem> {
     val rows = items.mapTo(ArrayList<ChatRowItem>(items.size + failures.size + writing.size)) { ChatRowItem.Item(it) }
     for (failure in failures) {
         val waited = rows.indexOfFirst { row -> ((row as? ChatRowItem.Item)?.item as? ChatItem.Message)?.message?.sentDuring?.contains(failure.runId) == true }
@@ -40,6 +40,6 @@ internal fun chatRows(items: List<ChatItem>, failures: List<RunFailure>, writing
         rows.add(at, ChatRowItem.Failed(failure))
     }
     writing.filter { it.isWritten }.mapTo(rows) { ChatRowItem.Live(it) }
-    if (writing.isNotEmpty()) rows += ChatRowItem.Working(writing)
+    if (atWork && writing.isNotEmpty()) rows += ChatRowItem.Working(writing)
     return rows
 }

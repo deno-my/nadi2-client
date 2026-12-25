@@ -40,7 +40,7 @@ data class BotModelsUiState(
         get() = models?.let { models -> models.main?.let { catalog.find(it.provider, it.modelId) } ?: if (models.followsDefault) catalog.default else null }
 
     /** The name of the model the bot runs on. Null while it is not known, or when the server does not name the default. */
-    val modelName: String? get() = running?.name ?: models?.main?.modelId ?: catalog.defaultModel.takeIf { models?.followsDefault == true }
+    val modelName: String? get() = models?.let { models -> models.main?.let(catalog::nameOf) ?: catalog.defaultName.takeIf { models.followsDefault } }
 
     /** The providers the bot uses, which the picker counts as connected when the server does not say. */
     val inUse: Set<String> get() = models?.toSave.orEmpty().mapTo(LinkedHashSet()) { it.provider }

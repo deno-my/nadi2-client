@@ -47,6 +47,7 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.ai_credit
 import com.nadi2.client.ui.resources.billing_add_checkout
+import com.nadi2.client.ui.resources.billing_buying
 import com.nadi2.client.ui.resources.billing_add_credit
 import com.nadi2.client.ui.resources.billing_add_packs_missing
 import com.nadi2.client.ui.resources.billing_add_total
@@ -158,7 +159,7 @@ internal fun CreditStep(
     val dollars = if (!soldInStore) typed else (packs.firstOrNull { it.dollars == pack } ?: packs.firstOrNull { it.dollars == USUAL_AMOUNT } ?: packs.firstOrNull())?.dollars
     val add = { dollars?.let(actions.addCredit) ?: Unit }
     page({
-        FormButton(if (soldInStore && dollars != null) stringResource(Res.string.start_credit_add, dollars) else stringResource(if (soldInStore) Res.string.billing_add_credit else Res.string.billing_add_checkout), add, busy = state.busy, enabled = dollars != null)
+        FormButton(if (soldInStore && dollars != null) stringResource(Res.string.start_credit_add, dollars) else stringResource(if (soldInStore) Res.string.billing_add_credit else Res.string.billing_add_checkout), add, busy = state.busy, enabled = dollars != null, busyLabel = stringResource(Res.string.billing_buying).takeIf { soldInStore })
         state.error?.let { ErrorLine(if (it is Nadi2Error.Unexpected && it.message.isBlank()) stringResource(Res.string.plan_failed) else it.userText()) }
         if (state.notice == PlanNotice.WAITING_FOR_APPROVAL) SmallPrint(stringResource(Res.string.billing_credit_pending), live = true)
         Spacer(Modifier.height(if (Nadi2Theme.isDesktop) 12.dp else 4.dp))
@@ -177,7 +178,7 @@ internal fun CreditStep(
             packs.isEmpty() -> RetryLine(stringResource(Res.string.billing_add_packs_missing), actions.loadPacks)
             else -> {
                 Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                    for (each in packs) AmountChoice("$" + each.dollars, each.dollars == dollars, Modifier.weight(1f)) { pack = each.dollars }
+                    for (each in packs) AmountChoice("$" + each.dollars, each.dollars == dollars, Modifier.weight(1f), enabled = !state.busy) { pack = each.dollars }
                 }
                 // The store charges its own price, in the person's currency.
                 packs.firstOrNull { it.dollars == dollars }?.let { SmallPrint(stringResource(Res.string.start_credit_store, it.price)) }

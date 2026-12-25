@@ -180,7 +180,7 @@ internal fun ColumnScope.AppPageBody(
             }
         }
     }
-    if (signingIn?.inBrowser == true) BrowserWait(subject.name, model::cancelSignIn)
+    if (signingIn?.inBrowser == true) BrowserWait(subject.name, onCancel = model::cancelSignIn)
     if (app != null && subject.accounts.isEmpty() && signingIn?.inBrowser != true && !(desktop && keyForm)) {
         Text(connectNote(app), Modifier.padding(start = if (desktop) 0.dp else Nadi2Spacing.lg, bottom = Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
     }
@@ -258,7 +258,7 @@ private fun connectNote(app: CatalogApp): String = when (app.connect) {
 }
 
 @Composable
-private fun Label(text: String) {
+internal fun Label(text: String) {
     val desktop = Nadi2Theme.isDesktop
     Text(
         text,
@@ -325,9 +325,9 @@ private fun AddAccountRow(model: AppsViewModel, app: CatalogApp, busy: Boolean, 
     }
 }
 
-/** The computer's wait for a sign-in in the browser, with Cancel. */
+/** The wait for a sign-in in the browser, with Cancel. */
 @Composable
-private fun BrowserWait(name: String, onCancel: () -> Unit) {
+internal fun BrowserWait(name: String, text: String = stringResource(Res.string.app_browser_text, name), onCancel: () -> Unit) {
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(Nadi2Radius.card)
     Row(
@@ -338,7 +338,7 @@ private fun BrowserWait(name: String, onCancel: () -> Unit) {
         Nadi2Icon(Nadi2Icons.ExternalLink, 18.dp, colors.mutedForeground)
         Column(Modifier.weight(1f)) {
             Text(stringResource(Res.string.app_browser_title), color = colors.foreground, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium))
-            Text(stringResource(Res.string.app_browser_text, name), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+            Text(text, color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
         }
         Nadi2Button(stringResource(Res.string.common_cancel), onCancel, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
     }
@@ -346,11 +346,11 @@ private fun BrowserWait(name: String, onCancel: () -> Unit) {
 
 /** How an account stands, in its colour: "✓ Connected, 14 tools", or a warning. */
 @Composable
-internal fun AccountStatusLine(account: AppAccount, modifier: Modifier = Modifier, tools: Boolean = true) {
+internal fun AccountStatusLine(status: AccountStatus, tools: Int?, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
-    val (text, color, icon) = when (account.status) {
+    val (text, color, icon) = when (status) {
         AccountStatus.CONNECTED -> Triple(
-            if (tools && account.toolCount != null) pluralStringResource(Res.plurals.account_status_tools, account.toolCount!!, account.toolCount!!) else stringResource(Res.string.account_status_connected),
+            if (tools != null) pluralStringResource(Res.plurals.account_status_tools, tools, tools) else stringResource(Res.string.account_status_connected),
             colors.success, Nadi2Icons.Check,
         )
         AccountStatus.NEEDS_SIGN_IN, AccountStatus.PENDING, AccountStatus.NEEDS_CLIENT -> Triple(stringResource(Res.string.account_status_needs_sign_in), colors.warning, Nadi2Icons.TriangleAlert)
@@ -431,7 +431,7 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
             AccountInitial(account.name)
             Column(Modifier.weight(1f)) {
                 Text(account.name, color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                AccountStatusLine(account)
+                AccountStatusLine(account.status, account.toolCount)
             }
             if (desktop && !microsoft) BotsMenuButton(model, account, bots, botsOpen, onOpen = { botsOpen = it })
             if (fix != null) {

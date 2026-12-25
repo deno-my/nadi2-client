@@ -14,6 +14,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -40,12 +41,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
-import kotlinx.datetime.TimeZone
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -53,6 +48,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.TimeZone
 
 /** The real home at an iPhone's size: the Settings sheet, and going back with a swipe from the left edge. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
@@ -183,6 +184,48 @@ class PhoneSettingsUiTest {
         onNodeWithText("Aina Rahman").assertIsDisplayed()
         onNodeWithText("aina@example.com").assertIsDisplayed()
         onNodeWithContentDescription("Close").performClick()
+        assertSettingsClosed()
+    }
+
+    private fun ComposeUiTest.appConnectIsOpen() = runCatching { onNodeWithContentDescription("Settings, Aina Rahman").assertDoesNotExist() }.isSuccess && shows("App Connect") && !shows("Artifacts")
+
+    @Test
+    fun appConnectOpenedInSettingsGoesBackToSettings() = phone {
+        openSettings()
+        onNodeWithText("Artifacts").performScrollTo()
+        onNodeWithText("App Connect").performClick()
+        waitForIdle()
+        assertTrue(appConnectIsOpen())
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+        // Still where the list was scrolled to.
+        onNodeWithText("App Connect").assertIsDisplayed()
+        onNodeWithText("Artifacts").assertIsDisplayed()
+        // A swipe from the edge goes the same way.
+        onNodeWithText("App Connect").performClick()
+        waitForIdle()
+        assertTrue(appConnectIsOpen())
+        onNodeWithTag(PHONE_PAGE_TAG).performTouchInput { drag(Offset(4f, 400f), Offset(320f, 0f)) }
+        waitForIdle()
+        onNodeWithText("Artifacts").assertIsDisplayed()
+        onNodeWithContentDescription("Close").performClick()
+        assertSettingsClosed()
+    }
+
+    @Test
+    fun appConnectOpenedBesideSearchGoesBackToTheChats() = phone {
+        // Once from Settings, which must not be remembered.
+        openSettings()
+        onNodeWithText("App Connect").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Close").performClick()
+        assertSettingsClosed()
+        onNodeWithContentDescription("App Connect").performClick()
+        waitForIdle()
+        assertTrue(appConnectIsOpen())
+        onNodeWithContentDescription("Back").performClick()
         assertSettingsClosed()
     }
 
@@ -328,8 +371,11 @@ class PhoneSettingsUiTest {
         openSettings()
         onNodeWithText("Billing").performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { shows("Free") && shows("Upgrade") && shows("Show all") }
-        onNodeWithText("Purchased credit").performScrollTo().assertIsDisplayed()
-        onNodeWithText("$18.40").assertExists()
+        onNodeWithText("Purchased").performScrollTo().assertIsDisplayed()
+        // The total, and its only source.
+        onNode(hasText("Credit left") and hasText("$18.40")).assertExists()
+        onNode(hasText("Purchased") and hasText("$18.40")).assertExists()
+        onNodeWithText("Credit is used from top to bottom.").assertDoesNotExist()
         onNodeWithText("Add credit").assertDoesNotExist()
         onNodeWithText("Coming soon").assertDoesNotExist()
         onNodeWithText("Show all").performScrollTo().performClick()
@@ -363,7 +409,7 @@ class PhoneSettingsUiTest {
         openSettings()
         onNodeWithText("Usage").performClick()
         waitUntil(timeoutMillis = 5_000) { shows("$12.57") && shows("ChatGPT subscription") && shows("$18.40 left") }
-        for (text in listOf("34%", "128", "3.6M", "gpt-6", "In 1, cached 1, out 1", "$8.92")) onNodeWithText(text).assertExists()
+        for (text in listOf("34%", "128", "3.6M", "GPT-6", "In 1, cached 1, out 1", "$8.92")) onNodeWithText(text).assertExists()
         onNodeWithText("By bot").performScrollTo().performClick()
         onNodeWithText("128 runs").assertExists()
         onNodeWithText("Credit usage").performScrollTo().performClick()

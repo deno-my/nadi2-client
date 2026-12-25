@@ -231,6 +231,9 @@ class ChatListTest {
         up = false
         store.start()
         runCurrent()
+        assertEquals(false, store.state.value.offline, "it may be back in a moment")
+        advanceTimeBy(OfflineNotice.GRACE_MILLIS + 100)
+        runCurrent()
         assertTrue(store.state.value.offline)
         assertEquals(false, store.state.value.trying, "it waits for the next try")
         assertEquals(0, reads)

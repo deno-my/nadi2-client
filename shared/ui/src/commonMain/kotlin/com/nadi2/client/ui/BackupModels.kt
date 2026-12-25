@@ -39,6 +39,7 @@ import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.bots.defaultThinking
+import com.nadi2.client.data.bots.nameOf
 import com.nadi2.client.data.bots.thinkingOptions
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
@@ -121,7 +122,7 @@ internal fun ModelSettingRow(catalog: ModelCatalog, main: BotModel?, known: Bool
                 Text(
                     when {
                         !known -> ""
-                        main == null -> (catalog.default?.name ?: catalog.defaultModel)?.let { stringResource(Res.string.bot_model_default_named, it) } ?: stringResource(Res.string.bot_model_default)
+                        main == null -> catalog.defaultName?.let { stringResource(Res.string.bot_model_default_named, it) } ?: stringResource(Res.string.bot_model_default)
                         else -> stringResource(Res.string.bot_model_in_account, catalog.accountNameOf(main), catalog.nameOf(main))
                     },
                     color = colors.mutedForeground,
@@ -135,7 +136,7 @@ internal fun ModelSettingRow(catalog: ModelCatalog, main: BotModel?, known: Bool
     }
 }
 
-internal fun ModelCatalog.nameOf(model: BotModel): String = find(model.provider, model.modelId)?.name ?: model.modelId
+internal fun ModelCatalog.nameOf(model: BotModel): String = nameOf(model.provider, model.modelId)
 
 private fun ModelCatalog.accountIdOf(model: BotModel): String = find(model.provider, model.modelId)?.accountId ?: model.provider
 

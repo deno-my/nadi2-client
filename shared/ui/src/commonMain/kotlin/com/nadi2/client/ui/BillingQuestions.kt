@@ -29,8 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,6 +44,7 @@ import com.nadi2.client.data.billing.SwitchPreview
 import com.nadi2.client.data.onboarding.PlanInterval
 import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.data.onboarding.StoreCredit
+import com.nadi2.client.ui.components.BusyIcon
 import com.nadi2.client.ui.components.CloseButton
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.DialogSurface
@@ -61,7 +65,9 @@ import com.nadi2.client.ui.resources.billing_add_pack
 import com.nadi2.client.ui.resources.billing_add_packs_missing
 import com.nadi2.client.ui.resources.billing_add_store_note
 import com.nadi2.client.ui.resources.billing_add_total
+import com.nadi2.client.ui.resources.billing_add_waits
 import com.nadi2.client.ui.resources.billing_add_whole
+import com.nadi2.client.ui.resources.billing_buying
 import com.nadi2.client.ui.resources.billing_cancel_body
 import com.nadi2.client.ui.resources.billing_cancel_confirm
 import com.nadi2.client.ui.resources.billing_cancel_credit
@@ -124,7 +130,7 @@ internal fun BillingQuestions(viewModel: BillingViewModel, state: BillingUiState
     when (val step = state.step) {
         null -> Unit
         is BillingStep.AddCredit -> when {
-            state.soldInStore -> Nadi2BottomSheet(viewModel::closeStep) { CreditPacks(step.packs, state.busy, refused, viewModel::addCredit, viewModel::loadPacks) }
+            state.soldInStore -> Nadi2BottomSheet(viewModel::closeStep) { CreditPacks(step.packs, waits = !plan.access, state.busy, state.buyingCredit, refused, viewModel::addCredit, viewModel::loadPacks) }
             else -> Nadi2Dialog(viewModel::closeStep) { CreditAmount(plan.processingFeeBps, state.busy, refused, viewModel::addCredit, viewModel::closeStep) }
         }
         BillingStep.StartNow -> Nadi2Dialog(viewModel::closeStep) {
@@ -219,23 +225,25 @@ internal fun ColumnScope.CreditLines(credit: Int?, feeBps: Int, totalLabel: Stri
 }
 
 @Composable
-internal fun AmountChoice(label: String, selected: Boolean, modifier: Modifier, onSelect: () -> Unit) {
+internal fun AmountChoice(label: String, selected: Boolean, modifier: Modifier, enabled: Boolean = true, onSelect: () -> Unit) {
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(Nadi2Radius.control)
     Box(
         modifier.height(if (Nadi2Theme.isDesktop) 40.dp else 48.dp).clip(shape).background(if (selected) colors.secondary else colors.dialog)
-            .border(1.dp, if (selected) colors.foreground else colors.input, shape).selectable(selected, role = Role.RadioButton, onClick = onSelect),
+            .border(1.dp, if (selected) colors.foreground else colors.input, shape).selectable(selected, enabled, Role.RadioButton, onClick = onSelect),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)) }
 }
 
-/** The amounts the device's store sells, each bought with a press. */
+/** The amounts the device's store sells, each bought with a press. [buying] is the one on its way. */
 @Composable
-internal fun CreditPacks(packs: List<StoreCredit>?, busy: Boolean, refused: String?, onBuy: (Int) -> Unit, onRetry: () -> Unit) {
+internal fun CreditPacks(packs: List<StoreCredit>?, waits: Boolean, busy: Boolean, buying: Int?, refused: String?, onBuy: (Int) -> Unit, onRetry: () -> Unit) {
     val colors = Nadi2Theme.colors
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = Nadi2Spacing.lg, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.lg)) {
         Text(stringResource(Res.string.billing_add_credit), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.title)
         Text(stringResource(Res.string.billing_add_detail, AppInfo.NAME), color = colors.mutedForeground, style = Nadi2Theme.type.body)
+        // Said before anyone pays: without a plan the credit cannot be used yet.
+        if (waits) Text(stringResource(Res.string.billing_add_waits), color = colors.foreground, style = Nadi2Theme.type.body)
         when {
             packs == null -> Spinner()
             packs.isEmpty() -> RetryLine(stringResource(Res.string.billing_add_packs_missing), onRetry)
@@ -246,7 +254,12 @@ internal fun CreditPacks(packs: List<StoreCredit>?, busy: Boolean, refused: Stri
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(Res.string.billing_add_pack, pack.dollars), Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.Medium))
-                    Text(pack.price, color = colors.foreground, style = Nadi2Theme.type.control)
+                    if (pack.dollars == buying) {
+                        val label = stringResource(Res.string.billing_buying)
+                        Box(Modifier.semantics { contentDescription = label; liveRegion = LiveRegionMode.Polite }) { BusyIcon(18.dp, colors.foreground) }
+                    } else {
+                        Text(pack.price, color = colors.foreground, style = Nadi2Theme.type.control)
+                    }
                 }
             }
         }

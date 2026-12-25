@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.bots.ModelCatalog
+import com.nadi2.client.data.bots.readableModelName
 import com.nadi2.client.data.bots.thinkingOptions
 import com.nadi2.client.data.routines.CronFreq
 import com.nadi2.client.data.routines.CronUnit
@@ -639,7 +640,7 @@ internal fun SheetChoice(label: String, icon: androidx.compose.ui.graphics.vecto
 
 @Composable
 private fun modelText(draft: RoutineDraft, catalog: ModelCatalog): String =
-    catalog.find(draft.modelProvider, draft.modelId)?.label ?: draft.modelId ?: stringResource(Res.string.routine_bots_model)
+    catalog.find(draft.modelProvider, draft.modelId)?.label ?: draft.modelId?.let { readableModelName(draft.modelProvider, it) } ?: stringResource(Res.string.routine_bots_model)
 
 /** The model and thinking level a routine runs with, whether it runs in the chat, and its memory of items. */
 @Composable

@@ -7,8 +7,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -23,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -32,10 +38,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.haptics.HapticMoment
@@ -123,51 +131,80 @@ fun <T> SegmentedControl(
     height: Dp = Nadi2Theme.dimens.segmentHeight,
     /** Shares the width by label length rather than equally, for one long label beside a short one. */
     widthByLabel: Boolean = false,
+    /** Each segment is at least as wide as its words, and the row scrolls when they do not all fit. */
+    scrolls: Boolean = false,
 ) {
+    val around = modifier.clip(RoundedCornerShape(Nadi2Theme.dimens.controlRadius)).background(track).padding(2.dp)
+    @Composable
+    fun Button(segment: Segment<T>, own: Modifier) = SegmentButton(segment, segment.value == selected, labelStyle, height, if (scrolls) 10.dp else 6.dp, own) { onSelect(segment.value) }
+    if (scrolls) {
+        BoxWithConstraints(around) {
+            WideEnough(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), constraints.minWidth) {
+                segments.forEach { segment ->
+                    val shown = remember { BringIntoViewRequester() }
+                    LaunchedEffect(selected) { if (segment.value == selected) shown.bringIntoView() }
+                    Button(segment, Modifier.bringIntoViewRequester(shown))
+                }
+            }
+        }
+    } else {
+        Row(around.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            segments.forEach { Button(it, Modifier.weight(if (widthByLabel) it.label.length + 4f else 1f)) }
+        }
+    }
+}
+
+@Composable
+private fun SegmentButton(segment: Segment<*>, on: Boolean, labelStyle: TextStyle, height: Dp, inset: Dp, modifier: Modifier, onSelect: () -> Unit) {
     val colors = Nadi2Theme.colors
-    val dimens = Nadi2Theme.dimens
     val haptics = LocalHaptics.current
+    val shape = RoundedCornerShape(Nadi2Theme.dimens.controlRadius - 2.dp)
+    val fill by animateColorAsState(
+        if (!on) Color.Transparent else if (colors.isDark) colors.input else colors.primaryForeground,
+        tween(Nadi2Motion.COLOR_MS),
+    )
     Row(
         modifier
-            .clip(RoundedCornerShape(dimens.controlRadius))
-            .background(track)
-            .padding(2.dp)
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+            .height(height)
+            .then(if (on && !colors.isDark) Modifier.dropShadow(shape, Nadi2Elevation.segment) else Modifier)
+            .clip(shape)
+            .background(fill)
+            .selectable(on, role = Role.Tab, onClick = {
+                if (!on) haptics.perform(HapticMoment.SELECTION)
+                onSelect()
+            })
+            .padding(horizontal = inset),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        segments.forEach { segment ->
-            val on = segment.value == selected
-            val shape = RoundedCornerShape(dimens.controlRadius - 2.dp)
-            val fill by animateColorAsState(
-                if (!on) Color.Transparent else if (colors.isDark) colors.input else colors.primaryForeground,
-                tween(Nadi2Motion.COLOR_MS),
-            )
-            Row(
-                Modifier
-                    .weight(if (widthByLabel) segment.label.length + 4f else 1f)
-                    .height(height)
-                    .then(if (on && !colors.isDark) Modifier.dropShadow(shape, Nadi2Elevation.segment) else Modifier)
-                    .clip(shape)
-                    .background(fill)
-                    .selectable(on, role = Role.Tab, onClick = {
-                        if (!on) haptics.perform(HapticMoment.SELECTION)
-                        onSelect(segment.value)
-                    })
-                    .padding(horizontal = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val ink = if (on) colors.foreground else colors.mutedForeground
-                segment.icon?.let { Nadi2Icon(it, 15.dp, ink) }
-                Text(
-                    segment.label,
-                    color = ink,
-                    style = labelStyle.copy(fontWeight = FontWeight.Medium),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        val ink = if (on) colors.foreground else colors.mutedForeground
+        segment.icon?.let { Nadi2Icon(it, 15.dp, ink) }
+        Text(
+            segment.label,
+            color = ink,
+            style = labelStyle.copy(fontWeight = FontWeight.Medium),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** A row whose children are as wide as they need, and share what is left of [minWidth] equally. */
+@Composable
+private fun WideEnough(modifier: Modifier, minWidth: Int, content: @Composable () -> Unit) = Layout(content, modifier) { children, constraints ->
+    val gap = 2.dp.roundToPx()
+    val widths = children.map { it.maxIntrinsicWidth(constraints.maxHeight) }
+    val gaps = gap * (children.size - 1).coerceAtLeast(0)
+    val spare = (minWidth - widths.sum() - gaps).coerceAtLeast(0)
+    val placed = children.mapIndexed { at, child ->
+        child.measure(Constraints.fixedWidth(widths[at] + spare / children.size + if (at < spare % children.size) 1 else 0))
+    }
+    layout(placed.sumOf { it.width } + gaps, placed.maxOfOrNull { it.height } ?: 0) {
+        var x = 0
+        placed.forEach {
+            it.placeRelative(x, 0)
+            x += it.width + gap
         }
     }
 }

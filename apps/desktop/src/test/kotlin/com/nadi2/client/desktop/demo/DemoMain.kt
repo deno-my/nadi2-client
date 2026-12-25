@@ -19,6 +19,7 @@ import com.nadi2.client.data.auth.SocialCredential
 import com.nadi2.client.data.auth.SocialProvider
 import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.desktop.fake.FakeAccount
+import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
 import com.nadi2.client.data.settings.AppSettingsStore
@@ -49,6 +50,10 @@ import java.util.prefs.Preferences
  * NADI2_DEMO_START=new starts signed out with a new account to make, `signin` with the usual one;
  * NADI2_DEMO_UNVERIFIED=true and NADI2_DEMO_ZONE=Asia/Tokyo bring up the notices about the account.
  *
+ * NADI2_DEMO_PLAN gives it credit and a plan in a state [FakeCredit.planIn] names.
+ * NADI2_DEMO_PACE is how many milliseconds each thing a bot does before it writes its reply takes.
+ * NADI2_DEMO_WRITES=between has a bot write the start of its reply between two of its tools.
+ * NADI2_DEMO_UPLOADS=hold keeps every upload from ending.
  * NADI2_DEMO_STEPS names a file whose lines work the window, for screenshots (see [followSteps]).
  *
  * Dev only: this file is in the test source set, so it is not in the app's classpath or in any
@@ -57,6 +62,7 @@ import java.util.prefs.Preferences
 fun main() {
     System.setProperty("apple.awt.enableTemplateImages", "true")
     val server = FakeNadi2Server(showcase = true)
+    server.heartbeats = true
     // `new` starts signed out, and whoever signs in has a new account; `signin` signs in to the usual one.
     val start = System.getenv("NADI2_DEMO_START")
     if (start == "new") {
@@ -65,6 +71,10 @@ fun main() {
     }
     if (System.getenv("NADI2_DEMO_UNVERIFIED") == "true") server.account.verified = false
     System.getenv("NADI2_DEMO_ZONE")?.let { server.account.timeZone = it }
+    System.getenv("NADI2_DEMO_PLAN")?.let { server.account.planWithCredit = FakeCredit.planIn(it) }
+    server.writesBetween = System.getenv("NADI2_DEMO_WRITES") == "between"
+    server.holdsUploads = System.getenv("NADI2_DEMO_UPLOADS") == "hold"
+    System.getenv("NADI2_DEMO_PACE")?.toLongOrNull()?.let { server.workPace = it }
     val session = server.session(signedIn = start == null)
     println("Nadi Bot demo: made-up data from an in-memory server, nothing goes over the network.")
     val preferences = System.getenv("NADI2_DEMO_PREFS_NODE")?.takeIf { it.isNotBlank() }

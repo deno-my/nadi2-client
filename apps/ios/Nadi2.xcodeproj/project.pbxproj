@@ -18,6 +18,7 @@
 		A10000000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* Assets.xcassets */; };
 		A10000000000000000000006 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* PrivacyInfo.xcprivacy */; };
 		A1000000000000000000000D /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000D /* NotificationService.swift */; };
+		A10000000000000000000011 /* SenderPicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* SenderPicture.swift */; };
 		A1000000000000000000000E /* Nadi2Notifications.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* Nadi2Notifications.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -60,6 +61,7 @@
 		A20000000000000000000006 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A20000000000000000000004 /* Nadi Bot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Nadi Bot.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A2000000000000000000000D /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+		A20000000000000000000011 /* SenderPicture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenderPicture.swift; sourceTree = "<group>"; };
 		A2000000000000000000000E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A2000000000000000000000F /* Nadi2Notifications.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Nadi2Notifications.entitlements; sourceTree = "<group>"; };
 		A20000000000000000000010 /* Nadi2Notifications.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Nadi2Notifications.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -124,6 +126,7 @@
 			isa = PBXGroup;
 			children = (
 				A2000000000000000000000D /* NotificationService.swift */,
+				A20000000000000000000011 /* SenderPicture.swift */,
 				A2000000000000000000000E /* Info.plist */,
 				A2000000000000000000000F /* Nadi2Notifications.entitlements */,
 			);
@@ -254,6 +257,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1000000000000000000000D /* NotificationService.swift in Sources */,
+				A10000000000000000000011 /* SenderPicture.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

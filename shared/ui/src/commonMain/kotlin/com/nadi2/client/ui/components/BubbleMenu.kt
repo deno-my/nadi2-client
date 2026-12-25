@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -57,9 +57,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
@@ -81,28 +83,32 @@ import com.nadi2.client.ui.ReplyArrow
 import com.nadi2.client.ui.haptics.HapticMoment
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.quotes.withoutPadding
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy
 import com.nadi2.client.ui.resources.chat_delete
-import com.nadi2.client.ui.resources.chat_done
 import com.nadi2.client.ui.resources.chat_message_options
 import com.nadi2.client.ui.resources.chat_pin
 import com.nadi2.client.ui.resources.chat_quote
 import com.nadi2.client.ui.resources.chat_reaction_add
 import com.nadi2.client.ui.resources.chat_reaction_remove
+import com.nadi2.client.ui.resources.chat_select_stop
 import com.nadi2.client.ui.resources.chat_select_text
 import com.nadi2.client.ui.resources.chat_unpin
+import com.nadi2.client.ui.resources.menu_select_all
 import com.nadi2.client.ui.resources.read_aloud
 import com.nadi2.client.ui.resources.read_stop
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 
 /** Told after a message was copied, to say so. */
 val LocalOnCopied = staticCompositionLocalOf<() -> Unit> { {} }
 
-/** Quotes the text selected in the message, or with null the message, in a reply; null where that is not possible. */
-internal val LocalOnQuote = compositionLocalOf<((selected: String?) -> Unit)?> { null }
+/** Quotes the texts selected in the message, or with none the message, in a reply; null where that is not possible. */
+internal val LocalOnQuote = compositionLocalOf<((selected: List<AnnotatedString>) -> Unit)?> { null }
 
 /** Of each message shown in a chat on a computer: quotes the text selected in it, and answers whether there was any. */
 internal val LocalSelections = staticCompositionLocalOf<MutableList<() -> Boolean>?> { null }
@@ -157,7 +163,7 @@ private val MENU_GAP = 8.dp
  * selection, as Quote does. The menu opens beside the bubble (under it when the window has no room there, so it
  * never covers the message) from a right-click or from the button that shows while the pointer is
  * over the message. On touch it opens under the bubble from a long press; Select text in it lets
- * the text be selected, with Quote and Copy below.
+ * the text be selected, with a menu beside it.
  */
 @Composable
 internal fun BubbleSlot(
@@ -185,21 +191,21 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     var open by remember { mutableStateOf(false) }
     val selection = rememberSelectionState()
     // Read at the press: the button and the menu both take the focus, which drops the selection.
-    var selected by remember { mutableStateOf("") }
-    val readSelection = { selected = selection.text }
+    var selected by remember { mutableStateOf(emptyList<AnnotatedString>()) }
+    val readSelection = { selected = selection.selectedTexts }
     val quote by rememberUpdatedState(LocalOnQuote.current)
     val selections = LocalSelections.current
     DisposableEffect(selections, selection) {
         val quoteSelection = {
-            val text = selection.text
-            (text.isNotBlank() && quote != null).also { if (it) quote?.invoke(text) }
+            val texts = selection.selectedTexts
+            (texts.any { it.isNotBlank() } && quote != null).also { if (it) quote?.invoke(texts) }
         }
         selections?.add(quoteSelection)
         onDispose { selections?.remove(quoteSelection) }
     }
     val close = {
         open = false
-        selected = ""
+        selected = emptyList()
     }
     var focused by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
@@ -244,68 +250,91 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
 @Composable
 private fun TouchBubble(copyText: String, atEnd: Boolean, width: Modifier, bubble: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    var selecting by remember { mutableStateOf(false) }
-    val selection = rememberSelectionState()
+    val selecting = LocalTextSelecting.current ?: remember { TextSelecting() }
+    val message = remember { Any() }
     val haptics = LocalHaptics.current
     val options = stringResource(Res.string.chat_message_options)
-    Column(horizontalAlignment = if (atEnd) Alignment.End else Alignment.Start) {
-        if (selecting) {
-            Box(width.testTag(BUBBLE_TAG)) { SelectionContainer(selection) { bubble() } }
-            SelectionButtons(selection, onDone = { selecting = false })
-            return@Column
-        }
-        Box(
-            width
-                .testTag(BUBBLE_TAG)
-                .semantics { onLongClick(options) { open = true; true } }
-                .onLongPress {
-                    haptics.perform(HapticMoment.IMPACT)
-                    open = true
-                },
-        ) {
-            bubble()
-            ReplyArrow()
-            MessageMenu(open, copyText, "", DpOffset(0.dp, MENU_GAP), onSelectText = { selecting = true }) { open = false }
-        }
+    DisposableEffect(selecting) { onDispose { selecting.end(message) } }
+    if (selecting.isOf(message)) {
+        SelectableBubble(width.onGloballyPositioned { selecting.placed(message, it) }, onEnd = { selecting.end(message) }, bubble)
+        return
+    }
+    Box(
+        width
+            .testTag(BUBBLE_TAG)
+            .semantics { onLongClick(options) { open = true; true } }
+            .onLongPress {
+                haptics.perform(HapticMoment.IMPACT)
+                open = true
+            },
+    ) {
+        bubble()
+        ReplyArrow()
+        MessageMenu(open, copyText, emptyList(), DpOffset(0.dp, MENU_GAP), onSelectText = { selecting.start(message) }) { open = false }
     }
 }
 
-/** Under a message whose text is being selected on touch: what to do with the selection. */
+/**
+ * A message whose text is being selected on touch, all of it to start with. The menu beside the
+ * selection has Quote, Copy and Select All; the first two end it, as do letting the selection go
+ * with a tap on the message and going back. A tap elsewhere is for [endsTextSelection].
+ */
 @Suppress("DEPRECATION") // As in the menu: the text clipboard works on every target.
 @Composable
-private fun SelectionButtons(selection: SelectionState, onDone: () -> Unit) {
+private fun SelectableBubble(modifier: Modifier, onEnd: () -> Unit, bubble: @Composable () -> Unit) {
+    val selection = rememberSelectionState()
     val clipboard = LocalClipboardManager.current
     val onCopied = LocalOnCopied.current
     val onQuote = LocalOnQuote.current
-    // The whole message is selected to start with, once it has been laid out.
+    val end by rememberUpdatedState(onEnd)
+    val choose: (SelectionChoice) -> Unit = { choice ->
+        val selected = selection.selectedTexts
+        when (choice) {
+            SelectionChoice.QUOTE -> {
+                end()
+                onQuote?.invoke(selected)
+            }
+            SelectionChoice.COPY -> {
+                val text = selected.asCopied()
+                end()
+                if (text.isNotEmpty()) {
+                    clipboard.setText(AnnotatedString(text))
+                    onCopied()
+                }
+            }
+            SelectionChoice.SELECT_ALL -> selection.selectAll()
+        }
+    }
     LaunchedEffect(selection) {
+        // Once the text has been laid out.
         withFrameNanos {}
         selection.selectAll()
+        // Empty texts are a selection too, whose handles have met.
+        snapshotFlow { selection.selectedTexts.isEmpty() }.dropWhile { it }.first { it }
+        end()
     }
-    // Read at the press: a button may take the focus, which drops the selection.
-    var selected by remember { mutableStateOf("") }
-    // A screen reader presses without a pointer.
-    val picked = { selected.ifEmpty { selection.text } }
-    Row(Modifier.padding(top = 4.dp).beforePress { selected = selection.text }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (onQuote != null) {
-            Nadi2Button(stringResource(Res.string.chat_quote), {
-                onQuote(picked())
-                onDone()
-            }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
-        }
-        Nadi2Button(stringResource(Res.string.chat_copy), {
-            val text = picked()
-            if (text.isNotEmpty()) {
-                clipboard.setText(AnnotatedString(text))
-                onCopied()
-            }
-            onDone()
-        }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
-        Nadi2Button(stringResource(Res.string.chat_done), onDone, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+    SelectionBack { end() }
+    val quote = stringResource(Res.string.chat_quote)
+    val copy = stringResource(Res.string.chat_copy)
+    val all = stringResource(Res.string.menu_select_all)
+    val stop = stringResource(Res.string.chat_select_stop)
+    val choices = remember(onQuote != null, quote, copy, all) {
+        listOfNotNull((SelectionChoice.QUOTE to quote).takeIf { onQuote != null }, SelectionChoice.COPY to copy, SelectionChoice.SELECT_ALL to all)
     }
+    Box(
+        modifier
+            .testTag(BUBBLE_TAG)
+            .selectionMenu(choices, choose)
+            // One thing to a screen reader, whose actions do what the menu does.
+            .semantics(mergeDescendants = true) {
+                customActions = choices.filter { it.first != SelectionChoice.SELECT_ALL }.map { (choice, label) -> CustomAccessibilityAction(label) { choose(choice); true } } +
+                    CustomAccessibilityAction(stop) { end(); true }
+            },
+    ) { SelectionContainer(selection) { bubble() } }
 }
 
-private val SelectionState.text: String get() = selectedTexts.joinToString("\n") { it.text }
+/** The selected words, without the space that pads the grey behind inline code. */
+private fun List<AnnotatedString>.asCopied(): String = joinToString("\n") { it.withoutPadding() }
 
 @Composable
 private fun MoreButton(onClick: () -> Unit) {
@@ -327,7 +356,7 @@ private fun MoreButton(onClick: () -> Unit) {
  */
 @Suppress("DEPRECATION") // LocalClipboard needs a platform ClipEntry; the text clipboard works on every target.
 @Composable
-private fun MessageMenu(expanded: Boolean, copyText: String, selected: String, offset: DpOffset, onSelectText: (() -> Unit)? = null, onDismiss: () -> Unit) {
+private fun MessageMenu(expanded: Boolean, copyText: String, selected: List<AnnotatedString>, offset: DpOffset, onSelectText: (() -> Unit)? = null, onDismiss: () -> Unit) {
     if (!expanded) return
     val desktop = Nadi2Theme.isDesktop
     val clipboard = LocalClipboardManager.current
@@ -366,13 +395,13 @@ private fun MessageMenu(expanded: Boolean, copyText: String, selected: String, o
             actions.onReact?.let { react -> ReactionRow(actions.reacted, onReact = { onDismiss(); react(it) }) }
             MenuChoice(Nadi2Icons.Copy, stringResource(Res.string.chat_copy)) {
                 onDismiss()
-                clipboard.setText(AnnotatedString(selected.ifEmpty { copyText }))
+                clipboard.setText(AnnotatedString(selected.asCopied().ifEmpty { copyText }))
                 onCopied()
             }
             if (onQuote != null) {
                 MenuChoice(Nadi2Icons.Reply, stringResource(Res.string.chat_quote)) {
                     onDismiss()
-                    onQuote(selected.ifEmpty { null })
+                    onQuote(selected)
                 }
             }
             actions.onPin?.let { pin ->

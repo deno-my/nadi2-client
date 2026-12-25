@@ -27,7 +27,10 @@ data class Skill(val id: String, val name: String, val description: String = "")
 data class MentionApp(val id: String, val name: String, val connected: Boolean, val appId: String? = null, val logo: String? = null, val connectionId: String? = null)
 
 /** What `/` does besides skills. */
-enum class SlashAction { CHAT_SETTINGS, GENERAL, USAGE, SIDE_CHAT }
+enum class SlashAction { CHAT_SETTINGS, GENERAL, USAGE, SIDE_CHAT, COMPACT }
+
+/** The message that has a bot sum up the chat so far. The server takes it only as a message of its own. */
+const val COMPACT_COMMAND = "/compact"
 
 /** The `/` or `@` being typed: the range a pick replaces, and the words after the sign. */
 data class MenuQuery(val start: Int, val end: Int, val query: String)

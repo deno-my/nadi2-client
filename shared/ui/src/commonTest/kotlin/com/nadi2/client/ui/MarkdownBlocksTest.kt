@@ -43,6 +43,23 @@ class MarkdownBlocksTest {
     }
 
     @Test
+    fun listsInsideListsKeepTheirLevelsAndNumbers() {
+        assertEquals(
+            listOf(MdBlock.Nested(listOf(MdItem("Pack", 0, 3), MdItem("socks", 1), MdItem("shoes", 1), MdItem("Go", 0, 4)))),
+            parseMarkdown("3. Pack\n   - socks\n   - shoes\n4. Go"),
+        )
+        assertEquals(listOf(MdBlock.Numbered(listOf("Five", "Six"), start = 5)), parseMarkdown("5. Five\n6. Six"))
+        // A year at the start of a line is not a list.
+        assertEquals(listOf(MdBlock.Paragraph("It opened in\n2026. We went.")), parseMarkdown("It opened in\n2026. We went."))
+    }
+
+    @Test
+    fun aHeadingCanBeUnderlinedAndALinkCanNameItsAddressLater() {
+        assertEquals(listOf(MdBlock.Heading(1, "Plan"), MdBlock.Paragraph("Text")), parseMarkdown("Plan\n===\nText"))
+        assertEquals(listOf(MdBlock.Paragraph("See [the site](https://example.com).")), parseMarkdown("See [the site][1].\n\n[1]: https://example.com"))
+    }
+
+    @Test
     fun anUnclosedFenceRunsToTheEnd() {
         assertEquals(
             listOf(MdBlock.Paragraph("Run this:"), MdBlock.Code("", "ls -la\npwd", closed = false)),

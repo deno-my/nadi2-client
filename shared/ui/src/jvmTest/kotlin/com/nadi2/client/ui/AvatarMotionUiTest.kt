@@ -162,7 +162,7 @@ class AvatarMotionUiTest {
         show {
             Row(NADI, working = true)
             WorkingSpinner(14.dp, Color.Blue, strokeWidth = 1.5.dp)
-            WorkingWord()
+            WorkingWord("Thinking")
         }
         val before = picture()
         val drawn = framesDrawn(millis = 2_000)

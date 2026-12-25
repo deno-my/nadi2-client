@@ -2,16 +2,18 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,11 +32,12 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -42,11 +45,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -58,8 +63,11 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -82,6 +90,7 @@ import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatMessage
+import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.ComposerFilesState
 import com.nadi2.client.data.thread.Delivery
 import com.nadi2.client.data.thread.FailedAction
@@ -90,7 +99,9 @@ import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.OutgoingText
-import com.nadi2.client.data.thread.PeerLine
+import com.nadi2.client.data.thread.PeerConversation
+import com.nadi2.client.data.thread.PeerExchange
+import com.nadi2.client.data.thread.PeerMessage
 import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.ReactionCount
 import com.nadi2.client.data.thread.ReplyQuote
@@ -109,6 +120,7 @@ import com.nadi2.client.data.thread.sideChatStart
 import com.nadi2.client.data.thread.speech
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.data.thread.unreadDividerId
+import com.nadi2.client.data.thread.workingLine
 import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.apps.LocalChatBot
 import com.nadi2.client.ui.attach.AttachSource
@@ -142,28 +154,32 @@ import com.nadi2.client.ui.components.DateSeparator
 import com.nadi2.client.ui.components.ErrorCard
 import com.nadi2.client.ui.components.JumpToNewest
 import com.nadi2.client.ui.components.LocalBubbleRing
+import com.nadi2.client.ui.components.LocalListOffline
 import com.nadi2.client.ui.components.LocalMessageActions
 import com.nadi2.client.ui.components.LocalOnCopied
 import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.LocalSelections
+import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.MessageSlot
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
-import com.nadi2.client.ui.components.LocalListOffline
 import com.nadi2.client.ui.components.OfflineBanner
-import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.components.PageCard
 import com.nadi2.client.ui.components.PaneHeader
-import com.nadi2.client.ui.components.QueuedLine
 import com.nadi2.client.ui.components.ReactionChips
+import com.nadi2.client.ui.components.SendingLine
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.UnreadDivider
 import com.nadi2.client.ui.components.UserBubble
 import com.nadi2.client.ui.components.WorkingRow
+import com.nadi2.client.ui.components.workingWords
+import com.nadi2.client.ui.components.TextSelecting
 import com.nadi2.client.ui.components.botLook
+import com.nadi2.client.ui.components.cannotReach
+import com.nadi2.client.ui.components.endsTextSelection
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.components.rememberAwayFromNewest
 import com.nadi2.client.ui.files.ChatFileHost
@@ -176,6 +192,7 @@ import com.nadi2.client.ui.files.LocalImageViewerHost
 import com.nadi2.client.ui.files.PictureGrid
 import com.nadi2.client.ui.files.ViewerImage
 import com.nadi2.client.ui.files.ViewerRequest
+import com.nadi2.client.ui.files.openUnsent
 import com.nadi2.client.ui.haptics.HapticMoment
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -189,6 +206,7 @@ import com.nadi2.client.ui.pages.PhonePageBar
 import com.nadi2.client.ui.quotes.ANSWER_COUNTER_FROM
 import com.nadi2.client.ui.quotes.ANSWER_LIMIT
 import com.nadi2.client.ui.quotes.CiteTextField
+import com.nadi2.client.ui.quotes.LocalQuotePart
 import com.nadi2.client.ui.quotes.MAX_CITES
 import com.nadi2.client.ui.quotes.Passage
 import com.nadi2.client.ui.quotes.citeInto
@@ -208,6 +226,7 @@ import com.nadi2.client.ui.resources.chat_delete
 import com.nadi2.client.ui.resources.chat_file_not_sent
 import com.nadi2.client.ui.resources.chat_not_sent
 import com.nadi2.client.ui.resources.chat_offline_empty
+import com.nadi2.client.ui.resources.chat_older_offline
 import com.nadi2.client.ui.resources.chat_pin_failed
 import com.nadi2.client.ui.resources.chat_pins_full
 import com.nadi2.client.ui.resources.chat_react_failed
@@ -218,7 +237,6 @@ import com.nadi2.client.ui.resources.chat_unpin_failed
 import com.nadi2.client.ui.resources.home_offline
 import com.nadi2.client.ui.resources.chat_open_bot_profile
 import com.nadi2.client.ui.resources.chat_say_hello
-import com.nadi2.client.ui.resources.chat_sending
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.composer_side_chat
 import com.nadi2.client.ui.resources.dictate_failed
@@ -311,7 +329,7 @@ sealed interface ChatItem {
         val message: ChatMessage,
         val showAuthor: Boolean,
         val reactions: List<ReactionCount> = emptyList(),
-        val peer: PeerLine? = null,
+        val peer: PeerExchange? = null,
         /** It follows another answered permission of the same bot, so the two quiet lines sit close. */
         val tight: Boolean = false,
     ) : ChatItem
@@ -331,7 +349,7 @@ fun chatItems(
     /** The reaction chips under each message, by its id. */
     reactions: Map<String, List<ReactionCount>> = emptyMap(),
     /** How each peer receipt shows, by its id. */
-    peerLines: Map<String, PeerLine> = emptyMap(),
+    peerLines: Map<String, PeerExchange> = emptyMap(),
     /** The first unread message, which the "New" line goes above. */
     unreadFrom: String? = null,
 ): List<ChatItem> {
@@ -484,10 +502,8 @@ fun ChatScreen(
     val choices = LocalChatChoices.current
     val zone = remember { TimeZone.currentSystemDefault() }
     val timeLabels = chatTimeLabels()
-    // Which lines of messages with other bots are open, by their first receipt's id.
-    var openPeerLines by remember(store) { mutableStateOf(emptySet<String>()) }
-    val transcript = remember(state.messages, state.runTriggers, openPeerLines, state.userId, state.pendingReactions) {
-        transcriptView(state.messages, state.runTriggers, openPeerLines, state.userId, state.pendingReactions)
+    val transcript = remember(state.messages, state.runTriggers, state.userId, state.pendingReactions) {
+        transcriptView(state.messages, state.runTriggers, state.userId, state.pendingReactions)
     }
     val onReact: ((String, String) -> Unit)? = if (canReact) ({ id, emoji -> scope.launch { store.react(id, emoji) } }) else null
     val pinsState = pins?.state?.collectAsState()?.value
@@ -528,9 +544,17 @@ fun ChatScreen(
         val unreadFrom = unreadDividerId(shown, state.readUpTo, if (state.hasOlder) state.messages.firstOrNull()?.seq else null, state.userId)
         chatItems(shown, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines, unreadFrom)
     }
-    val toggleFold: (String) -> Unit = { id -> openPeerLines = if (id in openPeerLines) openPeerLines - id else openPeerLines + id }
+    // The conversation between two bots that lies over the chat, opened from one of its lines.
+    var peerChat by remember(store) { mutableStateOf<OpenPeerChat?>(null) }
+    val focusManager = LocalFocusManager.current
+    val openPeerChat: (ChatMessage, PeerExchange) -> Unit = { message, line ->
+        focusManager.clearFocus()
+        peerChat = OpenPeerChat(store.peerChat(message.botId ?: store.target.botId, line.peerBotId), line.peerBotName)
+    }
+    peerChat?.let { open -> LaunchedEffect(open) { open.chat.follow(store.state) } }
     val members = remember(state.members, header.members, knownBots) { (knownBots + header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
+    val room = rememberChatBottomRoom(listState, wideGap = if (!wide) null else if (narrow) 12.dp else 18.dp)
     val swipe = if (Nadi2Theme.isDesktop) null else rememberChatSwipe()
     val find = remember(store) { FindInChatState() }
     val findQuery = find.query.text.toString()
@@ -584,10 +608,18 @@ fun ChatScreen(
     }
     // What is being said still belongs to the message.
     val send: () -> Unit = { if (dictation?.active == true) dictation.finish(sendNow) else sendNow() }
-    val allOffers = if (sideChats == null) offers else remember(offers) {
+    // A bot at work would read it as words added to what it is doing.
+    val compacts = !header.group && readOnlyBanner == null && !state.working
+    val allOffers = remember(offers, compacts, sideChats) {
         offers.copy(
-            actions = offers.actions + SlashAction.SIDE_CHAT,
-            onAction = { if (it == SlashAction.SIDE_CHAT) latestStartSide(OutgoingText("")) else offers.onAction(it) },
+            actions = listOfNotNull(SlashAction.COMPACT.takeIf { compacts }) + offers.actions + listOfNotNull(SlashAction.SIDE_CHAT.takeIf { sideChats != null }),
+            onAction = {
+                when (it) {
+                    SlashAction.COMPACT -> store.compact()
+                    SlashAction.SIDE_CHAT -> latestStartSide(OutgoingText(""))
+                    else -> offers.onAction(it)
+                }
+            },
         )
     }
     val composerPicker = rememberComposerPicker(draft, allOffers)
@@ -617,8 +649,8 @@ fun ChatScreen(
     val keyboard = Nadi2Theme.isDesktop
     LaunchedEffect(commands, keyboard) {
         if (keyboard) commands?.commands?.collect { command ->
-            // An open dialog keeps the keyboard.
-            if (LayersOverNativeViews.count > 0) return@collect
+            // An open dialog keeps the keyboard, and so does a conversation over the chat.
+            if (LayersOverNativeViews.count > 0 || peerChat != null) return@collect
             when (command) {
                 AppCommand.FindInChat -> find.show()
                 is AppCommand.FocusMessage -> if (readOnlyBanner == null) {
@@ -631,7 +663,7 @@ fun ChatScreen(
             }
         }
     }
-    val reply: (String) -> Unit = { id -> store.state.value.messages.firstOrNull { it.id == id }?.quote(null)?.let { onQuote?.invoke(it) } }
+    val reply: (String) -> Unit = { id -> store.state.value.messages.firstOrNull { it.id == id }?.quote()?.let { onQuote?.invoke(it) } }
     LaunchedEffect(replyRequest) {
         if (replyRequest != null) {
             reply(replyRequest)
@@ -667,6 +699,9 @@ fun ChatScreen(
     val windowViewer = LocalImageViewerHost.current
     val paneViewer = remember { ImageViewerHost() }
     val viewer = windowViewer ?: paneViewer
+    // On a computer the keyboard is the composer's again once a picture waiting in it is closed.
+    val viewsUnsent = viewer.request?.unsent?.files === store.files && viewer.request?.unsent != null
+    if (keyboard && viewsUnsent) DisposableEffect(Unit) { onDispose { runCatching { composerFocus.requestFocus() } } }
     val you = stringResource(Res.string.viewer_you)
     val captionFormat = stringResource(Res.string.viewer_by)
     val latestHeader by rememberUpdatedState(header)
@@ -683,14 +718,16 @@ fun ChatScreen(
         )
     }
     val canAttach = files != null && readOnlyBanner == null && picker.sources.isNotEmpty()
+    // Not while a conversation of two bots lies over the message box.
+    val takesFiles = canAttach && peerChat == null
     val pasteWatch = remember(draft, canAttach) { if (canAttach) LargePasteWatch { draft.largePaste = it } else null }
-    val room = filesState.limits.maxCount - filesState.files.size
+    val filesLeft = filesState.limits.maxCount - filesState.files.size
     var attachMenuOpen by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
-    // The composer and its margins, in pixels: a drag reaches the keyboard at its top edge.
-    var composerHeight by remember { mutableIntStateOf(0) }
     // A reply that waits for an answer shows as its card, not as being written.
     val writing = remember(state.writing, choices) { state.writing.map { it.shown(choices) } }
+    // From all of what the bots do, also what Settings leaves out of the reply, as on the web. Null while a reply is written in sight.
+    val workingLine = remember(state.writing, choices.streamReplies) { workingLine(state.writing, streamed = choices.streamReplies) }
     // A plan that ended is told over the message box, once, and not as a failed reply.
     val fixes = RunErrorFixes(onChooseModel, onConnectModel, onAddCredit, onResubscribe)
     val botsPaused = readOnlyBanner == null && state.failures.any { it.message.trim() == PLAN_ENDED }
@@ -724,11 +761,14 @@ fun ChatScreen(
             onClose = { loginFor = null },
         )
     }
-    val rows = remember(items, failures, writing) { chatRows(items, failures, writing) }
+    val rows = remember(items, failures, writing, workingLine != null) { chatRows(items, failures, writing, atWork = workingLine != null) }
+    StayWhereReading(listState, workingRow = rows.lastOrNull() is ChatRowItem.Working)
     // Failed replies, then replies being written.
     val liveKeys = failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
 
     LoadOlderWhenAtTop(listState, store, state)
+    // Read here and not in its row, which is first drawn in the middle of a scroll.
+    val olderOffline = stringResource(Res.string.chat_older_offline)
     val jumpIndex by rememberUpdatedState(jumpTo?.let { id ->
         rows.asReversed().indexOfFirst { row -> ((row as? ChatRowItem.Item)?.item as? ChatItem.Message)?.message?.id == id }.takeIf { it >= 0 }
     })
@@ -736,7 +776,9 @@ fun ChatScreen(
         val id = jumpTo ?: return@LaunchedEffect
         // The message may be a page or two back, still being drawn.
         val index = withTimeoutOrNull(3_000) { snapshotFlow { jumpIndex }.filterNotNull().first() } ?: return@LaunchedEffect
-        listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height / 3)
+        // In a chat that has just opened, how much shows is known once it is drawn.
+        withTimeoutOrNull(3_000) { snapshotFlow { room.box > 0 && listState.layoutInfo.viewportSize.height > 0 && listState.layoutInfo.beforeContentPadding >= room.covered }.first { it } }
+        listState.animateScrollToItem(index, -listState.shownHeight / 3)
         ringed = id
         jumpTo = null
     }
@@ -745,7 +787,7 @@ fun ChatScreen(
         val match = currentMatch ?: return@LaunchedEffect
         val index = rows.asReversed().indexOfFirst { it.key == match.itemKey }
         if (index < 0) return@LaunchedEffect
-        listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height / 3)
+        listState.animateScrollToItem(index, -listState.shownHeight / 3)
     }
     // A new message at the bottom scrolls into view when the reader was already at the bottom, and
     // the reader's own from anywhere.
@@ -755,7 +797,7 @@ fun ChatScreen(
             // Under it comes the reply being written, which can fill the screen: the message shows
             // above as much of that as leaves it in view. With less under it this is the bottom.
             val index = rows.asReversed().indexOfFirst { it.key == sending.key }.coerceAtLeast(0)
-            listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height * 3 / 5)
+            listState.animateScrollToItem(index, -listState.shownHeight * 3 / 5)
         } else if (listState.firstVisibleItemIndex <= 1) {
             listState.animateScrollToItem(0)
         }
@@ -778,28 +820,41 @@ fun ChatScreen(
             onOpenBot = onOpenBot,
         )
     }
+    val selecting = LocalTextSelecting.current ?: remember { TextSelecting() }
     CompositionLocalProvider(
+        LocalTextSelecting provides selecting,
         LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied, LocalSelections provides selections,
         LocalRichCardHost provides richCards, LocalChatCards provides cards, LocalReadAloud provides readAloud, LocalExpandTable provides { table = it },
     ) {
     Box(
         Modifier
             .fillMaxSize()
-            .then(if (wide) Modifier else Modifier.keyboardFollowsDrag { composerHeight })
-            .then(if (canAttach) Modifier.attachmentDropTarget(onHover = { dragging = it }, onDrop = { files.add(it) }) else Modifier)
+            .endsTextSelection(selecting)
+            .then(if (wide) Modifier else Modifier.imePadding().keyboardFollowsDrag { room.covered })
+            .then(if (takesFiles) Modifier.attachmentDropTarget(onHover = { dragging = it }, onDrop = { files.add(it) }) else Modifier)
             .onPreviewKeyEvent { event ->
                 // Command O opens the file chooser on a computer.
-                if (canAttach && wide && event.type == KeyEventType.KeyDown && event.key == Key.O && (event.isMetaPressed || event.isCtrlPressed) &&
+                if (takesFiles && wide && event.type == KeyEventType.KeyDown && event.key == Key.O && (event.isMetaPressed || event.isCtrlPressed) &&
                     AttachSource.FILES in picker.sources
                 ) {
-                    picker.pick(AttachSource.FILES, room)
+                    picker.pick(AttachSource.FILES, filesLeft)
                     true
                 } else {
                     false
                 }
             },
     ) {
-        Column(Modifier.fillMaxSize().background(colors.background).alpha(if (dragging) 0.35f else 1f)) {
+        // Under a conversation of two bots the chat stays as it is, out of reach.
+        val under = peerChat != null
+        Box(
+            Modifier.fillMaxSize().background(colors.background).alpha(if (dragging) 0.35f else 1f)
+                .then(if (under) Modifier.clearAndSetSemantics {} else Modifier)
+                .focusProperties { onEnter = { if (under) cancelFocusChange() } }
+                .focusGroup(),
+        ) {
+            val notice = state.notice?.text() ?: sideNotice?.let { said(it) } ?: quoteNotice ?: pinsState?.notice?.text() ?: pinNotice ?: modelNotice
+            // Something stands on the message box.
+            val crowded = notice != null || botsPaused || draft.skills.isNotEmpty() || draft.quote != null || draft.largePaste != null || filesState.files.isNotEmpty() || filesState.skipped.isNotEmpty()
             val reading: @Composable ColumnScope.() -> Unit = {
                 if (sidePane != null) {
                     val name = @Composable { Text(stringResource(Res.string.composer_side_chat), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1) }
@@ -853,9 +908,11 @@ fun ChatScreen(
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     val side = if (narrow) 16.dp else if (wide) 32.dp else 20.dp
+                    val density = LocalDensity.current
+                    val padding = remember(side, density, room) { RoomPadding(side, 14.dp, density, room) }
                     when {
-                        state.loading && state.messages.isEmpty() -> Spinner()
-                        state.error != null && state.messages.isEmpty() -> RetryLine(state.error!!.userText(), retry)
+                        state.loading && state.messages.isEmpty() -> Box(Modifier.fillMaxSize().roomBelow(room::covered)) { Spinner() }
+                        state.error != null && state.messages.isEmpty() -> Box(Modifier.fillMaxSize().roomBelow(room::covered), contentAlignment = Alignment.TopCenter) { RetryLine(state.error!!.userText(), retry) }
                         transcript.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> if (readOnlyBanner == null) Text(
                             stringResource(Res.string.chat_say_hello, header.title),
                             Modifier.fillMaxWidth().padding(top = 120.dp),
@@ -864,15 +921,15 @@ fun ChatScreen(
                             textAlign = TextAlign.Center,
                         )
                         else -> LazyColumn(
-                            Modifier.fillMaxSize().then(
+                            Modifier.fillMaxSize().fadesBehindBox(room, colors.background, crowded).then(
                                 if (swipe == null) Modifier else Modifier.chatSwipes(swipe, listState) { key ->
                                     val message = items.firstNotNullOfOrNull { (it as? ChatItem.Message)?.takeIf { row -> row.key == key }?.message }
-                                    if (onQuote == null || message == null || !message.takesReply) null else message.quote(null)?.let { { onQuote(it) } }
+                                    if (onQuote == null || message == null || !message.takesReply) null else message.quote()?.let { { onQuote(it) } }
                                 },
                             ),
                             state = listState,
                             reverseLayout = true,
-                            contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 14.dp),
+                            contentPadding = padding,
                             verticalArrangement = Arrangement.spacedBy(Nadi2Theme.dimens.messageGap),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -880,11 +937,11 @@ fun ChatScreen(
                             items(rows.asReversed(), key = { it.key }) { row ->
                                 Box(width) {
                                     when (row) {
-                                        is ChatRowItem.Working -> {
+                                        is ChatRowItem.Working -> if (workingLine != null) {
                                             // Close under a reply being written, a message's distance from anything else.
                                             val pull = if (writing.none { it.isWritten }) 0.dp else Nadi2Theme.dimens.messageGap - 6.dp
                                             val names = if (header.group) row.runs.mapNotNull { run -> run.botId?.let { members[it] }?.name }.distinct().joinToString().ifEmpty { null } else null
-                                            Box(Modifier.pulledUp(pull)) { WorkingRow(workingBots(row.runs, header, members), names = names) }
+                                            Box(Modifier.pulledUp(pull)) { WorkingRow(workingBots(row.runs, header, members), workingWords(workingLine), names = names) }
                                         }
                                         is ChatRowItem.Live -> SwipedRow(swipe, row.key, time = { null }) { LiveReply(row.run, header, members) }
                                         is ChatRowItem.Failed -> FailedReply(row.failure, if (readOnlyBanner == null) fixes else RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } })
@@ -901,7 +958,7 @@ fun ChatScreen(
                                                 CompositionLocalProvider(LocalFindMarks provides marks) {
                                                     SwipedRow(swipe.takeIf { item.message.role != MessageRole.SYSTEM }, item.key, time) {
                                                         MessageRow(
-                                                            item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onToggleFold = toggleFold, onReact = onReact,
+                                                            item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onOpenPeer = openPeerChat, onReact = onReact,
                                                             onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
                                                             onShowInChat = showInChat,
                                                             sideChats = sideLines[item.message.id].orEmpty(), onOpenSideChat = { sideChats?.open(it) },
@@ -913,7 +970,8 @@ fun ChatScreen(
                                     }
                                 }
                             }
-                            if (state.loadingOlder) item(key = "older") { Spinner() }
+                            // There as long as something older is, so that loading it changes neither the count of rows nor their place.
+                            if (state.hasOlder) item(key = "older") { OlderMessages(state.loadingOlder, olderOffline.takeIf { state.olderWaits }, width) }
                         }
                     }
                     if (find.open) {
@@ -922,37 +980,37 @@ fun ChatScreen(
                     JumpToNewest(
                         rememberAwayFromNewest(listState),
                         onClick = { scope.launch { listState.animateScrollToItem(0) } },
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                        modifier = Modifier.align(Alignment.BottomCenter).roomBelow(room::covered).padding(bottom = 12.dp),
                     )
                 }
             }
             if (wide) {
-                reading()
+                Column(Modifier.fillMaxSize()) { reading() }
             } else {
-                // An open page lies over the messages, with the composer still under it, and leads back to them.
+                // An open page lies over the messages, ends over the composer, and leads back to them.
                 val messages = PhonePage("messages") { Column(Modifier.fillMaxSize()) { reading() } }
                 val opened = page?.let { host ->
                     PhonePage("page") {
-                        Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().roomBelow(room::covered)) {
                             PhonePageBar(host) { fileNotice = it }
-                            PageContent(host, Modifier.weight(1f).fillMaxWidth())
+                            PageContent(host, Modifier.testTag(OPEN_PAGE_TAG).weight(1f).fillMaxWidth())
                         }
                     }
                 }
-                PhonePages(listOfNotNull(messages, opened), onBack = { page?.close() }, Modifier.weight(1f))
+                PhonePages(listOfNotNull(messages, opened), onBack = { page?.close() })
             }
             val side = if (wide && !narrow) 32.dp else 12.dp
             Column(
-                Modifier.onSizeChanged { composerHeight = it.height }.fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = if (wide && !narrow) 18.dp else if (wide) 12.dp else 10.dp),
+                Modifier.align(Alignment.BottomCenter).roomBelow(room::gap).onSizeChanged { room.boxResized(it.height) }.fillMaxWidth().padding(start = side, end = side, top = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                (state.notice?.text() ?: sideNotice?.let { said(it) } ?: quoteNotice ?: pinsState?.notice?.text() ?: pinNotice ?: modelNotice)?.let {
+                notice?.let {
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
-                if (botsPaused) BotsPausedCard(onResubscribe, Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified))
+                if (botsPaused) BotsPausedCard(onResubscribe, Modifier.keepsTouches().widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified))
                 val composer = @Composable {
                     val picked = draft.apps.map { it.name }
-                    WithComposerPicker(composerPicker, Modifier.widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)) { Composer(
+                    WithComposerPicker(composerPicker, Modifier.testTag(MESSAGE_BOX_TAG).keepsTouches().widthIn(max = if (wide) Nadi2Layout.threadMaxWidth else Dp.Unspecified)) { Composer(
                         draft.text,
                         placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
                         onSend = send,
@@ -998,7 +1056,7 @@ fun ChatScreen(
                                 attachMenuOpen,
                                 picker.sources,
                                 filesState.limits,
-                                onPick = { source -> picker.pick(source, room) },
+                                onPick = { source -> picker.pick(source, filesLeft) },
                                 onDismiss = { attachMenuOpen = false },
                             )
                         },
@@ -1027,7 +1085,7 @@ fun ChatScreen(
                                 )
                             }
                             if (files != null) {
-                                ComposerFileChips(filesState.files, onRemove = files::remove, onRetry = files::retry)
+                                ComposerFileChips(filesState.files, onRemove = files::remove, onRetry = files::retry, onOpen = { viewer.openUnsent(files, it) })
                                 SkippedFilesNote(filesState.skipped, filesState.limits, onDismiss = files::dismissSkipped)
                             }
                         },
@@ -1040,9 +1098,29 @@ fun ChatScreen(
                 }
             }
         }
+        peerChat?.let { open ->
+            val peerId = open.chat.peerBotId
+            val selfId = open.chat.botId.orEmpty()
+            val host = PeerChatHost(
+                open,
+                self = if (header.group) members[selfId] ?: ChatMember(selfId, "", "") else ChatMember(selfId, header.title, header.botColor.orEmpty(), header.logoAvatar),
+                peer = members[peerId] ?: ChatMember(peerId, "", ""),
+                onClose = { peerChat = null },
+                onRetry = { scope.launch { open.chat.load() } },
+                onOpenImage = { id, conversation, nameOf ->
+                    val pictures = viewerImages(conversation, nameOf, captionFormat, Clock.System.now(), zone, timeLabels)
+                    viewer.open(ViewerRequest(pictures, pictures.indexOfFirst { it.artifactId == id }.coerceAtLeast(0), store.target))
+                },
+                onNotice = { fileNotice = it },
+                notice = fileNotice,
+            )
+            // A picture or a video fills the window. A sheet would lie over it, so it makes way and is back after.
+            val covered = viewer.request != null || LocalVideoHost.current?.request != null
+            if (wide || Nadi2Theme.isDesktop) PeerChatPane(host, wide, covered || table != null) else if (!covered) PeerChatSheet(host)
+        }
         table?.let { TableViewer(it, onClose = { table = null }) }
         if (dragging) DropTargetOverlay(filesState.limits)
-        fileNotice?.let { FileNoticeToast(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp)) }
+        if (peerChat == null) fileNotice?.let { FileNoticeToast(it, Modifier.align(Alignment.BottomCenter).roomBelow(room::covered).padding(bottom = 18.dp)) }
         if (windowViewer == null) ImageViewerLayer(paneViewer)
     }
     }
@@ -1064,7 +1142,7 @@ private fun CommentCounter(draft: ChatDraft) {
 
 /** A short line after opening or saving a file or copying a message, over the bottom of the chat. */
 @Composable
-private fun FileNoticeToast(text: String, modifier: Modifier) {
+internal fun FileNoticeToast(text: String, modifier: Modifier) {
     Text(
         text,
         modifier
@@ -1099,13 +1177,22 @@ fun viewerImages(
         MessageRole.USER -> you
         else -> message.botId?.let { members[it]?.name }?.takeIf { it.isNotBlank() } ?: message.authorName ?: header.title
     }
-    val time = message.createdAt?.let { t ->
-        val text = formatDateSeparator(t, now, zone, labels)
-        // "Today 09:30" reads "today 09:30" after a name.
-        if (text.startsWith(labels.today) || text.startsWith(labels.yesterday)) text.replaceFirstChar { it.lowercase() } else text
-    }
-    val caption = if (time == null) who else captionFormat.replace("%1\$s", who).replace("%2\$s", time)
+    val caption = viewerCaption(who, message.createdAt, captionFormat, now, zone, labels)
     images.map { ViewerImage(it.artifactId, it.name, caption) }
+}
+
+/** Every picture two bots sent each other, oldest first, for the viewer. [nameOf] says who sent a message. */
+internal fun viewerImages(conversation: PeerConversation, nameOf: (PeerMessage) -> String, captionFormat: String, now: Instant, zone: TimeZone, labels: ChatTimeLabels): List<ViewerImage> =
+    conversation.messages.flatMap { message ->
+        val caption = viewerCaption(nameOf(message), message.createdAt, captionFormat, now, zone, labels)
+        message.parts.filterIsInstance<MessagePart.Image>().filter { it.artifactId.isNotEmpty() }.map { ViewerImage(it.artifactId, it.name, caption) }
+    }
+
+private fun viewerCaption(who: String, at: Instant?, format: String, now: Instant, zone: TimeZone, labels: ChatTimeLabels): String {
+    val text = formatDateSeparator(at ?: return who, now, zone, labels)
+    // "Today 09:30" reads "today 09:30" after a name.
+    val time = if (text.startsWith(labels.today) || text.startsWith(labels.yesterday)) text.replaceFirstChar { it.lowercase() } else text
+    return format.replace("%1\$s", who).replace("%2\$s", time)
 }
 
 /** The chat's avatar and name, with [sub] under it; for a bot it opens the bot's profile. */
@@ -1184,17 +1271,59 @@ internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, Ch
     }
 }
 
+/** The top of a chat with older messages: a spinner while they load, or [offline], why they do not. */
+@Composable
+private fun OlderMessages(loading: Boolean, offline: String?, modifier: Modifier) {
+    Box(modifier.heightIn(min = OLDER_HEIGHT), contentAlignment = Alignment.Center) {
+        if (offline != null) Text(
+            offline,
+            Modifier.padding(horizontal = Nadi2Spacing.lg).semantics { liveRegion = LiveRegionMode.Polite },
+            color = Nadi2Theme.colors.mutedForeground,
+            style = Nadi2Theme.type.caption,
+            textAlign = TextAlign.Center,
+        )
+        else if (loading) Spinner()
+    }
+}
+
+private val OLDER_HEIGHT = 48.dp
+
+/**
+ * Holds the chat still as the [workingRow] comes and goes. The list keeps its place by the row at
+ * its end, so the row coming, also together with a message, would stay out of sight for whoever is
+ * at the bottom, and the row going could leave them a little above it. Anyone further up is not moved.
+ */
+@Composable
+private fun StayWhereReading(listState: LazyListState, workingRow: Boolean) {
+    val before = remember(listState) { booleanArrayOf(workingRow) }
+    // Before the list is measured with the new rows, so the place read here is still the old one.
+    SideEffect {
+        val changed = before[0] != workingRow
+        before[0] = workingRow
+        if (!changed || listState.isScrollInProgress || listState.firstVisibleItemIndex > 0) return@SideEffect
+        if (!workingRow || listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
+    }
+}
+
 @Composable
 private fun LoadOlderWhenAtTop(listState: LazyListState, store: ThreadStore, state: ThreadState) {
     val atTop by remember(listState) {
         derivedStateOf {
             val info = listState.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-            info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
+            // The last three messages, and the row over them.
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 4
         }
     }
     LaunchedEffect(listState, state.hasOlder) {
-        snapshotFlow { atTop }.distinctUntilChanged().filter { it && state.hasOlder }.collect { store.loadOlder() }
+        snapshotFlow { atTop }.distinctUntilChanged().filter { it && state.hasOlder }.collect {
+            do {
+                val oldest = store.state.value.messages.firstOrNull()?.id
+                store.loadOlder()
+                // Once drawn: a page of which nothing shows leaves the reader at the top.
+                repeat(2) { withFrameNanos { } }
+            } while (atTop && store.state.value.hasOlder && store.state.value.messages.firstOrNull()?.id != oldest)
+        }
     }
 }
 
@@ -1260,7 +1389,8 @@ private fun MessageRow(
     onQuote: ((ReplyQuote) -> Unit)?,
     onResend: (String) -> Unit,
     onDiscard: (String) -> Unit,
-    onToggleFold: (String) -> Unit = {},
+    /** Opens what the chat's bot and the bot of a peer line said to each other. */
+    onOpenPeer: (ChatMessage, PeerExchange) -> Unit = { _, _ -> },
     /** Puts or takes back the person's emoji on a message; null where the chat takes no reactions. */
     onReact: ((messageId: String, emoji: String) -> Unit)? = null,
     /** Pins or unpins a message; null where the chat takes no pins. */
@@ -1276,7 +1406,7 @@ private fun MessageRow(
 ) {
     val message = item.message
     // A message the server does not have yet cannot be answered, or reacted to.
-    val quote: ((String?) -> Unit)? = if (onQuote == null || message.delivery != Delivery.SENT) null else { selected -> message.quote(selected)?.let(onQuote) }
+    val quote: ((List<AnnotatedString>) -> Unit)? = if (onQuote == null || message.delivery != Delivery.SENT) null else { selected -> message.quotes(selected).forEach(onQuote) }
     val react: ((String) -> Unit)? = if (onReact == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { emoji -> onReact(message.id, emoji) }
     val pin: (() -> Unit)? = if (onPin == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { { onPin(message) } }
     val delete: (() -> Unit)? = if (message.delivery != Delivery.FAILED) null else { { onDiscard(message.id) } }
@@ -1292,7 +1422,7 @@ private fun MessageRow(
         Column(Modifier.fillMaxWidth().pulledUp(pull)) {
             val peer = item.peer
             if (peer != null) {
-                PeerLineRow(peer, members[peer.exchange.peerBotId], onToggle = { onToggleFold(peer.lineId) })
+                PeerLineRow(peer, members[peer.peerBotId], onOpen = { onOpenPeer(message, peer) })
                 // Anything else in a receipt's message shows under its line.
                 if (!message.isEmpty) MessageBody(item, header, members, onResend, onDiscard, onShowInChat)
             } else {
@@ -1328,11 +1458,7 @@ private fun MessageBody(
     when (message.role) {
         MessageRole.USER -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             UserMessage(message, header, onShowInChat)
-            when {
-                message.delivery == Delivery.FAILED -> NotSent(message, onResend, onDiscard)
-                message.delivery == Delivery.SENDING && !message.queued -> MessageStatus(stringResource(Res.string.chat_sending))
-            }
-            QueuedLine(message.queued)
+            if (message.delivery == Delivery.FAILED) NotSent(message, onResend, onDiscard) else SendingLine(message.beingSent)
         }
         MessageRole.BOT -> BotMessage(message, header, members[message.botId], item.showAuthor)
         MessageRole.SYSTEM -> Text(
@@ -1345,7 +1471,6 @@ private fun MessageBody(
     }
 }
 
-/** A word under a message of yours that is on its way. */
 @Composable
 private fun FailedAction.text(): String = stringResource(
     when (kind) {
@@ -1359,10 +1484,6 @@ private fun FailedAction.text(): String = stringResource(
     },
     error.userText(),
 )
-
-@Composable
-private fun MessageStatus(text: String) =
-    Text(text, Modifier.padding(top = 4.dp, end = 4.dp), color = Nadi2Theme.colors.faintForeground, style = Nadi2Theme.type.caption)
 
 /**
  * Under a message that did not reach the server: a tap sends it again. When the server refused it
@@ -1451,7 +1572,7 @@ internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, a
             BotBubble(copyText = parts.copyText()) {
                 inBubble.forEachIndexed { i, part ->
                     when (part) {
-                        is MessagePart.Text -> MarkdownContent(part.text, findFrom[i])
+                        is MessagePart.Text -> CompositionLocalProvider(LocalQuotePart provides parts.indexOfFirst { it === part }) { MarkdownContent(part.text, findFrom[i]) }
                         is MessagePart.Notice -> Text(AnnotatedString(part.text).findMarked(findFrom[i]), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
                         is MessagePart.Card -> CardTable(part)
                         else -> Unit
@@ -1469,7 +1590,7 @@ internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, a
 
 /** A page's card, as the message at [at] saved it. */
 @Composable
-private fun SavedPageCard(page: MessagePart.Page, at: Instant?) {
+internal fun SavedPageCard(page: MessagePart.Page, at: Instant?) {
     val labels = chatTimeLabels()
     val open = LocalOpenPage.current?.takeIf { page.pageId.isNotEmpty() }
     val updated = at?.let {
@@ -1507,16 +1628,9 @@ private fun CardTable(card: MessagePart.Card) {
 @Composable
 private fun Attachments(parts: List<MessagePart>, alignment: Alignment, arrow: Boolean = false) {
     if (parts.none { it is MessagePart.Image || it is MessagePart.File }) return
-    val labels = attachmentLabels()
     val host = LocalChatFileHost.current
     if (host == null || LocalChatFiles.current == null) {
-        for (part in parts) {
-            when (part) {
-                is MessagePart.Image -> MessageSlot(0.8f, alignment) { AttachmentTile(part.name, describe(part.mimeType, null, image = true, labels), image = true) }
-                is MessagePart.File -> MessageSlot(0.8f, alignment) { AttachmentTile(part.name, describe(part.mimeType, part.size, image = false, labels), image = false) }
-                else -> Unit
-            }
-        }
+        for (part in parts) if (part is MessagePart.Image || part is MessagePart.File) MessageSlot(0.8f, alignment) { FileTile(part) }
         return
     }
     val images = parts.filterIsInstance<MessagePart.Image>()
@@ -1525,15 +1639,30 @@ private fun Attachments(parts: List<MessagePart>, alignment: Alignment, arrow: B
     }
     for (part in parts) {
         if (part is MessagePart.File) {
-            AttachmentSlot(alignment, arrow && images.isEmpty() && part === parts.first { it is MessagePart.File }) {
-                val videos = LocalVideoHost.current
-                if (videos != null && part.isVideo && videoPlaybackAvailable && part.artifactId.isNotEmpty()) {
-                    VideoCard(part, part.size?.let(::formatSize), host.target, onPlay = { videos.open(part, host.target) })
-                } else {
-                    FileCard(part, describe(part.mimeType, part.size, image = false, labels), host.target)
-                }
-            }
+            AttachmentSlot(alignment, arrow && images.isEmpty() && part === parts.first { it is MessagePart.File }) { FileOrVideoCard(part, host.target) }
         }
+    }
+}
+
+/** A file that opens or saves, or a video that plays where the app can play it. */
+@Composable
+internal fun FileOrVideoCard(file: MessagePart.File, target: ChatTarget) {
+    val videos = LocalVideoHost.current
+    if (videos != null && file.isVideo && videoPlaybackAvailable && file.artifactId.isNotEmpty()) {
+        VideoCard(file, file.size?.let(::formatSize), target, onPlay = { videos.open(file, target) })
+    } else {
+        FileCard(file, describe(file.mimeType, file.size, image = false, attachmentLabels()), target)
+    }
+}
+
+/** A picture or a file by name alone, where it cannot be read. */
+@Composable
+internal fun FileTile(part: MessagePart) {
+    val labels = attachmentLabels()
+    when (part) {
+        is MessagePart.Image -> AttachmentTile(part.name, describe(part.mimeType, null, image = true, labels), image = true)
+        is MessagePart.File -> AttachmentTile(part.name, describe(part.mimeType, part.size, image = false, labels), image = false)
+        else -> Unit
     }
 }
 

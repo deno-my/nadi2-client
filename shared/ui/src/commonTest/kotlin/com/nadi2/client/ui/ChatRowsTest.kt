@@ -35,6 +35,11 @@ class ChatRowsTest {
     }
 
     @Test
+    fun theirRowCanBeLeftOutAndTheRepliesStay() {
+        assertEquals(listOf("run-r2"), chatRows(emptyList(), emptyList(), listOf(LiveRun("r1"), LiveRun("r2", text = "so far")), atWork = false).map { it.key })
+    }
+
+    @Test
     fun aFailedReplyGoesAboveTheMessagesThatWaitedForIt() {
         val failed = listOf(RunFailure("r1", null, "x"))
         assertEquals(listOf("m1", "fail-r1", "m2", "run-r2", "working"), rows(listOf(mine("m1", 1), mine("m2", 2, "r1")), "r2", failures = failed))

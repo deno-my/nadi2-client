@@ -50,6 +50,7 @@ actual fun Modifier.keyboardFollowsDrag(barHeight: () -> Int): Modifier {
     val bar by rememberUpdatedState(barHeight)
     val ime = WindowInsets.ime
     val home = WindowInsets.navigationBars
+    val gap = with(density) { BoxGap.roundToPx() }
     // How far the keyboard is under the place Compose has for it, which hears only of where it comes to rest.
     var sunk by remember { mutableIntStateOf(0) }
     var drags by remember { mutableIntStateOf(0) }
@@ -67,7 +68,8 @@ actual fun Modifier.keyboardFollowsDrag(barHeight: () -> Int): Modifier {
                 withFrameNanos {}
                 val place = ime.getBottom(density)
                 val shown = (drag.keyboardHeight() * density.density).roundToInt()
-                sunk = (place - maxOf(shown, home.getBottom(density))).coerceAtLeast(0)
+                // The chat's last place, once the keyboard is gone, has the box right on the home indicator.
+                sunk = (place - maxOf(shown, home.getBottom(density) - gap)).coerceAtLeast(0)
                 if (place == 0) {
                     // Gone: the field is left, so the next tap on it brings the keyboard back.
                     focus.clearFocus()

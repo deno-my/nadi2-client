@@ -55,13 +55,7 @@ internal object Showcase {
         fun text(value: String) = """{"kind":"text","text":${JsonPrimitive(value)}}"""
         fun photo(n: Int, name: String) = """{"kind":"image","artifactId":"art_$n","name":"$name","mimeType":"image/jpeg"}"""
         val messages = if (botId == PLANNER) {
-            listOf(
-                message("user", 9.minutes, text("Ask Otto how full the disk is.")),
-                message("bot", 9.minutes, """{"kind":"bot_message_sent","toBotId":"$OTTO","toBotName":"Otto","text":"How full is the disk?"}"""),
-                message("bot", 8.minutes, """{"kind":"bot_message_received","fromBotId":"$OTTO","fromBotName":"Otto","text":"62%","intent":"result"}"""),
-                message("bot", 8.minutes, text("Otto says the disk is 62% full.")),
-                message("user", 4.minutes, text("Plan my week around the two deadlines, please. Otto can help.")),
-            )
+            withOtherBots().map { it.json() }
         } else {
             listOf(
                 message("user", 40.days, text("Where should we stay in Penang?")),
@@ -81,7 +75,63 @@ internal object Showcase {
         fun run(id: String, bot: String) =
             """{"id":"$id","botId":"$bot","threadId":"t","taskId":"k","status":"running","trigger":"user","createdAt":"${ago(3.minutes)}","updatedAt":"${ago(3.minutes)}"}"""
         val runs = if (botId == PLANNER) ""","activeRuns":[${run("run-planner", PLANNER)},${run("run-otto", OTTO)}]""" else ""
-        return """{"threadId":"t","botId":"$botId","cursor":$seq,"olderCursor":null,"messages":[${messages.joinToString(",")}]$runs}"""
+        return """{"threadId":"t","botId":"$botId","cursor":${messages.size},"olderCursor":null,"messages":[${messages.joinToString(",")}]$runs}"""
+    }
+
+    private class Said(val id: String, val seq: Int, val role: String, val time: Duration, val runId: String?, val blocks: List<String>) {
+        fun json() = """{"id":"$id","threadId":"t","seq":$seq,"role":"$role","blocks":[${blocks.joinToString(",")}],""" +
+            (if (role == "bot") "\"botId\":\"$PLANNER\"," else "") + (runId?.let { "\"runId\":\"$it\"," } ?: "") + """"createdAt":"${ago(time)}"}"""
+    }
+
+    private fun text(value: String) = """{"kind":"text","text":${JsonPrimitive(value)}}"""
+    private fun toBot(id: String, name: String, value: String) = """{"kind":"bot_message_sent","toBotId":"$id","toBotName":"$name","text":${JsonPrimitive(value)}}"""
+    private fun fromBot(id: String, name: String, value: String, intent: String = "result") =
+        """{"kind":"bot_message_received","fromBotId":"$id","fromBotName":"$name","text":${JsonPrimitive(value)},"intent":"$intent"}"""
+
+    /** Planner's chat, with a line of each kind about another bot. Courier is not in the list of bots any more. */
+    private fun withOtherBots() = listOf(
+        Said("p21", 21, "user", 9.minutes, null, listOf(text("Ask Otto how full the disk is."))),
+        Said("p22", 22, "bot", 9.minutes, "run-ask", listOf(toBot(OTTO, "Otto", "How full is the disk?"))),
+        Said("p23", 23, "bot", 9.minutes, "run-ask", listOf(text("I asked Otto."))),
+        Said("p24", 24, "user", 8.minutes, "run-told", listOf(fromBot(OTTO, "Otto", "It is **62% full**. Nothing needs clearing yet."))),
+        Said("p25", 25, "bot", 8.minutes, "run-told", listOf(text("Otto says the disk is 62% full."))),
+        Said("p26", 26, "bot", 6.minutes, "run-send", listOf(toBot("bot-courier-1", "Courier", "Please send the week plan to the team."))),
+        Said("p27", 27, "user", 6.minutes, "run-sent", listOf(fromBot("bot-courier-1", "Courier", "Sent to all five."))),
+        Said("p28", 28, "bot", 5.minutes, "run-send2", listOf(toBot("bot-courier-1", "Courier", "Thank you."))),
+        Said("p29", 29, "user", 4.minutes, null, listOf(text("Plan my week around the two deadlines, please. Otto can help."))),
+    )
+
+    /** What [botId]'s chat holds with other bots' runs, as `GET /thread/messages` answers it: what came [before], or the newest. */
+    fun history(botId: String?, before: Int?): String {
+        if (botId != PLANNER) return """{"threadId":"t","olderCursor":null,"messages":[]}"""
+        val messages = if (before == null) withOtherBots() else listOf(
+            Said(
+                "p1", 1, "user", 1.days, "run-review",
+                listOf(
+                    fromBot(OTTO, "Otto", "The backup plan is ready for review. All checks pass, and the notes are attached.", "request"),
+                    """{"kind":"file","artifactId":"art_1","name":"review-notes.md","mimeType":"text/markdown","size":4096}""",
+                    """{"kind":"image","artifactId":"art_2","name":"Harbour.jpg","mimeType":"image/jpeg"}""",
+                ),
+            ),
+            Said("p2", 2, "bot", 1.days - 1.minutes, "run-review", listOf("""{"kind":"steps","steps":[{"label":"Read file","count":1}]}""", text("Thanks, reviewing now. Does it need a new folder?"))),
+            Said("p3", 3, "user", 1.days - 2.minutes, "run-answer", listOf(fromBot(OTTO, "Otto", "Yes, one. It only adds a folder, so going back is safe.", "request"))),
+            Said("p4", 4, "bot", 1.days - 3.minutes, "run-answer", listOf(text("Review done. One fix needed: **the new folder has no owner**, so the nightly copy would stop."))),
+            Said(
+                "p5", 5, "user", 1.days - 4.minutes, "run-fixed",
+                listOf(fromBot(OTTO, "Otto", "Fixed. The nightly copy runs cleanly now.", "request"), """{"kind":"file","artifactId":"$videoId","name":${JsonPrimitive(videoName)},"mimeType":"video/mp4","size":${video().size}}"""),
+            ),
+            Said(
+                "p6", 6, "bot", 1.days - 5.minutes, "run-fixed",
+                listOf(
+                    text("Approved. This is what each copy takes:\n\n| Copy | Size |\n|---|---|\n| Photos | 48 GB |\n| Notes | 2 GB |"),
+                    """{"kind":"chart","name":"Disk use in GB","spec":{"marks":[{"type":"barY","options":{"x":"month","y":"used"}}]},"data":[{"month":"Oct","used":41},{"month":"Nov","used":55},{"month":"Dec","used":62}]}""",
+                    """{"kind":"page","pageId":"page-penang","version":1,"title":"Penang weekend"}""",
+                ),
+            ),
+            Said("p7", 7, "user", 1.days - 6.minutes, "run-disk", listOf(fromBot(OTTO, "Otto", "Which spare disk would you take?", "question"))),
+            Said("p8", 8, "bot", 1.days - 7.minutes, "run-disk", listOf(text("The small one is enough."), """{"kind":"products","items":[{"title":"Pocket disk 1 TB","price":"RM 289"},{"title":"Desk disk 4 TB","price":"RM 499"}]}""")),
+        )
+        return """{"threadId":"t","olderCursor":${if (before == null) 21 else "null"},"messages":[${messages.joinToString(",") { it.json() }}]}"""
     }
 
     /**

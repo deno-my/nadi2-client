@@ -75,6 +75,7 @@
     <string name="error_no_sign_in_page">Apl ini tidak dapat membuka halaman log masuk di sini.</string>
     <string name="error_microsoft">Log masuk Microsoft tidak selesai.</string>
     <string name="error_browser">Pelayar tidak dapat dibuka.</string>
+    <string name="error_could_not_connect">Tidak dapat menyambung</string>
     <string name="error_sign_in_start">Pelayan tidak memulakan log masuk.</string>
     <string name="error_sign_out_first">Log keluar sebelum menukar pelayan.</string>
     <string name="error_server_address">Masukkan alamat https://, atau http:// untuk pelayan pada komputer ini.</string>

@@ -11,7 +11,9 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.map
+import com.nadi2.client.data.OfflineNotice
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.answered
 import com.nadi2.client.data.bots.AppApiBotRepository
 import com.nadi2.client.data.bots.BotChanges
 import com.nadi2.client.data.bots.SectionChange
@@ -61,14 +63,16 @@ data class ChatListState(
     val unreachable: Boolean = false,
     /** False while the live connection is down; the list may be out of date. */
     val live: Boolean = false,
+    /** The live connection dropped and has stayed down for a few seconds. */
+    val dropped: Boolean = false,
     /** The live connection dropped and is being tried again right now, not waiting for the next try. */
     val reconnecting: Boolean = false,
 ) {
     /** Loaded at least once, so the list (possibly empty) can be shown. */
     val loaded: Boolean get() = !loading || list.spaces.isNotEmpty()
 
-    /** Offline: the server cannot be reached, or the live connection dropped after the list loaded. */
-    val offline: Boolean get() = unreachable || (!live && !loading && error == null)
+    /** Offline, by the rule in [OfflineNotice]. A live connection still being opened is not offline. */
+    val offline: Boolean get() = unreachable || dropped
 
     /** Offline, and a try to reach the server is under way. */
     val trying: Boolean get() = refreshing || reconnecting
@@ -114,6 +118,11 @@ class ChatListStore(
     private val questionLock = Mutex()
     /** Ends the live connection's wait between tries. */
     private val wake = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    private val notice = OfflineNotice(scope) { failed, dropped ->
+        mutableState.update { it.copy(unreachable = failed, dropped = dropped, loading = it.loading && !failed) }
+    }
+    private var again: Job? = null
 
     val state: StateFlow<ChatListState> = mutableState.asStateFlow()
 
@@ -317,33 +326,51 @@ class ChatListStore(
             mutableState.update { it.copy(refreshing = true) }
             wake.tryEmit(Unit)
         }
-        when (val result = api.spacesList(inbox = true)) {
+        when (val result = answered { api.spacesList(inbox = true) }) {
             is Nadi2Result.Success -> {
                 serverList = ChatList.from(result.value)
                 showList()
-                mutableState.update { it.copy(loading = false, refreshing = false, error = null, unreachable = false) }
+                mutableState.update { it.copy(loading = false, refreshing = false, error = null) }
+                notice.requestAnswered()
                 scope.launch { readQuestions() }
             }
             is Nadi2Result.Failure -> {
                 val error = result.error
-                mutableState.update {
-                    if (error is Nadi2Error.Network) {
-                        it.copy(loading = false, refreshing = false, unreachable = true)
-                    } else {
-                        it.copy(loading = false, refreshing = false, error = error, unreachable = false)
-                    }
+                if (error is Nadi2Error.Network) {
+                    mutableState.update { it.copy(refreshing = false) }
+                    notice.requestFailed()
+                    // With the live connection up nothing else would ask again.
+                    if (state.value.live) refreshSoon()
+                } else {
+                    mutableState.update { it.copy(loading = false, refreshing = false, error = error) }
+                    notice.requestAnswered()
                 }
                 if (error is Nadi2Error.Unauthorized) onSessionRefused()
             }
         }
     }
 
+    private fun refreshSoon() {
+        if (again?.isActive == true) return
+        again = scope.launch {
+            delay(RETRY_MILLIS)
+            again = null
+            refresh()
+        }
+    }
+
     /** Tries the server again at once when it is not reached, as when the person comes back to the app. */
     suspend fun reconnect() {
-        if (!state.value.offline) return
+        if (!notice.down) return
         wake.tryEmit(Unit)
         refresh()
     }
+
+    /** The app went to the background, where the system closes its connections. */
+    fun left() = notice.left()
+
+    /** The app is in sight again. */
+    fun returned() = notice.returned()
 
     /** Starts loading and listening. Calling it again does nothing while it runs. */
     fun start() {
@@ -360,8 +387,9 @@ class ChatListStore(
                 when (update) {
                     LiveUpdate.Connected -> {
                         mutableState.update { it.copy(live = true, reconnecting = false) }
+                        notice.connected()
                         // Back online: catch up on what was missed, or load for the first time.
-                        if (connectedBefore || state.value.unreachable) {
+                        if (connectedBefore || notice.failed) {
                             launch { refresh() }
                             launch { loadRoutes() }
                         }
@@ -382,6 +410,7 @@ class ChatListStore(
                     }
                     is LiveUpdate.Reconnecting -> {
                         mutableState.update { it.copy(live = false, reconnecting = false) }
+                        notice.connectionDropped()
                         trying = launch {
                             delay(update.delayMillis)
                             mutableState.update { it.copy(reconnecting = true) }
@@ -399,9 +428,13 @@ class ChatListStore(
     fun stop() {
         watchJob?.cancel()
         watchJob = null
+        again?.cancel()
     }
 
     private companion object {
+        /** The pause before the list is asked for again when only that request failed. */
+        const val RETRY_MILLIS = 3_000L
+
         /** The newest question a chat asks the person, one line; empty when it asks none. */
         fun questionOf(messages: List<ChatMessage>): String = userVisibleMessages(messages).asReversed().firstNotNullOfOrNull { message ->
             message.parts.firstNotNullOfOrNull { part ->

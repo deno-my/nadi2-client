@@ -2,6 +2,8 @@ package com.nadi2.client.data.thread
 
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.BytesUploadBody
+import com.nadi2.client.api.UploadBody
+import com.nadi2.client.api.UploadReader
 import com.nadi2.client.api.UploadedFile
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
@@ -16,6 +18,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -212,5 +215,26 @@ class ComposerFilesTest {
         assertEquals("g1", request.url.parameters["groupId"])
         assertEquals("text/plain", request.url.parameters["mimeType"])
         assertEquals("n.txt", request.headers["x-nadi2-file-name"])
+    }
+
+    @Test
+    fun aWaitingFileIsReadWholeWhateverItsUploadDoes() = runTest {
+        val uploader = FakeUploader()
+        val files = ComposerFiles(target, backgroundScope, uploader)
+        // More than is read at once.
+        val bytes = ByteArray(200_000) { (it % 251).toByte() }
+        files.add(listOf(AttachmentFile("beach.jpg", null, BytesUploadBody(bytes)), AttachmentFile("gone.jpg", null, object : UploadBody {
+            override val length = 10L
+            override fun open(): UploadReader = error("The file is gone")
+        })))
+        runCurrent()
+        val (id, gone) = files.state.value.files.map { it.id }
+        assertContentEquals(bytes, files.read(id))
+        uploader.fail(Nadi2Error.Network("offline"))
+        runCurrent()
+        assertContentEquals(bytes, files.read(id))
+        assertNull(files.read(gone))
+        files.remove(id)
+        assertNull(files.read(id))
     }
 }

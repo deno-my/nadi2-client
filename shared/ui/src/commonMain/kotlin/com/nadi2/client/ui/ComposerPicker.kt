@@ -94,6 +94,8 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.account_status_connected
 import com.nadi2.client.ui.resources.account_status_needs_sign_in
 import com.nadi2.client.ui.resources.composer_chat_settings
+import com.nadi2.client.ui.resources.composer_compact
+import com.nadi2.client.ui.resources.composer_compact_detail
 import com.nadi2.client.ui.resources.composer_remove_skill
 import com.nadi2.client.ui.resources.composer_settings_general
 import com.nadi2.client.ui.resources.composer_settings_usage
@@ -133,6 +135,7 @@ private val ENGLISH = mapOf(
     SlashAction.GENERAL to "Settings: General",
     SlashAction.USAGE to "Settings: Usage",
     SlashAction.SIDE_CHAT to "btw: Side chat",
+    SlashAction.COMPACT to "Compact",
 )
 
 @Composable
@@ -142,8 +145,13 @@ private fun SlashAction.label(): String = stringResource(
         SlashAction.GENERAL -> Res.string.composer_settings_general
         SlashAction.USAGE -> Res.string.composer_settings_usage
         SlashAction.SIDE_CHAT -> Res.string.composer_side_chat
+        SlashAction.COMPACT -> Res.string.composer_compact
     },
 )
+
+/** What it does, where the name does not say. */
+@Composable
+private fun SlashAction.detail(): String = if (this == SlashAction.COMPACT) stringResource(Res.string.composer_compact_detail) else ""
 
 private val SlashAction.icon: ImageVector
     get() = when (this) {
@@ -151,6 +159,7 @@ private val SlashAction.icon: ImageVector
         SlashAction.GENERAL -> Nadi2Icons.Settings
         SlashAction.USAGE -> Nadi2Icons.ChartColumn
         SlashAction.SIDE_CHAT -> Nadi2Icons.MessageSquare
+        SlashAction.COMPACT -> Nadi2Icons.Minimize
     }
 
 /** The menu over the composer: which `/` or `@` is being typed in [draft], its rows, and the lit one. */
@@ -367,7 +376,7 @@ private fun PickerRowView(row: PickerRow, labels: Map<SlashAction, String>, lit:
     val mark: Dp = if (desktop) 16.dp else 22.dp
     val (name, detail) = when (row) {
         is PickerRow.OfSkill -> row.skill.name to row.skill.description
-        is PickerRow.OfAction -> labels[row.action].orEmpty() to ""
+        is PickerRow.OfAction -> labels[row.action].orEmpty() to row.action.detail()
         is PickerRow.OfApp -> row.app.name to stringResource(if (row.app.connected) Res.string.account_status_connected else Res.string.account_status_needs_sign_in)
     }
     Row(
