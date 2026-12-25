@@ -135,6 +135,7 @@ import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.HelperStatus
+import com.nadi2.client.data.thread.LiveHelper
 import com.nadi2.client.data.thread.MemoryFileCacheDisk
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.PinsStore
@@ -1932,19 +1933,17 @@ private fun OpenChat(
         var replyTo by remember { mutableStateOf<String?>(null) }
         var showMessage by remember { mutableStateOf<String?>(null) }
         val thread by store.state.collectAsState()
-        val helper = openHelper?.let { open ->
-            thread.messages.firstOrNull { it.id == open.messageId }?.parts?.firstOrNull { it is MessagePart.Helper && it.agentId == open.agentId } as? MessagePart.Helper
-        }
+        val helper = openHelper?.let { thread.helper(it.messageId, it.agentId) }
         val helperPane: @Composable (MessagePart.Helper, OpenHelper) -> Unit = { shown, open ->
             key(open) {
                 HelperPane(
                     shown, open.messageId,
                     HelperActions(
-                        onReply = if (readOnlyBanner != null) null else ({
+                        onReply = if (readOnlyBanner != null || LiveHelper.isLive(open.messageId)) null else ({
                             replyTo = open.messageId
                             if (!wide) openHelper = null
                         }),
-                        onStop = if (readOnlyBanner != null || ServerRoute.STOP_HELPER !in routes || shown.status != HelperStatus.RUNNING) null else ({ scope.launch { store.stopHelper(open.messageId) } }),
+                        onStop = if (readOnlyBanner != null || ServerRoute.STOP_HELPER !in routes || shown.status != HelperStatus.RUNNING || LiveHelper.isLive(open.messageId)) null else ({ scope.launch { store.stopHelper(open.messageId) } }),
                         onShowFiles = { id ->
                             openHelper = null
                             showMessage = id

@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.HelperStatus
+import com.nadi2.client.data.thread.LiveHelper
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.ui.LocalChatChoices
 import com.nadi2.client.ui.MarkdownContent
@@ -78,9 +79,11 @@ class HelperActions(
 @Composable
 internal fun HelperCard(helper: MessagePart.Helper, messageId: String, modifier: Modifier = Modifier) {
     val host = LocalRichCardHost.current
-    val stop = host.onStopHelper
+    // The server knows a helper that is part of a reply only once its card is saved. Stop in the message box ends it with the reply.
+    val live = LiveHelper.isLive(messageId)
+    val stop = host.onStopHelper.takeUnless { live }
     var stopping by remember(helper.status) { mutableStateOf(false) }
-    var open by rememberSaveable(messageId, helper.agentId) { mutableStateOf(false) }
+    var open by rememberSaveable(helper.agentId) { mutableStateOf(false) }
     val beside = host.onOpenHelper
     val detail = listOf(helper.task, helper.body).filter { it.isNotBlank() }.distinct().joinToString("\n")
     val canStop = helper.status == HelperStatus.RUNNING && stop != null
@@ -104,7 +107,7 @@ internal fun HelperCard(helper: MessagePart.Helper, messageId: String, modifier:
         if (open) {
             HelperWork(
                 helper, messageId,
-                HelperActions(host.onReply?.let { { it(messageId) } }, if (canStop) ({ stop!!(messageId) }) else null, host.onShowInChat),
+                HelperActions(host.onReply?.takeUnless { live }?.let { { it(messageId) } }, if (canStop) ({ stop!!(messageId) }) else null, host.onShowInChat),
                 Modifier.padding(start = Nadi2Spacing.md),
             )
         }

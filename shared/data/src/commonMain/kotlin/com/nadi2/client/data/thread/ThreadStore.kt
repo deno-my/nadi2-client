@@ -177,7 +177,16 @@ data class ThreadState(
     val pendingReactions: Map<ReactionKey, Boolean> = emptyMap(),
     /** The seq the person had read up to when they opened the chat, until they write in it; null when nothing was unread. */
     val readUpTo: Long? = null,
+    /** Helpers at work whose card is not saved yet, in the order they began. */
+    val helpers: List<LiveHelper> = emptyList(),
 ) {
+    /** What the chat shows: [messages], and the cards of [helpers] between them. */
+    val shown: List<ChatMessage> by lazy { withLiveHelpers(messages, helpers) }
+
+    /** The helper [agentId] of the message [messageId], also once the saved card has taken the live one's place. */
+    fun helper(messageId: String, agentId: String): MessagePart.Helper? =
+        (shown.firstOrNull { it.id == messageId } ?: messages.lastOrNull { it.runId != null && LiveHelper.idOf(it.runId, agentId) == messageId && it.helper(agentId) != null })?.helper(agentId)
+
     /** Whether the person has [emoji] on [messageId], counting what is being sent. */
     fun hasReacted(messageId: String, emoji: String): Boolean {
         pendingReactions[ReactionKey(messageId, emoji)]?.let { return it }
@@ -371,15 +380,21 @@ class ThreadStore(
                 if (cursor == null || thread.cursor > cursor!!) cursor = thread.cursor
                 if (!readsBackFrom(thread.messages.firstOrNull()?.seq)) olderCursor = thread.olderCursor
                 threadId = thread.threadId
-                val (live, saved) = thread.messages.partition { LiveRow.isLive(it.id) }
+                val (atWork, stored) = thread.messages.partition { LiveHelper.isLive(it.id) }
+                val (live, saved) = stored.partition { LiveRow.isLive(it.id) }
                 val loaded = saved.map { it.toChatMessage() }
+                val newest = loaded.maxOfOrNull { it.seq } ?: -1
+                val liveHelpers = atWork.mapNotNull { row -> (row.blocks.firstOrNull() as? JsonObject)?.let { LiveHelper.of(it, row.runId, row.botId, row.createdAt, row.seq, newest) } }
                 val liveRows = live.associate { it.id to LiveRow(it.blocks, it.seq) }
                 val waits = waitsOf(loaded, thread)
                 // One that ended while the events were read stays ended.
                 val active = thread.activeRuns.orEmpty().filter { it.status in ACTIVE && it.id !in endedRuns }
                 mutableState.update { s ->
                     val known = s.messages.mapTo(HashSet()) { it.id }
+                    // One the stream told of since is ahead of this answer; any other the server left out is over.
+                    val told = liveHelpers.mapTo(HashSet()) { it.message.id }
                     s.copy(
+                        helpers = liveHelpers.fold(s.helpers.filter { it.message.id in told || it.heardSeq > thread.cursor }) { all, next -> all.with(next) }.without(loaded),
                         messages = sortForShow(
                             merge(loaded, s.messages, keepOlderThan = loaded.firstOrNull()?.seq).map { m ->
                                 val placed = waits[m.id]?.let { m.waited(it, known = m.id in known) } ?: m
@@ -613,7 +628,8 @@ class ThreadStore(
                             if (message.role != MessageRole.BOT) all else sortForShow(all.map { m -> if (event.runId in m.sentDuring) m.copy(belowId = id) else m })
                         },
                         // The bot's message replaces what streamed in so far for its run.
-                        runs = s.runs.map { if (it.runId == event.runId && message.role == MessageRole.BOT) it.saved(withSteps = message.hasSteps) else it },
+                        runs = s.runs.map { if (it.runId == event.runId && message.role == MessageRole.BOT && !message.isMidTurnCard) it.saved(withSteps = message.hasSteps) else it },
+                        helpers = s.helpers.without(listOf(message)),
                         failures = if (message.role == MessageRole.USER) emptyList() else s.failures,
                     )
                 }
@@ -654,6 +670,8 @@ class ThreadStore(
                         }
                     }
                     s.copy(
+                        messages = if (waiting) s.messages.map { it.helpersStopped(runId) } else s.messages,
+                        helpers = if (waiting) s.helpers.settled(runId) else s.helpers,
                         runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next,
                         failures = s.failures.filter { it.runId != runId },
                         runTriggers = trigger?.let { s.runTriggers + (runId to it) } ?: s.runTriggers,
@@ -668,6 +686,11 @@ class ThreadStore(
                     val next = progressed(run, payload).copy(waiting = false, justSaved = false).heard(event.seq, thinking = payload.string("thinkingDelta") != null)
                     s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
                 }
+            }
+            "thread.subagent" -> mutableState.update { s ->
+                val next = LiveHelper.of(event, afterSeq = s.messages.filter { it.delivery == Delivery.SENT }.maxOfOrNull { it.seq } ?: -1) ?: return@update s
+                // Its card is saved already: this is old news, told again after a reconnect.
+                s.copy(helpers = s.helpers.with(next).without(s.messages))
             }
             "agent.tool.called" -> {
                 val runId = event.runId ?: return
@@ -727,7 +750,8 @@ class ThreadStore(
                         null
                     }
                     s.copy(
-                        messages = s.messages.map { m -> if (m.queued && runId in m.sentDuring && runs.none { it.runId in m.sentDuring }) m.copy(queued = false) else m },
+                        messages = s.messages.map { m -> if (m.queued && runId in m.sentDuring && runs.none { it.runId in m.sentDuring }) m.copy(queued = false) else m.helpersStopped(runId) },
+                        helpers = s.helpers.settled(runId),
                         runs = runs,
                         failures = s.failures.filter { it.runId != runId } + listOfNotNull(failure),
                         stopping = s.stopping && runs.isNotEmpty(),
@@ -742,7 +766,7 @@ class ThreadStore(
                 settleReactions()
             }
             "thread.cleared" -> {
-                mutableState.update { it.copy(messages = it.messages.filter { m -> m.delivery != Delivery.SENT }, hasOlder = false, olderWaits = false) }
+                mutableState.update { it.copy(messages = it.messages.filter { m -> m.delivery != Delivery.SENT }, helpers = emptyList(), hasOlder = false, olderWaits = false) }
                 olderCursor = null
             }
         }
@@ -1192,6 +1216,9 @@ class ThreadStore(
 
         private val ChatMessage.hasOpenCard: Boolean
             get() = parts.any { (it is MessagePart.Ask && !it.answered) || (it is MessagePart.Secret && !it.answered) || (it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING) || (it is MessagePart.Computer && it.request == ComputerRequest.WAITING) }
+
+        /** A card a tool posts while the reply is still written: the reply goes on under it. */
+        private val ChatMessage.isMidTurnCard: Boolean get() = blocks.kinds.isNotEmpty() && blocks.kinds.all { it == "products" || it == "feedback_receipt" }
 
         private val ChatMessage.hasSteps: Boolean get() = parts.any { it is MessagePart.Steps }
 
