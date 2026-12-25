@@ -53,7 +53,9 @@ import com.nadi2.client.ui.cards.PointedAtCard
 import com.nadi2.client.ui.cards.MessageCards
 import com.nadi2.client.ui.cards.RichCard
 import com.nadi2.client.ui.cards.isRich
+import com.nadi2.client.ui.chat.LocalMessagePicking
 import com.nadi2.client.ui.chat.LocalPictureActions
+import com.nadi2.client.ui.chat.pickedText
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.ButtonSize
@@ -86,6 +88,7 @@ import com.nadi2.client.ui.resources.chat_stop_helper_failed
 import com.nadi2.client.ui.resources.chat_unpin_failed
 import com.nadi2.client.ui.resources.mark_skip_failed
 import com.nadi2.client.ui.resources.read_stop
+import com.nadi2.client.ui.resources.select_messages
 import com.nadi2.client.ui.speech.LocalReadAloud
 import com.nadi2.client.ui.speech.SpeechSpeedButton
 import com.nadi2.client.ui.theme.Nadi2Radius
@@ -171,7 +174,9 @@ internal fun MessageRow(
     val reading = aloud?.messageId == message.id
     val place = LocalChatPlace.current
     val featured = place?.takeIf { message.delivery == Delivery.SENT && !message.isPeerReceipt && !live }
-    val more = featured?.features?.flatMap { it.messageActions(featured, message) }.orEmpty()
+    val picking = LocalMessagePicking.current?.takeIf { message.pickedText.isNotBlank() }
+    val select = picking?.let { PlaceAction(stringResource(Res.string.select_messages), Nadi2Icons.CircleCheck) { it.start(message.id) } }
+    val more = listOfNotNull(select) + featured?.features?.flatMap { it.messageActions(featured, message) }.orEmpty()
     val pictureActions: @Composable (MessagePart.Image) -> List<PlaceAction> = { picture -> featured?.features?.flatMap { it.pictureActions(featured, message, picture, inViewer = false) }.orEmpty() }
     val actions = remember(react != null, item.reactions, pin != null, pinned, message, read != null, reading, more) {
         MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }, pin, pinned, read, reading, delete, more)

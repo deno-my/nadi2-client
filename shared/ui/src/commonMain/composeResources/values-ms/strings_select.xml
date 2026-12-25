@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="select_messages">Pilih mesej</string>
+    <string name="select_cancel">Batal</string>
+    <string name="select_count">%1$d dipilih</string>
+    <string name="select_copy">Salin</string>
+</resources>

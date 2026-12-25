@@ -114,6 +114,10 @@ import com.nadi2.client.ui.cards.LoginFormHost
 import com.nadi2.client.ui.cards.OpenHelper
 import com.nadi2.client.ui.cards.RichCardHost
 import com.nadi2.client.ui.cards.ToolFormState
+import com.nadi2.client.ui.chat.LocalMessagePicking
+import com.nadi2.client.ui.chat.MessagePicking
+import com.nadi2.client.ui.chat.PickBar
+import com.nadi2.client.ui.chat.PickableMessage
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.CountBadge
@@ -656,6 +660,8 @@ fun ChatScreen(
         if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 2) listState.animateScrollToItem(0)
     }
 
+    val picking = remember(store) { MessagePicking() }
+    if (picking.on) SystemBack(enabled = true, picking::end)
     // Opened from here, so a table stays open when its message scrolls away.
     var table by remember(store) { mutableStateOf<MdBlock.Table?>(null) }
     val latestReply by rememberUpdatedState(reply)
@@ -678,7 +684,7 @@ fun ChatScreen(
     CompositionLocalProvider(
         LocalShownArea provides shownArea,
         LocalTextSelecting provides selecting,
-        LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied, LocalSelections provides selections,
+        LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied, LocalMessagePicking provides picking.takeUnless { Nadi2Theme.isDesktop }, LocalSelections provides selections,
         LocalRichCardHost provides richCards, LocalChatCards provides cards, LocalReadAloud provides readAloud, LocalExpandTable provides { table = it },
     ) {
     Box(
@@ -783,7 +789,7 @@ fun ChatScreen(
                         )
                         else -> LazyColumn(
                             Modifier.fillMaxSize().fadesBehindBox(room, colors.background, crowded).then(
-                                if (trackpad != null) Modifier else Modifier.chatSwipes(swipe, listState) { key ->
+                                if (trackpad != null || picking.on) Modifier else Modifier.chatSwipes(swipe, listState) { key ->
                                     swipeReply(items.firstNotNullOfOrNull { (it as? ChatItem.Message)?.takeIf { row -> row.key == key }?.message })
                                 },
                             ),
@@ -817,12 +823,12 @@ fun ChatScreen(
                                                 CompositionLocalProvider(LocalFindMarks provides marks, LocalMessageTime provides if (keyboard) time() else null) {
                                                     val fingers = if (trackpad == null) Modifier else Modifier.trackpadReply(trackpad, item.key) { swipeReply(item.message) }
                                                     SwipedRow(swipe.takeIf { item.message.role != MessageRole.SYSTEM }, item.key, time, fingers) {
-                                                        MessageRow(
+                                                        PickableMessage(item.message, picking) { MessageRow(
                                                             item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onOpenPeer = openPeerChat, onReact = onReact,
                                                             onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
                                                             onShowInChat = showInChat,
                                                             sideChats = sideLines[item.message.id].orEmpty(), onOpenSideChat = { sideChats?.open(it) },
-                                                        )
+                                                        ) }
                                                     }
                                                 }
                                             }
@@ -887,6 +893,7 @@ fun ChatScreen(
                     )
                 }
                 when {
+                    picking.on -> Box(Modifier.keepsTouches()) { PickBar(picking, state.messages) }
                     readOnlyBanner != null -> Unit
                     canAttach -> PasteMenuAttaches(onFiles = { files.add(it) }, composer)
                     else -> composer()
