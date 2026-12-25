@@ -11,6 +11,7 @@ import com.nadi2.client.data.phone.SharedItem
 import com.nadi2.client.data.phone.UnsentWords
 import com.nadi2.client.data.phone.WorkCard
 import com.nadi2.client.data.phone.WorkCards
+import com.nadi2.client.data.phone.dropUnfinishedShares
 import com.nadi2.client.data.prefs.UserDefaultsLocalPreferences
 import com.nadi2.client.data.siri.SiriSession
 import com.nadi2.client.ui.LAST_CHAT_KEY
@@ -128,6 +129,7 @@ object IosPhone {
         val root = folder.root ?: return
         if (folder.names(SHARED).isEmpty()) return
         scope.launch {
+            folder.dropUnfinishedShares(SHARED, Clock.System.now())
             for (name in folder.names(SHARED).sorted()) {
                 val path = "$SHARED/$name"
                 val shared = folder.read("$path/share.json")?.let { runCatching { Nadi2Json.decodeFromString(SharedItem.serializer(), it.decodeToString()) }.getOrNull() } ?: continue
