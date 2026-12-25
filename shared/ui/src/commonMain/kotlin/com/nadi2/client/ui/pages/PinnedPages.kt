@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.pages.PinnedPage
@@ -71,7 +73,9 @@ import org.jetbrains.compose.resources.stringResource
 
 /** The pages pinned over the chats, for each Space that was looked at. */
 @Stable
-internal class PagePins(private val transportIn: (spaceId: String) -> AppApiTransport, val scope: CoroutineScope) {
+internal class PagePins(private val transportIn: (spaceId: String) -> AppApiTransport) : ViewModel() {
+    /** Reads and changes run here, and go on when the list leaves the screen. */
+    val scope: CoroutineScope get() = viewModelScope
     private val stores = HashMap<String, SidebarPinsStore>()
 
     fun of(spaceId: String): SidebarPinsStore = stores.getOrPut(spaceId) { SidebarPinsStore(SidebarPinsApi(transportIn(spaceId))) }
@@ -79,11 +83,11 @@ internal class PagePins(private val transportIn: (spaceId: String) -> AppApiTran
 
 /** Reads the pins as they come on screen, and again when the window is looked at again. */
 @Composable
-private fun KeepPinsRead(store: SidebarPinsStore) {
+private fun KeepPinsRead(pins: PagePins, store: SidebarPinsStore) {
     val window = LocalWindowInfo.current
     LaunchedEffect(store) {
-        store.load()
-        snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it) store.load() }
+        pins.scope.launch { store.load() }
+        snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it) pins.scope.launch { store.load() } }
     }
 }
 
@@ -94,7 +98,7 @@ internal fun pagePinAction(host: PageHost, onNotice: (String) -> Unit): PlaceAct
     val pins = host.pins ?: return null
     val store = pins.of(request.spaceId ?: return null)
     val page = (host.page as? Nadi2Result.Success)?.value ?: return null
-    LaunchedEffect(store) { if (!store.state.value.loaded) store.load() }
+    LaunchedEffect(store) { if (!store.state.value.loaded) pins.scope.launch { store.load() } }
     val state by store.state.collectAsState()
     if (!state.loaded) return null
     val pinned = state.isPinned(request.pageId)
@@ -113,7 +117,7 @@ internal fun pagePinAction(host: PageHost, onNotice: (String) -> Unit): PlaceAct
 @Composable
 internal fun PinnedPagesSection(pins: PagePins, spaceId: String, onOpen: (PinnedPage) -> Unit) {
     val store = remember(pins, spaceId) { pins.of(spaceId) }
-    KeepPinsRead(store)
+    KeepPinsRead(pins, store)
     val state by store.state.collectAsState()
     var folded by remember { mutableStateOf(false) }
     LaunchedEffect(state.failed) {

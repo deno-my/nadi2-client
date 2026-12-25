@@ -1018,9 +1018,7 @@ private fun HomeContent(
         pages?.fullSize = wide && openChat == null
         if (linked.chat != null || wide) pageToOpen = null
     }
-    val pins = remember(session, ServerRoute.SIDEBAR_PINS in routes && canReadPages) {
-        if (ServerRoute.SIDEBAR_PINS in routes && canReadPages) PagePins({ space -> session.appTransport { space } }, scope) else null
-    }
+    val pins = if (ServerRoute.SIDEBAR_PINS in routes && canReadPages) viewModel(key = "page-pins") { PagePins({ space -> session.appTransport { space } }) } else null
     SideEffect { pages?.pins = pins }
     val openPinned: (PinnedPage, String) -> Unit = { page, spaceId ->
         val row = page.groupId?.let { state.list.row(ChatRow.Kind.GROUP, it) } ?: page.botId?.let { state.list.row(ChatRow.Kind.BOT, it) }
@@ -1031,7 +1029,7 @@ private fun HomeContent(
         if (ServerRoute.TEAM_CHAT_SETTINGS in routes) TeamChatsStore(TeamChatsApi(session.appTransport { artifactsSpace })) else null
     }
     val askInTeamChats = ServerRoute.TEAM_CHAT_ASKS in routes && Nadi2Theme.isDesktop
-    val questions = remember(session, askInTeamChats) { if (askInTeamChats) TeamChatQuestions({ space -> session.appTransport { space } }, store.routineChanges, scope) else null }
+    val questions = if (askInTeamChats) viewModel(key = "team-chat-questions") { TeamChatQuestions({ space -> session.appTransport { space } }, store.routineChanges) } else null
     val listFeatures = listOfNotNull(questions?.let { asked ->
         ListFeature("team-chat-questions") { spaceId -> WaitingTeamChatsSection(asked, if (spaceId != null) listOf(spaceId) else spaceIds.filterNotNull(), teamChat) { teamChat = it } }
     }) + features.list + listOfNotNull(pins?.let { kept -> ListFeature("pinned-pages") { spaceId -> if (spaceId != null) PinnedPagesSection(kept, spaceId) { openPinned(it, spaceId) } } })

@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.apps.TeamChat
@@ -98,8 +100,10 @@ internal class TeamChatQuestions(
     private val transportIn: (spaceId: String) -> AppApiTransport,
     /** A run started or ended somewhere. */
     private val changes: Flow<Unit>,
-    val scope: CoroutineScope,
-) {
+) : ViewModel() {
+    /** Reads and answers run here, and go on when what shows them leaves the screen. */
+    val scope: CoroutineScope get() = viewModelScope
+
     private val mutableWaiting = MutableStateFlow<List<WaitingTeamChat>>(emptyList())
     val waiting: StateFlow<List<WaitingTeamChat>> = mutableWaiting.asStateFlow()
 
@@ -128,11 +132,12 @@ internal class TeamChatQuestions(
     fun KeepRead(key: Any, read: suspend () -> Unit) {
         val window = LocalWindowInfo.current
         LaunchedEffect(this, key) {
-            read()
+            var reading = scope.launch { read() }
             merge(snapshotFlow { window.isWindowFocused }.drop(1).filter { it }.map { }, changes).collectLatest {
                 // Runs come in bursts, which one read answers.
                 delay(SETTLE)
-                read()
+                reading.cancel()
+                reading = scope.launch { read() }
             }
         }
     }
