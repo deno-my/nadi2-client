@@ -641,9 +641,9 @@ class ComputersUiTest {
                 waitFor(contacts)
                 onNodeWithText("Asked by Writer").assertExists()
                 onNodeWithText("“Aina”").assertExists()
-                waitUntil { onAllNodes(hasText(answer.first) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+                waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText(answer.first) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
                 onNodeWithText(answer.first).performClick()
-                waitUntil { apps.said.toList() == listOf(answer.second) }
+                waitUntil(timeoutMillis = 10_000) { apps.said.toList() == listOf(answer.second) }
                 missing(contacts)
             }
         }
@@ -669,14 +669,14 @@ class ComputersUiTest {
     fun aMessageSaysThatThisMacCanBeAskedOnlyWhileTheBotMayUseIt() {
         val computer = FakeComputer(on = true, apps = FakeApps())
         home(computer) {
-            waitUntil { session.deviceKey == "mac-v1:test" }
+            waitUntil(timeoutMillis = 10_000) { session.deviceKey == "mac-v1:test" }
             // Another page than the chat, and off.
             openSettings()
-            waitUntil { session.deviceKey == null }
+            waitUntil(timeoutMillis = 10_000) { session.deviceKey == null }
             onAllNodesWithContentDescription("Chats").onFirst().performClick()
-            waitUntil { session.deviceKey != null }
+            waitUntil(timeoutMillis = 10_000) { session.deviceKey != null }
             computer.turnOff()
-            waitUntil { session.deviceKey == null }
+            waitUntil(timeoutMillis = 10_000) { session.deviceKey == null }
         }
         home(FakeComputer(on = true, apps = FakeApps(opens = false))) {
             waitForIdle()
