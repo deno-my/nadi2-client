@@ -6,6 +6,8 @@ import com.nadi2.client.data.auth.SecureStore
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.update.MacUpdateSource
+import com.nadi2.client.ui.speech.MacSpeech
+import com.nadi2.client.ui.speech.SystemSpeech
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.coroutines.CoroutineScope
@@ -22,11 +24,11 @@ import kotlinx.coroutines.launch
  */
 internal fun macComputer(session: SessionManager, secrets: SecureStore, preferences: LocalPreferences, onQuestion: () -> Unit): MacBotComputer? {
     val bundle = MacUpdateSource.runningBundle() ?: return null
-    val helper = helperIn(bundle.toPath()) ?: return null
+    val helper = helperIn(bundle.toPath(), "nadi2-computer-helper") ?: return null
     // A development build has a folder of its own, as it has settings of its own.
     val root = Path.of(System.getProperty("user.home"), "Library/Application Support", MacUpdateSource.idOf(bundle) ?: return null, "computers")
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val computer = MacBotComputer(session, secrets, preferences, scope, MacBotComputerFiles(root, helper))
+    val computer = MacBotComputer(session, secrets, preferences, scope, MacBotComputerFiles(root, helper, apps = helperIn(bundle.toPath(), "nadi2-mac-apps")))
     // A bot asks while the person is mostly somewhere else.
     scope.launch { computer.state.map { it.question }.distinctUntilChanged().filterNotNull().collect { onQuestion() } }
     // Every way the app ends comes by here, also signing out of the Mac.
@@ -34,4 +36,7 @@ internal fun macComputer(session: SessionManager, secrets: SecureStore, preferen
     return computer
 }
 
-private fun helperIn(bundle: Path): Path? = bundle.resolve("Contents/Helpers/nadi2-computer-helper").takeIf(Files::isExecutable)
+/** The Mac's own speech recognition, for dictation; null in an app without its helper, as above. */
+internal fun macSpeech(): SystemSpeech? = MacUpdateSource.runningBundle()?.let { helperIn(it.toPath(), "nadi2-speech") }?.let(::MacSpeech)
+
+private fun helperIn(bundle: Path, name: String): Path? = bundle.resolve("Contents/Helpers/$name").takeIf(Files::isExecutable)

@@ -12,6 +12,17 @@
 	<!-- The microphone, for dictating a message. macOS still asks the person. -->
 	<key>com.apple.security.device.audio-input</key>
 	<true/>
+	<!-- The helpers ask in the app's name, so what one of them needs the app needs too. -->
+	<!-- What bots ask for of the Mac's own apps. macOS still asks the person for each. -->
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
+	<key>com.apple.security.personal-information.addressbook</key>
+	<true/>
+	<key>com.apple.security.personal-information.location</key>
+	<true/>
+	<!-- Notes, Mail and Messages, which are reached by scripting them. -->
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
 	<!-- Sign in with Apple. Only with a provisioning profile that allows it; see docs/releasing.md. -->
 	<key>com.apple.developer.applesignin</key>
 	<array>
