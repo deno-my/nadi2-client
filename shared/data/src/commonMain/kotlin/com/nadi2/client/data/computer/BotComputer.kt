@@ -3,7 +3,13 @@ package com.nadi2.client.data.computer
 import kotlinx.coroutines.flow.StateFlow
 
 /** What the system asks the person to allow before a bot can use the screen. */
-enum class ComputerPermission { SCREEN_RECORDING, ACCESSIBILITY }
+enum class ComputerPermission {
+    SCREEN_RECORDING,
+    ACCESSIBILITY,
+
+    /** What reading the Mac's Messages needs. */
+    FULL_DISK_ACCESS,
+}
 
 /** Why bots cannot reach this computer although it is on. */
 enum class ComputerProblem {
@@ -31,6 +37,8 @@ data class BotComputerState(
     val allowed: Set<ComputerPermission>? = null,
     /** A bot's request that waits, for the person who never chose; it stays until they answer or close it. */
     val question: ComputerQuestion? = null,
+    /** Whether the person also lets bots read and send in the Mac's Messages. Only while it is on. */
+    val messages: Boolean = false,
 )
 
 /**
@@ -58,6 +66,12 @@ interface BotComputer {
 
     /** Stops at once whatever a bot is doing here. */
     fun turnOff()
+
+    /** The computer's own apps for bots, such as its Calendar; null where bots get none. */
+    val apps: ComputerApps? get() = null
+
+    /** Whether bots may also use the Mac's Messages, a choice of its own that starts off each time this is turned on. */
+    fun letMessages(on: Boolean) = Unit
 
     /** Has the system list this app, and opens the page of its settings where the person allows it. */
     fun openSettings(permission: ComputerPermission)

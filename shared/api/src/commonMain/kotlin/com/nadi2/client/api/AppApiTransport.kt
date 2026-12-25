@@ -139,6 +139,8 @@ class AppApiTransport(
     private val baseUrl: String = config.appApiUrl,
     /** Sent with every request: in the address of a GET and in a JSON body. */
     private val always: List<Pair<String, String>> = emptyList(),
+    /** Sent in the JSON body of a request to the path named, besides [always]. Read on every request. */
+    private val alsoTo: (path: String) -> List<Pair<String, String>> = { emptyList() },
     /** Runs before a request with a JSON body is sent. What it answers is the request's error, and nothing is sent. */
     private val before: (suspend AppApiTransport.(method: String, path: String, body: JsonObject) -> Nadi2Error?)? = null,
 ) {
@@ -168,9 +170,10 @@ class AppApiTransport(
         this.method = HttpMethod.parse(method)
         target(path, query)
         contentType(ContentType.Application.Json)
+        val added = always + alsoTo(path)
         setBody(
-            if (always.isEmpty()) Nadi2Json.encodeToString(bodySerializer, body)
-            else JsonObject((Nadi2Json.encodeToJsonElement(bodySerializer, body) as JsonObject) + always.map { (name, value) -> name to JsonPrimitive(value) }).toString(),
+            if (added.isEmpty()) Nadi2Json.encodeToString(bodySerializer, body)
+            else JsonObject((Nadi2Json.encodeToJsonElement(bodySerializer, body) as JsonObject) + added.map { (name, value) -> name to JsonPrimitive(value) }).toString(),
         )
     }
 
