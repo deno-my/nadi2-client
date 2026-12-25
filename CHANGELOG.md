@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A bot's computer shows in the app: beside the chat or over the whole window on a Mac, and as a page from the bot's profile on a phone. It says when the computer starts, is stopped or has a nearly full disk, and starts and stops it. Take control lets you use it, with the keys a phone lacks, and hands it back when you are done. Shows once the server can.
+- The computer's menu can keep it awake for some hours, force a restart and restore the last save. The last two ask first, as unsaved work is lost. A picture of its screen can be saved. Shows once the server can.
+- Settings, Computers lists your paired computers, browsers and phones, and the cloud computers of the Space, on a Mac and a phone. Each computer has a page with the bots that may use it: always, after asking, or never. Changes apply with Save. Shows once the server can.
+- Giving a bot its own computer, or moving it to the Team Computer, now asks first and says what happens to its files.
 - Mark a picture: draw on it, box a part or drop a pin, and write what should change beside each number. It works on a picture you are about to send and, once the server can, on one already in the chat. The original stays as it was.
 - A picture you sent can be left out of what the model reads from then on, from its menu. Shows once the server can.
 - Pages can be pinned over the chats of a Space, from the open page. A pinned page's menu opens or unpins it. Shows once the server can.
