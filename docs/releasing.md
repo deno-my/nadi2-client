@@ -103,10 +103,14 @@ The iPhone app has three extensions, each with an App ID and a provisioning prof
 | Target | App ID | For |
 | --- | --- | --- |
 | `Nadi2Notifications` | `com.nadi2.app.notifications` | A bot's picture on a notification |
-| `Nadi2Widgets` | `com.nadi2.app.widgets` | Widgets and Live Activities. Empty so far, and not in the widget gallery |
-| `Nadi2Share` | `com.nadi2.app.expo-sharing-extension` | Sharing to a chat from another app. Empty so far, and not in the share sheet |
+| `Nadi2Widgets` | `com.nadi2.app.widgets` | Widgets and Live Activities |
+| `Nadi2Share` | `com.nadi2.app.expo-sharing-extension` | Sharing to a chat from another app |
 
 The app, `Nadi2Widgets` and `Nadi2Share` share the App Group `group.com.nadi2.app`, so their App IDs need the App Groups capability with that group. These are the identifiers of the app before this one, so an update takes the place of the old extensions. A Debug build uses `com.nadi2.app.dev` in all of them, also in the group.
+
+The names inside them are kept too, so a widget someone placed and the server's pushes still find what they name: the widget kind `HomeBots` with its intent `HomeBotsIntent`, and the Live Activity types `WorkActivityAttributes` and `VoiceMessageAttributes`. The server pushes to the topic `<bundle ID>.push-type.liveactivity`, and changes to `WorkActivityAttributes` need a change on the server.
+
+The app keeps the `audio` background mode for a message spoken to Siri: iOS would otherwise stop the recording, and the sending after it, while another app is in front.
 
 ### Notifications
 

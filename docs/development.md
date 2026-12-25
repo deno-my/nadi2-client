@@ -78,7 +78,7 @@ Only Apple silicon simulators are supported. The Intel simulator target is not b
 
 The Xcode project is a small hand-written `project.pbxproj`. If you change settings in Xcode, check the diff before committing and leave out personal settings such as your team ID. Files under `xcuserdata/` are ignored.
 
-Besides the app it has three extensions: `Nadi2Notifications`, `Nadi2Widgets` (widgets and Live Activities) and `Nadi2Share` (the share sheet). The last two are empty and do not show anywhere yet. `Shared/AppGroup.swift` is the folder they share with the app; `NADI_APP_GROUP` in the build settings names its App Group, one for Debug and one for Release. The identifiers are in [releasing.md](releasing.md).
+Besides the app it has three extensions: `Nadi2Notifications`, `Nadi2Widgets` (widgets and Live Activities) and `Nadi2Share` (the share sheet). `Shared/AppGroup.swift` is compiled into the app and the last two: the folder they share, and the types of the Live Activities. The extensions have no strings or pictures of their own; they use the app's, in the language chosen in the app. `NADI_APP_GROUP` in the build settings names its App Group, one for Debug and one for Release. The identifiers are in [releasing.md](releasing.md).
 
 ## macOS desktop (primary)
 
@@ -115,6 +115,8 @@ xcrun simctl push booted com.nadi2.app.dev news.apns
 ```
 
 It does not run the notification extension, so the bot's picture shows only on a device.
+
+Widgets, the share sheet and the live card of the bots at work need the App Group, so they work only in a build with its entitlements. `curl -X POST '127.0.0.1:3199/demo?phone=pictures'` serves one bot in each state, `phone=busy` puts another one to work and `phone=usual` brings the demo's own bots back. `device=calendars` and then `device=event`, `events`, `reminder` or `reminders` has the bot of the open chat ask that of the simulator's Calendar and Reminders. Only a device can show a Live Activity pushed by a server, or record a message for Siri while it is locked.
 
 `NADI2_DEMO_UPDATES=<address>` lets a packaged copy of the demo update itself from a feed on this computer (see [releasing.md](releasing.md#mac-updates) for its form).
 
