@@ -64,7 +64,12 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.SearchField
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.pages.ArtifactsTabs
 import com.nadi2.client.ui.pages.CoversNativeViews
+import com.nadi2.client.ui.pages.SharedPagePane
+import com.nadi2.client.ui.pages.SharedPagesList
+import com.nadi2.client.ui.pages.SharedPagesModel
+import com.nadi2.client.ui.pages.sharedPages
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.artifact_copy
 import com.nadi2.client.ui.resources.artifact_delete
@@ -109,6 +114,8 @@ fun ArtifactsPage(
     /** The server deletes several files at once. */
     canDeleteMany: Boolean = false,
 ) {
+    val shared = sharedPages()
+    if (shared?.chosen == true) return SharedArtifactsPage(shared, modifier)
     ReadsOnOpen(viewModel)
     val colors = Nadi2Theme.colors
     val state by viewModel.state.collectAsState()
@@ -152,6 +159,7 @@ fun ArtifactsPage(
                         )
                     }
                 }
+                if (shared != null) ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.md).padding(bottom = 10.dp))
                 if (!nothingYet) {
                     SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.md), placeholder = stringResource(Res.string.artifacts_search), onClear = { search.clearText() })
                     Row(Modifier.fillMaxWidth().padding(start = Nadi2Spacing.md, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -185,6 +193,24 @@ fun ArtifactsPage(
             ArtifactNotice(notice, { notice = null }, Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp))
             ArtifactNotice(state.noticeText(), viewModel::dismissNotice, Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp))
         }
+    }
+}
+
+/** The pages others shared with the person, in the same places. */
+@Composable
+private fun SharedArtifactsPage(shared: SharedPagesModel, modifier: Modifier) {
+    val colors = Nadi2Theme.colors
+    Row(modifier.fillMaxSize()) {
+        Column(Modifier.width(ListWidth).fillMaxHeight()) {
+            Text(
+                stringResource(Res.string.rail_artifacts), Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.md, top = PanelTitleTop, bottom = Nadi2Spacing.md).semantics { heading() },
+                color = colors.foreground, style = Nadi2Theme.type.title, maxLines = 1,
+            )
+            ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.md).padding(bottom = 10.dp))
+            SharedPagesList(shared)
+        }
+        Box(Modifier.width(Nadi2Layout.hairline).fillMaxHeight().background(colors.paneDivider))
+        SharedPagePane(shared, Modifier.weight(1f).fillMaxHeight())
     }
 }
 

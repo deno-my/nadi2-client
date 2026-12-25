@@ -27,10 +27,14 @@ import platform.UIKit.UIPrintInteractionController
 import platform.UIKit.UIPrintPageRenderer
 import platform.UIKit.valueWithCGRect
 import platform.UIKit.viewPrintFormatter
+import platform.WebKit.WKNavigation
 import platform.WebKit.WKNavigationAction
 import platform.WebKit.WKNavigationActionPolicy
 import platform.WebKit.WKNavigationDelegateProtocol
 import platform.WebKit.WKNavigationTypeLinkActivated
+import platform.WebKit.WKScriptMessage
+import platform.WebKit.WKScriptMessageHandlerProtocol
+import platform.WebKit.WKUserContentController
 import platform.WebKit.WKWebView
 import platform.WebKit.WKWebViewConfiguration
 import platform.WebKit.WKWebsiteDataStore
@@ -40,17 +44,21 @@ import platform.posix.memcpy
 actual val pageWebAvailable: Boolean = true
 
 @Composable
-actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, onPaper: (PagePaper?) -> Unit) {
+actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, bridge: PageBridge?, onPaper: (PagePaper?) -> Unit) {
     // The web view holds its delegate weakly.
-    val links = remember { LinksOutside(locked) }
+    val links = remember { LinksOutside(locked || bridge != null) }
+    val ears = remember(bridge) { bridge?.let { PageEars() } }
     UIKitView(
         factory = {
             WKWebView(CGRectZero.readValue(), WKWebViewConfiguration().apply {
                 websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore()
                 // On paper the page keeps its colours.
                 preferences.shouldPrintBackgrounds = true
+                ears?.let { userContentController.addScriptMessageHandler(it, name = PageBridge.NAME) }
             }).apply {
                 navigationDelegate = links
+                ears?.showing = bridge?.showing { saying -> evaluateJavaScript(saying.script, completionHandler = null) }
+                links.onLoaded = { ears?.showing?.loaded() }
                 onPaper(IosPaper(this))
             }
         },
@@ -61,8 +69,22 @@ actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, onPaper: (
                 web.loadHTMLString(html, baseURL = null)
             }
         },
-        onRelease = { onPaper(null) },
+        onRelease = { web ->
+            onPaper(null)
+            ears?.showing?.gone()
+            // The controller holds its handler, which would keep the page.
+            if (ears != null) web.configuration.userContentController.removeScriptMessageHandlerForName(PageBridge.NAME)
+        },
     )
+}
+
+/** Hears what the page's document says, from its own frame and not from the page's inside it. */
+private class PageEars : NSObject(), WKScriptMessageHandlerProtocol {
+    var showing: PageBridge.Showing? = null
+
+    override fun userContentController(userContentController: WKUserContentController, didReceiveScriptMessage: WKScriptMessage) {
+        if (didReceiveScriptMessage.frameInfo.mainFrame) (didReceiveScriptMessage.body as? String)?.let { showing?.hear(it) }
+    }
 }
 
 private val OUTSIDE = setOf("http", "https", "mailto", "tel")
@@ -73,6 +95,9 @@ private val OUTSIDE = setOf("http", "https", "mailto", "tel")
  */
 private class LinksOutside(private val locked: Boolean) : NSObject(), WKNavigationDelegateProtocol {
     var shown: String? = null
+    var onLoaded: () -> Unit = {}
+
+    override fun webView(webView: WKWebView, didFinishNavigation: WKNavigation?) = onLoaded()
 
     override fun webView(webView: WKWebView, decidePolicyForNavigationAction: WKNavigationAction, decisionHandler: (WKNavigationActionPolicy) -> Unit) {
         val url = decidePolicyForNavigationAction.request.URL

@@ -29,9 +29,16 @@ import kotlinx.coroutines.withTimeoutOrNull
  * A WKWebView over the app's window, called through the Objective-C runtime with JNA. AppKit runs
  * on the process's main thread, so each call is queued there, in order. Call it from one thread.
  * A [preview] is only for its picture: it opens no links and screen readers pass it by. A [locked]
- * view opens no links either and loads only its own document.
+ * view opens no links either and loads only its own document. One that [talks] hears what its
+ * document says; the calls to [onHeard] and [onLoaded] come on the app's own thread.
  */
-internal class MacWebView(private val preview: Boolean = false, private val locked: Boolean = false) {
+internal class MacWebView(private val preview: Boolean = false, private val locked: Boolean = false, private val talks: Boolean = false) {
+    @Volatile
+    var onHeard: (String) -> Unit = {}
+
+    @Volatile
+    var onLoaded: () -> Unit = {}
+
     // Main thread only.
     private var view: Pointer? = null
     private var parent: Pointer? = null
@@ -42,6 +49,12 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
         if (!preview && !locked) shown += web
         if (locked) lockedViews += web
         send(web, "loadHTMLString:baseURL:", nsString(html), null)
+    }
+
+    /** Runs [script] in the document's own frame. */
+    fun run(script: String) = onMain {
+        val web = view ?: return@onMain
+        send(web, "evaluateJavaScript:completionHandler:", nsString(script), null)
     }
 
     /** Puts the view at [bounds], in points from the top left of the window's content. */
@@ -113,6 +126,7 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
         val web = view ?: return@onMain
         shown -= web
         lockedViews -= web
+        if (talking.remove(web) != null) send(send(send(web, "configuration"), "userContentController"), "removeScriptMessageHandlerForName:", nsString(PageBridge.NAME))
         send(web, "setNavigationDelegate:", null)
         send(web, "stopLoading")
         send(web, "removeFromSuperview")
@@ -125,9 +139,11 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
         // Nothing the page stores outlives it.
         val configuration = send(send(cls("WKWebViewConfiguration"), "alloc"), "init") ?: return null
         send(configuration, "setWebsiteDataStore:", send(cls("WKWebsiteDataStore"), "nonPersistentDataStore"))
+        if (talks) send(send(configuration, "userContentController"), "addScriptMessageHandler:name:", links, nsString(PageBridge.NAME))
         val web = o.objc_msgSend(send(cls("WKWebView"), "alloc"), sel("initWithFrame:configuration:"), NSRect.ByValue(), configuration)
         send(configuration, "release")
         web ?: return null
+        if (talks) talking[web] = this
         send(web, "setNavigationDelegate:", links)
         if (preview) o.objc_msgSend(web, sel("setAccessibilityHidden:"), 1)
         // On paper the page keeps its colours.
@@ -163,6 +179,9 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
 
         /** The locked views, which may not leave their document at all. */
         private val lockedViews = HashSet<Pointer>()
+
+        /** The views whose document may speak. Main thread only. */
+        private val talking = HashMap<Pointer, MacWebView>()
 
         private fun onMain(work: () -> Unit) {
             if (available) MacSharePicker.runOnMain(work)
@@ -282,10 +301,33 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
             }
         }
 
+        /** Takes a message from the document of a view that talks, and not from a frame inside it. */
+        private val hear = object : TwoGiven {
+            override fun invoke(self: Pointer?, selector: Pointer?, controller: Pointer?, message: Pointer?) {
+                runCatching {
+                    val from = talking[send(message, "webView") ?: return] ?: return
+                    if ((Pointer.nativeValue(send(send(message, "frameInfo"), "isMainFrame")) and 0xff) == 0L) return
+                    val body = send(message, "body") ?: return
+                    if ((Pointer.nativeValue(send(body, "isKindOfClass:", cls("NSString"))) and 0xff) == 0L) return
+                    val said = text(body) ?: return
+                    java.awt.EventQueue.invokeLater { from.onHeard(said) }
+                }
+            }
+        }
+
+        private val finished = object : TwoGiven {
+            override fun invoke(self: Pointer?, selector: Pointer?, web: Pointer?, navigation: Pointer?) {
+                val from = talking[web ?: return] ?: return
+                java.awt.EventQueue.invokeLater { from.onLoaded() }
+            }
+        }
+
         /** The one delegate of every view, an object of a class made here. */
         private val links: Pointer? by lazy {
             val type = o.objc_allocateClassPair(cls("NSObject"), "Nadi2PageLinks", 0) ?: return@lazy null
             o.class_addMethod(type, sel("webView:decidePolicyForNavigationAction:decisionHandler:"), decide, "v@:@@@?")
+            o.class_addMethod(type, sel("webView:didFinishNavigation:"), finished, "v@:@@")
+            o.class_addMethod(type, sel("userContentController:didReceiveScriptMessage:"), hear, "v@:@@")
             o.objc_registerClassPair(type)
             send(send(type, "alloc"), "init")
         }
@@ -339,6 +381,10 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
 
     internal interface DidPrint : Callback {
         fun invoke(self: Pointer?, selector: Pointer?, operation: Pointer?, success: Byte, job: Pointer?)
+    }
+
+    internal interface TwoGiven : Callback {
+        fun invoke(self: Pointer?, selector: Pointer?, first: Pointer?, second: Pointer?)
     }
 
     internal interface DecidePolicy : Callback {
