@@ -4,7 +4,6 @@ import com.nadi2.client.data.pages.HeardFromPage
 import com.nadi2.client.data.pages.PageMessage
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import platform.Foundation.NSBundle
 import platform.Foundation.NSDate
 import platform.Foundation.NSRunLoop
@@ -16,28 +15,37 @@ import platform.Foundation.runUntilDate
  * app, so this does nothing as the bare program Gradle starts: put `test.kexe` in one to run it.
  */
 class PageViewIosTest {
-    private val heard = mutableListOf<HeardFromPage>()
-
-    private fun check(script: String) {
-        if (NSBundle.mainBundle.bundleIdentifier != null) assertEquals(listOf("Saturday"), sectionsOf(script))
-    }
-
-    private fun sectionsOf(script: String): List<String> {
+    /** Shows a page with [script], asks for its headings for [seconds] or [until] it has said enough, and gives all it said. */
+    private fun saidBy(script: String, seconds: Int, until: (PageMessage) -> Boolean = { false }): List<PageMessage> {
+        val heard = mutableListOf<HeardFromPage>()
         val bridge = PageBridge.open { heard += it }
         val view = PageView(locked = false, bridge)
         view.show(bridge.wrap("""<!DOCTYPE html><html><head></head><body><h2>Saturday</h2><script>$script</script></body></html>""", PageOffers(reply = true))!!)
         var tries = 0
-        while (heard.isEmpty() && tries++ < 60) {
+        while (heard.none { until(it.message) } && tries++ < seconds * 4) {
             NSRunLoop.currentRunLoop.runUntilDate(NSDate.dateWithTimeIntervalSinceNow(0.25))
             bridge.askSections()
         }
         view.close()
-        return assertIs<PageMessage.Sections>(heard.firstOrNull()?.message, "the page was never heard").sections.map { it.name }
+        return heard.map { it.message }
     }
 
-    @Test
-    fun theAppAndItsPageHearEachOther() = check("")
+    private val inApp = NSBundle.mainBundle.bundleIdentifier != null
 
     @Test
-    fun aPageCannotLeaveItsFrame() = check("location.href = 'data:text/html,<h2>Elsewhere</h2>'")
+    fun theAppAndItsPageHearEachOther() {
+        if (!inApp) return
+        val said = saidBy("parent.postMessage({ type: 'nadi2-page:reply', text: 'here' }, '*')", seconds = 30) { it is PageMessage.Sections }
+        assertEquals(listOf("Saturday"), said.filterIsInstance<PageMessage.Sections>().first().sections.map { it.name })
+        assertEquals(listOf("here"), said.filterIsInstance<PageMessage.Reply>().map { it.text })
+    }
+
+    /** What it would go to says so if it ever loads. The page may lose itself by trying, and then shows nothing. */
+    @Test
+    fun aPageCannotLeaveItsFrame() {
+        if (!inApp) return
+        val said = saidBy("location.href = 'data:text/html,' + encodeURIComponent('<script>parent.postMessage({ type: \\'nadi2-page:reply\\', text: \\'left\\' }, \\'*\\')<' + '/script>')", seconds = 5)
+        println("still there: ${said.any { it is PageMessage.Sections }}")
+        assertEquals(emptyList(), said.filterIsInstance<PageMessage.Reply>())
+    }
 }

@@ -47,19 +47,22 @@ class MacWebViewTest {
     }
 
     @Test
+    fun whatTheFrameSaysIsHeard() = shows("parent.postMessage({ type: 'nadi2-page:reply', text: 'here' }, '*')") { _, _ ->
+        assertEquals("here", assertIs<PageMessage.Reply>(assertNotNull(heard.poll(10, TimeUnit.SECONDS)).message).text)
+    }
+
+    @Test
     fun aPageCannotCallTheAppPastTheFrameAroundIt() = shows("""webkit.messageHandlers.nadi2Page.postMessage('direct from the page')""") { bridge, _ ->
         bridge.askSections()
         assertNotNull(heard.poll(10, TimeUnit.SECONDS))
         assertEquals(emptyList(), raw.filter { "direct" in it })
     }
 
+    /** What it would go to says so if it ever loads. The page may lose itself by trying, and then shows nothing. */
     @Test
-    fun aPageCannotLeaveItsFrame() = shows("location.href = 'https://example.com/'; location.href = 'data:text/html,<h2>Elsewhere</h2>'") { bridge, _ ->
-        Thread.sleep(500)
-        bridge.askSections()
-        val sections = assertIs<PageMessage.Sections>(assertNotNull(heard.poll(10, TimeUnit.SECONDS)).message)
-        assertEquals(listOf("Saturday"), sections.sections.map { it.name })
-    }
+    fun aPageCannotLeaveItsFrame() = shows(
+        "location.href = 'https://example.com/'; location.href = 'data:text/html,' + encodeURIComponent('<script>parent.postMessage({ type: \\'nadi2-page:reply\\', text: \\'left\\' }, \\'*\\')<' + '/script>')",
+    ) { _, _ -> assertNull(heard.poll(3, TimeUnit.SECONDS)) }
 
     @Test
     fun aClosedPageIsNoLongerHeard() = shows("") { bridge, showing ->
