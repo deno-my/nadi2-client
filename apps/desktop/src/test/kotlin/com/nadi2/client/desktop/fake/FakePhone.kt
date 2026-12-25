@@ -55,6 +55,7 @@ class FakePhone {
             else -> "create_calendar_event" to
                 """{$calendar,"event":{"title":"Tasting at the jetty","location":"George Town","timing":{"allDay":false,"start":"2026-12-29T11:30:00Z","end":"2026-12-29T13:00:00Z","timeZone":"Asia/Kuala_Lumpur"}}}"""
         }
+        asked.clear() // Only the newest question of a scene is worth showing.
         asked += Json.parseToJsonElement("""{"id":"q${count.incrementAndGet()}","runId":"r","threadId":"t","remainingMs":80000,"operation":{"action":"$action","input":$input}}""").jsonObject
     }
 
