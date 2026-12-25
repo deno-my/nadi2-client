@@ -104,6 +104,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     var sideChats: String = "[]"
     @Volatile
     var sideThread: String = """{"threadId":"side-1","cursor":0,"olderCursor":null,"messages":[]}"""
+    val chatFiles = FakeChatFiles()
     val threadsServed = AtomicInteger()
     val spacesServed = AtomicInteger()
     val live = AtomicInteger()
@@ -111,6 +112,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val botsServed = AtomicInteger()
 
     fun reset() {
+        chatFiles.reset()
         thread = null
         unreadAfterSeq = null
         sideChats = "[]"
@@ -267,6 +269,8 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             apps.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { (status, answer) ->
                 return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
             }
+            chatFiles.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            chatFiles.picture(request.url.encodedPath.removePrefix("/api/app/files/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png")) }
             voice.answer(request.url.encodedPath.removePrefix("/api/app/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             val space = request.headers["x-nadi2-space-id"]
             val fileId = request.url.encodedPath.removePrefix("/api/app/files/")
@@ -362,7 +366,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 } else {
                     spacesServed.incrementAndGet()
-                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups).let { if (account.unifiedInbox) inOrganizations(it) else if (account.twoOrganizations) ofOrganization(it, second = request.headers["x-nadi2-space-id"].orEmpty() !in listOf("", "personal")) else it }, HttpStatusCode.OK, json)
+                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups).let(chatFiles::spaces).let { if (account.unifiedInbox) inOrganizations(it) else if (account.twoOrganizations) ofOrganization(it, second = request.headers["x-nadi2-space-id"].orEmpty() !in listOf("", "personal")) else it }, HttpStatusCode.OK, json)
                 }
                 "/api/app/models" -> respond(MODELS_JSON, HttpStatusCode.OK, json)
                 "/api/app/models/credentials" -> respond(CREDENTIALS_JSON, HttpStatusCode.OK, json)

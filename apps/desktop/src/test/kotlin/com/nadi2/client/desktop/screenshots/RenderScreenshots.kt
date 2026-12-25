@@ -549,6 +549,9 @@ fun main(args: Array<String>) {
             linkShot("9-link-routines", "nadi2://routines?botId=${FakeBots.WRITER}")
             linkShot("9-link-connect", "nadi2://connect")
             linkShot("9-link-unknown-bot", "nadi2://app/someone-elses", HomeStart(chatWithBot = FakeBots.TRAVEL))
+            chatFilesShots(server, phone, dark, home = { start, destination -> Home(destination, start = start) }) { one ->
+                shot(one.name, ready = loaded, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
+            }
             if (!phone) computerShots { screen, malay, computer, interact ->
                 shot(screen, ready = inSettings, interact = interact) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
             }
@@ -1588,7 +1591,7 @@ private fun ImageComposeScene.pressLink(text: String, words: String) {
 }
 
 /** Scrolls the page until the last [text] on it is near its top, or as far as the page goes. */
-private fun ImageComposeScene.reveal(text: String) {
+internal fun ImageComposeScene.reveal(text: String) {
     val at = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
     val page = generateSequence(at.parent) { it.parent }.first { n -> SemanticsActions.ScrollBy in n.config && n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }
     page.config[SemanticsActions.ScrollBy].action?.invoke(0f, at.positionInRoot.y - page.positionInRoot.y - 40f)
@@ -1596,7 +1599,7 @@ private fun ImageComposeScene.reveal(text: String) {
 }
 
 /** Presses the button whose name for screen readers contains [name]. */
-private fun ImageComposeScene.pressNamed(name: String) {
+internal fun ImageComposeScene.pressNamed(name: String) {
     val node = nodes().last { n -> SemanticsActions.OnClick in n.config && n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { name in it } }
     node.config[SemanticsActions.OnClick].action?.invoke()
     settle(millis = 700)
@@ -1609,7 +1612,7 @@ private fun ImageComposeScene.scrollBack(points: Float) {
 }
 
 /** Puts [text] in the field named [label], or the last one when it is empty, and the cursor with it. */
-private fun ImageComposeScene.typeInto(label: String, text: String) {
+internal fun ImageComposeScene.typeInto(label: String, text: String) {
     val config = nodes().last { n -> SemanticsActions.SetText in n.config && (label.isEmpty() || label in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()) }.config
     config[SemanticsActions.RequestFocus].action?.invoke()
     config[SemanticsActions.SetText].action?.invoke(AnnotatedString(text))
@@ -1667,7 +1670,7 @@ internal fun ImageComposeScene.settle(millis: Long) {
     }
 }
 
-private fun ImageComposeScene.click(at: Offset) {
+internal fun ImageComposeScene.click(at: Offset) {
     val primary = PointerButtons(isPrimaryPressed = true)
     sendPointerEvent(PointerEventType.Move, at)
     render(clock)
@@ -1678,7 +1681,7 @@ private fun ImageComposeScene.click(at: Offset) {
 }
 
 /** Where the chat list shows the chat named [name], which a Mac's top strip can name too. */
-private fun ImageComposeScene.row(name: String) =
+internal fun ImageComposeScene.row(name: String) =
     nodes().first { n -> SemanticsActions.CustomActions in n.config && n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == name } }.boundsInRoot
 
 /** Right-clicks a chat in the list, or with [touch] presses and holds it. */
@@ -1741,7 +1744,7 @@ private fun ImageComposeScene.selectIn(text: String, points: Float) {
 private fun ImageComposeScene.message(text: String) =
     nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }.boundsInRoot
 
-private fun ImageComposeScene.openMenuAt(at: Offset, touch: Boolean) {
+internal fun ImageComposeScene.openMenuAt(at: Offset, touch: Boolean) {
     if (touch) {
         sendPointerEvent(PointerEventType.Press, at, type = PointerType.Touch)
         settle(millis = 900)
