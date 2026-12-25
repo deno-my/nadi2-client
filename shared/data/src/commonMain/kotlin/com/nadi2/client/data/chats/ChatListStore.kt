@@ -148,6 +148,11 @@ class ChatListStore(
     /** A routine was made, changed or deleted, or a run started or ended: an open routine list reads again. */
     val routineChanges: SharedFlow<Unit> = mutableRoutineChanges.asSharedFlow()
 
+    private val mutableDeviceRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** A bot asked something of a device of this account, such as its calendar. */
+    val deviceRequests: SharedFlow<Unit> = mutableDeviceRequests.asSharedFlow()
+
     /** Marks a chat read or unread (`POST /thread/read` or `/thread/unread`). */
     suspend fun setUnread(row: ChatRow, unread: Boolean): Nadi2Result<Unit> = change(row, { it.copy(unread = unread) }) { transport ->
         val api = Nadi2AppApi(transport)
@@ -383,6 +388,7 @@ class ChatListStore(
             var trying: Job? = null
             api.notificationUpdates(wake = wake).collect { update ->
                 if (update is LiveUpdate.Event && update.value.type in ROUTINE_CHANGES) mutableRoutineChanges.tryEmit(Unit)
+                if (update is LiveUpdate.Event && update.value.type == DEVICE_REQUEST) mutableDeviceRequests.tryEmit(Unit)
                 trying?.cancel()
                 when (update) {
                     LiveUpdate.Connected -> {
@@ -456,5 +462,8 @@ class ChatListStore(
 
         /** Notification types after which a bot's routines may read differently. */
         val ROUTINE_CHANGES = setOf("routines", "runs")
+
+        /** The notification type of [deviceRequests]. */
+        const val DEVICE_REQUEST = "nativeCalendar"
     }
 }

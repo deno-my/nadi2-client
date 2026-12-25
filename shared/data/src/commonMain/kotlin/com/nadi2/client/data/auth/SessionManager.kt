@@ -10,6 +10,7 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.core.Pkce
 import io.ktor.client.engine.HttpClientEngine
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -266,6 +267,13 @@ class SessionManager(
     fun appApi(sideThreadId: String? = null, spaceId: () -> String? = { null }): Nadi2AppApi = Nadi2AppApi(appTransport(sideThreadId, spaceId))
 
     /**
+     * Goes with every message, so that a bot can ask this device for its calendar; null where the
+     * device or the server has none (see [com.nadi2.client.data.phone.DeviceCalendar]).
+     */
+    @Volatile
+    var deviceKey: String? = null
+
+    /**
      * The transport under [appApi], for the few calls the generated client does not have yet
      * (see [com.nadi2.client.data.bots.AppApiBotRepository]).
      *
@@ -280,6 +288,7 @@ class SessionManager(
             spaceId = actingIn,
             engine = engine,
             always = listOfNotNull(sideThreadId?.let { "sideThreadId" to it }),
+            alsoTo = { path -> listOfNotNull(deviceKey?.takeIf { path.startsWith("/thread/send") }?.let { "nativeCalendarDeviceKey" to it }) },
             before = { method, path, body -> consent.check(this, actingIn(), method, path, body) },
         )
     }
