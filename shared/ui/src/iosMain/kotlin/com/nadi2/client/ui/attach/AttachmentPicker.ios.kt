@@ -3,6 +3,7 @@
 package com.nadi2.client.ui.attach
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.contextmenu.builder.item
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
@@ -11,7 +12,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
 import com.nadi2.client.api.UploadBody
 import com.nadi2.client.api.UploadReader
 import com.nadi2.client.data.thread.ATTACHMENT_IMAGE_MAX_EDGE
@@ -89,8 +94,28 @@ actual fun rememberAttachmentPicker(onPicked: (List<AttachmentFile>) -> Unit): A
     return remember { IosAttachmentPicker(deliver = { picked(it) }) }
 }
 
-/** iOS has no drag and drop onto the chat; files come from the picker. */
-actual fun Modifier.attachmentDropTarget(onHover: (Boolean) -> Unit, onDrop: (List<AttachmentFile>) -> Unit): Modifier = this
+/** Files and pictures dragged onto the chat from another app, on an iPad or within one app on an iPhone. */
+@OptIn(ExperimentalComposeUiApi::class)
+actual fun Modifier.attachmentDropTarget(onHover: (Boolean) -> Unit, onDrop: (List<AttachmentFile>) -> Unit): Modifier = composed {
+    val hover by rememberUpdatedState(onHover)
+    val drop by rememberUpdatedState(onDrop)
+    val target = remember {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) = hover(true)
+
+            override fun onExited(event: DragAndDropEvent) = hover(false)
+
+            override fun onEnded(event: DragAndDropEvent) = hover(false)
+
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                hover(false)
+                return readFiles(filesOf(event.items.map { it.itemProvider })) { if (it.isNotEmpty()) drop(it) }
+            }
+        }
+    }
+    // Dragged text and links are left to the message box.
+    dragAndDropTarget({ event -> filesOf(event.items.map { it.itemProvider }).isNotEmpty() }, target)
+}
 
 /** For the Paste key of a keyboard connected to the iPhone or iPad. */
 actual suspend fun clipboardAttachments(): List<AttachmentFile>? = suspendCancellableCoroutine { waiting ->
@@ -157,15 +182,19 @@ internal fun copiedFileType(types: List<CopiedType>, name: String?): String? {
 }
 
 /** The clipboard's files and pictures, each with the type to read it as. Only the types are looked at, which asks nobody. */
-private fun copiedFiles(): List<Pair<NSItemProvider, String>> = UIPasteboard.generalPasteboard.itemProviders.filterIsInstance<NSItemProvider>()
+private fun copiedFiles(): List<Pair<NSItemProvider, String>> = filesOf(UIPasteboard.generalPasteboard.itemProviders.filterIsInstance<NSItemProvider>())
+
+private fun filesOf(providers: List<NSItemProvider>): List<Pair<NSItemProvider, String>> = providers
     .mapNotNull { provider -> copiedFileType(provider.registeredTypeIdentifiers.filterIsInstance<String>().mapNotNull(::copiedType), provider.suggestedName)?.let { provider to it } }
 
+/** Reads the clipboard's files and pictures, as [readFiles] does. */
+private fun readClipboard(receive: (List<AttachmentFile>) -> Unit): Boolean = readFiles(copiedFiles(), receive)
+
 /**
- * Reads the clipboard's files and pictures and hands them to [receive] on the main thread. False,
- * with nothing read, when it holds only text or links.
+ * Reads files and pictures that were copied or dropped, and hands them to [receive] on the main
+ * thread. False, with nothing read, when there are none, as with only text or links.
  */
-private fun readClipboard(receive: (List<AttachmentFile>) -> Unit): Boolean {
-    val copied = copiedFiles()
+private fun readFiles(copied: List<Pair<NSItemProvider, String>>, receive: (List<AttachmentFile>) -> Unit): Boolean {
     if (copied.isEmpty()) return false
     val files = arrayOfNulls<AttachmentFile>(copied.size)
     var left = copied.size
@@ -232,6 +261,13 @@ private fun pastedFile(path: String, suggested: String?, extension: String?, typ
         }
     }
     return pickedFile(path, name)
+}
+
+/** The app's copy of a file the share sheet left at [path], or null when it cannot be read. Not for the main thread: a large picture is made smaller. */
+internal fun sharedAttachment(path: String, name: String): AttachmentFile? {
+    val ending = name.substringAfterLast('.', "").takeIf { it.isNotBlank() }
+    val type = ending?.let { UTType.typeWithFilenameExtension(it) } ?: UTTypeData
+    return copyToFolder(path, name)?.let { pastedFile(it, name, ending, type.identifier) }
 }
 
 /**

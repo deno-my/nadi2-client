@@ -2,12 +2,15 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.ComposeFoundationFlags
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.window.ComposeUIViewController
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.auth.IosSocialSignIn
 import com.nadi2.client.data.auth.KeychainSecureStore
 import com.nadi2.client.data.auth.WebAuthSessionLauncher
 import com.nadi2.client.data.prefs.UserDefaultsLocalPreferences
+import com.nadi2.client.ui.phone.IosPhone
+import com.nadi2.client.ui.phone.LocalPhoneSystem
 import platform.Foundation.NSProcessInfo
 import platform.UIKit.UIViewController
 import kotlin.experimental.ExperimentalNativeApi
@@ -47,5 +50,7 @@ fun MainViewController(shop: StoreKitBridge): UIViewController {
     // The text fields' newer menu takes items of our own: Paste for a copied picture or file (see PasteMenuAttaches).
     ComposeFoundationFlags.isNewContextMenuEnabled = true
     val environment = started ?: environment(shop).also { started = it }
-    return ComposeUIViewController { Nadi2App(environment) }
+    return ComposeUIViewController {
+        CompositionLocalProvider(LocalPhoneSystem provides IosPhone.system) { Nadi2App(environment) }
+    }
 }
