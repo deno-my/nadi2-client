@@ -780,6 +780,7 @@ private fun HomeContent(
     LaunchedEffect(pages?.request) { if (pages?.request != null) profileBot = null }
     LaunchedEffect(profileBot) { if (profileBot != null) pages?.close() }
     val routes = store.routes.collectAsState().value
+    val features = rememberFeatures(session, routes)
     // The open chat's pinned messages: on a computer their button is in the window's top strip.
     var chatPins by remember { mutableStateOf<PinsStore?>(null) }
     val canReadPages = ServerRoute.READ_PAGE in routes
@@ -805,7 +806,7 @@ private fun HomeContent(
             session, signedIn, row, wide,
             unreadElsewhere = unreadElsewhere,
             canReadPages = canReadPages,
-            routes = routes,
+            routes = routes, features = features.chat,
             onPins = { chatPins = it },
             onOpenBot = { id -> state.list.botRow(id)?.let(openRow) },
             knownBots = state.list.botsOf(row.spaceId).let { remember(it) { it } },
@@ -1246,7 +1247,7 @@ private fun HomeContent(
     // Also where the server has no Computers page: a bot that reaches this Mac can still ask.
     val computers = remember(computer) { computer?.let(::ComputersArea) }
     val settingsAreas = rememberSettingsAreas(
-        session, store, preferences, routes, accountModel, computers,
+        session, store, preferences, routes, accountModel, computers, features.settings,
         shownSpace = { spaceNow()?.spaceId },
         onShowSpace = selectSpace,
         onSpaceRemoved = { gone, next ->
@@ -1320,6 +1321,7 @@ private fun HomeContent(
                             destination == Destination.SETTINGS ->
                                 Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.settings_close), { destination = Destination.CHATS }, tint = colors.mutedForeground, iconSize = 17.dp, square = true)
                             destination == Destination.CHATS -> Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
+                                if (open != null) ChatFeatureButtons(features.chat, open)
                                 if (open != null) chatPins?.let { PinnedMessagesButton(it) }
                                 if (toggleProfile != null) Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), toggleProfile, tint = colors.mutedForeground, square = true)
                             }
@@ -1433,6 +1435,7 @@ private fun HomeContent(
                                         onArchived = { onArchived(it.id) },
                                         onCleared = onCleared,
                                         onDelete = { deleting = it },
+                                        features = features.list,
                                         banner = banner,
                                         bottom = firstSteps,
                                     )
@@ -1528,6 +1531,7 @@ private fun HomeContent(
                             onArchived = { onArchived(it.id) },
                             onCleared = onCleared,
                             onDelete = { deleting = it },
+                            features = features.list,
                             banner = banner,
                             bottom = firstSteps,
                         )

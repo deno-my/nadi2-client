@@ -338,6 +338,8 @@ fun AttachMenu(
     limits: AttachmentLimits,
     onPick: (AttachSource) -> Unit,
     onDismiss: () -> Unit,
+    /** What features add under the files. */
+    more: List<PlaceAction> = emptyList(),
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -350,6 +352,12 @@ fun AttachMenu(
             DropdownChoice(stringResource(choice.label), choice.icon, detail = choice.shortcut) {
                 onDismiss()
                 onPick(choice.source)
+            }
+        }
+        more.forEachIndexed { i, action ->
+            DropdownChoice(action.label, action.icon, destructive = action.destructive, startsGroup = i == 0 && choices.isNotEmpty()) {
+                onDismiss()
+                action.onClick()
             }
         }
         if (desktop && AttachSource.FILES in sources) {

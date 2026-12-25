@@ -18,7 +18,10 @@ import com.nadi2.client.ui.resources.settings_approvals
 import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_general
 import com.nadi2.client.ui.resources.settings_memory
+import com.nadi2.client.ui.resources.settings_import
 import com.nadi2.client.ui.resources.settings_models
+import com.nadi2.client.ui.resources.settings_organization
+import com.nadi2.client.ui.resources.settings_storage
 import com.nadi2.client.ui.resources.settings_vault
 import com.nadi2.client.ui.resources.settings_voice
 import com.nadi2.client.ui.resources.updates_title
@@ -83,13 +86,16 @@ enum class SettingsPage(val title: StringResource) {
     APPROVALS(Res.string.settings_approvals),
     VAULT(Res.string.settings_vault),
     SPACES(Res.string.home_spaces),
+    ORGANIZATION(Res.string.settings_organization),
     MEMORY(Res.string.settings_memory),
     VOICE(Res.string.settings_voice),
 
     /** Only of the Mac app. */
     COMPUTERS(Res.string.computers_title),
     BILLING(Res.string.settings_billing),
+    STORAGE(Res.string.settings_storage),
     ACTIVITY_LOG(Res.string.settings_activity_log),
+    IMPORT(Res.string.settings_import),
 
     /** Only of an app that updates itself. */
     UPDATES(Res.string.updates_title),
@@ -108,7 +114,7 @@ enum class SettingsPage(val title: StringResource) {
 val DesktopSettingsPages: List<SettingsPage> = SettingsPage.entries - setOf(SettingsPage.ACCOUNT, SettingsPage.USAGE, SettingsPage.ARTIFACTS)
 
 /** The sections only some servers or some apps have; [SettingsUiState.served] are those shown. */
-val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.SPACES, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.COMPUTERS, SettingsPage.ACTIVITY_LOG, SettingsPage.UPDATES)
+val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.SPACES, SettingsPage.ORGANIZATION, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.COMPUTERS, SettingsPage.STORAGE, SettingsPage.ACTIVITY_LOG, SettingsPage.IMPORT, SettingsPage.UPDATES)
 
 /** A page over a phone's General. */
 enum class GeneralPage { LANGUAGE, TIME_ZONE }

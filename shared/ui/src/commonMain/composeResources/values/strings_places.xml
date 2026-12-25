@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_organization">Organization</string>
+    <string name="settings_storage">Storage</string>
+    <string name="settings_import">Import bots</string>
+</resources>

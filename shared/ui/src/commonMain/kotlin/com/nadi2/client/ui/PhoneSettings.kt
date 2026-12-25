@@ -78,11 +78,14 @@ import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_change_password
 import com.nadi2.client.ui.resources.settings_computers
 import com.nadi2.client.ui.resources.settings_general
+import com.nadi2.client.ui.resources.settings_import
 import com.nadi2.client.ui.resources.settings_language
 import com.nadi2.client.ui.resources.settings_memory
 import com.nadi2.client.ui.resources.settings_models
+import com.nadi2.client.ui.resources.settings_organization
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_signing_out
+import com.nadi2.client.ui.resources.settings_storage
 import com.nadi2.client.ui.resources.settings_time_zone
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.settings_vault
@@ -100,21 +103,27 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** A row of the phone's Settings list. It opens [page], or the Coming soon page where there is none yet. App Connect is a page of its own, outside Settings. */
-enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, val page: SettingsPage? = null) {
+/**
+ * A row of the phone's Settings list. It opens [page], or the Coming soon page where there is none yet;
+ * one that [waits] is not listed until there is. App Connect is a page of its own, outside Settings.
+ */
+enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, val page: SettingsPage? = null, val waits: Boolean = false) {
     GENERAL(Res.string.settings_general, Nadi2Icons.Settings, SettingsPage.GENERAL),
     MODEL(Res.string.settings_models, Nadi2Icons.Cpu, SettingsPage.MODELS),
     APPROVALS(Res.string.settings_approvals, Nadi2Icons.ShieldCheck, SettingsPage.APPROVALS),
     VAULT(Res.string.settings_vault, Nadi2Icons.KeyRound, SettingsPage.VAULT),
     SPACES(Res.string.home_spaces, Nadi2Icons.LayoutGrid, SettingsPage.SPACES),
+    ORGANIZATION(Res.string.settings_organization, Nadi2Icons.Users, SettingsPage.ORGANIZATION, waits = true),
     MEMORY(Res.string.settings_memory, Nadi2Icons.Brain, SettingsPage.MEMORY),
     VOICE(Res.string.settings_voice, Nadi2Icons.Volume, SettingsPage.VOICE),
-    COMPUTERS(Res.string.settings_computers, Nadi2Icons.Monitor),
+    COMPUTERS(Res.string.settings_computers, Nadi2Icons.Monitor, SettingsPage.COMPUTERS),
     USAGE(Res.string.rail_usage, Nadi2Icons.Gauge, SettingsPage.USAGE),
     BILLING(Res.string.settings_billing, Nadi2Icons.CreditCard, SettingsPage.BILLING),
+    STORAGE(Res.string.settings_storage, Nadi2Icons.Folder, SettingsPage.STORAGE, waits = true),
     ACTIVITY_LOG(Res.string.settings_activity_log, Nadi2Icons.FileText, SettingsPage.ACTIVITY_LOG),
     APP_CONNECT(Res.string.rail_connect, Nadi2Icons.Blocks),
     ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers, SettingsPage.ARTIFACTS),
+    IMPORT(Res.string.settings_import, Nadi2Icons.Download, SettingsPage.IMPORT, waits = true),
 
     /** The person's own row, over the groups. */
     PROFILE(Res.string.home_profile, Nadi2Icons.CircleUser, SettingsPage.ACCOUNT),
@@ -124,7 +133,7 @@ enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, va
 val PhoneSettingsGroups: List<List<PhoneSettingsRow>> = listOf(
     PhoneSettingsRow.GENERAL..PhoneSettingsRow.COMPUTERS,
     PhoneSettingsRow.USAGE..PhoneSettingsRow.ACTIVITY_LOG,
-    PhoneSettingsRow.APP_CONNECT..PhoneSettingsRow.ARTIFACTS,
+    PhoneSettingsRow.APP_CONNECT..PhoneSettingsRow.IMPORT,
 ).map { range -> PhoneSettingsRow.entries.filter { it in range } }
 
 /** The space between the status bar and the sheet. */
@@ -353,7 +362,8 @@ private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (P
     ProfileCard(state.account) { onOpen(PhoneSettingsRow.PROFILE) }
     organizations?.let { OrganizationSection(it) }
     if (usage.hasLimits) SettingsSection(null) { custom { LimitRows(usage, { onOpen(PhoneSettingsRow.BILLING) }, { onOpen(PhoneSettingsRow.USAGE) }) } }
-    PhoneSettingsGroups.forEach { group ->
+    PhoneSettingsGroups.forEach { all ->
+        val group = all.filter { !it.waits || it.page in state.served }
         val titles = group.map { stringResource(it.title) }
         SettingsSection(null) {
             group.forEachIndexed { i, entry -> row(titles[i], icon = entry.icon, trailing = SettingsTrailing.Chevron, onClick = { onOpen(entry) }) }

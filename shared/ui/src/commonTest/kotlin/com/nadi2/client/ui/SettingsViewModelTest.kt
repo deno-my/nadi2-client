@@ -339,9 +339,9 @@ class PhoneSettingsRowTest {
     fun theListHasItsGroupsInOrder() {
         assertEquals(
             listOf(
-                listOf("GENERAL", "MODEL", "APPROVALS", "VAULT", "SPACES", "MEMORY", "VOICE", "COMPUTERS"),
-                listOf("USAGE", "BILLING", "ACTIVITY_LOG"),
-                listOf("APP_CONNECT", "ARTIFACTS"),
+                listOf("GENERAL", "MODEL", "APPROVALS", "VAULT", "SPACES", "ORGANIZATION", "MEMORY", "VOICE", "COMPUTERS"),
+                listOf("USAGE", "BILLING", "STORAGE", "ACTIVITY_LOG"),
+                listOf("APP_CONNECT", "ARTIFACTS", "IMPORT"),
             ),
             PhoneSettingsGroups.map { group -> group.map { it.name } },
         )
@@ -350,7 +350,7 @@ class PhoneSettingsRowTest {
     @Test
     fun theRowsWithAPageOpenIt() {
         assertEquals(
-            mapOf(PhoneSettingsRow.USAGE to SettingsPage.USAGE, PhoneSettingsRow.ARTIFACTS to SettingsPage.ARTIFACTS, PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS, PhoneSettingsRow.BILLING to SettingsPage.BILLING, PhoneSettingsRow.PROFILE to SettingsPage.ACCOUNT, PhoneSettingsRow.APPROVALS to SettingsPage.APPROVALS, PhoneSettingsRow.VAULT to SettingsPage.VAULT, PhoneSettingsRow.SPACES to SettingsPage.SPACES, PhoneSettingsRow.MEMORY to SettingsPage.MEMORY, PhoneSettingsRow.VOICE to SettingsPage.VOICE, PhoneSettingsRow.ACTIVITY_LOG to SettingsPage.ACTIVITY_LOG),
+            mapOf(PhoneSettingsRow.USAGE to SettingsPage.USAGE, PhoneSettingsRow.ARTIFACTS to SettingsPage.ARTIFACTS, PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS, PhoneSettingsRow.BILLING to SettingsPage.BILLING, PhoneSettingsRow.PROFILE to SettingsPage.ACCOUNT, PhoneSettingsRow.APPROVALS to SettingsPage.APPROVALS, PhoneSettingsRow.VAULT to SettingsPage.VAULT, PhoneSettingsRow.SPACES to SettingsPage.SPACES, PhoneSettingsRow.MEMORY to SettingsPage.MEMORY, PhoneSettingsRow.VOICE to SettingsPage.VOICE, PhoneSettingsRow.ACTIVITY_LOG to SettingsPage.ACTIVITY_LOG, PhoneSettingsRow.COMPUTERS to SettingsPage.COMPUTERS, PhoneSettingsRow.ORGANIZATION to SettingsPage.ORGANIZATION, PhoneSettingsRow.STORAGE to SettingsPage.STORAGE, PhoneSettingsRow.IMPORT to SettingsPage.IMPORT),
             PhoneSettingsRow.entries.mapNotNull { row -> row.page?.let { row to it } }.toMap(),
         )
     }

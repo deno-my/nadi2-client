@@ -50,6 +50,8 @@ internal fun rememberSettingsAreas(
     accountModel: AccountViewModel,
     /** This computer's section; null on a phone. */
     computers: ComputersArea?,
+    /** The sections features bring. */
+    more: Map<SettingsPage, SettingsArea>,
     /** The space whose chats show. */
     shownSpace: () -> String?,
     onShowSpace: (String) -> Unit,
@@ -94,7 +96,7 @@ internal fun rememberSettingsAreas(
         )
     }
     val updates = LocalAppUpdates.current
-    return remember(voice, routes, memorySettings, approvals, vault, activityLog, accountModel, spacesModel, updates, computers) {
+    return remember(voice, routes, memorySettings, approvals, vault, activityLog, accountModel, spacesModel, updates, computers, more) {
         buildMap<SettingsPage, SettingsArea> {
             if (ServerRoute.APPROVAL_RULES in routes) put(SettingsPage.APPROVALS, ApprovalsArea(approvals))
             if (ServerRoute.VAULT in routes) put(SettingsPage.VAULT, VaultArea(vault, accountModel))
@@ -104,6 +106,7 @@ internal fun rememberSettingsAreas(
             if (computers != null && ServerRoute.PAIR_COMPUTER in routes) put(SettingsPage.COMPUTERS, computers)
             if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
             if (updates != null) put(SettingsPage.UPDATES, UpdatesArea(updates))
+            putAll(more)
         }
     }
 }

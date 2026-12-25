@@ -698,8 +698,10 @@ fun ChatScreen(
                 .focusGroup(),
         ) {
             val notice = state.notice?.text() ?: sideNotice?.let { said(it) } ?: quoteNotice ?: pinsState?.notice?.text() ?: pinNotice ?: modelNotice
+            val place = LocalChatPlace.current
+            val onBox = if (place == null || readOnlyBanner != null) emptyList() else place.features.mapNotNull { it.onComposer(place) }
             // Something stands on the message box.
-            val crowded = notice != null || botsPaused || draft.skills.isNotEmpty() || draft.quote != null || draft.largePaste != null || filesState.files.isNotEmpty() || filesState.skipped.isNotEmpty()
+            val crowded = notice != null || onBox.isNotEmpty() || botsPaused || draft.skills.isNotEmpty() || draft.quote != null || draft.largePaste != null || filesState.files.isNotEmpty() || filesState.skipped.isNotEmpty()
             val reading: @Composable ColumnScope.() -> Unit = {
                 if (sidePane != null) {
                     val name = @Composable { Text(stringResource(Res.string.composer_side_chat), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1) }
@@ -726,7 +728,10 @@ fun ChatScreen(
                     TopBar(
                         hairline = true,
                         leading = { BackButton(unreadElsewhere, onBack) },
-                        trailing = { if (pins != null) PinnedMessagesButton(pins, pinDetail) },
+                        trailing = {
+                            if (place != null) ChatFeatureButtons(place.features, place.row)
+                            if (pins != null) PinnedMessagesButton(pins, pinDetail)
+                        },
                         center = {
                             ChatTitle(
                                 header, 28.dp, onOpenProfile,
@@ -853,6 +858,7 @@ fun ChatScreen(
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
                 if (botsPaused) BotsPausedCard(onResubscribe, Modifier.keepsTouches().widthIn(max = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified))
+                for (content in onBox) Box(Modifier.keepsTouches().widthIn(max = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified).padding(bottom = 8.dp)) { content() }
                 val composer = @Composable {
                     ChatComposer(
                         store, state, header, draft, wide, enterSends,

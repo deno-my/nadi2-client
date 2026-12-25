@@ -108,6 +108,7 @@ internal fun OpenChat(
     canReadPages: Boolean = false,
     /** The routes the server has, for what the chat offers. */
     routes: Set<ServerRoute> = emptySet(),
+    features: List<ChatFeature> = emptyList(),
     /** Told of the open chat's pinned messages, for the window's top strip; null as it closes. */
     onPins: (PinsStore?) -> Unit = {},
     /** Opens another bot's chat. */
@@ -249,7 +250,9 @@ internal fun OpenChat(
                 val helperBeside = wide && !pageBeside && !sideBeside && helper != null
                 val beside = pageBeside || sideBeside || helperBeside
                 val fits = maxWidth >= ChatWidthBesidePage + PageMinWidth
+                val place = remember(row, store, features) { if (readOnlyBanner != null || features.isEmpty()) null else ChatPlace(row, store, features) }
                 val main: @Composable () -> Unit = {
+                    CompositionLocalProvider(LocalChatPlace provides place) {
                         val chatDraft = draft ?: remember { ChatDraft() }
                         WithBotModels(row, bots, commands) { modelButton, modelMenu, modelNotice, pickModel ->
                             ChatScreen(
@@ -283,6 +286,7 @@ internal fun OpenChat(
                                 onConnectApp = { message, card -> appCards?.connect(card.appId, message.botId ?: row.target.botId, message.id) },
                             )
                         }
+                    }
                 }
                 if (wide) {
                     Row(Modifier.fillMaxSize()) {

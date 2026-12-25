@@ -87,6 +87,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.nadi2.client.data.thread.MESSAGE_REACTIONS
 import com.nadi2.client.ui.LocalRowSwipe
 import com.nadi2.client.ui.ReplyArrow
+import com.nadi2.client.ui.PlaceAction
 import com.nadi2.client.ui.haptics.HapticMoment
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -135,6 +136,8 @@ internal class MessageActions(
     val reading: Boolean = false,
     /** Deletes a message that could not be sent; null for any other. */
     val onDelete: (() -> Unit)? = null,
+    /** What features add to the menu. */
+    val more: List<PlaceAction> = emptyList(),
 )
 
 /** The time of day of the message being drawn, shown beside its buttons on a computer; null where it has none. */
@@ -156,14 +159,14 @@ private val MENU_WIDTH = 120.dp
 /** The menu on touch, sized by the iOS system menu's rows. */
 private val TOUCH_MENU_WIDTH = 180.dp
 
-/** Wide enough for the row of emoji to react with. */
+/** Wide enough for the row of emoji to react with, and for what features add. */
 private val REACT_MENU_WIDTH = 204.dp
 private val TOUCH_REACT_MENU_WIDTH = 236.dp
 
 @Composable
 private fun menuWidth(): Dp {
-    val react = LocalMessageActions.current.onReact != null
-    return if (Nadi2Theme.isDesktop) (if (react) REACT_MENU_WIDTH else MENU_WIDTH) else (if (react) TOUCH_REACT_MENU_WIDTH else TOUCH_MENU_WIDTH)
+    val wide = LocalMessageActions.current.let { it.onReact != null || it.more.isNotEmpty() }
+    return if (Nadi2Theme.isDesktop) (if (wide) REACT_MENU_WIDTH else MENU_WIDTH) else (if (wide) TOUCH_REACT_MENU_WIDTH else TOUCH_MENU_WIDTH)
 }
 
 /** Between the menu on touch and the bubble it opens from. */
@@ -516,6 +519,10 @@ private fun MessageMenu(expanded: Boolean, copyText: String, selected: List<Anno
                     onDismiss()
                     onSelectText()
                 }
+            }
+            for (action in actions.more) MenuChoice(action.icon, action.label, destructive = action.destructive) {
+                onDismiss()
+                action.onClick()
             }
             actions.onDelete?.let { delete ->
                 MenuChoice(Nadi2Icons.Trash2, stringResource(Res.string.chat_delete), destructive = true) {

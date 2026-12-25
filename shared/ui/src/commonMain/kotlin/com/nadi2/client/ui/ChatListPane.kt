@@ -271,6 +271,8 @@ fun ChatListPane(
     banner: @Composable () -> Unit = {},
     /** At the end of the pane, over a phone's bottom bar. It goes while searching. */
     bottom: @Composable () -> Unit = {},
+    /** Under the pinned chats. */
+    features: List<ListFeature> = emptyList(),
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -559,6 +561,7 @@ fun ChatListPane(
                     )
                 }
             }
+            for (feature in features) item(key = "feature-${feature.key}", contentType = "feature") { feature.content(space?.spaceId.takeUnless { all }) }
             layout.groups.forEach { group ->
                 val folded = group.title != null && group.key in collapsed
                 if (group.title != null) item(key = "group-${group.key}", contentType = "header") {
@@ -600,8 +603,8 @@ fun ChatListPane(
         if (!wide) {
             // The unread chats scrolled out of view above and below, each pill taking you to the nearest.
             val lead = listOf(state.error != null, spinning, nothingLoaded && !wide).count { it }
-            val unreadItems = remember(lead, layout, collapsed.toSet()) {
-                unreadListItems(lead, layout.pinned, layout.groups.map { ListGroupSpan(it.rows, it.title != null && it.key in collapsed) })
+            val unreadItems = remember(lead, layout, collapsed.toSet(), features.size) {
+                unreadListItems(lead, layout.pinned, layout.groups.map { ListGroupSpan(it.rows, it.title != null && it.key in collapsed) }, features.size)
             }
             val cover = with(LocalDensity.current) { PhoneBarHeight.roundToPx() }
             val offscreen by remember(listState, unreadItems, cover) { derivedStateOf { offscreenUnreads(unreadItems, listState.layoutInfo, cover) } }

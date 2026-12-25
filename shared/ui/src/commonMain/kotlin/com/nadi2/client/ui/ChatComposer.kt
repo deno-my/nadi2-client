@@ -85,6 +85,7 @@ internal fun ChatComposer(
     val filesState by (files?.state ?: remember { MutableStateFlow(ComposerFilesState()) }).collectAsState()
     val filesLeft = filesState.limits.maxCount - filesState.files.size
     val pasteWatch = remember(draft, canAttach) { if (canAttach) LargePasteWatch { draft.largePaste = it } else null }
+    val more = LocalChatPlace.current?.let { place -> place.features.flatMap { it.composerActions(place) } }.orEmpty()
     var attachMenuOpen by remember { mutableStateOf(false) }
     val picked = draft.apps.map { it.name }
     WithComposerPicker(picker, Modifier.testTag(MESSAGE_BOX_TAG).keepsTouches().widthIn(max = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified)) { Composer(
@@ -122,7 +123,7 @@ internal fun ChatComposer(
                     else -> false
                 }
             },
-        onAttach = if (canAttach) ({ attachMenuOpen = true }) else null,
+        onAttach = if (canAttach || more.isNotEmpty()) ({ attachMenuOpen = true }) else null,
         onDictate = onDictate,
         dictation = dictation?.takeIf { it.active }?.let { { DictationBar(it) } },
         streaming = state.working,
@@ -131,10 +132,11 @@ internal fun ChatComposer(
         attachMenu = {
             AttachMenu(
                 attachMenuOpen,
-                attachments.sources,
+                if (canAttach) attachments.sources else emptyList(),
                 filesState.limits,
                 onPick = { source -> attachments.pick(source, filesLeft) },
                 onDismiss = { attachMenuOpen = false },
+                more = more,
             )
         },
         focus = focus,

@@ -17,6 +17,7 @@ class UnreadJumpTest {
         )
         // 1 line before; pinned at 1; heading 2, a 3, b 4; folded heading 5; heading 6, d 7.
         assertEquals(mapOf(1 to 2, 4 to 1, 7 to 1), unreadListItems(1, pinned, groups))
+        assertEquals(mapOf(1 to 2, 6 to 1, 9 to 1), unreadListItems(1, pinned, groups, features = 2))
         assertEquals(emptyMap(), unreadListItems(0, emptyList(), listOf(ListGroupSpan(listOf(row("a", false)), false))))
     }
 

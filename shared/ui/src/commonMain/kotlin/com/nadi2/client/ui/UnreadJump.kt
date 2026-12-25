@@ -43,16 +43,17 @@ data class ListGroupSpan(val rows: List<ChatRow>, val folded: Boolean)
 
 /**
  * Where the unread chats sit in the list, as item indexes with how many unread chats each holds:
- * the pinned strip (one item, [pinned] chats) after [lead] items, then each group's heading and
- * rows. Snoozed rows come after and never count.
+ * the pinned strip (one item, [pinned] chats) after [lead] items, then what [features] add, one item
+ * each, then each group's heading and rows. Snoozed rows come after and never count.
  */
-fun unreadListItems(lead: Int, pinned: List<ChatRow>, groups: List<ListGroupSpan>): Map<Int, Int> {
+fun unreadListItems(lead: Int, pinned: List<ChatRow>, groups: List<ListGroupSpan>, features: Int = 0): Map<Int, Int> {
     val found = LinkedHashMap<Int, Int>()
     var index = lead
     if (pinned.isNotEmpty()) {
         pinned.count { it.unread }.takeIf { it > 0 }?.let { found[index] = it }
         index++
     }
+    index += features
     for (group in groups) {
         index++ // its heading, or the gap where it has none
         if (group.folded) {

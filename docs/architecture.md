@@ -85,6 +85,10 @@ Compose Multiplatform code: the `Nadi2Theme` (light and dark, with the colours, 
 
 Every user-facing string is a Compose resource in `shared/ui/src/commonMain/composeResources`: English in `values/`, Malay in `values-ms/`, one file per area (`strings.xml` for Settings and shared words, then `strings_chat.xml`, `strings_bot.xml`, `strings_home.xml`, `strings_signin.xml`). Keep the keys of both languages in step. View models carry `StringResource`s or typed values, never finished text. The reasons the shared code gives itself are the constants of `AppMessages` in `shared/core`: English for the CLI and logs, and shown through `said()` in the app's language. `LanguagesTest` checks that both languages are whole. `ProvideAppLanguage` sets the platform locale that Compose resources read and changes a static composition local, so a new language applies at once without screens losing their state (the web build follows the browser's language).
 
+A feature in files of its own plugs into the home through `Features` (`Features.kt`), without a change to `HomeScreen` or `ChatScreen`. `ChatFeature` adds to the message menu, the plus button's menu, what stands on the message box, and the buttons beside the chat's name; `ListFeature` is a part of the chat list under the pinned chats; and a `SettingsArea` is a section of Settings. `rememberFeatures` lists them, each only where the server has its route. A place nothing fills is not drawn.
+
+`HomeScreen` holds what the home knows and where it goes. The open chat is in `OpenChat.kt`, the sections of Settings in `HomeSettings.kt`. `ChatScreen` lays the chat out: its rows are made in `ChatItems.kt` and drawn in `ChatMessages.kt`, and the message box is in `ChatComposer.kt`.
+
 Phone haptics go through `LocalHaptics` (`ui.haptics`), not Compose's own local, so the switch in Settings and the app being in front are checked in one place, in dialogs too.
 
 ### Diagrams and maths in messages

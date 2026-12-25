@@ -167,8 +167,10 @@ internal fun MessageRow(
     val chatBot = LocalChatBot.current
     val read: (() -> Unit)? = aloud?.let { { it.toggle(message, message.botId ?: chatBot) } }
     val reading = aloud?.messageId == message.id
-    val actions = remember(react != null, item.reactions, pin != null, pinned, message, read != null, reading) {
-        MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }, pin, pinned, read, reading, delete)
+    val place = LocalChatPlace.current
+    val more = if (place == null || message.delivery != Delivery.SENT || message.isPeerReceipt || live) emptyList() else place.features.flatMap { it.messageActions(place, message) }
+    val actions = remember(react != null, item.reactions, pin != null, pinned, message, read != null, reading, more) {
+        MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }, pin, pinned, read, reading, delete, more)
     }
     val pull = if (item.tight) Nadi2Theme.dimens.messageGap - 2.dp else 0.dp
     CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions, LocalBubbleRing provides ringed) {
