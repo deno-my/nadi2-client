@@ -343,6 +343,19 @@ class AppApiTransport(
         Nadi2Result.Failure(Nadi2Error.Network(e.message ?: e::class.simpleName ?: "Network error"))
     }
 
+    /**
+     * The status a GET of [url] answers, or null when it could not be asked. It is for an address that
+     * carries its own permission, such as a live screen's: nothing of the session goes with it, no
+     * redirect is followed, and no error tells of the address.
+     */
+    suspend fun statusOf(url: String): Int? = try {
+        client.config { followRedirects = false }.prepareRequest(url) { method = HttpMethod.Get }.execute { it.status.value }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
     fun close() = client.close()
 
     private suspend fun <B> stopped(method: String, path: String, body: B, serializer: SerializationStrategy<B>): Nadi2Error? =
