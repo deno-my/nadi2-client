@@ -25,12 +25,16 @@ class DeviceCalendarTest {
     private val phone = object : PhoneCalendars {
         val did = mutableListOf<String>()
         var fails = false
+        var read: Pair<Instant, Instant>? = null
 
         override suspend fun allowed(reminders: Boolean) = allowed
 
         override suspend fun calendars(reminders: Boolean) = listOf(home, holidays)
 
-        override suspend fun events(calendar: PhoneCalendar, from: Instant, to: Instant, atMost: Int) = List(atMost) { PhoneEvent("e$it", "Dinner", "2026-12-25T11:00:00Z", "2026-12-25T13:00:00Z", false, "Asia/Kuala_Lumpur") }
+        override suspend fun events(calendar: PhoneCalendar, from: Instant, to: Instant, atMost: Int): List<PhoneEvent> {
+            read = from to to
+            return List(atMost) { PhoneEvent("e$it", "Dinner", "2026-12-25T11:00:00Z", "2026-12-25T13:00:00Z", false, "Asia/Kuala_Lumpur") }
+        }
 
         override suspend fun addEvent(calendar: PhoneCalendar, draft: EventDraft): String {
             if (fails) error("lost")
@@ -79,7 +83,10 @@ class DeviceCalendarTest {
             request("list_calendars", """{"source":"device"}"""),
             request("list_calendar_events", """{"calendar":$ref,"window":{"from":"2026-12-25T00:00:00Z","to":"2026-12-26T00:00:00Z"}}""", "q2"),
         )
-        assertEquals(listOf<CalendarQuestion>(CalendarQuestion.ReadEvents(home)), questions)
+        val from = Instant.parse("2026-12-25T00:00:00Z")
+        val to = Instant.parse("2026-12-26T00:00:00Z")
+        assertEquals(listOf<CalendarQuestion>(CalendarQuestion.ReadEvents(home, from, to)), questions)
+        assertEquals(from to to, phone.read, "What is read is what the person was asked about")
         assertEquals(listOf("ok", "ok"), said.map { it.status() })
         assertEquals(2, said[0].getValue("data").jsonObject.getValue("calendars").jsonArray.size)
         val events = said[1].getValue("data").jsonObject

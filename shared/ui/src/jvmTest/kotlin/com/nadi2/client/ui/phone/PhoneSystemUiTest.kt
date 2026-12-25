@@ -33,8 +33,10 @@ import com.nadi2.client.data.phone.PhoneEvent
 import com.nadi2.client.data.phone.PhoneReminder
 import com.nadi2.client.data.phone.ReminderDue
 import com.nadi2.client.data.thread.AttachmentFile
+import com.nadi2.client.ui.ChatTimeLabels
 import com.nadi2.client.ui.HomeScreen
 import com.nadi2.client.ui.HomeStart
+import com.nadi2.client.ui.chatTimeLabels
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
@@ -57,6 +59,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 
 /** What comes into the home from the iPhone's own places, and what it leaves there. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
@@ -75,7 +80,13 @@ class PhoneSystemUiTest {
 
     /** Requests that change something: path and body. */
     private val posted = CopyOnWriteArrayList<Pair<String, String>>()
-    private val request = """{"id":"q1","runId":"r","threadId":"t","remainingMs":60000,"operation":{"action":"create_calendar_event","input":{"calendar":{"source":"device","accountId":"icloud","calendarId":"c1"},"event":{"title":"Tasting","timing":{"allDay":false,"start":"2026-12-29T02:00:00Z","end":"2026-12-29T03:00:00Z","timeZone":"Asia/Kuala_Lumpur"}}}}}"""
+    private val calendar = """"calendar":{"source":"device","accountId":"icloud","calendarId":"c1"}"""
+    private var request = request("create_calendar_event", """$calendar,"event":{"title":"Tasting","timing":{"allDay":false,"start":"2026-12-29T02:00:00Z","end":"2026-12-29T03:00:00Z","timeZone":"Asia/Kuala_Lumpur"}}""")
+
+    /** How the app writes dates here. */
+    private var labels = ChatTimeLabels()
+
+    private fun request(action: String, input: String) = """{"id":"q1","runId":"r","threadId":"t","remainingMs":60000,"operation":{"action":"$action","input":{$input}}}"""
 
     private val calendars = object : PhoneCalendars {
         override suspend fun allowed(reminders: Boolean) = true
@@ -128,6 +139,7 @@ class PhoneSystemUiTest {
         val phone = PhoneSystem(BotShelf(folder, png = { byteArrayOf(1) }, reload = {}), arrivals, calendar = DeviceCalendar(calendars), onWordsKept = kept::add)
         setContent {
             CompositionLocalProvider(LocalPhoneSystem provides phone) {
+                labels = chatTimeLabels()
                 Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.TOUCH) {
                     Box(Modifier.requiredSize(390.dp, 700.dp)) {
                         HomeScreen(session, signedIn, start = HomeStart(chatWithBot = chat), notifications = AppNotifications(front, SystemNotifier.None))
@@ -194,6 +206,32 @@ class PhoneSystemUiTest {
         waitUntil(timeoutMillis = 10_000) { posted.any { it.first == DeviceCalendar.RESULT } }
         assertEquals(listOf("Tasting"), did.toList())
         assertTrue("\"ok\"" in posted.last { it.first == DeviceCalendar.RESULT }.second)
+    }
+
+    /** What a bot asks when it wants the events from the midnight [first] starts at to the one [end] starts at. */
+    private fun reading(first: LocalDate, end: LocalDate): String {
+        fun midnight(day: LocalDate) = day.atStartOfDayIn(TimeZone.currentSystemDefault())
+        return request("list_calendar_events", """$calendar,"window":{"from":"${midnight(first)}","to":"${midnight(end)}"}""")
+    }
+
+    private fun day(date: LocalDate) = labels.date(date, withYear = true)
+
+    @Test
+    fun aBotSaysWhichDatesItWantsToRead() {
+        request = reading(LocalDate(2026, 12, 1), LocalDate(2027, 1, 1))
+        home(chat = "a", routes = listOf(ServerRoute.DEVICE_REQUESTS)) {
+            waitFor("Read calendar events?")
+            onNodeWithText("Work\niCloud\n${day(LocalDate(2026, 12, 1))} to ${day(LocalDate(2026, 12, 31))}").assertExists()
+        }
+    }
+
+    @Test
+    fun aSingleDayToReadIsNamedOnce() {
+        request = reading(LocalDate(2026, 12, 29), LocalDate(2026, 12, 30))
+        home(chat = "a", routes = listOf(ServerRoute.DEVICE_REQUESTS)) {
+            waitFor("Read calendar events?")
+            onNodeWithText("Work\niCloud\n${day(LocalDate(2026, 12, 29))}").assertExists()
+        }
     }
 
     @Test

@@ -87,7 +87,8 @@ interface PhoneCalendars {
 sealed interface CalendarQuestion {
     val calendar: PhoneCalendar
 
-    data class ReadEvents(override val calendar: PhoneCalendar) : CalendarQuestion
+    /** The events from [from] to [to], as [PhoneCalendars.events] reads them. */
+    data class ReadEvents(override val calendar: PhoneCalendar, val from: Instant, val to: Instant) : CalendarQuestion
 
     data class AddEvent(override val calendar: PhoneCalendar, val event: EventDraft) : CalendarQuestion
 
@@ -218,7 +219,7 @@ class DeviceCalendar(private val calendars: PhoneCalendars, private val clock: T
                     val window = input.getValue("window").jsonObject
                     val from = Instant.parse(window.text("from").orEmpty())
                     val to = Instant.parse(window.text("to").orEmpty())
-                    if (!ask(CalendarQuestion.ReadEvents(calendar))) return refused("cancelled")
+                    if (!ask(CalendarQuestion.ReadEvents(calendar, from, to))) return refused("cancelled")
                     return Prepared.Work { page("events", calendars.events(calendar, from, to, MAX_ITEMS + 1).map { it.asJson(ref) }, MAX_ITEMS) }
                 }
                 if (!calendar.writable) return refused("denied")
