@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Settings, Organization shows the organization you are in: its name, members, allowed domains, models, Vault and app accounts. Owners and admins invite and remove people, change roles, and see what each person used this month against a monthly budget. A member sees the name and the people. A new organization can be made there. Shows once the server can.
+- A Space's settings say who is in it, and let its owner remove someone and anyone else leave. Its rules set one model for every bot, who may create bots and which tools are off. Models, approvals, Vault, voice and computer size can follow your account or be the Space's own. Shows once the server can.
+- A bot's profile in a shared Space has "Who can use it": everyone in the Space, or selected people who can use or edit it. Changes apply with Save. What the bot may do by itself is now together under Permissions. Shows once the server can.
+- Settings, Cloud storage shows an owner or admin what files and computers take up, by bot, with the largest files. Shows once the server can.
+- An email a bot wants to send shows who it goes to, with new recipients marked, before you allow it.
+- Settings, General has "Short replies in new chats". Shows once the server can.
 - A bot's computer shows in the app: beside the chat or over the whole window on a Mac, and as a page from the bot's profile on a phone. It says when the computer starts, is stopped or has a nearly full disk, and starts and stops it. Take control lets you use it, with the keys a phone lacks, and hands it back when you are done. Shows once the server can.
 - The computer's menu can keep it awake for some hours, force a restart and restore the last save. The last two ask first, as unsaved work is lost. A picture of its screen can be saved. Shows once the server can.
 - Settings, Computers lists your paired computers, browsers and phones, and the cloud computers of the Space, on a Mac and a phone. Each computer has a page with the bots that may use it: always, after asking, or never. Changes apply with Save. Shows once the server can.
