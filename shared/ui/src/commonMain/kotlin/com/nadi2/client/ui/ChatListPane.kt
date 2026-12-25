@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -27,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.mutableStateListOf
@@ -126,6 +128,7 @@ import com.nadi2.client.ui.resources.home_unsnooze
 import com.nadi2.client.ui.resources.list_folded
 import com.nadi2.client.ui.resources.list_open
 import com.nadi2.client.ui.resources.rail_connect
+import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.time.Clock
@@ -543,7 +546,20 @@ fun ChatListPane(
         val archivedShown = archivedCount > 0
         val footer = (if (shelf) 1 else 0) + (if (shelfOpen) layout.snoozed.size else 0) + (if (archivedShown) 1 else 0) + 1
         val spinning = state.loading && spaces.isEmpty()
-        LazyColumn(Modifier.fillMaxSize(), listState, verticalArrangement = if (wide) FooterAtBottom(footer) else Arrangement.Top) {
+        // The mouse moves a bot into another section. A phone has "Move to" in the menu, which the long press opens.
+        val drag = remember { SectionDrag() }
+        val moveTo = actions.moveTo
+        val sectioned = Nadi2Theme.isDesktop && moveTo != null && layout.groups.any { it.section != null }
+        val dragItems = remember(layout, sectioned) {
+            if (!sectioned) return@remember DragItems(emptyMap(), emptyMap())
+            fun key(group: ChatGroup, row: ChatRow) = "${group.key}-${row.kind}-${row.id}"
+            DragItems(
+                (layout.groups.flatMap { group -> group.rows.map { key(group, it) to group.key } + ("group-${group.key}" to group.key) } + ("group-${ChatGroup.UNASSIGNED}" to ChatGroup.UNASSIGNED)).toMap(),
+                layout.groups.flatMap { group -> group.rows.filter { it.kind == ChatRow.Kind.BOT }.map { key(group, it) to it } }.toMap(),
+            )
+        }
+        val dragging = if (!sectioned) Modifier else Modifier.dragsIntoSections(drag, listState, dragItems) { row, group -> moveTo?.invoke(row, group.takeIf { it != ChatGroup.UNASSIGNED }) }
+        LazyColumn(Modifier.fillMaxSize().then(dragging), listState, verticalArrangement = if (wide) FooterAtBottom(footer) else Arrangement.Top) {
             state.error?.let { error ->
                 item { RetryLine(error.userText(), retry) }
             }
@@ -567,7 +583,7 @@ fun ChatListPane(
                 if (group.title != null) item(key = "group-${group.key}", contentType = "header") {
                     SectionHeader(
                         group.title,
-                        group.section?.let { sectionMenu(it) } ?: Modifier,
+                        (group.section?.let { sectionMenu(it) } ?: Modifier).droppedOn(drag.target == group.key),
                         collapsible = true,
                         folded = folded,
                         count = group.rows.size.takeIf { folded },
@@ -578,6 +594,10 @@ fun ChatListPane(
                 if (!folded) {
                     items(group.rows, key = { "${group.key}-${it.kind}-${it.id}" }, contentType = { "chat" }) { row -> chatRow(row, false) }
                 }
+            }
+            // Out of every section, while a bot is dragged and nothing is there yet.
+            if (sectioned && drag.row != null && layout.groups.none { it.key == ChatGroup.UNASSIGNED }) {
+                item(key = "group-${ChatGroup.UNASSIGNED}", contentType = "header") { SectionHeader(unassigned, Modifier.droppedOn(drag.target == ChatGroup.UNASSIGNED)) }
             }
             if (shelf) {
                 item(key = "snoozed", contentType = "header") {
@@ -600,6 +620,7 @@ fun ChatListPane(
             }
             item { Spacer(Modifier.height(if (wide) Nadi2Spacing.xl else PhoneBarHeight + Nadi2Spacing.xl + with(LocalDensity.current) { bottomHeight.toDp() })) }
         }
+        DraggedRow(drag) { key -> if (key == ChatGroup.UNASSIGNED) unassigned else layout.groups.firstOrNull { it.key == key }?.title }
         if (!wide) {
             // The unread chats scrolled out of view above and below, each pill taking you to the nearest.
             val lead = listOf(state.error != null, spinning, nothingLoaded && !wide).count { it }
@@ -636,6 +657,11 @@ fun ChatListPane(
         ListQuestionDialog(question, store, space?.spaceId, change, onDone = { asking = null }, onArchived, onCleared, onSpaceMade = onSelectSpace)
     }
 }
+
+/** The heading of the section a dragged bot would go to. */
+@Composable
+private fun Modifier.droppedOn(on: Boolean): Modifier =
+    if (on) padding(horizontal = 8.dp).clip(RoundedCornerShape(Nadi2Radius.row)).background(Nadi2Theme.colors.sidebarAccent) else this
 
 /** The plus button, and its menu where there is more to make than a bot. [button] gets its name and what it does. */
 @Composable
