@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Settings, Organization shows the organization you are in: its name, members, allowed domains, models, Vault and app accounts. Owners and admins invite and remove people, change roles, and see what each person used this month against a monthly budget. A member sees the name and the people. A new organization can be made there. Shows once the server can.
+- Settings, Organization shows the organization you are in: its name, members, allowed domains, models, Vault and integrations. Owners and admins invite and remove people, change roles, and see what each person used this month against a monthly budget. A member sees the name and the people. A new organization can be made there. Shows once the server can.
 - A Space's settings say who is in it, and let its owner remove someone and anyone else leave. Its rules set one model for every bot, who may create bots and which tools are off. Models, approvals, Vault, voice and computer size can follow your account or be the Space's own. Shows once the server can.
 - A bot's profile in a shared Space has "Who can use it": everyone in the Space, or selected people who can use or edit it. Changes apply with Save. What the bot may do by itself is now together under Permissions. Shows once the server can.
 - Settings, Cloud storage shows an owner or admin what files and computers take up, by bot, with the largest files. Shows once the server can.
