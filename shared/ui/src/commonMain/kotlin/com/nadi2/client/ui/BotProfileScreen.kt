@@ -148,6 +148,8 @@ fun BotProfilePane(
     readVoices: (suspend () -> List<VoiceOption>)? = null,
     /** Others are in the bot's space, or that is not known. */
     sharedSpace: Boolean = true,
+    /** The bot's computer, on a phone; null where it is not shown here. */
+    computer: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
@@ -232,6 +234,7 @@ fun BotProfilePane(
         onClose = onClose,
         onEdit = viewModel::startEdit,
         models = { BotModelSection(models, modelsState, botName, onOpenBackups = { open(ProfileStep.Backups) }) },
+        computer = computer,
         routines = routines?.let { vm ->
             {
                 RoutinesSection(
@@ -329,6 +332,8 @@ fun BotProfileContent(
     onEdit: () -> Unit,
     /** The Model section's cards, which save on their own. */
     models: @Composable () -> Unit,
+    /** The Computer section, which puts its own label; null where it is not shown here. */
+    computer: (@Composable () -> Unit)? = null,
     /** The Routines section, which puts its own label; null where the server has no routines for the app. */
     routines: (@Composable () -> Unit)? = null,
     /** The Open work section, which puts its own label; null where the server has no open work for the app. */
@@ -380,6 +385,7 @@ fun BotProfileContent(
                     openWork?.invoke()
                     artifacts?.invoke()
                     apps?.invoke()
+                    computer?.invoke()
                     email?.invoke()
                     memory?.invoke()
                     if (onTools != null && profile.settings.disabledBuiltinTools != null) BotToolsRow(profile.settings, onTools)

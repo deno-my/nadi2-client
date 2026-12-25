@@ -34,10 +34,12 @@ import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.ComputerRequest
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.ServerCardStatus
+import com.nadi2.client.ui.LocalChatPlace
 import com.nadi2.client.ui.MarkdownContent
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.Nadi2TextField
 import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.computers.LocalBotComputers
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.*
 import com.nadi2.client.ui.resources.Res
@@ -224,7 +226,11 @@ internal fun ComputerCard(part: MessagePart.Computer, message: ChatMessage, botI
         if (!mine) return@CardShell CardWaiting(access)
         val work = cards.work(message.id)
         ActionRow {
-            cards.onOpenWeb?.let { open -> CardButton(stringResource(Res.string.computer_control), ButtonVariant.PRIMARY, enabled = !work.busy) { open(botId) } }
+            val computers = LocalBotComputers.current
+            val bot = LocalChatPlace.current?.row?.takeIf { it.id == botId }
+            if (bot != null && computers != null && computers.available && computers.canControl && computers.live) {
+                CardButton(stringResource(Res.string.botpc_take), ButtonVariant.PRIMARY, enabled = !work.busy) { computers.show(bot, control = true) }
+            } else cards.onOpenWeb?.let { open -> CardButton(stringResource(Res.string.computer_control), ButtonVariant.PRIMARY, enabled = !work.busy) { open(botId) } }
             CardButton(stringResource(Res.string.computer_answer_done), ButtonVariant.OUTLINE, enabled = !work.busy) { cards.answerComputer(message, botId, skipped = false) }
             CardButton(stringResource(Res.string.computer_answer_skip), ButtonVariant.OUTLINE, enabled = !work.busy) { cards.answerComputer(message, botId, skipped = true) }
         }

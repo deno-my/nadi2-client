@@ -92,6 +92,7 @@ import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSearch
 import com.nadi2.client.data.chats.SearchTarget
 import com.nadi2.client.data.chats.SpaceOrganization
+import com.nadi2.client.data.computers.ComputersApi
 import com.nadi2.client.data.links.AppLink
 import com.nadi2.client.data.links.AppPlace
 import com.nadi2.client.data.links.LinkPreference
@@ -162,9 +163,16 @@ import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.TextSelecting
 import com.nadi2.client.ui.components.endsTextSelection
+import com.nadi2.client.ui.computers.BotComputers
 import com.nadi2.client.ui.computers.ComputerAsker
+import com.nadi2.client.ui.computers.ComputerProfileRow
 import com.nadi2.client.ui.computers.ComputersArea
+import com.nadi2.client.ui.computers.FullComputer
 import com.nadi2.client.ui.computers.LocalBotComputer
+import com.nadi2.client.ui.computers.LocalBotComputers
+import com.nadi2.client.ui.computers.LocalScreenDrawing
+import com.nadi2.client.ui.computers.PhoneComputerPage
+import com.nadi2.client.ui.computers.screenWebAvailable
 import com.nadi2.client.ui.drawings.LocalMessageDrawings
 import com.nadi2.client.ui.drawings.MessageDrawings
 import com.nadi2.client.ui.files.ChatFiles
@@ -400,19 +408,22 @@ private fun OrganizationHome(
         LocalSpeechSpeed provides speechSpeed,
         LocalThreadStores provides drafts.stores,
     ) {
-        Box(Modifier.fillMaxSize()) {
+        val shows = LocalScreenDrawing.current != null || screenWebAvailable
+        val computers = viewModel(key = "bot-computers") { BotComputers(shows) { space -> ComputersApi(session.appTransport { space }) } }
+        CompositionLocalProvider(LocalBotComputers provides computers) { Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
             val covered = viewer.request != null || marking.request != null || videos.request != null || menus.request != null
             Box(if (covered) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
                 HomeContent(session, signedIn, organizations, drafts, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands, sale, purchases, social)
             }
             if (pages.fullSize) FullSizePage(pages)
+            computers.open?.takeIf { computers.full }?.let { FullComputer(computers, it) }
             ImageViewerLayer(viewer)
             MarkPictureLayer(marking)
             VideoLayer(videos)
             MenuLayer(menus)
             if (covered) CoversNativeViews()
-        }
+        } }
     }
 }
 
@@ -805,7 +816,17 @@ private fun HomeContent(
     LaunchedEffect(pages?.request) { if (pages?.request != null) profileBot = null }
     LaunchedEffect(profileBot) { if (profileBot != null) pages?.close() }
     val routes = store.routes.collectAsState().value
-    val features = rememberFeatures(session, routes)
+    // The bot's computer opens in the same place. On a phone it is a page over the profile.
+    val botComputers = LocalBotComputers.current!!
+    SideEffect { botComputers.routes = routes }
+    val desktop = Nadi2Theme.isDesktop
+    LaunchedEffect(pages?.request, profileBot) { if (desktop && (pages?.request != null || profileBot != null)) botComputers.close() }
+    LaunchedEffect(botComputers.open?.id) {
+        if (botComputers.open == null || !desktop) return@LaunchedEffect
+        pages?.close()
+        profileBot = null
+    }
+    val features = rememberFeatures(session, routes, botComputers)
     // The open chat's pinned messages: on a computer their button is in the window's top strip.
     var chatPins by remember { mutableStateOf<PinsStore?>(null) }
     val canReadPages = ServerRoute.READ_PAGE in routes
@@ -961,6 +982,7 @@ private fun HomeContent(
             routes = routes,
             readVoices = if (ServerRoute.VOICE_SETTINGS in routes) ({ VoiceApi(session.appTransport()).voices().getOrNull().orEmpty() }) else null,
             sharedSpace = state.list.spaces.firstOrNull { it.spaceId == state.list.botRow(botId)?.spaceId }?.shared != false,
+            computer = state.list.botRow(botId)?.takeIf { !wide && botComputers.servedBy(routes) }?.let { row -> { ComputerProfileRow(botComputers, row) } },
             modifier = modifier,
         )
     }
@@ -1004,6 +1026,7 @@ private fun HomeContent(
         profileBot = null
         settingsModel.closePage()
         pages?.close()
+        botComputers.close()
     }
     val showCommanded: (SearchTarget, ChatRow) -> Unit = { found, row ->
         uncover()
@@ -1285,7 +1308,9 @@ private fun HomeContent(
     }
     val computer = LocalBotComputer.current
     // Also where the server has no Computers page: a bot that reaches this Mac can still ask.
-    val computers = remember(computer) { computer?.let(::ComputersArea) }
+    val deviceSettings = rememberDeviceSettings(session, routes) { spaceNow()?.spaceId }
+    val pairs = ServerRoute.PAIR_COMPUTER in routes
+    val computers = remember(computer, deviceSettings, pairs) { if (computer == null && deviceSettings == null) null else ComputersArea(computer, deviceSettings, pairs) }
     val settingsAreas = rememberSettingsAreas(
         session, store, preferences, routes, accountModel, computers, features.settings,
         shownSpace = { spaceNow()?.spaceId },
@@ -1585,6 +1610,7 @@ private fun HomeContent(
                 if (open != null) add(PhonePage(open.key) { Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) { chat(open, false) } })
                 if (questions != null) teamChat?.let { asked -> add(page("team chat ${asked.chat.id}") { TeamChatQuestionsPage(questions, asked, onBack = { teamChat = null }) }) }
                 profileBot?.let { id -> add(page("profile $id") { profile(id, false, Modifier) }) }
+                botComputers.open?.let { bot -> add(page("computer ${bot.id}") { PhoneComputerPage(botComputers, state.list.botRow(bot.id) ?: bot) }) }
                 botArtifacts?.let { id ->
                     add(
                         page("artifacts $id") {
@@ -1613,6 +1639,7 @@ private fun HomeContent(
                         destination == Destination.CONNECT -> leaveConnect()
                         linkedPageAlone -> pages?.close()
                         botArtifacts != null -> botArtifacts = null
+                        botComputers.open != null -> botComputers.close()
                         profileBot != null -> profileBot = null
                         teamChat != null -> teamChat = null
                         openChat != null -> openChat = null
@@ -1620,7 +1647,8 @@ private fun HomeContent(
                     }
                 },
                 // A saved page open in the chat goes back to the chat first, and text being selected is let go first.
-                swipes = !selecting.on && (pages?.request == null || phonePages.last().id != open?.key),
+                // A finger from the edge is the mouse of a computer the person controls.
+                swipes = !selecting.on && botComputers.open?.let { botComputers.of(it).state.collectAsState().value.controls } != true && (pages?.request == null || phonePages.last().id != open?.key),
             )
             val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels, organizations = organizations, onAppConnect = {
                 connectFromSettings = true

@@ -1,12 +1,19 @@
 package com.nadi2.client.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.chats.ChatRow
@@ -15,6 +22,8 @@ import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.ui.chat.PictureFeature
 import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.computers.BotComputers
+import com.nadi2.client.ui.computers.ComputerFeature
 import com.nadi2.client.ui.theme.Nadi2Theme
 
 /**
@@ -68,7 +77,14 @@ class ChatPlace(val row: ChatRow, val store: ThreadStore, val features: List<Cha
 
 /** One choice in a menu, or a button. */
 @Immutable
-class PlaceAction(val label: String, val icon: ImageVector, val destructive: Boolean = false, val onClick: () -> Unit)
+class PlaceAction(
+    val label: String,
+    val icon: ImageVector,
+    val destructive: Boolean = false,
+    /** As a button: what it opens is open. */
+    val selected: Boolean = false,
+    val onClick: () -> Unit,
+)
 
 /** The open chat, for what draws it; null where no feature has a part in it. */
 internal val LocalChatPlace = staticCompositionLocalOf<ChatPlace?> { null }
@@ -78,13 +94,13 @@ val LocalFeatures = staticCompositionLocalOf { Features() }
 
 /** The features of this session: each adds itself here, where [routes] has what it needs. */
 @Composable
-internal fun rememberFeatures(session: SessionManager, routes: Set<ServerRoute>): Features {
+internal fun rememberFeatures(session: SessionManager, routes: Set<ServerRoute>, computers: BotComputers? = null): Features {
     val given = LocalFeatures.current
     val scope = rememberCoroutineScope()
-    return remember(session, routes, given) {
+    return remember(session, routes, given, computers) {
         val transportIn = { spaceId: String? -> session.appTransport { spaceId } }
         val pictures = PictureFeature(transportIn, routes, scope).takeIf { ServerRoute.SKIP_IMAGE in routes || ServerRoute.MARK_UP_IMAGE in routes }
-        Features(given.chat + listOfNotNull(pictures), given.list, given.settings)
+        Features(given.chat + listOfNotNull(pictures, computers?.takeIf { it.servedBy(routes) }?.let(::ComputerFeature)), given.list, given.settings)
     }
 }
 
@@ -93,5 +109,8 @@ internal fun rememberFeatures(session: SessionManager, routes: Set<ServerRoute>)
 internal fun ChatFeatureButtons(features: List<ChatFeature>, row: ChatRow) {
     val desktop = Nadi2Theme.isDesktop
     val tint = if (desktop) Nadi2Theme.colors.mutedForeground else Nadi2Theme.colors.foreground
-    for (feature in features) for (action in feature.chatActions(row)) Nadi2IconButton(action.icon, action.label, action.onClick, tint = tint, square = desktop)
+    for (feature in features) for (action in feature.chatActions(row)) {
+        val lit = if (action.selected) Modifier.clip(RoundedCornerShape(8.dp)).background(Nadi2Theme.colors.railAccent).semantics { selected = true } else Modifier
+        Nadi2IconButton(action.icon, action.label, action.onClick, lit, tint = if (action.selected) Nadi2Theme.colors.foreground else tint, square = desktop)
+    }
 }

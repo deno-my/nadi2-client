@@ -350,13 +350,20 @@ class ComputersUiTest {
             fun top(text: String) = onAllNodesWithText(text).onFirst().fetchSemanticsNode().positionInRoot.y
             assertTrue(top("Voice") < top("Computers") && top("Computers") < top("Billing"))
         }
-        home(computer = null) {
+        // Without this computer the page is there for the person's others, once the server names them.
+        val others = setOf(ServerRoute.PAIRED_DEVICES, ServerRoute.CLOUD_COMPUTERS)
+        home(computer = null, ServerRoute.entries - others) {
+            openSettings()
+            missing("Computers")
+        }
+        home(FakeComputer(), ServerRoute.entries - others - ServerRoute.PAIR_COMPUTER) {
             openSettings()
             missing("Computers")
         }
         home(FakeComputer(), ServerRoute.entries - ServerRoute.PAIR_COMPUTER) {
             openSettings()
-            missing("Computers")
+            onNodeWithText("Computers").performClick()
+            missing("This computer")
         }
     }
 
