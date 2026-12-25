@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Siapa yang boleh menggunakan atau menyunting bot, dan perkara yang boleh dibuatnya sendiri. -->
+<resources>
+    <string name="access_row">Siapa yang boleh menggunakannya</string>
+    <string name="access_title">Siapa yang boleh menggunakan %1$s</string>
+    <string name="access_everyone">Semua orang dalam %1$s</string>
+    <string name="access_selected">Orang terpilih</string>
+    <plurals name="access_people">
+        <item quantity="other">%1$d orang</item>
+    </plurals>
+    <string name="access_can_use">Boleh guna</string>
+    <string name="access_can_edit">Boleh sunting</string>
+    <string name="access_owner">Pemilik</string>
+    <string name="access_role_of">Perkara yang boleh dibuat oleh %1$s</string>
+    <string name="access_remove">Keluarkan</string>
+    <string name="access_add">Tambah orang</string>
+    <string name="access_selected_footer">Anda boleh menambah sesiapa dalam %1$s. Hanya pemilik boleh mengubah senarai ini.</string>
+    <string name="access_private_footer">Setiap orang mempunyai chat peribadi dengan bot ini, jadi orang lain tidak boleh menyuntingnya.</string>
+    <string name="access_team_computer">Bot ini menggunakan Komputer Pasukan. Untuk memilih orang, beri ia komputer sendiri.</string>
+    <string name="access_give_computer">Beri komputer sendiri</string>
+    <string name="access_in_group">Bot ini berada dalam chat kumpulan, jadi semua orang dalam %1$s boleh menggunakannya.</string>
+    <string name="access_cannot">Bot ini tidak boleh dihadkan kepada orang terpilih sekarang.</string>
+    <string name="access_save">Simpan</string>
+    <string name="access_failed">Tidak dapat memuatkan siapa yang boleh menggunakan bot ini</string>
+    <string name="access_changed">Orang lain telah mengubah ini. Inilah keadaannya sekarang.</string>
+    <string name="permissions_title">Kebenaran</string>
+    <string name="permissions_my_computer">Guna komputer saya</string>
+</resources>

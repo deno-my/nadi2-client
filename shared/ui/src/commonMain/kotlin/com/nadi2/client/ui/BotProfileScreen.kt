@@ -39,8 +39,10 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.bots.BotAccessApi
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.bots.BotSwitch
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.memory.MemoryDocument
 import com.nadi2.client.data.voice.VoiceOption
@@ -148,6 +150,10 @@ fun BotProfilePane(
     readVoices: (suspend () -> List<VoiceOption>)? = null,
     /** Others are in the bot's space, or that is not known. */
     sharedSpace: Boolean = true,
+    /** Who can use the bots of the bot's space; null on a server that does not say. */
+    access: BotAccessApi? = null,
+    /** What that space is called. */
+    spaceName: String = "",
     /** The bot's computer, on a phone; null where it is not shown here. */
     computer: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -253,6 +259,12 @@ fun BotProfilePane(
         apps = apps?.let { model ->
             { BotAppsSection(model, botId, botName, label = { ProfileSectionLabel(it) }) { open(ProfileStep.Apps) } }
         },
+        access = state.profile?.takeIf { access != null && it.settings.canManageAccess }?.let { bot ->
+            {
+                val people = viewModel(key = "bot-access-$botId") { BotAccessViewModel(access!!, botId, onSaved = viewModel::load) }
+                BotAccessSection(people, bot, spaceName, onOwnComputer = { viewModel.setSwitch(BotSwitch.OWN_COMPUTER, true, onSaved = people::load) }.takeIf { ServerRoute.BOT_SWITCHES in routes })
+            }
+        },
         email = email?.let { { BotEmailSection(it) } },
         memory = if (ServerRoute.MEMORY !in routes) null else ({
             val private = state.profile?.settings?.privateChats == true
@@ -267,7 +279,7 @@ fun BotProfilePane(
             if (ServerRoute.MEMORY_SUGGESTIONS in routes && sharedSpace && Nadi2Theme.isDesktop) viewModel.suggestions?.let { SuggestedMemoriesSection(it) }
         }),
         onTools = if (ServerRoute.BOT_SWITCHES in routes) ({ open(ProfileStep.Tools) }) else null,
-        switches = BotSwitchActions(ServerRoute.BOT_SWITCHES in routes, sharedSpace, viewModel::setSwitch, viewModel::setPrivateChats, voices, viewModel::setVoice),
+        switches = BotSwitchActions(ServerRoute.BOT_SWITCHES in routes, sharedSpace, viewModel::setSwitch, viewModel::setPrivateChats, voices, viewModel::setVoice, viewModel::setOwnersComputer),
         onNotifications = viewModel::setNotifications,
         onRetry = viewModel::load,
     )
@@ -342,6 +354,8 @@ fun BotProfileContent(
     artifacts: (@Composable () -> Unit)? = null,
     /** The Apps section, which puts its own label. */
     apps: (@Composable () -> Unit)? = null,
+    /** Who can use the bot; null for someone who may not choose that. */
+    access: (@Composable () -> Unit)? = null,
     /** The Email address section, which puts its own label and hides where the bot can have none. */
     email: (@Composable () -> Unit)? = null,
     /** What the bot remembers, which puts its own labels and hides while there is nothing. */
@@ -385,6 +399,7 @@ fun BotProfileContent(
                     openWork?.invoke()
                     artifacts?.invoke()
                     apps?.invoke()
+                    access?.invoke()
                     computer?.invoke()
                     email?.invoke()
                     memory?.invoke()
