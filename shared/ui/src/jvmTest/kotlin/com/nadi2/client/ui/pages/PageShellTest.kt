@@ -57,6 +57,17 @@ class PageShellTest {
     }
 
     @Test
+    fun aPageAskedForItsHeadingsBeforeItIsThereIsAskedOnceItIs() {
+        val bridge = PageBridge.open { }
+        var asked = 0
+        bridge.askSections()
+        val view = bridge.showing { if ("nadi2-app:sections" in it.envelope) asked++ }
+        assertEquals(0, asked)
+        view.loaded()
+        assertEquals(1, asked)
+    }
+
+    @Test
     fun aDocumentOfAnotherShapeIsNotWrapped() {
         for (other in listOf("", "<p>Hi</p>", "<html><head></head></html>", "<!DOCTYPE html><script>1</script><html><head>", "<!DOCTYPE html><html onload=\"x()\" data-a=\"><script>\"><body>", "<!DOCTYPE html><html><body>")) {
             assertNull(shell.wrap(other, PageOffers()), other)

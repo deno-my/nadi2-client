@@ -167,7 +167,10 @@ internal class PageTalk(private val host: PageHost, val desk: PageDesk, val requ
     }
 
     init {
-        comments?.load()
+        comments?.let {
+            it.load()
+            bridge.askSections()
+        }
         states?.let { queue -> life.launch { queue.unsaved.collectLatest { if (it) notice = PageNotice.UNSAVED } } }
     }
 

@@ -23,6 +23,7 @@ class PageSaying internal constructor(message: JsonObject, pass: String) {
 class PageBridge internal constructor(private val shell: PageShell, private val pass: String, private val onHeard: (HeardFromPage) -> Unit) {
     private var shown: Showing? = null
     private var passages: List<String> = emptyList()
+    private var wantsSections = false
 
     /** One web view with the page's document in it. What it says after another took its place is dropped. */
     inner class Showing internal constructor(internal val say: (PageSaying) -> Unit) {
@@ -35,7 +36,9 @@ class PageBridge internal constructor(private val shell: PageShell, private val 
 
         /** The document is there, and knows nothing yet of what was marked in it. */
         fun loaded() {
-            if (shown === this && passages.isNotEmpty()) mark(passages)
+            if (shown !== this) return
+            if (passages.isNotEmpty()) mark(passages)
+            if (wantsSections) askSections()
         }
 
         fun gone() {
@@ -52,8 +55,11 @@ class PageBridge internal constructor(private val shell: PageShell, private val 
         shown?.say?.invoke(PageSaying(message, pass))
     }
 
-    /** Has the page name its headings, which come back as a message. */
-    internal fun askSections() = say(shell.forGuard("sections"))
+    /** Has the page name its headings, which come back as a message. Another document asked for later is asked too. */
+    internal fun askSections() {
+        wantsSections = true
+        say(shell.forGuard("sections"))
+    }
 
     /** Marks [passages] where the page has them. */
     internal fun mark(passages: List<String>) {
