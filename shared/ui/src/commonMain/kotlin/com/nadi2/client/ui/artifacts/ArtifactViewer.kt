@@ -110,6 +110,7 @@ import com.nadi2.client.ui.resources.artifact_versions
 import com.nadi2.client.ui.resources.artifact_versions_text
 import com.nadi2.client.ui.resources.common_close
 import com.nadi2.client.ui.resources.files_open_failed
+import com.nadi2.client.ui.resources.files_select_kept
 import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -376,7 +377,11 @@ internal fun KindTile(icon: ImageVector, size: Dp) {
 /** What the last change that did not work says: the server's words, or why a delete was refused. */
 @Composable
 internal fun ArtifactsState.noticeText(): String? =
-    notice ?: if (removeRefused) stringResource(Res.string.artifact_delete_refused) else null
+    notice ?: when {
+        removeRefused -> stringResource(Res.string.artifact_delete_refused)
+        someKept -> stringResource(Res.string.files_select_kept)
+        else -> null
+    }
 
 /** `Delete "Penang day plan"?`: every version goes, for good. */
 @Composable

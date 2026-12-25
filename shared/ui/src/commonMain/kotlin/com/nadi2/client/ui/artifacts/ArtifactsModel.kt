@@ -91,6 +91,11 @@ class ArtifactsViewModel(
         }
     }
 
+    /** Deletes the files [ids]. [onDone] is told whether the server did. */
+    fun removeMany(ids: Set<String>, onDone: (Boolean) -> Unit) {
+        work.launch { onDone(store.removeMany(ids)) }
+    }
+
     fun dismissNotice() = store.dismissNotice()
 }
 
