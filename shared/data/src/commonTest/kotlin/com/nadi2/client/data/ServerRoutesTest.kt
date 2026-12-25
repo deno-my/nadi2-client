@@ -21,6 +21,13 @@ class ServerRoutesTest {
     }
 
     @Test
+    fun everyRouteIsOneOfItsOwn() {
+        val routes = ServerRoute.entries.map { "${it.method} ${it.path}" }
+        assertEquals(emptyList(), routes.groupBy { it }.filterValues { it.size > 1 }.keys.toList())
+        assertEquals(emptyList(), routes.filterNot { Regex("(GET|POST) (/([a-z0-9-]+|\\{[a-zA-Z]+\\}))+").matches(it) })
+    }
+
+    @Test
     fun aServerWithoutADescriptionHasNoneOfThem() = runTest {
         assertEquals(emptySet(), serverRoutes(transport("", HttpStatusCode.NotFound)))
     }
