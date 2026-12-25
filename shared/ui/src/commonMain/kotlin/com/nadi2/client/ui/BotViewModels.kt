@@ -28,6 +28,7 @@ import com.nadi2.client.ui.components.avatarSeed
 import com.nadi2.client.ui.components.lookColor
 import com.nadi2.client.ui.components.lookWithColor
 import com.nadi2.client.ui.memory.MemoryViewModel
+import com.nadi2.client.ui.memory.SuggestedMemories
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_error_network
 import com.nadi2.client.ui.resources.bot_look_cloud
@@ -197,6 +198,9 @@ class BotProfileViewModel(
     /** What the bot remembers, and what it keeps for this person alone. */
     val memory: MemoryViewModel? = repository.memory()?.let { MemoryViewModel(it, MemoryOwner.BOT, botId, scope) }
     val ownMemory: MemoryViewModel? = repository.memory()?.let { MemoryViewModel(it, MemoryOwner.MEMBER, botId, scope) }
+
+    /** What it suggests to remember for everyone, from the chats of a shared Space. */
+    val suggestions: SuggestedMemories? = repository.memorySuggestions()?.let { SuggestedMemories(it, botId, scope, onKept = { memory?.load() }) }
 
     init {
         load()

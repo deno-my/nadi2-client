@@ -13,6 +13,7 @@ import com.nadi2.client.core.map
 import com.nadi2.client.data.artifacts.ArtifactsApi
 import com.nadi2.client.data.memory.AppApiMemory
 import com.nadi2.client.data.memory.MemoryApi
+import com.nadi2.client.data.memory.MemorySuggestionsApi
 import com.nadi2.client.data.models.OPENAI_COMPATIBLE
 import com.nadi2.client.data.openwork.OpenWorkApi
 import com.nadi2.client.data.routines.RoutinesApi
@@ -361,6 +362,9 @@ interface BotRepository {
     /** What the space's bots remember, or null where the app has no server to ask. */
     fun memory(): MemoryApi? = null
 
+    /** What the space's bots suggest to remember, or null where the app has no server to ask. */
+    fun memorySuggestions(): MemorySuggestionsApi? = null
+
     /** The models on offer, with the providers that are connected now. */
     suspend fun models(): Nadi2Result<ModelCatalog>
 
@@ -431,6 +435,8 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
     private val memoryApi by lazy { AppApiMemory(transport) }
 
     override fun memory(): MemoryApi = memoryApi
+
+    override fun memorySuggestions(): MemorySuggestionsApi = MemorySuggestionsApi(transport)
 
     override suspend fun profile(botId: String): Nadi2Result<BotProfile> = transport.get("/bots/${botId.encodeURLPathPart()}", emptyList(), BotAnswer)
 

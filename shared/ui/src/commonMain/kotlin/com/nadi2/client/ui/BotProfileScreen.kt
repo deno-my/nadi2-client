@@ -63,6 +63,7 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.memory.BotMemorySection
 import com.nadi2.client.ui.memory.MemoryEditor
 import com.nadi2.client.ui.memory.MemoryViewModel
+import com.nadi2.client.ui.memory.SuggestedMemoriesSection
 import com.nadi2.client.ui.memory.memoryTitle
 import com.nadi2.client.ui.openwork.OpenWorkPages
 import com.nadi2.client.ui.openwork.OpenWorkSection
@@ -260,6 +261,7 @@ fun BotProfilePane(
             }
             if (private) viewModel.ownMemory?.let { BotMemorySection(it, stringResource(Res.string.memory_private), openNote(it, true)) }
             viewModel.memory?.let { BotMemorySection(it, stringResource(if (private) Res.string.memory_bot else Res.string.memory_title), openNote(it, false)) }
+            if (ServerRoute.MEMORY_SUGGESTIONS in routes && sharedSpace && Nadi2Theme.isDesktop) viewModel.suggestions?.let { SuggestedMemoriesSection(it) }
         }),
         onTools = if (ServerRoute.BOT_SWITCHES in routes) ({ open(ProfileStep.Tools) }) else null,
         switches = BotSwitchActions(ServerRoute.BOT_SWITCHES in routes, sharedSpace, viewModel::setSwitch, viewModel::setPrivateChats, voices, viewModel::setVoice),
