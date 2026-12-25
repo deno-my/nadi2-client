@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - A bot's helper shows in the chat as soon as it starts, with what it is doing, and not only once its card is saved. Its open page stays open as the card arrives, and a helper stops showing as running when its reply ends or waits for an answer.
+- On an iPhone, a link of the older emails that verify an address opens the app, which says whether the address is verified or the link has expired. Where the server wants to know who opened it, the link goes on to its page in the browser. Any other link of the site opens in the browser as before.
 - On a Mac, two fingers to the right on the trackpad over a message answer it, as a swipe does on a phone. A mouse does not swipe.
 - On a computer, a message has a Reply button beside its "..." button while the pointer is over it. One click answers the whole message. The message's time of day stands beside them. Quote is no longer in that menu.
 - On a computer, text selected in a message with the mouse has a Quote button right over it. One click puts those words in the message box as a quote. Copying the selection works as before.

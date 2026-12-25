@@ -59,4 +59,12 @@
     <string name="signin_code_new">Send a new code</string>
     <string name="signin_back">Back</string>
     <string name="signin_problem_passkey">That passkey didn’t sign you in. Try again or use another way to sign in.</string>
+
+    <string name="email_link_title">Verify your email</string>
+    <string name="email_link_checking">Checking the link…</string>
+    <string name="email_link_verified">Your email is verified.</string>
+    <string name="email_link_verified_sign_in">Your email is verified. You can now sign in to continue.</string>
+    <string name="email_link_refused">This verification link is invalid or expired.</string>
+    <string name="email_link_failed">The link could not be checked. Check your connection and try again.</string>
+    <string name="email_link_retry">Try again</string>
 </resources>

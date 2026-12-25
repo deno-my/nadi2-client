@@ -65,6 +65,17 @@ fun signInProblem(error: Nadi2Error): SignInProblem? = when {
     else -> null
 }
 
+/** What the server says of a link that verifies an address. */
+enum class EmailLinkAnswer {
+    VERIFIED,
+
+    /** Invalid, expired, or of an account that is gone. */
+    REFUSED,
+
+    /** The link alone does not verify: its page in the browser asks who the person is. */
+    BROWSER,
+}
+
 /** Signing in and up inside the app, before there is a session. */
 interface AccountApi {
     suspend fun options(): Nadi2Result<SignInOptions>
@@ -83,8 +94,17 @@ interface AccountApi {
 
     /** Emails a new link that verifies [email]. */
     suspend fun resendVerification(email: String): Nadi2Result<Unit>
+
+    /**
+     * Opens the link with [token] that was emailed to verify an address. Never signs anyone in. A
+     * failure says nothing about the link, which may still work.
+     */
+    suspend fun openEmailLink(token: String): Nadi2Result<EmailLinkAnswer>
     fun close()
 }
+
+/** What the server says of a verification link that is invalid, expired or of a deleted account. */
+private val LINK_REFUSED = setOf("TOKEN_EXPIRED", "INVALID_TOKEN", "USER_NOT_FOUND")
 
 /** The server's WebAuthn options, with what names them when they are answered. */
 @Serializable
@@ -137,6 +157,18 @@ class HttpAccountApi(config: Nadi2Config, engine: HttpClientEngine? = null) : Ac
 
     override suspend fun resendVerification(email: String) =
         site.send("POST", "/send-verification-email", emptyList(), EmailOnly(email), EmailOnly.serializer(), JsonObject.serializer()).map { }
+
+    override suspend fun openEmailLink(token: String): Nadi2Result<EmailLinkAnswer> {
+        val answer = site.get("/verify-email", listOf("token" to token), JsonObject.serializer())
+        if (answer !is Nadi2Result.Failure) return Nadi2Result.Success(EmailLinkAnswer.VERIFIED)
+        val code = (answer.error as? Nadi2Error.Http)?.code
+        return when {
+            // Asked without a session, so a 401 is about the link too.
+            answer.error is Nadi2Error.Unauthorized || code in LINK_REFUSED -> Nadi2Result.Success(EmailLinkAnswer.REFUSED)
+            code == "VERIFICATION_CONFIRMATION_REQUIRED" -> Nadi2Result.Success(EmailLinkAnswer.BROWSER)
+            else -> answer
+        }
+    }
 
     override fun close() {
         app.close()

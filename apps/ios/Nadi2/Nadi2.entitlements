@@ -12,9 +12,10 @@
 	<array>
 		<string>Default</string>
 	</array>
-	<!-- The server's passkeys. The App ID needs Associated Domains; NadiPasskeyDomain in Info.plist goes with it. -->
+	<!-- The server's links and passkeys. The App ID needs Associated Domains; NadiPasskeyDomain in Info.plist goes with it. The server's site association file names the links. -->
 	<key>com.apple.developer.associated-domains</key>
 	<array>
+		<string>applinks:nadi.bot</string>
 		<string>webcredentials:nadi.bot</string>
 	</array>
 </dict>

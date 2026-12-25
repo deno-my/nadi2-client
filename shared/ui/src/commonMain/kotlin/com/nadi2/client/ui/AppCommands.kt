@@ -2,11 +2,14 @@ package com.nadi2.client.ui
 
 import androidx.compose.runtime.Immutable
 import com.nadi2.client.data.links.AppLink
+import com.nadi2.client.data.links.EmailLink
 import com.nadi2.client.data.notify.PushNews
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.flow.receiveAsFlow
 
 /** Something the platform shell asks the app to do: a menu command, its keyboard shortcut, or a clicked notification. */
 sealed interface AppCommand {
@@ -73,6 +76,9 @@ sealed interface AppCommand {
 
     /** Open what a `nadi2://` link names. Whoever wrote the link is unknown, so it only ever opens a screen. */
     data class OpenLink(val link: AppLink) : AppCommand
+
+    /** An address was verified from its emailed link, so the notice about it may go. */
+    data object EmailVerified : AppCommand
 }
 
 /** Opens the chat a notification was about. */
@@ -106,6 +112,14 @@ class AppCommands {
         flow.tryEmit(command)
     }
 
+    private val web = Channel<String>(Channel.CONFLATED)
+
+    /** Web links the system opened the app with, for the app's root: the server in use says what they mean. The last one waits for it, signed in or not. */
+    internal val webLinks: Flow<String> = web.receiveAsFlow()
+
     /** A link the system hands the app, read here; false for one that opens nothing. */
-    fun openLink(raw: String): Boolean = AppLink.of(raw)?.let { send(AppCommand.OpenLink(it)) } != null
+    fun openLink(raw: String): Boolean {
+        if (EmailLink.isWeb(raw)) return web.trySend(raw).isSuccess
+        return AppLink.of(raw)?.let { send(AppCommand.OpenLink(it)) } != null
+    }
 }

@@ -1203,6 +1203,7 @@ private fun HomeContent(
                                 showCommanded(found, it)
                                 profileBot = it.id
                             }
+                AppCommand.EmailVerified -> noticesModel.returned()
                         }
                         is AppLink.BotArtifacts -> find(SearchTarget("", link.botId))?.let {
                             uncover()

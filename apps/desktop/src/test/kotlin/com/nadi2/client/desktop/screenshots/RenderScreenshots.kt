@@ -94,6 +94,7 @@ import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeMemory
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.Showcase
+import com.nadi2.client.ui.Nadi2App
 import com.nadi2.client.ui.AppCommand
 import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.desktop.fake.FakeProviders
@@ -202,6 +203,13 @@ fun main(args: Array<String>) {
                 interact(scene)
             }, content = signInPage)
             signInShot("c1-signin")
+            // The link of the email that verifies an address, opened with the app.
+            shot("1b-email-link", interact = { it.settle(millis = 1_500) }) {
+                val session = remember { server.session(signedIn = false) }
+                val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() } }
+                val commands = remember { AppCommands().apply { openLink("https://example.test/api/auth/verify-email?token=t") } }
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { Nadi2App(session, browserSignInAvailable = false, commands = commands) }
+            }
             fun newWaysShot(screen: String, interact: (ImageComposeScene) -> Unit = {}) = shot(screen, setup = { server.account = FakeAccount(newWaysIn = true) }, interact = { scene ->
                 scene.settle(millis = 600)
                 interact(scene)
