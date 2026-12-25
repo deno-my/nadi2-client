@@ -348,12 +348,18 @@ class AppApiTransport(
      * carries its own permission, such as a live screen's: nothing of the session goes with it, no
      * redirect is followed, and no error tells of the address.
      */
-    suspend fun statusOf(url: String): Int? = try {
-        client.config { followRedirects = false }.prepareRequest(url) { method = HttpMethod.Get }.execute { it.status.value }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
+    suspend fun statusOf(url: String): Int? {
+        val asks = client.config { followRedirects = false }
+        return try {
+            asks.prepareRequest(url) { method = HttpMethod.Get }.execute { it.status.value }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } finally {
+            // The engine is the transport's own and stays.
+            asks.close()
+        }
     }
 
     fun close() = client.close()
