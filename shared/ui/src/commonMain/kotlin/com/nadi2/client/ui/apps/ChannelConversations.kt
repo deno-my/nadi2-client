@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
@@ -52,6 +53,7 @@ import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.ErrorLine
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2TextField
+import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.team_chats_act
@@ -80,6 +82,7 @@ import com.nadi2.client.ui.resources.team_chats_save_failed
 import com.nadi2.client.ui.resources.team_chats_saved
 import com.nadi2.client.ui.resources.team_chats_senders
 import com.nadi2.client.ui.resources.team_chats_title
+import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.flow.drop
@@ -180,7 +183,7 @@ private fun ConversationSettings(store: TeamChatsStore, state: TeamChatsState, c
             }
         }
         Nadi2TextField(
-            instructions, bot?.teamChatRules.orEmpty(), singleLine = false, minHeight = 96.dp, enabled = !state.busy,
+            instructions, bot?.teamChatRules.orEmpty(), Modifier.inGroup(), singleLine = false, minHeight = 96.dp, enabled = !state.busy,
             label = stringResource(Res.string.team_chats_instructions), inputTransformation = InputTransformation.maxLength(TeamChatPolicy.MAX_INSTRUCTIONS),
         )
     }
@@ -223,6 +226,10 @@ private fun ConversationSettings(store: TeamChatsStore, state: TeamChatsState, c
     )
 }
 
+/** A phone's fields have the group's own grey, so in one they need an outline to be seen. */
+@Composable
+private fun Modifier.inGroup(): Modifier = if (Nadi2Theme.isDesktop) this else hairline(Nadi2Theme.colors.input, RoundedCornerShape(Nadi2Radius.card))
+
 /** What the bot does with one app that writes in the chat by itself, and how often it reads grouped messages. */
 @Composable
 private fun SenderRows(sender: AutomatedSender, policy: TeamChatPolicy, enabled: Boolean, onChange: (TeamChatPolicy) -> Unit) {
@@ -243,7 +250,7 @@ private fun SenderRows(sender: AutomatedSender, policy: TeamChatPolicy, enabled:
     ) {
         Text(stringResource(Res.string.team_chats_every), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.body)
         Nadi2TextField(
-            hours, "", Modifier.width(72.dp), enabled = enabled, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            hours, "", Modifier.width(72.dp).inGroup(), enabled = enabled, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             inputTransformation = InputTransformation.maxLength(3), label = stringResource(Res.string.team_chats_hours_of, sender.name),
         )
         Text(stringResource(Res.string.team_chats_hours), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.body)

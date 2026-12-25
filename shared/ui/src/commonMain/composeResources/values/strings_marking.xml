@@ -22,6 +22,7 @@
     <string name="mark_not_loaded">The picture did not load. Try again</string>
     <string name="mark_picture_keys">%1$s. Arrow keys move the pointer, Return puts a pin there.</string>
     <string name="mark_skip">Skip %1$s for the model</string>
+    <string name="mark_skip_this">Skip for the model</string>
     <string name="mark_skip_failed">Could not skip the picture. %1$s</string>
     <string name="mark_picture_menu">Actions for %1$s</string>
 </resources>

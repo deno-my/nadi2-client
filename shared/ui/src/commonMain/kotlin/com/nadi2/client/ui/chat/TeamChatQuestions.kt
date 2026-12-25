@@ -284,4 +284,5 @@ private fun Question(message: ChatMessage, busy: Boolean, onAnswer: (answer: Str
     }
 }
 
-private val COLUMN = 672.dp
+/** As wide as a card, so that the reply under it lines up. */
+private val COLUMN = 520.dp

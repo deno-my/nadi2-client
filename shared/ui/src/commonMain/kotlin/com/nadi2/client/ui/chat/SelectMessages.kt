@@ -98,7 +98,7 @@ internal fun PickableMessage(message: ChatMessage, picking: MessagePicking, cont
         }
         Box(
             Modifier.matchParentSize().then(
-                if (able) Modifier.toggleable(message.id in picked, role = Role.Checkbox) { picking.toggle(message.id) }.semantics { contentDescription = text } else Modifier.toggleable(false, enabled = false) {},
+                if (able) Modifier.toggleable(message.id in picked, interactionSource = null, indication = null, role = Role.Checkbox) { picking.toggle(message.id) }.semantics { contentDescription = text } else Modifier.toggleable(false, enabled = false) {},
             ),
         )
     }

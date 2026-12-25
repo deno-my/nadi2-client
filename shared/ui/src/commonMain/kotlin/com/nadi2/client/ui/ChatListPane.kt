@@ -29,6 +29,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.mutableStateListOf
@@ -660,8 +663,16 @@ fun ChatListPane(
 
 /** The heading of the section a dragged bot would go to. */
 @Composable
-private fun Modifier.droppedOn(on: Boolean): Modifier =
-    if (on) padding(horizontal = 8.dp).clip(RoundedCornerShape(Nadi2Radius.row)).background(Nadi2Theme.colors.sidebarAccent) else this
+private fun Modifier.droppedOn(on: Boolean): Modifier {
+    if (!on) return this
+    val fill = Nadi2Theme.colors.sidebarAccent
+    // Drawn under the words, which stay where they are.
+    return drawBehind {
+        val inset = 8.dp.toPx()
+        val top = 6.dp.toPx()
+        drawRoundRect(fill, Offset(inset, top), Size(size.width - inset * 2, size.height - top), CornerRadius(Nadi2Radius.row.toPx()))
+    }
+}
 
 /** The plus button, and its menu where there is more to make than a bot. [button] gets its name and what it does. */
 @Composable

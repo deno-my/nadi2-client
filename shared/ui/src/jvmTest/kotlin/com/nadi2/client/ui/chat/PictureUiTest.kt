@@ -67,14 +67,14 @@ class PictureUiTest {
         server.open(Nadi2FormFactor.DESKTOP) {
             waitFor("beach.png")
             onNodeWithContentDescription("beach.png").performMouseInput { rightClick() }
-            waitFor("Skip beach.png for the model")
-            onNodeWithText("Skip beach.png for the model").performClick()
+            waitFor("Skip for the model")
+            onNodeWithText("Skip for the model").performClick()
             waitFor("beach.png will be skipped in future turns")
             assertEquals(1, server.sentTo("/thread/skip-image").size)
             assertContains(server.sentTo("/thread/skip-image").single(), """"artifactId":"beach"""")
             onNodeWithContentDescription("beach.png").performMouseInput { rightClick() }
             waitFor("Mark picture")
-            assertFalse(shows("Skip beach.png for the model"), "it is skipped already")
+            assertFalse(shows("Skip for the model"), "it is skipped already")
         }
     }
 
@@ -84,11 +84,19 @@ class PictureUiTest {
         server.open(Nadi2FormFactor.TOUCH) {
             waitFor("beach.png")
             onNodeWithContentDescription("beach.png").performTouchInput { longClick() }
-            waitFor("Skip beach.png for the model")
-            onNodeWithText("Skip beach.png for the model").performClick()
+            waitFor("Skip for the model")
+            onNodeWithText("Skip for the model").performClick()
             waitFor("Could not skip the picture. It is being read now.")
             assertFalse(shows("beach.png will be skipped in future turns"))
         }
+    }
+
+    @Test
+    fun aMessageWithTwoPicturesNamesTheOneToSkip() = server(mine = """${picture("beach")},${picture("map")},{"kind":"text","text":"Which of these?"}""", theirs = """{"kind":"text","text":"Yes"}""").open(Nadi2FormFactor.TOUCH) {
+        waitFor("Which of these?")
+        onNodeWithText("Which of these?").performTouchInput { longClick() }
+        waitFor("Skip beach.png for the model")
+        assertTrue(shows("Skip map.png for the model"))
     }
 
     @Test
@@ -96,7 +104,7 @@ class PictureUiTest {
         waitFor("map.png")
         onNodeWithContentDescription("map.png").performMouseInput { rightClick() }
         waitFor("Mark picture")
-        assertFalse(shows("Skip map.png for the model"))
+        assertFalse(shows("Skip for the model"))
     }
 
     @Test
@@ -104,7 +112,7 @@ class PictureUiTest {
         waitFor("beach.png")
         onNodeWithContentDescription("beach.png").performMouseInput { rightClick() }
         waitForIdle()
-        assertFalse(shows("Mark picture") || shows("Skip beach.png for the model"))
+        assertFalse(shows("Mark picture") || shows("Skip for the model"))
         onNodeWithContentDescription("beach.png").performClick()
         waitFor("Zoom in")
         assertFalse(shows("Mark picture"))
@@ -114,7 +122,7 @@ class PictureUiTest {
     fun aMovingPictureTakesNoMarks() = server(mine = picture("beach", "image/gif")).open(Nadi2FormFactor.DESKTOP) {
         waitFor("beach.png")
         onNodeWithContentDescription("beach.png").performMouseInput { rightClick() }
-        waitFor("Skip beach.png for the model")
+        waitFor("Skip for the model")
         assertFalse(shows("Mark picture"))
     }
 

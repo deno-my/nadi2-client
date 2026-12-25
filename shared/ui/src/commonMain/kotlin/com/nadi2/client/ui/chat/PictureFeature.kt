@@ -32,6 +32,7 @@ import com.nadi2.client.ui.photo.encodeAvatarImage
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.mark_picture
 import com.nadi2.client.ui.resources.mark_skip
+import com.nadi2.client.ui.resources.mark_skip_this
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -54,20 +55,20 @@ internal class PictureFeature(
 
     @Composable
     override fun messageActions(chat: ChatPlace, message: ChatMessage): List<PlaceAction> =
-        message.parts.filterIsInstance<MessagePart.Image>().mapNotNull { skip(chat, message, it) }
+        message.parts.filterIsInstance<MessagePart.Image>().let { pictures -> pictures.mapNotNull { skip(chat, message, it, named = pictures.size > 1) } }
 
     @Composable
     override fun pictureActions(chat: ChatPlace, message: ChatMessage, picture: MessagePart.Image, inViewer: Boolean): List<PlaceAction> =
-        listOfNotNull(mark(chat, message, picture), if (inViewer) null else skip(chat, message, picture))
+        listOfNotNull(mark(chat, message, picture), if (inViewer) null else skip(chat, message, picture, named = false))
 
-    /** Only the person who sent a picture leaves it out. */
+    /** Only the person who sent a picture leaves it out. It is [named] where the menu is of several. */
     @Composable
-    private fun skip(chat: ChatPlace, message: ChatMessage, picture: MessagePart.Image): PlaceAction? {
+    private fun skip(chat: ChatPlace, message: ChatMessage, picture: MessagePart.Image, named: Boolean): PlaceAction? {
         val store = chat.store
         val me by remember(store) { store.state.map { it.userId }.distinctUntilChanged() }.collectAsState(store.state.value.userId)
         val others = message.authorId != null && me != null && message.authorId != me
         if (ServerRoute.SKIP_IMAGE !in routes || message.role != MessageRole.USER || others || picture.skipped || picture.artifactId.isEmpty()) return null
-        return PlaceAction(stringResource(Res.string.mark_skip, picture.name), Nadi2Icons.EyeOff) { scope.launch { store.skipImage(api(chat.row), message.id, picture.artifactId) } }
+        return PlaceAction(if (named) stringResource(Res.string.mark_skip, picture.name) else stringResource(Res.string.mark_skip_this), Nadi2Icons.EyeOff) { scope.launch { store.skipImage(api(chat.row), message.id, picture.artifactId) } }
     }
 
     @Composable
