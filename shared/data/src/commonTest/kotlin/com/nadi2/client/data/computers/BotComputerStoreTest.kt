@@ -4,6 +4,7 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.thread.FakeThreadServer
+import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -131,6 +132,24 @@ class BotComputerStoreTest {
         val asked = server.requests.size
         advanceTimeBy(300_000)
         assertEquals(asked, server.requests.size, "nothing runs while nobody looks")
+    }
+
+    @Test
+    fun controlThatComesAfterTheScreenClosedGoesStraightBack() = runTest {
+        val server = FakeThreadServer(this)
+        server.json(base, status())
+        server.screen()
+        val store = looking(server)
+        server.routes["$base/takeover"] = {
+            store.close()
+            respond("""{"leaseId":"l1","expiresAt":"2026-12-25T10:00:00.000Z"}""", HttpStatusCode.OK, FakeThreadServer.JSON)
+        }
+        store.takeControl()
+        runCurrent()
+        assertNull(store.state.value.lease)
+        assertNull(store.state.value.doing)
+        assertEquals("""{"leaseId":"l1"}""", server.bodies.last())
+        assertEquals(1, server.paths("$base/release").size)
     }
 
     @Test

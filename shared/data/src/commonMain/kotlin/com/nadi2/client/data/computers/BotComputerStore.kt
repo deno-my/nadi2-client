@@ -82,6 +82,9 @@ class BotComputerStore(
     /** Goes up when the person changes something, so that an answer from before it is not believed. */
     private var turn = 0
 
+    /** How often the screen was closed, so that control which comes after that goes straight back. */
+    private var closings = 0
+
     /** Someone looks at the computer, with its [screen] or at how it stands alone. */
     fun look(screen: Boolean = true) {
         if (watch?.isActive == true && withScreen == screen) return
@@ -110,6 +113,7 @@ class BotComputerStore(
         lookAway()
         val lease = state.value.lease
         turn++
+        closings++
         mutableState.update { BotComputerState(status = it.status) }
         if (lease != null) scope.launch { api.handBack(botId, lease) }
     }
@@ -131,6 +135,7 @@ class BotComputerStore(
 
     /** Lets the person use the computer, which is started first when it is stopped. */
     fun takeControl() = act(ComputerAction.TAKE_CONTROL) {
+        val opened = closings
         if (state.value.status?.state != ComputerState.RUNNING) {
             when (val started = api.start(botId)) {
                 is Nadi2Result.Failure -> return@act started
@@ -138,7 +143,12 @@ class BotComputerStore(
             }
             if (!awaitRunning()) return@act Nadi2Result.Failure(Nadi2Error.Unexpected("The computer did not start."))
         }
+        if (opened != closings) return@act Nadi2Result.Success(Unit)
         api.takeControl(botId).map { lease ->
+            if (opened != closings) {
+                api.handBack(botId, lease)
+                return@map
+            }
             mutableState.update { it.copy(lease = lease) }
             changeScreen()
             beat()
@@ -204,9 +214,12 @@ class BotComputerStore(
     private fun act(action: ComputerAction, work: suspend () -> Nadi2Result<Unit>) {
         if (state.value.doing != null) return
         turn++
+        val opened = closings
         mutableState.update { it.copy(doing = action, failed = null) }
         scope.launch {
             val done = work()
+            // What was asked before the screen closed says nothing to one opened since.
+            if (opened != closings) return@launch
             turn++
             mutableState.update { it.copy(doing = null, failed = (done as? Nadi2Result.Failure)?.let { refused -> BotComputerState.Failed(action, refused.error) }) }
             refresh()
