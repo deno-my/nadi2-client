@@ -34,6 +34,9 @@ class PageHost(private val reads: PageReads) {
     /** Prints the page that shows; null while none does, and where it cannot be printed. */
     var paper: PagePaper? by mutableStateOf(null)
 
+    /** Where the open page can be pinned; null where pages are not. */
+    internal var pins: PagePins? by mutableStateOf(null)
+
     /** The chat a link opened the page beside, which may still be on its way in. */
     private var chat: Any? = null
 

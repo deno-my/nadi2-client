@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="page_pins_title">Pages</string>
+    <string name="page_pins_pin">Pin page</string>
+    <string name="page_pins_unpin">Unpin page</string>
+    <string name="page_pins_open">Open</string>
+    <string name="page_pins_remove">Unpin</string>
+    <string name="page_pins_menu">Actions for %1$s</string>
+    <string name="page_pins_failed">Could not pin the page</string>
+    <string name="page_pins_remove_failed">Could not unpin the page</string>
+</resources>

@@ -96,6 +96,7 @@ internal fun PagePanel(host: PageHost, onNotice: (String) -> Unit, modifier: Mod
                 color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.Medium),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            pagePinAction(host, onNotice)?.let { PageButton(it.icon, it.label, onClick = it.onClick) }
             if (file.canPrint) PageButton(Nadi2Icons.Printer, stringResource(Res.string.page_print), file.ready, onClick = file::print)
             if (file.makesPdf) PageButton(Nadi2Icons.FileDown, stringResource(Res.string.page_pdf), file.ready && !file.making, onClick = file::savePdf)
             PageButton(Nadi2Icons.Download, stringResource(Res.string.page_download), file.ready, onClick = file::save)
@@ -136,6 +137,7 @@ internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
     val pdf = stringResource(Res.string.page_pdf)
     val print = stringResource(Res.string.page_print)
     val reload = stringResource(Res.string.page_reload)
+    val pin = pagePinAction(host, onNotice)
     var anchor by remember { mutableStateOf(Rect.Zero) }
     TopBar(
         hairline = true,
@@ -150,6 +152,7 @@ internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
                         MenuRequest(
                             title = more,
                             items = listOfNotNull(
+                                pin?.let { MenuItem(it.label, it.icon, onClick = it.onClick) },
                                 MenuItem(pdf, Nadi2Icons.FileDown, onClick = file::savePdf).takeIf { file.ready && file.makesPdf && !file.making },
                                 MenuItem(print, Nadi2Icons.Printer, onClick = file::print).takeIf { file.ready && file.canPrint },
                                 MenuItem(download, Nadi2Icons.Download, onClick = file::save).takeIf { file.ready },

@@ -59,6 +59,7 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.currentClientKind
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.map
+import com.nadi2.client.data.pages.PinnedPage
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.apps.AppLogos
 import com.nadi2.client.data.apps.AppsApi
@@ -138,10 +139,10 @@ import com.nadi2.client.ui.artifacts.PhoneArtifactsContent
 import com.nadi2.client.ui.artifacts.PhoneBotArtifactsPage
 import com.nadi2.client.ui.cards.CardPlace
 import com.nadi2.client.ui.cards.NewRoutine
-import com.nadi2.client.ui.components.LocalMenuHost
 import com.nadi2.client.ui.chat.LocalMarkHost
 import com.nadi2.client.ui.chat.MarkHost
 import com.nadi2.client.ui.chat.MarkPictureLayer
+import com.nadi2.client.ui.components.LocalMenuHost
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.components.Nadi2IconButton
@@ -167,9 +168,11 @@ import com.nadi2.client.ui.pages.LayersOverNativeViews
 import com.nadi2.client.ui.pages.LocalAllPagePreviews
 import com.nadi2.client.ui.pages.LocalPageHost
 import com.nadi2.client.ui.pages.PageHost
+import com.nadi2.client.ui.pages.PagePins
 import com.nadi2.client.ui.pages.PagePreviews
 import com.nadi2.client.ui.pages.PageReads
 import com.nadi2.client.ui.pages.PageRequest
+import com.nadi2.client.ui.pages.PinnedPagesSection
 import com.nadi2.client.ui.pages.rememberHiddenWebs
 import com.nadi2.client.ui.pages.rememberPagePreviewRenderer
 import com.nadi2.client.ui.photo.BotPhotos
@@ -343,10 +346,10 @@ private fun OrganizationHome(
         onDispose { if (session.state.value !is SessionState.SignedIn) chatFiles?.clear() }
     }
     val viewer = remember(signedIn) { ImageViewerHost() }
+    val marking = remember(signedIn) { MarkHost() }
     val videos = remember(signedIn) { VideoHost() }
     val pageReads = remember(signedIn) { PageReads { request -> readPage(session.appTransport { request.spaceId }, request.pageId) } }
     val pages = remember(pageReads) { PageHost(pageReads) }
-    val marking = remember(signedIn) { MarkHost() }
     val previewRenderer = rememberPagePreviewRenderer()
     val pagePreviews = remember(pageReads, previewRenderer) { previewRenderer?.let { PagePreviews(pageReads, it) } }
     val webs = rememberHiddenWebs()
@@ -372,10 +375,10 @@ private fun OrganizationHome(
         LocalBotPhotos provides photos,
         LocalChatFiles provides chatFiles,
         LocalImageViewerHost provides viewer,
+        LocalMarkHost provides marking,
         LocalVideoHost provides videos,
         LocalPageHost provides pages,
         LocalAllPagePreviews provides pagePreviews,
-        LocalMarkHost provides marking,
         LocalMessageDrawings provides drawings,
         LocalMenuHost provides menus,
         LocalProviderConnect provides connect,
@@ -393,10 +396,10 @@ private fun OrganizationHome(
             }
             if (pages.fullSize) FullSizePage(pages)
             ImageViewerLayer(viewer)
+            MarkPictureLayer(marking)
             VideoLayer(videos)
             MenuLayer(menus)
             if (covered) CoversNativeViews()
-            MarkPictureLayer(marking)
         }
     }
 }
@@ -1000,6 +1003,16 @@ private fun HomeContent(
         pages?.fullSize = wide && openChat == null
         if (linked.chat != null || wide) pageToOpen = null
     }
+    val pins = remember(session, ServerRoute.SIDEBAR_PINS in routes && canReadPages) {
+        if (ServerRoute.SIDEBAR_PINS in routes && canReadPages) PagePins({ space -> session.appTransport { space } }, scope) else null
+    }
+    SideEffect { pages?.pins = pins }
+    val openPinned: (PinnedPage, String) -> Unit = { page, spaceId ->
+        val row = page.groupId?.let { state.list.row(ChatRow.Kind.GROUP, it) } ?: page.botId?.let { state.list.row(ChatRow.Kind.BOT, it) }
+        if (row != null) openRow(row) else if (!wide) openChat = null
+        pageToOpen = LinkedPage(PageRequest(page.id, page.title, spaceId), row?.key)
+    }
+    val listFeatures = features.list + listOfNotNull(pins?.let { kept -> ListFeature("pinned-pages") { spaceId -> if (spaceId != null) PinnedPagesSection(kept, spaceId) { openPinned(it, spaceId) } } })
     val linkedPageAlone = !wide && pageToOpen?.chat == null && pageToOpen != null && pages?.request == pageToOpen?.page
     fun showPlace(place: AppPlace) {
         uncover()
@@ -1442,7 +1455,7 @@ private fun HomeContent(
                                         onArchived = { onArchived(it.id) },
                                         onCleared = onCleared,
                                         onDelete = { deleting = it },
-                                        features = features.list,
+                                        features = listFeatures,
                                         banner = banner,
                                         bottom = firstSteps,
                                     )
@@ -1538,7 +1551,7 @@ private fun HomeContent(
                             onArchived = { onArchived(it.id) },
                             onCleared = onCleared,
                             onDelete = { deleting = it },
-                            features = features.list,
+                            features = listFeatures,
                             banner = banner,
                             bottom = firstSteps,
                         )
