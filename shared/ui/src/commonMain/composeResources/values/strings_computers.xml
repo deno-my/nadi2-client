@@ -11,8 +11,8 @@
     <string name="computers_warning_screenshots">Screenshots of the apps a bot uses are sent to Nadi Bot.</string>
     <string name="computers_warning_off">You can turn it off at any time.</string>
     <string name="computers_warning_accept">I understand the risks</string>
-    <string name="computers_asks">%1$s wants to use this computer. If you allow it, all your bots can use it.</string>
-    <string name="computers_asks_unknown">A bot wants to use this computer. If you allow it, all your bots can use it.</string>
+    <string name="computers_asks">%1$s wants to use this computer. If you allow it, your other bots may use it too.</string>
+    <string name="computers_asks_unknown">A bot wants to use this computer. If you allow it, your other bots may use it too.</string>
     <string name="computers_asks_off">If you cancel, bots can’t ask again. You can change this at any time in Settings, Computers.</string>
     <string name="computers_warning_allow">Allow</string>
     <string name="computers_permissions">Mac permissions</string>

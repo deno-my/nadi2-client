@@ -383,7 +383,7 @@ class ComputersUiTest {
     // A bot asks.
 
     private val rexi = ComputerAsker("rexi", "Rexi", "#8B5CF6")
-    private val asks = "Rexi wants to use this computer. If you allow it, all your bots can use it."
+    private val asks = "Rexi wants to use this computer. If you allow it, your other bots may use it too."
     private val cancelLine = "If you cancel, bots can’t ask again. You can change this at any time in Settings, Computers."
     private val title = "Let bots use this computer?"
 
@@ -449,7 +449,7 @@ class ComputersUiTest {
     fun aBotTheAppDoesNotKnowIsABot() {
         val computer = FakeComputer().apply { asks("elsewhere") }
         asked(computer, ComputerAsker()) {
-            onNodeWithText("A bot wants to use this computer. If you allow it, all your bots can use it.").assertExists()
+            onNodeWithText("A bot wants to use this computer. If you allow it, your other bots may use it too.").assertExists()
         }
     }
 
@@ -457,7 +457,7 @@ class ComputersUiTest {
     fun inMalay() {
         val computer = FakeComputer().apply { asks() }
         asked(computer, language = "ms") {
-            onNodeWithText("Rexi mahu menggunakan komputer ini. Jika dibenarkan, semua bot anda boleh menggunakannya.").assertExists()
+            onNodeWithText("Rexi mahu menggunakan komputer ini. Jika dibenarkan, bot anda yang lain juga mungkin boleh menggunakannya.").assertExists()
             onNodeWithText("Jika anda membatalkannya, bot tidak boleh meminta lagi. Anda boleh mengubahnya pada bila-bila masa dalam Tetapan, Komputer.").assertExists()
             onNodeWithText("Benarkan").assertIsNotEnabled()
         }
@@ -536,11 +536,11 @@ class ComputersUiTest {
         val computer = FakeComputer()
         home(computer) {
             computer.asks("a")
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Writer wants to use this computer. If you allow it, all your bots can use it.").fetchSemanticsNodes().isNotEmpty() }
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Writer wants to use this computer. If you allow it, your other bots may use it too.").fetchSemanticsNodes().isNotEmpty() }
             onNodeWithText("Cancel").performClick()
             assertEquals(listOf("refuse 1"), computer.did)
             computer.asks("not-in-the-list", id = 2)
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("A bot wants to use this computer. If you allow it, all your bots can use it.").fetchSemanticsNodes().isNotEmpty() }
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("A bot wants to use this computer. If you allow it, your other bots may use it too.").fetchSemanticsNodes().isNotEmpty() }
         }
         // Also where the server has no Computers page.
         home(computer, ServerRoute.entries - ServerRoute.PAIR_COMPUTER) {
