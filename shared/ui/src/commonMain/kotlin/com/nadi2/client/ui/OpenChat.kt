@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.core.getOrNull
+import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.auth.SessionManager
@@ -76,6 +77,7 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_model
 import com.nadi2.client.ui.speech.Dictation
 import com.nadi2.client.ui.speech.LocalSpeechSpeed
+import com.nadi2.client.ui.speech.LocalSystemSpeech
 import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.speech.ReadAloud
 import com.nadi2.client.ui.speech.ReadNewReplies
@@ -439,18 +441,20 @@ private fun WithBotModels(
     )
 }
 
-/** Types what the person says in the chat, where the server transcribes and this device records. */
+/** Types what the person says in the chat, where the system writes it down, or the server does and this device records. */
 @Composable
 private fun rememberDictation(session: SessionManager, routes: Set<ServerRoute>, scope: CoroutineScope, row: ChatRow): Dictation? {
-    if (!recordingAvailable || ServerRoute.TRANSCRIBE !in routes) return null
+    val speech = LocalSystemSpeech.current
+    val transcribes = recordingAvailable && ServerRoute.TRANSCRIBE in routes
+    if (speech == null && !transcribes) return null
     val language by rememberUpdatedState(LocalAppLanguage.current)
     val recorder = LocalVoiceRecorder.current
-    val dictation = remember(row.key) {
+    val dictation = remember(row.key, transcribes, speech) {
         val transport = session.appTransport { row.spaceId }
         val voice = VoiceApi(transport)
         Dictation(
-            scope, ready = { voice.settings().map { it.transcribe } }, consent = { session.consent.check(transport, row.spaceId, "POST", "/voice/transcribe", JsonObject(emptyMap())) },
-            transcribe = { voice.transcribe(it, language.substringBefore('-')) }, recorder,
+            scope, ready = { if (transcribes) voice.settings().map { it.transcribe } else Nadi2Result.Success(false) }, consent = { session.consent.check(transport, row.spaceId, "POST", "/voice/transcribe", JsonObject(emptyMap())) },
+            transcribe = { voice.transcribe(it, language.substringBefore('-')) }, recorder, speech, { language },
         )
     }
     DisposableEffect(dictation) { onDispose { dictation.leave() } }

@@ -52,12 +52,19 @@ sealed interface DictationProblem {
     /** The microphone could not be opened. */
     data object NoMicrophone : DictationProblem
 
+    /** The system's own recognition is refused, and nothing else transcribes. */
+    data object SpeechNotAllowed : DictationProblem
+
     data object NothingHeard : DictationProblem
 
     data class Refused(val error: Nadi2Error) : DictationProblem
 }
 
-/** Types what the person says into the message box: a tap listens, another one writes the words. Used from the main thread. */
+/**
+ * Types what the person says into the message box: a tap listens, another one writes the words. The [system]
+ * writes them down itself where it can; else what is said is recorded, and the server transcribes it. Used
+ * from the main thread.
+ */
 @Stable
 class Dictation(
     private val scope: CoroutineScope,
@@ -67,6 +74,9 @@ class Dictation(
     private val consent: suspend () -> Nadi2Error?,
     private val transcribe: suspend (VoiceRecording) -> Nadi2Result<String>,
     private val recorder: VoiceRecorder = systemRecorder(),
+    private val system: SystemSpeech? = null,
+    /** What the person speaks to the [system]. */
+    private val language: () -> String = { "en" },
 ) {
     enum class Status { IDLE, STARTING, LISTENING, TRANSCRIBING }
 
@@ -103,9 +113,31 @@ class Dictation(
     }
 
     private suspend fun listen(stopped: CompletableDeferred<Unit>, onWords: (String) -> Unit): DictationProblem? {
+        val heard = system?.listen(language(), stopped) { level -> show(level, stopped) } ?: return record(stopped, onWords, otherwise = DictationProblem.NoVoice)
+        val words = heard.words.trim()
+        val problem = when (heard.problem) {
+            null -> DictationProblem.NothingHeard
+            SpeechProblem.MICROPHONE_REFUSED -> DictationProblem.NotAllowed
+            SpeechProblem.NO_MICROPHONE -> DictationProblem.NoMicrophone
+            SpeechProblem.SPEECH_REFUSED, SpeechProblem.UNAVAILABLE -> if (stopped.isCompleted) {
+                DictationProblem.NothingHeard
+            } else {
+                // The recording goes on from what was understood until then.
+                status = Status.STARTING
+                val otherwise = if (heard.problem == SpeechProblem.SPEECH_REFUSED) DictationProblem.SpeechNotAllowed else DictationProblem.NoVoice
+                record(stopped, { onWords(if (words.isEmpty()) it else "$words ${it.trim()}") }, otherwise) ?: return null
+            }
+        }
+        if (words.isEmpty()) return problem
+        onWords(words)
+        return null
+    }
+
+    /** [otherwise] is what is wrong where the server does not transcribe. */
+    private suspend fun record(stopped: CompletableDeferred<Unit>, onWords: (String) -> Unit, otherwise: DictationProblem): DictationProblem? {
         when (val answer = ready()) {
             is Nadi2Result.Failure -> return DictationProblem.Refused(answer.error)
-            is Nadi2Result.Success -> if (!answer.value) return DictationProblem.NoVoice
+            is Nadi2Result.Success -> if (!answer.value) return otherwise
         }
         consent()?.let { return DictationProblem.Refused(it) }
         if (!recorder.allowed()) return DictationProblem.NotAllowed
@@ -113,10 +145,7 @@ class Dictation(
         var loudest = 0f
         val recording = recorder.record(stopped) { level ->
             loudest = maxOf(loudest, level)
-            scope.launch {
-                levels += level
-                if (levels.size > MAX_LEVELS) levels.removeAt(0)
-            }
+            show(level, stopped)
         } ?: return DictationProblem.NoMicrophone
         // Silence is not sent.
         if (loudest == 0f) return DictationProblem.NothingHeard
@@ -124,6 +153,16 @@ class Dictation(
         return when (val words = transcribe(recording)) {
             is Nadi2Result.Failure -> DictationProblem.Refused(words.error)
             is Nadi2Result.Success -> if (words.value.isBlank()) DictationProblem.NothingHeard else null.also { onWords(words.value) }
+        }
+    }
+
+    /** The first level says that the microphone is open. */
+    private fun show(level: Float, of: CompletableDeferred<Unit>) {
+        scope.launch {
+            if (stop !== of || !active) return@launch
+            if (status == Status.STARTING && !of.isCompleted) status = Status.LISTENING
+            levels += level
+            if (levels.size > MAX_LEVELS) levels.removeAt(0)
         }
     }
 
@@ -137,6 +176,7 @@ class Dictation(
             }
             Status.LISTENING, Status.TRANSCRIBING -> {
                 then = next
+                status = Status.TRANSCRIBING
                 stop.complete(Unit)
             }
         }

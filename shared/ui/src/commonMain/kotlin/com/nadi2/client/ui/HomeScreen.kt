@@ -165,6 +165,7 @@ import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.TextSelecting
 import com.nadi2.client.ui.components.endsTextSelection
 import com.nadi2.client.ui.computers.BotComputers
+import com.nadi2.client.ui.computers.ComputerAppRequests
 import com.nadi2.client.ui.computers.ComputerAsker
 import com.nadi2.client.ui.computers.ComputerProfileRow
 import com.nadi2.client.ui.computers.ComputersArea
@@ -211,6 +212,7 @@ import com.nadi2.client.ui.spaces.JoinQuestion
 import com.nadi2.client.ui.spaces.Organizations
 import com.nadi2.client.ui.spaces.SwitchFailed
 import com.nadi2.client.ui.speech.LocalSpeechSpeed
+import com.nadi2.client.ui.speech.LocalSystemSpeech
 import com.nadi2.client.ui.speech.SpeechSpeed
 import com.nadi2.client.ui.templates.BotTemplatesFlow
 import com.nadi2.client.ui.templates.BotTemplatesViewModel
@@ -1255,6 +1257,8 @@ private fun HomeContent(
             }
         }
     }
+    // What the open chat's bot asks of this Mac's own apps.
+    ComputerAppRequests(session, store, routes, notifications.appActive, openBot = openChat?.takeIf { it.kind == ChatRow.Kind.BOT && destination == Destination.CHATS })
     // The first things to do in a new account, read again as the person moves about.
     val started = remember(signedIn, account.id) { account.id?.let { GetStarted(preferences, it) { session.appTransport().checklist() } } }
     LaunchedEffect(started, routes, destination, openChat?.key, newBot, profileBot) { if (ServerRoute.CHECKLIST in routes) started?.refresh() }
@@ -1319,7 +1323,8 @@ private fun HomeContent(
     // Also where the server has no Computers page: a bot that reaches this Mac can still ask.
     val deviceSettings = rememberDeviceSettings(session, routes) { spaceNow()?.spaceId }
     val pairs = ServerRoute.PAIR_COMPUTER in routes
-    val computers = remember(computer, deviceSettings, pairs) { if (computer == null && deviceSettings == null) null else ComputersArea(computer, deviceSettings, pairs) }
+    val appsServed = ServerRoute.DEVICE_REQUESTS in routes
+    val computers = remember(computer, deviceSettings, pairs, appsServed) { if (computer == null && deviceSettings == null) null else ComputersArea(computer, deviceSettings, pairs, appsServed) }
     val desktopSettings = Nadi2Theme.isDesktop
     val settingsAreas = rememberSettingsAreas(
         session, store, preferences, routes, accountModel, computers, features.settings,
@@ -1697,7 +1702,7 @@ private fun HomeContent(
         ),
         goToBot,
     )
-    if (shortcutsOpen) ShortcutsDialog(dictates = ServerRoute.TRANSCRIBE in routes, picksModel = settingsState.chat.modelPicker, onDismiss = { shortcutsOpen = false })
+    if (shortcutsOpen) ShortcutsDialog(dictates = ServerRoute.TRANSCRIBE in routes || LocalSystemSpeech.current != null, picksModel = settingsState.chat.modelPicker, onDismiss = { shortcutsOpen = false })
     newQuestion?.let { ListQuestionDialog(it, store, space?.spaceId, { send -> scope.launch { send() } }, onDone = { newQuestion = null }, onArchived = {}, onCleared = {}, onSpaceMade = { made -> selectSpace(made) }) }
     SignOutQuestion(settingsModel, settingsState)
     // A bot the chat list does not have, as one of another Space, is "A bot".
