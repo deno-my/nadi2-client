@@ -92,7 +92,8 @@ struct HomeBotsProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> HomeBotsEntry { example(context.family) }
 
     func snapshot(for configuration: HomeBotsIntent, in context: Context) async -> HomeBotsEntry {
-        context.isPreview ? example(context.family) : entries(configuration, context.family)[0]
+        let now = entries(configuration, context.family)[0]
+        return context.isPreview && now.bots.isEmpty ? example(context.family) : now
     }
 
     func timeline(for configuration: HomeBotsIntent, in context: Context) async -> Timeline<HomeBotsEntry> {
@@ -119,7 +120,7 @@ struct HomeBotsProvider: AppIntentTimelineProvider {
         }
     }
 
-    /// What the widget gallery shows: made-up bots, never the person's own.
+    /// What the widget gallery shows while there are no bots of the person's own.
     private func example(_ family: WidgetFamily) -> HomeBotsEntry {
         let words = Words(HomeShelf.load()?.language)
         func bot(_ name: String, _ line: String, _ doing: HomeShelf.Doing) -> HomeShelf.Bot {
@@ -208,7 +209,7 @@ struct HomeBotsView: View {
                 if let line = bot?.line, !line.isEmpty { Text(line).font(.system(size: 14)).foregroundStyle(Paint.muted) }
             }
             .lineLimit(1)
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
             switch doing(bot) {
             case .unread:
                 Circle().fill(Paint.unread).frame(width: 9, height: 9).accessibilityLabel(words("Unread"))
@@ -227,7 +228,7 @@ struct HomeBotsView: View {
                 Text(bot?.name ?? words("Unavailable bot")).font(.headline).lineLimit(1)
                 Text(status(bot)).font(.subheadline).opacity(0.85).lineLimit(1)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .widgetAccentable()
         .accessibilityElement(children: .combine)
@@ -276,8 +277,9 @@ private typealias Work = WorkActivityAttributes.ContentState
 struct WorkLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkActivityAttributes.self) { context in
-            WorkCardView(state: context.state, rows: 4)
-                .padding(16)
+            WorkCardView(state: context.state)
+                .padding(.horizontal, 16)
+                .padding(.vertical, context.state.count == 1 ? 16 : 13)
                 .activityBackgroundTint(Paint.liveCard)
                 .activitySystemActionForegroundColor(.white)
                 .widgetURL(context.state.rows.first?.link)
@@ -286,9 +288,13 @@ struct WorkLiveActivity: Widget {
             let shelf = HomeShelf.load()
             let words = Words(shelf?.language)
             return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    if state.count > 1 { WorkCount(state: state, words: words).padding(.leading, 6) }
+                }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 14) {
-                        WorkCardView(state: state, rows: 3)
+                        // The camera takes the room of the third row.
+                        WorkCardView(state: state, counted: false, rows: 2)
                         if state.count == 1, let row = state.rows.first, row.status == .waiting, let link = row.link {
                             Link(destination: link) {
                                 Text(words("Open chat")).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
@@ -325,10 +331,24 @@ struct WorkLiveActivity: Widget {
     }
 }
 
+private struct WorkCount: View {
+    let state: Work
+    let words: Words
+
+    var body: some View {
+        HStack(spacing: 8) {
+            AppMark(side: 18)
+            Text(words("%@ bots", state.count.formatted())).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+        }
+    }
+}
+
 private struct WorkCardView: View {
     let state: Work
-    /// The most rows there is room for.
-    let rows: Int
+    /// Whether it says how many bots there are, above the rows.
+    var counted = true
+    /// iOS cuts a card off at 160 points, which three rows with their words just fill.
+    var rows = 3
 
     var body: some View {
         let shelf = HomeShelf.load()
@@ -338,19 +358,15 @@ private struct WorkCardView: View {
                 picture(row, shelf, side: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        title(row)
-                        Spacer(minLength: 8)
+                        title(row).frame(maxWidth: .infinity, alignment: .leading)
                         status(row, words)
                     }
                     if !row.line.isEmpty { line(row, size: 15).lineLimit(2) }
                 }
             }
         } else {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    AppMark(side: 20)
-                    Text(words("%@ bots", state.count.formatted())).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                }
+            VStack(alignment: .leading, spacing: 6) {
+                if counted { WorkCount(state: state, words: words) }
                 ForEach(Array(state.rows.prefix(rows).enumerated()), id: \.offset) { _, row in
                     if let link = row.link { Link(destination: link) { small(row, shelf, words) } } else { small(row, shelf, words) }
                 }
@@ -365,7 +381,7 @@ private struct WorkCardView: View {
                 title(row)
                 if !row.line.isEmpty { line(row, size: 12).lineLimit(1) }
             }
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
             status(row, words)
         }
     }
@@ -454,8 +470,9 @@ private struct VoiceCardView: View {
         HStack(spacing: 12) {
             BotPicture(bot: shelf?.bot(attributes.botId), side: 44, doing: state.status == .working ? .working : .quiet, edge: Paint.liveCard)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text(attributes.botName).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                HStack(spacing: 6) {
+                    // The two buttons leave little room for a long name.
+                    Text(attributes.botName).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
                     Text(heading(words)).font(.system(size: 14, weight: .semibold)).foregroundStyle(tint).fixedSize()
                 }
                 if state.status == .listening {
@@ -465,7 +482,7 @@ private struct VoiceCardView: View {
                     if !state.reason.isEmpty { Text(state.reason).font(.system(size: 12)).foregroundStyle(Paint.liveMuted).lineLimit(2) }
                 }
             }
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if state.status == .listening || state.status == .failed {
                 Button(intent: CancelVoiceMessageIntent(activity: activity)) {
                     round("xmark", ink: .white, fill: Paint.liveFill)

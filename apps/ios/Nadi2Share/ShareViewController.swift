@@ -193,7 +193,7 @@ private struct ShareSheet: View {
                 Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Paint.ink).lineLimit(shared.files.isEmpty ? 2 : 1).truncationMode(.middle)
                 if shared.size > 0 { Text(Int64(shared.size).formatted(.byteCount(style: .file))).font(.system(size: 14)).foregroundStyle(Paint.muted) }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
     }
@@ -262,8 +262,7 @@ private struct ShareSheet: View {
         Button { onPick(bot) } label: {
             HStack(spacing: 12) {
                 picture(bot)
-                Text(bot.name).font(.system(size: 17)).foregroundStyle(Paint.ink).lineLimit(1)
-                Spacer(minLength: 8)
+                Text(bot.name).font(.system(size: 17)).foregroundStyle(Paint.ink).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 state(bot)
             }
             .padding(.horizontal, 16)
