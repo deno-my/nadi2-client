@@ -565,6 +565,15 @@ fun main(args: Array<String>) {
             if (!phone) computerShots { screen, malay, computer, interact ->
                 shot(screen, ready = inSettings, interact = interact) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
             }
+            if (!phone) macAppsShots { screen, malay, computer, interact ->
+                shot(screen, ready = inSettings, setup = { server.computers.shown = true }, interact = interact) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
+            }
+            if (!phone) appQuestionShots { screen, malay, computer ->
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = ASKING_CHAT.json() }, interact = { it.settle(millis = 1_200) }) {
+                    val asked: @Composable () -> Unit = { WithComputer(computer) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } }
+                    if (malay) InMalay(asked) else asked()
+                }
+            }
             if (!phone) botAsksShots { screen, name, malay, interact ->
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
                     server.thread = ASKING_CHAT.json()
