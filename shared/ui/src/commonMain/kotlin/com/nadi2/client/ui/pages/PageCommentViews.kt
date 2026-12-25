@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -35,13 +37,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.pages.PageComment
+import com.nadi2.client.data.pages.PageMessageReader
 import com.nadi2.client.data.pages.RevisionStatus
 import com.nadi2.client.data.pages.commentActions
 import com.nadi2.client.ui.RetryLine
@@ -60,14 +66,14 @@ import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.components.SendButton
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.chat_remove_quote
 import com.nadi2.client.ui.resources.page_comments
-import com.nadi2.client.ui.resources.page_comments_about
 import com.nadi2.client.ui.resources.page_comments_ask
 import com.nadi2.client.ui.resources.page_comments_cancelled
+import com.nadi2.client.ui.resources.page_comments_choose
 import com.nadi2.client.ui.resources.page_comments_deleted
 import com.nadi2.client.ui.resources.page_comments_done
 import com.nadi2.client.ui.resources.page_comments_draft_failed
-import com.nadi2.client.ui.resources.page_comments_drop
 import com.nadi2.client.ui.resources.page_comments_earlier
 import com.nadi2.client.ui.resources.page_comments_none
 import com.nadi2.client.ui.resources.page_comments_older
@@ -82,8 +88,9 @@ import com.nadi2.client.ui.resources.page_comments_ready
 import com.nadi2.client.ui.resources.page_comments_reopen
 import com.nadi2.client.ui.resources.page_comments_resolve
 import com.nadi2.client.ui.resources.page_comments_resolved
+import com.nadi2.client.ui.resources.page_comments_section
+import com.nadi2.client.ui.resources.page_comments_section_name
 import com.nadi2.client.ui.resources.page_comments_send
-import com.nadi2.client.ui.resources.page_comments_whole
 import com.nadi2.client.ui.resources.page_comments_write
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -171,7 +178,6 @@ private fun CommentRow(comment: PageComment, comments: PageCommentsModel) {
     val name = comment.author ?: stringResource(Res.string.page_comments_deleted)
     val (quoted, said) = comment.parts
     val busy = comments.busyWith != null
-    val whole = stringResource(Res.string.page_comments_whole)
     Row(Modifier.fillMaxWidth().alpha(if (comment.resolved) 0.6f else 1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PersonAvatar(comment.author ?: "?", if (desktop) 26.dp else 32.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -179,8 +185,9 @@ private fun CommentRow(comment: PageComment, comments: PageCommentsModel) {
                 Text(name, Modifier.weight(1f, fill = false), color = colors.foreground, style = (if (desktop) type.control else type.secondary).copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(rowTime(comment.createdAt), color = colors.mutedForeground, style = type.caption, maxLines = 1)
             }
-            (quoted ?: comment.section.takeIf { it != whole })?.let { QuotedWords(it) }
+            quoted?.let { QuotedWords(it) }
             Text(said, color = colors.foreground, style = if (desktop) type.control else type.body)
+            Text(comment.section, color = colors.mutedForeground, style = type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val state = when {
                 comment.resolved -> stringResource(Res.string.page_comments_resolved)
                 comment.revision?.status == RevisionStatus.PUBLISHED -> stringResource(Res.string.page_comments_done, comment.revision?.resultVersion ?: comment.version + 1)
@@ -217,42 +224,57 @@ private fun WriteComment(comments: PageCommentsModel) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     val desktop = Nadi2Theme.isDesktop
-    val whole = stringResource(Res.string.page_comments_whole)
     val passage = comments.passage
     if (passage != null) {
         Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            QuotedWords(passage, Modifier.weight(1f))
-            Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.page_comments_drop), { comments.about(null) }, tint = colors.mutedForeground, iconSize = 13.dp, size = if (desktop) 24.dp else 40.dp, square = desktop)
+            QuotedWords(passage.text, Modifier.weight(1f))
+            Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.chat_remove_quote), comments::dropPassage, tint = colors.mutedForeground, iconSize = 13.dp, size = if (desktop) 24.dp else 40.dp, square = desktop, enabled = !comments.sending)
         }
+    } else if (comments.sections.isNotEmpty()) {
+        ChooseSection(comments)
     } else {
-        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(Res.string.page_comments_about), color = colors.mutedForeground, style = type.caption)
-            var choosing by remember { mutableStateOf(false) }
-            Box {
-                Row(
-                    Modifier.clip(RoundedCornerShape(6.dp)).background(colors.secondary).clickable(enabled = comments.sections.isNotEmpty(), role = Role.DropdownList) { choosing = true }
-                        .padding(horizontal = 8.dp, vertical = if (desktop) 3.dp else 7.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(comments.section?.name ?: whole, Modifier.weight(1f, fill = false), color = colors.foreground, style = type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (comments.sections.isNotEmpty()) Nadi2Icon(Nadi2Icons.ChevronDown, 11.dp, colors.mutedForeground)
-                }
-                Nadi2Dropdown(choosing, { choosing = false }) {
-                    DropdownChoice(whole, checked = comments.section == null, picks = true) {
-                        choosing = false
-                        comments.about(null)
+        Nadi2TextField(
+            comments.sectionName, stringResource(Res.string.page_comments_section_name), Modifier.padding(bottom = 8.dp), enabled = !comments.sending,
+            inputTransformation = InputTransformation.maxLength(PageMessageReader.MAX_SECTION),
+        )
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+        Nadi2TextField(comments.text, stringResource(Res.string.page_comments_write), Modifier.weight(1f), singleLine = false)
+        SendButton(Nadi2Icons.ArrowUp, stringResource(Res.string.page_comments_send), comments::send, enabled = comments.canSend)
+    }
+}
+
+/** What a comment is about, chosen from the page's sections. None is until the person does. */
+@Composable
+private fun ChooseSection(comments: PageCommentsModel) {
+    val colors = Nadi2Theme.colors
+    val type = Nadi2Theme.type
+    val desktop = Nadi2Theme.isDesktop
+    val label = stringResource(Res.string.page_comments_section)
+    val chosen = comments.chosen
+    val shown = chosen?.label ?: stringResource(Res.string.page_comments_choose)
+    var choosing by remember { mutableStateOf(false) }
+    Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, Modifier.clearAndSetSemantics {}, color = colors.mutedForeground, style = type.caption)
+        Box {
+            Row(
+                Modifier.clip(RoundedCornerShape(6.dp)).background(colors.secondary).clickable(enabled = !comments.sending, role = Role.DropdownList) { choosing = true }
+                    .semantics {
+                        contentDescription = label
+                        stateDescription = shown
                     }
-                    for (section in comments.sections) DropdownChoice(section.name, checked = section == comments.section, picks = true) {
-                        choosing = false
-                        comments.about(section)
-                    }
+                    .padding(horizontal = 8.dp, vertical = if (desktop) 3.dp else 7.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(shown, Modifier.weight(1f, fill = false), color = if (chosen == null) colors.mutedForeground else colors.foreground, style = type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Nadi2Icon(Nadi2Icons.ChevronDown, 11.dp, colors.mutedForeground)
+            }
+            Nadi2Dropdown(choosing, { choosing = false }) {
+                for (choice in comments.choices) DropdownChoice(choice.label, checked = choice == chosen, picks = true) {
+                    choosing = false
+                    comments.choose(choice.section)
                 }
             }
         }
-    }
-    val ready = comments.text.text.isNotBlank() && !comments.sending
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-        Nadi2TextField(comments.text, stringResource(Res.string.page_comments_write), Modifier.weight(1f), singleLine = false)
-        SendButton(Nadi2Icons.ArrowUp, stringResource(Res.string.page_comments_send), { comments.send(whole) }, enabled = ready)
     }
 }

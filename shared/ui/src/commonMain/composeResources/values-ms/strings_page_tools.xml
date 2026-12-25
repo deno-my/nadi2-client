@@ -57,11 +57,11 @@
     <string name="page_comments_done">Diterbitkan dalam versi %1$d</string>
     <string name="page_comments_draft_failed">Bot tidak dapat membuat versi baharu</string>
     <string name="page_comments_cancelled">Permintaan dibatalkan</string>
-    <string name="page_comments_about">Tentang</string>
-    <string name="page_comments_whole">Seluruh halaman</string>
+    <string name="page_comments_section">Bahagian</string>
+    <string name="page_comments_choose">Pilih bahagian</string>
+    <string name="page_comments_section_name">Nama bahagian</string>
     <string name="page_comments_write">Tulis komen</string>
     <string name="page_comments_send">Hantar komen</string>
-    <string name="page_comments_drop">Komen tentang seluruh halaman</string>
     <string name="page_comments_problem_read">Komen tidak dapat dimuatkan.</string>
     <string name="page_comments_problem_send">Komen tidak dapat dihantar. Cuba lagi.</string>
     <string name="page_comments_problem_resolve">Komen tidak dapat diubah. Cuba lagi.</string>

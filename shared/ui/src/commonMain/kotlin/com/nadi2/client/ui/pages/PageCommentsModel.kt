@@ -14,7 +14,9 @@ import com.nadi2.client.data.pages.PageReviewsApi
 import com.nadi2.client.data.pages.PageSection
 import com.nadi2.client.data.pages.ReviewStanding
 import com.nadi2.client.data.pages.RevisionStatus
+import com.nadi2.client.data.pages.SectionChoice
 import com.nadi2.client.data.pages.commentActions
+import com.nadi2.client.data.pages.sectionChoices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -59,31 +61,54 @@ internal class PageCommentsModel(
 
     val text = TextFieldState()
 
-    /** What the next comment is about; null for the whole page. */
-    var section: PageSection? by mutableStateOf(null)
+    /** The words in the page the next comment is about, which bring their section with them. */
+    var passage: PagePassage? by mutableStateOf(null)
         private set
 
-    /** The words in the page it is about. */
-    var passage: String? by mutableStateOf(null)
-        private set
+    /** The page's sections, one of which is chosen for a comment on no words in particular. */
     var sections: List<PageSection> by mutableStateOf(emptyList())
+    val choices: List<SectionChoice> get() = sectionChoices(sections)
+    private var picked: PageSection? by mutableStateOf(null)
+
+    /** The chosen section, while the page still has it. */
+    val chosen: SectionChoice? get() = choices.firstOrNull { it.section == picked }
+
+    /** What the person calls the section, on a page that names none. */
+    val sectionName = TextFieldState()
+
+    /** Where the next comment goes; null until that is known. */
+    private val section: PageSection?
+        get() = passage?.section ?: if (sections.isNotEmpty()) chosen?.section else sectionName.text.trim().toString().ifEmpty { null }?.let { PageSection(it) }
+
+    val canSend: Boolean get() = !sending && section != null && text.text.isNotBlank() && body().length <= PageComment.MAX_BODY
 
     /** How many comments wait. */
     val waiting: Int get() = items?.count { !it.resolved } ?: knownCount ?: 0
 
-    private var submission: Pair<Triple<String, PageSection?, String?>, String>? = null
+    private var submission: Pair<Pair<PageSection, String>, String>? = null
     private var watching: Job? = null
     private var reading: Job? = null
 
-    fun about(section: PageSection?) {
-        this.section = section
-        passage = null
+    fun choose(section: PageSection) {
+        picked = section
     }
 
     fun about(passage: PagePassage) {
-        section = passage.section
-        this.passage = passage.text
+        noSection()
+        this.passage = passage
     }
+
+    /** Lets go of the words. Their section goes with them, and one is chosen anew. */
+    fun dropPassage() {
+        passage = null
+    }
+
+    private fun noSection() {
+        picked = null
+        sectionName.clearText()
+    }
+
+    private fun body() = PageComment.bodyOf(text.text.toString(), passage?.text)
 
     fun load() {
         reading?.cancel()
@@ -125,6 +150,8 @@ internal class PageCommentsModel(
 
     /** The list is on screen: it is read again, and followed while a bot is at work on a change. */
     fun opened() {
+        // What was chosen for a comment already sent is not taken for the next one.
+        if (text.text.isBlank()) noSection()
         askSections()
         watching?.cancel()
         watching = scope.launch {
@@ -141,24 +168,25 @@ internal class PageCommentsModel(
         watching = null
     }
 
-    /** [whole] is what a comment on no section in particular is filed under. */
-    fun send(whole: String) {
+    fun send() {
+        val about = section ?: return
+        if (!canSend) return
         val said = text.text.toString()
-        val version = standing.version
-        val body = PageComment.bodyOf(said, passage)
-        if (sending || said.isBlank() || body.length > PageComment.MAX_BODY) return
-        val written = Triple(body, section, passage)
+        val quoted = passage
+        val body = body()
+        val written = about to body
         // The same words sent again after a lost answer are the same comment.
         val id = submission?.takeIf { it.first == written }?.second ?: newNonce().also { submission = written to it }
         sending = true
         problem = null
         scope.launch {
             try {
-                when (api.comment(pageId, id, version, section ?: PageSection(whole), body)) {
+                when (api.comment(pageId, id, standing.version, about, body)) {
                     is Nadi2Result.Success -> {
                         submission = null
                         if (text.text.toString() == said) text.clearText()
-                        about(null)
+                        // The chosen section stays for another comment, as on the web.
+                        if (passage === quoted) dropPassage()
                         read()
                     }
                     is Nadi2Result.Failure -> problem = CommentProblem.SEND

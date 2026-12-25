@@ -6,8 +6,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -32,6 +37,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -254,13 +260,142 @@ class PageTalkUiTest {
             web.says(this, quote.replace(":quote", ":comment"))
             waitFor("Write a comment")
             assertTrue(shows("Walk along Armenian Street"))
+            assertFalse(shows("Section") || shows("Section name"), "the words bring their section")
             server.answers["/page-reviews/p2/comments"] = { body -> if (body.isEmpty()) 200 to """{"items":[{"id":"c1","version":3,"section":"Saturday","sectionOccurrence":0,"body":"“Walk along Armenian Street”\n\nToo hot","author":"Aina","mine":true,"createdAt":"2026-12-25T01:00:00.000Z","resolvedAt":null,"revision":null}],"nextCursor":null}""" else 200 to "{}" }
             onAllNodes(hasSetTextAction()).onLast().performTextInput("Too hot")
-            onNodeWithContentDescription("Send comment").performClick()
+            onNodeWithContentDescription("Post comment").performClick()
             waitFor("Ask bot to revise")
             val sent = server.sentTo("/page-reviews/p2/comments").single()
             assertContains(sent, """"version":3,"section":"Saturday","sectionOccurrence":0,"body":"“Walk along Armenian Street”\n\nToo hot"""")
             waitUntil(timeoutMillis = 10_000) { web.told.any { "nadi2-app:marks" in it && "Armenian" in it } }
+            assertTrue(shows("Saturday"), "the list says where it is, under the words too")
+        }
+    }
+
+    private val comments = "/page-reviews/p2/comments"
+    private val headings = """"type":"nadi2-page:sections","anchors":[{"section":"Saturday","sectionOccurrence":0},{"section":"Budget","sectionOccurrence":0},{"section":"Saturday","sectionOccurrence":1}]"""
+
+    private fun ComposeUiTest.openComments(web: FakeWeb, sections: String? = headings) {
+        sections?.let { web.says(this, it, tapped = false) }
+        onNodeWithContentDescription("Comments").performClick()
+        waitFor("Write a comment")
+    }
+
+    private fun ComposeUiTest.write(words: String) = onAllNodes(hasSetTextAction()).onLast().performTextInput(words)
+
+    private fun ComposeUiTest.post() = onNodeWithContentDescription("Post comment")
+
+    private fun ComposeUiTest.choose(section: String) {
+        onNodeWithContentDescription("Section").performClick()
+        waitFor(section)
+        onNodeWithText(section).performClick()
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.assertChosen(section: String) = onNodeWithContentDescription("Section").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, section))
+
+    /** What each comment was sent as, without the id that tells one from another. */
+    private fun FakeHome.commented() = sentTo(comments).map { it.replace(Regex("\"submissionId\":\"[^\"]+\","), "") }
+
+    @Test
+    fun aCommentIsPostedOnlyOnceASectionIsChosen() {
+        val server = server()
+        opened(server) { web ->
+            openComments(web)
+            assertChosen("Choose a section")
+            post().assertIsNotEnabled()
+            write("Too early")
+            post().assertIsNotEnabled()
+            onNodeWithContentDescription("Section").performClick()
+            waitFor("Saturday (1)")
+            assertTrue(shows("Saturday (2)") && shows("Budget"))
+            assertFalse(shows("Whole page"))
+            onNodeWithText("Saturday (2)").performClick()
+            waitForIdle()
+            assertChosen("Saturday (2)")
+            post().assertIsEnabled().performClick()
+            waitUntil(timeoutMillis = 10_000) { server.sentTo(comments).size == 1 }
+            assertEquals("""{"version":3,"section":"Saturday","sectionOccurrence":1,"body":"Too early"}""", server.commented().single())
+            // As on the web, the section stays for the next comment and the words go.
+            waitForIdle()
+            assertChosen("Saturday (2)")
+            post().assertIsNotEnabled()
+            write("And too long")
+            post().assertIsEnabled()
+        }
+    }
+
+    @Test
+    fun aSectionThePageNoLongerHasIsNotSent() = opened { web ->
+        openComments(web)
+        write("How much?")
+        choose("Budget")
+        post().assertIsEnabled()
+        web.says(this, """"type":"nadi2-page:sections","anchors":[{"section":"Saturday","sectionOccurrence":0}]""", tapped = false)
+        assertChosen("Choose a section")
+        post().assertIsNotEnabled()
+    }
+
+    @Test
+    fun aPageWithoutSectionsAsksWhatToCallIt() {
+        val server = server()
+        opened(server) { web ->
+            openComments(web, sections = null)
+            assertTrue(shows("Section name"))
+            assertFalse(shows("Choose a section"))
+            write("Too early")
+            post().assertIsNotEnabled()
+            val name = onNodeWithContentDescription("Section name")
+            name.performTextInput("  ")
+            post().assertIsNotEnabled()
+            name.performTextInput("Ferry ")
+            post().assertIsEnabled().performClick()
+            waitUntil(timeoutMillis = 10_000) { server.sentTo(comments).size == 1 }
+            assertEquals("""{"version":3,"section":"Ferry","body":"Too early"}""", server.commented().single())
+        }
+    }
+
+    @Test
+    fun droppingTheWordsLeavesNoSectionChosen() {
+        val server = server()
+        opened(server) { web ->
+            openComments(web)
+            choose("Budget")
+            web.says(this, quote.replace(":quote", ":comment"))
+            waitFor("Walk along Armenian Street")
+            write("Too hot")
+            post().assertIsEnabled()
+            onNodeWithContentDescription("Remove quote").performClick()
+            waitGone("Walk along Armenian Street")
+            assertChosen("Choose a section")
+            post().assertIsNotEnabled()
+            choose("Budget")
+            post().performClick()
+            waitUntil(timeoutMillis = 10_000) { server.sentTo(comments).size == 1 }
+            assertEquals("""{"version":3,"section":"Budget","sectionOccurrence":0,"body":"Too hot"}""", server.commented().single())
+        }
+    }
+
+    @Test
+    fun aCommentSentAgainIsTheSameOneUntilItsSectionChanges() {
+        val server = server()
+        opened(server) { web ->
+            server.answers[comments] = { body -> if (body.isEmpty()) 200 to """{"items":[],"nextCursor":null}""" else 502 to "{}" }
+            openComments(web)
+            write("Too early")
+            choose("Saturday (1)")
+            for (tries in 1..2) {
+                post().performClick()
+                waitUntil(timeoutMillis = 10_000) { server.sentTo(comments).size == tries }
+                waitUntil(timeoutMillis = 10_000) { shows("Could not send the comment. Try again.") }
+                waitForIdle()
+            }
+            choose("Saturday (2)")
+            post().performClick()
+            waitUntil(timeoutMillis = 10_000) { server.sentTo(comments).size == 3 }
+            val (first, again, other) = server.sentTo(comments)
+            assertEquals(first, again)
+            assertNotEquals(first.substringBefore(",\"version\""), other.substringBefore(",\"version\""), "about another section it is another comment")
         }
     }
 
