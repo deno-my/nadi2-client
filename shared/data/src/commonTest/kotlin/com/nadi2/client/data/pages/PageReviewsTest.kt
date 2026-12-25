@@ -39,6 +39,13 @@ class PageReviewsTest {
     }
 
     @Test
+    fun sectionsWithTheSameWordsAreNumbered() {
+        val sections = listOf(PageSection("Timeline", 0), PageSection("Budget", 0), PageSection("Timeline", 1))
+        assertEquals(sections.zip(listOf("Timeline (1)", "Budget", "Timeline (2)")) { section, label -> SectionChoice(section, label) }, sectionChoices(sections))
+        assertEquals(emptyList(), sectionChoices(emptyList()))
+    }
+
+    @Test
     fun theServerIsAskedByTheseNames() = runTest {
         val server = FakeThreadServer(this)
         val api = PageReviewsApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = server.engine))
@@ -48,13 +55,13 @@ class PageReviewsTest {
         assertEquals(SharedPage("q", "Old"), shared.items[1])
         server.json("/api/app/page-reviews/p/comments", """{"id":"c1"}""")
         api.comment("p", "s-1", 2, PageSection("Saturday", 1), "Hi")
-        api.comment("p", "s-2", 2, PageSection("Whole"), "Hi")
+        api.comment("p", "s-2", 2, PageSection("Budget"), "Hi")
         api.askRevision("p", "c1", retryOf = null)
         api.askRevision("p", "c1", retryOf = "q")
         assertEquals(
             listOf(
                 """{"submissionId":"s-1","version":2,"section":"Saturday","sectionOccurrence":1,"body":"Hi"}""",
-                """{"submissionId":"s-2","version":2,"section":"Whole","body":"Hi"}""", "{}", """{"retryOf":"q"}""",
+                """{"submissionId":"s-2","version":2,"section":"Budget","body":"Hi"}""", "{}", """{"retryOf":"q"}""",
             ),
             server.bodies,
         )

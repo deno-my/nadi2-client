@@ -107,6 +107,15 @@ fun commentActions(comment: PageComment, page: ReviewStanding): CommentActions {
     return CommentActions(resolve, ask = resolve && current && open, draft = comment.revision?.takeIf { page.owner && current && it.status == RevisionStatus.READY }?.id)
 }
 
+/** A section a comment can be about, by the name it is chosen by. */
+data class SectionChoice(val section: PageSection, val label: String)
+
+/** The sections to choose from. Those with the same words are numbered. */
+fun sectionChoices(sections: List<PageSection>): List<SectionChoice> {
+    val repeated = sections.filter { (it.occurrence ?: 0) > 0 }.map { it.name }.toSet()
+    return sections.map { SectionChoice(it, if (it.name in repeated) "${it.name} (${(it.occurrence ?: 0) + 1})" else it.name) }
+}
+
 @Serializable
 data class PageComments(val items: List<PageComment>, val nextCursor: String? = null)
 
