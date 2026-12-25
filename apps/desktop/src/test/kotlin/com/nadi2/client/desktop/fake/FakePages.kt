@@ -23,6 +23,10 @@ class FakePages {
     @Volatile
     var commented = false
 
+    /** Whether the page has headings, which are what a comment can be about. */
+    @Volatile
+    var headings = true
+
     /** Hears what an open page had the app ask for, and what was sent. */
     @Volatile
     var onAsked: (path: String, body: String) -> Unit = { _, _ -> }
@@ -33,6 +37,7 @@ class FakePages {
         visibility = "private"
         malay = false
         commented = false
+        headings = true
         people.clear()
     }
 
@@ -94,7 +99,8 @@ class FakePages {
             "page-week" -> say("Weekly plan", "Rancangan mingguan")
             else -> "Penang weekend"
         }
-        val document = JsonPrimitive(if (id == "page-kitchen") kitchen() else document())
+        val whole = if (id == "page-kitchen") kitchen() else document()
+        val document = JsonPrimitive(if (headings) whole else whole.replace(Regex("<(/?)h[12]>"), "<$1p>"))
         return """"id":"$id","title":"$title","updatedAt":"${ago(19)}","html":$document,"document":$document,"version":3,"currentVersion":3,"readerState":{"tickets":true}"""
     }
 

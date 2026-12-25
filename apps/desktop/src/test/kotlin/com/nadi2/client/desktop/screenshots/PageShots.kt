@@ -50,6 +50,7 @@ internal fun pageShots(
     fun picture(
         name: String,
         first: Boolean = false,
+        malay: Boolean = first,
         setup: () -> Unit = {},
         start: HomeStart = HomeStart(chatWithBot = FakeBots.TRAVEL),
         destination: Destination = Destination.CHATS,
@@ -93,7 +94,7 @@ internal fun pageShots(
             )
         }
         if (!dark || first) one(ms = false)
-        if (!dark && first) one(ms = true)
+        if (!dark && malay) one(ms = true)
     }
 
     fun ImageComposeScene.share(say: (String, String) -> String) {
@@ -120,6 +121,23 @@ internal fun pageShots(
         scene.pressNamed(say("Comments", "Komen"))
         scene.settle(millis = 900)
         shown.open().turn(400)
+    }
+    fun ImageComposeScene.chooseSection(shown: ShownPage, say: (String, String) -> String) {
+        pressNamed(say("Comments", "Komen"))
+        // The page names its headings when asked, and the app hears it then.
+        shown.open().turn(400)
+        settle(millis = 900)
+        press(say("Section", "Bahagian"))
+    }
+    picture("3b-section-choices", malay = true) { scene, shown, say -> scene.chooseSection(shown, say) }
+    picture("3b-section-chosen", malay = true) { scene, shown, say ->
+        scene.chooseSection(shown, say)
+        scene.press(say("Saturday", "Sabtu"))
+        scene.typeInto(say("Write a comment", "Tulis komen"), say("Can we start at 10?", "Boleh mula pukul 10?"))
+    }
+    picture("3b-no-sections", malay = true, setup = { server.pages.headings = false }) { scene, _, say ->
+        scene.pressNamed(say("Comments", "Komen"))
+        scene.settle(millis = 900)
     }
     picture("3b-new-version", setup = commented) { scene, _, say ->
         scene.pressNamed(say("Comments", "Komen"))
