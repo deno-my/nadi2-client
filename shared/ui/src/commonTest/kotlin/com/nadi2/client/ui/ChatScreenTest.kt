@@ -81,6 +81,8 @@ class ChatScreenTest {
         assertEquals("DOCX, 1.4 MB", describe("application/vnd.openxmlformats-officedocument.wordprocessingml.docx", 1_468_006, image = false))
         assertEquals("File", describe("", null, image = false))
         assertEquals("2 MB", formatSize(2 * 1024 * 1024))
+        assertEquals("18 GB", formatSize(18L * 1024 * 1024 * 1024))
+        assertEquals("2.1 GB", formatSize(2_254_857_830))
     }
 
     @Test

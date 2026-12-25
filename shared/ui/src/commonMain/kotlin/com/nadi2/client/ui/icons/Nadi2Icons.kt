@@ -1268,6 +1268,24 @@ object Nadi2Icons {
             "M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11",
         )
     }
+
+    val HardDrive: ImageVector by lazy {
+        lucide(
+            "HardDrive",
+            "M10 16h.01",
+            "M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
+            "M21.946 12.013H2.054",
+            "M6 16h.01",
+        )
+    }
+
+    val Laptop: ImageVector by lazy {
+        lucide(
+            "Laptop",
+            "M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z",
+            "M20.054 15.987H3.946",
+        )
+    }
 }
 
 private fun lucide(name: String, vararg paths: String): ImageVector {
