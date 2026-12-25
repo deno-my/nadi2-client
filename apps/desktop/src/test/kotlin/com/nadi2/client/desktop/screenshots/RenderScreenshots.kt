@@ -973,6 +973,11 @@ fun main(args: Array<String>) {
                     }
                 }) { Home(HomeStart(chatWithBot = messages.bot)) }
             }
+            if (!phone) {
+                val note = MESSAGE_SCREENS.getValue("message-menu")
+                chatShot("message-reply-button", note) { it.pointAt("Thank you for all") }
+                chatShot("message-quote-button", note) { it.selectIn("Thank you for all", points = 260f) }
+            }
             shot("newbot", ready = loaded) {
                 val form = remember { BotForm(name = "Meal planner", color = Nadi2Brand.DEFAULT_BOT_COLOR, look = DEFAULT_LOOK) }
                 Box(Modifier.fillMaxSize()) {
@@ -1695,11 +1700,34 @@ private fun ImageComposeScene.dragFromEdge(points: Float) {
 }
 
 /** Right-clicks the message that starts with [text], or with [touch] presses and holds it. */
-private fun ImageComposeScene.openMessageMenu(text: String, touch: Boolean) {
-    // The last one is in the chat; the list beside it can show the same words.
-    val node = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }
-    openMenuAt(node.boundsInRoot.center, touch)
+private fun ImageComposeScene.openMessageMenu(text: String, touch: Boolean) = openMenuAt(message(text).center, touch)
+
+/** Rests the mouse on the message that starts with [text]. */
+private fun ImageComposeScene.pointAt(text: String) {
+    sendPointerEvent(PointerEventType.Move, message(text).center)
+    settle(millis = 500)
 }
+
+/** Selects the first [points] of the line of a message that starts with [text], with the mouse. */
+private fun ImageComposeScene.selectIn(text: String, points: Float) {
+    val from = message(text).topLeft + Offset(2f, 10f) * DENSITY
+    val held = PointerButtons(isPrimaryPressed = true)
+    sendPointerEvent(PointerEventType.Move, from)
+    render(clock)
+    sendPointerEvent(PointerEventType.Press, from, buttons = held, button = PointerButton.Primary)
+    render(clock)
+    val steps = 10
+    for (i in 1..steps) {
+        sendPointerEvent(PointerEventType.Move, from + Offset(points * DENSITY * i / steps, 0f), buttons = held)
+        settle(millis = 16)
+    }
+    sendPointerEvent(PointerEventType.Release, from + Offset(points * DENSITY, 0f), buttons = PointerButtons(), button = PointerButton.Primary)
+    settle(millis = 500)
+}
+
+/** Where the message that starts with [text] is. The last one is in the chat; the list beside it can show the same words. */
+private fun ImageComposeScene.message(text: String) =
+    nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }.boundsInRoot
 
 private fun ImageComposeScene.openMenuAt(at: Offset, touch: Boolean) {
     if (touch) {
