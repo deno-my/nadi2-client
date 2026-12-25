@@ -17,6 +17,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.assertFalse
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -236,5 +237,76 @@ class ComposerFilesTest {
         assertNull(files.read(gone))
         files.remove(id)
         assertNull(files.read(id))
+    }
+
+    @Test
+    fun aMarkedPictureGoesWithItsCopyAndItsNotes() = runTest {
+        val uploader = FakeUploader()
+        val discarded = mutableListOf<String>()
+        val files = ComposerFiles(target, backgroundScope, uploader, limits = { AttachmentLimits(maxCount = 3) })
+        val small = ByteArray(1)
+        files.add(listOf(AttachmentFile("Jetty.jpg", "image/jpeg", BytesUploadBody(byteArrayOf(1)), thumbnail = small)))
+        val id = files.state.value.files.single().id
+        val marks = PictureMarks().plus(PictureMark.Pin(MarkPoint(0.5f, 0.5f))).withNote(0, "Is this the ferry?")
+        fun copy(name: String, byte: Byte) = AttachmentFile(name, "image/png", BytesUploadBody(byteArrayOf(byte)), thumbnail = ByteArray(2), discard = { discarded += name })
+
+        assertTrue(files.mark(id, marks, copy("first", 2)))
+        assertTrue(files.mark(id, marks, copy("Jetty-marked.png", 3)))
+        runCurrent()
+        assertEquals(listOf("first"), discarded)
+        assertEquals("1. Is this the ferry?", files.notes())
+        val shown = files.state.value.files.single()
+        assertEquals("Jetty.jpg" to marks, shown.name to shown.marks)
+        assertEquals(2, shown.thumbnail?.size)
+        assertEquals(listOf<Byte>(1), files.read(id)?.toList())
+        assertEquals(listOf<Byte>(3), files.readShown(id)?.toList())
+
+        // The copy takes a place of its own among the files.
+        files.add(listOf(file("a.pdf"), file("b.pdf")))
+        assertEquals(listOf(SkippedFile("b.pdf", SkipReason.TOO_MANY)), files.state.value.skipped)
+        assertEquals(listOf("Jetty.jpg", "Jetty-marked.png", "a.pdf"), files.take().map { it.name })
+        assertEquals("", files.notes())
+    }
+
+    @Test
+    fun takingEveryMarkAwayLeavesThePictureAsItWas() = runTest {
+        val files = ComposerFiles(target, backgroundScope, FakeUploader(), limits = { AttachmentLimits(maxCount = 1) })
+        val small = ByteArray(1)
+        files.add(listOf(AttachmentFile("Jetty.jpg", "image/jpeg", BytesUploadBody(byteArrayOf(1)), thumbnail = small)))
+        val id = files.state.value.files.single().id
+        val marks = PictureMarks().plus(PictureMark.Pin(MarkPoint(0.5f, 0.5f)))
+        assertFalse(files.mark(id, marks, file("copy.png")), "no room for the copy")
+        assertTrue(files.state.value.files.single().marks.isEmpty)
+        assertTrue(files.mark(id, PictureMarks(), null))
+        assertTrue(small === files.state.value.files.single().thumbnail)
+        assertEquals(id, files.shownKey(id))
+        assertEquals(1, files.take().size)
+    }
+
+    @Test
+    fun notesOnTwoPicturesStandUnderTheirNames() = runTest {
+        val files = ComposerFiles(ChatTarget(groupId = "g1"), backgroundScope, FakeUploader())
+        files.add(listOf(file("a.png"), file("b.png")))
+        val marks = PictureMarks().plus(PictureMark.Pin(MarkPoint(0.5f, 0.5f)))
+        val (a, b) = files.state.value.files.map { it.id }
+        files.mark(a, marks.withNote(0, "Ask @Rexi"), file("a-marked.png"))
+        files.mark(b, marks.withNote(0, "Bigger"), file("b-marked.png"))
+        assertEquals("a.png:\n1. Ask @\u200BRexi\n\nb.png:\n1. Bigger", files.notes())
+    }
+
+    @Test
+    fun theNotesGoUnderTheMessage() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", FakeThreadServer.thread(emptyList()))
+        val uploader = FileUploader { _, file, _, _, _ -> Nadi2Result.Success(UploadedFile("id-${file.name}", "", "", 0)) }
+        val files = ComposerFiles(target, backgroundScope, uploader)
+        val store = ThreadStore(server.api, target, backgroundScope, files = files)
+        files.add(listOf(file("a.png")))
+        files.mark(files.state.value.files.single().id, PictureMarks().plus(PictureMark.Pin(MarkPoint(0.5f, 0.5f))).withNote(0, "Bigger"), file("a-marked.png"))
+        store.send("Like this?")
+        runCurrent()
+        val sent = Json.parseToJsonElement(server.bodies.last()).jsonObject
+        assertEquals("Like this?\n\n1. Bigger", sent["text"]!!.jsonPrimitive.content)
+        assertEquals(listOf("id-a.png", "id-a-marked.png"), sent["artifactIds"]!!.jsonArray.map { it.jsonPrimitive.content })
     }
 }

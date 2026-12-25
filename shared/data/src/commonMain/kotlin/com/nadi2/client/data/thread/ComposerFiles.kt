@@ -60,11 +60,13 @@ data class PendingFile(
     val size: Long,
     val thumbnail: ByteArray?,
     val status: UploadStatus,
+    /** What the person marked on it. The marks go with the message, on a copy beside the picture. */
+    val marks: PictureMarks = PictureMarks(),
 ) {
     val image: Boolean get() = isAttachmentImage(mimeType)
 
     override fun equals(other: Any?): Boolean = other is PendingFile && other.id == id && other.name == name &&
-        other.mimeType == mimeType && other.size == size && other.status == status && other.thumbnail === thumbnail
+        other.mimeType == mimeType && other.size == size && other.status == status && other.thumbnail === thumbnail && other.marks == marks
 
     override fun hashCode(): Int = id.hashCode() * 31 + status.hashCode()
 }
@@ -125,7 +127,17 @@ class ComposerFiles(
     private val uploader: FileUploader,
     private val limits: () -> AttachmentLimits = { AttachmentLimits() },
 ) {
-    private class Entry(val id: String, val file: AttachmentFile, val mimeType: String, var job: Deferred<Nadi2Result<UploadedFile>>?)
+    private class Entry(val id: String, val file: AttachmentFile, val mimeType: String, var job: Deferred<Nadi2Result<UploadedFile>>?) {
+        /** The picture with the person's marks drawn in, sent after it. */
+        var marked: Entry? = null
+
+        fun drop() {
+            job?.cancel()
+            file.discard()
+            marked?.drop()
+            marked = null
+        }
+    }
 
     private val entries = LinkedHashMap<String, Entry>()
     private val mutableState = MutableStateFlow(ComposerFilesState(limits = limits()))
@@ -146,7 +158,7 @@ class ComposerFiles(
                 mimeType == null -> SkipReason.NOT_SUPPORTED
                 file.size <= 0 -> SkipReason.EMPTY
                 file.size > limits.maxBytes -> SkipReason.TOO_LARGE
-                entries.size >= limits.maxCount -> SkipReason.TOO_MANY
+                sending >= limits.maxCount -> SkipReason.TOO_MANY
                 else -> null
             }
             if (reason != null) {
@@ -162,11 +174,48 @@ class ComposerFiles(
         for (file in added) entries[file.id]?.let { start(it) }
     }
 
+    /** The files a message would carry now, with the marked copies. */
+    private val sending: Int get() = entries.values.sumOf { if (it.marked == null) 1 else 2 }
+
+    /**
+     * Keeps [marks] on the picture [id], with [copy] as the picture they are drawn into and
+     * [thumbnail] to show in its place. No marks take the copy away. Returns false when the message
+     * has no room for one more file.
+     */
+    fun mark(id: String, marks: PictureMarks, copy: AttachmentFile?, thumbnail: ByteArray? = null): Boolean {
+        val entry = entries[id] ?: return false
+        val marked = copy?.takeUnless { marks.isEmpty }
+        if (marked != null && entry.marked == null && sending >= limits().maxCount) return false
+        entry.marked?.drop()
+        entry.marked = marked?.let { file -> Entry(newId(), file, attachmentMimeType(file.name, file.mimeType) ?: entry.mimeType, null).also { start(it) } }
+        val shown = if (marked == null) entry.file.thumbnail else thumbnail ?: marked.thumbnail ?: entry.file.thumbnail
+        mutableState.update { s -> s.copy(files = s.files.map { if (it.id == id) it.copy(marks = if (marked == null) PictureMarks() else marks, thumbnail = shown) else it }) }
+        return true
+    }
+
+    /**
+     * The notes on the waiting pictures, for the message's text. With more than one marked picture
+     * each one's notes stand under its name, as every picture counts its marks from 1.
+     */
+    fun notes(): String {
+        val noted = state.value.files.filter { it.marks.noted }
+        val text = noted.joinToString("\n\n") { if (noted.size == 1) it.marks.message() else "${it.name}:\n${it.marks.message()}" }
+        return if (target.isGroup) withoutMentions(text) else text
+    }
+
+    /** Names what [readShown] reads of the file [id]; it changes with the marks. */
+    fun shownKey(id: String): String = entries[id]?.marked?.id ?: id
+
+    /** As [read], with the person's marks. */
+    suspend fun readShown(id: String): ByteArray? {
+        val body = entries[id]?.let { it.marked ?: it }?.file?.body ?: return null
+        return withContext(Dispatchers.Default) { readAll(body) }
+    }
+
     /** Takes a file out of the composer and stops its upload. */
     fun remove(id: String) {
         val entry = entries.remove(id) ?: return
-        entry.job?.cancel()
-        entry.file.discard()
+        entry.drop()
         mutableState.update { s -> s.copy(files = s.files.filterNot { it.id == id }) }
     }
 
@@ -214,7 +263,7 @@ class ComposerFiles(
 
     /** Moves every file into a message being sent; the composer is empty after. */
     fun take(): List<OutgoingFile> {
-        val taken = entries.values.map { entry ->
+        val taken = entries.values.flatMap { listOfNotNull(it, it.marked) }.map { entry ->
             OutgoingFile(entry.file.name, entry.mimeType, entry.file.size, { launch(entry) }, entry.job ?: launch(entry), entry.file)
         }
         entries.clear()
@@ -246,7 +295,7 @@ class ComposerFiles(
                 },
             )
             result
-        }.also { if (entries[entry.id] === entry) entry.job = it }
+        }.also { entry.job = it }
     }
 
     private fun setStatus(id: String, status: UploadStatus) {

@@ -55,6 +55,12 @@ data class ArtifactPage(val items: List<Artifact> = emptyList(), val nextCursor:
 @Serializable
 private data class Ok(val ok: Boolean = true)
 
+@Serializable
+private data class ArtifactIds(val artifactIds: List<String>)
+
+@Serializable
+private data class Kept(val readOnlyIds: List<String> = emptyList())
+
 /** The Space's files on the App API. */
 class ArtifactsApi(private val transport: AppApiTransport) {
     /** A page of files, newest first. Send [ArtifactPage.nextCursor] back as [cursor] with the same filters. */
@@ -72,6 +78,10 @@ class ArtifactsApi(private val transport: AppApiTransport) {
     suspend fun remove(familyId: String): Nadi2Result<Unit> =
         transport.send("POST", "/artifacts/${familyId.encodeURLPathPart()}/remove", emptyList(), JsonObject(emptyMap()), JsonObject.serializer(), Ok.serializer()).map { }
 
+    /** Deletes the files [familyIds], at most [MAX_REMOVED] at a time. Answers the ones the person may not delete, which stay. */
+    suspend fun removeMany(familyIds: List<String>): Nadi2Result<List<String>> =
+        transport.send("POST", "/artifacts/remove", emptyList(), ArtifactIds(familyIds), ArtifactIds.serializer(), Kept.serializer()).map { it.readOnlyIds }
+
     /** Reads one version's bytes without naming a chat, as the file may have none. */
     suspend fun download(artifactId: String, onChunk: suspend (ByteArray, Int) -> Unit): Nadi2Result<String?> =
         transport.downloadFile(artifactId, botId = null, groupId = null, onChunk = onChunk)
@@ -79,5 +89,8 @@ class ArtifactsApi(private val transport: AppApiTransport) {
     companion object {
         /** Files per page, the most the server gives. */
         const val PAGE = 60
+
+        /** Files deleted with one request, the most the server takes. */
+        const val MAX_REMOVED = 100
     }
 }

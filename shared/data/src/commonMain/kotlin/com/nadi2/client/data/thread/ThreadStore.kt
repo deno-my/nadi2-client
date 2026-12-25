@@ -790,7 +790,9 @@ class ThreadStore(
     }
 
     private fun send(text: String, reply: ReplyQuote?, connectionIds: List<String>, quotes: List<QuotedPassage>, withFiles: Boolean): Boolean {
-        val body = text.trim()
+        // What the person wrote on the pictures they marked goes under what they wrote here.
+        val notes = if (withFiles) files?.notes().orEmpty() else ""
+        val body = listOf(text.trim(), notes).filter { it.isNotEmpty() }.joinToString("\n\n")
         val attached = if (!withFiles || files?.state?.value?.files.isNullOrEmpty()) emptyList() else files!!.take()
         if (body.isEmpty() && attached.isEmpty() && quotes.isEmpty()) return false
         val nonce = secureRandomBytes(16).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
@@ -1031,6 +1033,28 @@ class ThreadStore(
                     add != s.messages.any { it.replyToMessageId == key.messageId && it.authorId == s.userId && messageReaction(it) == key.emoji }
                 },
             )
+        }
+    }
+
+    /** Leaves the picture [artifactId] of the person's message [messageId] out of the model's next turns. The chat says so at once. */
+    suspend fun skipImage(pictures: PictureApi, messageId: String, artifactId: String): Boolean {
+        fun mark(skipped: Boolean) = mutableState.update { s ->
+            s.copy(
+                messages = s.messages.map { m ->
+                    if (m.id != messageId) m else m.copy(parts = m.parts.map { if (it is MessagePart.Image && it.artifactId == artifactId) it.copy(skipped = skipped) else it })
+                },
+                notice = null,
+            )
+        }
+        mark(true)
+        return when (val result = pictures.skip(target, messageId, artifactId)) {
+            is Nadi2Result.Success -> true
+            is Nadi2Result.Failure -> {
+                mark(false)
+                failed(result.error, quiet = true)
+                mutableState.update { it.copy(notice = FailedAction(FailedAction.Kind.SKIP_IMAGE, result.error)) }
+                false
+            }
         }
     }
 

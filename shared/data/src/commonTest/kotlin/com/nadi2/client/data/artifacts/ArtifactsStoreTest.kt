@@ -178,4 +178,46 @@ class ArtifactsStoreTest {
         assertFalse(store.state.value.removeRefused)
         assertTrue(store.state.value.shown.single().canRemove)
     }
+
+    @Test
+    fun severalFilesGoWithOneRequestAndTheReadOnlyOnesStay() = runTest {
+        val server = FakeThreadServer(this)
+        server.pages(mapOf(null to page(listOf(row("a1", "Plan"), row("a2", "Invoice"), row("a3", "Notes")))))
+        server.json("/api/app/artifacts/remove", """{"readOnlyIds":["a2"]}""")
+        val store = store(server)
+        store.refresh()
+        assertTrue(store.removeMany(setOf("a1", "a2")))
+        assertEquals("""{"artifactIds":["a1","a2"]}""", server.bodies.last())
+        assertEquals(listOf("a2", "a3"), store.state.value.shown.map { it.id })
+        assertEquals(listOf(false, true), store.state.value.shown.map { it.canRemove })
+        assertTrue(store.state.value.someKept)
+        store.dismissNotice()
+        assertFalse(store.state.value.someKept)
+    }
+
+    @Test
+    fun deletingAllThatShowsLoadsWhatComesAfter() = runTest {
+        val server = FakeThreadServer(this)
+        server.pages(mapOf(null to page(listOf(row("a1", "Plan")), next = "c2"), "c2" to page(listOf(row("a3", "Notes")))))
+        server.json("/api/app/artifacts/remove", """{"readOnlyIds":[]}""")
+        val store = store(server)
+        store.refresh()
+        assertTrue(store.removeMany(setOf("a1")))
+        assertEquals(listOf("a3"), store.state.value.shown.map { it.id })
+        assertFalse(store.state.value.someKept)
+    }
+
+    @Test
+    fun afterARefusedDeleteTheListIsReadAgain() = runTest {
+        val server = FakeThreadServer(this)
+        server.pages(mapOf(null to page(listOf(row("a1", "Plan")))))
+        server.json("/api/app/artifacts/remove", """{"code":"X","status":500,"message":"Try later"}""", HttpStatusCode.InternalServerError)
+        val store = store(server)
+        store.refresh()
+        assertFalse(store.removeMany(setOf("a1")))
+        assertEquals(2, server.paths("/api/app/artifacts").size)
+        assertTrue(store.state.value.notice != null)
+        assertFalse(store.removeMany((1..101).map { "x$it" }.toSet()), "the server takes 100 at a time")
+        assertEquals(1, server.paths("/api/app/artifacts/remove").size)
+    }
 }
