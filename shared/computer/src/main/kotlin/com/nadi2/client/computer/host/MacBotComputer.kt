@@ -2,6 +2,9 @@ package com.nadi2.client.computer.host
 
 import com.nadi2.client.computer.ComputerUseBackend
 import com.nadi2.client.computer.ComputerUseException
+import com.nadi2.client.computer.apps.AppHelper
+import com.nadi2.client.computer.apps.MacAppHelper
+import com.nadi2.client.computer.apps.MacBotApps
 import com.nadi2.client.computer.helper.HelperBackend
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Result
@@ -10,10 +13,15 @@ import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.computer.BotComputer
 import com.nadi2.client.data.computer.BotComputerState
+import com.nadi2.client.data.computer.ComputerApps
 import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.computer.ComputerProblem
 import com.nadi2.client.data.computer.ComputerQuestion
+import com.nadi2.client.data.computers.BotAccessMode
+import com.nadi2.client.data.computers.PairedDevicesApi
 import com.nadi2.client.data.prefs.LocalPreferences
+import java.io.IOException
+import java.nio.channels.FileChannel
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
@@ -35,11 +43,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 
-/** Where this computer keeps the bots' folders, and where its helper is. */
-class MacBotComputerFiles(val root: Path, val helper: Path, val home: Path = Path.of(System.getProperty("user.home")))
+/** Where this computer keeps the bots' folders, and where its helpers are. Without [apps] bots get none of the Mac's own apps. */
+class MacBotComputerFiles(val root: Path, val helper: Path, val home: Path = Path.of(System.getProperty("user.home")), val apps: Path? = null)
 
 /**
- * This Mac for the bots of the person signed in. While it is on there is a line to the server, over which the
+ * This Mac for the bots of the person signed in, with its own apps ([MacBotApps]). While it is on there is a line to the server, over which the
  * bots' work arrives, and the helper runs once one needs the screen. While it is off there is neither.
  *
  * Before the person chose either way there is the line, so that a bot can ask, but nothing runs: a bot's work
@@ -60,6 +68,7 @@ class MacBotComputer internal constructor(
     mac: ThisMac,
     private val times: ConnectionTimes,
     private val environment: Map<String, String>,
+    appHelper: AppHelper? = files.apps?.let { MacAppHelper(it) },
 ) : BotComputer {
     constructor(session: SessionManager, secrets: SecureStore, preferences: LocalPreferences, scope: CoroutineScope, files: MacBotComputerFiles) : this(
         session, secrets, preferences, scope, files, MacSystem, { HelperBackend.start(files.helper) },
@@ -79,6 +88,9 @@ class MacBotComputer internal constructor(
         /** Whether bots use it, rather than only ask. */
         val allowed: Boolean get() = gate?.allowed ?: true
 
+        /** What the server calls this computer; null until it is paired. */
+        @Volatile var deviceId: String? = null
+
         /** What the line says, which is shown only once bots use it. */
         @Volatile var connected = false
 
@@ -97,6 +109,8 @@ class MacBotComputer internal constructor(
     private val mutableState = MutableStateFlow(BotComputerState())
     override val state: StateFlow<BotComputerState> = mutableState.asStateFlow()
     override val systemVersion: Int = System.getProperty("os.version").substringBefore('.').toIntOrNull() ?: 0
+
+    override val apps: ComputerApps? = appHelper?.let { helper -> MacBotApps(helper, isOn = { state.value.on == true }, messagesOn = { state.value.messages }, accessOf = ::accessOf) }
 
     private val account = MutableStateFlow<Account?>(null)
 
@@ -183,9 +197,26 @@ class MacBotComputer internal constructor(
     }
 
     override fun turnOff(): Unit = synchronized(choosing) {
-        account.value?.let { preferences.setBoolean(choice(it), false) }
+        account.value?.let {
+            preferences.setBoolean(choice(it), false)
+            preferences.setBoolean(messagesChoice(it), false)
+        }
         stopNow()
-        mutableState.update { if (it.on == null) it else it.copy(on = false) }
+        mutableState.update { if (it.on == null) it else it.copy(on = false, messages = false) }
+    }
+
+    override fun letMessages(on: Boolean): Unit = synchronized(choosing) {
+        val account = account.value ?: return
+        if (state.value.on != true) return
+        preferences.setBoolean(messagesChoice(account), on)
+        mutableState.update { it.copy(messages = on) }
+    }
+
+    /** What the person chose for a bot and this computer. A bot the server does not name gets nothing. */
+    private suspend fun accessOf(botId: String): BotAccessMode? {
+        val deviceId = serving?.deviceId ?: return null
+        val bots = PairedDevicesApi(session.appTransport()).bots(deviceId) as? Nadi2Result.Success ?: return null
+        return bots.value.firstOrNull { it.botId == botId }?.mode ?: BotAccessMode.NEVER
     }
 
     /** Ends everything for good, for when the app ends. Returns once keys and mouse are let go of. */
@@ -225,7 +256,7 @@ class MacBotComputer internal constructor(
                 val chosen = preferences.boolean(choice(account))
                 this.account.value = account
                 on.value = if (chosen != false) turns.incrementAndGet() else null
-                mutableState.update { it.copy(on = chosen == true) }
+                mutableState.update { it.copy(on = chosen == true, messages = chosen == true && preferences.boolean(messagesChoice(account)) == true) }
                 return
             }
             delay(pause.milliseconds)
@@ -261,6 +292,7 @@ class MacBotComputer internal constructor(
                     continue
                 }
                 val paired = answer.paired
+                serving.deviceId = paired.deviceId
                 var reached = false
                 val line = ServerConnection(account.config, paired.token, serving.answers, times) { connected ->
                     if (connected) {
@@ -270,6 +302,7 @@ class MacBotComputer internal constructor(
                     show(serving, connected, ComputerProblem.OFFLINE.takeIf { !connected })
                 }
                 val end = line.run()
+                serving.deviceId = null
                 pairing.forget(account.config)
                 // Removed by the person, from the web or another device: this app does not add it again by itself.
                 if (end == Revoked.REMOVED && !(turnedOnNow && known != null && !reached)) {
@@ -307,6 +340,8 @@ class MacBotComputer internal constructor(
             val page = when (permission) {
                 ComputerPermission.SCREEN_RECORDING -> "Privacy_ScreenCapture".also { permissions.askScreenRecording() }
                 ComputerPermission.ACCESSIBILITY -> "Privacy_Accessibility".also { permissions.askAccessibility() }
+                // macOS asks nobody for this one. An app it once refused is in the list by itself.
+                ComputerPermission.FULL_DISK_ACCESS -> "Privacy_AllFiles".also { readsMessages() }
             }
             openPage("x-apple.systempreferences:com.apple.preference.security?$page")
         }
@@ -340,10 +375,25 @@ class MacBotComputer internal constructor(
                 false
             }
         }
-        return setOfNotNull(ComputerPermission.SCREEN_RECORDING.takeIf { screen }, ComputerPermission.ACCESSIBILITY.takeIf { accessibility })
+        return setOfNotNull(
+            ComputerPermission.SCREEN_RECORDING.takeIf { screen },
+            ComputerPermission.ACCESSIBILITY.takeIf { accessibility },
+            // Not looked at before the person lets bots use Messages.
+            ComputerPermission.FULL_DISK_ACCESS.takeIf { state.value.messages && readsMessages() },
+        )
+    }
+
+    /** Whether macOS lets the app open the file Messages keeps its texts in. Nothing of it is read. */
+    private fun readsMessages(): Boolean = try {
+        FileChannel.open(files.home.resolve("Library/Messages/chat.db")).close()
+        true
+    } catch (_: IOException) {
+        false
     }
 
     private fun choice(account: Account) = "computer.allowed:${account.config.baseUrl.trimEnd('/').lowercase()}:${account.userId}"
+
+    private fun messagesChoice(account: Account) = "computer.messages:${account.config.baseUrl.trimEnd('/').lowercase()}:${account.userId}"
 
     private fun remembered(state: SessionState.SignedIn): String? = preferences.string(ACCOUNT)?.split(' ')?.takeIf { it.size == 2 && it[0] == mark(state) }?.get(1)
 
