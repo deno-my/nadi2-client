@@ -144,11 +144,11 @@ internal fun GroupLineRow(
 /** One thing to pick from a [PickerRow]. */
 internal class Pick(val id: String, val label: String, val detail: String? = null)
 
-/** A row that opens a menu of [picks] from its end: "Bot, Writer ⌄". With one choice it only says it. */
+/** A row that opens a menu of [picks] from its end: "Bot, Writer ⌄". With one choice it only says it. [shown] stands in the row instead of the choice's own words. */
 @Composable
-internal fun PickerRow(label: String, picks: List<Pick>, chosen: String?, enabled: Boolean = true, onPick: (String) -> Unit) {
+internal fun PickerRow(label: String, picks: List<Pick>, chosen: String?, enabled: Boolean = true, shown: String? = null, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val value = picks.firstOrNull { it.id == chosen }?.label
+    val value = shown ?: picks.firstOrNull { it.id == chosen }?.label
     val choice = picks.size > 1 || picks.size == 1 && value == null
     Box(Modifier.fillMaxWidth()) {
         GroupLineRow(label, value.orEmpty(), Nadi2Icons.ChevronDown.takeIf { choice }, enabled = enabled, role = Role.DropdownList, onClick = if (choice) ({ open = true }) else null)

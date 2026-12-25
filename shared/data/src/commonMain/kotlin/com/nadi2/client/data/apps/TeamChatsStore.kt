@@ -75,7 +75,7 @@ class TeamChatAsksStore(private val api: TeamChatsApi, val chatId: String) {
 
     suspend fun refresh() = when (val read = api.asks(chatId)) {
         is Nadi2Result.Success -> mutableState.update { s ->
-            val waiting = read.value.messages.filter { m -> m.parts.any { it.waits } }
+            val waiting = read.value.messages.filter { m -> m.parts.any { it.waitsForAnswer } }
             s.copy(asks = read.value.copy(messages = waiting), gone = false, failed = false, sends = s.sends.filter { (id, send) -> !send.busy && waiting.any { it.id == id } })
         }
         is Nadi2Result.Failure -> {
@@ -126,7 +126,7 @@ class TeamChatAsksStore(private val api: TeamChatsApi, val chatId: String) {
 }
 
 /** A question or a request that has no answer yet. */
-private val MessagePart.waits: Boolean
+val MessagePart.waitsForAnswer: Boolean
     get() = this is MessagePart.Ask && !answered || this is MessagePart.Secret && !answered
 
 /** Which of [chats] have something waiting for the person, by id, with how much. Those that cannot be read are left out. */
@@ -134,7 +134,7 @@ suspend fun TeamChatsApi.waiting(chats: List<TeamChat>): Map<String, Int> = coro
     chats.filter { it.owned }.map { chat ->
         async {
             val asks = (asks(chat.id) as? Nadi2Result.Success)?.value
-            chat.id to (asks?.messages?.sumOf { m -> m.parts.count { it.waits } } ?: 0)
+            chat.id to (asks?.messages?.sumOf { m -> m.parts.count { it.waitsForAnswer } } ?: 0)
         }
     }.associate { it.await() }.filterValues { it > 0 }
 }

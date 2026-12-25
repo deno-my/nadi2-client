@@ -93,6 +93,7 @@ internal fun ChannelBody(model: AppsViewModel, channel: ChatChannel, onOpenUrl: 
             LinkWithCode(model, channel, all, linking?.takeIf { shown -> workspaces.none { it.botId == shown.botId } }, state.busy, stringResource(Res.string.channel_link_dms), onOpenUrl)
         }
         if (channel.connect == ChannelConnect.CODE && links.isEmpty()) LinkWithCode(model, channel, all, linking, state.busy, stringResource(Res.string.app_connect), onOpenUrl)
+        LocalTeamChats.current?.let { ChannelConversations(it, channel) }
     }
 }
 

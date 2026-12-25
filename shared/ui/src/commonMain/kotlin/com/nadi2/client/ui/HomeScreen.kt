@@ -20,8 +20,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -43,6 +44,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelStore
@@ -59,11 +61,12 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.currentClientKind
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.map
-import com.nadi2.client.data.pages.PinnedPage
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.apps.AppLogos
 import com.nadi2.client.data.apps.AppsApi
 import com.nadi2.client.data.apps.AppsStore
+import com.nadi2.client.data.apps.TeamChatsApi
+import com.nadi2.client.data.apps.TeamChatsStore
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactsApi
 import com.nadi2.client.data.auth.AiSharingApi
@@ -89,6 +92,8 @@ import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSearch
 import com.nadi2.client.data.chats.SearchTarget
 import com.nadi2.client.data.chats.SpaceOrganization
+import com.nadi2.client.data.links.AppLink
+import com.nadi2.client.data.links.AppPlace
 import com.nadi2.client.data.links.LinkPreference
 import com.nadi2.client.data.links.TrustedLinks
 import com.nadi2.client.data.models.AppApiModelRoles
@@ -99,8 +104,7 @@ import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.onboarding.FirstStep
 import com.nadi2.client.data.onboarding.checklist
-import com.nadi2.client.data.links.AppLink
-import com.nadi2.client.data.links.AppPlace
+import com.nadi2.client.data.pages.PinnedPage
 import com.nadi2.client.data.pages.readPage
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
@@ -122,15 +126,17 @@ import com.nadi2.client.ui.apps.AppCards
 import com.nadi2.client.ui.apps.AppConnectPage
 import com.nadi2.client.ui.apps.AppLogoPainters
 import com.nadi2.client.ui.apps.AppsTab
-import com.nadi2.client.ui.apps.ConnectPages
-import com.nadi2.client.ui.apps.loopbackReturn
 import com.nadi2.client.ui.apps.AppsViewModel
+import com.nadi2.client.ui.apps.ConnectPages
 import com.nadi2.client.ui.apps.LocalAppCards
 import com.nadi2.client.ui.apps.LocalAppLogos
+import com.nadi2.client.ui.apps.LocalTeamChats
 import com.nadi2.client.ui.apps.PhoneAppCategoryPage
 import com.nadi2.client.ui.apps.PhoneAppConnectPage
 import com.nadi2.client.ui.apps.PhoneAppPage
 import com.nadi2.client.ui.apps.appSignInMode
+import com.nadi2.client.ui.apps.loopbackReturn
+import com.nadi2.client.ui.apps.title
 import com.nadi2.client.ui.artifacts.ArtifactBots
 import com.nadi2.client.ui.artifacts.ArtifactsPage
 import com.nadi2.client.ui.artifacts.ArtifactsViewModel
@@ -142,13 +148,18 @@ import com.nadi2.client.ui.cards.NewRoutine
 import com.nadi2.client.ui.chat.LocalMarkHost
 import com.nadi2.client.ui.chat.MarkHost
 import com.nadi2.client.ui.chat.MarkPictureLayer
+import com.nadi2.client.ui.chat.TeamChatQuestions
+import com.nadi2.client.ui.chat.TeamChatQuestionsPage
+import com.nadi2.client.ui.chat.TeamChatQuestionsPane
+import com.nadi2.client.ui.chat.WaitingTeamChat
+import com.nadi2.client.ui.chat.WaitingTeamChatsSection
+import com.nadi2.client.ui.components.ListOffline
+import com.nadi2.client.ui.components.LocalListOffline
 import com.nadi2.client.ui.components.LocalMenuHost
+import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.components.Nadi2IconButton
-import com.nadi2.client.ui.components.ListOffline
-import com.nadi2.client.ui.components.LocalListOffline
-import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.components.TextSelecting
 import com.nadi2.client.ui.components.endsTextSelection
 import com.nadi2.client.ui.computers.ComputerAsker
@@ -186,6 +197,7 @@ import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_close
 import com.nadi2.client.ui.resources.settings_style_request
 import com.nadi2.client.ui.resources.settings_title
+import com.nadi2.client.ui.resources.team_asks_close
 import com.nadi2.client.ui.spaces.JoinQuestion
 import com.nadi2.client.ui.spaces.Organizations
 import com.nadi2.client.ui.spaces.SwitchFailed
@@ -553,7 +565,10 @@ private fun HomeContent(
         showSpace(id)
     }
     // A chat opens in its own space.
+    // The team chat whose questions stand in the chat's place, on a computer.
+    var teamChat by remember { mutableStateOf<WaitingTeamChat?>(null) }
     val openRow: (ChatRow) -> Unit = { row ->
+        teamChat = null
         showSpace(row.spaceId)
         openChat = row
     }
@@ -780,7 +795,7 @@ private fun HomeContent(
     }
     // The open chat as the list now has it, so a rename or new colour shows at once.
     // The same row as before while nothing in it changed: news of another chat must not draw the open one again.
-    val open = openChat?.let { o -> state.list.row(o.kind, o.id) ?: o }.let { remember(it) { it } }
+    val open = openChat?.takeIf { teamChat == null }?.let { o -> state.list.row(o.kind, o.id) ?: o }.let { remember(it) { it } }
     val unreadElsewhere = remember(state.list, space?.spaceId) {
         val now = Clock.System.now()
         state.list.spaces.filter { it.spaceId != space?.spaceId }.sumOf { it.unread(now) }
@@ -1012,7 +1027,14 @@ private fun HomeContent(
         if (row != null) openRow(row) else if (!wide) openChat = null
         pageToOpen = LinkedPage(PageRequest(page.id, page.title, spaceId), row?.key)
     }
-    val listFeatures = features.list + listOfNotNull(pins?.let { kept -> ListFeature("pinned-pages") { spaceId -> if (spaceId != null) PinnedPagesSection(kept, spaceId) { openPinned(it, spaceId) } } })
+    val teamChats = remember(session, artifactsSpace, ServerRoute.TEAM_CHAT_SETTINGS in routes) {
+        if (ServerRoute.TEAM_CHAT_SETTINGS in routes) TeamChatsStore(TeamChatsApi(session.appTransport { artifactsSpace })) else null
+    }
+    val askInTeamChats = ServerRoute.TEAM_CHAT_ASKS in routes && Nadi2Theme.isDesktop
+    val questions = remember(session, askInTeamChats) { if (askInTeamChats) TeamChatQuestions({ space -> session.appTransport { space } }, store.routineChanges, scope) else null }
+    val listFeatures = listOfNotNull(questions?.let { asked ->
+        ListFeature("team-chat-questions") { spaceId -> WaitingTeamChatsSection(asked, if (spaceId != null) listOf(spaceId) else spaceIds.filterNotNull(), teamChat) { teamChat = it } }
+    }) + features.list + listOfNotNull(pins?.let { kept -> ListFeature("pinned-pages") { spaceId -> if (spaceId != null) PinnedPagesSection(kept, spaceId) { openPinned(it, spaceId) } } })
     val linkedPageAlone = !wide && pageToOpen?.chat == null && pageToOpen != null && pages?.request == pageToOpen?.page
     fun showPlace(place: AppPlace) {
         uncover()
@@ -1341,6 +1363,7 @@ private fun HomeContent(
                             destination == Destination.SETTINGS ->
                                 Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.settings_close), { destination = Destination.CHATS }, tint = colors.mutedForeground, iconSize = 17.dp, square = true)
                             destination == Destination.CHATS -> Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
+                                if (teamChat != null) Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.team_asks_close), { teamChat = null }, tint = colors.mutedForeground, iconSize = 17.dp, square = true)
                                 if (open != null) ChatFeatureButtons(features.chat, open)
                                 if (open != null) chatPins?.let { PinnedMessagesButton(it) }
                                 if (toggleProfile != null) Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), toggleProfile, tint = colors.mutedForeground, square = true)
@@ -1350,6 +1373,7 @@ private fun HomeContent(
                 ) {
                     if (destination == Destination.CHATS) {
                         if (readingArchived != null) ChatTitle(readingArchived.toChatRow().header(), 24.dp, null)
+                        else if (teamChat != null) Text(teamChat!!.chat.title(), Modifier.padding(horizontal = Nadi2Spacing.sm), color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         else if (open != null) ChatTitle(open.header(), 24.dp, toggleProfile) else if (chatPaneHeader != null) ChatTitle(chatPaneHeader, 24.dp, null)
                     }
                 }
@@ -1479,6 +1503,7 @@ private fun HomeContent(
                                             )
                                         },
                                     ) }
+                                    questions != null && teamChat != null -> TeamChatQuestionsPane(questions, teamChat!!)
                                     open != null -> chat(open, true)
                                     chatPane != null -> chatPane()
                                     else -> ChatPane(
@@ -1495,7 +1520,7 @@ private fun HomeContent(
                             },
                         )
                         destination == Destination.ARTIFACTS -> ArtifactsPage(artifacts, artifactBots, onOpenBot = openBotOfArtifact, modifier = page.panel(), canDeleteMany = ServerRoute.REMOVE_ARTIFACTS in routes)
-                        destination == Destination.CONNECT -> AppConnectPage(apps, artifactBots.rows, page.panel())
+                        destination == Destination.CONNECT -> CompositionLocalProvider(LocalTeamChats provides teamChats) { AppConnectPage(apps, artifactBots.rows, page.panel()) }
                         destination == Destination.USAGE -> split(SplitScreen.USAGE, page, null, { UsageSidebar(usageState, usage::open) }, { UsageScreen(usage, usageState) })
                         else -> split(
                             SplitScreen.SETTINGS,
@@ -1560,6 +1585,7 @@ private fun HomeContent(
                 if (showArchived) add(page("archived") { ArchivedPane(archived, wide = false, onBack = closeArchived, onRestored = onRestored, spaceId = space?.spaceId) })
                 // A chat reaches the end of the screen, behind its message box, and keeps clear of the keyboard by itself.
                 if (open != null) add(PhonePage(open.key) { Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) { chat(open, false) } })
+                if (questions != null) teamChat?.let { asked -> add(page("team chat ${asked.chat.id}") { TeamChatQuestionsPage(questions, asked, onBack = { teamChat = null }) }) }
                 profileBot?.let { id -> add(page("profile $id") { profile(id, false, Modifier) }) }
                 botArtifacts?.let { id ->
                     add(
@@ -1576,7 +1602,7 @@ private fun HomeContent(
                 if (destination == Destination.CONNECT) {
                     add(page("connect") { PhoneAppConnectPage(apps, artifactBots.rows, onBack = leaveConnect) })
                     appsCategory?.let { id -> add(page("connect category $id") { PhoneAppCategoryPage(apps, id, onBack = { apps.showCategory(null) }) }) }
-                    appsOpen?.let { key -> add(page("connect app $key") { PhoneAppPage(apps, key, artifactBots.rows, onBack = apps::back) }) }
+                    appsOpen?.let { key -> add(page("connect app $key") { CompositionLocalProvider(LocalTeamChats provides teamChats) { PhoneAppPage(apps, key, artifactBots.rows, onBack = apps::back) } }) }
                 }
             }
             PhonePages(
@@ -1590,6 +1616,7 @@ private fun HomeContent(
                         linkedPageAlone -> pages?.close()
                         botArtifacts != null -> botArtifacts = null
                         profileBot != null -> profileBot = null
+                        teamChat != null -> teamChat = null
                         openChat != null -> openChat = null
                         else -> closeArchived()
                     }

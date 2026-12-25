@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="team_chats_title">Perbualan</string>
+    <string name="team_chats_external">Perbualan luaran</string>
+    <string name="team_chats_disconnected">Sambungan terputus</string>
+    <string name="team_chats_bot">Bot</string>
+    <string name="team_chats_replies">Membalas kepada</string>
+    <string name="team_chats_same_as">Sama seperti %1$s</string>
+    <string name="team_chats_every_message">Setiap mesej</string>
+    <string name="team_chats_mentions">Sebutan sahaja</string>
+    <string name="team_chats_instructions">Arahan untuk bilik ini</string>
+    <string name="team_chats_reset">Tetapkan semula</string>
+    <string name="team_chats_senders">Penghantar automatik</string>
+    <string name="team_chats_ignore">Abaikan</string>
+    <string name="team_chats_group">Kumpulkan kemas kini</string>
+    <string name="team_chats_act">Sentiasa bertindak</string>
+    <string name="team_chats_person">Layan seperti orang</string>
+    <string name="team_chats_every">Setiap</string>
+    <string name="team_chats_hours">jam</string>
+    <string name="team_chats_hours_of">Jam antara kemas kini daripada %1$s</string>
+    <string name="team_chats_save">Simpan</string>
+    <string name="team_chats_saved">Disimpan</string>
+    <string name="team_chats_save_failed">Tidak dapat menyimpan</string>
+    <string name="team_chats_changed">Tetapan ini telah diubah di tempat lain. Semak dan simpan semula.</string>
+    <string name="team_chats_remove">Buang</string>
+    <string name="team_chats_remove_title">Buang %1$s?</string>
+    <string name="team_chats_remove_text">Ini memadam perbualan dan sejarah chatnya daripada Nadi Bot dan tidak boleh dibuat asal. Tiada apa yang berubah dalam %1$s.</string>
+    <string name="team_chats_remove_failed">Tidak dapat dibuang</string>
+    <string name="team_asks_section">Menunggu anda</string>
+    <string name="team_asks_empty">Tiada apa yang menunggu anda di sini.</string>
+    <string name="team_asks_gone">Perbualan ini tidak tersedia.</string>
+    <string name="team_asks_failed">Soalan tidak dapat dimuatkan.</string>
+    <string name="team_asks_again">Cuba lagi</string>
+    <string name="team_asks_close">Tutup</string>
+    <string name="team_asks_answer">Jawapan anda</string>
+    <string name="team_asks_send">Hantar</string>
+</resources>
