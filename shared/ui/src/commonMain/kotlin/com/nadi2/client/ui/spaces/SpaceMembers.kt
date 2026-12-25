@@ -33,12 +33,15 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.spaces.SpaceInvite
 import com.nadi2.client.data.spaces.SpaceInvitee
+import com.nadi2.client.data.spaces.SpaceMember
 import com.nadi2.client.data.spaces.SpaceMembers
 import com.nadi2.client.data.spaces.SpacesApi
+import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.DialogButtons
 import com.nadi2.client.ui.components.DialogSurface
 import com.nadi2.client.ui.components.DropdownChoice
 import com.nadi2.client.ui.components.ErrorLine
+import com.nadi2.client.ui.components.MenuItem
 import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.Nadi2Dropdown
 import com.nadi2.client.ui.components.Nadi2TextField
@@ -49,7 +52,23 @@ import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.dialogTitleStyle
 import com.nadi2.client.ui.files.rememberFileActions
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.organization.RowMenu
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.space_everyone
+import com.nadi2.client.ui.resources.space_everyone_off_confirm
+import com.nadi2.client.ui.resources.space_everyone_off_text
+import com.nadi2.client.ui.resources.space_everyone_off_title
+import com.nadi2.client.ui.resources.space_everyone_on_confirm
+import com.nadi2.client.ui.resources.space_everyone_on_text
+import com.nadi2.client.ui.resources.space_everyone_on_title
+import com.nadi2.client.ui.resources.space_leave
+import com.nadi2.client.ui.resources.space_leave_confirm
+import com.nadi2.client.ui.resources.space_leave_text
+import com.nadi2.client.ui.resources.space_leave_title
+import com.nadi2.client.ui.resources.space_member_remove
+import com.nadi2.client.ui.resources.space_member_remove_confirm
+import com.nadi2.client.ui.resources.space_member_remove_text
+import com.nadi2.client.ui.resources.space_member_remove_title
 import com.nadi2.client.ui.resources.spaces_email
 import com.nadi2.client.ui.resources.spaces_external
 import com.nadi2.client.ui.resources.spaces_invite
@@ -74,6 +93,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
+/** What is asked before the people of a space change. */
+internal sealed interface SpaceMembersQuestion {
+    data class Remove(val person: SpaceMember) : SpaceMembersQuestion
+
+    data object Leave : SpaceMembersQuestion
+
+    /** Whether everyone in the organization is to be in the space. */
+    data class Everyone(val on: Boolean) : SpaceMembersQuestion
+}
+
 internal data class SpaceMembersState(
     val spaceId: String? = null,
     val people: SpaceMembers? = null,
@@ -90,10 +119,17 @@ internal data class SpaceMembersState(
     val link: String? = null,
     /** The last link is on the clipboard. */
     val copied: Boolean = false,
+    val asking: SpaceMembersQuestion? = null,
 )
 
 /** The people of one space, and inviting more. */
-class SpaceMembersModel internal constructor(private val api: SpacesApi, private val scope: CoroutineScope) {
+class SpaceMembersModel internal constructor(
+    private val api: SpacesApi,
+    private val scope: CoroutineScope,
+    internal val parts: SpaceParts = SpaceParts(),
+    /** The person left the space, and the server names the one to show in its place. */
+    private val onLeft: (left: String, next: String) -> Unit = { _, _ -> },
+) {
     private val mutableState = MutableStateFlow(SpaceMembersState())
 
     internal val state: StateFlow<SpaceMembersState> = mutableState.asStateFlow()
@@ -160,6 +196,35 @@ class SpaceMembersModel internal constructor(private val api: SpacesApi, private
         }
     }
 
+    internal fun ask(question: SpaceMembersQuestion) = mutableState.update { it.copy(asking = question, problem = null) }
+
+    internal fun answered() = mutableState.update { if (it.busy) it else it.copy(asking = null, problem = null) }
+
+    /** Does what was asked about. */
+    internal fun confirm() {
+        val now = state.value
+        when (val asked = now.asking) {
+            null -> Unit
+            is SpaceMembersQuestion.Remove -> change({ api.removeMember(it, asked.person.userId) }) { state, _ -> state.copy(asking = null) }
+            is SpaceMembersQuestion.Everyone -> change({ api.setEnrollment(it, now.people?.spaceName.orEmpty(), asked.on) }) { state, _ -> state.copy(asking = null) }
+            SpaceMembersQuestion.Leave -> leave()
+        }
+    }
+
+    private fun leave() {
+        val spaceId = state.value.spaceId?.takeIf { !state.value.busy } ?: return
+        update(spaceId) { it.copy(busy = true, problem = null) }
+        scope.launch {
+            when (val answer = api.leave(spaceId)) {
+                is Nadi2Result.Failure -> update(spaceId) { it.copy(busy = false, problem = answer.error) }
+                is Nadi2Result.Success -> {
+                    update(spaceId) { SpaceMembersState() }
+                    onLeft(spaceId, answer.value)
+                }
+            }
+        }
+    }
+
     fun cancelInvites() = change({ api.cancelInvites(it) })
 
     fun handedOver(copied: Boolean) = mutableState.update { it.copy(link = null, copied = copied) }
@@ -181,11 +246,15 @@ internal fun SpaceMembersSection(model: SpaceMembersModel) {
     val invite = stringResource(Res.string.spaces_invite)
     val cancel = stringResource(Res.string.spaces_invite_cancel)
     val destructive = Nadi2Theme.colors.destructive
+    val everyone = stringResource(Res.string.space_everyone)
+    val leave = stringResource(Res.string.space_leave)
+    val removes = people.canManage && model.parts.removesMembers
     SettingsSection(stringResource(Res.string.spaces_members)) {
         for (person in people.members) {
             val tag = if (person.isOwner) owner else external.takeIf { person.guest }
             row(
-                person.label, subtitle = person.email.takeIf { it != person.label }, trailing = tag?.let(SettingsTrailing::Value),
+                person.label, subtitle = person.email.takeIf { it != person.label },
+                trailing = if (removes && !person.isOwner) SettingsTrailing.Custom { PersonEnd(model, person, tag) } else tag?.let(SettingsTrailing::Value),
                 leading = { PersonAvatar(person.label, 32.dp, picture = person.image) },
             )
         }
@@ -205,14 +274,42 @@ internal fun SpaceMembersSection(model: SpaceMembersModel) {
             }
         }
         if (people.canManage && people.openInvites > 0) row(cancel, icon = Nadi2Icons.X, titleColor = destructive, iconTint = destructive, onClick = model::cancelInvites)
+        val enrolls = people.enrollOrganizationMembers
+        if (enrolls != null && model.parts.enrolls) row(everyone, icon = Nadi2Icons.Building2, trailing = SettingsTrailing.Switch(enrolls, enabled = !state.busy) { model.ask(SpaceMembersQuestion.Everyone(it)) })
+        if (!people.canManage && model.parts.leaves) row(leave, icon = Nadi2Icons.LogOut, titleColor = destructive, iconTint = destructive, onClick = { model.ask(SpaceMembersQuestion.Leave) })
     }
     HandOverLink(model, state, shares)
     val problem = state.problem ?: state.unread
     when {
-        state.emailing -> Unit
+        state.emailing || state.asking != null -> Unit
         problem != null -> ErrorLine(problem.userText())
         state.sent -> Notice(stringResource(Res.string.spaces_invite_sent))
         state.copied -> Notice(stringResource(Res.string.spaces_invite_copied))
+    }
+}
+
+/** What someone is in the space, and the menu that takes them out of it. */
+@Composable
+private fun PersonEnd(model: SpaceMembersModel, person: SpaceMember, tag: String?) {
+    if (tag != null) Text(tag, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
+    val remove = stringResource(Res.string.space_member_remove)
+    RowMenu(person.label, listOf(MenuItem(remove, Nadi2Icons.Trash2, destructive = true) { model.ask(SpaceMembersQuestion.Remove(person)) }))
+}
+
+/** The questions about people, over the space's page. */
+@Composable
+internal fun SpaceMembersQuestions(model: SpaceMembersModel, space: String) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val asked = state.asking ?: return
+    val people = state.people ?: return
+    val (title, text, confirm) = when (asked) {
+        is SpaceMembersQuestion.Remove -> Triple(stringResource(Res.string.space_member_remove_title, asked.person.label), stringResource(Res.string.space_member_remove_text), stringResource(Res.string.space_member_remove_confirm))
+        SpaceMembersQuestion.Leave -> Triple(stringResource(Res.string.space_leave_title, space), stringResource(Res.string.space_leave_text), stringResource(Res.string.space_leave_confirm))
+        is SpaceMembersQuestion.Everyone -> if (asked.on) Triple(stringResource(Res.string.space_everyone_on_title, space, people.organizationName.orEmpty()), stringResource(Res.string.space_everyone_on_text), stringResource(Res.string.space_everyone_on_confirm))
+        else Triple(stringResource(Res.string.space_everyone_off_title, space), stringResource(Res.string.space_everyone_off_text), stringResource(Res.string.space_everyone_off_confirm))
+    }
+    Nadi2Dialog(model::answered) {
+        ConfirmContent(title, text, confirm, model::confirm, model::answered, destructive = asked !is SpaceMembersQuestion.Everyone, busy = state.busy, error = state.problem?.userText())
     }
 }
 
