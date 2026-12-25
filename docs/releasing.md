@@ -96,6 +96,18 @@ shasum -a 512 Nadi-Bot-2.0.1-arm64.zip && stat -f %z Nadi-Bot-2.0.1-arm64.zip
 
 Upload the zip first and `beta-mac.json` last. The version has to match `CFBundleShortVersionString`, and only plain versions such as 2.0.1 are offered. The app installs an update only when macOS confirms the running app's own designated requirement for it, so it has to be signed by the same team. `arch` is `arm64` or `x64`.
 
+### iPhone extensions
+
+The iPhone app has three extensions, each with an App ID and a provisioning profile of its own:
+
+| Target | App ID | For |
+| --- | --- | --- |
+| `Nadi2Notifications` | `com.nadi2.app.notifications` | A bot's picture on a notification |
+| `Nadi2Widgets` | `com.nadi2.app.widgets` | Widgets and Live Activities. Empty so far, and not in the widget gallery |
+| `Nadi2Share` | `com.nadi2.app.expo-sharing-extension` | Sharing to a chat from another app. Empty so far, and not in the share sheet |
+
+The app, `Nadi2Widgets` and `Nadi2Share` share the App Group `group.com.nadi2.app`, so their App IDs need the App Groups capability with that group. These are the identifiers of the app before this one, so an update takes the place of the old extensions. A Debug build uses `com.nadi2.app.dev` in all of them, also in the group.
+
 ### Notifications
 
 - iOS: the App ID needs the Push Notifications and Communication Notifications capabilities. The extension that adds the bot's picture has an App ID and a provisioning profile of its own, `com.nadi2.app.notifications`. A Debug build registers with Apple's sandbox and a Release build with production; the server has to send with the same one, for the same bundle ID.

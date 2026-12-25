@@ -18,5 +18,10 @@
 		<string>applinks:nadi.bot</string>
 		<string>webcredentials:nadi.bot</string>
 	</array>
+	<!-- What the app shares with its extensions. The App ID needs App Groups. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(NADI_APP_GROUP)</string>
+	</array>
 </dict>
 </plist>

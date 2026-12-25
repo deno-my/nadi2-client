@@ -78,6 +78,8 @@ Only Apple silicon simulators are supported. The Intel simulator target is not b
 
 The Xcode project is a small hand-written `project.pbxproj`. If you change settings in Xcode, check the diff before committing and leave out personal settings such as your team ID. Files under `xcuserdata/` are ignored.
 
+Besides the app it has three extensions: `Nadi2Notifications`, `Nadi2Widgets` (widgets and Live Activities) and `Nadi2Share` (the share sheet). The last two are empty and do not show anywhere yet. `Shared/AppGroup.swift` is the folder they share with the app; `NADI_APP_GROUP` in the build settings names its App Group, one for Debug and one for Release. The identifiers are in [releasing.md](releasing.md).
+
 ## macOS desktop (primary)
 
 The desktop app in `apps/desktop` is a Compose Desktop app on the JVM. The same code runs on macOS, Windows and Linux.
