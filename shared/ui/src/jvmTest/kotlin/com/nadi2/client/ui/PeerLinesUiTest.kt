@@ -122,4 +122,25 @@ class PeerLinesUiTest {
             }
         }
     }
+
+    /** What one bot sends another while the chat is open has its line at once, on a Mac as on an iPhone. */
+    @Test
+    fun aBotMessageThatArrivesHasItsLineToo() {
+        for (phone in listOf(false, true)) runComposeUiTest {
+            seq = 0
+            val chat = FakeChat(listOf(message("user", text("Good morning"))))
+            val store = chat.store(scope).also { it.start() }
+            setContent {
+                Nadi2Theme(darkTheme = false, formFactor = if (phone) Nadi2FormFactor.TOUCH else Nadi2FormFactor.DESKTOP) {
+                    ChatScreen(store, row.header(), wide = !phone, onBack = {})
+                }
+            }
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Good morning").fetchSemanticsNodes().isNotEmpty() }
+            chat.event(10, "thread.message.created", """{"messageId":"n1","role":"bot","blocks":[${received("Otto", report)}]}""", runId = "r2")
+            chat.event(11, "thread.message.created", """{"messageId":"n2","role":"bot","blocks":[${text("Otto says all is well.")}]}""", runId = "r2")
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Otto says all is well.").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithContentDescription("Message from Otto").assertExists()
+            onAllNodesWithText("Otto report", substring = true).assertCountEquals(0)
+        }
+    }
 }

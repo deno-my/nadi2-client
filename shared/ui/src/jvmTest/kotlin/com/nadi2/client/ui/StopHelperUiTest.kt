@@ -92,4 +92,25 @@ class StopHelperUiTest {
         assertEquals(listOf(OpenHelper("h2", "a")), opened)
         onNodeWithText("Reply").assertDoesNotExist()
     }
+
+    @Test
+    fun aHelperShowsBeforeItsCardIsSavedAndStaysOpenAsItIs() = runComposeUiTest {
+        val chat = FakeChat(listOf(FakeChat.message("m1", 1, "user", "Find a hotel")))
+        show(this, chat, canStop = true)
+        waitUntilExactlyOneExists(hasText("Find a hotel"))
+        fun payload(status: String, more: String) = """{"kind":"subagent","agentId":"a","name":"Hotel prices","task":"Compare three hotels","status":"$status"$more}"""
+        chat.event(10, "thread.subagent", payload("running", ""","progress":"Reading page one""""))
+        waitUntilExactlyOneExists(hasText("Hotel prices"))
+        onNodeWithText("Running").assertExists()
+        // The server has no card yet to stop or to answer.
+        onNodeWithText("Stop").assertDoesNotExist()
+        onNodeWithText("Hotel prices").performClick()
+        onNodeWithText("Reading page one").assertExists()
+        onNodeWithText("Reply").assertDoesNotExist()
+
+        chat.event(11, "thread.message.created", """{"messageId":"h1","role":"bot","blocks":[${payload("completed", ""","result":"The Areca is cheapest"""")}]}""")
+        waitUntilExactlyOneExists(hasText("The Areca is cheapest"))
+        onNodeWithText("Hotel prices").assertExists()
+        onNodeWithText("Reply").assertExists()
+    }
 }

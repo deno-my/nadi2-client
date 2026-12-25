@@ -176,6 +176,7 @@ fun Nadi2App(
                             }
                         }
                     }
+                    WebLinks(session, commands)
                     if (updates != null) {
                         // Under the window's strip, where it covers neither the message box nor what was written last.
                         UpdateNote(updates.updates, Modifier.align(Alignment.TopEnd).padding(top = Nadi2Layout.windowStripHeight + Nadi2Spacing.md, end = Nadi2Spacing.lg))

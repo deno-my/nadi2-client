@@ -59,4 +59,12 @@
     <string name="signin_code_new">Hantar kod baharu</string>
     <string name="signin_back">Kembali</string>
     <string name="signin_problem_passkey">Kunci laluan itu tidak dapat melog masuk anda. Cuba lagi atau gunakan cara lain untuk log masuk.</string>
+
+    <string name="email_link_title">Sahkan e-mel anda</string>
+    <string name="email_link_checking">Sedang menyemak pautan…</string>
+    <string name="email_link_verified">E-mel anda sudah disahkan.</string>
+    <string name="email_link_verified_sign_in">E-mel anda sudah disahkan. Anda kini boleh log masuk untuk teruskan.</string>
+    <string name="email_link_refused">Pautan pengesahan ini tidak sah atau sudah tamat tempoh.</string>
+    <string name="email_link_failed">Pautan ini tidak dapat disemak. Semak sambungan anda dan cuba lagi.</string>
+    <string name="email_link_retry">Cuba lagi</string>
 </resources>

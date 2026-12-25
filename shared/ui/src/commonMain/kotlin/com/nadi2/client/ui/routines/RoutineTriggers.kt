@@ -28,6 +28,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nadi2.client.data.thread.chatAppName
 import com.nadi2.client.data.routines.CronPreset
 import com.nadi2.client.data.routines.EventTrigger
 import com.nadi2.client.data.routines.RoutineContext

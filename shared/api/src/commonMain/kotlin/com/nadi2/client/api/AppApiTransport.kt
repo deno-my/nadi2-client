@@ -399,7 +399,13 @@ class AppApiTransport(
 
         internal suspend fun errorFor(response: HttpResponse): Nadi2Error {
             val body = runCatching { response.bodyAsText() }.getOrNull()
-            val apiError = body?.let { runCatching { Nadi2Json.decodeFromString(ApiError.serializer(), it) }.getOrNull() }
+            // The sign-in routes (`/api/auth`) give a code and a message, and leave the status to the response.
+            val apiError = body?.let {
+                runCatching {
+                    val said = Nadi2Json.parseToJsonElement(it) as JsonObject
+                    Nadi2Json.decodeFromJsonElement(ApiError.serializer(), JsonObject(mapOf("status" to JsonPrimitive(response.status.value)) + said))
+                }.getOrNull()
+            }
             // A proxy says these for a server that is down; the server itself would give a reason.
             if (apiError == null && response.status.value in 502..504) return Nadi2Error.Network(response.status.description)
             return when (response.status) {

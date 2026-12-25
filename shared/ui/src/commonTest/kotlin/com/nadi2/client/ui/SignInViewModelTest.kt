@@ -6,6 +6,7 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.AccountApi
 import com.nadi2.client.data.auth.DevicePasskeys
+import com.nadi2.client.data.auth.EmailLinkAnswer
 import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.PasskeyChallenge
 import com.nadi2.client.data.auth.PasskeyCreation
@@ -47,6 +48,7 @@ class SignInViewModelTest {
         override suspend fun signInWithPasskey(ceremony: String, response: JsonObject) = answer.also { calls += "passkey $ceremony $response" }
         override suspend fun requestPasswordReset(email: String, redirectTo: String?) = emails.also { calls += "reset $email $redirectTo" }
         override suspend fun resendVerification(email: String) = emails
+        override suspend fun openEmailLink(token: String) = Nadi2Result.Success(EmailLinkAnswer.VERIFIED)
         override fun close() = Unit
     }
 

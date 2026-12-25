@@ -54,7 +54,9 @@ import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.ChoiceOption
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.RoutineChange
+import com.nadi2.client.data.thread.RuleLimit
 import com.nadi2.client.data.thread.isSettled
+import com.nadi2.client.ui.MarkdownContent
 import com.nadi2.client.ui.apps.LocalAppCards
 import com.nadi2.client.ui.apps.LocalChatBot
 import com.nadi2.client.ui.components.ButtonSize
@@ -173,18 +175,35 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
         sub = listOfNotNull(
             note,
             computer?.fromBot?.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.card_computer_from, it) },
-            if (ask.readOutsideContent) stringResource(Res.string.card_outside) else null,
+            when {
+                // Whose task it is says enough; the check's reason would hide it.
+                ask.outsideReason != null && computer?.fromBot.isNullOrBlank() -> stringResource(Res.string.card_outside_reason, ask.outsideReason!!)
+                ask.readOutsideContent -> stringResource(Res.string.card_outside)
+                else -> null
+            },
         ).joinToString("\n"),
         onDismiss = if (open && !busy && ask.staysOpen && !ask.approval) onDismiss else null,
         modifier = modifier,
         asks = true,
+        subIsMarkdown = ask.detailIsMarkdown,
+        end = if (open && ask.approval && !ask.instructionUpdate) ({ ApprovalMenu(ask, enabled = !busy, onAnswer) }) else null,
     ) {
+        if (!ask.answered) ask.unapprovedRoutine?.let { UnapprovedRoutineNote(it) }
         if (!ask.answered && access != CardAccess.CLOSED) AskReview(ask, hideDetail = note != null)
-        if (open) existingRuleText(ask.existingRule)?.let { CardHint(it, Nadi2Icons.Info) }
+        if (open) {
+            when (ask.ruleLimit) {
+                RuleLimit.ALWAYS -> CardHint(stringResource(Res.string.card_always_asks), Nadi2Icons.Info)
+                RuleLimit.NO_RULE -> CardHint(stringResource(Res.string.card_rules_cannot), Nadi2Icons.Info)
+                null -> Unit
+            }
+            if (ask.uncovered.isNotEmpty()) CardHint(stringResource(Res.string.card_uncovered, if (ask.uncovered.size <= 3) ask.uncovered.joinToString(", ") else ask.uncovered.first()), Nadi2Icons.Info)
+            existingRuleText(ask.existingRule)?.let { CardHint(it, Nadi2Icons.Info) }
+        }
         if (!ask.approval && ask.actions.isNotEmpty()) AskOptions(ask, enabled = open && !busy, sent = sent?.takeIf { it.busy }?.answer, onAnswer)
         when {
             ask.answered -> AskOutcome(ask)
             !open -> CardWaiting(access)
+            ask.instructionUpdate -> InstructionAnswers(ask, sent, onAnswer)
             ask.approval -> {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                     val main = if (ask.actions.any { it.id == ANSWER_ALLOW_RUN }) ANSWER_ALLOW_RUN else ANSWER_ALLOW
@@ -199,6 +218,7 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
                             enabled = !busy,
                         ) { onAnswer(action.id) }
                     }
+                    ReviewRoutineButton(ask, enabled = !busy)
                 }
                 CardSendLine(sent)
             }
@@ -309,6 +329,8 @@ private fun AskOutcome(ask: MessagePart.Ask) {
     when {
         ask.expired -> CardStatus(stringResource(Res.string.card_done_expired), good = false)
         ask.dismissed -> CardStatus(stringResource(Res.string.card_done_dismissed), good = false)
+        // Changed words are an answer of their own, and a yes.
+        ask.instructionUpdate -> CardStatus(stringResource(if (answer == ANSWER_DENY) Res.string.card_done_dismissed else Res.string.card_done_approved), good = answer != ANSWER_DENY)
         ask.approval -> CardStatus(approvalOutcome(ask), good = answer != ANSWER_DENY && outcome != "cancelled")
         chosenOption(ask) != null -> Unit
         answer == null || ask.answeredByMessage -> CardStatus(stringResource(Res.string.card_done_answered))
@@ -386,17 +408,15 @@ private fun AskReview(ask: MessagePart.Ask, hideDetail: Boolean) {
                 }
             }
         }
-        receipt != null -> Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
-            receipt.items.forEach { (name, amount) -> ReceiptLine(name, amount) }
-            if (receipt.more > 0) CardText(stringResource(Res.string.card_receipt_more, receipt.more), muted = true)
-            receipt.total?.let { ReceiptLine(stringResource(Res.string.card_receipt_total), it, strong = true) }
-        }
+        receipt?.quote != null -> QuoteReceipt(receipt, receipt.quote!!)
+        receipt != null -> PageReceipt(receipt)
+        ask.commandPurpose != null && ask.detail != null && !hideDetail -> CommandPurpose(ask.commandPurpose!!, ask.detail!!)
         ask.detail != null && !hideDetail -> if (ask.detailIsCode) MonoBlock(ask.detail!!) else Text(ask.detail!!, color = Nadi2Theme.colors.foreground, style = askTextStyle())
     }
 }
 
 @Composable
-private fun ReceiptLine(name: String, amount: String, strong: Boolean = false) {
+internal fun ReceiptLine(name: String, amount: String, strong: Boolean = false) {
     val style = Nadi2Theme.type.secondary.copy(fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Normal)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
         Text(name, Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = style)
@@ -412,6 +432,7 @@ private fun routineLabel(field: String): String = when (field) {
     "timezone" -> stringResource(Res.string.card_routine_timezone)
     "nextRun" -> stringResource(Res.string.card_routine_next)
     "inChat" -> stringResource(Res.string.card_routine_place)
+    "sendToMessagingApp" -> stringResource(Res.string.card_routine_messaging)
     "prompt" -> stringResource(Res.string.card_routine_prompt)
     else -> field
 }
@@ -422,6 +443,7 @@ private fun routineValue(change: RoutineChange, after: Boolean): String {
     val on = value?.takeIf { !it.isString }?.booleanOrNull
     return when {
         on != null && change.field == "inChat" -> stringResource(if (on) Res.string.card_routine_here else Res.string.card_routine_apart)
+        on != null && change.field == "sendToMessagingApp" -> stringResource(if (on) Res.string.card_routine_yes else Res.string.card_routine_no)
         on != null -> stringResource(if (on) Res.string.card_routine_active else Res.string.card_routine_paused)
         else -> value?.contentOrNull?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.card_routine_none)
     }
@@ -441,6 +463,9 @@ internal fun CardShell(
     /** A question to answer: larger words, and [sub] is a part of it to read ([subIsDetail]) instead of a short quiet line. */
     asks: Boolean = false,
     subIsDetail: Boolean = asks,
+    subIsMarkdown: Boolean = false,
+    /** At the right of the title. */
+    end: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Nadi2Theme.colors
@@ -473,8 +498,10 @@ internal fun CardShell(
                         ),
                     )
                 }
-                if (sub.isNotBlank()) Text(sub, color = if (subIsDetail) colors.foreground else colors.mutedForeground, style = if (subIsDetail) askTextStyle() else Nadi2Theme.type.caption)
+                if (sub.isNotBlank() && subIsMarkdown) MarkdownContent(sub)
+                else if (sub.isNotBlank()) Text(sub, color = if (subIsDetail) colors.foreground else colors.mutedForeground, style = if (subIsDetail) askTextStyle() else Nadi2Theme.type.caption)
             }
+            end?.invoke()
             if (onDismiss != null) {
                 Nadi2IconButton(
                     Nadi2Icons.X, stringResource(Res.string.card_dismiss), onDismiss,
@@ -498,7 +525,7 @@ internal fun CardText(text: String, muted: Boolean = false) {
 }
 
 @Composable
-private fun CardHint(text: String, icon: ImageVector? = null) {
+internal fun CardHint(text: String, icon: ImageVector? = null) {
     val colors = Nadi2Theme.colors
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         // Beside the first line when the words need more than one.
@@ -557,7 +584,7 @@ internal fun CardSendLine(sent: CardSend?) {
  * the side; long details fold, with a button that shows the rest.
  */
 @Composable
-private fun MonoBlock(text: String) {
+internal fun MonoBlock(text: String) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     var all by remember(text) { mutableStateOf(false) }

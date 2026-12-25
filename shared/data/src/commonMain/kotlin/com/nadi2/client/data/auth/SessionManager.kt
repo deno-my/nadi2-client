@@ -165,6 +165,9 @@ class SessionManager(
 
     suspend fun resendVerification(email: String): Nadi2Result<Unit> = withAccounts { it.resendVerification(email) }
 
+    /** Opens the link emailed to verify an address. Changes nothing of who is signed in. */
+    suspend fun openEmailLink(token: String): Nadi2Result<EmailLinkAnswer> = withAccounts { it.openEmailLink(token) }
+
     private suspend fun enter(ask: suspend (AccountApi) -> Nadi2Result<SignInAnswer>): Nadi2Result<SignInStep> {
         val config = config
         return when (val answer = withAccounts(ask)) {

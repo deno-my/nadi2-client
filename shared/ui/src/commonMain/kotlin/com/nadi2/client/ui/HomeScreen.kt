@@ -135,6 +135,7 @@ import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.HelperStatus
+import com.nadi2.client.data.thread.LiveHelper
 import com.nadi2.client.data.thread.MemoryFileCacheDisk
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.PinsStore
@@ -174,6 +175,7 @@ import com.nadi2.client.ui.artifacts.PhoneArtifactsContent
 import com.nadi2.client.ui.artifacts.PhoneBotArtifactsPage
 import com.nadi2.client.ui.audit.ActivityLogArea
 import com.nadi2.client.ui.audit.ActivityLogViewModel
+import com.nadi2.client.ui.cards.CardPlace
 import com.nadi2.client.ui.cards.ChatCards
 import com.nadi2.client.ui.cards.HelperActions
 import com.nadi2.client.ui.cards.HelperPane
@@ -916,6 +918,23 @@ private fun HomeContent(
                 newRoutine = botId to routine
                 profileBot = botId
             },
+            onOpenPlace = { botId, place ->
+                when (place) {
+                    CardPlace.Models, CardPlace.Approvals -> {
+                        settingsModel.openPage(if (place == CardPlace.Models) SettingsPage.MODELS else SettingsPage.APPROVALS)
+                        destination = Destination.SETTINGS
+                    }
+                    CardPlace.Routines, is CardPlace.Routine -> {
+                        routinesOf = botId
+                        routineToOpen = (place as? CardPlace.Routine)?.routineId
+                        profileBot = botId
+                    }
+                    is CardPlace.Server -> {
+                        destination = Destination.CONNECT
+                        apps.state.value.accounts.firstOrNull { it.id == place.serverId }?.let(apps::openAccount)
+                    }
+                }
+            },
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
             bots = botsIn(row.spaceId),
@@ -1184,6 +1203,7 @@ private fun HomeContent(
                 is AppCommand.OpenChat -> outside {
                     openChatOf(SearchTarget(command.spaceId.orEmpty(), command.botId.orEmpty(), command.messageId, groupId = command.groupId))
                 }
+                AppCommand.EmailVerified -> noticesModel.returned()
                 is AppCommand.OpenLink -> outside {
                     when (val link = command.link) {
                         is AppLink.Chat -> openChatOf(SearchTarget(link.spaceId.orEmpty(), link.botId, link.messageId))
@@ -1855,6 +1875,8 @@ private fun OpenChat(
     onSideChat: () -> Unit = {},
     /** Opens a new routine of the bot, from the card of a skill it was taught. */
     onAddRoutine: (botId: String, NewRoutine) -> Unit = { _, _ -> },
+    /** Opens where a card of the chat leads. */
+    onOpenPlace: (botId: String, CardPlace) -> Unit = { _, _ -> },
 ) {
     key(row.key) {
         val scope = rememberCoroutineScope()
@@ -1896,9 +1918,10 @@ private fun OpenChat(
         }
         val openWeb = appCards?.let { { botId: String -> it.openWeb(botId) } }
         val latestAddRoutine by rememberUpdatedState(onAddRoutine)
+        val latestOpenPlace by rememberUpdatedState(onOpenPlace)
         val cards = remember {
             if (readOnlyBanner != null) null
-            else ChatCards(ChatApi(session.appTransport { row.spaceId }), store, scope, routes, appCards?.model, { botId, routine -> latestAddRoutine(botId, routine) }, openWeb)
+            else ChatCards(ChatApi(session.appTransport { row.spaceId }), store, scope, routes, appCards?.model, { botId, routine -> latestAddRoutine(botId, routine) }, openWeb, { botId, place -> latestOpenPlace(botId, place) })
         }
         val readAloud = rememberReadAloud(session, routes, scope, row, sideThreadId = null)
         val dictation = if (readOnlyBanner != null) null else rememberDictation(session, routes, scope, row)
@@ -1932,19 +1955,17 @@ private fun OpenChat(
         var replyTo by remember { mutableStateOf<String?>(null) }
         var showMessage by remember { mutableStateOf<String?>(null) }
         val thread by store.state.collectAsState()
-        val helper = openHelper?.let { open ->
-            thread.messages.firstOrNull { it.id == open.messageId }?.parts?.firstOrNull { it is MessagePart.Helper && it.agentId == open.agentId } as? MessagePart.Helper
-        }
+        val helper = openHelper?.let { thread.helper(it.messageId, it.agentId) }
         val helperPane: @Composable (MessagePart.Helper, OpenHelper) -> Unit = { shown, open ->
             key(open) {
                 HelperPane(
                     shown, open.messageId,
                     HelperActions(
-                        onReply = if (readOnlyBanner != null) null else ({
+                        onReply = if (readOnlyBanner != null || LiveHelper.isLive(open.messageId)) null else ({
                             replyTo = open.messageId
                             if (!wide) openHelper = null
                         }),
-                        onStop = if (readOnlyBanner != null || ServerRoute.STOP_HELPER !in routes || shown.status != HelperStatus.RUNNING) null else ({ scope.launch { store.stopHelper(open.messageId) } }),
+                        onStop = if (readOnlyBanner != null || ServerRoute.STOP_HELPER !in routes || shown.status != HelperStatus.RUNNING || LiveHelper.isLive(open.messageId)) null else ({ scope.launch { store.stopHelper(open.messageId) } }),
                         onShowFiles = { id ->
                             openHelper = null
                             showMessage = id
@@ -1956,7 +1977,7 @@ private fun OpenChat(
         }
         val sideChat: @Composable (OpenSideChat, narrow: Boolean) -> Unit = { open, narrow ->
             key(open.id) {
-                SideChatPane(session, signedIn, row, open, sideChats!!, sideDraft(open.id), wide, narrow, offers, routes, knownBots, onAddCredit, onResubscribe, onOpenBot, chooseModel = onOpenProfile?.let { { _: String? -> it() } }, onConnectModel, onAddRoutine)
+                SideChatPane(session, signedIn, row, open, sideChats!!, sideDraft(open.id), wide, narrow, offers, routes, knownBots, onAddCredit, onResubscribe, onOpenBot, chooseModel = onOpenProfile?.let { { _: String? -> it() } }, onConnectModel, onAddRoutine, onOpenPlace)
             }
         }
         val openPage: ((String, String) -> Unit)? = if (pages != null && canReadPages) ({ id, title -> pages.open(PageRequest(id, title, row.spaceId)) }) else null
@@ -2057,6 +2078,7 @@ private fun SideChatPane(
     chooseModel: ((String?) -> Unit)?,
     onConnectModel: (() -> Unit)?,
     onAddRoutine: (botId: String, NewRoutine) -> Unit,
+    onOpenPlace: (botId: String, CardPlace) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val appCards = LocalAppCards.current
@@ -2071,7 +2093,7 @@ private fun SideChatPane(
         ) }
     }
     val cards = remember(store) {
-        ChatCards(ChatApi(session.appTransport(open.id) { row.spaceId }), store, scope, routes, appCards?.model, onAddRoutine, appCards?.let { { botId: String -> it.openWeb(botId) } })
+        ChatCards(ChatApi(session.appTransport(open.id) { row.spaceId }), store, scope, routes, appCards?.model, onAddRoutine, appCards?.let { { botId: String -> it.openWeb(botId) } }, onOpenPlace)
     }
     DisposableEffect(store) {
         store.start()

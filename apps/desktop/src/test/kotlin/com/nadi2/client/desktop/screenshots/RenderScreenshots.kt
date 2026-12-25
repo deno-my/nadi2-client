@@ -94,6 +94,7 @@ import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeMemory
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.Showcase
+import com.nadi2.client.ui.Nadi2App
 import com.nadi2.client.ui.AppCommand
 import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.desktop.fake.FakeProviders
@@ -202,6 +203,13 @@ fun main(args: Array<String>) {
                 interact(scene)
             }, content = signInPage)
             signInShot("c1-signin")
+            // The link of the email that verifies an address, opened with the app.
+            shot("1b-email-link", interact = { it.settle(millis = 1_500) }) {
+                val session = remember { server.session(signedIn = false) }
+                val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() } }
+                val commands = remember { AppCommands().apply { openLink("https://example.test/api/auth/verify-email?token=t") } }
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { Nadi2App(session, browserSignInAvailable = false, commands = commands) }
+            }
             fun newWaysShot(screen: String, interact: (ImageComposeScene) -> Unit = {}) = shot(screen, setup = { server.account = FakeAccount(newWaysIn = true) }, interact = { scene ->
                 scene.settle(millis = 600)
                 interact(scene)
@@ -791,6 +799,10 @@ fun main(args: Array<String>) {
                 it.press("Reply")
                 it.settle(millis = 1_500)
             }
+            for ((screen, card) in DETAIL_CARDS) chatShot(screen, card) { it.settle(millis = 800) }
+            chatShot("card-command-open", DETAIL_CARDS.getValue("card-command")) { it.press("Show command"); it.settle(millis = 400) }
+            chatShot("card-purchase-menu", DETAIL_CARDS.getValue("card-purchase")) { it.pressNamed("More approval options"); it.settle(millis = 400) }
+            chatShot("card-instructions-edit", DETAIL_CARDS.getValue("card-instructions")) { it.press("Edit"); it.settle(millis = 400) }
             for ((screen, card) in WORK_CARDS) chatShot(screen, card) {
                 it.settle(millis = 800)
                 if (screen == "card-computer-done") it.press("Computer")
@@ -960,6 +972,11 @@ fun main(args: Array<String>) {
                         }
                     }
                 }) { Home(HomeStart(chatWithBot = messages.bot)) }
+            }
+            if (!phone) {
+                val note = MESSAGE_SCREENS.getValue("message-menu")
+                chatShot("message-reply-button", note) { it.pointAt("Thank you for all") }
+                chatShot("message-quote-button", note) { it.selectIn("Thank you for all", points = 260f) }
             }
             shot("newbot", ready = loaded) {
                 val form = remember { BotForm(name = "Meal planner", color = Nadi2Brand.DEFAULT_BOT_COLOR, look = DEFAULT_LOOK) }
@@ -1683,11 +1700,34 @@ private fun ImageComposeScene.dragFromEdge(points: Float) {
 }
 
 /** Right-clicks the message that starts with [text], or with [touch] presses and holds it. */
-private fun ImageComposeScene.openMessageMenu(text: String, touch: Boolean) {
-    // The last one is in the chat; the list beside it can show the same words.
-    val node = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }
-    openMenuAt(node.boundsInRoot.center, touch)
+private fun ImageComposeScene.openMessageMenu(text: String, touch: Boolean) = openMenuAt(message(text).center, touch)
+
+/** Rests the mouse on the message that starts with [text]. */
+private fun ImageComposeScene.pointAt(text: String) {
+    sendPointerEvent(PointerEventType.Move, message(text).center)
+    settle(millis = 500)
 }
+
+/** Selects the first [points] of the line of a message that starts with [text], with the mouse. */
+private fun ImageComposeScene.selectIn(text: String, points: Float) {
+    val from = message(text).topLeft + Offset(2f, 10f) * DENSITY
+    val held = PointerButtons(isPrimaryPressed = true)
+    sendPointerEvent(PointerEventType.Move, from)
+    render(clock)
+    sendPointerEvent(PointerEventType.Press, from, buttons = held, button = PointerButton.Primary)
+    render(clock)
+    val steps = 10
+    for (i in 1..steps) {
+        sendPointerEvent(PointerEventType.Move, from + Offset(points * DENSITY * i / steps, 0f), buttons = held)
+        settle(millis = 16)
+    }
+    sendPointerEvent(PointerEventType.Release, from + Offset(points * DENSITY, 0f), buttons = PointerButtons(), button = PointerButton.Primary)
+    settle(millis = 500)
+}
+
+/** Where the message that starts with [text] is. The last one is in the chat; the list beside it can show the same words. */
+private fun ImageComposeScene.message(text: String) =
+    nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }.boundsInRoot
 
 private fun ImageComposeScene.openMenuAt(at: Offset, touch: Boolean) {
     if (touch) {

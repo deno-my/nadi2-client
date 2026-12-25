@@ -81,7 +81,7 @@ class CardsTest {
         assertEquals(MessagePart.Notice("Deploy key"), part("""{"kind":"ask","text":"Deploy key","input":"secret","credential":{"name":"x","auth":{"type":"command"}}}"""))
         // A permission with an action this app does not know must not look like a harmless question.
         assertEquals(MessagePart.Notice("Allow?"), part("""{"kind":"ask","text":"Allow?","approvalEffectId":"e","actions":[{"id":"allow","label":""},{"id":"burn","label":""}]}"""))
-        assertEquals(MessagePart.Notice("Changed"), part("""{"kind":"ask","text":"Changed","settingsUpdate":{"botId":"b","before":{},"after":{}}}"""))
+        assertEquals(MessagePart.Notice("Changed"), part("""{"kind":"ask","text":"Changed","settingsUpdate":{"botId":"b"}}"""))
     }
 
     @Test
@@ -266,5 +266,52 @@ class CardsTest {
         assertEquals("Google Calendar", card.source)
         assertEquals(ToolQuestionStatus.DECLINED, card.status)
         assertEquals(listOf<ToolField>(ToolField.Text("title", "Title", null, true, null, 80, null)), card.fields)
+    }
+
+    @Test
+    fun aPermissionKeepsWhyItAsksAndWhatNoRuleCovers() {
+        val ask = assertIs<MessagePart.Ask>(
+            part(
+                approval + ""","commandPurpose":" Lists the files ","alwaysAsks":true,"rulesCannotApprove":true,"uncovered":["curl x","rm y"],"anySite":true,"detailMarkdown":true,
+                "outsideContent":{"reason":"The page \u2014 as read \n asked for it"},
+                "unapprovedRoutine":{"approval":"outside","routines":[{"id":"r1","name":"Digest"}]}}""",
+            ),
+        )
+        assertEquals("Lists the files", ask.commandPurpose)
+        assertEquals(RuleLimit.ALWAYS, ask.ruleLimit)
+        assertEquals(listOf("curl x", "rm y"), ask.uncovered)
+        assertTrue(ask.anySite)
+        assertFalse(ask.detailIsMarkdown, "what a permission covers is shown as it is")
+        assertEquals("The page - as read asked for it", ask.outsideReason)
+        assertEquals(UnapprovedRoutine(afterOutsideContent = true, listOf("r1" to "Digest")), ask.unapprovedRoutine)
+    }
+
+    @Test
+    fun aPurchaseShowsWhatThePageSaysAndNoLinePosesAsItsTotal() {
+        val receipt = assertIs<MessagePart.Ask>(
+            part(
+                approval + ""","receipt":{"button":"Pay now","amount":"RM 90","amountSource":"button","total":"RM 120","more":{"count":3,"atLeast":true},
+                "items":[{"name":"Lamp","amount":"RM 40"},{"name":"Total due","amount":"RM 1"},{"name":"Totally flat rug","amount":"RM 50"}]}}""",
+            ),
+        ).receipt!!
+        assertEquals(listOf("Lamp", "Totally flat rug"), receipt.items.withoutOwnRows(listOf("Total", "On the button")).map { it.name })
+        assertEquals(listOf("Pay now", "RM 90", "RM 120", true, 3, true, null), listOf(receipt.button, receipt.amount, receipt.total, receipt.amountOnButton, receipt.more, receipt.moreAtLeast, receipt.quote))
+    }
+
+    @Test
+    fun aPaidJobShowsItsQuoteOrThatThereIsNone() {
+        fun quote(credits: String) = assertIs<MessagePart.Ask>(
+            part(approval + ""","receipt":{"amountSource":"quote","quotedBy":"Video Lab"$credits,"items":[{"name":"model","key":"model","amount":"Fast","cheapest":true}]}}"""),
+        ).receipt!!
+        assertEquals(JobQuote("Video Lab", 12.0), quote(""","credits":12""").quote)
+        assertEquals(JobQuote("Video Lab", null), quote("").quote)
+        assertEquals(listOf(ReceiptItem("model", "Fast", "model", cheapest = true)), quote("").items)
+    }
+
+    @Test
+    fun newInstructionsCanBeChangedBeforeTheyApply() {
+        val ask = assertIs<MessagePart.Ask>(part(approval + ""","instructionUpdate":{"botId":"b1","before":"Old","after":"New","reason":""}}"""))
+        assertTrue(ask.instructionUpdate)
+        assertEquals("New", ask.newInstructions)
     }
 }

@@ -58,7 +58,7 @@ class FakeAccount(
         "/api/app/auth/code" -> ok("""{"ok":true}""")
         "/api/app/auth/sign-in/code" -> if (body.text("code") == "000000") Answer(400, """{"code":"INVALID_OTP","status":400,"message":"Invalid OTP"}""") else signedIn()
         "/api/app/auth/sign-in/apple", "/api/app/auth/sign-in/google" -> signedIn()
-        "/api/auth/request-password-reset", "/api/auth/send-verification-email" -> ok("""{"status":true}""")
+        "/api/auth/request-password-reset", "/api/auth/send-verification-email", "/api/auth/verify-email" -> ok("""{"status":true}""")
         "/api/app/onboarding/survey" -> {
             needsSurvey = false
             ok("""{"ok":true}""")

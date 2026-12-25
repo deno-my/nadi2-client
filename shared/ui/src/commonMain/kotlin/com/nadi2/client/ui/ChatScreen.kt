@@ -114,6 +114,8 @@ import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.data.thread.copyText
+import com.nadi2.client.data.thread.LiveHelper
+import com.nadi2.client.data.thread.helperRowId
 import com.nadi2.client.data.thread.isPeerReceipt
 import com.nadi2.client.data.thread.isSettled
 import com.nadi2.client.data.thread.outgoingText
@@ -131,6 +133,8 @@ import com.nadi2.client.ui.attach.attachmentDropTarget
 import com.nadi2.client.ui.attach.clipboardAttachments
 import com.nadi2.client.ui.attach.clipboardHoldsAttachments
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
+import com.nadi2.client.ui.cards.ChannelMessageRow
+import com.nadi2.client.ui.cards.PointedAtCard
 import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.ChatCards
 import com.nadi2.client.ui.cards.DraftFormState
@@ -217,6 +221,7 @@ import com.nadi2.client.ui.quotes.Passage
 import com.nadi2.client.ui.quotes.citeInto
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.billing_resubscribe
+import com.nadi2.client.ui.resources.card_image_skipped
 import com.nadi2.client.ui.resources.card_waiting_for_you
 import com.nadi2.client.ui.resources.chat_attachment_file
 import com.nadi2.client.ui.resources.chat_attachment_image
@@ -361,6 +366,8 @@ fun chatItems(
     val items = ArrayList<ChatItem>(messages.size + 4)
     var previous: ChatMessage? = null
     var lastTime: Instant? = null
+    // A helper's row stays the same one, with what is open in it, as its saved card takes the live one's place.
+    val helperRows = HashSet<String>()
     for (message in messages) {
         // One shown under the reply it waited for is older than that reply, and starts no new day.
         val time = message.createdAt?.let { at -> lastTime?.takeIf { message.belowId != null && it > at } ?: at }
@@ -371,7 +378,7 @@ fun chatItems(
         val showAuthor = group && message.role == MessageRole.BOT &&
             (newDay || startsUnread || previous == null || previous.role != MessageRole.BOT || previous.botId != message.botId)
         items += ChatItem.Message(
-            "msg-${message.clientNonce ?: message.id}", message, showAuthor,
+            message.helperRowId?.takeIf(helperRows::add) ?: "msg-${message.clientNonce ?: message.id}", message, showAuthor,
             reactions = reactions[message.id].orEmpty(),
             peer = peerLines[message.id],
             tight = !newDay && !startsUnread && !showAuthor && previous != null && message.isSettledApprovalOnly && previous.isSettledApprovalOnly &&
@@ -507,8 +514,8 @@ fun ChatScreen(
     val choices = LocalChatChoices.current
     val zone = remember { TimeZone.currentSystemDefault() }
     val timeLabels = chatTimeLabels()
-    val transcript = remember(state.messages, state.runTriggers, state.userId, state.pendingReactions) {
-        transcriptView(state.messages, state.runTriggers, state.userId, state.pendingReactions)
+    val transcript = remember(state.messages, state.helpers, state.runTriggers, state.userId, state.pendingReactions) {
+        transcriptView(state.shown, state.runTriggers, state.userId, state.pendingReactions)
     }
     val onReact: ((String, String) -> Unit)? = if (canReact) ({ id, emoji -> scope.launch { store.react(id, emoji) } }) else null
     val pinsState = pins?.state?.collectAsState()?.value
@@ -1399,7 +1406,7 @@ private fun readAloudProblem(problem: ReadAloudProblem): String = when (problem)
 }
 
 /** The server has it and it is somebody's words, so the next message can answer it. */
-private val ChatMessage.takesReply: Boolean get() = delivery == Delivery.SENT && role != MessageRole.SYSTEM && !isPeerReceipt
+private val ChatMessage.takesReply: Boolean get() = delivery == Delivery.SENT && role != MessageRole.SYSTEM && !isPeerReceipt && !LiveHelper.isLive(id)
 
 /** One message on its side, with its attachments. */
 @Composable
@@ -1427,9 +1434,10 @@ private fun MessageRow(
 ) {
     val message = item.message
     // A message the server does not have yet cannot be answered, or reacted to.
-    val quote: ((List<AnnotatedString>) -> Unit)? = if (onQuote == null || message.delivery != Delivery.SENT) null else { selected -> message.quotes(selected).forEach(onQuote) }
-    val react: ((String) -> Unit)? = if (onReact == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { emoji -> onReact(message.id, emoji) }
-    val pin: (() -> Unit)? = if (onPin == null || message.delivery != Delivery.SENT || message.isPeerReceipt) null else { { onPin(message) } }
+    val live = LiveHelper.isLive(message.id)
+    val quote: ((List<AnnotatedString>) -> Unit)? = if (onQuote == null || message.delivery != Delivery.SENT || live) null else { selected -> message.quotes(selected).forEach(onQuote) }
+    val react: ((String) -> Unit)? = if (onReact == null || message.delivery != Delivery.SENT || message.isPeerReceipt || live) null else { emoji -> onReact(message.id, emoji) }
+    val pin: (() -> Unit)? = if (onPin == null || message.delivery != Delivery.SENT || message.isPeerReceipt || live) null else { { onPin(message) } }
     val delete: (() -> Unit)? = if (message.delivery != Delivery.FAILED) null else { { onDiscard(message.id) } }
     val aloud = LocalReadAloud.current?.takeIf { it.ready && message.delivery == Delivery.SENT && !message.isPeerReceipt && message.speech.isNotBlank() }
     val chatBot = LocalChatBot.current
@@ -1536,6 +1544,13 @@ internal fun UserMessage(message: ChatMessage, header: ChatHeader, onShowInChat:
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         message.reply?.let { AnsweredQuote(it.text, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End).widthIn(max = Nadi2Theme.dimens.bubbleMaxWidth)) }
         val text = message.plainText
+        message.parts.forEachIndexed { i, part ->
+            when (part) {
+                is MessagePart.PointedAt -> PointedAtCard(part, key = "${message.id}:$i")
+                is MessagePart.ChannelMessage -> ChannelMessageRow(part)
+                else -> Unit
+            }
+        }
         Attachments(message.parts, Alignment.CenterEnd, arrow = text.isBlank() && message.quotes.isEmpty())
         val quotes = message.quotes
         if (quotes.isNotEmpty()) UserBubble(text, bubble, copyText = message.copyText, above = { QuotedPassages(quotes, bubble.foreground, onShowInChat) })
@@ -1644,6 +1659,9 @@ private fun Attachments(parts: List<MessagePart>, alignment: Alignment, arrow: B
     val images = parts.filterIsInstance<MessagePart.Image>()
     if (images.isNotEmpty()) {
         AttachmentSlot(alignment, arrow) { PictureGrid(images, host.target, host.onOpenImage) }
+        for (image in images) if (image.skipped) {
+            Text(stringResource(Res.string.card_image_skipped, image.name), Modifier.fillMaxWidth(), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = if (alignment == Alignment.CenterEnd) TextAlign.End else TextAlign.Start)
+        }
     }
     for (part in parts) {
         if (part is MessagePart.File) {

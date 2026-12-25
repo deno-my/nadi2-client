@@ -35,7 +35,7 @@ sealed interface MessagePart {
     data class Text(val text: String) : MessagePart
 
     /** An attached image. The App API does not serve the file itself yet, so it shows as a tile. */
-    data class Image(val artifactId: String, val name: String, val mimeType: String) : MessagePart
+    data class Image(val artifactId: String, val name: String, val mimeType: String, /** The sender keeps it from the bot from now on. */ val skipped: Boolean = false) : MessagePart
 
     /** An attached file. [size] in bytes, when known. */
     data class File(val artifactId: String, val name: String, val mimeType: String, val size: Long?) : MessagePart
@@ -51,6 +51,15 @@ sealed interface MessagePart {
 
     /** A line about the chat rather than a message: a hand-off, a note from another bot, a card the app cannot answer yet. */
     data class Notice(val text: String) : MessagePart
+
+    /** A message from a connected chat app such as Telegram: [app]'s name, who wrote it, and what. */
+    data class ChannelMessage(val app: String, val from: String, val text: String) : MessagePart
+
+    /** What the person pointed at on their computer to ask about: the [app], what it is there, and its [details]. */
+    data class PointedAt(val app: String, val label: String, val details: List<String>) : MessagePart
+
+    /** A change to a bot that was made from the chat, and can be undone while nothing changed it since. */
+    data class BotChange(val botId: String, val undo: BotUndo) : MessagePart
 
     /**
      * A bot's question or request for permission, waiting for the person. An [approval] is answered
@@ -78,6 +87,21 @@ sealed interface MessagePart {
         val receipt: AskReceipt? = null,
         val computer: ComputerAsk? = null,
         val readOutsideContent: Boolean = false,
+        /** Why the approval check asked about what was read, in its own words. */
+        val outsideReason: String? = null,
+        /** What the bot says its command does; the command itself is [detail]. */
+        val commandPurpose: String? = null,
+        /** [detail] is Markdown. Only ever a question's, never what a permission covers. */
+        val detailIsMarkdown: Boolean = false,
+        /** Why no rule lets it through, whatever the person has saved. */
+        val ruleLimit: RuleLimit? = null,
+        /** The commands no rule covers, where rules cover the others. */
+        val uncovered: List<String> = emptyList(),
+        val unapprovedRoutine: UnapprovedRoutine? = null,
+        /** It can also be answered to allow every site. */
+        val anySite: Boolean = false,
+        /** The instructions an [instructionUpdate] proposes. */
+        val newInstructions: String? = null,
         /** Why it asks although the person has an allowing rule for it, as the server names the reason. */
         val existingRule: String? = null,
     ) : MessagePart
@@ -153,7 +177,14 @@ sealed interface MessagePart {
     data class CloudAgent(val title: String, val status: String, val url: String?, val branch: String?, val prUrl: String?) : MessagePart
 
     /** A routine was created, changed, switched on or off, deleted or ended: [change] is the server's word for which. */
-    data class RoutineEvent(val change: String, val name: String) : MessagePart
+    data class RoutineEvent(
+        val change: String,
+        val name: String,
+        /** The bot changed what it does, and the person has yet to approve that. */
+        val needsApproval: Boolean = false,
+        /** A webhook starts it. */
+        val webhook: Boolean = false,
+    ) : MessagePart
 
     /** Feedback or a bug report the person sent through the bot. */
     data class FeedbackReceipt(val bug: Boolean, val description: String, val reportId: String) : MessagePart
@@ -164,8 +195,8 @@ sealed interface MessagePart {
     /** A bot this bot made, archived or deleted. [status] is the server's word. */
     data class ChildBot(val botId: String, val name: String, val status: String) : MessagePart
 
-    /** What is left to set up after a bot was brought in from elsewhere: the names of the things to finish. */
-    data class ImportSetup(val items: List<String>) : MessagePart
+    /** What is left to set up after a bot was brought in from elsewhere. */
+    data class ImportSetup(val items: List<SetupItem>) : MessagePart
 
     /** A ready-made skill the bot offers, by the name the server knows it by. */
     data class SkillInstall(val name: String) : MessagePart
@@ -214,7 +245,7 @@ internal const val CREDIT_PAUSED_NOTICE = "Out of credit. Your computer was save
 internal val CREDIT_LOW_NOTICE = Regex("""^Credit runs out in about (\d+) minutes? \((\$\d+\.\d\d) left\)\. The computer will save and pause then\.$""")
 
 /** Cards that need what this app does not have yet: they say to use the web. */
-internal val WEB_ONLY_KINDS = setOf("app", "voice_call", "call_request")
+internal val WEB_ONLY_KINDS = setOf("app", "voice_call", "call_request", "phone_call")
 
 private fun productOf(element: JsonElement): Product? {
     val o = element as? JsonObject ?: return null
@@ -365,7 +396,7 @@ data class ChatMessage(
             fun str(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
             return when (str("kind")) {
                 "text" -> str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Text(it) }
-                "image" -> MessagePart.Image(str("artifactId").orEmpty(), str("name").orEmpty().ifBlank { "Image" }, str("mimeType").orEmpty())
+                "image" -> MessagePart.Image(str("artifactId").orEmpty(), str("name").orEmpty().ifBlank { "Image" }, str("mimeType").orEmpty(), skipped = o.bool("skipModel"))
                 "file" -> MessagePart.File(
                     str("artifactId").orEmpty(),
                     str("name").orEmpty().ifBlank { "File" },
@@ -379,7 +410,7 @@ data class ChatMessage(
                     k to (l["v"]?.jsonPrimitive?.contentOrNull ?: "")
                 }?.takeIf { it.isNotEmpty() }?.let { MessagePart.Card(it) }
                 "steps" -> stepsPart(o)
-                "ask" -> secretPart(o) ?: askPart(o) ?: str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
+                "ask" -> secretPart(o) ?: botChangePart(o) ?: askPart(o) ?: str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
                 "tool_question" -> toolQuestionPart(o)
                     ?: (o["question"] as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
                 "choice" -> choicePart(o)
@@ -412,12 +443,11 @@ data class ChatMessage(
                     str("title").orEmpty(), str("status").orEmpty(), str("url")?.takeIf { it.isNotBlank() },
                     str("branch")?.takeIf { it.isNotBlank() }, str("prUrl")?.takeIf { it.isNotBlank() },
                 )
-                "routine_event" -> MessagePart.RoutineEvent(str("change").orEmpty(), str("name").orEmpty())
+                "routine_event" -> MessagePart.RoutineEvent(str("change").orEmpty(), str("name").orEmpty(), o.bool("needsApproval"), o.bool("webhook"))
                 "feedback_receipt" -> MessagePart.FeedbackReceipt(str("reportKind") == "bug", str("description").orEmpty(), str("reportId").orEmpty())
                 "child_bot" -> str("botId")?.let { MessagePart.ChildBot(it, str("name").orEmpty(), str("status").orEmpty()) }
                 "import_setup" -> if (str("undone") == "true") null else (o["items"] as? JsonArray)?.mapNotNull { item ->
-                    val i = item as? JsonObject ?: return@mapNotNull null
-                    ((i["title"] ?: i["name"]) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                    (item as? JsonObject)?.let(::setupItemOf)
                 }?.takeIf { it.isNotEmpty() }?.let { MessagePart.ImportSetup(it) }
                 "skill_install", "skill_draft", "mcp_approval", "computer" -> chatCardPart(o)
                 in WEB_ONLY_KINDS -> MessagePart.WebOnly(str("kind")!!)
@@ -431,7 +461,9 @@ data class ChatMessage(
                 "app_connect", "curated_app_connect" -> str("name")?.takeIf { it.isNotBlank() }?.let { name ->
                     MessagePart.AppConnect(name, str("description")?.takeIf { it.isNotBlank() }, str("appId"), connected = str("status") == "connected")
                 }
-                "handoff", "channel_message" -> str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
+                "point_source" -> pointedAtPart(o)
+                "channel_message" -> str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.ChannelMessage(chatAppName(str("provider").orEmpty(), str("transport")), str("fromLabel").orEmpty(), it) }
+                "handoff" -> str("text")?.takeIf { it.isNotBlank() }?.let { MessagePart.Notice(it) }
                 // A peer receipt is a line of its own (see PeerExchange): what one bot said to another is not a bubble of the chat.
                 "bot_message_sent", "bot_message_received" -> null
                 else -> null
@@ -462,6 +494,8 @@ fun List<MessagePart>.copyText(): String = mapNotNull { part ->
     when (part) {
         is MessagePart.Text -> part.text
         is MessagePart.Notice -> part.text
+        is MessagePart.ChannelMessage -> "${part.from} (${part.app}): ${part.text}"
+        is MessagePart.PointedAt -> "${part.app}: ${part.details.firstOrNull() ?: part.label}"
         is MessagePart.Card -> part.lines.joinToString("\n") { (name, value) -> "$name: $value" }
         else -> null
     }

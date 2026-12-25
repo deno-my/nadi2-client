@@ -1,5 +1,6 @@
 package com.nadi2.client.ui.cards
 
+import com.nadi2.client.ui.apps.LocalChatBot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,13 +36,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.HelperStatus
 import com.nadi2.client.data.thread.MessagePart
@@ -66,7 +63,6 @@ import com.nadi2.client.ui.resources.card_helper_failed
 import com.nadi2.client.ui.resources.card_helper_running
 import com.nadi2.client.ui.resources.card_helper_stop
 import com.nadi2.client.ui.resources.card_helper_stopped
-import com.nadi2.client.ui.resources.card_import_setup
 import com.nadi2.client.ui.resources.card_products_next
 import com.nadi2.client.ui.resources.card_products_previous
 import com.nadi2.client.ui.resources.card_products_show_photos
@@ -77,7 +73,9 @@ import com.nadi2.client.ui.resources.card_routine_deleted
 import com.nadi2.client.ui.resources.card_routine_disabled
 import com.nadi2.client.ui.resources.card_routine_enabled
 import com.nadi2.client.ui.resources.card_routine_ended
+import com.nadi2.client.ui.resources.card_routine_needs_approval
 import com.nadi2.client.ui.resources.card_routine_updated
+import com.nadi2.client.ui.resources.card_routine_webhook
 import com.nadi2.client.ui.resources.card_status_cancelled
 import com.nadi2.client.ui.resources.card_status_done
 import com.nadi2.client.ui.resources.card_status_expired
@@ -109,7 +107,8 @@ val LocalRichCardHost = staticCompositionLocalOf { RichCardHost() }
 val MessagePart.isRich: Boolean
     get() = this is MessagePart.Chart || this is MessagePart.Products || this is MessagePart.Helper || this is MessagePart.CloudAgent ||
         this is MessagePart.RoutineEvent || this is MessagePart.FeedbackReceipt || this is MessagePart.CreditNotice ||
-        this is MessagePart.ChildBot || this is MessagePart.ImportSetup || this is MessagePart.WebOnly
+        this is MessagePart.ChildBot || this is MessagePart.ImportSetup || this is MessagePart.WebOnly ||
+        this is MessagePart.BotChange || this is MessagePart.ChannelMessage
 
 /** One rich part of the bot's message [messageId]: a chart, products, a helper, a notice and so on. */
 @Composable
@@ -128,7 +127,9 @@ fun RichCard(part: MessagePart, messageId: String, modifier: Modifier = Modifier
         )
         is MessagePart.CreditNotice -> CreditNoticeRow(part, modifier)
         is MessagePart.ChildBot -> ChildBotChip(part, modifier)
-        is MessagePart.ImportSetup -> InfoCard(Nadi2Icons.Wrench, stringResource(Res.string.card_import_setup), part.items.joinToString("\n") { "• $it" }, modifier)
+        is MessagePart.ImportSetup -> SetupCard(part, modifier)
+        is MessagePart.BotChange -> BotChangeCard(part, messageId, modifier)
+        is MessagePart.ChannelMessage -> ChannelMessageRow(part, modifier)
         is MessagePart.WebOnly -> UseWebRow(modifier)
         else -> Unit
     }
@@ -150,6 +151,8 @@ internal fun InfoCard(
     detailLines: Int = Int.MAX_VALUE,
     onClick: (() -> Unit)? = null,
     clickLabel: String? = null,
+    /** Its one line stands in the middle, beside a button. */
+    centered: Boolean = false,
     end: @Composable () -> Unit = {},
 ) {
     val colors = Nadi2Theme.colors
@@ -159,6 +162,7 @@ internal fun InfoCard(
             .then(if (onClick != null) Modifier.clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick) else Modifier)
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
+        verticalAlignment = if (centered) Alignment.CenterVertically else Alignment.Top,
     ) {
         Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(colors.muted), contentAlignment = Alignment.Center) {
             Nadi2Icon(icon, 16.dp, colors.mutedForeground)
@@ -173,10 +177,10 @@ internal fun InfoCard(
 
 /** A quiet centred line, such as a routine's change. */
 @Composable
-private fun MutedRow(icon: ImageVector, text: String, modifier: Modifier = Modifier, center: Boolean = true) {
+private fun MutedRow(icon: ImageVector, text: String, modifier: Modifier = Modifier, center: Boolean = true, fill: Boolean = true) {
     val colors = Nadi2Theme.colors
     Row(
-        modifier.fillMaxWidth().padding(vertical = Nadi2Spacing.xs),
+        modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier).padding(vertical = Nadi2Spacing.xs),
         horizontalArrangement = Arrangement.spacedBy(6.dp, if (center) Alignment.CenterHorizontally else Alignment.Start),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -198,7 +202,9 @@ internal fun StatusLine(text: String, color: Color, icon: ImageVector? = null, s
 private fun CloudAgentCard(agent: MessagePart.CloudAgent, modifier: Modifier) {
     val colors = Nadi2Theme.colors
     val uri = LocalUriHandler.current
-    InfoCard(Nadi2Icons.Terminal, agent.title, agent.branch, modifier) {
+    // The whole card opens the pull request, or the agent's own page while there is none.
+    val page = listOfNotNull(agent.prUrl, agent.url).firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
+    InfoCard(Nadi2Icons.Terminal, agent.title, agent.branch, modifier, onClick = page?.let { { runCatching { uri.openUri(it) } } }) {
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (agent.status) {
                 "running" -> StatusLine(stringResource(Res.string.card_helper_running), colors.mutedForeground, spinning = true)
@@ -207,15 +213,7 @@ private fun CloudAgentCard(agent: MessagePart.CloudAgent, modifier: Modifier) {
                 "expired" -> StatusLine(stringResource(Res.string.card_status_expired), colors.mutedForeground)
                 else -> StatusLine(stringResource(Res.string.card_helper_failed), colors.destructive, Nadi2Icons.CircleAlert)
             }
-            agent.prUrl?.let { pr ->
-                val label = stringResource(Res.string.card_pull_request)
-                Text(
-                    buildAnnotatedString { withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) { append(label) } },
-                    Modifier.clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button) { runCatching { uri.openUri(pr) } },
-                    color = colors.link,
-                    style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.Medium),
-                )
-            }
+            if (agent.prUrl != null) Text(stringResource(Res.string.card_pull_request), color = colors.link, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.Medium))
         }
     }
 }
@@ -230,7 +228,16 @@ private fun RoutineRow(event: MessagePart.RoutineEvent, modifier: Modifier) {
         "ended" -> Res.string.card_routine_ended
         else -> Res.string.card_routine_updated
     }
-    MutedRow(Nadi2Icons.RefreshCw, stringResource(words, event.name), modifier)
+    val change = stringResource(words, event.name)
+    val cards = LocalChatCards.current
+    val botId = LocalChatBot.current
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        MutedRow(Nadi2Icons.RefreshCw, if (event.needsApproval) stringResource(Res.string.card_routine_needs_approval, change) else change, Modifier.weight(1f, fill = false), fill = false)
+        val open = cards?.onOpenPlace
+        if (event.webhook && open != null && botId != null) {
+            Nadi2IconButton(Nadi2Icons.KeyRound, stringResource(Res.string.card_routine_webhook), { open(botId, CardPlace.Routines) }, tint = Nadi2Theme.colors.mutedForeground, iconSize = 14.dp, size = if (Nadi2Theme.isDesktop) 26.dp else 44.dp)
+        }
+    }
 }
 
 @Composable
