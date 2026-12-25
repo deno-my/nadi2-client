@@ -200,6 +200,23 @@ class AppApiClientTest {
     }
 
     @Test
+    fun aPostAnsweredByAStreamGoesToItsPathWithItsBody() = runTest {
+        var asked = ""
+        val engine = MockEngine.create {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { request ->
+                asked = "${request.method.value} ${request.url} ${(request.body as io.ktor.http.content.TextContent).text} ${request.headers[HttpHeaders.Accept]} ${request.headers[HttpHeaders.Authorization]}"
+                respond(ByteReadChannel("event: message\ndata: {\"kind\":\"answer\"}\n\n"), HttpStatusCode.OK, sse)
+            }
+        }
+        val serializer = kotlinx.serialization.json.JsonObject.serializer()
+        val body = kotlinx.serialization.json.JsonObject(mapOf("text" to kotlinx.serialization.json.JsonPrimitive("Hi")))
+        val items = AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine).sendForEvents("/pages/p1/ask", body, serializer, serializer).toList()
+        assertEquals("""POST https://example.test/api/app/pages/p1/ask {"text":"Hi"} text/event-stream Bearer t""", asked)
+        assertEquals("""{"kind":"answer"}""", assertIs<SseItem.Event<*>>(items[1]).value.toString())
+    }
+
+    @Test
     fun streamRefusalFailsWithTheError() = runTest {
         val error = assertFailsWith<AppApiException> {
             api { respond("", HttpStatusCode.Unauthorized) }.notificationsSubscribe().toList()

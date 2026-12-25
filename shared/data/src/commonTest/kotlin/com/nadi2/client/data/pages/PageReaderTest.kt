@@ -19,6 +19,6 @@ class PageReaderTest {
         })
         val page = (readPage(transport, "p1") as Nadi2Result.Success).value
         assertEquals("/api/app/pages/p1", asked)
-        assertEquals(SavedPage("p1", "Plan", "<h1>Plan</h1>", "2026-12-14T09:41:00Z"), page)
+        assertEquals(SavedPage("p1", "Plan", "<h1>Plan</h1>", "2026-12-14T09:41:00Z", version = 2), page)
     }
 }

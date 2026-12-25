@@ -34,6 +34,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
 import kotlinx.io.readByteArray
 import kotlinx.serialization.DeserializationStrategy
@@ -211,11 +213,28 @@ class AppApiTransport(
         path: String,
         query: List<Pair<String, String?>>,
         deserializer: DeserializationStrategy<T>,
-    ): Flow<SseItem<T>> = channelFlow {
+    ): Flow<SseItem<T>> = events(deserializer) {
+        method = HttpMethod.Get
+        target(path, query + always)
+    }
+
+    /** Sends a POST with a JSON body whose answer is an event stream, read as [events] reads one. Nothing sends it again. */
+    fun <B, T> sendForEvents(path: String, body: B, bodySerializer: SerializationStrategy<B>, deserializer: DeserializationStrategy<T>): Flow<SseItem<T>> = flow {
+        stopped("POST", path, body, bodySerializer)?.let { throw AppApiException(it) }
+        emitAll(
+            events(deserializer) {
+                method = HttpMethod.Post
+                target(path, emptyList())
+                contentType(ContentType.Application.Json)
+                setBody(Nadi2Json.encodeToString(bodySerializer, body))
+            },
+        )
+    }
+
+    private fun <T> events(deserializer: DeserializationStrategy<T>, describe: HttpRequestBuilder.() -> Unit): Flow<SseItem<T>> = channelFlow {
         try {
             client.prepareRequest {
-                method = HttpMethod.Get
-                target(path, query + always)
+                describe()
                 header(HttpHeaders.Accept, "text/event-stream")
                 header(HttpHeaders.CacheControl, "no-cache")
             }.execute { response ->
