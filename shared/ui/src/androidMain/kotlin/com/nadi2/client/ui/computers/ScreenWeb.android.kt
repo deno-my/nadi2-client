@@ -56,6 +56,9 @@ actual fun ScreenWeb(frame: ScreenFrame, modifier: Modifier) {
             modifier = modifier,
             onRelease = {
                 latest.keys?.attach(null)
+                // The address is not to stay in what the web view keeps.
+                it.clearHistory()
+                it.clearCache(true)
                 it.destroy()
             },
         )
