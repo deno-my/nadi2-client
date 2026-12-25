@@ -223,6 +223,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On an iPhone in light mode, the clock, signal and battery are white over every black screen: a picture, marking a picture, a video and now also the crop of a bot's photo. They stay white until the last one closes, and the app no longer turns dark for a moment as it does.
 - On Linux and Windows, the app keeps the files it has read in your own cache folder, not in the computer's shared temporary folder. On a Linux computer with more than one person, others could read them, and their own app could not open files.
 - On a computer, the Artifacts page could show its files with none of them open, until another was clicked. It happened when the page opened while the Space was still being read.
 - The messages of an open chat no longer drop behind the message box for a moment when "Working…" comes or goes in the chat list, or when a message arrives.
