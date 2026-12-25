@@ -45,37 +45,48 @@ actual val pageWebAvailable: Boolean = true
 
 @Composable
 actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, bridge: PageBridge?, onPaper: (PagePaper?) -> Unit) {
-    // The web view holds its delegate weakly.
-    val links = remember { LinksOutside(locked || bridge != null) }
-    val ears = remember(bridge) { bridge?.let { PageEars() } }
+    val view = remember { PageView(locked, bridge) }
     UIKitView(
-        factory = {
-            WKWebView(CGRectZero.readValue(), WKWebViewConfiguration().apply {
-                websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore()
-                // On paper the page keeps its colours.
-                preferences.shouldPrintBackgrounds = true
-                ears?.let { userContentController.addScriptMessageHandler(it, name = PageBridge.NAME) }
-            }).apply {
-                navigationDelegate = links
-                ears?.showing = bridge?.showing { saying -> evaluateJavaScript(saying.script, completionHandler = null) }
-                links.onLoaded = { ears?.showing?.loaded() }
-                onPaper(IosPaper(this))
-            }
-        },
+        factory = { view.web.also { onPaper(IosPaper(it)) } },
         modifier = modifier,
-        update = { web ->
-            if (links.shown != html) {
-                links.shown = html
-                web.loadHTMLString(html, baseURL = null)
-            }
-        },
-        onRelease = { web ->
+        update = { view.show(html) },
+        onRelease = {
             onPaper(null)
-            ears?.showing?.gone()
-            // The controller holds its handler, which would keep the page.
-            if (ears != null) web.configuration.userContentController.removeScriptMessageHandlerForName(PageBridge.NAME)
+            view.close()
         },
     )
+}
+
+/** The web view of one page, with what it holds only weakly: who hears it and who keeps it on its page. */
+internal class PageView(locked: Boolean, bridge: PageBridge?) {
+    private val links = LinksOutside(locked, talks = bridge != null)
+    private val ears = bridge?.let { PageEars() }
+    private var shown: String? = null
+
+    val web = WKWebView(CGRectZero.readValue(), WKWebViewConfiguration().apply {
+        websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore()
+        // On paper the page keeps its colours.
+        preferences.shouldPrintBackgrounds = true
+        ears?.let { userContentController.addScriptMessageHandler(it, name = PageBridge.NAME) }
+    })
+
+    init {
+        web.navigationDelegate = links
+        ears?.showing = bridge?.showing { saying -> web.evaluateJavaScript(saying.script, completionHandler = null) }
+        links.onLoaded = { ears?.showing?.loaded() }
+    }
+
+    fun show(html: String) {
+        if (shown == html) return
+        shown = html
+        web.loadHTMLString(html, baseURL = null)
+    }
+
+    fun close() {
+        ears?.showing?.gone()
+        // The controller holds its handler, which would keep the page.
+        if (ears != null) web.configuration.userContentController.removeScriptMessageHandlerForName(PageBridge.NAME)
+    }
 }
 
 /** Hears what the page's document says, from its own frame and not from the page's inside it. */
@@ -93,8 +104,7 @@ private val OUTSIDE = setOf("http", "https", "mailto", "tel")
  * Keeps the web view on its page: a tapped link opens in the browser, any other way off it is
  * refused. A [locked] view opens nothing and loads only its own document.
  */
-private class LinksOutside(private val locked: Boolean) : NSObject(), WKNavigationDelegateProtocol {
-    var shown: String? = null
+private class LinksOutside(private val locked: Boolean, private val talks: Boolean) : NSObject(), WKNavigationDelegateProtocol {
     var onLoaded: () -> Unit = {}
 
     override fun webView(webView: WKWebView, didFinishNavigation: WKNavigation?) = onLoaded()
@@ -103,8 +113,8 @@ private class LinksOutside(private val locked: Boolean) : NSObject(), WKNavigati
         val url = decidePolicyForNavigationAction.request.URL
         val scheme = url?.scheme?.lowercase()
         val inFrame = decidePolicyForNavigationAction.targetFrame?.mainFrame == false
-        if (locked) {
-            val allowed = htmlPreviewAllows(url?.absoluteString, mainFrame = !inFrame)
+        if (locked || talks) {
+            val allowed = if (talks) pageShellAllows(url?.absoluteString, mainFrame = !inFrame) else htmlPreviewAllows(url?.absoluteString, mainFrame = !inFrame)
             return decisionHandler(if (allowed) WKNavigationActionPolicy.WKNavigationActionPolicyAllow else WKNavigationActionPolicy.WKNavigationActionPolicyCancel)
         }
         if (scheme == "about" || inFrame) return decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyAllow)

@@ -1,7 +1,15 @@
 package com.nadi2.client.ui.pages
 
+import com.nadi2.client.ui.artifacts.htmlPreviewAllows
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * Whether a view that shows a page of a [PageShell] may load [url]: the app's own document, and the
+ * one frame in it that holds the page. Anything else, in any frame, is refused.
+ */
+internal fun pageShellAllows(url: String?, mainFrame: Boolean): Boolean =
+    if (mainFrame) htmlPreviewAllows(url, mainFrame = true) else url.orEmpty().substringBefore('#').equals("about:srcdoc", ignoreCase = true)
 
 /** What the app answers for a shown page. A page draws only the buttons the app can answer. */
 internal data class PageOffers(

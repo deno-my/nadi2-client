@@ -30,9 +30,15 @@ import kotlinx.coroutines.withTimeoutOrNull
  * on the process's main thread, so each call is queued there, in order. Call it from one thread.
  * A [preview] is only for its picture: it opens no links and screen readers pass it by. A [locked]
  * view opens no links either and loads only its own document. One that [talks] hears what its
- * document says; the calls to [onHeard] and [onLoaded] come on the app's own thread.
+ * document says; the calls to [onHeard] and [onLoaded] come on the app's own thread. It lies in
+ * the native view of [holder], which is asked on the main thread.
  */
-internal class MacWebView(private val preview: Boolean = false, private val locked: Boolean = false, private val talks: Boolean = false) {
+internal class MacWebView(
+    private val preview: Boolean = false,
+    private val locked: Boolean = false,
+    private val talks: Boolean = false,
+    private val holder: () -> Pointer? = { send(window(), "contentView") },
+) {
     @Volatile
     var onHeard: (String) -> Unit = {}
 
@@ -135,7 +141,7 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
     }
 
     private fun create(): Pointer? {
-        val content = send(window(), "contentView") ?: return null
+        val content = holder() ?: return null
         // Nothing the page stores outlives it.
         val configuration = send(send(cls("WKWebViewConfiguration"), "alloc"), "init") ?: return null
         send(configuration, "setWebsiteDataStore:", send(cls("WKWebsiteDataStore"), "nonPersistentDataStore"))
@@ -287,7 +293,9 @@ internal class MacWebView(private val preview: Boolean = false, private val lock
                     val scheme = url.substringBefore(':').lowercase()
                     val target = send(action, "targetFrame")
                     val inFrame = target != null && (Pointer.nativeValue(send(target, "isMainFrame")) and 0xff) == 0L
-                    if (web in lockedViews) {
+                    if (web in talking) {
+                        if (pageShellAllows(url, mainFrame = !inFrame)) policy = ALLOW
+                    } else if (web in lockedViews) {
                         if (htmlPreviewAllows(url, mainFrame = !inFrame)) policy = ALLOW
                     } else if (scheme == "about" || inFrame) {
                         policy = ALLOW

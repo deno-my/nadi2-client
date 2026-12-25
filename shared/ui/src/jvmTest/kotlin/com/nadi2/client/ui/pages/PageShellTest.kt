@@ -27,6 +27,17 @@ class PageShellTest {
     }
 
     @Test
+    fun aViewLoadsTheFrameWithThePageAndNothingElse() {
+        assertTrue(pageShellAllows("about:blank", mainFrame = true))
+        assertTrue(pageShellAllows("about:srcdoc", mainFrame = false))
+        assertTrue(pageShellAllows("about:srcdoc#sunday", mainFrame = false))
+        for (url in listOf("https://evil.example/", "http://localhost:8080/", "file:///etc/hosts", "javascript:alert(1)", "data:text/html,hi", "blob:null/1", "mailto:a@b.example", "", null)) {
+            assertFalse(pageShellAllows(url, mainFrame = true), "$url")
+            assertFalse(pageShellAllows(url, mainFrame = false), "$url in a frame")
+        }
+    }
+
+    @Test
     fun onlyTheFrameAroundThePageHasThePass() {
         val document = assertNotNull(shell.wrap(page, PageOffers(quoteLabel = "Quote")))
         assertContains(document.substringBefore("<iframe"), "PASS-WORD")

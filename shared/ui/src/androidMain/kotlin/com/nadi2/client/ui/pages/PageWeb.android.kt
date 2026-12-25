@@ -37,7 +37,8 @@ actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, bridge: Pa
                     }
 
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                        if (locked || bridge != null) return !htmlPreviewAllows(request.url.toString(), request.isForMainFrame)
+                        if (bridge != null) return !pageShellAllows(request.url.toString(), request.isForMainFrame)
+                        if (locked) return !htmlPreviewAllows(request.url.toString(), request.isForMainFrame)
                         if (!request.isForMainFrame) return false
                         if (request.hasGesture() && request.url.scheme in setOf("http", "https", "mailto", "tel")) {
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, request.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
