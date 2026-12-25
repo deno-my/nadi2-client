@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- On a Mac, bots can use Calendar, Reminders, Notes, Contacts, Mail and your location, with the switch that lets bots use this computer. You are asked each time, and see all of what would be added or sent. A bot can write an email as a draft that opens in Mail, and only you can send it there. Messages has a switch of its own in Settings, Computers, which starts off. A bot you keep from this computer gets none of these. Shows once the server can.
+- On a Mac, dictating uses the Mac's own speech recognition, so it works without a voice service. Where the Mac cannot, it records and the server writes the words down as before.
 - Settings, Organization shows the organization you are in: its name, members, allowed domains, models, Vault and integrations. Owners and admins invite and remove people, change roles, and see what each person used this month against a monthly budget. A member sees the name and the people. A new organization can be made there. Shows once the server can.
 - A Space's settings say who is in it, and let its owner remove someone and anyone else leave. Its rules set one model for every bot, who may create bots and which tools are off. Models, approvals, Vault, voice and computer size can follow your account or be the Space's own. Shows once the server can.
 - A bot's profile in a shared Space has "Who can use it": everyone in the Space, or selected people who can use or edit it. Changes apply with Save. What the bot may do by itself is now together under Permissions. Shows once the server can.
