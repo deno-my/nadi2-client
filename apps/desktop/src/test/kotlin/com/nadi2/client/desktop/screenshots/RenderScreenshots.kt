@@ -570,6 +570,12 @@ fun main(args: Array<String>) {
                 // A chat part of the way back to the list, under a finger that came in from the left edge.
                 shot("back-swipe", ready = { loaded() && server.threadsServed.get() > 0 }, interact = { it.dragFromEdge(170f) }) { Home(HomeStart(chatWithBot = FakeBots.NADI)) }
             }
+            if (phone) phoneShots { screen, what, malay, interact, system ->
+                shot(screen, ready = { server.spacesServed.get() > 0 && (what == null || server.threadsServed.get() > 0) }, setup = { what?.let(server.phone::ask) }, interact = interact) {
+                    val asked: @Composable () -> Unit = { WithPhone(remember { system() }) { if (what == null) Home(Destination.SETTINGS) else Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } }
+                    if (malay) InMalay(asked) else asked()
+                }
+            }
             // Spaces: the tabs with more than fit, one space with no tabs, and what plus makes.
             val home: @Composable () -> Unit = { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL)) }
             shot("spaces-two", ready = loaded, content = home)
