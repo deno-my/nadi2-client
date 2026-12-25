@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mark_picture">Mark picture</string>
+    <string name="mark_draw">Draw</string>
+    <string name="mark_box">Box</string>
+    <string name="mark_pin">Pin</string>
+    <string name="mark_undo">Undo</string>
+    <string name="mark_cancel">Cancel</string>
+    <string name="mark_send">Send</string>
+    <string name="mark_done">Done</string>
+    <string name="mark_notes">Notes</string>
+    <string name="mark_note_change">What should change?</string>
+    <string name="mark_note_add">Add a note</string>
+    <string name="mark_note_of">Note %1$d</string>
+    <string name="mark_gets">%1$s gets the picture, your marks and your notes.</string>
+    <string name="mark_goes_with">The marks go with your message when you send it.</string>
+    <string name="mark_start">Draw on the picture, then write what you mean.</string>
+    <string name="mark_full">A picture can have 20 marks.</string>
+    <string name="mark_not_sent">Could not send</string>
+    <string name="mark_not_kept">Could not mark this picture</string>
+    <string name="mark_no_room">There is no room for the marked picture. Remove a file first.</string>
+    <string name="mark_not_loaded">The picture did not load. Try again</string>
+    <string name="mark_picture_keys">%1$s. Arrow keys move the pointer, Return puts a pin there.</string>
+    <string name="mark_skip">Skip %1$s for the model</string>
+    <string name="mark_skip_failed">Could not skip the picture. %1$s</string>
+    <string name="mark_picture_menu">Actions for %1$s</string>
+</resources>

@@ -46,21 +46,30 @@ class UnsentPictures(internal val files: ComposerFiles) : ViewerPictures {
     /** How many pictures are held whole, for tests. */
     internal val held: Int get() = whole.size
 
-    override fun cachedImage(id: String): ImageBitmap? = whole[id]
+    // Kept by what is read, as marks put on a picture give it another look.
+    override fun cachedImage(id: String): ImageBitmap? = whole[files.shownKey(id)]
 
     override suspend fun image(id: String): ImageBitmap? = decodeLock.withLock {
-        whole[id] ?: files.read(id)?.let { bytes -> withContext(Dispatchers.Default) { decodePhoto(bytes)?.let { shrink(it, ChatFiles.VIEWER_EDGE) } } }?.also { whole[id] = it }
+        val key = files.shownKey(id)
+        whole[key] ?: decoded(files.readShown(id))?.also { whole[key] = it }
     }
 
-    override fun cachedThumbnail(id: String): ImageBitmap? = small[id]
+    /** The picture without the marks on it. */
+    internal suspend fun original(id: String): ImageBitmap? = decodeLock.withLock { decoded(files.read(id)) }
+
+    private suspend fun decoded(bytes: ByteArray?): ImageBitmap? =
+        bytes?.let { withContext(Dispatchers.Default) { decodePhoto(it)?.let { picture -> shrink(picture, ChatFiles.VIEWER_EDGE) } } }
+
+    override fun cachedThumbnail(id: String): ImageBitmap? = small[files.shownKey(id)]
 
     override suspend fun thumbnail(id: String): ImageBitmap? {
-        small[id]?.let { return it }
+        val key = files.shownKey(id)
+        small[key]?.let { return it }
         // The picker made one for most pictures.
         val bytes = files.state.value.files.firstOrNull { it.id == id }?.thumbnail
         val made = bytes?.let { withContext(Dispatchers.Default) { decodePhoto(it) } }
             ?: image(id)?.let { withContext(Dispatchers.Default) { shrink(it, STRIP_EDGE) } }
-        return made?.also { small[id] = it }
+        return made?.also { small[key] = it }
     }
 
     private companion object {

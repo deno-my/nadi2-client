@@ -24,7 +24,7 @@ enum class MarkTool { DRAW, BOX, PIN }
 
 /** One mark on a picture: a line drawn by hand, a region, or a pin. */
 sealed interface PictureMark {
-    /** Where its number sits: the line's start, the region's top left corner, or the pin. */
+    /** Where its number sits: the line's start, the region's top right corner, or the pin. */
     val anchor: MarkPoint
 
     data class Line(val points: List<MarkPoint>) : PictureMark {
@@ -32,7 +32,8 @@ sealed interface PictureMark {
     }
 
     data class Box(val from: MarkPoint, val to: MarkPoint) : PictureMark {
-        override val anchor: MarkPoint get() = MarkPoint(minOf(from.x, to.x), minOf(from.y, to.y))
+        override val anchor: MarkPoint get() = MarkPoint(end.x, start.y)
+        val start: MarkPoint get() = MarkPoint(minOf(from.x, to.x), minOf(from.y, to.y))
         val end: MarkPoint get() = MarkPoint(maxOf(from.x, to.x), maxOf(from.y, to.y))
     }
 

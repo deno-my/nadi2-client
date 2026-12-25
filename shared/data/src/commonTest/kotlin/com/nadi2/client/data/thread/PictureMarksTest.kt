@@ -34,7 +34,8 @@ class PictureMarksTest {
     @Test
     fun aBoxIsTheSameFromEveryCorner() {
         val box = PictureMark.begin(MarkTool.BOX, at(0.8f, 0.7f)).extended(at(0.2f, 0.3f)) as PictureMark.Box
-        assertEquals(at(0.2f, 0.3f), box.anchor)
+        assertEquals(at(0.2f, 0.3f), box.start)
+        assertEquals(at(0.8f, 0.3f), box.anchor)
         assertEquals(at(0.8f, 0.7f), box.end)
         assertEquals(box, box.finished())
         assertNull(PictureMark.Box(at(0.2f, 0.2f), at(0.9f, 0.205f)).finished(), "a flat one was a line")

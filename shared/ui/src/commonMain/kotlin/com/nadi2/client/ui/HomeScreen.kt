@@ -139,6 +139,9 @@ import com.nadi2.client.ui.artifacts.PhoneBotArtifactsPage
 import com.nadi2.client.ui.cards.CardPlace
 import com.nadi2.client.ui.cards.NewRoutine
 import com.nadi2.client.ui.components.LocalMenuHost
+import com.nadi2.client.ui.chat.LocalMarkHost
+import com.nadi2.client.ui.chat.MarkHost
+import com.nadi2.client.ui.chat.MarkPictureLayer
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.components.Nadi2IconButton
@@ -343,6 +346,7 @@ private fun OrganizationHome(
     val videos = remember(signedIn) { VideoHost() }
     val pageReads = remember(signedIn) { PageReads { request -> readPage(session.appTransport { request.spaceId }, request.pageId) } }
     val pages = remember(pageReads) { PageHost(pageReads) }
+    val marking = remember(signedIn) { MarkHost() }
     val previewRenderer = rememberPagePreviewRenderer()
     val pagePreviews = remember(pageReads, previewRenderer) { previewRenderer?.let { PagePreviews(pageReads, it) } }
     val webs = rememberHiddenWebs()
@@ -371,6 +375,7 @@ private fun OrganizationHome(
         LocalVideoHost provides videos,
         LocalPageHost provides pages,
         LocalAllPagePreviews provides pagePreviews,
+        LocalMarkHost provides marking,
         LocalMessageDrawings provides drawings,
         LocalMenuHost provides menus,
         LocalProviderConnect provides connect,
@@ -382,14 +387,16 @@ private fun OrganizationHome(
     ) {
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
-            Box(if (viewer.request != null || videos.request != null || menus.request != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
+            val covered = viewer.request != null || marking.request != null || videos.request != null || menus.request != null
+            Box(if (covered) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
                 HomeContent(session, signedIn, organizations, drafts, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands, sale, purchases, social)
             }
             if (pages.fullSize) FullSizePage(pages)
             ImageViewerLayer(viewer)
             VideoLayer(videos)
             MenuLayer(menus)
-            if (viewer.request != null || videos.request != null || menus.request != null) CoversNativeViews()
+            if (covered) CoversNativeViews()
+            MarkPictureLayer(marking)
         }
     }
 }

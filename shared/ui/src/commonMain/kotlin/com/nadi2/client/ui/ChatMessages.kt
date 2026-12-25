@@ -53,6 +53,7 @@ import com.nadi2.client.ui.cards.PointedAtCard
 import com.nadi2.client.ui.cards.MessageCards
 import com.nadi2.client.ui.cards.RichCard
 import com.nadi2.client.ui.cards.isRich
+import com.nadi2.client.ui.chat.LocalPictureActions
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.ButtonSize
@@ -83,6 +84,7 @@ import com.nadi2.client.ui.resources.chat_retry_failed
 import com.nadi2.client.ui.resources.chat_stop_failed
 import com.nadi2.client.ui.resources.chat_stop_helper_failed
 import com.nadi2.client.ui.resources.chat_unpin_failed
+import com.nadi2.client.ui.resources.mark_skip_failed
 import com.nadi2.client.ui.resources.read_stop
 import com.nadi2.client.ui.speech.LocalReadAloud
 import com.nadi2.client.ui.speech.SpeechSpeedButton
@@ -168,12 +170,14 @@ internal fun MessageRow(
     val read: (() -> Unit)? = aloud?.let { { it.toggle(message, message.botId ?: chatBot) } }
     val reading = aloud?.messageId == message.id
     val place = LocalChatPlace.current
-    val more = if (place == null || message.delivery != Delivery.SENT || message.isPeerReceipt || live) emptyList() else place.features.flatMap { it.messageActions(place, message) }
+    val featured = place?.takeIf { message.delivery == Delivery.SENT && !message.isPeerReceipt && !live }
+    val more = featured?.features?.flatMap { it.messageActions(featured, message) }.orEmpty()
+    val pictureActions: @Composable (MessagePart.Image) -> List<PlaceAction> = { picture -> featured?.features?.flatMap { it.pictureActions(featured, message, picture, inViewer = false) }.orEmpty() }
     val actions = remember(react != null, item.reactions, pin != null, pinned, message, read != null, reading, more) {
         MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }, pin, pinned, read, reading, delete, more)
     }
     val pull = if (item.tight) Nadi2Theme.dimens.messageGap - 2.dp else 0.dp
-    CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions, LocalBubbleRing provides ringed) {
+    CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions, LocalPictureActions provides pictureActions, LocalBubbleRing provides ringed) {
         Column(Modifier.fillMaxWidth().pulledUp(pull)) {
             val peer = item.peer
             if (peer != null) {
@@ -236,6 +240,7 @@ internal fun FailedAction.text(): String = stringResource(
         FailedAction.Kind.PIN -> Res.string.chat_pin_failed
         FailedAction.Kind.UNPIN -> Res.string.chat_unpin_failed
         FailedAction.Kind.PINS_FULL -> Res.string.chat_pins_full
+        FailedAction.Kind.SKIP_IMAGE -> Res.string.mark_skip_failed
     },
     error.userText(),
 )

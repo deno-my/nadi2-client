@@ -82,7 +82,7 @@ fun viewerImages(
         else -> message.botId?.let { members[it]?.name }?.takeIf { it.isNotBlank() } ?: message.authorName ?: header.title
     }
     val caption = viewerCaption(who, message.createdAt, captionFormat, now, zone, labels)
-    images.map { ViewerImage(it.artifactId, it.name, caption) }
+    images.map { ViewerImage(it.artifactId, it.name, caption, message.id) }
 }
 
 /** Every picture two bots sent each other, oldest first, for the viewer. [nameOf] says who sent a message. */

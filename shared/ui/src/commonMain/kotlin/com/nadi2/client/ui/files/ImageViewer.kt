@@ -94,7 +94,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.thread.FileSource
+import com.nadi2.client.ui.PlaceAction
 import com.nadi2.client.ui.SystemBack
+import com.nadi2.client.ui.chat.markUnsent
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
@@ -124,14 +126,15 @@ import kotlin.math.roundToInt
 
 /** A picture the viewer can show: its file (by its id in the composer when it is not sent yet), its name, and who sent it when ("You, today 09:30"). */
 @Immutable
-data class ViewerImage(val artifactId: String, val name: String, val caption: String? = null)
+data class ViewerImage(val artifactId: String, val name: String, val caption: String? = null, val messageId: String? = null)
 
 /**
  * The pictures of one chat, opened at [start]; a null [target] for a file of the Space's Artifacts.
  * With [unsent] they are the ones waiting in a composer, and the viewer follows what is there.
+ * [more] is what else can be done with the one that shows.
  */
 @Immutable
-data class ViewerRequest(val images: List<ViewerImage>, val start: Int, val source: FileSource?, val unsent: UnsentPictures? = null)
+data class ViewerRequest(val images: List<ViewerImage>, val start: Int, val source: FileSource?, val unsent: UnsentPictures? = null, val more: (@Composable (ViewerImage) -> List<PlaceAction>)? = null)
 
 /** Where a chat asks for the viewer: it is drawn over the whole window, above the panes. */
 @Stable
@@ -300,6 +303,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
         }
 
         val shade = zoomed
+        val more = if (unsent != null) listOfNotNull(markUnsent(unsent, images[current].artifactId, onKept = onClose)) else request.more?.invoke(images[current]).orEmpty()
         val count = stringResource(Res.string.viewer_count, current + 1, images.size)
         // The top bar.
         Box(
@@ -312,9 +316,10 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
             if (touch) {
                 ViewerIconButton(Nadi2Icons.X, stringResource(Res.string.viewer_close), onClose, Modifier.align(Alignment.CenterStart).padding(start = 8.dp), plain = true)
                 Text(count, Modifier.align(Alignment.Center), color = Color.White, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.SemiBold))
-                if (unsent == null) Row(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ViewerIconButton(Nadi2Icons.Download, stringResource(Res.string.viewer_save), save, plain = true)
-                    if (actions.canShare) ViewerIconButton(Nadi2Icons.Share, stringResource(Res.string.viewer_share), share, plain = true)
+                Row(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    for (action in more) ViewerIconButton(action.icon, action.label, action.onClick, plain = true)
+                    if (unsent == null) ViewerIconButton(Nadi2Icons.Download, stringResource(Res.string.viewer_save), save, plain = true)
+                    if (unsent == null && actions.canShare) ViewerIconButton(Nadi2Icons.Share, stringResource(Res.string.viewer_share), share, plain = true)
                 }
             } else {
                 Row(Modifier.align(Alignment.CenterStart).padding(start = 84.dp, end = 520.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -334,8 +339,13 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                         textAlign = TextAlign.Center,
                     )
                     ViewerIconButton(Nadi2Icons.ZoomIn, stringResource(Res.string.viewer_zoom_in), { zoomTo(ViewerFrame.stepIn(transform.zoom)) }, enabled = transform.zoom < ViewerFrame.MAX_ZOOM)
+                    if (more.isNotEmpty()) Spacer(Modifier.width(24.dp))
+                    more.forEachIndexed { i, action ->
+                        if (i > 0) Spacer(Modifier.width(8.dp))
+                        ViewerPillButton(action.icon, action.label, action.onClick)
+                    }
                     if (unsent == null) {
-                        Spacer(Modifier.width(24.dp))
+                        Spacer(Modifier.width(if (more.isEmpty()) 24.dp else 8.dp))
                         ViewerPillButton(Nadi2Icons.Download, stringResource(Res.string.viewer_save), save)
                         Spacer(Modifier.width(8.dp))
                         // Save and Share, as in the mockup. Where the computer has no share menu (Windows,

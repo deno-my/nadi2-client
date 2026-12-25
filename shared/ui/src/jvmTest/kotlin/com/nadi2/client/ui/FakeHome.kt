@@ -1,0 +1,119 @@
+package com.nadi2.client.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.auth.InMemorySecureStore
+import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.data.auth.SessionState
+import com.nadi2.client.data.auth.SessionTokenStore
+import com.nadi2.client.ui.theme.Nadi2FormFactor
+import com.nadi2.client.ui.theme.Nadi2Theme
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteChannel
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.runBlocking
+
+/**
+ * The whole app on a made-up server, which has every route there is a name for but those in
+ * [without]. A test says what a path answers, and reads what was [posted].
+ */
+@OptIn(ExperimentalTestApi::class)
+internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
+    /** What a path answers: a status and a body, from the body it was sent. */
+    val answers = ConcurrentHashMap<String, (String) -> Pair<Int, String>>()
+
+    /** Files by their id. */
+    val files = ConcurrentHashMap<String, ByteArray>()
+    val posted = CopyOnWriteArrayList<Pair<String, String>>()
+    val asked = CopyOnWriteArrayList<String>()
+
+    fun answer(path: String, body: String, status: Int = 200) {
+        answers[path] = { status to body }
+    }
+
+    fun sentTo(path: String): List<String> = posted.filter { it.first == path }.map { it.second }
+
+    init {
+        answer("/spaces", spaces(bots = listOf(bot("a", "Writer"), bot("b", "Researcher"))))
+        answer("/thread", thread("""{"kind":"text","text":"Here is the plan"}"""))
+    }
+
+    private val engine = MockEngine { request ->
+        val json = headersOf(HttpHeaders.ContentType, "application/json")
+        val path = request.url.encodedPath.removePrefix("/api/app")
+        val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
+        asked += path
+        if (request.method.value == "POST") posted += path to body
+        val answer = answers[path]
+        when {
+            path == "/openapi.json" -> respond(
+                (ServerRoute.entries - without).groupBy({ it.path }, { it.method.lowercase() }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (route, methods) -> methods.joinToString(",", "\"$route\":{", "}") { "\"$it\":{}" } },
+                HttpStatusCode.OK, json,
+            )
+            "/files/" in path -> respond(files[path.substringAfterLast('/')] ?: ByteArray(0), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
+            answer != null -> answer(body).let { (status, said) -> respond(said, HttpStatusCode.fromValue(status), json) }
+            path.endsWith("/events") -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            else -> respond("""{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
+        }
+    }
+
+    /** Opens the app, and the chat of [chat] in it. [shown] is a text to wait for. */
+    fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+        val config = Nadi2Config("https://example.test")
+        val tokens = SessionTokenStore(InMemorySecureStore())
+        val session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
+        val signedIn = runBlocking {
+            tokens.saveToken(config, "t")
+            session.restore()
+            session.state.value as SessionState.SignedIn
+        }
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = form, reduceMotion = true) {
+                Box(if (form == Nadi2FormFactor.DESKTOP) Modifier.requiredSize(1000.dp, 700.dp) else Modifier.requiredSize(390.dp, 700.dp)) {
+                    HomeScreen(session, signedIn, initialDestination = destination, start = HomeStart(chatWithBot = chat))
+                }
+            }
+        }
+        waitFor(shown)
+        test()
+    }
+
+    companion object {
+        fun bot(id: String, name: String, section: String? = null, extra: String = "") =
+            """{"id":"$id","spaceId":"home","name":"$name","title":"","color":"#2A92FE","notifyOnFinish":true,"pinned":false,"sectionId":${section?.let { "\"$it\"" }},"unread":false,"parentBotId":null,"preview":"hi $name","status":"idle","updatedAt":"2026-12-24T01:00:00Z"$extra}"""
+
+        fun spaces(bots: List<String>, sections: String = "", chats: String = "", currentBots: String = "", guests: Boolean = false) =
+            """{"current":{"id":"home","name":"Home","bots":[$currentBots],"groups":[],"externalConversations":[$chats],"botSections":[$sections]},"spaces":[{"id":"home","name":"Home","isDefault":true,"hasContent":true,"hasGuests":$guests,"groups":[],"externalConversations":[],"botSections":[$sections],"bots":[${bots.joinToString(",")}]}]}"""
+
+        /** A chat of one message of the bot's, and [more] after it. */
+        fun thread(blocks: String, vararg more: String) =
+            """{"threadId":"t","botId":"a","userId":"me","cursor":5,"olderCursor":null,"messages":[${(listOf(message("m1", 1, "bot", blocks)) + more).joinToString(",")}],"activeRuns":[]}"""
+
+        fun message(id: String, seq: Int, role: String, blocks: String) =
+            """{"id":"$id","threadId":"t","seq":$seq,"role":"$role",${if (role == "bot") "\"botId\":\"a\",\"runId\":\"r\"," else ""}"createdAt":"2026-12-24T01:1$seq:00.000Z","blocks":[$blocks]}"""
+    }
+}
+
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.shows(text: String) = onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() || onAllNodesWithContentDescription(text).fetchSemanticsNodes().isNotEmpty()
+
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.waitFor(text: String) = waitUntil(conditionDescription = "\"$text\" shows", timeoutMillis = 10_000) { shows(text) }
+
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.waitGone(text: String) = waitUntil(conditionDescription = "\"$text\" is gone", timeoutMillis = 10_000) { !shows(text) }

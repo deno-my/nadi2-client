@@ -3,13 +3,17 @@ package com.nadi2.client.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.thread.ChatMessage
+import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.ThreadStore
+import com.nadi2.client.ui.chat.PictureFeature
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.theme.Nadi2Theme
 
@@ -32,6 +36,10 @@ interface ChatFeature {
     /** In the menu of a message the server has, over Delete. */
     @Composable
     fun messageActions(chat: ChatPlace, message: ChatMessage): List<PlaceAction> = emptyList()
+
+    /** In the menu of a picture in such a message, or, [inViewer], among the buttons over it when it is open. */
+    @Composable
+    fun pictureActions(chat: ChatPlace, message: ChatMessage, picture: MessagePart.Image, inViewer: Boolean): List<PlaceAction> = emptyList()
 
     /** In the menu of the message box's plus button, under the files. */
     @Composable
@@ -68,12 +76,17 @@ internal val LocalChatPlace = staticCompositionLocalOf<ChatPlace?> { null }
 /** What tests and pictures put in the places. */
 val LocalFeatures = staticCompositionLocalOf { Features() }
 
-/**
- * The features of this session: each adds itself here, where [routes] has what it needs. There are
- * none yet.
- */
+/** The features of this session: each adds itself here, where [routes] has what it needs. */
 @Composable
-internal fun rememberFeatures(session: SessionManager, routes: Set<ServerRoute>): Features = LocalFeatures.current
+internal fun rememberFeatures(session: SessionManager, routes: Set<ServerRoute>): Features {
+    val given = LocalFeatures.current
+    val scope = rememberCoroutineScope()
+    return remember(session, routes, given) {
+        val transportIn = { spaceId: String? -> session.appTransport { spaceId } }
+        val pictures = PictureFeature(transportIn, routes, scope).takeIf { ServerRoute.SKIP_IMAGE in routes || ServerRoute.MARK_UP_IMAGE in routes }
+        Features(given.chat + listOfNotNull(pictures), given.list, given.settings)
+    }
+}
 
 /** The buttons features put beside the name of [row]'s chat. */
 @Composable

@@ -146,6 +146,7 @@ import com.nadi2.client.ui.files.ImageViewerHost
 import com.nadi2.client.ui.files.ImageViewerLayer
 import com.nadi2.client.ui.files.LocalChatFileHost
 import com.nadi2.client.ui.files.LocalImageViewerHost
+import com.nadi2.client.ui.files.ViewerImage
 import com.nadi2.client.ui.files.ViewerRequest
 import com.nadi2.client.ui.files.openUnsent
 import com.nadi2.client.ui.haptics.HapticMoment
@@ -549,12 +550,21 @@ fun ChatScreen(
     val latestHeader by rememberUpdatedState(header)
     val latestMembers by rememberUpdatedState(members)
     val latestLabels by rememberUpdatedState(timeLabels)
+    val latestPlace by rememberUpdatedState(LocalChatPlace.current)
+    val onPicture: @Composable (ViewerImage) -> List<PlaceAction> = remember(store) {
+        { image ->
+            val place = latestPlace
+            val message = image.messageId?.let { id -> store.state.value.messages.firstOrNull { it.id == id && it.delivery == Delivery.SENT } }
+            val picture = message?.parts?.firstNotNullOfOrNull { part -> (part as? MessagePart.Image)?.takeIf { it.artifactId == image.artifactId } }
+            if (place == null || message == null || picture == null) emptyList() else place.features.flatMap { it.pictureActions(place, message, picture, inViewer = true) }
+        }
+    }
     val fileHost = remember(store.target, viewer, you, captionFormat) {
         ChatFileHost(
             target = store.target,
             onOpenImage = { id ->
                 val pictures = viewerImages(store.state.value.messages, latestHeader, latestMembers, you, captionFormat, Clock.System.now(), zone, latestLabels)
-                viewer.open(ViewerRequest(pictures, pictures.indexOfFirst { it.artifactId == id }.coerceAtLeast(0), store.target))
+                viewer.open(ViewerRequest(pictures, pictures.indexOfFirst { it.artifactId == id }.coerceAtLeast(0), store.target, more = onPicture))
             },
             onNotice = { fileNotice = it },
         )

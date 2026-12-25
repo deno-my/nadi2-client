@@ -1250,6 +1250,24 @@ object Nadi2Icons {
             "M8 11h6",
         )
     }
+
+    val PenLine: ImageVector by lazy {
+        lucide(
+            "PenLine",
+            "M13 21h8",
+            "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
+        )
+    }
+
+    val PinOff: ImageVector by lazy {
+        lucide(
+            "PinOff",
+            "M12 17v5",
+            "M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89",
+            "m2 2 20 20",
+            "M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11",
+        )
+    }
 }
 
 private fun lucide(name: String, vararg paths: String): ImageVector {

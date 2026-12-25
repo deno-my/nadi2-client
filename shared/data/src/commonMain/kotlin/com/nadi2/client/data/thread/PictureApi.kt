@@ -65,6 +65,7 @@ class MarkedPictureSender(private val api: PictureApi, private val target: ChatT
 
     /** The message went, or its answer was lost and it may have: its picture has to stay. */
     private var mayBeSent = false
+    private var left = false
 
     /** Makes the marked copy and sends it with the picture and the notes. */
     suspend fun send(picture: PictureMarks): Nadi2Result<Unit> {
@@ -72,7 +73,7 @@ class MarkedPictureSender(private val api: PictureApi, private val target: ChatT
             marks = picture.all.map { it.mark }
             copyNonce = "${nonce()}:marked"
             // The copy of the marks as they were is of no use now.
-            abandon()
+            takeBack()
         }
         if (picture != sent) {
             sent = picture
@@ -82,6 +83,10 @@ class MarkedPictureSender(private val api: PictureApi, private val target: ChatT
             is Nadi2Result.Success -> copied.value.also { copy = it }
             is Nadi2Result.Failure -> return copied
         }
+        if (left) {
+            takeBack()
+            return Nadi2Result.Failure(Nadi2Error.Unexpected(""))
+        }
         val text = picture.message().let { if (target.isGroup) withoutMentions(it) else it }
         mayBeSent = true
         return api.sendMarked(target, messageId, listOf(artifactId, made), text, messageNonce).also {
@@ -89,8 +94,13 @@ class MarkedPictureSender(private val api: PictureApi, private val target: ChatT
         }
     }
 
-    /** The person left without sending: takes back a copy that was made. */
-    suspend fun abandon() = withContext(NonCancellable) {
+    /** The person left without sending: a copy that was made, or is being made, is taken back. */
+    suspend fun abandon() {
+        left = true
+        takeBack()
+    }
+
+    private suspend fun takeBack() = withContext(NonCancellable) {
         if (!mayBeSent) copy?.let { api.remove(it) }
         copy = null
     }

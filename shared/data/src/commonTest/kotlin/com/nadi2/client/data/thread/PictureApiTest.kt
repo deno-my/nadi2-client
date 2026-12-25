@@ -3,8 +3,12 @@ package com.nadi2.client.data.thread
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Result
+import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -19,6 +23,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PictureApiTest {
     private val bot = ChatTarget(botId = "b1")
     private val picture = PictureMarks(
@@ -105,6 +110,19 @@ class PictureApiTest {
         sent.send(picture)
         sent.abandon()
         assertEquals(1, server.paths("/api/app/artifacts/a2/remove").size)
+    }
+
+    @Test
+    fun leavingWhileTheCopyIsMadeSendsNothing() = runTest {
+        val server = server()
+        val sender = sender(server)
+        server.routes["/api/app/artifacts/a1/mark-up"] = {
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { sender.abandon() }
+            respond("""{"id":"a2"}""", HttpStatusCode.OK, FakeThreadServer.JSON)
+        }
+        assertTrue(sender.send(picture) is Nadi2Result.Failure)
+        assertEquals(1, server.paths("/api/app/artifacts/a2/remove").size)
+        assertEquals(0, server.sentTo("/api/app/thread/send").size)
     }
 
     @Test

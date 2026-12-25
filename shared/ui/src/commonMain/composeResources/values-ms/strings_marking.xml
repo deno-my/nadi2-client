@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mark_picture">Tandakan gambar</string>
+    <string name="mark_draw">Lukis</string>
+    <string name="mark_box">Kotak</string>
+    <string name="mark_pin">Pin</string>
+    <string name="mark_undo">Buat asal</string>
+    <string name="mark_cancel">Batal</string>
+    <string name="mark_send">Hantar</string>
+    <string name="mark_done">Selesai</string>
+    <string name="mark_notes">Nota</string>
+    <string name="mark_note_change">Apa yang perlu diubah?</string>
+    <string name="mark_note_add">Tambah nota</string>
+    <string name="mark_note_of">Nota %1$d</string>
+    <string name="mark_gets">%1$s menerima gambar, tanda dan nota anda.</string>
+    <string name="mark_goes_with">Tanda ini dihantar bersama mesej anda.</string>
+    <string name="mark_start">Lukis pada gambar, kemudian tulis maksud anda.</string>
+    <string name="mark_full">Satu gambar boleh ada 20 tanda.</string>
+    <string name="mark_not_sent">Tidak dapat dihantar</string>
+    <string name="mark_not_kept">Gambar ini tidak dapat ditandakan</string>
+    <string name="mark_no_room">Tiada ruang untuk gambar yang ditandakan. Buang satu fail dahulu.</string>
+    <string name="mark_not_loaded">Gambar tidak dimuatkan. Cuba lagi</string>
+    <string name="mark_picture_keys">%1$s. Kekunci anak panah menggerakkan penuding, Return meletakkan pin di situ.</string>
+    <string name="mark_skip">Langkau %1$s untuk model</string>
+    <string name="mark_skip_failed">Gambar tidak dapat dilangkau. %1$s</string>
+    <string name="mark_picture_menu">Tindakan untuk %1$s</string>
+</resources>

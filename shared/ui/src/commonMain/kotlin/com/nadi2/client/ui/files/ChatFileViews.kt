@@ -33,8 +33,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,9 +44,14 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.ui.chat.LocalPictureActions
+import com.nadi2.client.ui.components.LocalMenuHost
+import com.nadi2.client.ui.components.MenuItem
+import com.nadi2.client.ui.components.MenuRequest
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.components.opensMenu
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.files_loading
@@ -58,6 +65,7 @@ import com.nadi2.client.ui.resources.files_save_failed
 import com.nadi2.client.ui.resources.files_save_file
 import com.nadi2.client.ui.resources.files_saved
 import com.nadi2.client.ui.resources.files_saved_photos
+import com.nadi2.client.ui.resources.mark_picture_menu
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -159,12 +167,25 @@ private fun PictureTile(
     val ready = picture as? PictureLoad.Ready
     val shape = if (single) Modifier.aspectRatio(ready?.let { (it.image.width.toFloat() / it.image.height).coerceIn(0.6f, 1.8f) } ?: (4f / 3f)) else Modifier
     val openLabel = stringResource(Res.string.files_open_picture, image.name)
+    val offered = LocalPictureActions.current(image)
+    val menus = LocalMenuHost.current
+    val menuLabel = stringResource(Res.string.mark_picture_menu, image.name)
+    val menu = if (ready == null || offered.isEmpty()) Modifier else Modifier
+        .opensMenu(menuLabel) { anchor, at ->
+            menus.open(
+                MenuRequest(menuLabel, offered.map { MenuItem(it.label, it.icon, destructive = it.destructive, onClick = it.onClick) }, anchor, at, preview = {
+                    Image(ready.image, null, Modifier.fillMaxSize().clip(RoundedCornerShape(Nadi2Radius.card)), contentScale = ContentScale.Crop)
+                }),
+            )
+        }
+        .semantics { customActions = offered.map { CustomAccessibilityAction(it.label) { it.onClick(); true } } }
     val failedLabel = stringResource(Res.string.files_picture_failed)
     val moreLabel = if (more > 0) stringResource(Res.string.files_more_pictures, more) else null
     Box(
         modifier
             .then(shape)
             .background(colors.muted)
+            .then(menu)
             .then(
                 when {
                     ready != null -> Modifier.clickable(onClickLabel = openLabel, role = Role.Button) { onOpen(id) }
