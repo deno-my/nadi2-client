@@ -319,6 +319,8 @@ class OrganizationSettings internal constructor(
                     if (conflict) again(id)
                 }
                 is Nadi2Result.Success -> {
+                    // Another organization may show by now, and this answer says nothing of it.
+                    if (state.value.id != id) return@launch
                     update(id) { it.copy(busy = false, asking = null) }
                     done(answer.value)
                     again(id)

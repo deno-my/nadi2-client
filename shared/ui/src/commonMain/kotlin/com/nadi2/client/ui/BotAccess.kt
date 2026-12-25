@@ -146,7 +146,7 @@ class BotAccessViewModel(
 
     internal fun close() = mutableState.update { if (it.busy) it else it.copy(change = null, problem = null, changedElsewhere = false) }
 
-    internal fun edit(change: (BotAccessChange) -> BotAccessChange) = mutableState.update { it.copy(change = it.change?.let(change), problem = null, changedElsewhere = false) }
+    internal fun edit(change: (BotAccessChange) -> BotAccessChange) = mutableState.update { if (it.busy) it else it.copy(change = it.change?.let(change), problem = null, changedElsewhere = false) }
 
     internal fun save() {
         val change = state.value.change?.takeIf { !state.value.busy } ?: return
