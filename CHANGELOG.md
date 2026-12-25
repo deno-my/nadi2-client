@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Mark a picture: draw on it, box a part or drop a pin, and write what should change beside each number. It works on a picture you are about to send and, once the server can, on one already in the chat. The original stays as it was.
+- A picture you sent can be left out of what the model reads from then on, from its menu. Shows once the server can.
+- Pages can be pinned over the chats of a Space, from the open page. A pinned page's menu opens or unpins it. Shows once the server can.
+- On an iPhone, several messages can be selected from a message's menu and copied together.
+- On a Mac, files in Artifacts can be selected and deleted together. Shows once the server can.
+- On a Mac, a bot can be dragged into another section of the chat list. The newest chat stays first in each section.
+- On a Mac, questions and approvals that wait in a connected team chat can be answered in the app, under "Waiting for you" over the chats. Shows once the server can.
+- App Connect lists the conversations of a chat app, with settings for each: which bot answers, what it replies to, its instructions there, and what it does with automated senders. Shows once the server can.
+- On a Mac, a bot's profile in a shared Space shows what the bot suggests to remember for everyone, to approve, edit or decline. Shows once the server can.
 - A bot's helper shows in the chat as soon as it starts, with what it is doing, and not only once its card is saved. Its open page stays open as the card arrives, and a helper stops showing as running when its reply ends or waits for an answer.
 - Cards in a chat say all that the web's cards say. A permission shows what its command is for, a purchase as the page has it, what a paid job is quoted at, which commands no rule covers, and why it asks after outside content. New instructions for a bot can be changed before they apply. A change made to a bot from the chat has Undo. What is left to set up after an import opens where it is done. Messages from connected chat apps name the app, and what was pointed at on a computer shows its details.
 - On an iPhone, a link of the older emails that verify an address opens the app, which says whether the address is verified or the link has expired. Where the server wants to know who opened it, the link goes on to its page in the browser. Any other link of the site opens in the browser as before.
