@@ -76,7 +76,7 @@ class FeaturesUiTest {
             override fun back() = false
 
             @Composable
-            override fun pages() = listOf(SettingsAreaPage("storage", "Storage") { Text("Three files") })
+            override fun pages() = listOf(SettingsAreaPage("storage", "Cloud storage") { Text("Three files") })
         }),
     )
 
@@ -146,8 +146,8 @@ class FeaturesUiTest {
         for (form in Nadi2FormFactor.entries) {
             home(filled, form, chat = null) {
                 openSettings()
-                assertEquals(listOf("Storage"), WAITING.filter { shows(it) }, "$form")
-                onNodeWithText("Storage").performClick()
+                assertEquals(listOf("Cloud storage"), WAITING.filter { shows(it) }, "$form")
+                onNodeWithText("Cloud storage").performClick()
                 waitUntil(timeoutMillis = 5_000) { shows("Three files") }
             }
             home(Features(), form, chat = null) {
@@ -178,6 +178,6 @@ class FeaturesUiTest {
 
     private companion object {
         val LISTED = listOf("A call goes on", "Pages of home")
-        val WAITING = listOf("Organization", "Storage", "Import bots")
+        val WAITING = listOf("Organization", "Cloud storage", "Import bots")
     }
 }
