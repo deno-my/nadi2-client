@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings -->
+    <string name="phone_live_title">Aktiviti Langsung</string>
+    <string name="phone_live_show">Tunjukkan aktiviti bot</string>
+    <string name="phone_live_detail">Menunjukkan bot anda yang sedang bekerja pada Skrin Kunci dan dalam Dynamic Island.</string>
+
+    <!-- A bot asks for the phone's Calendar or Reminders -->
+    <string name="phone_read_events">Baca acara kalendar?</string>
+    <string name="phone_add_event">Tambah acara kalendar?</string>
+    <string name="phone_read_reminders">Baca peringatan?</string>
+    <string name="phone_add_reminder">Tambah peringatan?</string>
+    <string name="phone_complete_reminder">Selesaikan peringatan?</string>
+    <string name="phone_allow">Benarkan</string>
+    <string name="phone_add">Tambah</string>
+    <string name="phone_complete">Selesai</string>
+    <string name="phone_all_day">Sepanjang hari</string>
+    <string name="phone_from_to">%1$s hingga %2$s</string>
+    <plurals name="phone_every_days">
+        <item quantity="other">Berulang setiap %1$d hari</item>
+    </plurals>
+    <plurals name="phone_every_weeks">
+        <item quantity="other">Berulang setiap %1$d minggu</item>
+    </plurals>
+    <string name="phone_times">%1$d kali</string>
+</resources>
