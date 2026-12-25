@@ -33,6 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -59,6 +60,20 @@ private class FakeRecorder(private val allowed: Boolean = true, private val leve
         } finally {
             open = false
         }
+    }
+}
+
+/** The system's recognition: it understands [words] once stopped, or ends at once with [problem]. */
+private class FakeSpeech(private val words: String = "", private val problem: SpeechProblem? = null) : SystemSpeech {
+    override val settings = "settings:speech"
+    var languages = mutableListOf<String>()
+
+    override suspend fun listen(language: String, stop: Deferred<Unit>, onLevel: (Float) -> Unit): HeardSpeech {
+        languages += language
+        if (problem != null) return HeardSpeech(words, problem)
+        onLevel(0.4f)
+        stop.await()
+        return HeardSpeech(words)
     }
 }
 
@@ -182,6 +197,113 @@ class DictationTest {
         onNodeWithText("Open Voice").performClick()
         waitUntil { opened == 1 }
         onNodeWithText("Could not dictate").assertDoesNotExist()
+        main.cancel()
+    }
+
+    private fun spoken(system: SystemSpeech, recorder: FakeRecorder, ready: Boolean = true, consent: () -> Nadi2Error? = { null }) =
+        Dictation(scope, { Nadi2Result.Success(ready) }, { consent() }, { Nadi2Result.Success("from the server") }, recorder, system, { "ms" })
+
+    @Test
+    fun theSystemsRecognitionIsUsedFirstAndNothingIsRecorded() {
+        val recorder = FakeRecorder()
+        val speech = FakeSpeech(" Selamat pagi ")
+        // Also without a server that transcribes, and with no consent asked, as nothing is sent.
+        val dictation = spoken(speech, recorder, ready = false) { error("asked for consent") }
+        dictation.start { words += it }
+        assertEquals(Dictation.Status.LISTENING, dictation.status)
+        assertEquals(listOf(0.4f), dictation.levels.toList())
+        dictation.finish()
+        assertEquals(listOf("Selamat pagi"), words)
+        assertEquals(listOf("ms"), speech.languages)
+        assertEquals(0, recorder.asked)
+        assertNull(dictation.problem)
+    }
+
+    @Test
+    fun whereTheSystemCannotTheRecordingTakesOver() {
+        for (problem in listOf(SpeechProblem.UNAVAILABLE, SpeechProblem.SPEECH_REFUSED)) {
+            words.clear()
+            val dictation = spoken(FakeSpeech("so far", problem), FakeRecorder())
+            dictation.start { words += it }
+            assertEquals(Dictation.Status.LISTENING, dictation.status)
+            dictation.finish()
+            assertEquals(listOf("so far from the server"), words)
+        }
+        // Nothing transcribes: what was understood is not lost, and else the person hears why.
+        words.clear()
+        val kept = spoken(FakeSpeech("so far", SpeechProblem.UNAVAILABLE), FakeRecorder(), ready = false)
+        kept.start { words += it }
+        assertEquals(listOf("so far"), words)
+        for ((problem, shown) in mapOf(SpeechProblem.UNAVAILABLE to DictationProblem.NoVoice, SpeechProblem.SPEECH_REFUSED to DictationProblem.SpeechNotAllowed)) {
+            val recorder = FakeRecorder()
+            val dictation = spoken(FakeSpeech("", problem), recorder, ready = false)
+            dictation.start { words += it }
+            assertEquals(shown, dictation.problem)
+            assertEquals(0, recorder.asked)
+        }
+    }
+
+    @Test
+    fun aMicrophoneTheSystemMayNotUseIsNotAskedForAgain() {
+        for ((problem, shown) in mapOf(SpeechProblem.MICROPHONE_REFUSED to DictationProblem.NotAllowed, SpeechProblem.NO_MICROPHONE to DictationProblem.NoMicrophone)) {
+            val recorder = FakeRecorder()
+            val dictation = spoken(FakeSpeech("", problem), recorder)
+            dictation.start { words += it }
+            assertEquals(shown, dictation.problem)
+            assertEquals(0, recorder.asked)
+        }
+        val silent = spoken(FakeSpeech(""), FakeRecorder())
+        silent.start { words += it }
+        silent.finish()
+        assertEquals(DictationProblem.NothingHeard, silent.problem)
+        assertTrue(words.isEmpty())
+    }
+
+    /** The Mac's helper, played by a shell script. */
+    private fun helper(script: String) = MacSpeech(listOf("/bin/sh", "-c", script, "speech"), 1.seconds)
+
+    @Test
+    fun theHelpersLinesAreRead() = kotlinx.coroutines.runBlocking {
+        val levels = mutableListOf<Float>()
+        val stop = CompletableDeferred<Unit>()
+        val works = helper("""echo '{"type":"level","level":0.5}'; read said; echo "{\"type\":\"words\",\"text\":\"${'$'}1 ${'$'}said\"}"; echo '{"type":"end"}'""")
+        assertEquals(HeardSpeech("ms stop"), works.listen("ms", stop) { levels += it; stop.complete(Unit) })
+        assertEquals(listOf(0.5f), levels)
+        val done = CompletableDeferred(Unit)
+        val never = CompletableDeferred<Unit>()
+        assertEquals(HeardSpeech("", SpeechProblem.SPEECH_REFUSED), helper("""echo '{"type":"error","error":"speech_refused"}'; echo '{"type":"end"}'""").listen("en", never) {})
+        assertEquals(HeardSpeech("", SpeechProblem.UNAVAILABLE), helper("""echo '{"type":"error","error":"no_language"}'; echo '{"type":"end"}'""").listen("en", never) {})
+        assertEquals(HeardSpeech("", SpeechProblem.UNAVAILABLE), helper("echo nonsense").listen("en", never) {})
+        // One that hangs is ended, with what it had understood.
+        assertEquals(HeardSpeech("a", SpeechProblem.UNAVAILABLE), helper("""echo '{"type":"words","text":"a"}'; exec sleep 30""").listen("en", done) {})
+        assertEquals(HeardSpeech("", SpeechProblem.UNAVAILABLE), MacSpeech(java.nio.file.Path.of("/none")).listen("en", never) {})
+    }
+
+    @Test
+    fun refusedSpeechLeadsToItsPageInTheSystemsSettings() = runComposeUiTest {
+        val chat = FakeChat(emptyList())
+        val store = chat.store(scope).also { it.start() }
+        val main = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val speech = FakeSpeech("", SpeechProblem.SPEECH_REFUSED)
+        val dictation = Dictation(main, { Nadi2Result.Success(false) }, { null }, { Nadi2Result.Success("") }, FakeRecorder(), speech)
+        val opened = mutableListOf<String>()
+        val browser = object : androidx.compose.ui.platform.UriHandler {
+            override fun openUri(uri: String) {
+                opened += uri
+            }
+        }
+        val row = ChatRow(FakeChat.BOT, ChatRow.Kind.BOT, "Nadi", "", null, "#2A92FE", emptyList(), pinned = false, unread = false)
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                CompositionLocalProvider(LocalRemoteImages provides null, LocalSystemSpeech provides speech, androidx.compose.ui.platform.LocalUriHandler provides browser) {
+                    ChatScreen(store, row.header(), wide = true, onBack = {}, dictation = dictation)
+                }
+            }
+        }
+        onNodeWithContentDescription("Dictate").performClick()
+        waitUntilExactlyOneExists(hasText("Allow Speech Recognition to dictate."))
+        onNodeWithText("Settings").performClick()
+        waitUntil { opened == listOf("settings:speech") }
         main.cancel()
     }
 

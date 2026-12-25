@@ -8,14 +8,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.click
+import com.nadi2.client.ui.computers.AppQuestionDialog
 import com.nadi2.client.ui.computers.ComputerAsker
 import com.nadi2.client.ui.computers.SETTLE_MILLIS
+import com.nadi2.client.ui.computers.inItsLines
+import com.nadi2.client.ui.computers.inOneLine
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
@@ -37,11 +41,19 @@ import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
+import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.data.computer.AccountPlace
+import com.nadi2.client.data.computer.AppQuestion
 import com.nadi2.client.data.computer.BotComputer
 import com.nadi2.client.data.computer.BotComputerState
+import com.nadi2.client.data.computer.ComputerApps
 import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.computer.ComputerProblem
 import com.nadi2.client.data.computer.ComputerQuestion
+import com.nadi2.client.data.computer.EventDraft
+import com.nadi2.client.data.computer.EventRepeat
+import com.nadi2.client.data.computer.EventTiming
+import com.nadi2.client.data.computer.MessagesChat
 import com.nadi2.client.ui.computers.ComputersArea
 import com.nadi2.client.ui.computers.LocalBotComputer
 import com.nadi2.client.ui.theme.Nadi2FormFactor
@@ -72,7 +84,7 @@ import kotlinx.coroutines.test.setMain
 /** Settings, Computers, with a computer that is not one. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class ComputersUiTest {
-    private class FakeComputer(on: Boolean? = false, override val systemVersion: Int = 14) : BotComputer {
+    private class FakeComputer(on: Boolean? = false, override val systemVersion: Int = 14, override val apps: ComputerApps? = null) : BotComputer {
         override val state = MutableStateFlow(BotComputerState(on = on, connected = on == true, allowed = emptySet()))
         val did = mutableListOf<String>()
         var watching = 0
@@ -108,6 +120,11 @@ class ComputersUiTest {
             did += "open $permission"
         }
 
+        override fun letMessages(on: Boolean) {
+            did += "messages $on"
+            state.update { it.copy(messages = on) }
+        }
+
         override suspend fun watchPermissions() {
             watching++
             try {
@@ -115,6 +132,18 @@ class ComputersUiTest {
             } finally {
                 watching--
             }
+        }
+    }
+
+    /** The apps of a computer that has none: a bot asks [question], and what the person says is kept. */
+    private class FakeApps(private val question: AppQuestion? = null, private val opens: Boolean = true) : ComputerApps {
+        override val deviceKey = "mac-v1:test"
+        val said = CopyOnWriteArrayList<Boolean>()
+
+        override suspend fun open(botId: String, accessServed: Boolean) = opens
+
+        override suspend fun serve(transport: AppApiTransport, botId: String, accessServed: Boolean, current: () -> Boolean, ask: suspend (AppQuestion) -> Boolean) {
+            if (question != null && said.isEmpty()) said += ask(question)
         }
     }
 
@@ -141,8 +170,8 @@ class ComputersUiTest {
     private val ready = "Ready. Bots can use the terminal, files and screen on this computer."
     private val reopen = "Lets bots see the screen. You may need to reopen Nadi Bot after you allow it."
 
-    private fun page(computer: FakeComputer, language: String = "en", check: ComposeUiTest.(ComputersArea) -> Unit) = runComposeUiTest {
-        val area = ComputersArea(computer)
+    private fun page(computer: FakeComputer, language: String = "en", appsServed: Boolean = false, check: ComposeUiTest.(ComputersArea) -> Unit) = runComposeUiTest {
+        val area = ComputersArea(computer, null, appsServed = appsServed)
         area.open()
         setContent {
             ProvideAppLanguage(language) {
@@ -250,6 +279,46 @@ class ComputersUiTest {
         }
     }
 
+    private val appsLine = "Bots can use Calendar, Reminders, Notes, Contacts, Mail and your location. You are asked each time."
+
+    @Test
+    fun theAppsHaveALineInTheWarningAndMessagesItsOwnSwitch() {
+        val computer = FakeComputer(apps = FakeApps())
+        page(computer, appsServed = true) {
+            onNodeWithText("Covers the terminal, files, screen and this Mac’s apps together.").assertExists()
+            missing("Let bots use Messages")
+            switch().performClick()
+            (risks + appsLine).forEach { onNodeWithText(it).assertExists() }
+            box().performClick()
+            onNodeWithText("Allow").performClick()
+            onNodeWithText("Let bots use Messages").assertExists()
+            missing("Full Disk Access")
+            val messages = onAllNodes(isToggleable())[1]
+            messages.assertIsOff().performClick()
+            messages.assertIsOn()
+            onNodeWithText("Full Disk Access").assertExists()
+            // The screen works without it.
+            computer.state.update { it.copy(allowed = setOf(ComputerPermission.SCREEN_RECORDING, ComputerPermission.ACCESSIBILITY)) }
+            onNodeWithText(ready).assertExists()
+            onNodeWithText("Open").performClick()
+            messages.performClick()
+            missing("Full Disk Access")
+        }
+        assertEquals(listOf("on", "messages true", "open FULL_DISK_ACCESS", "messages false"), computer.did)
+    }
+
+    @Test
+    fun withoutTheAppsOrAServerForThemNothingIsSaidOfThem() {
+        for ((apps, served) in listOf(null to true, FakeApps() to false)) page(FakeComputer(on = true, apps = apps), appsServed = served) {
+            missing("Let bots use Messages")
+            onNodeWithText("Covers the terminal, files and screen together.").assertExists()
+            switch().performClick()
+            switch().performClick()
+            onNodeWithText(risks.first()).assertExists()
+            missing(appsLine)
+        }
+    }
+
     @Test
     fun thePermissionsHaveTheNamesOfThisMacsSystem() {
         val names = mapOf(
@@ -297,7 +366,7 @@ class ComputersUiTest {
     private val posted = CopyOnWriteArrayList<String>()
 
     /** The whole app's home for a person whose one bot waits for an approval. */
-    private fun home(computer: BotComputer?, routes: List<ServerRoute> = ServerRoute.entries, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+    private fun home(computer: BotComputer?, routes: List<ServerRoute> = ServerRoute.entries, test: HomeTest.() -> Unit) = runComposeUiTest {
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         val engine = MockEngine { request ->
             val path = request.url.encodedPath.removePrefix("/api/app")
@@ -335,8 +404,10 @@ class ComputersUiTest {
             }
         }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(QUESTION).fetchSemanticsNodes().isNotEmpty() }
-        test()
+        HomeTest(this, session).test()
     }
+
+    private class HomeTest(ui: ComposeUiTest, val session: SessionManager) : ComposeUiTest by ui
 
     private fun ComposeUiTest.openSettings() {
         onAllNodesWithContentDescription("Settings").onFirst().performClick()
@@ -554,6 +625,152 @@ class ComputersUiTest {
             computer.asks("a", id = 3)
             waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
         }
+    }
+
+    // What a bot asks of the computer's apps.
+
+    private val contacts = "Search contacts?"
+
+    private fun ComposeUiTest.waitFor(text: String) = waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test
+    fun theBotOfTheOpenChatAsksOverIt() {
+        for (answer in listOf("Allow" to true, "Cancel" to false)) {
+            val apps = FakeApps(AppQuestion.SearchContacts("Aina"))
+            home(FakeComputer(on = true, apps = apps)) {
+                waitFor(contacts)
+                onNodeWithText("Asked by Writer").assertExists()
+                onNodeWithText("“Aina”").assertExists()
+                waitUntil { onAllNodes(hasText(answer.first) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+                onNodeWithText(answer.first).performClick()
+                waitUntil { apps.said.toList() == listOf(answer.second) }
+                missing(contacts)
+            }
+        }
+    }
+
+    @Test
+    fun offOrOnAServerWithoutRequestsNothingIsAsked() {
+        val apps = FakeApps(AppQuestion.SearchContacts("Aina"))
+        home(FakeComputer(on = false, apps = apps)) {
+            waitForIdle()
+            missing(contacts)
+            assertEquals(null, session.deviceKey)
+        }
+        home(FakeComputer(on = true, apps = apps), ServerRoute.entries - ServerRoute.DEVICE_REQUESTS) {
+            waitForIdle()
+            missing(contacts)
+            assertEquals(null, session.deviceKey)
+        }
+        assertTrue(apps.said.isEmpty())
+    }
+
+    @Test
+    fun aMessageSaysThatThisMacCanBeAskedOnlyWhileTheBotMayUseIt() {
+        val computer = FakeComputer(on = true, apps = FakeApps())
+        home(computer) {
+            waitUntil { session.deviceKey == "mac-v1:test" }
+            // Another page than the chat, and off.
+            openSettings()
+            waitUntil { session.deviceKey == null }
+            onAllNodesWithContentDescription("Chats").onFirst().performClick()
+            waitUntil { session.deviceKey != null }
+            computer.turnOff()
+            waitUntil { session.deviceKey == null }
+        }
+        home(FakeComputer(on = true, apps = FakeApps(opens = false))) {
+            waitForIdle()
+            assertEquals(null, session.deviceKey)
+        }
+    }
+
+    private fun question(question: AppQuestion, language: String = "en", check: ComposeUiTest.(answers: List<Boolean>) -> Unit) = runComposeUiTest {
+        val answers = mutableListOf<Boolean>()
+        setContent {
+            ProvideAppLanguage(language) {
+                Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) { AppQuestionDialog(question, rexi) { answers += it } }
+            }
+        }
+        check(answers)
+    }
+
+    private val event = AppQuestion.AddEvent(
+        AccountPlace("Work", "iCloud"),
+        EventDraft("Dentist", EventTiming(true, "2027-01-10", "2027-01-12", "Asia/Kuala_Lumpur"), "Klinik Aman", "Bring the card", EventRepeat("weekly", 2, 4)),
+    )
+
+    @Test
+    fun theQuestionShowsAllOfWhatIsAddedOrSent() {
+        question(event) {
+            for (text in listOf("Add calendar event?", "Dentist", "Work", "iCloud", "All day", "Repeats every 2 weeks, 4 times", "Klinik Aman", "Bring the card", "Add")) onNodeWithText(text).assertExists(text)
+            // It ends on its last day, not the day after.
+            onNodeWithText("11 Jan 2027", substring = true).assertExists()
+            onNodeWithText("12 Jan 2027", substring = true).assertDoesNotExist()
+        }
+        question(AppQuestion.DraftMail(listOf("a@example.com"), listOf("b@example.com"), "Hi", "Hello")) {
+            for (text in listOf("Create email draft?", "To: a@example.com", "Cc: b@example.com", "Hi", "Hello", "Create")) onNodeWithText(text).assertExists(text)
+        }
+        question(AppQuestion.SendMessage(MessagesChat("Aina", listOf("+60123456789")), "Hi"), language = "ms") {
+            for (text in listOf("Hantar mesej ini?", "Diminta oleh Rexi", "Aina", "+60123456789", "Hi", "Hantar", "Batal")) onNodeWithText(text).assertExists(text)
+        }
+        question(AppQuestion.ReadMessages(null, 20)) {
+            onNodeWithText("All conversations").assertExists()
+            onNodeWithText("Up to 20 of the newest messages").assertExists()
+        }
+    }
+
+    @Test
+    fun aQuestionWithNothingToReadCanBeAllowedToo() {
+        for ((asked, action) in listOf(AppQuestion.ShareCalendars to "Allow", AppQuestion.ShareReminderLists to "Allow", AppQuestion.ShareLocation to "Share")) question(asked) { answers ->
+            mainClock.advanceTimeBy(SETTLE_MILLIS + 100)
+            onNodeWithText(action).assertIsEnabled().performClick()
+            assertEquals(listOf(true), answers, "$asked")
+        }
+    }
+
+    @Test
+    fun aLongTextIsGoneThroughBeforeItCanBeAllowed() {
+        val text = (1..60).joinToString("\n") { "Line $it" }
+        question(AppQuestion.SendMessage(MessagesChat("Aina", listOf("+60123456789")), text)) { answers ->
+            waitForIdle()
+            mainClock.advanceTimeBy(SETTLE_MILLIS + 100)
+            missing("Send")
+            var pages = 0
+            while (onAllNodesWithText("Continue").fetchSemanticsNodes().isNotEmpty()) {
+                assertTrue(answers.isEmpty() && pages++ < 30)
+                onNodeWithText("Continue").performClick()
+                waitForIdle()
+            }
+            assertTrue(pages > 1)
+            onNodeWithText("Send").performClick()
+            assertEquals(listOf(true), answers)
+        }
+    }
+
+    @Test
+    fun keysTypedAsAQuestionAppearsAllowNothing() = runComposeUiTest {
+        val answers = mutableListOf<Boolean>()
+        mainClock.autoAdvance = false
+        setContent { Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) { AppQuestionDialog(AppQuestion.ShareLocation, rexi) { answers += it } } }
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        onNodeWithText("Share your location?").assertExists()
+        onNodeWithText("Share").assertIsNotEnabled()
+        dialog().performKeyInput { for (key in listOf(Key.Tab, Key.Spacebar, Key.Enter, Key.Tab, Key.Tab, Key.Enter)) pressKey(key) }
+        mainClock.advanceTimeByFrame()
+        assertEquals(emptyList(), answers)
+        mainClock.advanceTimeBy(SETTLE_MILLIS + 100)
+        assertTrue(onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty(), "a key typed meanwhile left the focus on something")
+        onNodeWithText("Share").assertIsEnabled().performClick()
+        assertEquals(listOf(true), answers)
+    }
+
+    @Test
+    fun whatCannotBeSeenIsWrittenOut() {
+        assertEquals("a ↵ b", "a\r\nb".inOneLine())
+        assertEquals("a\nb\tc", "a\r\nb\tc".inItsLines())
+        assertEquals("ab\\u{202e}cd", "ab\u202ecd".inItsLines())
+        assertEquals("x\\u{e0041}", "x\udb40\udc41".inOneLine())
+        assertEquals("👨\u200d👧", "👨\u200d👧".inOneLine())
     }
 
     private companion object {
