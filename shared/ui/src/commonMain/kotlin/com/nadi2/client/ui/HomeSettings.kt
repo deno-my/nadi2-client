@@ -37,6 +37,12 @@ import com.nadi2.client.ui.updates.LocalAppUpdates
 import com.nadi2.client.ui.updates.UpdatesArea
 import com.nadi2.client.ui.vault.VaultArea
 import com.nadi2.client.ui.vault.VaultViewModel
+import com.nadi2.client.ui.computers.DeviceSettings
+import com.nadi2.client.data.computers.PairedDevicesApi
+import com.nadi2.client.data.computers.ComputersStore
+import com.nadi2.client.data.computers.CloudComputersApi
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 
@@ -48,7 +54,7 @@ internal fun rememberSettingsAreas(
     preferences: LocalPreferences,
     routes: Set<ServerRoute>,
     accountModel: AccountViewModel,
-    /** This computer's section; null on a phone. */
+    /** This computer and the person's others; null where there is nothing of them. */
     computers: ComputersArea?,
     /** The sections features bring. */
     more: Map<SettingsPage, SettingsArea>,
@@ -103,10 +109,28 @@ internal fun rememberSettingsAreas(
             if (ServerRoute.RENAME_SPACE in routes) put(SettingsPage.SPACES, SpacesArea(spacesModel, accountModel))
             if (ServerRoute.MEMORY in routes) put(SettingsPage.MEMORY, MemorySettingsArea(memorySettings))
             if (ServerRoute.VOICE_SETTINGS in routes) put(SettingsPage.VOICE, VoiceArea(voice, speechSpeed))
-            if (computers != null && ServerRoute.PAIR_COMPUTER in routes) put(SettingsPage.COMPUTERS, computers)
+            if (computers != null && (ServerRoute.PAIR_COMPUTER in routes || ServerRoute.PAIRED_DEVICES in routes || ServerRoute.CLOUD_COMPUTERS in routes)) put(SettingsPage.COMPUTERS, computers)
             if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
             if (updates != null) put(SettingsPage.UPDATES, UpdatesArea(updates))
             putAll(more)
         }
+    }
+}
+
+/** The person's devices and the hosted computers of the space that shows; null where the server gives neither. */
+@Composable
+internal fun rememberDeviceSettings(session: SessionManager, routes: Set<ServerRoute>, shownSpace: () -> String?): DeviceSettings? {
+    val devices = ServerRoute.PAIRED_DEVICES in routes
+    val cloud = ServerRoute.CLOUD_COMPUTERS in routes
+    if (!devices && !cloud) return null
+    val space by rememberUpdatedState(shownSpace)
+    val bots = ServerRoute.DEVICE_BOT_ACCESS in routes
+    return viewModel(key = "device-settings-$devices-$cloud-$bots") {
+        DeviceSettings(
+            ComputersStore(if (devices) PairedDevicesApi(session.appTransport()) else null, bots) {
+                if (cloud) space()?.let { id -> CloudComputersApi(session.appTransport { id }, id) } else null
+            },
+            devices, cloud, bots,
+        )
     }
 }

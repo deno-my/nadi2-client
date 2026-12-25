@@ -71,6 +71,7 @@ import com.nadi2.client.ui.resources.computers_warning_screen
 import com.nadi2.client.ui.resources.computers_warning_screenshots
 import com.nadi2.client.ui.resources.computers_warning_switch
 import com.nadi2.client.ui.resources.computers_warning_title
+import com.nadi2.client.ui.resources.devices_only_this_account
 import com.nadi2.client.ui.resources.server_connecting
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -81,30 +82,53 @@ import org.jetbrains.compose.resources.stringResource
 /** This computer, where bots can use it; null in every app but the Mac's. */
 val LocalBotComputer = staticCompositionLocalOf<BotComputer?> { null }
 
-/** Settings, Computers: whether bots may use this computer, and what the system still has to allow. */
-class ComputersArea(private val computer: BotComputer) : SettingsArea {
+/**
+ * Settings, Computers: whether bots may use this computer and what the system still has to allow, then
+ * the person's other devices and the hosted computers. [computer] is null in every app but the Mac's.
+ */
+class ComputersArea internal constructor(
+    private val computer: BotComputer?,
+    private val devices: DeviceSettings?,
+    /** The server takes this computer. */
+    private val pairs: Boolean = true,
+) : SettingsArea {
+    constructor(computer: BotComputer) : this(computer, null)
+
     private var warns by mutableStateOf(false)
 
-    override fun open() = Unit
+    override fun open() {
+        devices?.open()
+    }
 
     override fun leave() {
         warns = false
+        devices?.leave()
     }
 
-    override fun back() = false
+    override fun back() = devices?.back() == true
 
     @Composable
-    override fun pages(): List<SettingsAreaPage> = listOf(
+    override fun pages(): List<SettingsAreaPage> = listOfNotNull(
         SettingsAreaPage(this, stringResource(Res.string.computers_title)) {
-            val state by computer.state.collectAsStateWithLifecycle()
-            if (state.on == true) LaunchedEffect(computer) { computer.watchPermissions() }
-            ComputersPage(state, computer.systemVersion, onChange = { if (it) warns = true else computer.turnOff() }, onOpen = computer::openSettings)
+            Column(verticalArrangement = Arrangement.spacedBy(if (Nadi2Theme.isDesktop) 28.dp else 20.dp)) {
+                if (computer != null && pairs) ThisComputer(computer)
+                devices?.Lists()
+            }
         },
+        devices?.page(),
     )
 
     @Composable
+    private fun ThisComputer(computer: BotComputer) {
+        val state by computer.state.collectAsStateWithLifecycle()
+        if (state.on == true) LaunchedEffect(computer) { computer.watchPermissions() }
+        ComputersPage(state, computer.systemVersion, onChange = { if (it) warns = true else computer.turnOff() }, onOpen = computer::openSettings)
+    }
+
+    @Composable
     override fun Questions() {
-        if (!warns) return
+        devices?.Questions()
+        if (!warns || computer == null) return
         val close = { warns = false }
         Nadi2Dialog(close) {
             // Allow here also lets through what a bot asked meanwhile.
@@ -125,6 +149,7 @@ class ComputersArea(private val computer: BotComputer) : SettingsArea {
      */
     @Composable
     fun BotQuestion(askerOf: (botId: String) -> ComputerAsker) {
+        if (computer == null) return
         val state by computer.state.collectAsStateWithLifecycle()
         val question = state.question ?: return
         if (warns) return
@@ -142,7 +167,7 @@ fun ComputersPage(state: BotComputerState, systemVersion: Int, onChange: (Boolea
     val allow = stringResource(Res.string.computers_allow)
     val allowDetail = stringResource(Res.string.computers_allow_detail)
     Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
-        SettingsSection(stringResource(Res.string.computers_this)) {
+        SettingsSection(stringResource(Res.string.computers_this), footer = stringResource(Res.string.devices_only_this_account)) {
             row(allow, subtitle = allowDetail, trailing = SettingsTrailing.Switch(on, state.on != null, onChange))
         }
         // Nothing is said before the system has answered, or an allowed one would flash as missing.

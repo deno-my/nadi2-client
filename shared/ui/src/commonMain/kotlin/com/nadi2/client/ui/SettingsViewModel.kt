@@ -90,7 +90,6 @@ enum class SettingsPage(val title: StringResource) {
     MEMORY(Res.string.settings_memory),
     VOICE(Res.string.settings_voice),
 
-    /** Only of the Mac app. */
     COMPUTERS(Res.string.computers_title),
     BILLING(Res.string.settings_billing),
     STORAGE(Res.string.settings_storage),
