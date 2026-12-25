@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mac_apps_allow_detail">Covers the terminal, files, screen and this Mac’s apps together.</string>
+    <string name="mac_apps_warning">Bots can use Calendar, Reminders, Notes, Contacts, Mail and your location. You are asked each time.</string>
+    <string name="mac_apps_messages">Let bots use Messages</string>
+    <string name="mac_apps_messages_detail">Bots can read your messages and send new ones. You are asked each time.</string>
+    <string name="mac_apps_full_disk">Full Disk Access</string>
+    <string name="mac_apps_full_disk_detail">Lets bots read Messages. You may need to reopen Nadi Bot after you allow it.</string>
+    <string name="mac_apps_share_calendars">Share calendar names?</string>
+    <string name="mac_apps_read_events">Read calendar events?</string>
+    <string name="mac_apps_add_event">Add calendar event?</string>
+    <string name="mac_apps_share_lists">Share reminder list names?</string>
+    <string name="mac_apps_read_reminders">Read reminders?</string>
+    <string name="mac_apps_add_reminder">Add reminder?</string>
+    <string name="mac_apps_complete_reminder">Complete reminder?</string>
+    <string name="mac_apps_search_notes">Search notes?</string>
+    <string name="mac_apps_read_note">Read note?</string>
+    <string name="mac_apps_add_note">Add note?</string>
+    <string name="mac_apps_search_contacts">Search contacts?</string>
+    <string name="mac_apps_search_mail">Search Mail?</string>
+    <string name="mac_apps_read_mail">Read email?</string>
+    <string name="mac_apps_draft_mail">Create email draft?</string>
+    <string name="mac_apps_share_location">Share your location?</string>
+    <string name="mac_apps_read_messages">Read your messages?</string>
+    <string name="mac_apps_send_message">Send this message?</string>
+    <string name="mac_apps_allow">Allow</string>
+    <string name="mac_apps_add">Add</string>
+    <string name="mac_apps_complete">Complete</string>
+    <string name="mac_apps_create">Create</string>
+    <string name="mac_apps_share">Share</string>
+    <string name="mac_apps_send">Send</string>
+    <string name="mac_apps_continue">Continue</string>
+    <string name="mac_apps_asks">Asked by %1$s</string>
+    <string name="mac_apps_search_for">“%1$s”</string>
+    <string name="mac_apps_from_to">%1$s to %2$s</string>
+    <string name="mac_apps_all_day">All day</string>
+    <string name="mac_apps_times">%1$d times</string>
+    <plurals name="mac_apps_every_days">
+        <item quantity="one">Repeats every day</item>
+        <item quantity="other">Repeats every %1$d days</item>
+    </plurals>
+    <plurals name="mac_apps_every_weeks">
+        <item quantity="one">Repeats every week</item>
+        <item quantity="other">Repeats every %1$d weeks</item>
+    </plurals>
+    <string name="mac_apps_inbox">Inbox</string>
+    <string name="mac_apps_sent">Sent</string>
+    <string name="mac_apps_from">From: %1$s</string>
+    <string name="mac_apps_to">To: %1$s</string>
+    <string name="mac_apps_cc">Cc: %1$s</string>
+    <string name="mac_apps_draft_opens">The draft opens in Mail. Nothing is sent until you send it there.</string>
+    <string name="mac_apps_all_chats">All conversations</string>
+    <plurals name="mac_apps_newest">
+        <item quantity="one">Only the newest message</item>
+        <item quantity="other">Up to %1$d of the newest messages</item>
+    </plurals>
+    <string name="dictate_speech_refused">Allow Speech Recognition to dictate.</string>
+</resources>

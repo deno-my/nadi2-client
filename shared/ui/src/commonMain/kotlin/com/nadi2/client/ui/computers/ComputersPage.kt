@@ -72,6 +72,12 @@ import com.nadi2.client.ui.resources.computers_warning_screenshots
 import com.nadi2.client.ui.resources.computers_warning_switch
 import com.nadi2.client.ui.resources.computers_warning_title
 import com.nadi2.client.ui.resources.devices_only_this_account
+import com.nadi2.client.ui.resources.mac_apps_allow_detail
+import com.nadi2.client.ui.resources.mac_apps_full_disk
+import com.nadi2.client.ui.resources.mac_apps_full_disk_detail
+import com.nadi2.client.ui.resources.mac_apps_messages
+import com.nadi2.client.ui.resources.mac_apps_messages_detail
+import com.nadi2.client.ui.resources.mac_apps_warning
 import com.nadi2.client.ui.resources.server_connecting
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -91,8 +97,12 @@ class ComputersArea internal constructor(
     private val devices: DeviceSettings?,
     /** The server takes this computer. */
     private val pairs: Boolean = true,
+    /** The server lets bots ask for this computer's own apps. */
+    appsServed: Boolean = false,
 ) : SettingsArea {
     constructor(computer: BotComputer) : this(computer, null)
+
+    private val apps = appsServed && computer?.apps != null
 
     private var warns by mutableStateOf(false)
 
@@ -122,7 +132,7 @@ class ComputersArea internal constructor(
     private fun ThisComputer(computer: BotComputer) {
         val state by computer.state.collectAsStateWithLifecycle()
         if (state.on == true) LaunchedEffect(computer) { computer.watchPermissions() }
-        ComputersPage(state, computer.systemVersion, onChange = { if (it) warns = true else computer.turnOff() }, onOpen = computer::openSettings)
+        ComputersPage(state, computer.systemVersion, onChange = { if (it) warns = true else computer.turnOff() }, onOpen = computer::openSettings, apps = apps, onMessages = computer::letMessages)
     }
 
     @Composable
@@ -138,6 +148,7 @@ class ComputersArea internal constructor(
                     computer.turnOn()
                 },
                 onCancel = close,
+                apps = apps,
             )
         }
     }
@@ -155,20 +166,31 @@ class ComputersArea internal constructor(
         if (warns) return
         key(question) {
             Nadi2Dialog({ computer.putOff(question) }) {
-                ComputerWarning(onAllow = { computer.allow(question) }, onCancel = { computer.refuse(question) }, asker = askerOf(question.botId))
+                ComputerWarning(onAllow = { computer.allow(question) }, onCancel = { computer.refuse(question) }, asker = askerOf(question.botId), apps = apps)
             }
         }
     }
 }
 
 @Composable
-fun ComputersPage(state: BotComputerState, systemVersion: Int, onChange: (Boolean) -> Unit, onOpen: (ComputerPermission) -> Unit) {
+fun ComputersPage(
+    state: BotComputerState,
+    systemVersion: Int,
+    onChange: (Boolean) -> Unit,
+    onOpen: (ComputerPermission) -> Unit,
+    /** Bots can ask for the computer's own apps; Messages has a switch of its own. */
+    apps: Boolean = false,
+    onMessages: (Boolean) -> Unit = {},
+) {
     val on = state.on == true
     val allow = stringResource(Res.string.computers_allow)
-    val allowDetail = stringResource(Res.string.computers_allow_detail)
+    val allowDetail = stringResource(if (apps) Res.string.mac_apps_allow_detail else Res.string.computers_allow_detail)
+    val messages = stringResource(Res.string.mac_apps_messages)
+    val messagesDetail = stringResource(Res.string.mac_apps_messages_detail)
     Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
         SettingsSection(stringResource(Res.string.computers_this), footer = stringResource(Res.string.devices_only_this_account)) {
             row(allow, subtitle = allowDetail, trailing = SettingsTrailing.Switch(on, state.on != null, onChange))
+            if (apps && on) row(messages, subtitle = messagesDetail, trailing = SettingsTrailing.Switch(state.messages, enabled = true, onMessages))
         }
         // Nothing is said before the system has answered, or an allowed one would flash as missing.
         val allowed = state.allowed
@@ -178,16 +200,22 @@ fun ComputersPage(state: BotComputerState, systemVersion: Int, onChange: (Boolea
             val screenDetail = stringResource(if (sees) Res.string.computers_screen_detail else Res.string.computers_screen_detail_reopen)
             val control = stringResource(if (systemVersion >= 27) Res.string.computers_device_control else Res.string.computers_accessibility)
             val controlDetail = stringResource(Res.string.computers_accessibility_detail)
+            val fullDisk = stringResource(Res.string.mac_apps_full_disk)
+            val fullDiskDetail = stringResource(Res.string.mac_apps_full_disk_detail)
             val open = stringResource(Res.string.computers_open)
             fun trailing(permission: ComputerPermission) =
                 if (permission in allowed) SettingsTrailing.Custom { Allowed() } else SettingsTrailing.Button(open) { onOpen(permission) }
             SettingsSection(stringResource(Res.string.computers_permissions), footer = stringResource(state.footer(allowed)), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                 row(screen, subtitle = screenDetail, trailing = trailing(ComputerPermission.SCREEN_RECORDING))
                 row(control, subtitle = controlDetail, trailing = trailing(ComputerPermission.ACCESSIBILITY))
+                if (apps && state.messages) row(fullDisk, subtitle = fullDiskDetail, trailing = trailing(ComputerPermission.FULL_DISK_ACCESS))
             }
         }
     }
 }
+
+/** What bots need to use the screen. */
+private val SCREEN_NEEDS = setOf(ComputerPermission.SCREEN_RECORDING, ComputerPermission.ACCESSIBILITY)
 
 /** It says what bots can do now, so never that they can use what they cannot reach. */
 private fun BotComputerState.footer(allowed: Set<ComputerPermission>): StringResource = when {
@@ -195,7 +223,7 @@ private fun BotComputerState.footer(allowed: Set<ComputerPermission>): StringRes
     problem == ComputerProblem.VERIFY_EMAIL -> Res.string.computers_verify_email
     problem == ComputerProblem.TOO_MANY -> Res.string.computers_too_many
     !connected -> Res.string.server_connecting
-    allowed.containsAll(ComputerPermission.entries) -> Res.string.computers_ready
+    allowed.containsAll(SCREEN_NEEDS) -> Res.string.computers_ready
     else -> Res.string.computers_needs_permissions
 }
 
@@ -216,7 +244,7 @@ data class ComputerAsker(val id: String? = null, val name: String? = null, val c
  * nothing in it starts focused.
  */
 @Composable
-fun ComputerWarning(onAllow: () -> Unit, onCancel: () -> Unit, asker: ComputerAsker? = null) {
+fun ComputerWarning(onAllow: () -> Unit, onCancel: () -> Unit, asker: ComputerAsker? = null, apps: Boolean = false) {
     var accepted by remember { mutableStateOf(false) }
     var settled by remember { mutableStateOf(asker == null) }
     val focus = LocalFocusManager.current
@@ -226,21 +254,22 @@ fun ComputerWarning(onAllow: () -> Unit, onCancel: () -> Unit, asker: ComputerAs
         focus.clearFocus()
         settled = true
     }
-    Box(Modifier.onPreviewKeyEvent { !settled }) { Warning(accepted, { accepted = it }, onAllow, onCancel, asker) }
+    Box(Modifier.onPreviewKeyEvent { !settled }) { Warning(accepted, { accepted = it }, onAllow, onCancel, asker, apps) }
 }
 
 /** Long enough that a key pressed as it appears is not taken as an answer. */
 const val SETTLE_MILLIS = 1_000L
 
 @Composable
-private fun Warning(accepted: Boolean, onAccept: (Boolean) -> Unit, onAllow: () -> Unit, onCancel: () -> Unit, asker: ComputerAsker?) {
+private fun Warning(accepted: Boolean, onAccept: (Boolean) -> Unit, onAllow: () -> Unit, onCancel: () -> Unit, asker: ComputerAsker?, apps: Boolean) {
     ConfirmContent(
         stringResource(Res.string.computers_warning_title), message = null, stringResource(Res.string.computers_warning_allow),
         onConfirm = { if (accepted) onAllow() }, onDismiss = onCancel, confirmEnabled = accepted,
     ) {
-        if (asker != null) Asker(asker)
+        if (asker != null) Asker(asker, asker.name?.let { stringResource(Res.string.computers_asks, it) } ?: stringResource(Res.string.computers_asks_unknown))
         Column(Modifier.padding(top = Nadi2Spacing.md), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Risk(Nadi2Icons.Terminal, Res.string.computers_warning_all)
+            if (apps) Risk(Nadi2Icons.CalendarDays, Res.string.mac_apps_warning)
             Risk(Nadi2Icons.Monitor, Res.string.computers_warning_screen)
             Risk(Nadi2Icons.Keyboard, Res.string.computers_warning_switch)
             Risk(Nadi2Icons.Eye, Res.string.computers_warning_screenshots)
@@ -253,11 +282,9 @@ private fun Warning(accepted: Boolean, onAccept: (Boolean) -> Unit, onAllow: () 
 }
 
 @Composable
-private fun Asker(asker: ComputerAsker) = Row(Modifier.padding(top = Nadi2Spacing.md), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    val name = asker.name
+internal fun Asker(asker: ComputerAsker, text: String) = Row(Modifier.padding(top = Nadi2Spacing.md), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     // 20 and 6 put the words where the risks' words start, after their 16 and 10.
-    if (name != null && asker.id != null) BotAvatar(asker.color, asker.id, 20.dp)
-    val text = if (name != null) stringResource(Res.string.computers_asks, name) else stringResource(Res.string.computers_asks_unknown)
+    if (asker.name != null && asker.id != null) BotAvatar(asker.color, asker.id, 20.dp)
     Text(text, Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.secondary)
 }
 
