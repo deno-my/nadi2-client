@@ -36,10 +36,19 @@ import com.nadi2.client.ui.resources.bot_notifications
 import com.nadi2.client.ui.resources.bot_switch_check_ins
 import com.nadi2.client.ui.resources.bot_switch_cross_space
 import com.nadi2.client.ui.resources.bot_switch_other_bots
-import com.nadi2.client.ui.resources.bot_switch_own_computer
 import com.nadi2.client.ui.resources.bot_switch_read_aloud
 import com.nadi2.client.ui.resources.bot_switch_short_texts
 import com.nadi2.client.ui.resources.bot_switch_team_computer
+import com.nadi2.client.ui.resources.botpc_own_confirm
+import com.nadi2.client.ui.resources.botpc_own_give
+import com.nadi2.client.ui.resources.botpc_own_on
+import com.nadi2.client.ui.resources.botpc_own_text
+import com.nadi2.client.ui.resources.botpc_own_title
+import com.nadi2.client.ui.resources.botpc_own_use_team
+import com.nadi2.client.ui.resources.botpc_section
+import com.nadi2.client.ui.resources.botpc_team_confirm
+import com.nadi2.client.ui.resources.botpc_team_text
+import com.nadi2.client.ui.resources.botpc_team_title
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -69,9 +78,13 @@ internal fun BotSwitches(profile: BotProfile, actions: BotSwitchActions, onNotif
     var crossSpace by rememberSaveable(profile.id) { mutableStateOf(false) }
     if (settings.crossSpaceCommunication == false) crossSpace = true
     var asking by remember(profile.id) { mutableStateOf<Boolean?>(null) }
+    var movingTo by remember(profile.id) { mutableStateOf<Boolean?>(null) }
+    val ownComputer = settings.isOn(BotSwitch.OWN_COMPUTER).takeIf { actions.recent }
     val rows = BotSwitchRow.entries.filter { it.offered(settings, actions.recent) && (it != BotSwitchRow.CROSS_SPACE || crossSpace) }
     val titles = rows.map { stringResource(it.title) }
-    val teamComputer = stringResource(Res.string.bot_switch_team_computer)
+    val computer = stringResource(Res.string.botpc_section)
+    val computerDetail = stringResource(if (ownComputer == true) Res.string.botpc_own_on else Res.string.bot_switch_team_computer)
+    val computerChange = stringResource(if (ownComputer == true) Res.string.botpc_own_use_team else Res.string.botpc_own_give)
     val notifications = stringResource(Res.string.bot_notifications)
     val chats = stringResource(Res.string.bot_chats)
     val chatsDetail = stringResource(if (settings.privateChats) Res.string.bot_chats_private else Res.string.bot_chats_shared)
@@ -82,10 +95,15 @@ internal fun BotSwitches(profile: BotProfile, actions: BotSwitchActions, onNotif
             rows.forEachIndexed { index, entry ->
                 val on = settings.isOn(entry.switch) == true
                 row(
-                    titles[index], icon = entry.icon, subtitle = teamComputer.takeIf { entry == BotSwitchRow.OWN_COMPUTER && !on },
-                    trailing = SettingsTrailing.Switch(on, enabled = entry.mayChange(settings)) { actions.onSwitch(entry.switch, it) },
+                    titles[index], icon = entry.icon,
+                    trailing = SettingsTrailing.Switch(on, enabled = settings.canEdit) { actions.onSwitch(entry.switch, it) },
                 )
             }
+            // A bot that only some people can reach always has a computer of its own.
+            if (ownComputer != null) row(
+                computer, icon = Nadi2Icons.Monitor, subtitle = computerDetail,
+                trailing = if (settings.canEdit && settings.access != "selected") SettingsTrailing.Button(computerChange) { movingTo = !ownComputer } else null,
+            )
             if (settings.privateChats || settings.canChangeConversationMode && actions.sharedSpace) row(
                 chats, icon = Nadi2Icons.Users, subtitle = chatsDetail,
                 trailing = if (settings.canChangeConversationMode) SettingsTrailing.Button(chatsChange) { asking = !settings.privateChats } else null,
@@ -104,6 +122,18 @@ internal fun BotSwitches(profile: BotProfile, actions: BotSwitchActions, onNotif
                 }
             }
         }
+    }
+    movingTo?.let { own ->
+        ConfirmDialog(
+            title = stringResource(if (own) Res.string.botpc_own_title else Res.string.botpc_team_title, profile.name),
+            message = stringResource(if (own) Res.string.botpc_own_text else Res.string.botpc_team_text, profile.name),
+            confirmLabel = stringResource(if (own) Res.string.botpc_own_confirm else Res.string.botpc_team_confirm),
+            onConfirm = {
+                movingTo = null
+                actions.onSwitch(BotSwitch.OWN_COMPUTER, own)
+            },
+            onDismiss = { movingTo = null },
+        )
     }
     asking?.let { private ->
         ConfirmDialog(
@@ -124,13 +154,9 @@ private enum class BotSwitchRow(val switch: BotSwitch, val title: StringResource
     CHECK_INS(BotSwitch.CHECK_INS, Res.string.bot_switch_check_ins, Nadi2Icons.CalendarDays),
     SHORT_TEXTS(BotSwitch.SHORT_TEXTS, Res.string.bot_switch_short_texts, Nadi2Icons.MessageSquare),
     READ_ALOUD(BotSwitch.READ_ALOUD, Res.string.bot_switch_read_aloud, Nadi2Icons.Volume),
-    OWN_COMPUTER(BotSwitch.OWN_COMPUTER, Res.string.bot_switch_own_computer, Nadi2Icons.Monitor),
     OTHER_BOTS(BotSwitch.OTHER_BOTS, Res.string.bot_switch_other_bots, Nadi2Icons.Bot),
     CROSS_SPACE(BotSwitch.CROSS_SPACE, Res.string.bot_switch_cross_space, Nadi2Icons.ArrowLeftRight),
     ;
 
     fun offered(settings: BotSettings, recent: Boolean): Boolean = settings.isOn(switch) != null && (recent || !switch.recent)
-
-    /** A bot that only some people can reach always has a computer of its own. */
-    fun mayChange(settings: BotSettings): Boolean = settings.canEdit && (this != OWN_COMPUTER || settings.access != "selected")
 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotSettings
+import com.nadi2.client.data.bots.BotSwitch
 import com.nadi2.client.data.voice.VoiceOption
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -102,7 +103,7 @@ class BotProfileUiTest {
     @Test
     fun theSwitchesFollowWhatTheServerSavesForAnApp() {
         switches(known) {
-            for (title in listOf("Daily check-ins on unfinished work", "Reply in short texts", "Read replies aloud", "Own computer", "Manage other bots")) onNodeWithText(title).assertExists()
+            for (title in listOf("Daily check-ins on unfinished work", "Reply in short texts", "Read replies aloud", "Computer", "Manage other bots")) onNodeWithText(title).assertExists()
             // On is how it starts, and off is what the web app shows it for.
             onNodeWithText("Allow cross-space bot communication").assertDoesNotExist()
             onNodeWithText("Conversations").assertDoesNotExist()
@@ -112,10 +113,34 @@ class BotProfileUiTest {
         // A server from before: only what it already saves.
         switches(known, recent = false) {
             onNodeWithText("Reply in short texts").assertExists()
-            onNodeWithText("Own computer").assertDoesNotExist()
+            onNodeWithText("Give its own…").assertDoesNotExist()
             onNodeWithText("Read replies aloud").assertDoesNotExist()
         }
         switches(BotSettings()) { onNodeWithText("Notifications").assertExists() }
+    }
+
+    @Test
+    fun aComputerOfItsOwnAsksFirstAndSaysWhatHappensToTheFiles() {
+        switches(known) { done ->
+            onNodeWithText("Give its own…").performClick()
+            onNodeWithText("It starts empty.", substring = true).assertExists()
+            onNodeWithText("Cancel").performClick()
+            assertEquals(emptyList(), done)
+            onNodeWithText("Give its own…").performClick()
+            onNodeWithText("Give its own computer").performClick()
+            assertEquals<Any>(BotSwitch.OWN_COMPUTER to true, done.single())
+        }
+        switches(known.copy(computerMode = "dedicated")) { done ->
+            onNodeWithText("Use Team Computer…").performClick()
+            onNodeWithText("saved and stopped, not deleted", substring = true).assertExists()
+            onNodeWithText("Use Team Computer").performClick()
+            assertEquals<Any>(BotSwitch.OWN_COMPUTER to false, done.single())
+        }
+        // Only some people reach it, so it cannot share the Team Computer.
+        switches(known.copy(computerMode = "dedicated", access = "selected")) {
+            onNodeWithText("Has a computer of its own.").assertExists()
+            onNodeWithText("Use Team Computer…").assertDoesNotExist()
+        }
     }
 
     @Test

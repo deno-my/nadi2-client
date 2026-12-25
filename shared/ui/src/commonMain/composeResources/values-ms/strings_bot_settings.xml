@@ -10,7 +10,6 @@
     <string name="bot_switch_check_ins">Semakan harian tentang kerja yang belum selesai</string>
     <string name="bot_switch_short_texts">Balas dalam teks pendek</string>
     <string name="bot_switch_read_aloud">Bacakan balasan</string>
-    <string name="bot_switch_own_computer">Komputer sendiri</string>
     <string name="bot_switch_team_computer">Menggunakan Komputer Pasukan kongsi milik Ruang ini.</string>
     <string name="bot_switch_other_bots">Urus bot lain</string>
     <string name="bot_switch_cross_space">Benarkan komunikasi bot antara Ruang</string>

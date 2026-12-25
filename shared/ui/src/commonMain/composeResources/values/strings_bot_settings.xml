@@ -11,7 +11,6 @@
     <string name="bot_switch_check_ins">Daily check-ins on unfinished work</string>
     <string name="bot_switch_short_texts">Reply in short texts</string>
     <string name="bot_switch_read_aloud">Read replies aloud</string>
-    <string name="bot_switch_own_computer">Own computer</string>
     <string name="bot_switch_team_computer">Uses the Space's shared Team Computer.</string>
     <string name="bot_switch_other_bots">Manage other bots</string>
     <string name="bot_switch_cross_space">Allow cross-space bot communication</string>
