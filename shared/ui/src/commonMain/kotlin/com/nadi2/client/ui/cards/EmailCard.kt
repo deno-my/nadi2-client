@@ -17,9 +17,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nadi2.client.data.thread.EmailAsk
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.email_card_cc
@@ -66,7 +68,7 @@ private fun Addresses(label: String, addresses: List<String>, new: Set<String>) 
     if (addresses.isEmpty()) return
     val colors = Nadi2Theme.colors
     Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
-        Text(label, Modifier.width(52.dp), color = colors.mutedForeground, style = askTextStyle())
+        Text(label, Modifier.width(with(LocalDensity.current) { 60.sp.toDp() }), color = colors.mutedForeground, style = askTextStyle())
         Column(Modifier.weight(1f)) {
             for (address in addresses) FlowRow(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                 Text(address, color = colors.foreground, style = askTextStyle())

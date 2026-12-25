@@ -52,6 +52,8 @@ import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.dialogTitleStyle
 import com.nadi2.client.ui.files.rememberFileActions
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.organization.Named
+import com.nadi2.client.ui.organization.PartsRow
 import com.nadi2.client.ui.organization.RowMenu
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.space_everyone
@@ -252,11 +254,13 @@ internal fun SpaceMembersSection(model: SpaceMembersModel) {
     SettingsSection(stringResource(Res.string.spaces_members)) {
         for (person in people.members) {
             val tag = if (person.isOwner) owner else external.takeIf { person.guest }
-            row(
-                person.label, subtitle = person.email.takeIf { it != person.label },
-                trailing = if (removes && !person.isOwner) SettingsTrailing.Custom { PersonEnd(model, person, tag) } else tag?.let(SettingsTrailing::Value),
-                leading = { PersonAvatar(person.label, 32.dp, picture = person.image) },
-            )
+            custom {
+                PartsRow {
+                    PersonAvatar(person.label, 32.dp, picture = person.image)
+                    Named(person.label, person.email.takeIf { it != person.label }, Modifier.weight(1f), tag)
+                    if (removes && !person.isOwner) PersonEnd(model, person)
+                }
+            }
         }
         if (people.canManage && (people.takesSpaceInvites || people.addable.isNotEmpty())) {
             row(invite, icon = Nadi2Icons.UserRoundPlus, onClick = { if (!state.busy) open = true }) {
@@ -288,10 +292,9 @@ internal fun SpaceMembersSection(model: SpaceMembersModel) {
     }
 }
 
-/** What someone is in the space, and the menu that takes them out of it. */
+/** The menu that takes someone out of the space. */
 @Composable
-private fun PersonEnd(model: SpaceMembersModel, person: SpaceMember, tag: String?) {
-    if (tag != null) Text(tag, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
+private fun PersonEnd(model: SpaceMembersModel, person: SpaceMember) {
     val remove = stringResource(Res.string.space_member_remove)
     RowMenu(person.label, listOf(MenuItem(remove, Nadi2Icons.Trash2, destructive = true) { model.ask(SpaceMembersQuestion.Remove(person)) }))
 }

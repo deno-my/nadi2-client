@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Peraturan sesuatu Ruang, orangnya dan tetapannya sendiri. -->
 <resources>
-    <string name="space_member_more">Lagi untuk %1$s</string>
     <string name="space_member_remove">Keluarkan daripada Ruang</string>
     <string name="space_member_remove_title">Keluarkan %1$s?</string>
     <string name="space_member_remove_text">Mereka hilang akses kepada Ruang ini. Bot, chat dan rutin mereka di dalamnya kekal.</string>

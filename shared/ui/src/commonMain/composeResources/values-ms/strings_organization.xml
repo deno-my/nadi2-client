@@ -37,15 +37,14 @@
     <string name="org_delete_text">Ruang, bot, chat dan failnya turut dipadam. Tindakan ini tidak boleh dibuat asal.</string>
     <string name="org_delete_type">Taip %1$s untuk memadamnya</string>
     <string name="org_delete_confirm">Padam</string>
-    <string name="org_load_failed">Tidak dapat memuatkan organisasi anda</string>
     <string name="org_invite">Jemput</string>
     <string name="org_invite_people">Jemput orang</string>
-    <string name="org_invite_hint">Email dipisahkan dengan koma</string>
-    <string name="org_invite_label">Alamat email</string>
-    <string name="org_invite_wrong">Semak alamat email. Sehingga 50 boleh dijemput sekali gus.</string>
+    <string name="org_invite_hint">E-mel dipisahkan dengan koma</string>
+    <string name="org_invite_label">Alamat e-mel</string>
+    <string name="org_invite_wrong">Semak alamat e-mel. Sehingga 50 boleh dijemput sekali gus.</string>
     <string name="org_invite_sent">Jemputan dihantar</string>
     <string name="org_invite_failed">Tidak dapat menjemput %1$s</string>
-    <string name="org_invite_by_hand">Tiada email dapat dihantar. Beri setiap orang pautan mereka.</string>
+    <string name="org_invite_by_hand">Tiada e-mel dapat dihantar. Beri setiap orang pautan mereka.</string>
     <string name="org_invite_copy">Salin pautan</string>
     <string name="org_invite_share">Kongsi pautan</string>
     <string name="org_invite_copied">Pautan disalin</string>
@@ -91,7 +90,7 @@
     <string name="org_domains">Domain dibenarkan</string>
     <string name="org_domains_any">Mana-mana domain</string>
     <string name="org_domains_edit">Sunting</string>
-    <string name="org_domains_footer">Hanya alamat email pada domain ini boleh menyertai.</string>
+    <string name="org_domains_footer">Hanya alamat e-mel pada domain ini boleh menyertai.</string>
     <string name="org_domains_any_footer">Sesiapa yang dijemput boleh menyertai. Tambah domain untuk membenarkan alamatnya sahaja.</string>
     <string name="org_domain">Domain</string>
     <string name="org_domain_hint">contoh.com</string>
@@ -149,7 +148,7 @@
     <string name="org_sign_in_on_page">Nama pada halaman itu</string>
     <string name="org_sign_in_on_page_text">Salin perkataan daripada halaman itu dengan tepat.</string>
     <string name="org_sign_in_username_label">Label medan nama pengguna</string>
-    <string name="org_sign_in_username_label_hint">Contohnya Email</string>
+    <string name="org_sign_in_username_label_hint">Contohnya E-mel</string>
     <string name="org_sign_in_password_label">Label medan kata laluan</string>
     <string name="org_sign_in_password_label_hint">Contohnya Kata laluan</string>
     <string name="org_sign_in_button_label">Label butang log masuk</string>

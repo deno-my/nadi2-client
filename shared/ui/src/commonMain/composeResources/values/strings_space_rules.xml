@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A Space's rules, its people and the settings of its own. Malay is in values-ms. -->
 <resources>
-    <string name="space_member_more">More for %1$s</string>
     <string name="space_member_remove">Remove from Space</string>
     <string name="space_member_remove_title">Remove %1$s?</string>
     <string name="space_member_remove_text">They lose access to this Space. Their bots, chats and routines in it stay.</string>

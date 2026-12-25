@@ -41,7 +41,6 @@
     <string name="org_delete_text">Its Spaces, bots, chats and files go with it. This cannot be undone.</string>
     <string name="org_delete_type">Type %1$s to delete it</string>
     <string name="org_delete_confirm">Delete</string>
-    <string name="org_load_failed">Could not load your organization</string>
     <string name="org_invite">Invite</string>
     <string name="org_invite_people">Invite people</string>
     <string name="org_invite_hint">Emails separated by commas</string>

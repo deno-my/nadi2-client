@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Kad yang bertanya sebelum email dihantar ke alamat baharu. -->
 <resources>
-    <string name="email_card_title">Hantar email?</string>
+    <string name="email_card_title">Hantar e-mel?</string>
     <string name="email_card_to">Kepada</string>
     <string name="email_card_cc">Sk</string>
     <string name="email_card_new">Baharu</string>

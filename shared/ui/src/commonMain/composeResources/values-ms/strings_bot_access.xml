@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Siapa yang boleh menggunakan atau menyunting bot, dan perkara yang boleh dibuatnya sendiri. -->
 <resources>
-    <string name="access_row">Siapa yang boleh menggunakannya</string>
-    <string name="access_title">Siapa yang boleh menggunakan %1$s</string>
-    <string name="access_everyone">Semua orang dalam %1$s</string>
+    <string name="access_row">Siapa boleh guna</string>
+    <string name="access_title">Siapa boleh guna %1$s</string>
+    <string name="access_everyone">Semua orang di %1$s</string>
     <string name="access_selected">Orang terpilih</string>
     <plurals name="access_people">
         <item quantity="other">%1$d orang</item>

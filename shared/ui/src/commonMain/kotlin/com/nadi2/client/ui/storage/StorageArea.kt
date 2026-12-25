@@ -161,7 +161,7 @@ private fun Total(usage: StorageUsage) = SettingsSection(null, footer = stringRe
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (desktop) 36.dp else 16.dp)) {
                 val part = if (desktop) Modifier else Modifier.weight(1f)
                 Kind(colors.link, stringResource(Res.string.storage_files), pluralStringResource(Res.plurals.storage_files_count, files.count, formatSize(files.bytes), formatCount(files.count)), part)
-                Kind(colors.success, stringResource(Res.string.storage_computers), pluralStringResource(Res.plurals.storage_computers_count, computers.count, formatSize(computers.bytes), computers.count), part)
+                Kind(colors.success, stringResource(Res.string.storage_computers), if (desktop) pluralStringResource(Res.plurals.storage_computers_count, computers.count, formatSize(computers.bytes), computers.count) else formatSize(computers.bytes), part)
             }
         }
     }
