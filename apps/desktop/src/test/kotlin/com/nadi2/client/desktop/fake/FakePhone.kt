@@ -6,6 +6,9 @@ import com.nadi2.client.data.phone.WorkCards
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -48,7 +51,8 @@ class FakePhone {
         val list = """"list":{"accountId":"icloud","listId":"home"}"""
         val (action, input) = when (what) {
             "calendars" -> "list_calendars" to """{"source":"device"}"""
-            "events" -> "list_calendar_events" to """{$calendar,"window":{"from":"2026-12-28T00:00:00Z","to":"2027-01-04T00:00:00Z"}}"""
+            "events" -> "list_calendar_events" to """{$calendar,"window":${window(LocalDate(2026, 12, 1), LocalDate(2027, 1, 1))}}"""
+            "day" -> "list_calendar_events" to """{$calendar,"window":${window(LocalDate(2026, 12, 29), LocalDate(2026, 12, 30))}}"""
             "lists" -> "list_reminders" to "{}"
             "reminders" -> "list_reminders" to "{$list}"
             "reminder" -> "create_reminder" to """{$list,"title":"Buy candles","due":{"at":"2026-12-28T01:00:00Z","timeZone":"Asia/Kuala_Lumpur"}}"""
@@ -58,6 +62,9 @@ class FakePhone {
         asked.clear() // Only the newest question of a scene is worth showing.
         asked += Json.parseToJsonElement("""{"id":"q${count.incrementAndGet()}","runId":"r","threadId":"t","remainingMs":80000,"operation":{"action":"$action","input":$input}}""").jsonObject
     }
+
+    /** From the midnight [first] starts at to the one [end] starts at, where this computer is. */
+    private fun window(first: LocalDate, end: LocalDate) = TimeZone.currentSystemDefault().let { """{"from":"${first.atStartOfDayIn(it)}","to":"${end.atStartOfDayIn(it)}"}""" }
 
     fun answer(path: String, body: String): String? = when (path) {
         ServerRoute.FOLLOW_WORK.path -> """{"following":true}""".also { told += path to body }

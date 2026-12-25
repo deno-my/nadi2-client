@@ -116,7 +116,7 @@ xcrun simctl push booted com.nadi2.app.dev news.apns
 
 It does not run the notification extension, so the bot's picture shows only on a device.
 
-Widgets, the share sheet and the live card of the bots at work need the App Group, so they work only in a build with its entitlements. `curl -X POST '127.0.0.1:3199/demo?phone=pictures'` serves one bot in each state, `phone=busy` puts another one to work and `phone=usual` brings the demo's own bots back. `device=calendars` and then `device=event`, `events`, `reminder` or `reminders` has the bot of the open chat ask that of the simulator's Calendar and Reminders. Only a device can show a Live Activity pushed by a server, or record a message for Siri while it is locked.
+Widgets, the share sheet and the live card of the bots at work need the App Group, so they work only in a build with its entitlements. `curl -X POST '127.0.0.1:3199/demo?phone=pictures'` serves one bot in each state, `phone=busy` puts another one to work and `phone=usual` brings the demo's own bots back. `device=calendars` and then `device=event`, `events` (a month), `day` (one day of events), `reminder` or `reminders` has the bot of the open chat ask that of the simulator's Calendar and Reminders. Only a device can show a Live Activity pushed by a server, or record a message for Siri while it is locked.
 
 `NADI2_DEMO_UPDATES=<address>` lets a packaged copy of the demo update itself from a feed on this computer (see [releasing.md](releasing.md#mac-updates) for its form).
 

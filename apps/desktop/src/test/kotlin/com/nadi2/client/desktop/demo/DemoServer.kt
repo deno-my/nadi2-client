@@ -47,7 +47,7 @@ import java.util.concurrent.Executors
  * `organizations=true` puts the spaces in two organizations.
  *
  * `phone=pictures` serves only the bots of the approved widget pictures, `phone=busy` puts one more of them to work, until `phone=usual`,
- * and `device=event`, `events`, `reminder` or `reminders` has the bot of the open chat ask that of the phone's Calendar or Reminders.
+ * and `device=event`, `events` (a month), `day` (one day of events), `reminder` or `reminders` has the bot of the open chat ask that of the phone's Calendar or Reminders.
  *
  * NADI2_DEMO_FILES names a folder whose files Guide sent in its chat, to try opening them.
  *

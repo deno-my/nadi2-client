@@ -43,10 +43,12 @@ private object NoCards : LiveCards {
 /** What the shared app itself shows of an iPhone's own places: a bot's question about Calendar and Reminders, and the choice of Live Activities. */
 internal fun phoneShots(shot: (screen: String, asks: String?, malay: Boolean, interact: (ImageComposeScene) -> Unit, system: () -> PhoneSystem) -> Unit) {
     fun system() = PhoneSystem(calendar = DeviceCalendar(ShownCalendars), work = WorkCards(NoCards, InMemoryLocalPreferences(), CoroutineScope(Dispatchers.Default)) { null })
-    for ((name, what) in listOf("1-add-event" to "event", "2-read-events" to "events", "3-add-reminder" to "reminder", "4-read-reminders" to "reminders")) {
+    for ((name, what) in listOf("1-add-event" to "event", "2-read-events" to "events", "2-read-events-day" to "day", "3-add-reminder" to "reminder", "4-read-reminders" to "reminders")) {
         shot("phone-$name", what, false, { it.settle(millis = 900) }, ::system)
     }
-    shot("phone-1-add-event-malay", "event", true, { it.settle(millis = 900) }, ::system)
+    for ((name, what) in listOf("1-add-event" to "event", "2-read-events" to "events", "2-read-events-day" to "day")) {
+        shot("phone-$name-malay", what, true, { it.settle(millis = 900) }, ::system)
+    }
     shot("phone-5-live-activities", null, false, { it.press("General"); it.toEnd() }, ::system)
     shot("phone-5-live-activities-malay", null, true, { it.press("Umum"); it.toEnd() }, ::system)
 }
