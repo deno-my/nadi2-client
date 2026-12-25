@@ -172,5 +172,6 @@ actual fun rememberFileActions(): FileActions {
     }
 }
 
-@Composable
-actual fun DarkSystemBars() = Unit
+internal actual fun whiteSystemBars(on: Boolean) = Unit
+
+internal actual fun deviceInDarkMode(): Boolean? = null

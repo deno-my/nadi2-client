@@ -26,6 +26,7 @@ import com.nadi2.client.ui.FakeChat
 import com.nadi2.client.ui.files.ImageViewerHost
 import com.nadi2.client.ui.files.ImageViewerLayer
 import com.nadi2.client.ui.files.LocalImageViewerHost
+import com.nadi2.client.ui.files.blackScreens
 import com.nadi2.client.ui.photo.decodePhoto
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.theme.Nadi2FormFactor
@@ -121,6 +122,29 @@ class MarkUnsentUiTest {
         onNodeWithText("Done").performClick()
         waitGone("Done")
         assertTrue(files.state.value.files.single().marks.isEmpty)
+    }
+
+    @Test
+    fun theStatusBarStaysWhiteUntilTheLastBlackScreenCloses() = runComposeUiTest {
+        chat(composer())
+        assertTrue(blackScreens.open, "the viewer")
+        onNodeWithContentDescription("Mark picture").performClick()
+        waitFor("Done")
+        assertTrue(blackScreens.open, "marking, over the viewer")
+        onNodeWithText("Cancel").performClick()
+        waitGone("Done")
+        assertTrue(blackScreens.open, "the viewer again")
+        onNodeWithContentDescription("Close").performClick()
+        waitForIdle()
+        assertFalse(blackScreens.open)
+
+        // Done closes both at once.
+        onNodeWithContentDescription("View one.png").performClick()
+        waitFor("one.png")
+        assertTrue(blackScreens.open)
+        pin("Blue instead")
+        waitGone("Done")
+        assertFalse(blackScreens.open)
     }
 
     @Test

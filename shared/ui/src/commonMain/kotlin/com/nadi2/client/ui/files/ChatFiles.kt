@@ -193,10 +193,6 @@ interface FileActions {
 @Composable
 expect fun rememberFileActions(): FileActions
 
-/** While this is in the composition, the system's status bar draws light on dark, as over the viewer. */
-@Composable
-expect fun DarkSystemBars()
-
 private const val MAX_FILE_NAME = 120
 private const val MAX_FILE_NAME_BYTES = 200
 

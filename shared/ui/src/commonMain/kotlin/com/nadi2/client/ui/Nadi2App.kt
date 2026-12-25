@@ -1,7 +1,6 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -46,6 +45,7 @@ import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.LocalServerHost
 import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.computers.LocalBotComputer
+import com.nadi2.client.ui.files.isDeviceInDarkTheme
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.haptics.rememberHaptics
 import com.nadi2.client.ui.resources.Res
@@ -164,7 +164,7 @@ fun Nadi2App(
     val chosen by settings.settings.collectAsStateWithLifecycle()
     ProvideAppLanguage(chosen.language.tag) {
         menu()
-        Nadi2Theme(darkTheme = chosen.appearance.isDark(isSystemInDarkTheme())) {
+        Nadi2Theme(darkTheme = chosen.appearance.isDark(isDeviceInDarkTheme())) {
             CompositionLocalProvider(LocalHaptics provides rememberHaptics(chosen.haptics)) {
                 val state by session.state.collectAsStateWithLifecycle()
                 Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {

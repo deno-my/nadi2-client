@@ -4,7 +4,6 @@ package com.nadi2.client.ui.files
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import com.nadi2.client.core.AppMessages
 import com.nadi2.client.data.thread.CacheWrite
@@ -39,8 +38,10 @@ import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
+import platform.UIKit.UIScreen
 import platform.UIKit.UIUserInterfaceStyle
 import platform.UIKit.UIViewController
+import platform.UIKit.UIWindow
 import platform.UIKit.popoverPresentationController
 import platform.darwin.NSInteger
 import platform.darwin.NSObject
@@ -262,13 +263,18 @@ private object IosFileActions : FileActions {
 @Composable
 actual fun rememberFileActions(): FileActions = remember { IosFileActions }
 
-/** The window draws dark while the viewer is open, so the status bar's text turns white over the black. */
-@Composable
-actual fun DarkSystemBars() {
-    DisposableEffect(Unit) {
-        val window = UIApplication.sharedApplication.keyWindow
-        val before = window?.overrideUserInterfaceStyle
-        window?.overrideUserInterfaceStyle = UIUserInterfaceStyle.UIUserInterfaceStyleDark
-        onDispose { if (before != null) window.overrideUserInterfaceStyle = before }
-    }
+/** The window that draws dark for a black screen, and how it drew before. */
+private var darkWindow: Pair<UIWindow, UIUserInterfaceStyle>? = null
+
+/** The window draws dark, so the status bar's text is white over the black, and the keyboard is dark too. */
+internal actual fun whiteSystemBars(on: Boolean) {
+    darkWindow?.let { (window, before) -> window.overrideUserInterfaceStyle = before }
+    darkWindow = null
+    if (!on) return
+    val window = UIApplication.sharedApplication.keyWindow ?: return
+    darkWindow = window to window.overrideUserInterfaceStyle
+    window.overrideUserInterfaceStyle = UIUserInterfaceStyle.UIUserInterfaceStyleDark
 }
+
+/** The screen's own mode, which a dark window does not change. */
+internal actual fun deviceInDarkMode(): Boolean? = UIScreen.mainScreen.traitCollection.userInterfaceStyle == UIUserInterfaceStyle.UIUserInterfaceStyleDark

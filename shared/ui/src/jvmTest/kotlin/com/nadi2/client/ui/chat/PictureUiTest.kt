@@ -20,6 +20,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.ui.FakeHome
+import com.nadi2.client.ui.files.blackScreens
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.waitFor
@@ -159,6 +160,9 @@ class PictureUiTest {
             onNodeWithContentDescription("Note 1, What should change?").performTextInput("Make this darker")
             onNodeWithText("Send").assertIsEnabled().performClick()
             waitGone("Undo")
+            assertTrue(blackScreens.open, "the viewer it was opened from is still there")
+            onNodeWithContentDescription("Close").performClick()
+            waitUntil(timeoutMillis = 10_000) { !blackScreens.open }
             assertContains(server.sentTo("/artifacts/beach/mark-up").single(), """"kind":"stroke"""")
             val sent = server.sentTo("/thread/send").single()
             assertContains(sent, """"artifactIds":["beach","marked"]""")
