@@ -134,7 +134,7 @@ internal fun pageShots(
             press(say("Artifacts", "Artifak"))
             settle(millis = 900)
         }
-        press(say("Shared with me", "Dikongsi dengan saya"))
+        press(say("Shared with me", "Dikongsi"))
         settle(millis = 1_500)
     }
     val artifacts = if (phone) Destination.SETTINGS else Destination.ARTIFACTS
