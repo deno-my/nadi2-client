@@ -63,37 +63,50 @@ class SidebarViewModelTest {
     }
 
     @Test
-    fun aComputerHidesItWhereItDoesNotFitAndGivesTheKeptChoiceBack() {
+    fun whatStandsBesideTheChatHidesItWhereItDoesNotFitAndGivesTheKeptChoiceBack() {
         val prefs = InMemoryLocalPreferences()
         val vm = SidebarViewModel(prefs)
-        vm.besideComputer("a", fits = true)
+        vm.besideChat("a", fits = true)
         assertTrue(vm.state.value.expanded)
-        vm.besideComputer("a", fits = false)
+        vm.besideChat("a", fits = false)
         assertFalse(vm.state.value.expanded)
-        vm.besideComputer(null, fits = false)
+        vm.besideChat(null, fits = false)
         assertTrue(vm.state.value.expanded)
         assertNull(prefs.boolean(SidebarViewModel.KEY_EXPANDED))
     }
 
     @Test
-    fun aChoiceBesideAComputerLastsUntilItClosesAndIsNotKept() {
+    fun aChoiceLastsUntilNothingStandsBesideTheChatAndIsNotKept() {
         val prefs = InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to false))
         val vm = SidebarViewModel(prefs)
-        vm.besideComputer("a", fits = false)
+        vm.besideChat("a", fits = false)
         vm.setExpanded(true)
         assertTrue(vm.state.value.expanded)
         // The window gets narrower: what the person asked for stays.
-        vm.besideComputer("a", fits = true)
-        vm.besideComputer("a", fits = false)
+        vm.besideChat("a", fits = true)
+        vm.besideChat("a", fits = false)
         assertTrue(vm.state.value.expanded)
-        // Another computer starts afresh.
-        vm.besideComputer("b", fits = false)
+        // Beside another chat it starts afresh.
+        vm.besideChat("b", fits = false)
         assertFalse(vm.state.value.expanded)
         vm.toggle()
         assertTrue(vm.state.value.expanded)
-        vm.besideComputer(null, fits = true)
+        vm.besideChat(null, fits = true)
         assertFalse(vm.state.value.expanded)
         assertEquals(false, prefs.boolean(SidebarViewModel.KEY_EXPANDED))
+        // What was chosen before is forgotten: the same chat starts afresh too.
+        vm.setExpanded(true)
+        vm.besideChat("b", fits = false)
+        assertFalse(vm.state.value.expanded)
+    }
+
+    @Test
+    fun aListThePersonHidStaysHiddenWhereItFits() {
+        val vm = SidebarViewModel(InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to false)))
+        vm.besideChat("a", fits = true)
+        assertFalse(vm.state.value.expanded)
+        vm.besideChat(null, fits = true)
+        assertFalse(vm.state.value.expanded)
     }
 }
 
