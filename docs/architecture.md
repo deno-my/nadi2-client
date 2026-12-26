@@ -64,6 +64,8 @@ What the UI talks to:
 - `ThreadStores`: the stores of the open chats, and of those left with a message the server does not have. `ThreadStore` keeps a message that did not reach the server (`unreached`) and sends those again one after the other, in their order and with the same nonce, when its live connection opens, when the chat loads or when the chat list is connected. They are in memory only: closing the app loses them.
 - `OfflineNotice`: when the app says the server is out of reach, one rule for `ChatListStore` and `ThreadStore`. A request that failed for lack of a network says so at once, a dropped live connection after four seconds, and nothing new is said for as long after the app comes back from the background. A connection still being opened says nothing.
 - `ChatDrafts` (shared/ui): what is typed, attached and quoted in each chat, kept in memory for the signed-in session, so a file goes on uploading while another chat is open.
+- `offline/OfflineStore`: what the device keeps of the signed-in account for reading without a connection: the chat list, the last 30 days of each chat and the opened files, at most 500 MB on the device, the oldest dropped first. Each server and account has a folder of its own, named by hashes. At start it is found by the fingerprint of the session's token, and until the server has said who is signed in nothing is read from any other. `ChatListStore` and `ThreadStore` show the kept copy first (`opening` until it was looked for) and put the server's in its place row by row, so nothing moves; what the server no longer has goes. `OfflineFill` reads the chats with news in the background, one at a time. The store is only a copy: a damaged file, a full disk or another version of the store loses what is kept and never stops the app. `SessionManager.onForgetting` deletes it at sign-out.
+- `offline/SecretMask`: takes passwords, keys, tokens, one-time codes and card numbers out of everything before it is written, and `KeptFiles` keeps no file that holds one. It knows them by their form or by the words beside them, so a password with nothing beside it that says so is kept.
 - `ChatListStore`: the chat list from `GET /spaces`, reloaded when the notification stream signals a change (`roster`, `runs`, `alert`, `pins`, `organizations`) and after each reconnect. Its state tells loading, refreshing (pull to refresh), unreachable (offline, last list kept), a failed load and an empty account apart.
 - `SiriSession`, `SiriChats`, `SiriRoutines` (`data/siri`): what Siri and Shortcuts can do on iPhone, with the session the app keeps. The App Intents in `apps/ios` only pass on what was said and show the answer; `SiriBridge` in `shared/ui` joins the two.
 - `AppUpdates`: the Mac app's own updater, as states and rules (when it checks, what a failure leads to, when it may restart by itself). `MacUpdateSource` reads the feed, downloads, checks the signature and puts the new app in place through a small script once the app has ended. `UpdateMenuCheck` (shared/ui) is the menu's check and its answers.
@@ -90,6 +92,20 @@ A feature in files of its own plugs into the home through `Features` (`Features.
 `HomeScreen` holds what the home knows and where it goes. The open chat is in `OpenChat.kt`, the sections of Settings in `HomeSettings.kt`. `ChatScreen` lays the chat out: its rows are made in `ChatItems.kt` and drawn in `ChatMessages.kt`, and the message box is in `ChatComposer.kt`.
 
 Phone haptics go through `LocalHaptics` (`ui.haptics`), not Compose's own local, so the switch in Settings and the app being in front are checked in one place, in dialogs too.
+
+### Where offline reading is kept
+
+`rememberOfflineDisk` gives each platform's folder, and null on the web, where nothing is kept.
+
+| Platform | Folder | Protected by |
+| --- | --- | --- |
+| iPhone | `nadi2-offline` in the app's Application Support, out of backups | The app's sandbox, and file protection: not readable while the phone is locked |
+| Android | `offline` in `noBackupFilesDir` | The app's private storage and the device's encryption |
+| Mac | `~/Library/Caches/Nadi2/offline` | A folder only the person's own user can open, and FileVault when it is on |
+| Windows | `%LOCALAPPDATA%\Nadi Bot\Cache\offline` | The access rights of the person's profile, and BitLocker when it is on |
+| Linux | `offline` beside `files` in the app's XDG cache folder | A folder only the person's own user can open, and disk encryption when it is on |
+
+The app does not encrypt the files itself. The system property `nadi2.offlineDir` names another folder on a computer. With only `nadi2.cacheDir` set, as in the tests, nothing is kept.
 
 ### Diagrams and maths in messages
 

@@ -83,6 +83,7 @@ import com.nadi2.client.data.onboarding.StorePlan
 import com.nadi2.client.data.onboarding.StorePurchase
 import com.nadi2.client.data.onboarding.SurveyUse
 import com.nadi2.client.data.onboarding.TeamSize
+import com.nadi2.client.data.offline.OfflineDisk
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.ListDensity
@@ -551,6 +552,9 @@ fun main(args: Array<String>) {
             linkShot("9-link-unknown-bot", "nadi2://app/someone-elses", HomeStart(chatWithBot = FakeBots.TRAVEL))
             chatFilesShots(server, phone, dark, home = { start, destination -> Home(destination, start = start) }) { one ->
                 shot(one.name, ready = loaded, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
+            }
+            offlineShots(server, phone, dark, home = { start, destination, disk -> Home(destination, start = start, offlineDisk = disk) }) { one ->
+                shot(one.name, ready = { server.spacesServed.get() > 0 }, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
             }
             if (!phone) computerShots { screen, malay, computer, interact ->
                 shot(screen, ready = inSettings, interact = interact) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
@@ -1396,13 +1400,14 @@ private fun Home(
     chatPaneHeader: ChatHeader? = null,
     commands: AppCommands = remember { AppCommands() },
     sale: PlanSale = PlanSale.Browser,
+    offlineDisk: OfflineDisk? = null,
     chatPane: (@Composable () -> Unit)? = null,
 ) {
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
     val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)).also { it.setString(AppSettingsStore.KEY_DENSITY, density.name) } }
     Box {
-        HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = sale, commands = commands)
+        HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = sale, commands = commands, offlineDisk = offlineDisk)
         AiConsentQuestion(session.consent)
     }
 }
@@ -1596,6 +1601,12 @@ internal fun ImageComposeScene.reveal(text: String) {
     val page = generateSequence(at.parent) { it.parent }.first { n -> SemanticsActions.ScrollBy in n.config && n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }
     page.config[SemanticsActions.ScrollBy].action?.invoke(0f, at.positionInRoot.y - page.positionInRoot.y - 40f)
     settle(millis = 700)
+}
+
+/** Turns the switch in the row that says [text]. */
+internal fun ImageComposeScene.switchBeside(text: String) {
+    val y = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }.boundsInRoot.center.y
+    click(nodes().first { SemanticsProperties.ToggleableState in it.config && y in it.boundsInRoot.top..it.boundsInRoot.bottom }.boundsInRoot.center)
 }
 
 /** Presses the button whose name for screen readers contains [name]. */

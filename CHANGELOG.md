@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Chats and files you opened can be read without a connection, on iPhone, Mac, Android, Windows and Linux. The app keeps the chat list, the last 30 days of each chat and the files you opened on the device, up to 500 MB, and shows them at once when it starts. Passwords and keys it recognises are left out. Settings > General has a switch and a way to clear them, and signing out deletes them. The web keeps nothing.
 - Mark a picture: draw on it, box a part or drop a pin, and write what should change beside each number. It works on a picture you are about to send and, once the server can, on one already in the chat. The original stays as it was.
 - A picture you sent can be left out of what the model reads from then on, from its menu. Shows once the server can.
 - Pages can be pinned over the chats of a Space, from the open page. A pinned page's menu opens or unpins it. Shows once the server can.
