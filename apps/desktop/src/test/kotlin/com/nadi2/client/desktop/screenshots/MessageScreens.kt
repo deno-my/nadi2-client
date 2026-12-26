@@ -28,6 +28,20 @@ Thank you for all the hard work on the launch this month. You stayed calm, helpe
 
 Lunch is on me this Friday."""
 
+private const val CODE = """This adds up the fares. Save it as `fares.py`:
+
+```python
+# Fares for one day, in RM
+def total(fares):
+    return sum(fares.values())
+
+print(total({"ferry": 2, "bus": 4}))
+```
+
+> Children under 5 ride free.
+
+The fares are on [the ferry's page](https://example.com/ferry)."""
+
 internal const val PAGE = """{"kind":"page","pageId":"page-penang","version":1,"title":"Penang weekend"}"""
 
 private val VIDEO = """{"kind":"file","artifactId":"art_video","name":"Jetty walk.mp4","mimeType":"video/mp4","size":${Showcase.video().size}}"""
@@ -42,6 +56,7 @@ internal val MESSAGE_SCREENS = linkedMapOf(
     ),
     "table-narrow" to CardScreen(FakeBots.TRAVEL, "Compare three hotels in Penang for two nights.", listOf(said(NARROW)), status = null),
     "table-wide" to CardScreen(FakeBots.TRAVEL, "Now with everything you know about them.", listOf(said(WIDE)), status = null),
+    "message-code" to CardScreen(FakeBots.TRAVEL, "Write a small script that adds up our fares.", listOf(said(CODE)), status = null),
     "message-menu" to CardScreen(FakeBots.WRITER, "Draft a short thank you note to my team", listOf(said(NOTE)), status = null),
     "message-menu-yours" to CardScreen(FakeBots.WRITER, "Draft a short thank you note to my team", listOf(said(NOTE)), status = null),
     "message-copied" to CardScreen(FakeBots.WRITER, "Draft a short thank you note to my team", listOf(said(NOTE)), status = null),

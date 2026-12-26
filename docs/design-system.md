@@ -35,7 +35,7 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | foreground | `#26282C` | `#E3E5E8` |
 | card | `#EFEFEF` | `#222326` |
 | popover | `#FFFFFF` | `#222326` |
-| glass fill / stroke (composer) | `#FFFFFF` / `#14141416` | `#2C2C2E` / `#FCFCFC26` |
+| glass fill / stroke (round buttons, composer) | `#FFFFFF` / `#14141416` | `#2C2C2E` / `#FCFCFC26` |
 | primary / on primary | `#111214` / `#FFFFFF` | `#F2F3F5` / `#111214` |
 | primary hover / disabled | `#2A2C32` / `#11121426` | `#D6D8DD` / `#F2F3F521` |
 | secondary | `#7676801F` | `#7676803D` |
@@ -76,12 +76,14 @@ On a computer (`Nadi2FormFactor.DESKTOP`) `Nadi2Theme` uses `DesktopLightColors`
 | sidebar hover | `#F4F4F6` | `#232325` |
 | chat user (groups) | `#E6E8ED` | `#5C5C5C` |
 | page tile | `#EAEAEC` | `#343434` |
+| bot bubble | `#F1F1F3` | `#1D1E21` |
+| composer fill / stroke | `#FFFFFF` / `#14141416` | `#202124` / `#FCFCFC1F` |
 
 The selected segment of a segmented control is `primaryForeground` (white) in light mode, so it stays white on the grey page.
 
 ## Your message bubbles
 
-In a chat with one bot, your bubbles take the bot's colour, as calm as it is drawn, with white text. A light colour is darkened in small OKLCH lightness steps until white text reaches 3:1 contrast. In a group chat your bubbles are the neutral grey `chatUser`. Bot replies sit on `muted`.
+In a chat with one bot, your bubbles take the bot's colour, as calm as it is drawn, with white text. A light colour is darkened in small OKLCH lightness steps until white text reaches 3:1 contrast. In a group chat your bubbles are the neutral grey `chatUser`. Bot replies sit on `botBubble`, which is `muted` except on a computer in dark mode.
 
 ## Radii, spacing, elevation
 

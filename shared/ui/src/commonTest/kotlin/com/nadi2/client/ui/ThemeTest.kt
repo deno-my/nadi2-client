@@ -1,11 +1,13 @@
 package com.nadi2.client.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import com.nadi2.client.ui.theme.DarkColors
 import com.nadi2.client.ui.theme.DesktopDarkColors
 import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2Brand
+import com.nadi2.client.ui.theme.Nadi2Colors
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2TextStyle
 import com.nadi2.client.ui.theme.Nadi2Type
@@ -84,6 +86,41 @@ class ThemeTest {
         val light = contrastRatio(DesktopLightColors.cardOutline, DesktopLightColors.background)
         val dark = contrastRatio(DesktopDarkColors.cardOutline, DesktopDarkColors.background)
         assertTrue(dark >= light, "dark outline $dark under light $light")
+    }
+
+    /** The bot's bubble, then the composer's fill and outline. */
+    private fun Nadi2Colors.bubbleAndComposer() = listOf(botBubble, composerFill, composerStroke)
+
+    @Test
+    fun theBotsBubbleAndTheComposerAreDarkerOnlyOnADarkComputer() {
+        fun colors(vararg values: String) = values.map(::tokenColor)
+        fun palette(dark: Boolean, form: Nadi2FormFactor) = nadi2Colors(dark, form).bubbleAndComposer()
+        assertEquals(colors("#1D1E21", "#202124", "#FCFCFC1F"), palette(dark = true, Nadi2FormFactor.DESKTOP))
+        assertEquals(colors("#F1F1F3", "#FFFFFF", "#14141416"), palette(dark = false, Nadi2FormFactor.DESKTOP))
+        assertEquals(colors("#222326", "#2C2C2E", "#FCFCFC26"), palette(dark = true, Nadi2FormFactor.TOUCH))
+        assertEquals(colors("#F1F1F3", "#FFFFFF", "#14141416"), palette(dark = false, Nadi2FormFactor.TOUCH))
+    }
+
+    @Test
+    fun theDarkComputerKeepsTheOtherFills() {
+        // Cards, menus, dialogs, round buttons and your bubble in a group do not follow the bot's bubble or the composer.
+        fun Nadi2Colors.others() = listOf(card, popover, dialog, muted, glassFill, glassStroke, chatUser)
+        assertEquals(DarkColors.others(), DesktopDarkColors.others())
+        assertEquals(tokenColor("#2C2C2E"), DesktopDarkColors.cardOutline)
+    }
+
+    @Test
+    fun whatIsInADarkBubbleStaysReadable() {
+        val colors = DesktopDarkColors
+        val bubble = colors.botBubble
+        val code = colors.secondary.compositeOver(bubble)
+        val oldCode = colors.secondary.compositeOver(colors.muted)
+        for (ink in listOf(colors.foreground, colors.mutedForeground, colors.faintForeground, colors.link, colors.success)) {
+            assertTrue(contrastRatio(ink, bubble) > contrastRatio(ink, colors.muted), "$ink on the bubble")
+            assertTrue(contrastRatio(ink, code) > contrastRatio(ink, oldCode), "$ink on code")
+        }
+        // Code blocks and table headers stand out from the bubble as much as they did, give or take the rounding of colours.
+        assertEquals(contrastRatio(oldCode, colors.muted), contrastRatio(code, bubble), 0.02)
     }
 
     @Test

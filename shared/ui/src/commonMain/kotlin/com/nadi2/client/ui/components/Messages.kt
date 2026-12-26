@@ -145,7 +145,7 @@ fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier
 private val OWN_WORDS = TextPlace(0, MAX_CITES)
 
 /**
- * The bot's message: left-aligned on the muted fill, at most 90% of the width on touch and 85%
+ * The bot's message: left-aligned on its own fill, at most 90% of the width on touch and 85%
  * on desktop, up to 624 points there. Fill it with [BubbleText], [BubbleList] and [CodeBlock]; parts stack 8 points apart.
  * [copyText] gives it the message menu, which copies that.
  */
@@ -157,7 +157,7 @@ fun BotBubble(modifier: Modifier = Modifier, copyText: String? = null, content: 
             Modifier
                 .jumpRing()
                 .clip(RoundedCornerShape(Nadi2Radius.bubble))
-                .background(Nadi2Theme.colors.muted)
+                .background(Nadi2Theme.colors.botBubble)
                 .padding(dimens.bubblePadding),
             verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
             content = content,
