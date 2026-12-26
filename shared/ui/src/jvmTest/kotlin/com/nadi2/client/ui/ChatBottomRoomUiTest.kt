@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.ui.components.BUBBLE_TAG
 import com.nadi2.client.ui.pages.LocalPageHost
 import com.nadi2.client.ui.pages.PageHost
 import com.nadi2.client.ui.pages.PageRequest
@@ -153,8 +154,22 @@ class ChatBottomRoomUiTest {
     fun theListReachesTheEndOfTheScreenAndItsLastMessageStopsOverTheBox() = chat {
         near(end(), list().fetchSemanticsNode().boundsInRoot.bottom, "the list's end")
         assertTrue(message("Message 40").bottom < box().top)
-        // Between them is the room for the row of the bots at work.
-        assertTrue(box().top - message("Message 40").bottom in 60f..110f, "${box().top - message("Message 40").bottom}")
+    }
+
+    private fun ComposeUiTest.lastBubble(): Float = onAllNodesWithTag(BUBBLE_TAG).fetchSemanticsNodes().maxOf { it.positionInRoot.y + it.size.height }
+
+    /** Under the newest message: 6, the row for the bots at work, and 12, the same with a bot at work as without. */
+    @Test
+    fun theRoomUnderTheNewestMessageIsTheWorkingRowsAlsoWhenIdle() {
+        val working = ""","activeRuns":[{"id":"r1","userId":"u1","botId":"${FakeChat.BOT}","threadId":"t","taskId":"k","status":"running","trigger":"user","createdAt":"2026-12-09T10:05:00.000Z"}]"""
+        for ((wide, row) in listOf(true to 26f, false to 30f)) for (atWork in listOf(false, true)) chat(wide, extra = if (atWork) working else "") {
+            if (atWork) waitUntil(timeoutMillis = 5_000) { has("Thinking") }
+            waitForIdle()
+            assertEquals(atWork, has("Thinking"))
+            val what = "${if (wide) "computer" else "phone"}, ${if (atWork) "at work" else "idle"}"
+            assertEquals(6f + row + 12f, box().top - lastBubble(), 0.5f, what)
+            if (atWork) assertEquals(12f + row / 2, box().top - message("Thinking").center.y, 1f, what)
+        }
     }
 
     @Test
