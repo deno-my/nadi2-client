@@ -69,6 +69,9 @@ class KeptChat internal constructor(private val store: OfflineStore, key: String
     /** The last write failed, so what comes next would leave a gap. */
     private var broken = false
 
+    /** [AccountFolder.dropped] when the newest page came: days that went since may have left a gap for older pages. */
+    private var droppedBefore = 0
+
     private suspend fun <T> read(block: AccountFolder.(ChatFolder) -> T): T? = store.read { block(chat(id)) }
 
     private fun <T> write(block: AccountFolder.(ChatFolder) -> T): Deferred<T?> = store.write { block(chat(id)) }
@@ -86,25 +89,28 @@ class KeptChat internal constructor(private val store: OfflineStore, key: String
     fun loaded(thread: ThreadsGetResponse): Deferred<Boolean?> = write { chat ->
         val card = chat.card()
         val rows = thread.messages.filter { !LiveHelper.isLive(it.id) && !LiveRow.isLive(it.id) }
-        val first = rows.firstOrNull()?.seq
         broken = false
-        if (first == null) {
+        droppedBefore = dropped
+        if (rows.isEmpty()) {
             // A cleared chat.
             if (thread.olderCursor == null) chat.replace(Long.MIN_VALUE, Long.MAX_VALUE, emptyList())
-            chat.put(card.copy(cursor = thread.cursor, startsAt = null, checkedAt = now().toString(), look = lookOf(thread)))
+            chat.put(card.copy(cursor = thread.cursor, startsAt = null, from = null, checkedAt = now().toString(), look = lookOf(thread)))
             return@write false
         }
+        // The page goes further back than its first message when the server left out some it does not show.
+        val from = minOf(rows.first().seq, thread.olderCursor ?: Long.MAX_VALUE)
         val newest = chat.newest()
-        val joins = newest != null && newest >= first - 1
-        if (thread.olderCursor == null || !joins) chat.dropBefore(first, gone = thread.olderCursor == null)
-        broken = !chat.replace(first, Long.MAX_VALUE, clean(rows, chat, first))
+        val joins = newest != null && newest >= from - 1
+        if (thread.olderCursor == null || !joins) chat.dropBefore(from, gone = thread.olderCursor == null)
+        broken = !chat.replace(from, Long.MAX_VALUE, clean(rows, chat, from))
         val checked = card.checkedAt?.let { Instant.parseOrNull(it) }
         val sure = joins && card.cursor == thread.cursor && checked != null && now() - checked < CHECK_AGAIN
         val more = !broken && thread.olderCursor != null && !sure && chat.isRecent(rows.first().createdAt)
         chat.put(
             card.copy(
                 cursor = thread.cursor,
-                startsAt = if (thread.olderCursor == null) first else card.startsAt.takeIf { joins },
+                startsAt = if (thread.olderCursor == null) rows.first().seq else card.startsAt.takeIf { joins },
+                from = if (joins && thread.olderCursor != null) minOf(from, card.from ?: from) else from,
                 checkedAt = if (sure) card.checkedAt else now().toString().takeIf { !more },
                 look = lookOf(thread),
             ),
@@ -114,18 +120,22 @@ class KeptChat internal constructor(private val store: OfflineStore, key: String
 
     /** A page the server gave for the messages before [before]. Answers whether the next one is wanted too. */
     fun loadedOlder(before: Long, page: ThreadsMessagesResponse): Deferred<Boolean?> = write { chat ->
-        val oldest = chat.oldest()
+        val card = chat.card()
         // Not next to what is kept.
-        if (broken || oldest == null || before < oldest) return@write false
+        if (broken || droppedBefore != dropped || before < (card.from ?: return@write false)) return@write false
         val rows = page.messages.filter { !LiveHelper.isLive(it.id) && !LiveRow.isLive(it.id) }
-        val first = rows.firstOrNull()?.seq ?: before
-        broken = !chat.replace(first, before, clean(rows.map { Nadi2Json.encodeToJsonElement(it) as JsonObject }))
-        if (page.olderCursor == null) chat.dropBefore(first, gone = true)
-        val more = !broken && page.olderCursor != null && rows.isNotEmpty() && chat.isRecent(rows.first().createdAt)
-        if (!more) {
-            val card = chat.card()
-            chat.put(card.copy(startsAt = if (page.olderCursor == null) first else card.startsAt, checkedAt = now().toString()))
-        }
+        val first = rows.firstOrNull()?.seq
+        val from = minOf(first ?: before, page.olderCursor ?: Long.MAX_VALUE)
+        broken = !chat.replace(from, before, clean(rows.map { Nadi2Json.encodeToJsonElement(it) as JsonObject }))
+        if (page.olderCursor == null) chat.dropBefore(from, gone = true)
+        val more = !broken && page.olderCursor != null && (rows.isEmpty() || chat.isRecent(rows.first().createdAt))
+        chat.put(
+            card.copy(
+                startsAt = if (page.olderCursor == null) first ?: chat.oldest() else card.startsAt,
+                from = if (broken) card.from else minOf(from, card.from),
+                checkedAt = if (more) card.checkedAt else now().toString(),
+            ),
+        )
         more
     }
 
@@ -219,6 +229,8 @@ internal data class ChatCard(
     val cursor: Long? = null,
     /** The first message there is, when that is known. */
     val startsAt: Long? = null,
+    /** The place from which on the server has given every message. */
+    val from: Long? = null,
     /** When every message kept was last compared with the server's; null while that is not done. */
     val checkedAt: String? = null,
     val filled: String? = null,
@@ -253,6 +265,7 @@ internal class ChatFolder(private val path: String, private val account: Account
         val messages = (account.get("$path/$name")?.get("messages") as? JsonArray)?.map { it as? JsonObject }
         if (messages == null || null in messages) {
             disk.list(path).filter { dayEnd(it.name) != null && it.name <= name }.forEach { disk.delete("$path/${it.name}") }
+            account.dropped++
             return emptyList()
         }
         return messages.filterNotNull().filter { isRecent(it.string("createdAt").orEmpty()) }.sortedBy { it.seq }

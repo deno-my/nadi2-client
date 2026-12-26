@@ -289,6 +289,7 @@ class OfflineStore(
         }
         // A little more than needed, so that the next message does not count it all again.
         val aim = maxBytes - maxBytes / 20
+        folder?.let { it.dropped++ }
         for (old in all.sortedBy { it.at }) {
             if (size <= aim) break
             disk.delete(old.path)
@@ -354,6 +355,9 @@ internal class OpenedFile(private val disk: OfflineDisk, private val path: Strin
 
 /** One account's folder: `account.json`, `values`, `chats` with a folder each, and `files`. */
 internal class AccountFolder(val path: String, val user: String, val disk: OfflineDisk, val now: () -> Instant, private val grew: (Long) -> Unit) {
+    /** Goes up when days of chats were dropped to make room, or as damaged. */
+    var dropped = 0
+
     val files = "$path/${OfflineStore.FILES}"
     private val values = "$path/values"
     private val chats = "$path/${OfflineStore.CHATS}"

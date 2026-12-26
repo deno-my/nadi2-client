@@ -417,7 +417,8 @@ class ThreadStore(
     private fun confirmed(before: Long, page: ThreadsMessagesResponse) {
         val shown = state.value.messages
         val loaded = page.messages.map { it.toChatMessage() }
-        val from = loaded.firstOrNull()?.seq ?: before
+        // Further back than its first message when the server left out some it does not show.
+        val from = minOf(loaded.firstOrNull()?.seq ?: before, page.olderCursor ?: Long.MAX_VALUE)
         val ids = loaded.mapTo(HashSet()) { it.id }
         val gone = shown.filter { it.id in unconfirmed && it.id !in ids && it.seq < before && (it.seq >= from || page.olderCursor == null) }.mapTo(HashSet()) { it.id }
         val oldest = shown.filter { it.delivery == Delivery.SENT && it.id !in gone }.minOfOrNull { it.seq } ?: before
@@ -477,7 +478,8 @@ class ThreadStore(
                 val active = thread.activeRuns.orEmpty().filter { it.status in ACTIVE && it.id !in endedRuns }
                 val first = loaded.firstOrNull()?.seq
                 val fromDevice = state.value.messages.filter { m -> m.id in unconfirmed && loaded.none { it.id == m.id } }
-                val (older, deleted) = fromDevice.partition { first != null && thread.olderCursor != null && it.seq < first }
+                val pageFrom = thread.olderCursor?.let { minOf(it, first ?: Long.MIN_VALUE) }
+                val (older, deleted) = fromDevice.partition { pageFrom != null && it.seq < pageFrom }
                 val gone = deleted.mapTo(HashSet()) { it.id }
                 if (older.isNotEmpty()) olderCursor = older.minOf { it.seq } else if (!readsBackFrom(thread.messages.firstOrNull()?.seq)) olderCursor = thread.olderCursor
                 mutableState.update { s ->
