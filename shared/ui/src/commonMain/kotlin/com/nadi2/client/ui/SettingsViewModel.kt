@@ -1,12 +1,14 @@
 package com.nadi2.client.ui
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
 import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.Appearance
 import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.settings.ListDensity
+import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.computers_title
 import com.nadi2.client.ui.resources.home_spaces
@@ -80,35 +82,35 @@ data class Account(
 /**
  * A section of Settings with its own page: an entry of the second sidebar on a computer ([DesktopSettingsPages]),
  * and the page a [PhoneSettingsRow] opens on a phone. A new section is a new entry here and its page in
- * [SettingsScreen].
+ * [SettingsScreen]. The [icon] stands before its name on a computer; a phone's is in [PhoneSettingsRow].
  */
-enum class SettingsPage(val title: StringResource) {
-    GENERAL(Res.string.settings_general),
-    MODELS(Res.string.settings_models),
-    APPROVALS(Res.string.settings_approvals),
-    VAULT(Res.string.settings_vault),
-    SPACES(Res.string.home_spaces),
-    ORGANIZATION(Res.string.settings_organization),
-    MEMORY(Res.string.settings_memory),
-    VOICE(Res.string.settings_voice),
+enum class SettingsPage(val title: StringResource, val icon: ImageVector) {
+    GENERAL(Res.string.settings_general, Nadi2Icons.Settings),
+    MODELS(Res.string.settings_models, Nadi2Icons.Cpu),
+    APPROVALS(Res.string.settings_approvals, Nadi2Icons.ShieldCheck),
+    VAULT(Res.string.settings_vault, Nadi2Icons.KeyRound),
+    SPACES(Res.string.home_spaces, Nadi2Icons.Layers),
+    ORGANIZATION(Res.string.settings_organization, Nadi2Icons.Building2),
+    MEMORY(Res.string.settings_memory, Nadi2Icons.Brain),
+    VOICE(Res.string.settings_voice, Nadi2Icons.Volume),
 
-    COMPUTERS(Res.string.computers_title),
-    BILLING(Res.string.settings_billing),
-    STORAGE(Res.string.settings_storage),
-    ACTIVITY_LOG(Res.string.settings_activity_log),
-    IMPORT(Res.string.settings_import),
+    COMPUTERS(Res.string.computers_title, Nadi2Icons.Monitor),
+    BILLING(Res.string.settings_billing, Nadi2Icons.CreditCard),
+    STORAGE(Res.string.settings_storage, Nadi2Icons.HardDrive),
+    ACTIVITY_LOG(Res.string.settings_activity_log, Nadi2Icons.ScrollText),
+    IMPORT(Res.string.settings_import, Nadi2Icons.Import),
 
     /** Only of an app that updates itself. */
-    UPDATES(Res.string.updates_title),
+    UPDATES(Res.string.updates_title, Nadi2Icons.CloudDownload),
 
     /** A phone's only; on a computer it is part of General. */
-    ACCOUNT(Res.string.settings_account),
+    ACCOUNT(Res.string.settings_account, Nadi2Icons.CircleUser),
 
     /** A phone's only; a computer has it in the icon bar. */
-    USAGE(Res.string.rail_usage),
+    USAGE(Res.string.rail_usage, Nadi2Icons.Gauge),
 
     /** A phone's only; a computer has it in the icon bar. */
-    ARTIFACTS(Res.string.rail_artifacts),
+    ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers),
 }
 
 /** A computer's sections, in the order listed. */

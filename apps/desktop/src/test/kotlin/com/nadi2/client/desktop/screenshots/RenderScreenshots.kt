@@ -170,8 +170,8 @@ import java.util.Locale
  * Screens: c1-signin to c8-timezone (signing in, and a new account's first steps), chatlist, working (bots at work in the chat list), working-reduced (the same with
  * Reduce Motion on), hover (the pointer over a resting bot's row, Mac), settings, settings-billing,
  * settings-plans, settings-account, settings-general, settings-model, settings-models,
- * settings-soon and back-swipe (iPhone), signout, sidebar-collapsed and comingsoon
- * (Mac), empty, offline (the real screens);
+ * settings-soon and back-swipe (iPhone), signout, settings-menu (every section of Settings),
+ * sidebar-collapsed and comingsoon (Mac), empty, offline (the real screens);
  * list-menu, list-snooze, list-shelf, list-shelf-open, list-archive, archived, archived-restored,
  * archived-empty, archived-chat, and on iPhone list-swipe-read and list-swipe (a chat's actions,
  * the snoozed and the archived chats); list-delete, list-delete-groups, list-deleted, and on Mac
@@ -594,6 +594,9 @@ fun main(args: Array<String>) {
                     val asked: @Composable () -> Unit = { WithComputer(remember { askingComputer() }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } }
                     if (malay) InMalay(asked) else asked()
                 }
+            }
+            if (!phone) settingsMenuShots(server, settings = { Home(Destination.SETTINGS) }) { screen, malay, setup, content ->
+                shot(screen, ready = inSettings, setup = setup, interact = { it.settle(millis = 1_000) }) { if (malay) InMalay(content) else content() }
             }
             if (!phone) updateShots { screen, updates, page, interact, over -> shot(screen, ready = inSettings, interact = interact) { WithUpdates(updates, over) { if (page) Home(Destination.SETTINGS) else Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } } }
             if (phone) {

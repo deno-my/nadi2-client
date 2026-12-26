@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -364,12 +365,12 @@ fun SettingsSectionsSidebar(
     onSelect: (SettingsPage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SectionsSidebar(stringResource(Res.string.settings_title), stringResource(Res.string.settings_sections), pages.map { it to stringResource(it.title) }, selected, onSelect, modifier)
+    SectionsSidebar(stringResource(Res.string.settings_title), stringResource(Res.string.settings_sections), pages.map { it to stringResource(it.title) }, selected, onSelect, modifier, icon = { it.icon })
 }
 
-/** A second sidebar with the [pages] of one place under its large [title]. */
+/** A second sidebar with the [pages] of one place under its large [title], each with its [icon] when the place has them. */
 @Composable
-internal fun <T : Enum<T>> SectionsSidebar(title: String, label: String, pages: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+internal fun <T : Enum<T>> SectionsSidebar(title: String, label: String, pages: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, icon: ((T) -> ImageVector)? = null) {
     val colors = Nadi2Theme.colors
     Column(modifier.fillMaxHeight()) {
         Text(
@@ -384,17 +385,18 @@ internal fun <T : Enum<T>> SectionsSidebar(title: String, label: String, pages: 
             contentPadding = PaddingValues(horizontal = Nadi2Spacing.sm, vertical = Nadi2Spacing.xs),
             verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xxs),
         ) {
-            items(pages, key = { it.first.name }) { (page, name) -> SectionsSidebarRow(name, page == selected) { onSelect(page) } }
+            items(pages, key = { it.first.name }) { (page, name) -> SectionsSidebarRow(name, icon?.invoke(page), page == selected) { onSelect(page) } }
         }
     }
 }
 
 @Composable
-private fun SectionsSidebarRow(title: String, selected: Boolean, onClick: () -> Unit) {
+private fun SectionsSidebarRow(title: String, icon: ImageVector?, selected: Boolean, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    Box(
+    val ink = if (selected) colors.foreground else colors.mutedForeground
+    Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Nadi2Radius.row))
@@ -402,10 +404,13 @@ private fun SectionsSidebarRow(title: String, selected: Boolean, onClick: () -> 
             .hoverable(interaction)
             .selectable(selected, interaction, indication = null, role = Role.Tab, onClick = onClick)
             .heightIn(min = Nadi2Layout.controlHeight)
-            .padding(horizontal = Nadi2Spacing.md),
-        contentAlignment = Alignment.CenterStart,
+            // An icon starts right under the panel's title.
+            .padding(start = if (icon != null) Nadi2Spacing.sm else Nadi2Spacing.md, end = Nadi2Spacing.md),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = if (selected) colors.foreground else colors.mutedForeground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (icon != null) Nadi2Icon(icon, 16.dp, ink)
+        Text(title, color = ink, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

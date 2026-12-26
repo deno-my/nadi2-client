@@ -22,7 +22,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 
 /** An update that stops at [at] percent; past 100 it is ready, and [problem] is what goes wrong. */
-private class ShownUpdate(private val version: String?, private val at: Int = 100, private val problem: UpdateProblem? = null, override val unsupported: UpdateProblem? = null) : UpdateSource {
+internal class ShownUpdate(private val version: String?, private val at: Int = 100, private val problem: UpdateProblem? = null, override val unsupported: UpdateProblem? = null) : UpdateSource {
     override suspend fun newest() = version
     override suspend fun download(onProgress: (Int) -> Unit) {
         onProgress(at)
@@ -34,7 +34,7 @@ private class ShownUpdate(private val version: String?, private val at: Int = 10
     override fun openAfterQuit() = Unit
 }
 
-private fun updates(source: ShownUpdate, checked: Boolean = true): UpdateMenuCheck {
+internal fun updates(source: ShownUpdate, checked: Boolean = true): UpdateMenuCheck {
     val scope = CoroutineScope(Dispatchers.Unconfined)
     val updates = AppUpdates(source, "2.0.0", scope, quit = {})
     if (checked) runBlocking { updates.check(asked = true) }
