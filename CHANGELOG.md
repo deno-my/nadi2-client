@@ -206,6 +206,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The empty space between the newest message and the message box is smaller. The line that says what a bot is doing stands nearer to both, and still nothing moves as it comes and goes.
 - On a Mac the chat is as wide as on the web: up to 960 points for the messages and the message box, instead of 720. A long message stops at 624, so its lines stay easy to read.
 - In the chat list, a bot at work says "Working…", with dots.
 - A bot's question and a request for permission are easier to read: the words under the title are as large and as dark as the rest, and on a Mac the whole card is larger. A letter stays beside the first line of an option that takes more than one.

@@ -782,7 +782,7 @@ fun ChatScreen(
                     val side = if (narrow) 16.dp else if (wide) 32.dp else 20.dp
                     val density = LocalDensity.current
                     val columnWidth = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified
-                    val padding = remember(side, density, room) { RoomPadding(side, 14.dp, density, room) }
+                    val padding = remember(side, density, room) { RoomPadding(side, top = 14.dp, bottom = UnderWorkingRow, density, room) }
                     when {
                         // The device's copy is there in a moment.
                         state.opening -> Unit
@@ -812,7 +812,7 @@ fun ChatScreen(
                                 Box(width) {
                                     when (row) {
                                         // As high without a bot at work, so that nothing moves as one begins or ends.
-                                        is ChatRowItem.Working -> Box(Modifier.heightIn(min = workingRowHeight()), contentAlignment = Alignment.CenterStart) { if (workingLine != null && row.runs.isNotEmpty()) {
+                                        is ChatRowItem.Working -> Box(Modifier.pulledUp(Nadi2Theme.dimens.messageGap - WorkingGap).heightIn(min = workingRowHeight()), contentAlignment = Alignment.CenterStart) { if (workingLine != null && row.runs.isNotEmpty()) {
                                             val names = if (header.group) row.runs.mapNotNull { run -> run.botId?.let { members[it] }?.name }.distinct().joinToString().ifEmpty { null } else null
                                             WorkingRow(workingBots(row.runs, header, members), workingWords(workingLine), names = names)
                                         } }

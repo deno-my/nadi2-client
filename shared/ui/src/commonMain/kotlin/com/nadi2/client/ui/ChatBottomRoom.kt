@@ -70,9 +70,15 @@ internal class ChatBottomRoom(private val list: LazyListState, private val densi
     }
 }
 
+/** Over the row for the bots at work, which is nearer to the newest message than two messages are to each other. */
+internal val WorkingGap = 6.dp
+
+/** Under that row, over the message box's own 6 points of space. */
+internal val UnderWorkingRow = 6.dp
+
 /** What an open chat keeps free under its newest message for the row of the bots at work, with the gap over it. */
 @Composable
-internal fun workingRoom(): Dp = workingRowHeight() + Nadi2Theme.dimens.messageGap
+internal fun workingRoom(): Dp = workingRowHeight() + WorkingGap
 
 /**
  * On a phone the chat reaches under the home indicator and stands on the keyboard. A computer's box is [wideGap] over the panel's end.
@@ -104,13 +110,13 @@ internal fun Modifier.roomBelow(pixels: () -> Int): Modifier = layout { measurab
     layout(placeable.width, placeable.height + room) { placeable.place(0, 0) }
 }
 
-/** A list's padding whose bottom also has what [room] says is covered. Read while the list is measured, so a change draws nothing again. */
+/** A list's padding, [top] over it and [bottom] under it, whose bottom also has what [room] says is covered. Read while the list is measured, so a change draws nothing again. */
 @Stable
-internal class RoomPadding(private val side: Dp, private val end: Dp, private val density: Density, private val room: ChatBottomRoom) : PaddingValues {
+internal class RoomPadding(private val side: Dp, private val top: Dp, private val bottom: Dp, private val density: Density, private val room: ChatBottomRoom) : PaddingValues {
     override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = side
     override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = side
-    override fun calculateTopPadding(): Dp = end
-    override fun calculateBottomPadding(): Dp = end + with(density) { room.covered.toDp() }
+    override fun calculateTopPadding(): Dp = top
+    override fun calculateBottomPadding(): Dp = bottom + with(density) { room.covered.toDp() }
 }
 
 /**

@@ -102,7 +102,7 @@ import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.stringResource
 
 /** Draws [by] higher than its place and takes that much less room, closing the gap above it. */
-private fun Modifier.pulledUp(by: Dp): Modifier = if (by <= 0.dp) this else layout { measurable, constraints ->
+internal fun Modifier.pulledUp(by: Dp): Modifier = if (by <= 0.dp) this else layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     val pull = by.roundToPx().coerceAtMost(placeable.height)
     layout(placeable.width, placeable.height - pull) { placeable.place(0, -pull) }
