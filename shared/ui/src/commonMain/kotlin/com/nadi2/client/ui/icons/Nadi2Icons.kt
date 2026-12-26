@@ -1320,7 +1320,7 @@ object Nadi2Icons {
     }
 }
 
-private fun lucide(name: String, vararg paths: String): ImageVector {
+internal fun lucide(name: String, vararg paths: String): ImageVector {
     val builder = ImageVector.Builder(
         name = name,
         defaultWidth = 24.dp,
