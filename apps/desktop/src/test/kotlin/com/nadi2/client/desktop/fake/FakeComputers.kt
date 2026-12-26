@@ -32,6 +32,10 @@ class FakeComputers {
     @Volatile
     var threeDevices = false
 
+    /** Computers cost half of the usual price for some weeks. */
+    @Volatile
+    var promo = true
+
     @Volatile
     private var held = false
 
@@ -45,6 +49,7 @@ class FakeComputers {
         awakeUntil = null
         held = false
         threeDevices = false
+        promo = true
         access.clear()
         access += mapOf(FakeBots.RESEARCHER to "ask", FakeBots.WRITER to "never")
     }
@@ -63,7 +68,7 @@ class FakeComputers {
             } else {
                 BOTS.joinToString(",", """{"bots":[""", "]}") { (id, name, color) -> """{"botId":"$id","name":"$name","color":"$color","spaceId":"personal","spaceName":"Personal","mode":"${if ("d2" in path) "ask" else access[id] ?: "allow"}"}""" }
             }
-            path.startsWith("spaces/") && path.endsWith("/computers") -> CLOUD
+            path.startsWith("spaces/") && path.endsWith("/computers") -> if (promo) CLOUD else CLOUD.replace("\"promoActive\":true", "\"promoActive\":false")
             else -> null
         }
     }
@@ -109,7 +114,8 @@ class FakeComputers {
 
         private const val THIRD_DEVICE = """{"deviceId":"d3","name":"Office iMac","platform":"darwin","connected":true,"bound":true,"preferred":false,"needsUpdate":false}"""
 
-        private const val PRICING = """"pricing":{},"enabledSizes":["s","m","l"]"""
+        private const val PRICING = """"pricing":{"serverNow":"2026-12-27T00:00:00.000Z","promoEndsAt":"2027-02-01T16:00:00.000Z","promoActive":true,"lastPromoDay":"2027-02-01",
+            "sizes":{"s":{"listMicros":200000,"effectiveMicros":100000},"m":{"listMicros":400000,"effectiveMicros":200000},"l":{"listMicros":800000,"effectiveMicros":400000}}},"enabledSizes":["s","m","l"]"""
 
         private val CLOUD = """[{"computerId":"team","scope":"team","unused":false,"kind":"cloud","name":null,"state":"running","configuredSize":"s","startedSize":"s","hasMachine":true,"savedBytes":19327352832,"savedAt":"2026-12-24T09:00:00.000Z","lastActiveAt":"2026-12-25T01:00:00.000Z",
             "bots":[{"id":"${FakeBots.NADI}","name":"nadi"},{"id":"${FakeBots.RESEARCHER}","name":"Researcher"},{"id":"${FakeBots.WRITER}","name":"Writer"}],"busyBotName":null,"canManage":true,$PRICING},

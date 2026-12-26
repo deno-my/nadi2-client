@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,6 +50,9 @@ import com.nadi2.client.data.computers.DeviceBot
 import com.nadi2.client.data.computers.DeviceKind
 import com.nadi2.client.data.computers.MachineSize
 import com.nadi2.client.data.computers.PairedDevice
+import com.nadi2.client.data.computers.hourOf
+import com.nadi2.client.data.computers.promo
+import com.nadi2.client.data.onboarding.ComputerPricing
 import com.nadi2.client.ui.RetryLine
 import com.nadi2.client.ui.Spinner
 import com.nadi2.client.ui.components.BotAvatar
@@ -498,7 +503,7 @@ internal fun CloudPage(computer: CloudComputer, state: ComputersState, actions: 
 
 /** What is asked before a hosted computer changes, in words that say what is lost. */
 @Composable
-internal fun CloudQuestionDialog(question: CloudQuestion, busy: Boolean, onResize: (MachineSize, now: Boolean) -> Unit, onReset: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+internal fun CloudQuestionDialog(question: CloudQuestion, pricing: ComputerPricing?, busy: Boolean, onResize: (MachineSize, now: Boolean) -> Unit, onReset: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
     val computer = question.computer
     val name = cloudName(computer)
     val working = computer.busyBotName?.let { stringResource(Res.string.cloud_busy, it) }
@@ -517,13 +522,13 @@ internal fun CloudQuestionDialog(question: CloudQuestion, busy: Boolean, onResiz
                 ).joinToString("\n\n"),
                 stringResource(Res.string.cloud_delete_confirm), onConfirm = onDelete, onDismiss = onDismiss, destructive = true, busy = busy, confirmEnabled = working == null,
             )
-            else -> ResizeContent(computer, name, working, busy, onResize, onDismiss)
+            else -> ResizeContent(computer, pricing, name, working, busy, onResize, onDismiss)
         }
     }
 }
 
 @Composable
-private fun ResizeContent(computer: CloudComputer, name: String, working: String?, busy: Boolean, onResize: (MachineSize, now: Boolean) -> Unit, onDismiss: () -> Unit) {
+private fun ResizeContent(computer: CloudComputer, pricing: ComputerPricing?, name: String, working: String?, busy: Boolean, onResize: (MachineSize, now: Boolean) -> Unit, onDismiss: () -> Unit) {
     var size by remember { mutableStateOf(computer.configuredSize) }
     val names = computer.enabledSizes.associateWith { machineText(it) }
     ConfirmContent(
@@ -531,8 +536,15 @@ private fun ResizeContent(computer: CloudComputer, name: String, working: String
         stringResource(if (computer.hasMachine) Res.string.cloud_resize_next else Res.string.cloud_resize_save),
         onConfirm = { size?.let { onResize(it, false) } }, onDismiss = onDismiss, busy = busy, confirmEnabled = size != computer.configuredSize,
     ) {
-        Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SettingsSection(null) { for (choice in computer.enabledSizes) choice(names.getValue(choice), selected = choice == size) { size = choice } }
+        // On a small phone or with large text this scrolls, so that the buttons under it stay in sight.
+        Column(Modifier.padding(top = 14.dp).weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            pricing?.promo?.let { ComputerPromoLine(it) }
+            SettingsSection(null) {
+                for (choice in computer.enabledSizes) {
+                    val price = pricing?.hourOf(choice)
+                    choice(names.getValue(choice), selected = choice == size, value = price?.let { { ComputerPrice(it) } }) { size = choice }
+                }
+            }
             if (computer.hasMachine) {
                 Nadi2Button(stringResource(Res.string.cloud_resize_now), { size?.let { onResize(it, true) } }, Modifier.fillMaxWidth(), variant = ButtonVariant.SECONDARY, enabled = !busy && working == null && size != null && size != computer.startedSize)
                 if (working != null) Text(working, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption)

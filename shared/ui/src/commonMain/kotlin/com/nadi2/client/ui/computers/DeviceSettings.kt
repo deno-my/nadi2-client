@@ -3,6 +3,7 @@ package com.nadi2.client.ui.computers
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -11,9 +12,11 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nadi2.client.data.computers.CloudComputer
+import com.nadi2.client.data.computers.ComputersChange
 import com.nadi2.client.data.computers.ComputersStore
 import com.nadi2.client.data.computers.DeviceKind
 import com.nadi2.client.data.computers.PairedDevice
+import com.nadi2.client.data.computers.changesIn
 import com.nadi2.client.ui.SettingsAreaPage
 import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.resources.Res
@@ -24,6 +27,7 @@ import com.nadi2.client.ui.resources.devices_remove_confirm
 import com.nadi2.client.ui.resources.devices_remove_other_text
 import com.nadi2.client.ui.resources.devices_remove_text
 import com.nadi2.client.ui.resources.devices_remove_title
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -123,8 +127,17 @@ internal class DeviceSettings(private val store: ComputersStore, val showsDevice
                 question = null
                 launch(work)
             }
+            val pricing = (state.cloud?.firstOrNull { it.key == asked.computer.key } ?: asked.computer).pricing
+            if (asked.change == ComputersChange.RESIZE) {
+                // Settings may have been open since before the promotion ended, or be open when it does.
+                LaunchedEffect(asked) { store.refreshCloud() }
+                LaunchedEffect(asked, pricing?.serverNow) {
+                    delay(pricing?.changesIn ?: return@LaunchedEffect)
+                    store.refreshCloud()
+                }
+            }
             CloudQuestionDialog(
-                asked, state.busy,
+                asked, pricing, state.busy,
                 onResize = { size, now -> change { store.resize(asked.computer, size, now) } },
                 onReset = { change { store.reset(asked.computer) } },
                 onDelete = { change { store.deleteData(asked.computer) } },

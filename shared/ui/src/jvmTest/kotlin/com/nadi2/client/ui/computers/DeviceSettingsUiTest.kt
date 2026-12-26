@@ -1,7 +1,11 @@
 package com.nadi2.client.ui.computers
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
@@ -182,6 +186,94 @@ class DeviceSettingsUiTest {
             waitFor("Save for next start")
             onNodeWithText("Save for next start").assertIsNotEnabled()
             assertTrue(shows("Shut down and resize now"))
+        }
+    }
+
+    private fun pricing(promo: Boolean, end: String = "2027-02-01T16:00:00.000Z", sizes: String = """"s":{"listMicros":200000,"effectiveMicros":100000},"m":{"listMicros":400000,"effectiveMicros":200000}""") =
+        """{"serverNow":"2026-12-27T00:00:00.000Z","promoEndsAt":"$end","promoActive":$promo,"lastPromoDay":"2027-02-01","sizes":{$sizes}}"""
+
+    private fun FakeHome.price(pricing: String) {
+        val now = answers.getValue("/spaces/home/computers")("").second
+        answer("/spaces/home/computers", now.replace(Regex(""""pricing":.*,"enabledSizes""""), """"pricing":$pricing,"enabledSizes""""))
+    }
+
+    private fun ComposeUiTest.openSizes(form: Nadi2FormFactor) {
+        if (form == Nadi2FormFactor.DESKTOP) {
+            waitFor("More for Team Computer")
+            onNodeWithContentDescription("More for Team Computer").performScrollTo().performClick()
+        } else {
+            waitFor("Team Computer")
+            onNodeWithText("Team Computer").performScrollTo().performClick()
+        }
+        waitFor("Change size…")
+        onNodeWithText("Change size…").performClick()
+        waitFor("Save for next start")
+    }
+
+    /** What a screen reader says of each size. */
+    private fun ComposeUiTest.sizes(): List<List<String>> =
+        onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).fetchSemanticsNodes().map { node -> node.config[SemanticsProperties.Text].map { it.text } }
+
+    @Test
+    fun eachSizeSaysItsPriceAndWhichOneIsOld() {
+        for (form in listOf(Nadi2FormFactor.DESKTOP, Nadi2FormFactor.TOUCH)) server().apply { price(pricing(promo = true)) }.openSettings(form) {
+            openSizes(form)
+            assertEquals(
+                listOf(
+                    listOf("2 CPU, 4 GB", "Was $0.20 an hour, now $0.10 an hour"),
+                    listOf("4 CPU, 8 GB", "Was $0.40 an hour, now $0.20 an hour"),
+                    // The server gave no price for it.
+                    listOf("8 CPU, 16 GB"),
+                ),
+                sizes(),
+            )
+            onNode(hasText("Limited time promo, 50% off until", substring = true)).assertExists()
+            onNodeWithText("8 CPU, 16 GB").performClick()
+            onNodeWithText("Save for next start").assertIsEnabled()
+        }
+    }
+
+    @Test
+    fun withoutAPromotionOnlyTheUsualPriceShows() = server().apply { price(pricing(promo = false)) }.openSettings(Nadi2FormFactor.DESKTOP) {
+        openSizes(Nadi2FormFactor.DESKTOP)
+        assertEquals(listOf(listOf("2 CPU, 4 GB", "$0.20 an hour"), listOf("4 CPU, 8 GB", "$0.40 an hour"), listOf("8 CPU, 16 GB")), sizes())
+        onAllNodes(hasText("promo", substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    fun withoutPricesTheSizesStillChange() {
+        val server = server()
+        server.openSettings(Nadi2FormFactor.DESKTOP) {
+            openSizes(Nadi2FormFactor.DESKTOP)
+            assertEquals(listOf(listOf("2 CPU, 4 GB"), listOf("4 CPU, 8 GB"), listOf("8 CPU, 16 GB")), sizes())
+            onAllNodes(hasText("$", substring = true)).assertCountEquals(0)
+            onNodeWithText("4 CPU, 8 GB").performClick()
+            onNodeWithText("Shut down and resize now").performClick()
+            waitUntil(timeoutMillis = 10_000) { server.sentTo("/spaces/home/computers/t1/resize") == listOf("""{"size":"m"}""") }
+        }
+    }
+
+    @Test
+    fun thePricesAreReadAgainWhenTheSizesOpen() {
+        val server = server().apply { price(pricing(promo = true)) }
+        server.openSettings(Nadi2FormFactor.DESKTOP) {
+            waitFor("More for Team Computer")
+            server.price(pricing(promo = false))
+            openSizes(Nadi2FormFactor.DESKTOP)
+            waitUntil(timeoutMillis = 10_000) { sizes().first().last() == "$0.20 an hour" }
+        }
+    }
+
+    @Test
+    fun thePromotionEndsWhileTheSizesAreOpen() {
+        // It has just ended by the server's clock.
+        val server = server().apply { price(pricing(promo = true, end = "2026-12-27T00:00:00.000Z")) }
+        server.openSettings(Nadi2FormFactor.DESKTOP) {
+            openSizes(Nadi2FormFactor.DESKTOP)
+            val read = server.asked.count { it == "/spaces/home/computers" }
+            server.price(pricing(promo = false))
+            waitUntil(timeoutMillis = 10_000) { sizes().first().last() == "$0.20 an hour" }
+            assertTrue(server.asked.count { it == "/spaces/home/computers" } > read)
         }
     }
 

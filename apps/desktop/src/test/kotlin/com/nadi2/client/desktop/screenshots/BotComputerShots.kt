@@ -44,6 +44,8 @@ internal fun botComputerShots(
     fun picture(
         name: String,
         first: Boolean = false,
+        /** In both languages, in light and in dark. */
+        everyLook: Boolean = false,
         working: Boolean = true,
         asks: Boolean = false,
         setup: () -> Unit = {},
@@ -72,8 +74,8 @@ internal fun botComputerShots(
                 CompositionLocalProvider(LocalScreenDrawing provides { frame, modifier -> Drawn(frame, page, modifier) }) { home(start, destination) }
             },
         )
-        if (!dark || first) one(ms = false)
-        if (!dark && first) one(ms = true)
+        if (!dark || first || everyLook) one(ms = false)
+        if (!dark && first || everyLook) one(ms = true)
     }
 
     /** Opens the computer: by the button at the chat's name, or by its row in the profile. */
@@ -130,7 +132,7 @@ internal fun botComputerShots(
     }
 
     // 2. Settings, Computers
-    fun settings(name: String, first: Boolean = false, setup: () -> Unit = {}, interact: (ImageComposeScene, (String, String) -> String) -> Unit = { _, _ -> }) = picture(name, first, working = false, setup = setup, start = HomeStart(), destination = Destination.SETTINGS) { scene, say ->
+    fun settings(name: String, first: Boolean = false, everyLook: Boolean = false, setup: () -> Unit = {}, interact: (ImageComposeScene, (String, String) -> String) -> Unit = { _, _ -> }) = picture(name, first, everyLook, working = false, setup = setup, start = HomeStart(), destination = Destination.SETTINGS) { scene, say ->
         scene.press(say("Computers", "Komputer"))
         scene.settle(millis = 700)
         interact(scene, say)
@@ -159,10 +161,12 @@ internal fun botComputerShots(
             scene.press("Remove…")
         }
     }
-    settings("2e-settings-cloud-size") { scene, _ ->
-        if (phone) scene.press("Team Computer") else scene.pressNamed("More for Team Computer")
-        scene.press("Change size…")
+    val size = { scene: ImageComposeScene, say: (String, String) -> String ->
+        if (phone) scene.press(say("Team Computer", "Komputer Pasukan")) else scene.pressNamed(say("More for Team Computer", "Lagi untuk Komputer Pasukan"))
+        scene.press(say("Change size…", "Tukar saiz…"))
     }
+    settings("2e-settings-cloud-size", everyLook = true, interact = size)
+    settings("2e2-settings-cloud-size-no-promo", everyLook = true, setup = { server.computers.promo = false }, interact = size)
     if (phone) settings("2f-settings-cloud-computer") { scene, _ -> scene.press("Team Computer") }
 }
 

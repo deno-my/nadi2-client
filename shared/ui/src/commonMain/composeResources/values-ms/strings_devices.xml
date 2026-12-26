@@ -69,8 +69,12 @@
     <string name="cloud_resize_menu">Tukar saiz…</string>
     <string name="cloud_resize_title">Tukar saiz %1$s</string>
     <string name="cloud_resize_text">Komputer yang lebih besar menggunakan lebih banyak kredit semasa berjalan.</string>
-    <string name="cloud_resize_next">Simpan untuk permulaan seterusnya</string>
-    <string name="cloud_resize_now">Tutup dan tukar saiz sekarang</string>
+    <string name="cloud_price">%1$s / h</string>
+    <string name="cloud_price_said">%1$s sejam</string>
+    <string name="cloud_price_was_said">Dahulu %1$s sejam, kini %2$s sejam</string>
+    <string name="cloud_price_promo">Promosi masa terhad, diskaun %1$d% hingga %2$s</string>
+    <string name="cloud_resize_next">Simpan untuk kali depan</string>
+    <string name="cloud_resize_now">Tutup dan tukar sekarang</string>
     <string name="cloud_resize_save">Simpan saiz</string>
     <string name="cloud_reset_menu">Tetapkan semula komputer…</string>
     <string name="cloud_reset_title">Tetapkan semula %1$s?</string>
