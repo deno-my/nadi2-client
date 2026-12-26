@@ -1,5 +1,6 @@
 package com.nadi2.client.ui.offline
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasSetTextAction
@@ -8,9 +9,15 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.nadi2.client.api.BytesUploadBody
 import com.nadi2.client.data.offline.MemoryOfflineDisk
+import com.nadi2.client.data.phone.Arrival
+import com.nadi2.client.data.phone.Arrivals
+import com.nadi2.client.data.thread.AttachmentFile
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.FakeHome
+import com.nadi2.client.ui.phone.LocalPhoneSystem
+import com.nadi2.client.ui.phone.PhoneSystem
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.waitFor
@@ -90,6 +97,25 @@ class OfflineCacheUiTest {
             runBlocking { home.session.signOut() }
             waitForIdle()
             assertEquals(listOf("store.json"), disk.paths)
+        }
+    }
+
+    /** The list the device keeps may be older than the bot that something was shared to. */
+    @Test
+    fun whatIsSharedToANewBotWaitsForTheServersList() {
+        fill()
+        home.answer("/spaces", FakeHome.spaces(bots = listOf(FakeHome.bot("a", "Writer"), FakeHome.bot("n", "Newest"))))
+        home.up = false
+        val arrivals = Arrivals()
+        var discarded = false
+        arrivals.add(Arrival("n", "home", "Look at these", listOf(AttachmentFile("a.png", "image/png", BytesUploadBody(byteArrayOf(1)), discard = { discarded = true }))))
+        home.open(Nadi2FormFactor.TOUCH, chat = null, offlineDisk = disk, around = { CompositionLocalProvider(LocalPhoneSystem provides PhoneSystem(arrivals = arrivals), it) }) {
+            waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Can’t reach Nadi Bot.", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(1, arrivals.waiting.value.size)
+            assertFalse(discarded)
+            home.up = true
+            waitUntil(timeoutMillis = 30_000) { onAllNodes(hasText("Look at these", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(emptyList(), arrivals.waiting.value)
         }
     }
 
