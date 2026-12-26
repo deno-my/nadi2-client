@@ -228,8 +228,9 @@ internal fun ComputerCard(part: MessagePart.Computer, message: ChatMessage, botI
         ActionRow {
             val computers = LocalBotComputers.current
             val bot = LocalChatPlace.current?.row?.takeIf { it.id == botId }
+            val desktop = Nadi2Theme.isDesktop
             if (bot != null && computers != null && computers.available && computers.canControl && computers.live) {
-                CardButton(stringResource(Res.string.botpc_take), ButtonVariant.PRIMARY, enabled = !work.busy) { computers.show(bot, control = true) }
+                CardButton(stringResource(Res.string.botpc_take), ButtonVariant.PRIMARY, enabled = !work.busy) { computers.show(bot, control = true, overWindow = desktop) }
             } else cards.onOpenWeb?.let { open -> CardButton(stringResource(Res.string.computer_control), ButtonVariant.PRIMARY, enabled = !work.busy) { open(botId) } }
             CardButton(stringResource(Res.string.computer_answer_done), ButtonVariant.OUTLINE, enabled = !work.busy) { cards.answerComputer(message, botId, skipped = false) }
             CardButton(stringResource(Res.string.computer_answer_skip), ButtonVariant.OUTLINE, enabled = !work.busy) { cards.answerComputer(message, botId, skipped = true) }

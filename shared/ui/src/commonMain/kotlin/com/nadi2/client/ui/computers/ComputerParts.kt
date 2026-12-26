@@ -236,25 +236,41 @@ internal fun botWork(computers: BotComputers, bot: ChatRow): BotWork {
     return BotWork(bot.working || runs.isNotEmpty(), line, asked)
 }
 
+/** How [bot] and its computer stand, in a few words. */
+@Composable
+private fun standing(bot: ChatRow, state: BotComputerState, work: BotWork): String {
+    val status = state.status
+    val busyBot = status?.busyBot
+    return when {
+        status?.needsPerson == true -> stringResource(Res.string.botpc_needs_you, bot.name)
+        state.controls -> stringResource(Res.string.botpc_in_control)
+        status?.controlledByOther == true -> stringResource(Res.string.botpc_other_control)
+        work.working -> stringResource(Res.string.botpc_working)
+        busyBot != null -> stringResource(Res.string.botpc_busy, busyBot)
+        else -> stringResource(Res.string.botpc_resting)
+    }
+}
+
+/** The same in one line, with what the bot asks for or is doing. */
+@Composable
+internal fun standingLine(bot: ChatRow, state: BotComputerState, work: BotWork): String {
+    val said = standing(bot, state, work)
+    return when {
+        state.status?.needsPerson == true -> listOfNotNull(said, work.asked).joinToString(". ")
+        work.working && !state.controls && state.status?.controlledByOther != true -> work.line ?: said
+        else -> said
+    }
+}
+
 /** The bot, and how it and its computer stand. */
 @Composable
 internal fun BotAtWork(bot: ChatRow, state: BotComputerState, work: BotWork, modifier: Modifier = Modifier, avatar: Dp = if (Nadi2Theme.isDesktop) 30.dp else 40.dp) {
     val colors = Nadi2Theme.colors
-    val status = state.status
-    val asks = status?.needsPerson == true
-    val busyBot = status?.busyBot
+    val asks = state.status?.needsPerson == true
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         BotAvatar(bot.color, bot.id, avatar, working = work.working && !asks && !state.controls, logo = bot.logoAvatar)
         Column(Modifier.weight(1f, fill = false)) {
-            val title = when {
-                asks -> stringResource(Res.string.botpc_needs_you, bot.name)
-                state.controls -> stringResource(Res.string.botpc_in_control)
-                status?.controlledByOther == true -> stringResource(Res.string.botpc_other_control)
-                work.working -> stringResource(Res.string.botpc_working)
-                busyBot != null -> stringResource(Res.string.botpc_busy, busyBot)
-                else -> stringResource(Res.string.botpc_resting)
-            }
-            Text(title, color = colors.foreground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(standing(bot, state, work), color = colors.foreground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = if (asks) work.asked else work.line.takeIf { work.working && !state.controls }
             if (line != null) Text(line, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = if (asks) 3 else 1, overflow = TextOverflow.Ellipsis)
         }
@@ -268,8 +284,8 @@ internal fun RowScope.ControlButtons(computers: BotComputers, bot: ChatRow, stat
     val free = state.doing == null
     if (state.controls) {
         if (state.status?.needsPerson == true) {
-            Nadi2Button(stringResource(Res.string.computer_answer_skip), { store.handBack(skipped = true) }, modifier, variant = ButtonVariant.SECONDARY, enabled = free, height = height)
-            Nadi2Button(stringResource(Res.string.computer_answer_done), { store.handBack(skipped = false) }, modifier, enabled = free, height = height)
+            Nadi2Button(stringResource(Res.string.computer_answer_skip), { store.handBack(skipped = true) { computers.back() } }, modifier, variant = ButtonVariant.SECONDARY, enabled = free, height = height)
+            Nadi2Button(stringResource(Res.string.computer_answer_done), { store.handBack(skipped = false) { computers.back() } }, modifier, enabled = free, height = height)
         } else {
             Nadi2Button(stringResource(Res.string.botpc_hand_back), { store.handBack() }, modifier, enabled = free, height = height)
         }
@@ -355,13 +371,13 @@ internal fun computerChoices(computers: BotComputers, bot: ChatRow, state: BotCo
     )
 }
 
-/** [choices] as a menu. */
+/** [choices] as a menu, under the [first] ones. */
 @Composable
-internal fun computerMenu(choices: ComputerChoices, onAwake: (hours: Int) -> Unit): List<MenuItem> {
+internal fun computerMenu(choices: ComputerChoices, first: List<MenuItem> = emptyList(), onAwake: (hours: Int) -> Unit): List<MenuItem> {
     val awake = choices.awake
-    val items = mutableListOf<MenuItem>()
+    val items = first.toMutableList()
     if (awake != null) items += MenuItem(
-        stringResource(Res.string.botpc_awake), Nadi2Icons.Sun, detail = awakeText(awake),
+        stringResource(Res.string.botpc_awake), Nadi2Icons.Sun, detail = awakeText(awake), startsGroup = items.isNotEmpty(),
         children = listOf(MenuItem(stringResource(Res.string.botpc_awake_auto), checked = awake == Awake.Automatic) { onAwake(0) }) +
             AWAKE_HOURS.mapIndexed { i, hours -> MenuItem(pluralStringResource(Res.plurals.botpc_awake_hours, hours, hours), startsGroup = i == 0) { onAwake(hours) } },
         note = stringResource(Res.string.botpc_awake_note),

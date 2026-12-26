@@ -8,7 +8,8 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.ServerRoute
@@ -17,6 +18,8 @@ import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
 import com.nadi2.client.data.offline.OfflineDisk
+import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
@@ -82,8 +85,8 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         }
     }
 
-    /** Opens the app, and the chat of [chat] in it. [shown] is a text to wait for, [offlineDisk] is what the device keeps, and [around] goes around the home. */
-    fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, start: HomeStart = HomeStart(chatWithBot = chat), offlineDisk: OfflineDisk? = null, around: @Composable (@Composable () -> Unit) -> Unit = { it() }, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+    /** Opens the app, and the chat of [chat] in it. [shown] is a text to wait for, [offlineDisk] is what the device keeps, [size] is a computer's window, and [around] goes around the home. */
+    fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, start: HomeStart = HomeStart(chatWithBot = chat), offlineDisk: OfflineDisk? = null, size: DpSize = DpSize(1000.dp, 700.dp), preferences: LocalPreferences = InMemoryLocalPreferences(), commands: AppCommands = AppCommands(), around: @Composable (@Composable () -> Unit) -> Unit = { it() }, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(maxOf(1024, size.width.value.toInt()), maxOf(768, size.height.value.toInt())) {
         val config = Nadi2Config("https://example.test")
         val tokens = SessionTokenStore(InMemorySecureStore())
         session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
@@ -94,8 +97,8 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         }
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = form, reduceMotion = true) {
-                Box(if (form == Nadi2FormFactor.DESKTOP) Modifier.requiredSize(1000.dp, 700.dp) else Modifier.requiredSize(390.dp, 700.dp)) {
-                    around { HomeScreen(session, signedIn, initialDestination = destination, start = start, offlineDisk = offlineDisk) }
+                Box(if (form == Nadi2FormFactor.DESKTOP) Modifier.requiredSize(size) else Modifier.requiredSize(390.dp, 700.dp)) {
+                    around { HomeScreen(session, signedIn, initialDestination = destination, start = start, offlineDisk = offlineDisk, preferences = preferences, commands = commands) }
                 }
             }
         }

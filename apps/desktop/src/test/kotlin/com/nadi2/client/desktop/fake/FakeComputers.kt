@@ -66,7 +66,8 @@ class FakeComputers {
     private fun onComputer(action: String, body: String): String? = when (action) {
         "", "start", "stop", "keep-awake", "restart", "reset" -> {
             when (action) {
-                "start", "restart" -> state = "booting"
+                "start" -> if (state != "running") state = "booting"
+                "restart" -> state = "booting"
                 "stop" -> state = "stopped"
             }
             status()

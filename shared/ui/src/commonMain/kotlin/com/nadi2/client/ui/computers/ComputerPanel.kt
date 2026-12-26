@@ -5,9 +5,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,99 +37,91 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.computers.BotComputerState
 import com.nadi2.client.data.computers.ComputerStatus
-import com.nadi2.client.ui.components.LocalWindowChrome
-import com.nadi2.client.ui.components.BotAvatar
-import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.HoverLabel
+import com.nadi2.client.ui.components.HoverLabelPlace
 import com.nadi2.client.ui.components.LocalMenuHost
+import com.nadi2.client.ui.components.LocalWindowChrome
+import com.nadi2.client.ui.components.MenuItem
 import com.nadi2.client.ui.components.MenuRequest
-import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.panel
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.botpc_beside
 import com.nadi2.client.ui.resources.botpc_close
 import com.nadi2.client.ui.resources.botpc_full
-import com.nadi2.client.ui.resources.botpc_in_control
 import com.nadi2.client.ui.resources.botpc_more
 import com.nadi2.client.ui.resources.botpc_name
-import com.nadi2.client.ui.resources.botpc_needs_you
-import com.nadi2.client.ui.resources.botpc_resting
 import com.nadi2.client.ui.resources.botpc_screenshot
-import com.nadi2.client.ui.resources.botpc_stop
-import com.nadi2.client.ui.resources.botpc_working
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
-/** The open computer on a Mac: beside the chat, or over the whole window. */
+/** The open computer on a Mac: beside the chat, or over the whole window. Its bar and buttons stand in the same place in both. */
 @Composable
 internal fun ComputerPane(computers: BotComputers, bot: ChatRow, modifier: Modifier = Modifier) {
     val store = computers.of(bot)
     val state by store.state.collectAsStateWithLifecycle()
     WatchComputer(computers, bot, screen = true)
     var asked by remember(bot.id) { mutableStateOf<Pair<RiskyChange, String>?>(null) }
-    var notice by remember(bot.id) { mutableStateOf<String?>(null) }
-    LaunchedEffect(notice) {
-        if (notice == null) return@LaunchedEffect
+    LaunchedEffect(computers.notice) {
+        if (computers.notice == null) return@LaunchedEffect
         delay(NOTICE_MS)
-        notice = null
+        computers.notice = null
     }
     val choices = computerChoices(computers, bot, state) { change, id -> asked = change to id }
     val name = stringResource(Res.string.botpc_name, bot.name)
     val full = computers.full
+    val shows = state.shows(computers.live)
     val colors = Nadi2Theme.colors
+    val gap = Nadi2Layout.panelGap
     Column(modifier.fillMaxSize().background(if (full) colors.rail else colors.background).semantics { paneTitle = name }) {
-        if (full) FullBar(computers, bot, state, name, choices, { notice = it }) else PanelBar(computers, bot, state, name, choices, { notice = it })
-        val shows = state.shows(computers.live)
-        val line = notice ?: failedText(state)
-        if (full) {
-            Column(
-                Modifier.weight(1f).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(12.dp)).background(if (shows == Shows.SCREEN) ScreenSurround else colors.muted),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (state.status?.diskFullPercent != null) Box(Modifier.background(colors.muted).padding(12.dp)) { DiskWarning(computers, bot, state) }
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (shows == Shows.SCREEN) BotScreen(computers, bot, state, Modifier.aspectRatio(state.shape)) else NoScreen(shows, state, store, computers)
-                }
-                line?.let { NoticeLine(it) }
-            }
-        } else {
+        // The window's top strip keeps its place, so no button moves between the two.
+        if (full) LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.windowStripHeight)) {}
+        Column(if (full) Modifier.weight(1f).padding(start = gap, end = gap, bottom = gap).panel() else Modifier.weight(1f)) {
+            ComputerBar(computers, bot, state, name, choices)
             HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.paneDivider)
-            Column(Modifier.weight(1f).fillMaxWidth().background(colors.muted).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-                DiskWarning(computers, bot, state)
-                if (shows == Shows.SCREEN) {
-                    val shape = RoundedCornerShape(10.dp)
-                    // The whole screen shows, also in a wide and low window.
-                    Box(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
-                        BotScreen(computers, bot, state, Modifier.aspectRatio(state.shape).clip(shape).border(1.dp, colors.border, shape))
+            if (full && shows == Shows.SCREEN) {
+                if (state.status?.diskFullPercent != null) Box(Modifier.background(colors.muted).padding(14.dp)) { DiskWarning(computers, bot, state) }
+                Box(Modifier.weight(1f).fillMaxWidth().background(ScreenSurround), contentAlignment = Alignment.Center) {
+                    BotScreen(computers, bot, state, Modifier.aspectRatio(state.shape))
+                }
+            } else {
+                Column(Modifier.weight(1f).fillMaxWidth().background(colors.muted).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+                    DiskWarning(computers, bot, state)
+                    if (shows == Shows.SCREEN) {
+                        val shape = RoundedCornerShape(10.dp)
+                        // The whole screen shows, also in a wide and low window.
+                        Box(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
+                            BotScreen(computers, bot, state, Modifier.aspectRatio(state.shape).clip(shape).border(1.dp, colors.border, shape))
+                        }
+                    } else {
+                        NoScreen(shows, state, store, computers)
                     }
-                } else {
-                    NoScreen(shows, state, store, computers)
                 }
             }
-            line?.let { NoticeLine(it) }
-            // A computer that is not on has nobody at work on it.
-            if (shows !in ON) return@Column
-            HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.paneDivider)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BotAtWork(bot, state, botWork(computers, bot), Modifier.weight(1f))
-                ControlButtons(computers, bot, state)
-            }
+            (computers.notice ?: failedText(state))?.let { NoticeLine(it) }
         }
     }
     RiskyQuestion(asked, state, store) { asked = null }
@@ -140,71 +132,89 @@ private val ON = setOf(Shows.SCREEN, Shows.CONNECTING, Shows.AGAIN, Shows.LOST)
 
 private val BotComputerState.shape: Float get() = status?.screenShape ?: ComputerStatus.DEFAULT_SHAPE
 
-/** How a change or a save went, over the bottom bar. */
+/** How a change or a save went, at the bottom of the panel. */
 @Composable
 private fun NoticeLine(text: String) = Text(
     text, Modifier.fillMaxWidth().background(Nadi2Theme.colors.muted).padding(horizontal = 14.dp, vertical = Nadi2Spacing.sm).semantics { liveRegion = LiveRegionMode.Polite },
     color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.caption,
 )
 
+/** The one bar of the open computer: its name, how it stands, who controls it, and what can be done with it. */
 @Composable
-private fun PanelBar(computers: BotComputers, bot: ChatRow, state: BotComputerState, name: String, choices: ComputerChoices, onNotice: (String) -> Unit) {
-    val colors = Nadi2Theme.colors
-    Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 14.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
-        Nadi2Icon(Nadi2Icons.Monitor, 16.dp, colors.mutedForeground)
-        Text(
-            name, Modifier.weight(1f).padding(start = 6.dp).semantics { heading() },
-            color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,
+private fun ComputerBar(computers: BotComputers, bot: ChatRow, state: BotComputerState, name: String, choices: ComputerChoices) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val store = computers.of(bot)
+    val on = state.shows(computers.live) in ON
+    val shot = rememberScreenshot(store) { computers.notice = it }
+    val saveShot = stringResource(Res.string.botpc_screenshot)
+    val resize = stringResource(if (computers.full) Res.string.botpc_beside else Res.string.botpc_full)
+    val resizeIcon = if (computers.full) Nadi2Icons.Minimize else Nadi2Icons.Maximize
+    val resizes = on || computers.full
+    val inMenu = maxWidth < ComputerMinWidth
+    Row(Modifier.fillMaxWidth().height(BarHeight).padding(start = 14.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
+        // A computer that is not on has nobody at work on it.
+        NameAndStanding(name, if (on) standingLine(bot, state, botWork(computers, bot)) else null, loud = state.status?.needsPerson == true, Modifier.weight(1f))
+        if (on) Row(Modifier.padding(horizontal = Nadi2Spacing.sm), horizontalArrangement = Arrangement.spacedBy(8.dp)) { ControlButtons(computers, bot, state, height = BarButtonHeight) }
+        if (on && !inMenu) PanelButton(Nadi2Icons.Camera, saveShot, enabled = !shot.taking, onClick = shot.take)
+        val moved = if (!inMenu) emptyList() else listOfNotNull(
+            MenuItem(saveShot, Nadi2Icons.Camera, onClick = shot.take).takeIf { on && !shot.taking },
+            MenuItem(resize, resizeIcon, onClick = computers::resize).takeIf { resizes },
         )
-        BarButtons(computers, bot, state, choices, onNotice)
+        if (choices.any || moved.isNotEmpty()) MoreButton(computerMenu(choices, moved, store::keepAwake))
+        if (resizes && !inMenu) PanelButton(resizeIcon, resize, onClick = computers::resize)
+        PanelButton(Nadi2Icons.X, stringResource(Res.string.botpc_close), onClick = computers::leave)
     }
 }
 
+/** The bar's start. The buttons after it stay whole: [status] gives way to them first, then [name]. What is cut shows in full when the pointer rests on it. */
 @Composable
-private fun FullBar(computers: BotComputers, bot: ChatRow, state: BotComputerState, name: String, choices: ComputerChoices, onNotice: (String) -> Unit) {
+private fun NameAndStanding(name: String, status: String?, loud: Boolean, modifier: Modifier) = BoxWithConstraints(modifier) {
     val colors = Nadi2Theme.colors
-    val chrome = LocalWindowChrome.current
-    val work = botWork(computers, bot)
-    chrome.dragArea(Modifier.fillMaxWidth()) {
+    val nameStyle = Nadi2Theme.type.control.copy(fontWeight = FontWeight.Medium)
+    val statusStyle = Nadi2Theme.type.secondary
+    val nameShows = maxWidth - NameStart >= NameMinWidth
+    val room = maxWidth - NameStart - widthOf(name, nameStyle) - StatusGap
+    val statusWidth = if (status == null) 0.dp else widthOf(status, statusStyle)
+    val statusShows = status != null && room >= minOf(StatusMinWidth, statusWidth)
+    HoverLabel(status.takeIf { !statusShows || room < statusWidth }, HoverLabelPlace.BELOW, long = true) {
         Row(
-            Modifier.fillMaxWidth().height(Nadi2Layout.topBarHeight).padding(start = chrome.titleBarInset + 14.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.semantics {
+                if (!nameShows) contentDescription = name
+                if (status != null && !statusShows) stateDescription = status
+            },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            val asks = state.status?.needsPerson == true
-            BotAvatar(bot.color, bot.id, 26.dp, working = work.working && !state.controls && !asks, logo = bot.logoAvatar)
-            Text(name, Modifier.weight(1f, fill = false).padding(start = 2.dp).semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val said = when {
-                asks -> listOfNotNull(stringResource(Res.string.botpc_needs_you, bot.name), work.asked).joinToString(". ")
-                state.controls -> stringResource(Res.string.botpc_in_control)
-                work.working -> stringResource(Res.string.botpc_working)
-                else -> stringResource(Res.string.botpc_resting)
-            }
-            Text(said, Modifier.weight(2f).padding(start = 4.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!state.controls) choices.stop?.let { Nadi2Button(stringResource(Res.string.botpc_stop), it, variant = ButtonVariant.SECONDARY) }
-            ControlButtons(computers, bot, state)
-            Spacer(Modifier.width(4.dp))
-            // Stop has a button of its own here.
-            BarButtons(computers, bot, state, ComputerChoices(choices.awake, null, choices.restart, choices.restore), onNotice)
+            Nadi2Icon(Nadi2Icons.Monitor, BarIcon, colors.mutedForeground)
+            if (nameShows) Text(name, Modifier.weight(1f, fill = false).padding(start = NameStart - BarIcon).semantics { heading() }, color = colors.foreground, style = nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (statusShows) Text(status, Modifier.padding(start = StatusGap).width(minOf(room, statusWidth)), color = if (loud) colors.foreground else colors.mutedForeground, style = statusStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
+private val BarHeight = 44.dp
+private val BarButtonHeight = 28.dp
+private val BarIcon = 16.dp
+
+/** Where the name starts, after the icon. */
+private val NameStart = 26.dp
+private val StatusGap = 10.dp
+
+/** With less room than this, too little of the words shows to be of use. */
+private val StatusMinWidth = 64.dp
+private val NameMinWidth = 48.dp
+
+/** How wide [text] is in one line. */
 @Composable
-private fun BarButtons(computers: BotComputers, bot: ChatRow, state: BotComputerState, choices: ComputerChoices, onNotice: (String) -> Unit) {
-    val store = computers.of(bot)
-    val on = state.shows(computers.live) in ON
-    val shot = rememberScreenshot(store, onNotice)
-    if (on) PanelButton(Nadi2Icons.Camera, stringResource(Res.string.botpc_screenshot), enabled = !shot.taking, onClick = shot.take)
-    if (choices.any) MoreButton(choices, store::keepAwake)
-    if (on || computers.full) PanelButton(if (computers.full) Nadi2Icons.Minimize else Nadi2Icons.Maximize, stringResource(if (computers.full) Res.string.botpc_beside else Res.string.botpc_full)) { computers.full = !computers.full }
-    PanelButton(Nadi2Icons.X, stringResource(Res.string.botpc_close), onClick = computers::close)
+private fun widthOf(text: String, style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // A hair more, as rounding down would cut the last letter.
+    return remember(text, style, density, measurer) { with(density) { measurer.measure(text, style, maxLines = 1).size.width.toDp() } + 1.dp }
 }
 
 @Composable
-private fun MoreButton(choices: ComputerChoices, onAwake: (Int) -> Unit) {
+private fun MoreButton(items: List<MenuItem>) {
     val menus = LocalMenuHost.current
     val label = stringResource(Res.string.botpc_more)
-    val items = computerMenu(choices, onAwake)
     var anchor by remember { mutableStateOf(Rect.Zero) }
     val opened = menus.request?.key == MENU_KEY
     PanelButton(
@@ -228,7 +238,7 @@ internal fun FullComputer(computers: BotComputers, bot: ChatRow) {
         computers, bot,
         Modifier.focusRequester(focus).onKeyEvent {
             if (it.key != Key.Escape || it.type != KeyEventType.KeyDown || computers.of(bot).state.value.controls) return@onKeyEvent false
-            computers.full = false
+            computers.resize()
             true
         }.focusable(),
     )

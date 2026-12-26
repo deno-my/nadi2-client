@@ -68,6 +68,8 @@ import com.nadi2.client.ui.offline.LocalOfflineFill
 import com.nadi2.client.ui.offline.LocalOfflineStore
 import com.nadi2.client.ui.computers.ComputerPane
 import com.nadi2.client.ui.computers.LocalBotComputers
+import com.nadi2.client.ui.computers.chatWidthBesideComputer
+import com.nadi2.client.ui.computers.computerFitsBesideChat
 import com.nadi2.client.ui.pages.ChatPagePreviews
 import com.nadi2.client.ui.pages.ChatWidthBesidePage
 import com.nadi2.client.ui.pages.LocalAllPagePreviews
@@ -211,7 +213,7 @@ internal fun OpenChat(
             computers?.chat = row.id to store
             onDispose { computers?.chatLeft(row, store, wideNow) }
         }
-        val computerOpen = computers?.open?.id == row.id
+        val computerOpen = computers?.beside?.id == row.id
         LaunchedEffect(computerOpen, wide) {
             if (computerOpen && wide) {
                 sideChats?.close()
@@ -279,8 +281,11 @@ internal fun OpenChat(
                 val sideBeside = wide && !pageBeside && sideOpen != null
                 val helperBeside = wide && !pageBeside && !sideBeside && helper != null
                 val computerBeside = wide && !pageBeside && !sideBeside && !helperBeside && computerOpen
+                // A live page lies over all the app draws, also over a computer that has the whole window.
+                val overWindow = computers?.full == true
                 val beside = pageBeside || sideBeside || helperBeside || computerBeside
-                val fits = maxWidth >= ChatWidthBesidePage + PageMinWidth
+                val fits = if (computerBeside) computerFitsBesideChat(maxWidth) else maxWidth >= ChatWidthBesidePage + PageMinWidth
+                val chatWidth = if (computerBeside) chatWidthBesideComputer(maxWidth) else ChatWidthBesidePage
                 val place = remember(row, store, features) { if (readOnlyBanner != null || features.isEmpty()) null else ChatPlace(row, store, features) }
                 val main: @Composable () -> Unit = {
                     CompositionLocalProvider(LocalChatPlace provides place) {
@@ -322,21 +327,22 @@ internal fun OpenChat(
                 if (wide) {
                     Row(Modifier.fillMaxSize()) {
                         // On a computer the window's top strip shows the chat's name.
-                        Box(if ((pageBeside || computerBeside) && fits) Modifier.width(ChatWidthBesidePage) else Modifier.weight(1f)) { main() }
+                        Box(if ((pageBeside || computerBeside) && fits) Modifier.width(chatWidth) else Modifier.weight(1f)) { main() }
                         if (beside && fits) {
                             Box(Modifier.width(Nadi2Layout.hairline).fillMaxHeight().background(Nadi2Theme.colors.paneDivider))
                             if (sideBeside) Box(Modifier.width(ChatWidthBesidePage)) { sideChat(sideOpen!!, true) }
                             else if (helperBeside) Box(Modifier.width(ChatWidthBesidePage)) { helperPane(helper!!, openHelper!!) }
-                            else if (computerBeside) { if (computers.full) Spacer(Modifier.weight(1f)) else ComputerPane(computers, row, Modifier.weight(1f)) }
-                            else if (!pages!!.fullSize) NoticedPage(pages, Modifier.weight(1f))
+                            else if (computerBeside) Spacer(Modifier.weight(1f))
+                            else if (!pages!!.fullSize && !overWindow) NoticedPage(pages, Modifier.weight(1f))
                             else Spacer(Modifier.weight(1f))
                         }
                     }
                     // With no room beside the chat, the page or side chat covers it.
                     if (sideBeside && !fits) sideChat(sideOpen!!, false)
                     if (helperBeside && !fits) helperPane(helper!!, openHelper!!)
-                    if (computerBeside && !fits && !computers.full) ComputerPane(computers, row)
-                    if (pageBeside && !fits && !pages!!.fullSize) NoticedPage(pages, Modifier.fillMaxSize())
+                    // One place for both, so that its screen stays connected as the window or the chat list changes the room.
+                    if (computerBeside && !computers.full) ComputerPane(computers, row, if (fits) Modifier.align(Alignment.CenterEnd).width(maxWidth - chatWidth - Nadi2Layout.hairline) else Modifier)
+                    if (pageBeside && !fits && !pages!!.fullSize && !overWindow) NoticedPage(pages, Modifier.fillMaxSize())
                 } else {
                     PhonePages(
                         listOfNotNull(PhonePage("chat") { main() }, sideOpen?.let { open -> PhonePage("side-${open.id}") { sideChat(open, false) } }, helper?.let { PhonePage("helper") { helperPane(it, openHelper ?: return@PhonePage) } }),

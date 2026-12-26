@@ -41,6 +41,18 @@ internal class BotComputers(
 
     /** On a computer: over the whole window, not beside the chat. */
     var full: Boolean by mutableStateOf(false)
+        private set
+
+    /** What to go back to from the full window that Take control in the chat opened; null when the person chose the full window. */
+    private var before: Before? by mutableStateOf(null)
+
+    /** The computer that has the place beside the chat. One the chat opened over the window leaves the chat under it as it was. */
+    val beside: ChatRow? get() = open.takeUnless { before == Before.CHAT }
+
+    private enum class Before { CHAT, PANEL }
+
+    /** On a computer: how a change or a save went, for a moment. It stays through a change to or from the full window. */
+    var notice: String? by mutableStateOf(null)
 
     /** The open chat, for what its bot is doing and to ask something of it. */
     var chat: Pair<String, ThreadStore>? by mutableStateOf(null)
@@ -70,9 +82,16 @@ internal class BotComputers(
     /** The chat of [bot] while it is the open one. */
     fun chatOf(bot: ChatRow): ThreadStore? = chat?.takeIf { it.first == bot.id }?.second
 
-    /** Opens the computer of [bot], and with [control] takes control of it. */
-    fun show(bot: ChatRow, control: Boolean = false) {
+    /**
+     * Opens the computer of [bot], and with [control] takes control of it. [overWindow] shows it over the
+     * whole window at once; closing it there or answering the bot then goes [back].
+     */
+    fun show(bot: ChatRow, control: Boolean = false, overWindow: Boolean = false) {
         if (open?.id != bot.id) close()
+        if (overWindow && !full) {
+            before = if (open == null) Before.CHAT else Before.PANEL
+            full = true
+        }
         open = bot
         if (control && !of(bot).state.value.controls) of(bot).takeControl()
     }
@@ -83,11 +102,34 @@ internal class BotComputers(
         if (wide && open?.id == bot.id) close()
     }
 
+    /** The person changes between the full window and the place beside the chat. */
+    fun resize() {
+        full = !full
+        before = null
+    }
+
+    /** The person closes it, which hands back control. The panel that Take control in the chat covered shows again. */
+    fun leave() {
+        if (before == Before.PANEL) open?.let { of(it).close() }
+        if (!back()) close()
+    }
+
+    /** From a full window that Take control in the chat opened, back to what was there before. False when it is not one. */
+    fun back(): Boolean {
+        when (before ?: return false) {
+            Before.CHAT -> close()
+            Before.PANEL -> resize()
+        }
+        return true
+    }
+
     /** Closes it, which hands back control. */
     fun close() {
         val bot = open ?: return
         open = null
         full = false
+        before = null
+        notice = null
         of(bot).close()
     }
 

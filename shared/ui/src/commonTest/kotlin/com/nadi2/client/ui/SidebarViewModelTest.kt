@@ -61,6 +61,40 @@ class SidebarViewModelTest {
         vm.setExpanded(false)
         assertEquals(listOf(false), writes)
     }
+
+    @Test
+    fun aComputerHidesItWhereItDoesNotFitAndGivesTheKeptChoiceBack() {
+        val prefs = InMemoryLocalPreferences()
+        val vm = SidebarViewModel(prefs)
+        vm.besideComputer("a", fits = true)
+        assertTrue(vm.state.value.expanded)
+        vm.besideComputer("a", fits = false)
+        assertFalse(vm.state.value.expanded)
+        vm.besideComputer(null, fits = false)
+        assertTrue(vm.state.value.expanded)
+        assertNull(prefs.boolean(SidebarViewModel.KEY_EXPANDED))
+    }
+
+    @Test
+    fun aChoiceBesideAComputerLastsUntilItClosesAndIsNotKept() {
+        val prefs = InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to false))
+        val vm = SidebarViewModel(prefs)
+        vm.besideComputer("a", fits = false)
+        vm.setExpanded(true)
+        assertTrue(vm.state.value.expanded)
+        // The window gets narrower: what the person asked for stays.
+        vm.besideComputer("a", fits = true)
+        vm.besideComputer("a", fits = false)
+        assertTrue(vm.state.value.expanded)
+        // Another computer starts afresh.
+        vm.besideComputer("b", fits = false)
+        assertFalse(vm.state.value.expanded)
+        vm.toggle()
+        assertTrue(vm.state.value.expanded)
+        vm.besideComputer(null, fits = true)
+        assertFalse(vm.state.value.expanded)
+        assertEquals(false, prefs.boolean(SidebarViewModel.KEY_EXPANDED))
+    }
 }
 
 class AppRailTest {

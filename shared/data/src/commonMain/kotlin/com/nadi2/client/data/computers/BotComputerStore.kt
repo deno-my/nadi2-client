@@ -155,9 +155,13 @@ class BotComputerStore(
         }
     }
 
-    /** Gives control back. [skipped] says whether the person did what the bot asked for; null when it asked nothing. */
-    fun handBack(skipped: Boolean? = null) = act(ComputerAction.HAND_BACK) {
-        api.handBack(botId, state.value.lease, skipped).map { controlEnded() }
+    /** Gives control back. [skipped] says whether the person did what the bot asked for; null when it asked nothing. [then] runs once it went back. */
+    fun handBack(skipped: Boolean? = null, then: () -> Unit = {}) = act(ComputerAction.HAND_BACK) {
+        val opened = closings
+        api.handBack(botId, state.value.lease, skipped).map {
+            controlEnded()
+            if (opened == closings) then()
+        }
     }
 
     fun keepAwake(hours: Int) {

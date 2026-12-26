@@ -178,6 +178,7 @@ import com.nadi2.client.ui.computers.LocalBotComputer
 import com.nadi2.client.ui.computers.LocalBotComputers
 import com.nadi2.client.ui.computers.LocalScreenDrawing
 import com.nadi2.client.ui.computers.PhoneComputerPage
+import com.nadi2.client.ui.computers.listFitsBesideComputer
 import com.nadi2.client.ui.computers.screenWebAvailable
 import com.nadi2.client.ui.drawings.LocalMessageDrawings
 import com.nadi2.client.ui.drawings.MessageDrawings
@@ -857,8 +858,8 @@ private fun HomeContent(
     SideEffect { botComputers.routes = routes }
     val desktop = Nadi2Theme.isDesktop
     LaunchedEffect(pages?.request, profileBot) { if (desktop && (pages?.request != null || profileBot != null)) botComputers.close() }
-    LaunchedEffect(botComputers.open?.id) {
-        if (botComputers.open == null || !desktop) return@LaunchedEffect
+    LaunchedEffect(botComputers.beside?.id) {
+        if (botComputers.beside == null || !desktop) return@LaunchedEffect
         pages?.close()
         profileBot = null
     }
@@ -1052,7 +1053,7 @@ private fun HomeContent(
     }
     val searchChats: () -> Unit = {
         destination = Destination.CHATS
-        if (!sidebarState.expanded) sidebar.toggle()
+        sidebar.setExpanded(true)
         focusSearch++
     }
     // Whether the window shows the chat list and the chat side by side, set where that is decided below.
@@ -1420,6 +1421,10 @@ private fun HomeContent(
             // Only collapsing and expanding the chat list animate; another place applies at once.
             val listShown by animateFloatAsState(if (sidebarState.expanded) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "chat list")
             val windowWidth = maxWidth
+            // Asked as the computer opens and as the window changes, not while the list itself is dragged wider.
+            val computerBot = botComputers.beside?.id
+            val listFits = remember(computerBot, windowWidth) { listFitsBesideComputer(windowWidth, splitWidthsState.widthOf(SplitScreen.BOTS)) }
+            LaunchedEffect(computerBot, listFits) { sidebar.besideComputer(computerBot, listFits) }
             val splitScreen = when (destination) {
                 Destination.CHATS -> SplitScreen.BOTS
                 Destination.SETTINGS -> SplitScreen.SETTINGS
@@ -1468,6 +1473,8 @@ private fun HomeContent(
                         onSelect = {
                             if (it == Destination.SETTINGS && destination != Destination.SETTINGS) settingsModel.openPage(SettingsPage.GENERAL)
                             destination = it
+                            // Bots brings the list back, and never hides it.
+                            if (it == Destination.CHATS) sidebar.setExpanded(true)
                         },
                         usage = usageState,
                         menu = AccountMenuActions(
@@ -1671,7 +1678,7 @@ private fun HomeContent(
                 if (open != null) add(PhonePage(open.key) { Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) { chat(open, false) } })
                 if (questions != null) teamChat?.let { asked -> add(page("team chat ${asked.chat.id}") { TeamChatQuestionsPage(questions, asked, onBack = { teamChat = null }) }) }
                 profileBot?.let { id -> add(page("profile $id") { profile(id, false, Modifier) }) }
-                botComputers.open?.let { bot -> add(page("computer ${bot.id}") { PhoneComputerPage(botComputers, state.list.botRow(bot.id) ?: bot) }) }
+                botComputers.open?.takeUnless { botComputers.full }?.let { bot -> add(page("computer ${bot.id}") { PhoneComputerPage(botComputers, state.list.botRow(bot.id) ?: bot) }) }
                 botArtifacts?.let { id ->
                     add(
                         page("artifacts $id") {

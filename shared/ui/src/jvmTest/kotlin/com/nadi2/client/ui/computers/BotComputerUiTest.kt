@@ -1,10 +1,5 @@
 package com.nadi2.client.ui.computers
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,104 +10,19 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.nadi2.client.data.ServerRoute
-import com.nadi2.client.data.computers.ScreenPageState
-import com.nadi2.client.ui.FakeHome
-import com.nadi2.client.ui.HomeStart
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.waitFor
 import com.nadi2.client.ui.waitGone
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 
 /** A bot's computer beside its chat, over the whole window, and as a page on a phone. */
-@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
-class BotComputerUiTest {
-    @BeforeTest
-    fun setMain() = Dispatchers.setMain(Dispatchers.Unconfined)
-
-    @AfterTest
-    fun resetMain() = Dispatchers.resetMain()
-
-    private val base = "/bots/a/computer"
-
-    /** How the made-up computer stands. */
-    private var state = "running"
-    private var held = false
-    private var asks = false
-    private var more = ""
-
-    private fun status() =
-        """{"botId":"a","computerId":"c1","mode":"dedicated","kind":"k","state":"$state","controlHolder":"${if (held) "user" else "bot"}","controlBotId":null,"takeoverRequested":$asks,"screenAvailable":${state == "running"},"screenWidth":1280,"screenHeight":800,"homeRevision":null,"busyBotName":null,"canUpdate":false,"terminalAvailable":true,"awakeUntil":null$more}"""
-
-    private fun server(without: Set<ServerRoute> = emptySet()) = FakeHome(without).apply {
-        fun on(action: String, change: (String) -> Unit = {}) {
-            answers["$base$action"] = { body ->
-                change(body)
-                200 to status()
-            }
-        }
-        // The bot's profile, which has the way in on a phone.
-        answer(
-            "/bots/a",
-            """{"id":"a","spaceId":"home","name":"Writer","title":"","description":"","instructions":"","color":"#2A92FE","pinned":false,"sectionId":null,"archivedAt":null,"unread":false,
-                "parentBotId":null,"memoryScope":null,"threadId":"t","preview":"","status":"idle","updatedAt":"2026-12-10T08:15:00Z","createdAt":"2026-12-01T08:15:00Z","voiceId":null,"computerMode":"dedicated","canEdit":true,"autoSpeak":false,"notifyOnFinish":true,
-                "modelProvider":null,"modelId":null,"thinkingLevel":null,"teamChatAmbientEnabled":false,"teamChatRules":"","webhookConfigured":false}""",
-        )
-        on("")
-        on("/start") { state = "running" }
-        on("/stop") { state = "stopped" }
-        on("/keep-awake")
-        on("/restart")
-        on("/reset")
-        answer("$base/heartbeat", OK)
-        answers["$base/screen"] = { body -> 200 to """{"url":"https://example.test/novnc/session/${if ("\"viewOnly\":false" in body) "control" else "view"}/1.sealed/vnc.html"}""" }
-        answers["$base/takeover"] = {
-            held = true
-            200 to """{"leaseId":"l1","expiresAt":"2099-01-01T00:00:00.000Z"}"""
-        }
-        answers["$base/release"] = {
-            held = false
-            asks = false
-            200 to OK
-        }
-        answers["$base/disk-warning/dismiss"] = {
-            more = ""
-            200 to OK
-        }
-    }
-
-    private fun FakeHome.openHome(form: Nadi2FormFactor, live: Boolean = true, test: ComposeUiTest.() -> Unit) = open(
-        form,
-        start = HomeStart(chatWithBot = "a", profileOfBot = if (form == Nadi2FormFactor.TOUCH) "a" else null),
-        shown = if (form == Nadi2FormFactor.TOUCH) "Bot’s computer" else "Here is the plan",
-        around = { content ->
-            if (!live) content() else CompositionLocalProvider(
-                LocalScreenDrawing provides { frame, modifier ->
-                    LaunchedEffect(frame) { frame.onSay(ScreenPageState.CONNECTED) }
-                    Box(modifier) { Text(if (frame.control) "screen to use" else "screen to see") }
-                },
-                content = content,
-            )
-        },
-        test = test,
-    )
-
-    private fun ComposeUiTest.openPanel() {
-        waitFor("Bot’s computer")
-        onNodeWithContentDescription("Bot’s computer").performClick()
-        waitFor("Writer’s computer")
-    }
-
+@OptIn(ExperimentalTestApi::class)
+internal class BotComputerUiTest : BotComputerTest() {
     @Test
     fun itsButtonOpensItBesideTheChatAndClosesIt() = server().openHome(Nadi2FormFactor.DESKTOP) {
         openPanel()
@@ -130,7 +40,7 @@ class BotComputerUiTest {
         onNodeWithContentDescription("Full window").performClick()
         waitFor("Beside the chat")
         waitFor("screen to see")
-        assertTrue(shows("Stop"), "Stop has its own button there")
+        assertFalse(shows("Stop"), "Stop is in the menu there too")
         onNodeWithContentDescription("Beside the chat").performClick()
         waitFor("Full window")
         waitFor("screen to see")
@@ -326,18 +236,13 @@ class BotComputerUiTest {
 
     @Test
     fun theCardOfABotThatNeedsThePersonOpensItsComputer() {
-        asks = true
         val server = server()
-        server.answer("/thread", FakeHome.thread("""{"kind":"text","text":"Here is the plan"},{"kind":"computer","text":"Sign in, please.","state":"Needs you"}""").replace("\"activeRuns\":[]", """"activeRuns":[{"id":"r","botId":"a","userId":"me","threadId":"t","taskId":"k","status":"waiting_takeover","trigger":"user","createdAt":"2026-12-24T01:10:00.000Z"}]"""))
+        server.asksInChat()
         server.openHome(Nadi2FormFactor.DESKTOP) {
             waitFor("Take control")
             onNodeWithText("Take control").performClick()
             waitFor("screen to use")
             assertEquals(1, server.sentTo("$base/takeover").size)
         }
-    }
-
-    private companion object {
-        const val OK = """{"ok":true}"""
     }
 }
