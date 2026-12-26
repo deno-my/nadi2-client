@@ -271,7 +271,8 @@ class SessionManager(
 
     /**
      * Goes with every message, so that a bot can ask this device for its calendar or, on a Mac, for one of
-     * its apps; null where the device or the server has none (see [com.nadi2.client.data.computer.ComputerApps]).
+     * its apps; null where the device or the server has none (see
+     * [com.nadi2.client.data.phone.DeviceCalendar] and [com.nadi2.client.data.computer.ComputerApps]).
      */
     @Volatile
     var deviceKey: String? = null

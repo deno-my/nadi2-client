@@ -81,6 +81,38 @@
         }
       }
     },
+    "Record Message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record Message"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rakam Mesej"
+          }
+        }
+      }
+    },
+    "Record a message in ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record a message in ${applicationName}"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rakam mesej dalam ${applicationName}"
+          }
+        }
+      }
+    },
     "Run Routine": {
       "localizations": {
         "en": {

@@ -34,6 +34,8 @@ data class ChatRow(
     val memberLogos: List<Boolean> = emptyList(),
     /** The section of its space the person put the chat in; null when in none. */
     val sectionId: String? = null,
+    /** The bot waits for the person: it asked something, or for a computer to be taken over. Always false for groups. */
+    val waiting: Boolean = false,
 ) {
     enum class Kind { BOT, GROUP }
 
@@ -139,6 +141,7 @@ data class ChatList(val spaces: List<ChatSpace>) {
                         snoozedUntil = bot.snoozedUntil?.let(::parseInstant),
                         logoAvatar = isLogoAvatarSet(bot.avatarSet),
                         sectionId = bot.sectionId,
+                        waiting = bot.status in WAITING_STATUSES,
                     )
                 }
                 val groups = space.groups.map { group ->
@@ -181,6 +184,7 @@ data class ChatList(val spaces: List<ChatSpace>) {
          * waits for the person (`waiting_input`, `waiting_takeover`) is not.
          */
         private val WORKING_STATUSES = setOf("queued", "leased", "running")
+        private val WAITING_STATUSES = setOf("waiting_input", "waiting_takeover")
 
         private val ROW_ORDER = compareByDescending<ChatRow> { it.pinned }
             .thenByDescending { it.updatedAt ?: Instant.DISTANT_PAST }

@@ -206,6 +206,7 @@ import com.nadi2.client.ui.pages.rememberHiddenWebs
 import com.nadi2.client.ui.pages.rememberPagePreviewRenderer
 import com.nadi2.client.ui.photo.BotPhotos
 import com.nadi2.client.ui.photo.LocalBotPhotos
+import com.nadi2.client.ui.phone.PhoneSystemLinks
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_bot_profile
 import com.nadi2.client.ui.resources.home_chats
@@ -1281,6 +1282,13 @@ private fun HomeContent(
     }
     // What the open chat's bot asks of this Mac's own apps.
     ComputerAppRequests(session, store, routes, notifications.appActive, openBot = openChat?.takeIf { it.kind == ChatRow.Kind.BOT && destination == Destination.CHATS })
+    // The phone's widgets, share sheet, live card and calendar, on an iPhone.
+    PhoneSystemLinks(
+        session, store, state.list, routes, drafts, notifications.appActive,
+        openBot = openChat?.takeIf { it.kind == ChatRow.Kind.BOT && destination == Destination.CHATS },
+        onShow = { showCommanded(SearchTarget(it.spaceId.orEmpty(), it.id), it) },
+        onElsewhere = { spaceId, botId -> (spaceId != null && organizations.has(spaceId)).also { if (it) organizations.enter(spaceId!!, SearchTarget(spaceId, botId)) } },
+    )
     // The first things to do in a new account, read again as the person moves about.
     val started = remember(signedIn, account.id) { account.id?.let { GetStarted(preferences, it) { session.appTransport().checklist() } } }
     LaunchedEffect(started, routes, destination, openChat?.key, newBot, profileBot) { if (ServerRoute.CHECKLIST in routes) started?.refresh() }

@@ -4,13 +4,14 @@
 <dict>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
-		<!-- The app's own preferences. -->
+		<!-- The app's own preferences, and what an older version kept for its widgets in the group it shares with them. -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+				<string>1C8F.1</string>
 			</array>
 		</dict>
 		<!-- The age of files in the app's own cache, to delete the oldest first. -->

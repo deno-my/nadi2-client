@@ -182,6 +182,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val vault = FakeVault()
     val apps = FakeApps()
     val voice = FakeVoice()
+    val phone = FakePhone()
     private var managing = FakeSpaces(this)
     /** The groups deleted with a bot, by name. */
     private val removedGroups = ConcurrentHashMap.newKeySet<String>()
@@ -239,8 +240,14 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         }.toString(),
     )
 
+    /** Has the bot of the open chat ask [what] of the phone, as [FakePhone.ask] names it. */
+    suspend fun askPhone(what: String) {
+        phone.ask(what)
+        tell("""{"type":"nativeCalendar"}""")
+    }
+
     /** Tells the lists to load again, as the real server does when a chat is read. */
-    private suspend fun rosterChanged() = tell("""{"type":"roster"}""")
+    suspend fun rosterChanged() = tell("""{"type":"roster"}""")
 
     private suspend fun tell(news: String) {
         for (channel in listening) runCatching {
@@ -277,6 +284,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             computers.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             chatFiles.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             chatFiles.picture(request.url.encodedPath.removePrefix("/api/app/files/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png")) }
+            phone.answer(request.url.encodedPath.removePrefix("/api/app"), bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             voice.answer(request.url.encodedPath.removePrefix("/api/app/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             val space = request.headers["x-nadi2-space-id"]
             val fileId = request.url.encodedPath.removePrefix("/api/app/files/")
@@ -372,7 +380,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 } else {
                     spacesServed.incrementAndGet()
-                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups).let(chatFiles::spaces).let(organization::spaces).let { if (account.unifiedInbox) inOrganizations(it) else if (account.twoOrganizations) ofOrganization(it, second = request.headers["x-nadi2-space-id"].orEmpty() !in listOf("", "personal")) else it }, HttpStatusCode.OK, json)
+                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups).let(chatFiles::spaces).let(organization::spaces).let { if (account.unifiedInbox) inOrganizations(it) else if (account.twoOrganizations) ofOrganization(it, second = request.headers["x-nadi2-space-id"].orEmpty() !in listOf("", "personal")) else it }.let(phone::dressed), HttpStatusCode.OK, json)
                 }
                 "/api/app/models" -> respond(MODELS_JSON, HttpStatusCode.OK, json)
                 "/api/app/models/credentials" -> respond(CREDENTIALS_JSON, HttpStatusCode.OK, json)

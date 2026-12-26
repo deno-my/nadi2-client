@@ -1,6 +1,118 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ bots": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bots"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bot"
+          }
+        }
+      }
+    },
+    "%@ files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ files"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ fail"
+          }
+        }
+      }
+    },
+    "%@ need you": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ need you"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ perlukan anda"
+          }
+        }
+      }
+    },
+    "%@ photos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ photos"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ gambar"
+          }
+        }
+      }
+    },
+    "1 needs you": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 needs you"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 perlukan anda"
+          }
+        }
+      }
+    },
+    "1 photo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 photo"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 gambar"
+          }
+        }
+      }
+    },
+    "Allow the microphone and speech recognition for Nadi Bot in Settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow the microphone and speech recognition for Nadi Bot in Settings."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benarkan mikrofon dan pengecaman pertuturan untuk Nadi Bot dalam Tetapan."
+          }
+        }
+      }
+    },
     "Ask ${bot} ${message}": {
       "localizations": {
         "en": {
@@ -65,6 +177,134 @@
         }
       }
     },
+    "Bots": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batal"
+          }
+        }
+      }
+    },
+    "Cancel Voice Message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel Voice Message"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batalkan Mesej Suara"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutup"
+          }
+        }
+      }
+    },
+    "Comparing three hotels": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparing three hotels"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Membandingkan tiga hotel"
+          }
+        }
+      }
+    },
+    "Couldn't start recording.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't start recording."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rakaman tidak dapat dimulakan."
+          }
+        }
+      }
+    },
+    "Edit the widget": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit the widget"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit widget"
+          }
+        }
+      }
+    },
+    "Edit the widget to choose another bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit the widget to choose another bot"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit widget untuk memilih bot lain"
+          }
+        }
+      }
+    },
     "File": {
       "localizations": {
         "en": {
@@ -93,6 +333,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Biarkan kosong untuk menggunakan chat yang terakhir anda buka."
+          }
+        }
+      }
+    },
+    "Listening": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mendengar"
           }
         }
       }
@@ -129,6 +385,86 @@
         }
       }
     },
+    "Needs you": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs you"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perlukan anda"
+          }
+        }
+      }
+    },
+    "No bots found": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No bots found"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiada bot ditemui"
+          }
+        }
+      }
+    },
+    "Not sent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not sent"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak dihantar"
+          }
+        }
+      }
+    },
+    "Nothing heard.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing heard."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiada apa yang didengar."
+          }
+        }
+      }
+    },
+    "Nothing to share": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to share"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiada apa untuk dikongsi"
+          }
+        }
+      }
+    },
     "Open ${bot}": {
       "localizations": {
         "en": {
@@ -161,6 +497,22 @@
         }
       }
     },
+    "Open Nadi Bot to see your bots": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Nadi Bot to see your bots"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buka Nadi Bot untuk melihat bot anda"
+          }
+        }
+      }
+    },
     "Open a bot's chat in Nadi Bot.": {
       "localizations": {
         "en": {
@@ -173,6 +525,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Buka chat bot dalam Nadi Bot."
+          }
+        }
+      }
+    },
+    "Open chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open chat"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buka chat"
+          }
+        }
+      }
+    },
+    "Record Message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record Message"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rakam Mesej"
+          }
+        }
+      }
+    },
+    "Researcher": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Researcher"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Penyelidik"
           }
         }
       }
@@ -241,6 +641,54 @@
         }
       }
     },
+    "Search bots": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search bots"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cari bot"
+          }
+        }
+      }
+    },
+    "See what your bots are doing, and open a chat.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See what your bots are doing, and open a chat."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lihat apa yang bot anda sedang lakukan, dan buka chat."
+          }
+        }
+      }
+    },
+    "Send": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hantar"
+          }
+        }
+      }
+    },
     "Send ${message} to ${bot}": {
       "localizations": {
         "en": {
@@ -253,6 +701,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hantar ${message} kepada ${bot}"
+          }
+        }
+      }
+    },
+    "Send Voice Message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send Voice Message"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hantar Mesej Suara"
           }
         }
       }
@@ -273,6 +737,230 @@
         }
       }
     },
+    "Sending": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menghantar"
+          }
+        }
+      }
+    },
+    "Share to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share to"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kongsi kepada"
+          }
+        }
+      }
+    },
+    "Snoozed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snoozed"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ditunda"
+          }
+        }
+      }
+    },
+    "Speech recognition isn't available right now.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speech recognition isn't available right now."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pengecaman pertuturan tidak tersedia sekarang."
+          }
+        }
+      }
+    },
+    "Talk, then pause or press again to send it to the bot you talked to last.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Talk, then pause or press again to send it to the bot you talked to last."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bercakap, kemudian berhenti seketika atau tekan sekali lagi untuk menghantarnya kepada bot yang terakhir anda hubungi."
+          }
+        }
+      }
+    },
+    "The chat opens with the files in the message box. Nothing is sent until you press send.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The chat opens with the files in the message box. Nothing is sent until you press send."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat dibuka dengan fail dalam kotak mesej. Tiada apa yang dihantar sehingga anda menekan hantar."
+          }
+        }
+      }
+    },
+    "The chat opens with the photo in the message box. Nothing is sent until you press send.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The chat opens with the photo in the message box. Nothing is sent until you press send."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat dibuka dengan gambar dalam kotak mesej. Tiada apa yang dihantar sehingga anda menekan hantar."
+          }
+        }
+      }
+    },
+    "The chat opens with the photos in the message box. Nothing is sent until you press send.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The chat opens with the photos in the message box. Nothing is sent until you press send."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat dibuka dengan gambar dalam kotak mesej. Tiada apa yang dihantar sehingga anda menekan hantar."
+          }
+        }
+      }
+    },
+    "The chat opens with the text in the message box. Nothing is sent until you press send.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The chat opens with the text in the message box. Nothing is sent until you press send."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat dibuka dengan teks dalam kotak mesej. Tiada apa yang dihantar sehingga anda menekan hantar."
+          }
+        }
+      }
+    },
+    "Three good sources on sleep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Three good sources on sleep"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiga sumber yang baik tentang tidur"
+          }
+        }
+      }
+    },
+    "Travel planner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Travel planner"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perancang perjalanan"
+          }
+        }
+      }
+    },
+    "Turn on Live Activities for Nadi Bot in Settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Live Activities for Nadi Bot in Settings."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidupkan Aktiviti Langsung untuk Nadi Bot dalam Tetapan."
+          }
+        }
+      }
+    },
+    "Unavailable bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable bot"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot tiada"
+          }
+        }
+      }
+    },
+    "Unread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unread"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belum dibaca"
+          }
+        }
+      }
+    },
     "What should it say?": {
       "localizations": {
         "en": {
@@ -285,6 +973,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apakah mesejnya?"
+          }
+        }
+      }
+    },
+    "Working": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sedang bekerja"
+          }
+        }
+      }
+    },
+    "Writer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writer"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Penulis"
+          }
+        }
+      }
+    },
+    "Your thank you note is ready": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your thank you note is ready"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nota terima kasih anda sudah siap"
           }
         }
       }

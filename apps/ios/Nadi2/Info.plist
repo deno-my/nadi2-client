@@ -42,6 +42,22 @@
 	<!-- Asked the first time someone dictates a message. -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Hear what you say when you dictate a message.</string>
+	<!-- Asked the first time someone records a message with Siri, a shortcut or the Action button. The words are recognized on the phone when it can. -->
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Turn what you say to Siri or the Action button into a message for your bot.</string>
+	<!-- Asked the first time someone agrees to what a bot asks of the phone's Calendar or Reminders. -->
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Read and add events when a bot asks for it and you agree.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Read, add and complete reminders when a bot asks for it and you agree.</string>
+	<!-- The live card of the bots at work, and the one of a message being recorded. -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<!-- Keeps a message recording, and then on its way, while another app is in front. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<!-- Asked the first time someone saves a picture from a chat. Only adding is asked for, never reading the library. -->
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save pictures from your chats to Photos.</string>

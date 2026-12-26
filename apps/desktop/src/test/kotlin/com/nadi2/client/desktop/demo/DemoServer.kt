@@ -1,6 +1,7 @@
 package com.nadi2.client.desktop.demo
 
 import com.nadi2.client.desktop.fake.FakeAccount
+import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
@@ -44,6 +45,9 @@ import java.util.concurrent.Executors
  *
  * `alert=help&bot=<id>&space=<id>&title=Writer&body=Which%20one%3F` sends an alert about a chat, and
  * `organizations=true` puts the spaces in two organizations.
+ *
+ * `phone=pictures` serves only the bots of the approved widget pictures, `phone=busy` puts one more of them to work, until `phone=usual`,
+ * and `device=event`, `events` (a month), `day` (one day of events), `reminder` or `reminders` has the bot of the open chat ask that of the phone's Calendar or Reminders.
  *
  * NADI2_DEMO_FILES names a folder whose files Guide sent in its chat, to try opening them.
  *
@@ -101,6 +105,12 @@ private fun change(fake: FakeNadi2Server, exchange: HttpExchange) {
     asked["writes"]?.let { fake.writesBetween = it == "between" }
     asked["ask"]?.let { fake.ask(it, asked["bot"].orEmpty(), asked["routine"]) }
     asked["alert"]?.let { kind -> runBlocking { fake.alert(kind, asked["title"] ?: "Writer", asked["body"] ?: "Done.", asked["bot"].orEmpty(), asked["space"] ?: "personal") } }
+    asked["phone"]?.let {
+        if (it == "usual") fake.phone.bots = null else fake.phone.asPictured()
+        if (it == "busy") fake.phone.bots = fake.phone.bots.orEmpty() + (FakeBots.RESEARCHER to ("running" to "Reading 4 sources"))
+        runBlocking { fake.rosterChanged() }
+    }
+    asked["device"]?.let { runBlocking { fake.askPhone(it) } }
     exchange.sendResponseHeaders(204, -1)
 }
 

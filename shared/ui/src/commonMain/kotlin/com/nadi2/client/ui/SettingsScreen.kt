@@ -82,6 +82,7 @@ import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.offline.OfflineSettings
+import com.nadi2.client.ui.phone.LiveCardSettings
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.home_search
@@ -466,6 +467,7 @@ private fun GeneralSettings(
     ChatSwitches(state, onChatChange, onOpenLinksChange, onShortRepliesChange)
     OfflineSettings()
     NotificationSettings(state, onSoundsChange)
+    LiveCardSettings()
     SecuritySection(account, accountState)
     account.access?.let { AccessSections(it) { account.data?.let { data -> ApiKeysSection(data) } } }
     DeleteSection(account, accountState)
@@ -530,6 +532,7 @@ internal fun PhoneGeneral(state: SettingsUiState, viewModel: SettingsViewModel) 
     ChatSwitches(state, viewModel::setChat, viewModel::setOpenLinks, viewModel::setShortReplies)
     OfflineSettings()
     NotificationSettings(state, viewModel::setSounds)
+    LiveCardSettings()
 }
 
 /** The switches for how chats look and behave. */

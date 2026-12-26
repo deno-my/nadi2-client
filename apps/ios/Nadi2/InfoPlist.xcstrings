@@ -1,6 +1,24 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "NSCalendarsFullAccessUsageDescription" : {
+      "comment" : "Why the app asks for the calendar",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read and add events when a bot asks for it and you agree."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Membaca dan menambah acara apabila bot memintanya dan anda bersetuju."
+          }
+        }
+      }
+    },
     "NSCameraUsageDescription" : {
       "comment" : "Why the app asks for the camera",
       "extractionState" : "manual",
@@ -69,6 +87,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pilih gambar untuk dihantar dalam chat atau digunakan untuk bot."
+          }
+        }
+      }
+    },
+    "NSRemindersFullAccessUsageDescription" : {
+      "comment" : "Why the app asks for reminders",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read, add and complete reminders when a bot asks for it and you agree."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Membaca, menambah dan menyelesaikan peringatan apabila bot memintanya dan anda bersetuju."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "comment" : "Why the app asks for speech recognition",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn what you say to Siri or the Action button into a message for your bot."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menukar apa yang anda katakan kepada Siri atau butang Tindakan menjadi mesej untuk bot anda."
           }
         }
       }
