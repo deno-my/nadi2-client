@@ -253,9 +253,9 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     val position = remember(density, atEnd, clicked) {
         with(density) { PointerMenuPosition(atEnd, clicked, gap = MENU_BUTTON_GAP.roundToPx(), margin = MENU_MARGIN.roundToPx()) }
     }
-    // Level with the first line of the message.
+    // Level with the last line of the message, where whoever has read it is.
     val lineHeight = with(LocalDensity.current) { Nadi2Theme.type.body.lineHeight.toDp() }
-    val moreTop = Nadi2Theme.dimens.bubblePadding.calculateTopPadding() + (lineHeight - Nadi2Layout.controlHeightSm) / 2
+    val underButtons = Nadi2Theme.dimens.bubblePadding.calculateBottomPadding() + (lineHeight - Nadi2Layout.controlHeightSm) / 2
     // The arrow of a swipe comes where the buttons of your own message are.
     val pulled = LocalRowSwipe.current?.pulled == true
     val showsButtons = (hovered || focused || open) && !pulled
@@ -263,7 +263,6 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     val buttons: @Composable () -> Unit = {
         Row(
             Modifier
-                .padding(top = moreTop.coerceAtLeast(0.dp))
                 .alpha(if (showsButtons) 1f else 0f)
                 .onFocusChanged { focused = it.hasFocus },
         ) {
@@ -277,7 +276,7 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
             }
         }
     }
-    BesideBubble(atEnd, moreTop.coerceAtLeast(0.dp), Modifier.hoverable(interaction), buttons, time = if (showsButtons && time != null) ({
+    BesideBubble(atEnd, underButtons.coerceAtLeast(0.dp), Modifier.hoverable(interaction), buttons, time = if (showsButtons && time != null) ({
         Text(time, Modifier.testTag(BUTTONS_TIME_TAG), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.footnote, maxLines = 1, softWrap = false)
     }) else null) {
         Box(width.testTag(BUBBLE_TAG).onGloballyPositioned {
@@ -403,12 +402,14 @@ private fun SelectableBubble(modifier: Modifier, onEnd: () -> Unit, bubble: @Com
 private fun List<AnnotatedString>.asCopied(): String = joinToString("\n") { it.withoutPadding() }
 
 /**
- * The [bubble] with its [buttons] beside it, level with its first line, and the [time] past them.
- * The time has no part in the size of this, so nothing moves when it comes. Where the messages are
- * too narrow for it there, it is under the buttons.
+ * The [bubble] with its [buttons] beside it, [underButtons] over its bottom edge and in the middle of
+ * a bubble of one line, and the [time] past them. The time has no part in the size of this, so nothing
+ * moves when it comes. Where the messages are too narrow for it there, it is over the buttons: that is
+ * beside the bubble too, and never on what follows the message. Beside a bubble too low for both, the
+ * buttons go down to its edge, and the time reaches a few points into the gap over the message.
  */
 @Composable
-private fun BesideBubble(atEnd: Boolean, buttonsTop: Dp, modifier: Modifier, buttons: @Composable () -> Unit, time: (@Composable () -> Unit)?, bubble: @Composable () -> Unit) {
+private fun BesideBubble(atEnd: Boolean, underButtons: Dp, modifier: Modifier, buttons: @Composable () -> Unit, time: (@Composable () -> Unit)?, bubble: @Composable () -> Unit) {
     Layout(content = { Box { bubble() }; Box { buttons() }; time?.let { Box { it() } } }, modifier) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val gap = BUTTONS_GAP.roundToPx()
@@ -416,16 +417,18 @@ private fun BesideBubble(atEnd: Boolean, buttonsTop: Dp, modifier: Modifier, but
         val message = measurables[0].measure(loose.copy(maxWidth = (loose.maxWidth - beside.width - gap).coerceAtLeast(0)))
         val clock = measurables.getOrNull(2)?.measure(Constraints())
         val width = message.width + gap + beside.width
-        layout(width, maxOf(message.height, beside.height)) {
+        val height = maxOf(message.height, beside.height)
+        val timePast = clock != null && loose.maxWidth - width + TIME_OVERHANG.roundToPx() >= gap + clock.width
+        val lowest = height - beside.height
+        val level = maxOf(lowest - underButtons.roundToPx(), lowest / 2)
+        val top = if (clock == null || timePast) level else level.coerceAtLeast(minOf(clock.height, lowest))
+        layout(width, height) {
             message.placeRelative(if (atEnd) beside.width + gap else 0, 0)
-            beside.placeRelative(if (atEnd) 0 else message.width + gap, 0)
-            if (clock != null) {
-                val top = buttonsTop.roundToPx()
-                if (loose.maxWidth - width + TIME_OVERHANG.roundToPx() >= gap + clock.width) {
-                    clock.placeRelative(if (atEnd) -gap - clock.width else width + gap, top + (beside.height - top - clock.height) / 2)
-                } else {
-                    clock.placeRelative(if (atEnd) beside.width - clock.width else width - beside.width, beside.height)
-                }
+            beside.placeRelative(if (atEnd) 0 else message.width + gap, top)
+            when {
+                clock == null -> Unit
+                timePast -> clock.placeRelative(if (atEnd) -gap - clock.width else width + gap, top + (beside.height - clock.height) / 2)
+                else -> clock.placeRelative(if (atEnd) beside.width - clock.width else width - beside.width, top - clock.height)
             }
         }
     }
