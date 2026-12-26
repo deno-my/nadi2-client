@@ -31,7 +31,7 @@ import kotlinx.coroutines.test.setMain
 
 /** The whole app with what the device keeps: read without the server, and the switch and Clear in Settings. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
-class OfflineReadingUiTest {
+class OfflineCacheUiTest {
     private val yesterday = (Clock.System.now() - 1.days).toString()
     private val disk = MemoryOfflineDisk { Clock.System.now().toEpochMilliseconds() }
     private val home = FakeHome().apply {
@@ -67,7 +67,7 @@ class OfflineReadingUiTest {
     fun settingsClearsAndSwitchesOff() {
         fill()
         home.answer("/spaces", FakeHome.spaces(bots = emptyList()))
-        home.open(Nadi2FormFactor.DESKTOP, chat = null, shown = "Offline reading", destination = Destination.SETTINGS, offlineDisk = disk) {
+        home.open(Nadi2FormFactor.DESKTOP, chat = null, shown = "Offline cache", destination = Destination.SETTINGS, offlineDisk = disk) {
             waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("on this device", substring = true)).fetchSemanticsNodes().isNotEmpty() }
             onNodeWithText("Clear kept chats and files").performScrollTo().performClick()
             waitFor("Clear kept chats and files?")
@@ -95,6 +95,6 @@ class OfflineReadingUiTest {
 
     @Test
     fun whereNothingIsKeptSettingsSaysNothingOfIt() = home.open(Nadi2FormFactor.DESKTOP, chat = null, shown = "Preferences", destination = Destination.SETTINGS) {
-        assertFalse(shows("Offline reading"))
+        assertFalse(shows("Offline cache"))
     }
 }

@@ -93,7 +93,7 @@ A feature in files of its own plugs into the home through `Features` (`Features.
 
 Phone haptics go through `LocalHaptics` (`ui.haptics`), not Compose's own local, so the switch in Settings and the app being in front are checked in one place, in dialogs too.
 
-### Where offline reading is kept
+### Where the offline cache is kept
 
 `rememberOfflineDisk` gives each platform's folder, and null on the web, where nothing is kept.
 

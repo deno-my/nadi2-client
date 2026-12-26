@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Reading without a connection, in Settings. Malay is in values-ms. No em dashes or middle dots in copy. -->
 <resources>
-    <string name="offline_section">Offline reading</string>
+    <string name="offline_section">Offline cache</string>
     <string name="offline_keep">Keep chats on this device</string>
     <string name="offline_footer">Keeps the last 30 days of your chats and the files you open, up to 500 MB. Passwords and keys that Nadi Bot recognises are left out. Turning this off deletes what is kept here.</string>
     <string name="offline_clear">Clear kept chats and files</string>

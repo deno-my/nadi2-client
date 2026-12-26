@@ -46,7 +46,7 @@ internal fun offlineShots(
 
     val open = { scene: ImageComposeScene, say: (String, String) -> String ->
         if (phone) scene.press(say("General", "Umum"))
-        scene.reveal(say("Offline reading", "Bacaan luar talian"))
+        scene.reveal(say("Offline cache", "Cache luar talian"))
     }
     val clear = { say: (String, String) -> String -> say("Clear kept chats and files", "Kosongkan chat dan fail yang disimpan") }
     picture("1-settings", first = true, destination = Destination.SETTINGS) { scene, _, say -> open(scene, say) }
