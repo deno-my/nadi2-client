@@ -209,6 +209,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The empty space between the newest message and the message box is smaller. The line that says what a bot is doing stands nearer to both, and still nothing moves as it comes and goes.
 - On a Mac the chat is as wide as on the web: up to 960 points for the messages and the message box, instead of 720. A long message stops at 624, so its lines stay easy to read.
 - In the chat list, a bot at work says "Working…", with dots.
+- On a computer, Reply, "..." and the time stand beside the bottom of a message instead of its top, so they are near where you finish reading a long one.
 - A bot's question and a request for permission are easier to read: the words under the title are as large and as dark as the rest, and on a Mac the whole card is larger. A letter stays beside the first line of an option that takes more than one.
 - The row under an open chat goes away while a bot writes its reply, avatar included, as on the web, and comes back when the bot turns to another step. A model request that is being retried, or that waits for a usage limit, still shows. The chat does not jump: at the end you stay at the end, and further up you keep your place.
 - The row under an open chat says what the bot is doing, as on the web: its own words, such as "Searching the web: injury news", the routine it runs, its last step, or "Thinking". A model request that is being retried, or that waits for a usage limit, is told of first. The chat list still says "Working…".

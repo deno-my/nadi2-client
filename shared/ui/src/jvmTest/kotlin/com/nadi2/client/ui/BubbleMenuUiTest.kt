@@ -5,7 +5,6 @@ package com.nadi2.client.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -15,6 +14,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
@@ -28,6 +28,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -201,7 +202,7 @@ class BubbleMenuUiTest {
     /** A message of each side in a window that has no room beside a long one, [from] the top. */
     private fun ComposeUiTest.showLong(atEnd: Boolean, from: Dp = 100.dp) = setContent {
         Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
-            Box(Modifier.fillMaxWidth().padding(top = from).then(if (atEnd) Modifier.padding(end = 300.dp) else Modifier.padding(start = 300.dp))) {
+            Box(Modifier.fillMaxSize().padding(top = from).then(if (atEnd) Modifier.padding(end = 300.dp) else Modifier.padding(start = 300.dp))) {
                 if (atEnd) UserBubble(long, BubbleColors(Color.Black, Color.White), copyText = long) else BotBubble(copyText = long) { MarkdownContent(long) }
             }
         }
@@ -235,7 +236,7 @@ class BubbleMenuUiTest {
     @Test
     fun nearTheBottomTheMenuOpensAboveItsButton() {
         for (atEnd in listOf(false, true)) runComposeUiTest {
-            showLong(atEnd, from = 740.dp)
+            showLong(atEnd, from = 640.dp)
             val button = openFromTheButton()
             val menu = menu()
             assertEquals(button.top - 2.dp, menu.bottom)
@@ -316,14 +317,65 @@ class BubbleMenuUiTest {
         copyFromTheMenu(message)
     }
 
+    private fun ComposeUiTest.showOne(atEnd: Boolean, words: String) = show(Nadi2FormFactor.DESKTOP) {
+        CompositionLocalProvider(LocalOnQuote provides {}) {
+            if (atEnd) UserBubble(words, BubbleColors(Color.Black, Color.White), copyText = words) else BotBubble(copyText = words) { MarkdownContent(words) }
+        }
+    }
+
+    /** Level with the last line, as far over the bubble's bottom edge as they once were under its top one. */
     @Test
-    fun aComputerMoreButtonSitsBesideTheFirstLine() = runComposeUiTest {
-        show(Nadi2FormFactor.DESKTOP) { BotBubble(copyText = message) { MarkdownContent(message) } }
-        val button = onNodeWithContentDescription("Message options")
-        button.assertWidthIsEqualTo(28.dp).assertHeightIsEqualTo(28.dp)
-        val bounds = button.getUnclippedBoundsInRoot()
-        val line = onNodeWithText("First line").getUnclippedBoundsInRoot()
-        assertEquals((line.top + line.bottom) / 2, (bounds.top + bounds.bottom) / 2)
+    fun aComputersButtonsStandAtTheBottomOfALongMessage() {
+        for (atEnd in listOf(false, true)) runComposeUiTest {
+            showOne(atEnd, long)
+            val bubble = onNodeWithTag(BUBBLE_TAG).getUnclippedBoundsInRoot()
+            assertTrue(bubble.height > 60.dp, "$bubble")
+            for (label in listOf("Reply", "Message options")) {
+                val button = onNodeWithContentDescription(label).assertWidthIsEqualTo(28.dp).assertHeightIsEqualTo(28.dp).getUnclippedBoundsInRoot()
+                assertEquals(7.dp, bubble.bottom - button.bottom, "$label, own $atEnd")
+            }
+        }
+    }
+
+    @Test
+    fun besideOneLineTheButtonsStandInTheMiddle() {
+        for (atEnd in listOf(false, true)) runComposeUiTest {
+            showOne(atEnd, "One line")
+            val bubble = onNodeWithTag(BUBBLE_TAG).getUnclippedBoundsInRoot()
+            val button = onNodeWithContentDescription("Message options").getUnclippedBoundsInRoot()
+            assertEquals((bubble.top + bubble.bottom) / 2, (button.top + button.bottom) / 2, "own $atEnd")
+            assertTrue(button.top >= bubble.top && button.bottom <= bubble.bottom)
+        }
+    }
+
+    /** The way from anywhere in a message to its buttons is over the message or the gap beside it. */
+    @Test
+    fun thePointerReachesTheButtonsWithoutLosingThem() {
+        for (atEnd in listOf(false, true)) runComposeUiTest {
+            showOne(atEnd, long)
+            val bubble = onNodeWithTag(BUBBLE_TAG)
+            val at = bubble.getUnclippedBoundsInRoot()
+            val more = onNodeWithContentDescription("Message options").getUnclippedBoundsInRoot()
+            val end = Offset(((more.left + more.right) / 2 - at.left).value, ((more.top + more.bottom) / 2 - at.top).value)
+            for (start in listOf(Offset(at.width.value / 2, 4f), Offset(if (atEnd) 2f else at.width.value - 2f, 4f))) for (step in 0..20) {
+                bubble.performMouseInput { moveTo((start + (end - start) * (step / 20f)) * density) }
+                waitForIdle()
+                assertTrue(buttonsShow(), "own $atEnd, step $step from $start")
+            }
+        }
+    }
+
+    /** Told by the pixels of the "...", as hidden buttons are there too, for the keyboard. */
+    private fun ComposeUiTest.buttonsShow(): Boolean {
+        val pixels = onNodeWithContentDescription("Message options").captureToImage().toPixelMap()
+        val corner = pixels[0, 0]
+        return (0 until pixels.width).any { x -> (0 until pixels.height).any { y -> pixels[x, y] != corner } }
+    }
+
+    @Test
+    fun theButtonsAreHiddenWithoutThePointer() = runComposeUiTest {
+        showOne(atEnd = false, long)
+        assertTrue(!buttonsShow())
     }
 
     /** Reply is on the left of the menu's button on both sides, as large, and shows with it. */

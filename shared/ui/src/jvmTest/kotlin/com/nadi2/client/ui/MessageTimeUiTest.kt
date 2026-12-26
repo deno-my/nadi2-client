@@ -104,7 +104,7 @@ class MessageTimeUiTest {
     }
 
     @Test
-    fun theTimeIsPastTheButtonsWhereThereIsRoomAndElseUnderThem() {
+    fun theTimeIsPastTheButtonsWhereThereIsRoomAndElseOverThem() {
         for (width in listOf(1_000.dp, 390.dp)) runComposeUiTest {
             show(width)
             for ((text, mine) in listOf("Old one" to true, "Old two" to false)) {
@@ -113,13 +113,13 @@ class MessageTimeUiTest {
                 waitForIdle()
                 val at = message.getUnclippedBoundsInRoot()
                 val clock = time().getUnclippedBoundsInRoot()
-                val reply = buttons("Reply").minBy { kotlin.math.abs((it.top - at.top).value) }
+                val reply = buttons("Reply").minBy { kotlin.math.abs((it.bottom - at.bottom).value) }
                 val more = buttons("Message options").minBy { kotlin.math.abs((it.top - reply.top).value) }
                 if (width > 390.dp) {
                     assertEquals((reply.top + reply.bottom).value / 2, (clock.top + clock.bottom).value / 2, 1f)
                     assertTrue(if (mine) clock.right <= reply.left else clock.left >= more.right, "$text: $clock beside $reply")
-                } else if (!mine) {
-                    assertTrue(clock.top >= reply.bottom, "$text: $clock under $reply")
+                } else {
+                    assertTrue(clock.bottom <= reply.top, "$text: $clock over $reply")
                 }
             }
         }
