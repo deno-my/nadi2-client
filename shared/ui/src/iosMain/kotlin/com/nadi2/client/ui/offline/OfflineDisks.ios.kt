@@ -61,7 +61,7 @@ internal class IosOfflineDisk(private val root: String) : OfflineDisk {
         )
     }
 
-    override fun has(path: String): Boolean = files.fileExistsAtPath(at(path))
+    override fun has(path: String): Boolean = files.attributesOfItemAtPath(at(path), null)?.let { it[NSFileType] != NSFileTypeDirectory } == true
 
     override fun read(path: String): ByteArray? {
         val data = NSData.dataWithContentsOfFile(at(path)) ?: return null
