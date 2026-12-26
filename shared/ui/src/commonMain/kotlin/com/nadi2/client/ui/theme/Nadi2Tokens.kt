@@ -81,6 +81,9 @@ data class Nadi2Colors(
     val unread: Color,
     /** Working dot on a busy bot's avatar: the one green. */
     val workingDot: Color,
+    /** The star of the computer bots use by default: its inside and its outline, the web app's yellows. */
+    val defaultStar: Color,
+    val defaultStarEdge: Color,
     /** The scrim behind menus, sheets and dialogs. */
     val overlay: Color,
     /** A saved page's icon tile: fill, edge and the lines drawn on its preview. */
@@ -137,6 +140,8 @@ val LightColors = Nadi2Colors(
     statusWorking = tokenColor("#0C64C1"),
     unread = tokenColor("#006CEB"),
     workingDot = tokenColor("#3FA266"),
+    defaultStar = tokenColor("#FDC700"),
+    defaultStarEdge = tokenColor("#F0B100"),
     overlay = tokenColor("rgba(0, 0, 0, 0.19)"),
     pageTile = tokenColor("#ECECEE"),
     pageTileEdge = tokenColor("#DADADD"),
@@ -190,6 +195,8 @@ val DarkColors = Nadi2Colors(
     statusWorking = tokenColor("#459FFE"),
     unread = tokenColor("#006CEB"),
     workingDot = tokenColor("#3FA266"),
+    defaultStar = tokenColor("#FDC700"),
+    defaultStarEdge = tokenColor("#F0B100"),
     overlay = tokenColor("rgba(0, 0, 0, 0.28)"),
     pageTile = tokenColor("#343434"),
     pageTileEdge = tokenColor("#414141"),

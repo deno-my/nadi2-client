@@ -21,6 +21,7 @@
     <string name="devices_n_never">%1$d tidak</string>
     <string name="devices_more">Lagi untuk %1$s</string>
     <string name="devices_make_default">Jadikan lalai</string>
+    <string name="devices_make_default_named">Jadikan %1$s lalai</string>
     <string name="devices_remove_menu">Buang…</string>
     <string name="devices_remove">Buang komputer ini</string>
     <string name="devices_remove_browser">Buang pelayar ini</string>

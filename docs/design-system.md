@@ -58,6 +58,7 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | warning | `#885A07` | `#DB941E` |
 | unread dot | `#006CEB` | `#006CEB` |
 | working dot | `#3FA266` | `#3FA266` |
+| default star / edge | `#FDC700` / `#F0B100` | `#FDC700` / `#F0B100` |
 | overlay | `rgba(0,0,0,0.19)` | `rgba(0,0,0,0.28)` |
 | page tile / edge / line | `#ECECEE` / `#DADADD` / `#A1A1A6` | `#343434` / `#414141` / `#626262` |
 

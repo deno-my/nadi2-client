@@ -28,6 +28,10 @@ class FakeComputers {
     @Volatile
     var picture: String? = null
 
+    /** A third computer, so that the default is beside one that is online and one that is not. */
+    @Volatile
+    var threeDevices = false
+
     @Volatile
     private var held = false
 
@@ -40,6 +44,7 @@ class FakeComputers {
         diskFull = null
         awakeUntil = null
         held = false
+        threeDevices = false
         access.clear()
         access += mapOf(FakeBots.RESEARCHER to "ask", FakeBots.WRITER to "never")
     }
@@ -50,7 +55,7 @@ class FakeComputers {
         val computer = path.substringAfter("bots/", "").substringAfter("/computer", "-")
         return when {
             path.startsWith("bots/") && computer != "-" -> onComputer(computer.removePrefix("/"), body)
-            path == "devices" -> DEVICES
+            path == "devices" -> if (threeDevices) DEVICES.replaceFirst("}],", "},$THIRD_DEVICE],") else DEVICES
             path.startsWith("devices/") && path.endsWith("/bots") -> if (post) {
                 val (bot, mode) = listOf("botId", "mode").map { Regex("\"$it\":\"([^\"]+)\"").find(body)!!.groupValues[1] }
                 access[bot] = mode
@@ -101,6 +106,8 @@ class FakeComputers {
         private const val DEVICES = """{"devices":[{"deviceId":"d1","name":"Aina’s MacBook Pro","platform":"darwin","connected":true,"bound":true,"preferred":true,"needsUpdate":false},
             {"deviceId":"d2","name":"Studio Mac mini","platform":"darwin","connected":false,"bound":true,"preferred":false,"needsUpdate":false}],
             "phones":[{"deviceId":"p1","name":"Aina’s iPhone"}],"browsers":[{"deviceId":"w1","name":"Chrome on MacBook Pro"}]}"""
+
+        private const val THIRD_DEVICE = """{"deviceId":"d3","name":"Office iMac","platform":"darwin","connected":true,"bound":true,"preferred":false,"needsUpdate":false}"""
 
         private const val PRICING = """"pricing":{},"enabledSizes":["s","m","l"]"""
 

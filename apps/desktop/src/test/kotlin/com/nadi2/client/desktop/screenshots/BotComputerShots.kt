@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.renderComposeScene
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -129,15 +130,21 @@ internal fun botComputerShots(
     }
 
     // 2. Settings, Computers
-    fun settings(name: String, first: Boolean = false, interact: (ImageComposeScene, (String, String) -> String) -> Unit = { _, _ -> }) = picture(name, first, working = false, start = HomeStart(), destination = Destination.SETTINGS) { scene, say ->
+    fun settings(name: String, first: Boolean = false, setup: () -> Unit = {}, interact: (ImageComposeScene, (String, String) -> String) -> Unit = { _, _ -> }) = picture(name, first, working = false, setup = setup, start = HomeStart(), destination = Destination.SETTINGS) { scene, say ->
         scene.press(say("Computers", "Komputer"))
         scene.settle(millis = 700)
         interact(scene, say)
     }
     settings("2a-settings-computers", first = true)
     if (!phone) settings("2a2-settings-computers-end") { scene, _ -> scene.reveal("Your computers") }
+    val three = { server.computers.threeDevices = true }
+    settings("2g-settings-default-star", first = true, setup = three) { scene, say -> scene.reveal(say("Your computers", "Komputer anda")) }
+    if (!phone) settings("2h-settings-make-default", first = true, setup = three) { scene, say ->
+        scene.reveal(say("Your computers", "Komputer anda"))
+        scene.pointAtNamed(say("Make default Office iMac", "Jadikan Office iMac lalai"))
+    }
     val access = { scene: ImageComposeScene, say: (String, String) -> String -> if (phone) scene.press("Aina’s MacBook Pro") else scene.pressNth(say("Bot access", "Akses bot"), 0) }
-    settings("2b-settings-bot-access", first = true, access)
+    settings("2b-settings-bot-access", first = true, interact = access)
     settings("2c-settings-bot-access-changed") { scene, say ->
         access(scene, say)
         scene.press("Always ask")
@@ -178,6 +185,13 @@ private fun ImageComposeScene.pressNth(text: String, index: Int) {
     nodes().filter { n -> SemanticsActions.OnClick in n.config && (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == text } }[index]
         .config[SemanticsActions.OnClick].action?.invoke()
     settle(millis = 700)
+}
+
+/** Rests the pointer on the button whose name for screen readers is [name], until its tooltip shows. */
+private fun ImageComposeScene.pointAtNamed(name: String) {
+    val at = nodes().last { n -> name in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.boundsInRoot.center
+    sendPointerEvent(PointerEventType.Move, at)
+    settle(millis = 1_200)
 }
 
 /** What the server's picture of the screen shows. */

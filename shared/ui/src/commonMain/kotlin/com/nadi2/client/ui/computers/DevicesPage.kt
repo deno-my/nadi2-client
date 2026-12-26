@@ -32,7 +32,9 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +55,8 @@ import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.DropdownChoice
+import com.nadi2.client.ui.components.HoverLabel
+import com.nadi2.client.ui.components.HoverLabelPlace
 import com.nadi2.client.ui.components.LocalMenuHost
 import com.nadi2.client.ui.components.MenuItem
 import com.nadi2.client.ui.components.MenuRequest
@@ -132,6 +136,7 @@ import com.nadi2.client.ui.resources.devices_failed_default
 import com.nadi2.client.ui.resources.devices_failed_remove
 import com.nadi2.client.ui.resources.devices_load_failed
 import com.nadi2.client.ui.resources.devices_make_default
+import com.nadi2.client.ui.resources.devices_make_default_named
 import com.nadi2.client.ui.resources.devices_more
 import com.nadi2.client.ui.resources.devices_n_ask
 import com.nadi2.client.ui.resources.devices_n_never
@@ -209,10 +214,20 @@ private fun DeviceRow(device: PairedDevice, state: ComputersState, actions: Devi
         warning = if (device.needsUpdate) stringResource(Res.string.devices_needs_update) else null,
         onClick = if (desktop) null else ({ actions.onOpen(device) }),
     ) {
-        if (!desktop) return@ListRow Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, Nadi2Theme.colors.faintForeground)
+        if (!desktop) {
+            if (device.isDefault) DefaultStar()
+            return@ListRow Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, Nadi2Theme.colors.faintForeground)
+        }
         if (computer && actions.canSetBots) Nadi2Button(stringResource(Res.string.devices_access), { actions.onOpen(device) }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
         val makeDefault = stringResource(Res.string.devices_make_default)
         val remove = stringResource(Res.string.devices_remove_menu)
+        if (device.isDefault) HoverLabel(stringResource(Res.string.devices_default), HoverLabelPlace.BELOW) { DefaultStar(Modifier.size(28.dp)) }
+        else if (computer) HoverLabel(makeDefault, HoverLabelPlace.BELOW) {
+            Nadi2IconButton(
+                Nadi2Icons.Star, stringResource(Res.string.devices_make_default_named, device.name), { actions.onDefault(device) },
+                tint = Nadi2Theme.colors.mutedForeground, iconSize = 16.dp, size = 28.dp, square = true, enabled = !state.busy,
+            )
+        }
         RowMenu(
             device.name,
             listOfNotNull(
@@ -220,6 +235,22 @@ private fun DeviceRow(device: PairedDevice, state: ComputersState, actions: Devi
                 MenuItem(remove, Nadi2Icons.Trash2, destructive = true, startsGroup = computer && !device.isDefault) { actions.onRemove(device) },
             ),
         )
+    }
+}
+
+/** Marks the computer bots use when none is named. It only shows that; nothing happens on a press. */
+@Composable
+private fun DefaultStar(modifier: Modifier = Modifier) {
+    val label = stringResource(Res.string.devices_default)
+    Box(
+        modifier.semantics {
+            contentDescription = label
+            role = Role.Image
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        Nadi2Icon(Nadi2Icons.StarFill, 16.dp, Nadi2Theme.colors.defaultStar)
+        Nadi2Icon(Nadi2Icons.Star, 16.dp, Nadi2Theme.colors.defaultStarEdge)
     }
 }
 

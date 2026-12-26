@@ -21,6 +21,7 @@
     <string name="devices_n_never">%1$d never</string>
     <string name="devices_more">More for %1$s</string>
     <string name="devices_make_default">Make default</string>
+    <string name="devices_make_default_named">Make default %1$s</string>
     <string name="devices_remove_menu">Remove…</string>
     <string name="devices_remove">Remove this computer</string>
     <string name="devices_remove_browser">Remove this browser</string>

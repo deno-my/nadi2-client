@@ -1318,9 +1318,17 @@ object Nadi2Icons {
             "M20.054 15.987H3.946",
         )
     }
+
+    val Star: ImageVector by lazy { lucide("Star", STAR) }
+
+    /** The inside of [Star] without its outline, to lay under it in another colour. */
+    val StarFill: ImageVector by lazy { lucide("StarFill", STAR, filled = true) }
 }
 
-private fun lucide(name: String, vararg paths: String): ImageVector {
+private const val STAR =
+    "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"
+
+private fun lucide(name: String, vararg paths: String, filled: Boolean = false): ImageVector {
     val builder = ImageVector.Builder(
         name = name,
         defaultWidth = 24.dp,
@@ -1331,7 +1339,8 @@ private fun lucide(name: String, vararg paths: String): ImageVector {
     for (d in paths) {
         builder.addPath(
             pathData = addPathNodes(d),
-            stroke = SolidColor(Color.Black),
+            fill = if (filled) SolidColor(Color.Black) else null,
+            stroke = if (filled) null else SolidColor(Color.Black),
             strokeLineWidth = ICON_STROKE,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round,
