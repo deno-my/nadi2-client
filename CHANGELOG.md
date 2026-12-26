@@ -210,6 +210,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On a Mac, the chat list makes room while a bot's computer is open beside the chat, unless the window is wide enough for all three, and comes back when it closes. The sidebar button, its shortcut, search, a new bot and the Bots icon bring it back before that. The Bots icon now always shows the chat list.
 - On a Mac, Take control in a chat opens the bot's computer over the whole window at once. Closing it, Skip or I'm done leads back to what was there before.
 - The empty space between the newest message and the message box is smaller. The line that says what a bot is doing stands nearer to both, and still nothing moves as it comes and goes.
+- On a Mac, each section in the Settings menu has an icon before its name, the same as on the web.
 - On a Mac the chat is as wide as on the web: up to 960 points for the messages and the message box, instead of 720. A long message stops at 624, so its lines stay easy to read.
 - In the chat list, a bot at work says "Working…", with dots.
 - On a computer, Reply, "..." and the time stand beside the bottom of a message instead of its top, so they are near where you finish reading a long one.

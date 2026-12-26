@@ -614,6 +614,15 @@ object Nadi2Icons {
         )
     }
 
+    val Import: ImageVector by lazy {
+        lucide(
+            "Import",
+            "M12 3v12",
+            "m8 11 4 4 4-4",
+            "M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4",
+        )
+    }
+
     val Inbox: ImageVector by lazy {
         lucide(
             "Inbox",
@@ -950,6 +959,16 @@ object Nadi2Icons {
         )
     }
 
+    val ScrollText: ImageVector by lazy {
+        lucide(
+            "ScrollText",
+            "M15 12h-5",
+            "M15 8h-5",
+            "M19 17V5a2 2 0 0 0-2-2H4",
+            "M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3",
+        )
+    }
+
     val Search: ImageVector by lazy {
         lucide(
             "Search",
@@ -1271,6 +1290,15 @@ object Nadi2Icons {
 
     val Cloud: ImageVector by lazy {
         lucide("Cloud", "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z")
+    }
+
+    val CloudDownload: ImageVector by lazy {
+        lucide(
+            "CloudDownload",
+            "M12 13v8l-4-4",
+            "m12 21 4-4",
+            "M4.393 15.269A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.436 8.284",
+        )
     }
 
     val HardDrive: ImageVector by lazy {
