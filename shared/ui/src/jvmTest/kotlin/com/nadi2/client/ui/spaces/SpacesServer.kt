@@ -58,7 +58,7 @@ internal class SpacesServer(vararg start: Pair<String, String>) {
     /** The first space is the person's own, which stays; "work" has two bots. */
     private fun list(): String {
         val each = spaces.withIndex().joinToString(",") { (i, space) ->
-            """{"id":"${space.first}","name":"${space.second}","isDefault":${i == 0},"hasContent":true,"canRename":${space.first !in joined},"canDelete":${i > 0},"botCount":${if (space.first == "work") 2 else 0},
+            """{"id":"${space.first}","name":"${space.second}","isDefault":${i == 0},"hasContent":true,"canRename":${space.first !in joined},"canDelete":${i > 0 && space.first !in joined},"botCount":${if (space.first == "work") 2 else 0},
                 "bots":[],"groups":[],"externalConversations":[],"botSections":[]}"""
         }
         return """{"current":{"id":"${spaces[0].first}","name":"${spaces[0].second}","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[$each]}"""

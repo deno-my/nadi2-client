@@ -104,6 +104,8 @@ sealed interface MessagePart {
         val newInstructions: String? = null,
         /** Why it asks although the person has an allowing rule for it, as the server names the reason. */
         val existingRule: String? = null,
+        /** An email to addresses the bot has not written to before; [detail] is its subject and text. */
+        val email: EmailAsk? = null,
     ) : MessagePart
 
     /**

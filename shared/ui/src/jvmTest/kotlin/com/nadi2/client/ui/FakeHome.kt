@@ -2,6 +2,7 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -81,8 +82,8 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         }
     }
 
-    /** Opens the app, and the chat of [chat] in it. [shown] is a text to wait for. */
-    fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, offlineDisk: OfflineDisk? = null, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+    /** Opens the app, and the chat of [chat] in it. [shown] is a text to wait for, [offlineDisk] is what the device keeps, and [around] goes around the home. */
+    fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, start: HomeStart = HomeStart(chatWithBot = chat), offlineDisk: OfflineDisk? = null, around: @Composable (@Composable () -> Unit) -> Unit = { it() }, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
         val config = Nadi2Config("https://example.test")
         val tokens = SessionTokenStore(InMemorySecureStore())
         session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
@@ -94,7 +95,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = form, reduceMotion = true) {
                 Box(if (form == Nadi2FormFactor.DESKTOP) Modifier.requiredSize(1000.dp, 700.dp) else Modifier.requiredSize(390.dp, 700.dp)) {
-                    HomeScreen(session, signedIn, initialDestination = destination, start = HomeStart(chatWithBot = chat), offlineDisk = offlineDisk)
+                    around { HomeScreen(session, signedIn, initialDestination = destination, start = start, offlineDisk = offlineDisk) }
                 }
             }
         }

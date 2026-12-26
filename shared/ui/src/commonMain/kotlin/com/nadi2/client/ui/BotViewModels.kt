@@ -19,6 +19,7 @@ import com.nadi2.client.data.bots.InstructionVersion
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChange
 import com.nadi2.client.data.bots.NewBot
+import com.nadi2.client.data.bots.OwnersComputerTools
 import com.nadi2.client.data.bots.SwitchChange
 import com.nadi2.client.data.bots.ToolsChange
 import com.nadi2.client.data.bots.isBotPhoto
@@ -228,8 +229,8 @@ class BotProfileViewModel(
     }
 
     /** Turns a switch at once; one that is not saved goes back, and leaves what else changed meanwhile. */
-    fun setSwitch(switch: BotSwitch, on: Boolean) = settle(
-        { it.with(switch, on) }, saved = { settings, answer -> settings.with(switch, answer.isOn(switch) ?: on) }, back = { it.with(switch, !on) },
+    fun setSwitch(switch: BotSwitch, on: Boolean, onSaved: () -> Unit = {}) = settle(
+        { it.with(switch, on) }, onSaved = onSaved, saved = { settings, answer -> settings.with(switch, answer.isOn(switch) ?: on) }, back = { it.with(switch, !on) },
     ) { repository.setSwitch(botId, SwitchChange(switch, on)) }
 
     /** Gives each member a chat of their own with the bot, or one that all share. */
@@ -246,8 +247,13 @@ class BotProfileViewModel(
     ) { repository.update(botId, BotChanges(privateChats = on)) }
 
     /** Turns a tool on or off. What the list held when it was last read goes with it, so a change made elsewhere is not lost. */
-    fun setTool(name: String, on: Boolean) {
-        fun List<String>.changed(on: Boolean) = if (on) this - name else this + (listOf(name) - toSet())
+    fun setTool(name: String, on: Boolean) = setTools(listOf(name), on)
+
+    /** The tools for the person's own computers go on and off together. */
+    fun setOwnersComputer(on: Boolean) = setTools(OwnersComputerTools, on)
+
+    private fun setTools(names: List<String>, on: Boolean) {
+        fun List<String>.changed(on: Boolean) = if (on) this - names.toSet() else this + (names - toSet())
         settle(
             { it.copy(disabledBuiltinTools = it.disabledBuiltinTools.orEmpty().changed(on)) },
             saved = { settings, answer -> settings.copy(disabledBuiltinTools = settings.disabledBuiltinTools).also { toolsSaved = answer.disabledBuiltinTools ?: toolsSaved } },
@@ -256,7 +262,7 @@ class BotProfileViewModel(
             suspend fun save() = repository.update(botId, BotChanges(tools = ToolsChange(toolsSaved.changed(on), expected = toolsSaved)))
             val first = save()
             val now = if ((first as? Nadi2Result.Failure)?.error?.isConflict == true) repository.profile(botId).getOrNull() else null
-            // Changed elsewhere meanwhile: this one tool goes on top of what the list holds now.
+            // Changed elsewhere meanwhile: this change goes on top of what the list holds now.
             if (now == null) first else {
                 toolsSaved = now.settings.disabledBuiltinTools.orEmpty()
                 save().also { if (it is Nadi2Result.Success) settings { shown -> shown.copy(disabledBuiltinTools = toolsSaved.changed(on)) } }
@@ -270,7 +276,7 @@ class BotProfileViewModel(
     /** The saves of the switches, one after another, so an answer never tells of the one before. */
     private val switching = Mutex()
 
-    private fun settle(change: (BotSettings) -> BotSettings, saved: (BotSettings, BotSettings) -> BotSettings, back: (BotSettings) -> BotSettings, save: suspend () -> Nadi2Result<BotProfile>) {
+    private fun settle(change: (BotSettings) -> BotSettings, saved: (BotSettings, BotSettings) -> BotSettings, back: (BotSettings) -> BotSettings, onSaved: () -> Unit = {}, save: suspend () -> Nadi2Result<BotProfile>) {
         settings(change)
         mutableState.update { it.copy(notice = null) }
         scope.launch {
@@ -279,6 +285,7 @@ class BotProfileViewModel(
                     is Nadi2Result.Success -> {
                         settings { saved(it, result.value.settings) }
                         mutableState.update { it.copy(savedChanges = it.savedChanges + 1) }
+                        onSaved()
                     }
                     is Nadi2Result.Failure -> {
                         settings(back)

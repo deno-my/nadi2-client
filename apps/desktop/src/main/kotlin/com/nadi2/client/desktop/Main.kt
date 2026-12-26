@@ -1,5 +1,6 @@
 package com.nadi2.client.desktop
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.nadi2.client.computer.host.MacBotComputer
@@ -30,6 +31,7 @@ import com.nadi2.client.ui.Nadi2App
 import com.nadi2.client.ui.Nadi2Environment
 import com.nadi2.client.ui.PlanSale
 import com.nadi2.client.ui.signin.DesktopSocialSignIn
+import com.nadi2.client.ui.speech.LocalSystemSpeech
 import java.awt.Desktop
 import java.net.URI
 
@@ -88,14 +90,17 @@ fun main() {
 
     window.listen()
     val icon = menuBarIcon()
+    val speech = macSpeech()
     application {
         window.onQuit = ::exitApplication
         window.Content(AppInfo.NAME) {
-            Nadi2App(environment, menu = {
-                AppMenuBar(commands, window, updates)
-                val count by unreadCount.collectAsState()
-                MacMenuBarIcon(icon, shell, count, commands, window)
-            })
+            CompositionLocalProvider(LocalSystemSpeech provides speech) {
+                Nadi2App(environment, menu = {
+                    AppMenuBar(commands, window, updates)
+                    val count by unreadCount.collectAsState()
+                    MacMenuBarIcon(icon, shell, count, commands, window)
+                })
+            }
         }
     }
 }

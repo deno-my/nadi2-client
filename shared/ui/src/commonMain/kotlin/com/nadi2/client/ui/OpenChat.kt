@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.core.getOrNull
+import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.auth.SessionManager
@@ -65,6 +66,8 @@ import com.nadi2.client.ui.cards.OpenHelper
 import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.offline.LocalOfflineFill
 import com.nadi2.client.ui.offline.LocalOfflineStore
+import com.nadi2.client.ui.computers.ComputerPane
+import com.nadi2.client.ui.computers.LocalBotComputers
 import com.nadi2.client.ui.pages.ChatPagePreviews
 import com.nadi2.client.ui.pages.ChatWidthBesidePage
 import com.nadi2.client.ui.pages.LocalAllPagePreviews
@@ -77,6 +80,7 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_model
 import com.nadi2.client.ui.speech.Dictation
 import com.nadi2.client.ui.speech.LocalSpeechSpeed
+import com.nadi2.client.ui.speech.LocalSystemSpeech
 import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.speech.ReadAloud
 import com.nadi2.client.ui.speech.ReadNewReplies
@@ -199,11 +203,26 @@ internal fun OpenChat(
         if (readAloud != null && botId != null && bots != null && readOnlyBanner == null) {
             ReadNewReplies(store.state, readAloud, botId, { dictation?.active == true }) { bots.profile(botId).getOrNull()?.settings?.autoSpeak == true }
         }
-        val sideOpen = sideChats?.open
         var openHelper by remember { mutableStateOf<OpenHelper?>(null) }
+        // The computer of the chat's bot, which opens in the same place as a page.
+        val computers = LocalBotComputers.current?.takeIf { row.kind == ChatRow.Kind.BOT && readOnlyBanner == null }
+        val wideNow by rememberUpdatedState(wide)
+        DisposableEffect(computers, store) {
+            computers?.chat = row.id to store
+            onDispose { computers?.chatLeft(row, store, wideNow) }
+        }
+        val computerOpen = computers?.open?.id == row.id
+        LaunchedEffect(computerOpen, wide) {
+            if (computerOpen && wide) {
+                sideChats?.close()
+                openHelper = null
+            }
+        }
+        val sideOpen = sideChats?.open
         LaunchedEffect(sideOpen?.id, wide) {
             if (sideOpen != null && wide) {
                 pages?.close()
+                computers?.close()
                 openHelper = null
                 onSideChat()
             }
@@ -211,6 +230,7 @@ internal fun OpenChat(
         LaunchedEffect(openHelper, wide) {
             if (openHelper != null && wide) {
                 pages?.close()
+                computers?.close()
                 sideChats?.close()
                 onSideChat()
             }
@@ -258,7 +278,8 @@ internal fun OpenChat(
                 val pageBeside = wide && pages?.request != null
                 val sideBeside = wide && !pageBeside && sideOpen != null
                 val helperBeside = wide && !pageBeside && !sideBeside && helper != null
-                val beside = pageBeside || sideBeside || helperBeside
+                val computerBeside = wide && !pageBeside && !sideBeside && !helperBeside && computerOpen
+                val beside = pageBeside || sideBeside || helperBeside || computerBeside
                 val fits = maxWidth >= ChatWidthBesidePage + PageMinWidth
                 val place = remember(row, store, features) { if (readOnlyBanner != null || features.isEmpty()) null else ChatPlace(row, store, features) }
                 val main: @Composable () -> Unit = {
@@ -301,11 +322,12 @@ internal fun OpenChat(
                 if (wide) {
                     Row(Modifier.fillMaxSize()) {
                         // On a computer the window's top strip shows the chat's name.
-                        Box(if (pageBeside && fits) Modifier.width(ChatWidthBesidePage) else Modifier.weight(1f)) { main() }
+                        Box(if ((pageBeside || computerBeside) && fits) Modifier.width(ChatWidthBesidePage) else Modifier.weight(1f)) { main() }
                         if (beside && fits) {
                             Box(Modifier.width(Nadi2Layout.hairline).fillMaxHeight().background(Nadi2Theme.colors.paneDivider))
                             if (sideBeside) Box(Modifier.width(ChatWidthBesidePage)) { sideChat(sideOpen!!, true) }
                             else if (helperBeside) Box(Modifier.width(ChatWidthBesidePage)) { helperPane(helper!!, openHelper!!) }
+                            else if (computerBeside) { if (computers.full) Spacer(Modifier.weight(1f)) else ComputerPane(computers, row, Modifier.weight(1f)) }
                             else if (!pages!!.fullSize) NoticedPage(pages, Modifier.weight(1f))
                             else Spacer(Modifier.weight(1f))
                         }
@@ -313,6 +335,7 @@ internal fun OpenChat(
                     // With no room beside the chat, the page or side chat covers it.
                     if (sideBeside && !fits) sideChat(sideOpen!!, false)
                     if (helperBeside && !fits) helperPane(helper!!, openHelper!!)
+                    if (computerBeside && !fits && !computers.full) ComputerPane(computers, row)
                     if (pageBeside && !fits && !pages!!.fullSize) NoticedPage(pages, Modifier.fillMaxSize())
                 } else {
                     PhonePages(
@@ -428,18 +451,20 @@ private fun WithBotModels(
     )
 }
 
-/** Types what the person says in the chat, where the server transcribes and this device records. */
+/** Types what the person says in the chat, where the system writes it down, or the server does and this device records. */
 @Composable
 private fun rememberDictation(session: SessionManager, routes: Set<ServerRoute>, scope: CoroutineScope, row: ChatRow): Dictation? {
-    if (!recordingAvailable || ServerRoute.TRANSCRIBE !in routes) return null
+    val speech = LocalSystemSpeech.current
+    val transcribes = recordingAvailable && ServerRoute.TRANSCRIBE in routes
+    if (speech == null && !transcribes) return null
     val language by rememberUpdatedState(LocalAppLanguage.current)
     val recorder = LocalVoiceRecorder.current
-    val dictation = remember(row.key) {
+    val dictation = remember(row.key, transcribes, speech) {
         val transport = session.appTransport { row.spaceId }
         val voice = VoiceApi(transport)
         Dictation(
-            scope, ready = { voice.settings().map { it.transcribe } }, consent = { session.consent.check(transport, row.spaceId, "POST", "/voice/transcribe", JsonObject(emptyMap())) },
-            transcribe = { voice.transcribe(it, language.substringBefore('-')) }, recorder,
+            scope, ready = { if (transcribes) voice.settings().map { it.transcribe } else Nadi2Result.Success(false) }, consent = { session.consent.check(transport, row.spaceId, "POST", "/voice/transcribe", JsonObject(emptyMap())) },
+            transcribe = { voice.transcribe(it, language.substringBefore('-')) }, recorder, speech, { language },
         )
     }
     DisposableEffect(dictation) { onDispose { dictation.leave() } }

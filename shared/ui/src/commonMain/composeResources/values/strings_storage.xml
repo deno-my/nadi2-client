@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings, Cloud storage. Malay is in values-ms. -->
+<resources>
+    <string name="storage_in_use">%1$s in use</string>
+    <string name="storage_files">Files</string>
+    <string name="storage_computers">Computers</string>
+    <string name="storage_computer">Computer</string>
+    <string name="storage_total">Total</string>
+    <string name="storage_bot">Bot</string>
+    <plurals name="storage_files_count">
+        <item quantity="one">%1$s, %2$s file</item>
+        <item quantity="other">%1$s, %2$s files</item>
+    </plurals>
+    <plurals name="storage_computers_count">
+        <item quantity="one">%1$s, %2$d computer</item>
+        <item quantity="other">%1$s, %2$d computers</item>
+    </plurals>
+    <string name="storage_footer">Files update right away. Computers update when they save.</string>
+    <string name="storage_by_bot">By bot</string>
+    <string name="storage_by_bot_footer">Bots marked Shared use the Team Computer, which is counted once, below.</string>
+    <string name="storage_shared">Shared</string>
+    <string name="storage_none">None</string>
+    <string name="storage_on_team">Uses the Team Computer</string>
+    <string name="storage_split">%1$s files, %2$s computer</string>
+    <string name="storage_people">Uploaded by people</string>
+    <string name="storage_deleted_bots">Deleted bots</string>
+    <string name="storage_not_measured">Not measured yet</string>
+    <string name="storage_and_space">%1$s, %2$s</string>
+    <string name="storage_computers_footer">The size of the last saved copy. What changes on a running computer shows after it saves.</string>
+    <string name="storage_computer_of">%1$s's computer</string>
+    <string name="storage_computer_for">%1$s's computer for %2$s</string>
+    <string name="storage_computer_unnamed">A bot's computer</string>
+    <string name="storage_saved">Saved %1$s</string>
+    <string name="storage_not_saved">Not saved yet</string>
+    <string name="storage_largest">Largest files</string>
+    <string name="storage_private_file">Private file</string>
+    <string name="storage_page_image">Image in %1$s</string>
+    <string name="storage_page_image_unnamed">Image in a page</string>
+    <string name="storage_artifacts">Manage in Artifacts</string>
+    <string name="storage_empty">Nothing is stored yet</string>
+    <string name="storage_failed">Could not load cloud storage</string>
+</resources>

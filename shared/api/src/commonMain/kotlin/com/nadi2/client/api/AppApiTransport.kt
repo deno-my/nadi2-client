@@ -139,6 +139,8 @@ class AppApiTransport(
     private val baseUrl: String = config.appApiUrl,
     /** Sent with every request: in the address of a GET and in a JSON body. */
     private val always: List<Pair<String, String>> = emptyList(),
+    /** Sent in the JSON body of a request to the path named, besides [always]. Read on every request. */
+    private val alsoTo: (path: String) -> List<Pair<String, String>> = { emptyList() },
     /** Runs before a request with a JSON body is sent. What it answers is the request's error, and nothing is sent. */
     private val before: (suspend AppApiTransport.(method: String, path: String, body: JsonObject) -> Nadi2Error?)? = null,
 ) {
@@ -168,9 +170,10 @@ class AppApiTransport(
         this.method = HttpMethod.parse(method)
         target(path, query)
         contentType(ContentType.Application.Json)
+        val added = always + alsoTo(path)
         setBody(
-            if (always.isEmpty()) Nadi2Json.encodeToString(bodySerializer, body)
-            else JsonObject((Nadi2Json.encodeToJsonElement(bodySerializer, body) as JsonObject) + always.map { (name, value) -> name to JsonPrimitive(value) }).toString(),
+            if (added.isEmpty()) Nadi2Json.encodeToString(bodySerializer, body)
+            else JsonObject((Nadi2Json.encodeToJsonElement(bodySerializer, body) as JsonObject) + added.map { (name, value) -> name to JsonPrimitive(value) }).toString(),
         )
     }
 
@@ -341,6 +344,25 @@ class AppApiTransport(
         throw e
     } catch (e: Exception) {
         Nadi2Result.Failure(Nadi2Error.Network(e.message ?: e::class.simpleName ?: "Network error"))
+    }
+
+    /**
+     * The status a GET of [url] answers, or null when it could not be asked. It is for an address that
+     * carries its own permission, such as a live screen's: nothing of the session goes with it, no
+     * redirect is followed, and no error tells of the address.
+     */
+    suspend fun statusOf(url: String): Int? {
+        val asks = client.config { followRedirects = false }
+        return try {
+            asks.prepareRequest(url) { method = HttpMethod.Get }.execute { it.status.value }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } finally {
+            // The engine is the transport's own and stays.
+            asks.close()
+        }
     }
 
     fun close() = client.close()

@@ -55,15 +55,19 @@ The Compose desktop plugin has no separate debug bundle id, so `apps/desktop/bui
 
 - The paid plans on iPhone are the App Store subscriptions `com.nadi2.app.sub.monthly` and `com.nadi2.app.sub.yearly`. The app shows the price the store gives.
 
-### The computer helper
+### The programs in Contents/Helpers
 
 The Mac app holds a second program, `Contents/Helpers/nadi2-computer-helper`, built from `shared/computer/helper`. So every `createDistributable` and `package*` on a Mac needs [Rust](https://rustup.rs) 1.95 or later, for the kind of Mac the JDK is for.
 
-The packager signs only the Java runtime and the app. The build then signs the helper with the same certificate, with the hardened runtime and no entitlements, and signs the app again, as its signature covers the helper. A build without a certificate does the same with a signature that names nobody. Before a release is notarized, check that both name the same team:
+Two more are built from `shared/computer/mac` and need Swift, from Xcode or its Command Line Tools: `nadi2-mac-apps` reaches the Mac's own apps for bots, and `nadi2-speech` its speech recognition for dictation.
+
+The packager signs only the Java runtime and the app. The build then signs each program with the same certificate and the hardened runtime, and signs the app again, as its signature covers them. The computer helper gets no entitlements; the other two get those in `apps/desktop/helpers`. macOS asks in the app's name, so the app has the same ones in `entitlements.plist`, and the reasons it shows are `macReasons` in `apps/desktop/build.gradle.kts`, in English and Malay. The English ones are also in each program's `Info.plist`: change both. A build without a certificate does the same with a signature that names nobody. Before a release is notarized, check that all name the same team:
 
 ```sh
 codesign --verify --strict --deep "Nadi Bot.app"
-codesign -dvv "Nadi Bot.app/Contents/Helpers/nadi2-computer-helper" 2>&1 | grep -E "Authority|Team|flags"
+for program in nadi2-computer-helper nadi2-mac-apps nadi2-speech; do
+  codesign -dvv "Nadi Bot.app/Contents/Helpers/$program" 2>&1 | grep -E "Authority|Team|flags"
+done
 ```
 
 macOS gives Screen Recording and Accessibility to the app, by its signature. An app signed by another team, or not at all, asks for them again. The licences of the helper's crates are in `Contents/Resources/computer-helper-notices.txt`, written by the build.

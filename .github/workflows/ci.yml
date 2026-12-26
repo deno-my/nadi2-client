@@ -48,10 +48,14 @@ jobs:
           cargo clippy --locked --all-targets --features demo -- -D warnings
           cargo test --locked --features demo
 
-      # On the helper's made-up desktop, so no screen, mouse or keyboard is touched.
+      - name: Build the programs for the Mac's own apps and speech
+        run: ./gradlew :shared:computer:buildMacPrograms :shared:computer:buildMacAppsDemo
+
+      # On the helper's made-up desktop and made-up apps, so no screen, mouse, keyboard or data is touched.
       - name: Test what bots can do on this computer
         env:
           NADI2_HELPER_DEMO: ${{ github.workspace }}/shared/computer/helper/target/debug/nadi2-computer-helper
+          NADI2_MAC_APPS_DEMO: ${{ github.workspace }}/shared/computer/build/mac-demo/nadi2-mac-apps
         run: ./gradlew :shared:computer:test
 
       - name: Build the macOS desktop app

@@ -162,6 +162,20 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun shortRepliesAreSavedByThemselvesAndGoBackWhenRefused() = runTest {
+        val saved = mutableListOf<AccountChat>()
+        val vm = model(loadAccount = { AINA.copy(chat = AccountChat(sounds = true, shortReplies = false)) }, saveChat = { saved += it; saved.size == 1 })
+        runCurrent()
+        vm.setShortReplies(true)
+        runCurrent()
+        assertEquals(AccountChat(sounds = true, shortReplies = true), vm.state.value.account.chat)
+        vm.setShortReplies(false)
+        runCurrent()
+        assertEquals(listOf(AccountChat(shortReplies = true), AccountChat(shortReplies = false)), saved)
+        assertEquals(true, vm.state.value.account.chat?.shortReplies)
+    }
+
+    @Test
     fun aSwitchChangedWhileTheAccountIsReadStays() = runTest {
         val me = CompletableDeferred<Account?>()
         val vm = model(loadAccount = { me.await() })

@@ -20,6 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AppApiFilesTest {
@@ -59,6 +60,26 @@ class AppApiFilesTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun aStatusIsAskedWithoutTheSessionAndWithoutFollowing() = runTest {
+        val seen = mutableListOf<HttpRequestData>()
+        val transport = transport { request ->
+            seen += request
+            when (request.url.encodedPath) {
+                "/there" -> respond("", HttpStatusCode.NoContent)
+                "/moved" -> respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://example.test/there"))
+                else -> error("no connection")
+            }
+        }
+        assertEquals(204, transport.statusOf("https://example.test/there"))
+        assertEquals(302, transport.statusOf("https://example.test/moved"))
+        assertNull(transport.statusOf("https://example.test/gone"))
+        assertEquals(3, seen.size)
+        assertTrue(seen.none { HttpHeaders.Authorization in it.headers || HttpHeaders.Cookie in it.headers })
+        // The transport itself still works after it.
+        assertEquals(204, transport.statusOf("https://example.test/there"))
     }
 
     @Test

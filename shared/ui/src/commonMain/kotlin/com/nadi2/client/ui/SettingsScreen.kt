@@ -107,6 +107,7 @@ import com.nadi2.client.ui.resources.settings_open_links_detail
 import com.nadi2.client.ui.resources.settings_preferences
 import com.nadi2.client.ui.resources.settings_saved_account
 import com.nadi2.client.ui.resources.settings_sections
+import com.nadi2.client.ui.resources.settings_short_replies
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_computer
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_device
@@ -218,6 +219,7 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, onClose: () -> Unit
             onChatChange = viewModel::setChat,
             onSoundsChange = viewModel::setSounds,
             onOpenLinksChange = viewModel::setOpenLinks,
+            onShortRepliesChange = viewModel::setShortReplies,
             onDensityChange = viewModel::setDensity,
             onUnifiedInboxChange = viewModel::setUnifiedInbox,
             onCustomStyle = viewModel::makeCustomStyle,
@@ -271,6 +273,7 @@ fun SettingsContent(
     onChatChange: (ChatChoices) -> Unit = {},
     onSoundsChange: (Boolean) -> Unit = {},
     onOpenLinksChange: (Boolean) -> Unit = {},
+    onShortRepliesChange: (Boolean) -> Unit = {},
     onDensityChange: (ListDensity) -> Unit = {},
     onUnifiedInboxChange: (Boolean) -> Unit = {},
     onCustomStyle: () -> Unit = {},
@@ -282,7 +285,7 @@ fun SettingsContent(
     val sharingTitle = stringResource(Res.string.sharing_title)
     val sharing = account.sharing?.takeIf { accountState.step == AccountStep.Sharing }?.let { SettingsPages(sharingTitle, AccountStep.Sharing, { account.close() }) { AiSharingPage(it) } }
     when (val shown = state.shownPage) {
-        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> if (sharing != null) ownPages(sharing) else DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onOpenLinksChange, onDensityChange, onUnifiedInboxChange, onCustomStyle) }
+        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> if (sharing != null) ownPages(sharing) else DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onOpenLinksChange, onShortRepliesChange, onDensityChange, onUnifiedInboxChange, onCustomStyle) }
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
         // A place of its own here, outside Settings.
@@ -429,6 +432,7 @@ private fun GeneralSettings(
     onChatChange: (ChatChoices) -> Unit,
     onSoundsChange: (Boolean) -> Unit,
     onOpenLinksChange: (Boolean) -> Unit,
+    onShortRepliesChange: (Boolean) -> Unit,
     onDensityChange: (ListDensity) -> Unit,
     onUnifiedInboxChange: (Boolean) -> Unit,
     onCustomStyle: () -> Unit,
@@ -459,7 +463,7 @@ private fun GeneralSettings(
         if (state.styleFailed) ErrorLine(stringResource(Res.string.settings_style_failed), Modifier.padding(top = Nadi2Spacing.sm))
     }
     InboxSettings(state, onUnifiedInboxChange)
-    ChatSwitches(state.chat, state.chatFailed || state.linksFailed, onChatChange, state.account.chat?.openLinks, onOpenLinksChange)
+    ChatSwitches(state, onChatChange, onOpenLinksChange, onShortRepliesChange)
     OfflineSettings()
     NotificationSettings(state, onSoundsChange)
     SecuritySection(account, accountState)
@@ -523,14 +527,17 @@ internal fun PhoneGeneral(state: SettingsUiState, viewModel: SettingsViewModel) 
         SettingsSection(null) { row(haptics, trailing = SettingsTrailing.Switch(state.haptics, viewModel::setHaptics)) }
     }
     InboxSettings(state, viewModel::setUnifiedInbox)
-    ChatSwitches(state.chat, state.chatFailed || state.linksFailed, viewModel::setChat, state.account.chat?.openLinks, viewModel::setOpenLinks)
+    ChatSwitches(state, viewModel::setChat, viewModel::setOpenLinks, viewModel::setShortReplies)
     OfflineSettings()
     NotificationSettings(state, viewModel::setSounds)
 }
 
 /** The switches for how chats look and behave. */
 @Composable
-private fun ChatSwitches(chat: ChatChoices, failed: Boolean, onChange: (ChatChoices) -> Unit, openLinks: Boolean?, onOpenLinks: (Boolean) -> Unit) {
+private fun ChatSwitches(state: SettingsUiState, onChange: (ChatChoices) -> Unit, onOpenLinks: (Boolean) -> Unit, onShortReplies: (Boolean) -> Unit) {
+    val chat = state.chat
+    val openLinks = state.account.chat?.openLinks
+    val shortReplies = state.account.chat?.shortReplies
     val desktop = Nadi2Theme.isDesktop
     val enter = stringResource(Res.string.settings_chat_enter)
     val picker = stringResource(Res.string.settings_chat_model_picker)
@@ -539,6 +546,7 @@ private fun ChatSwitches(chat: ChatChoices, failed: Boolean, onChange: (ChatChoi
     val images = stringResource(Res.string.settings_chat_web_images)
     val links = stringResource(Res.string.settings_open_links)
     val linksDetail = stringResource(Res.string.settings_open_links_detail)
+    val short = stringResource(Res.string.settings_short_replies)
     Column {
         SettingsSection(stringResource(Res.string.settings_chat)) {
             row(enter, trailing = SettingsTrailing.Switch(chat.enterSends ?: desktop) { onChange(chat.copy(enterSends = it)) })
@@ -547,8 +555,9 @@ private fun ChatSwitches(chat: ChatChoices, failed: Boolean, onChange: (ChatChoi
             row(tools, trailing = SettingsTrailing.Switch(chat.toolActivity) { onChange(chat.copy(toolActivity = it)) })
             row(images, trailing = SettingsTrailing.Switch(chat.webImages) { onChange(chat.copy(webImages = it)) })
             if (openLinks != null) row(links, subtitle = linksDetail, trailing = SettingsTrailing.Switch(openLinks, onOpenLinks))
+            if (shortReplies != null) row(short, trailing = SettingsTrailing.Switch(shortReplies, onShortReplies))
         }
-        if (failed) SwitchFailed()
+        if (state.chatFailed || state.linksFailed) SwitchFailed()
     }
 }
 

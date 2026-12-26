@@ -223,8 +223,12 @@ fun describe(mimeType: String, size: Long?, image: Boolean, labels: AttachmentLa
 fun formatSize(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"
     bytes < 1024 * 1024 -> "${(bytes + 512) / 1024} KB"
-    else -> {
-        val tenths = (bytes * 10 + 512 * 1024) / (1024 * 1024)
-        if (tenths % 10 == 0L) "${tenths / 10} MB" else "${tenths / 10}.${tenths % 10} MB"
-    }
+    bytes < 1024L * 1024 * 1024 -> "${tenths(bytes, 1024 * 1024)} MB"
+    else -> "${tenths(bytes, 1024 * 1024 * 1024)} GB"
+}
+
+/** How many times [unit] goes into [bytes], with one decimal when it is not whole. */
+private fun tenths(bytes: Long, unit: Long): String {
+    val tenths = (bytes * 10 + unit / 2) / unit
+    return if (tenths % 10 == 0L) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}"
 }

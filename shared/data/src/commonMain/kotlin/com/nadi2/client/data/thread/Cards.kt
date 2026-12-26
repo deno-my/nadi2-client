@@ -279,7 +279,30 @@ internal fun askPart(o: JsonObject): MessagePart.Ask? {
         anySite = approval && ANSWER_ALWAYS in ids && o.bool("anySite"),
         newInstructions = instructions?.str("after"),
         existingRule = (o["existingRule"] as? JsonPrimitive)?.contentOrNull,
+        email = if (approval) emailOf(o, detail) else null,
     )
+}
+
+/** Who an email goes to, and what it says. */
+data class EmailAsk(
+    val to: List<String>,
+    val cc: List<String>,
+    /** The addresses the question is about. */
+    val new: Set<String>,
+    val subject: String,
+    val body: String,
+)
+
+private fun emailOf(o: JsonObject, detail: String?): EmailAsk? {
+    val envelope = o["emailEnvelope"] as? JsonObject ?: return null
+    fun strings(from: JsonObject, key: String) = (from[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+    val to = strings(envelope, "to")
+    val cc = strings(envelope, "cc")
+    if (to.isEmpty() && cc.isEmpty()) return null
+    // The subject comes first, apart from the text by an empty line.
+    val text = detail.orEmpty()
+    val apart = text.indexOf("\n\n")
+    return EmailAsk(to, cc, strings(o, "emailRecipients").toSet(), if (apart < 0) "" else text.substring(0, apart), if (apart < 0) text else text.substring(apart + 2))
 }
 
 private fun receiptOf(r: JsonObject): AskReceipt {

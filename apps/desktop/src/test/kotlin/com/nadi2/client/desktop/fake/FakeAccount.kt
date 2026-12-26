@@ -125,7 +125,7 @@ class FakeAccount(
     private fun planJson() = planWithCredit ?:
         """{"access":${plan != "none"},"state":"$plan","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":$needsModel,"storePurchasesEnabled":true}"""
 
-    private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","image":${image?.let { "\"$it\"" }},"spaceId":"personal","chatPreferences":{"notificationSounds":true,"unifiedInbox":$unifiedInbox,"openLinksWithoutPrompt":false},
+    private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","image":${image?.let { "\"$it\"" }},"spaceId":"personal","chatPreferences":{"notificationSounds":true,"unifiedInbox":$unifiedInbox,"openLinksWithoutPrompt":false,"shortReplies":true},
         "needsModel":$needsModel,"needsSignupSurvey":$needsSurvey,"modelCreditsEnabled":$credits,"timezone":${timeZone?.let { "\"$it\"" }},
         "ticketBoardEnabled":false,"canChooseHostComputer":false,"sandboxProvider":"none",
         "avatarStyle":"organic","billingEnabled":$billing,"defaultProvider":"anthropic","defaultModel":"claude-sonnet-5-5"}"""

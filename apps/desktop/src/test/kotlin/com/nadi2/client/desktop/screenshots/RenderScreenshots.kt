@@ -136,7 +136,11 @@ import com.nadi2.client.ui.components.WindowChrome
 import com.nadi2.client.ui.haptics.Haptics
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.pages.LocalHiddenWebs
+import com.nadi2.client.ui.speech.HeardSpeech
+import com.nadi2.client.ui.speech.LocalSystemSpeech
 import com.nadi2.client.ui.speech.LocalVoiceRecorder
+import com.nadi2.client.ui.speech.SpeechProblem
+import com.nadi2.client.ui.speech.SystemSpeech
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -154,6 +158,7 @@ import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.Deferred
 import java.util.Locale
 
 /**
@@ -556,8 +561,27 @@ fun main(args: Array<String>) {
             offlineShots(server, phone, dark, home = { start, destination, disk -> Home(destination, start = start, offlineDisk = disk) }) { one ->
                 shot(one.name, ready = { server.spacesServed.get() > 0 }, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
             }
+            botComputerShots(server, phone, dark, home = { start, destination ->
+                if (phone) Home(destination, start = start) else WithComputer(remember { readyComputer() }) { Home(destination, start = start) }
+            }) { one ->
+                shot(one.name, ready = { server.spacesServed.get() > 0 }, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
+            }
+            spaceOrganizationShots(server, phone, dark, home = { start, destination ->
+                if (phone) Home(destination, start = start) else WithComputer(remember { readyComputer() }) { Home(destination, start = start) }
+            }) { one ->
+                shot(one.name, ready = { server.spacesServed.get() > 0 }, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
+            }
             if (!phone) computerShots { screen, malay, computer, interact ->
                 shot(screen, ready = inSettings, interact = interact) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
+            }
+            if (!phone) macAppsShots { screen, malay, computer, interact ->
+                shot(screen, ready = inSettings, setup = { server.computers.shown = true }, interact = interact) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
+            }
+            if (!phone) appQuestionShots { screen, malay, computer ->
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = ASKING_CHAT.json() }, interact = { it.settle(millis = 1_200) }) {
+                    val asked: @Composable () -> Unit = { WithComputer(computer) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } }
+                    if (malay) InMalay(asked) else asked()
+                }
             }
             if (!phone) botAsksShots { screen, name, malay, interact ->
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
@@ -773,16 +797,20 @@ fun main(args: Array<String>) {
                 it.settle(millis = 1_000)
                 it.pressNamed("More")
             }
-            fun dictateShot(screen: String, allowed: Boolean = true, interact: (ImageComposeScene) -> Unit = {}) =
-                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = wideTable.json() }, interact = { scene ->
+            fun dictateShot(screen: String, allowed: Boolean = true, system: SystemSpeech? = null, transcribes: Boolean = true, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
+                    server.thread = wideTable.json()
+                    server.voice.transcribes = transcribes
+                }, interact = { scene ->
                     scene.typeInto("", "Tell Aina that")
                     scene.pressNamed("Dictate")
                     scene.settle(millis = 900)
                     interact(scene)
-                }) { CompositionLocalProvider(LocalVoiceRecorder provides remember { FakeRecorder(allowed) }) { Home(HomeStart(chatWithBot = wideTable.bot)) } }
+                }) { CompositionLocalProvider(LocalVoiceRecorder provides remember { FakeRecorder(allowed) }, LocalSystemSpeech provides system) { Home(HomeStart(chatWithBot = wideTable.bot)) } }
             dictateShot("6g-dictate")
             dictateShot("6g-dictate-writing") { it.pressNamed("Stop dictating") }
             dictateShot("6g-dictate-refused", allowed = false)
+            if (!phone) dictateShot("6g-dictate-speech-refused", system = RefusedSpeech, transcribes = false)
             chatShot("6f-sharing-ask", wideTable, setup = { server.voice.asks = true }) { scene ->
                 scene.typeInto("", "Is there an earlier ferry?")
                 scene.pressNamed("Send")
@@ -1384,6 +1412,12 @@ private fun Home(start: HomeStart, commands: AppCommands = AppCommands()) = Home
 private val linkCommands = AppCommands()
 
 /** [content] in Malay; the pictures after it are in English again. */
+/** A Mac whose person does not let the app use speech recognition. */
+private object RefusedSpeech : SystemSpeech {
+    override val settings = "settings:speech"
+    override suspend fun listen(language: String, stop: Deferred<Unit>, onLevel: (Float) -> Unit) = HeardSpeech("", SpeechProblem.SPEECH_REFUSED)
+}
+
 @Composable
 private fun InMalay(content: @Composable () -> Unit) {
     val before = remember { Locale.getDefault() }

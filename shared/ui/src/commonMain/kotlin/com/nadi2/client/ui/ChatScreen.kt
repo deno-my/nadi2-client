@@ -184,6 +184,7 @@ import com.nadi2.client.ui.resources.dictate_not_allowed
 import com.nadi2.client.ui.resources.dictate_nothing
 import com.nadi2.client.ui.resources.dictate_open_settings
 import com.nadi2.client.ui.resources.dictate_open_voice
+import com.nadi2.client.ui.resources.dictate_speech_refused
 import com.nadi2.client.ui.resources.dictate_timed_out
 import com.nadi2.client.ui.resources.home_back_unread
 import com.nadi2.client.ui.resources.pins_gone
@@ -203,6 +204,7 @@ import com.nadi2.client.ui.resources.viewer_you
 import com.nadi2.client.ui.speech.Dictation
 import com.nadi2.client.ui.speech.DictationProblem
 import com.nadi2.client.ui.speech.LocalReadAloud
+import com.nadi2.client.ui.speech.LocalSystemSpeech
 import com.nadi2.client.ui.speech.ReadAloud
 import com.nadi2.client.ui.speech.ReadAloudProblem
 import com.nadi2.client.ui.speech.microphoneSettings
@@ -1033,13 +1035,16 @@ private fun DictationProblems(dictation: Dictation, onVoiceSettings: (() -> Unit
     val browser = LocalUriHandler.current
     val problem = dictation.problem ?: return
     val settings = microphoneSettings
+    val speechSettings = LocalSystemSpeech.current?.settings
     val (text, action, open) = when {
         problem == DictationProblem.NoVoice && onVoiceSettings != null -> Triple(Res.string.dictate_no_voice, Res.string.dictate_open_voice, onVoiceSettings)
         problem == DictationProblem.NotAllowed && settings != null -> Triple(Res.string.dictate_not_allowed, Res.string.dictate_open_settings, { runCatching { browser.openUri(settings) }; Unit })
+        problem == DictationProblem.SpeechNotAllowed && speechSettings != null -> Triple(Res.string.dictate_speech_refused, Res.string.dictate_open_settings, { runCatching { browser.openUri(speechSettings) }; Unit })
         else -> {
             val why = when (problem) {
                 DictationProblem.NoVoice -> stringResource(Res.string.dictate_no_voice)
                 DictationProblem.NotAllowed -> stringResource(Res.string.dictate_not_allowed)
+                DictationProblem.SpeechNotAllowed -> stringResource(Res.string.dictate_speech_refused)
                 DictationProblem.NoMicrophone -> stringResource(Res.string.dictate_no_microphone)
                 DictationProblem.NothingHeard -> stringResource(Res.string.dictate_nothing)
                 is DictationProblem.Refused -> when ((problem.error as? Nadi2Error.Http)?.code) {

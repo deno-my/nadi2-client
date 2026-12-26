@@ -1,5 +1,6 @@
 package com.nadi2.client.computer.host
 
+import com.nadi2.client.computer.apps.AppReply
 import com.nadi2.client.computer.helper.HelperBackend
 import com.nadi2.client.computer.helper.fakeHelper
 import com.nadi2.client.core.Nadi2Config
@@ -74,6 +75,8 @@ class MacBotComputerTest {
     }
     private val permissions = Permissions()
     private val helpers = CopyOnWriteArrayList<HelperBackend>()
+    private val toldApps = CopyOnWriteArrayList<String>()
+    private var botAccess = """[{"botId":"allowed","mode":"allow"},{"botId":"never","mode":"never"}]"""
     private val opened = CopyOnWriteArrayList<String>()
     private val asked = CopyOnWriteArrayList<Pair<String, JsonObject>>()
     private var userId = "user-1"
@@ -99,6 +102,7 @@ class MacBotComputerTest {
         when {
             !signInWorks || !pairingIsAllowed && path == "/api/app/devices/pair" -> respond("""{"defined":false,"code":"UNAUTHORIZED","status":401,"message":"No"}""", HttpStatusCode.Unauthorized, json)
             path == "/api/app/me" -> respond("""{"userId":"$userId","email":"a@example.com","name":"Aminah","ticketBoardEnabled":false}""", headers = json)
+            path == "/api/app/devices/d1/bots" -> respond("""{"bots":$botAccess}""", headers = json)
             path == "/api/app/devices/pair" -> {
                 val key = asked.last().second.getValue("pairingKey").jsonPrimitive.content
                 if (takes > 0 && taken.add(key)) takes--
@@ -148,6 +152,10 @@ class MacBotComputerTest {
             ThisMac { command -> if ("ioreg" in command.first()) "\"IOPlatformUUID\" = \"ABC\"" else "Aminah's Mac\n" },
             times,
             mapOf("PATH" to "/usr/bin:/bin", "SHELL" to "/bin/sh", "HOME" to home.toString()),
+            appHelper = { app, command, _ ->
+                toldApps += "$app $command"
+                AppReply.Ok(json("[]"))
+            },
         ).also { computers += it }
     }
 
@@ -547,7 +555,50 @@ class MacBotComputerTest {
         permissions.accessibility = true
         eventually("one is allowed") { computer.state.value.allowed == setOf(ComputerPermission.ACCESSIBILITY) }
         permissions.screen = true
-        eventually("both are") { computer.state.value.allowed == ComputerPermission.entries.toSet() }
+        eventually("both are") { computer.state.value.allowed == setOf(ComputerPermission.SCREEN_RECORDING, ComputerPermission.ACCESSIBILITY) }
+        watching.cancel()
+    }
+
+    @Test
+    fun theAppsFollowTheSwitchAndTheAccessOfEachBot() = runBlocking<Unit> {
+        val computer = signedIn()
+        val apps = assertNotNull(computer.apps)
+        assertFalse(apps.open("allowed", accessServed = true))
+        computer.turnOn()
+        eventually("bots can reach it") { computer.state.value.connected }
+        assertTrue(apps.open("allowed", accessServed = true))
+        assertFalse(apps.open("never", accessServed = true))
+        // One the server says nothing of.
+        assertFalse(apps.open("other", accessServed = true))
+        computer.turnOff()
+        assertFalse(apps.open("allowed", accessServed = true))
+        assertTrue(toldApps.isEmpty())
+    }
+
+    @Test
+    fun messagesHaveASwitchThatStartsOffAndGoesOffWithTheComputer() = runBlocking<Unit> {
+        val key = "computer.messages:${config.baseUrl.trimEnd('/').lowercase()}:$userId"
+        val computer = signedIn()
+        computer.letMessages(true)
+        assertFalse(computer.state.value.messages, "on while bots may not use the computer")
+        computer.turnOn()
+        eventually("bots can reach it") { computer.state.value.connected }
+        assertFalse(computer.state.value.messages)
+        val watching = scope.launch { computer.watchPermissions() }
+        eventually("the two are known") { computer.state.value.allowed?.size == 2 }
+        computer.letMessages(true)
+        assertEquals(true, preferences.boolean(key))
+        delay(1_500)
+        assertFalse(ComputerPermission.FULL_DISK_ACCESS in computer.state.value.allowed.orEmpty())
+        // Made up, in the temporary home: with it the app can read what Messages keeps.
+        Files.createFile(Files.createDirectories(base.resolve("home/Library/Messages")).resolve("chat.db"))
+        eventually("the access is seen") { ComputerPermission.FULL_DISK_ACCESS in computer.state.value.allowed.orEmpty() }
+        computer.openSettings(ComputerPermission.FULL_DISK_ACCESS)
+        eventually("its page is open") { opened.size == 1 }
+        assertTrue(opened.single().endsWith("Privacy_AllFiles"))
+        computer.turnOff()
+        assertFalse(computer.state.value.messages)
+        assertEquals(false, preferences.boolean(key))
         watching.cancel()
     }
 

@@ -165,6 +165,7 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
     val computer = ask.computer
     val title = when {
         ask.instructionUpdate -> stringResource(Res.string.card_update_instructions)
+        ask.email != null -> stringResource(Res.string.email_card_title)
         computer?.app != null -> stringResource(Res.string.card_computer_app, computer.toBot, computer.app!!, computer.computer)
         computer != null -> stringResource(Res.string.card_computer_run, computer.toBot, computer.computer)
         else -> ask.text
@@ -186,7 +187,7 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
         modifier = modifier,
         asks = true,
         subIsMarkdown = ask.detailIsMarkdown,
-        end = if (open && ask.approval && !ask.instructionUpdate) ({ ApprovalMenu(ask, enabled = !busy, onAnswer) }) else null,
+        end = if (open && ask.approval && !ask.instructionUpdate && ask.email == null) ({ ApprovalMenu(ask, enabled = !busy, onAnswer) }) else null,
     ) {
         if (!ask.answered) ask.unapprovedRoutine?.let { UnapprovedRoutineNote(it) }
         if (!ask.answered && access != CardAccess.CLOSED) AskReview(ask, hideDetail = note != null)
@@ -374,6 +375,7 @@ private fun approvalLabel(ask: MessagePart.Ask, action: AskAction): String = whe
     action.id == ANSWER_ALLOW && action.label == "Apply now" -> stringResource(Res.string.card_apply_now)
     action.id == ANSWER_ALLOW -> stringResource(Res.string.card_allow_once)
     action.id == ANSWER_ALWAYS && ask.site != null -> stringResource(Res.string.card_always_site, ask.site!!)
+    action.id == ANSWER_ALWAYS && ask.email != null -> stringResource(Res.string.email_card_allow)
     action.id == ANSWER_ALWAYS && action.label == "Always allow these tools" -> stringResource(Res.string.card_always_tools)
     action.id == ANSWER_ALWAYS -> stringResource(Res.string.card_always_tool)
     action.id == ANSWER_ALLOW_RUN -> stringResource(Res.string.card_allow_run)
@@ -398,7 +400,9 @@ private fun existingRuleText(reason: String?): String? = when (reason) {
 private fun AskReview(ask: MessagePart.Ask, hideDetail: Boolean) {
     val receipt = ask.receipt
     ask.computer?.ownerRequest?.takeIf { it.isNotBlank() }?.let { CardText(it, muted = true) }
+    val email = ask.email
     when {
+        email != null -> EmailReview(email)
         ask.routine.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
             for (change in ask.routine) {
                 Column {
