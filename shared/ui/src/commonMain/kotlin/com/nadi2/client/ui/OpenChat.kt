@@ -67,6 +67,7 @@ import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.offline.LocalOfflineFill
 import com.nadi2.client.ui.offline.LocalOfflineStore
 import com.nadi2.client.ui.computers.ComputerPane
+import com.nadi2.client.ui.computers.LocalComputerBarMock
 import com.nadi2.client.ui.computers.LocalBotComputers
 import com.nadi2.client.ui.pages.ChatPagePreviews
 import com.nadi2.client.ui.pages.ChatWidthBesidePage
@@ -322,7 +323,7 @@ internal fun OpenChat(
                 if (wide) {
                     Row(Modifier.fillMaxSize()) {
                         // On a computer the window's top strip shows the chat's name.
-                        Box(if ((pageBeside || computerBeside) && fits) Modifier.width(ChatWidthBesidePage) else Modifier.weight(1f)) { main() }
+                        Box(if ((pageBeside || computerBeside) && fits) Modifier.width(LocalComputerBarMock.current?.chatWidth?.takeIf { computerBeside } ?: ChatWidthBesidePage) else Modifier.weight(1f)) { main() }
                         if (beside && fits) {
                             Box(Modifier.width(Nadi2Layout.hairline).fillMaxHeight().background(Nadi2Theme.colors.paneDivider))
                             if (sideBeside) Box(Modifier.width(ChatWidthBesidePage)) { sideChat(sideOpen!!, true) }

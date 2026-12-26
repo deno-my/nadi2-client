@@ -566,6 +566,9 @@ fun main(args: Array<String>) {
             }) { one ->
                 shot(one.name, ready = { server.spacesServed.get() > 0 }, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
             }
+            if (!phone) computerBarMockShots(server, dark, home = { start, listOpen -> WithComputer(remember { readyComputer() }) { Home(start = start, listOpen = listOpen) } }) { one ->
+                add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 || one.sheet }, one.setup, one.interact, heightOverride = if (one.sheet) one.window.second else null, reduceMotion = true, window = one.window) { if (one.malay) InMalay(one.content) else one.content() })
+            }
             spaceOrganizationShots(server, phone, dark, home = { start, destination ->
                 if (phone) Home(destination, start = start) else WithComputer(remember { readyComputer() }) { Home(destination, start = start) }
             }) { one ->
@@ -1358,6 +1361,8 @@ class Shot(
     val reduceMotion: Boolean = false,
     /** The phone's app fills the screen and is told its insets, as on a real phone. */
     val edgeToEdge: Boolean = false,
+    /** The window's width and height in points, where it is not the device's. */
+    val window: Pair<Int, Int>? = null,
     val content: @Composable () -> Unit,
 ) {
     val fileName: String get() = "$screen-${device.label}-${if (dark) "dark" else "light"}.png"
@@ -1544,8 +1549,8 @@ private fun render(out: File, shot: Shot): File? {
     server.down = false
     keyboardOpen = false
     shot.setup()
-    val width = shot.device.width
-    val height = shot.heightOverride ?: shot.device.height
+    val width = shot.window?.first ?: shot.device.width
+    val height = shot.window?.second ?: shot.heightOverride ?: shot.device.height
     val scene = ImageComposeScene(
         width = (width * DENSITY).toInt(),
         height = (height * DENSITY).toInt(),

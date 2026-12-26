@@ -164,7 +164,7 @@ internal fun readyComputer() = shownComputer(BotComputerState(on = true, connect
 
 /** [PretendScreen] in the place of the live screen, close up when the page asks for that. */
 @Composable
-private fun Drawn(frame: ScreenFrame, page: ScreenPage, modifier: Modifier) {
+internal fun Drawn(frame: ScreenFrame, page: ScreenPage, modifier: Modifier) {
     LaunchedEffect(frame) { frame.onSay(ScreenPageState.CONNECTED) }
     BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
         val width = maxWidth * frame.scale

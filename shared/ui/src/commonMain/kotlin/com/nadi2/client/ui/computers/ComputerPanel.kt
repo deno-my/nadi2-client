@@ -79,6 +79,7 @@ import org.jetbrains.compose.resources.stringResource
 /** The open computer on a Mac: beside the chat, or over the whole window. */
 @Composable
 internal fun ComputerPane(computers: BotComputers, bot: ChatRow, modifier: Modifier = Modifier) {
+    LocalComputerBarMock.current?.let { return MockComputerPane(it, computers, bot, modifier) }
     val store = computers.of(bot)
     val state by store.state.collectAsStateWithLifecycle()
     WatchComputer(computers, bot, screen = true)
@@ -136,13 +137,13 @@ internal fun ComputerPane(computers: BotComputers, bot: ChatRow, modifier: Modif
 }
 
 /** What shows of a computer that runs. */
-private val ON = setOf(Shows.SCREEN, Shows.CONNECTING, Shows.AGAIN, Shows.LOST)
+internal val ON = setOf(Shows.SCREEN, Shows.CONNECTING, Shows.AGAIN, Shows.LOST)
 
-private val BotComputerState.shape: Float get() = status?.screenShape ?: ComputerStatus.DEFAULT_SHAPE
+internal val BotComputerState.shape: Float get() = status?.screenShape ?: ComputerStatus.DEFAULT_SHAPE
 
 /** How a change or a save went, over the bottom bar. */
 @Composable
-private fun NoticeLine(text: String) = Text(
+internal fun NoticeLine(text: String) = Text(
     text, Modifier.fillMaxWidth().background(Nadi2Theme.colors.muted).padding(horizontal = 14.dp, vertical = Nadi2Spacing.sm).semantics { liveRegion = LiveRegionMode.Polite },
     color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.caption,
 )
@@ -190,7 +191,7 @@ private fun FullBar(computers: BotComputers, bot: ChatRow, state: BotComputerSta
 }
 
 @Composable
-private fun BarButtons(computers: BotComputers, bot: ChatRow, state: BotComputerState, choices: ComputerChoices, onNotice: (String) -> Unit) {
+internal fun BarButtons(computers: BotComputers, bot: ChatRow, state: BotComputerState, choices: ComputerChoices, onNotice: (String) -> Unit) {
     val store = computers.of(bot)
     val on = state.shows(computers.live) in ON
     val shot = rememberScreenshot(store, onNotice)
@@ -216,7 +217,7 @@ private fun MoreButton(choices: ComputerChoices, onAwake: (Int) -> Unit) {
 private const val MENU_KEY = "bot-computer"
 
 @Composable
-private fun PanelButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) =
+internal fun PanelButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) =
     Nadi2IconButton(icon, label, onClick, modifier, tint = Nadi2Theme.colors.mutedForeground, iconSize = 16.dp, size = 28.dp, square = true, enabled = enabled)
 
 /** The open computer over the whole window. Escape puts it back beside the chat, unless the person uses the computer, which has that key too. */
