@@ -579,17 +579,97 @@ class ChatScreenUiTest {
         assertEquals(0, sendingLines())
     }
 
+    /** The chat of 26 December, sent from here while the bot works on r1, with a message of another bot between the two. */
     @Test
-    fun afterTheTurnAMessageTheBotDidNotTakeIsUnderTheReply() = runComposeUiTest {
-        val chat = FakeChat(trip, threadExtra = busy)
-        queueOne(chat)
-        chat.event(12, "thread.message.created", """{"role":"bot","messageId":"m5","blocks":[{"kind":"text","text":"Here is a day"}]}""")
-        waitFor("Here is a day")
-        assertTrue(top("Here is a day") < top("Make it two days"))
-        assertTrue(top("Make it two days") < top("Thinking"))
-        chat.event(13, "run.completed", "{}")
-        waitUntil(timeoutMillis = 5_000) { !has("Thinking") && sendingLines() == 0 }
-        assertTrue(top("Here is a day") < top("Make it two days"))
+    fun twoMessagesSentWhileTheBotWorksStayUnderEachOther() {
+        for (wide in listOf(true, false)) runComposeUiTest {
+            val chat = FakeChat(trip, threadExtra = busy)
+            show(chat, wide = wide)
+            waitFor("Thinking")
+            fun send(text: String, seq: Int, place: Int, run: String) {
+                composer().performTextInput(text)
+                onNodeWithContentDescription("Send").performClick()
+                waitUntil(timeoutMillis = 5_000) { chat.sent.any { text in it.toString() } }
+                chat.event(seq, "thread.message.created", """{"seq":$place,"role":"user","messageId":"m$place","blocks":[{"kind":"text","text":"$text"}]}""", run)
+                waitUntil(timeoutMillis = 5_000) { shown.state.value.messages.any { it.id == "m$place" } }
+            }
+            val order = mutableListOf("continue", "slightly darker bubble")
+            fun check() {
+                waitForIdle()
+                assertEquals(order, order.sortedBy { top(it) }, "wide $wide")
+                if (has("Thinking")) assertTrue(order.all { top(it) < top("Thinking") }, "wide $wide")
+            }
+            send("continue", 11, 4, "r1")
+            chat.event(12, "thread.message.created", """{"seq":5,"role":"user","messageId":"m5","blocks":[{"kind":"bot_message_received","fromBotId":"b9","fromBotName":"Ops","text":"Done"}]}""", "r2")
+            send("slightly darker bubble", 13, 6, "r2")
+            check()
+            var seq = 14
+            fun writes(text: String, run: String) {
+                chat.event(seq++, "thread.message.created", """{"role":"bot","messageId":"b$seq","blocks":[{"kind":"text","text":"$text"}]}""", run)
+                waitFor(text)
+                order += text
+                check()
+            }
+            writes("Here are the files", "r1")
+            writes("Build 16 is ready", "r1")
+            chat.event(seq++, "run.completed", "{}")
+            chat.event(seq++, "run.started", "{}", "r3")
+            writes("The bubble is darker now", "r3")
+            check()
+        }
+    }
+
+    /** The reply being written is under the message already, so saving it moves nothing. */
+    @Test
+    fun aReplyIsSavedUnderAMessageSentMeanwhileWithoutAJump() {
+        for (wide in listOf(true, false)) runComposeUiTest {
+            val chat = FakeChat(trip, threadExtra = busy)
+            show(chat, wide = wide)
+            waitFor("Thinking")
+            chat.event(11, "thread.progress", """{"delta":"Here is a day","streaming":true}""")
+            waitFor("Here is a day")
+            composer().performTextInput("Make it two days")
+            onNodeWithContentDescription("Send").performClick()
+            waitUntil(timeoutMillis = 5_000) { chat.sent.size == 1 }
+            chat.event(12, "thread.message.created", """{"seq":4,"role":"user","messageId":"m4","blocks":[{"kind":"text","text":"Make it two days"}]}""")
+            waitUntil(timeoutMillis = 5_000) { shown.state.value.messages.any { it.id == "m4" } }
+            waitForIdle()
+            fun places() = listOf("Make it two days", "Here is a day").map { top(it) }
+            val written = places()
+            assertTrue(written[0] < written[1], "wide $wide")
+            chat.event(13, "thread.message.created", """{"role":"bot","messageId":"m5","blocks":[{"kind":"text","text":"Here is a day"}]}""")
+            waitUntil(timeoutMillis = 5_000) { shown.state.value.messages.any { it.id == "m5" } }
+            waitForIdle()
+            assertEquals(written, places(), "saved, wide $wide")
+            chat.event(14, "run.completed", "{}")
+            waitUntil(timeoutMillis = 5_000) { shown.state.value.runs.none { it.runId == "r1" } }
+            waitForIdle()
+            assertEquals(written, places(), "done, wide $wide")
+        }
+    }
+
+    @Test
+    fun whoeverReadsFurtherUpIsNotMovedAsAReplyIsSavedUnderAMessageSentMeanwhile() {
+        for (wide in listOf(true, false)) runComposeUiTest {
+            val chat = FakeChat(long, threadExtra = busy)
+            show(chat, wide = wide)
+            waitFor("Thinking")
+            chat.event(11, "thread.progress", """{"delta":"Here is a day","streaming":true}""")
+            chat.event(12, "thread.message.created", """{"seq":7,"role":"user","messageId":"m7","blocks":[{"kind":"text","text":"Make it two days"}]}""")
+            waitUntil(timeoutMillis = 5_000) { shown.state.value.messages.any { it.id == "m7" } }
+            onNode(hasScrollToIndexAction()).performScrollToIndex(5)
+            waitForIdle()
+            val reading = "Line 11 of 3"
+            val at = top(reading)
+            chat.event(13, "thread.message.created", """{"role":"bot","messageId":"m8","blocks":[{"kind":"text","text":"Here is a day"}]}""")
+            waitUntil(timeoutMillis = 5_000) { shown.state.value.messages.last().id == "m8" }
+            waitForIdle()
+            assertEquals(at, top(reading), "saved, wide $wide")
+            chat.event(14, "run.completed", "{}")
+            waitUntil(timeoutMillis = 5_000) { shown.state.value.runs.isEmpty() }
+            waitForIdle()
+            assertEquals(at, top(reading), "done, wide $wide")
+        }
     }
 
     @Test

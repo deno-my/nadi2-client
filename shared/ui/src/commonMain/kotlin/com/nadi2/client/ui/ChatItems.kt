@@ -67,8 +67,7 @@ fun chatItems(
     // A helper's row stays the same one, with what is open in it, as its saved card takes the live one's place.
     val helperRows = HashSet<String>()
     for (message in messages) {
-        // One shown under the reply it waited for is older than that reply, and starts no new day.
-        val time = message.createdAt?.let { at -> lastTime?.takeIf { message.belowId != null && it > at } ?: at }
+        val time = message.createdAt
         val newDay = time != null && (lastTime == null || time - lastTime >= SEPARATOR_GAP || !sameDay(time, lastTime, zone))
         if (newDay) items += ChatItem.Separator("sep-${message.id}", formatDateSeparator(time!!, now, zone, labels))
         val startsUnread = message.id == unreadFrom

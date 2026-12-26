@@ -139,8 +139,8 @@ class KeptChat internal constructor(private val store: OfflineStore, key: String
         more
     }
 
-    /** A live change to the messages. [seq] is the place the chat gave a new one. */
-    fun happened(event: ThreadsSubscribeEvent, seq: Long?) {
+    /** A live change to the messages. [seq] and [createdAt] are the place and the time the chat gave a new one. */
+    fun happened(event: ThreadsSubscribeEvent, seq: Long?, createdAt: Instant? = null) {
         write { chat ->
             if (broken || !chat.exists) return@write
             val payload = event.payload
@@ -154,7 +154,7 @@ class KeptChat internal constructor(private val store: OfflineStore, key: String
                             put("seq", JsonPrimitive(seq ?: return@write))
                             put("role", JsonPrimitive(payload.string("role") ?: "system"))
                             put("blocks", JsonArray(ChatMessage.blocksOf(payload)))
-                            put("createdAt", JsonPrimitive(event.createdAt))
+                            put("createdAt", JsonPrimitive(createdAt?.toString() ?: event.createdAt))
                             if (payload.string("role") == "bot") put("botId", JsonPrimitive(event.botId))
                             event.runId?.let { put("runId", JsonPrimitive(it)) }
                             for (field in AS_SENT) payload[field]?.let { put(field, it) }
