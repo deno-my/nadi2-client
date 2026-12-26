@@ -81,6 +81,7 @@ import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.offline.OfflineSettings
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.home_search
@@ -459,6 +460,7 @@ private fun GeneralSettings(
     }
     InboxSettings(state, onUnifiedInboxChange)
     ChatSwitches(state.chat, state.chatFailed || state.linksFailed, onChatChange, state.account.chat?.openLinks, onOpenLinksChange)
+    OfflineSettings()
     NotificationSettings(state, onSoundsChange)
     SecuritySection(account, accountState)
     account.access?.let { AccessSections(it) { account.data?.let { data -> ApiKeysSection(data) } } }
@@ -522,6 +524,7 @@ internal fun PhoneGeneral(state: SettingsUiState, viewModel: SettingsViewModel) 
     }
     InboxSettings(state, viewModel::setUnifiedInbox)
     ChatSwitches(state.chat, state.chatFailed || state.linksFailed, viewModel::setChat, state.account.chat?.openLinks, viewModel::setOpenLinks)
+    OfflineSettings()
     NotificationSettings(state, viewModel::setSounds)
 }
 

@@ -38,6 +38,7 @@ import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.bots.BotRepository
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.offline.offlineKey
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.thread.ChatApi
 import com.nadi2.client.data.thread.ChatMember
@@ -62,6 +63,8 @@ import com.nadi2.client.ui.cards.HelperPane
 import com.nadi2.client.ui.cards.NewRoutine
 import com.nadi2.client.ui.cards.OpenHelper
 import com.nadi2.client.ui.components.LocalTextSelecting
+import com.nadi2.client.ui.offline.LocalOfflineFill
+import com.nadi2.client.ui.offline.LocalOfflineStore
 import com.nadi2.client.ui.pages.ChatPagePreviews
 import com.nadi2.client.ui.pages.ChatWidthBesidePage
 import com.nadi2.client.ui.pages.LocalAllPagePreviews
@@ -141,18 +144,25 @@ internal fun OpenChat(
     key(row.key) {
         val scope = rememberCoroutineScope()
         val stores = LocalThreadStores.current
+        // Of an archived chat nothing is kept.
+        val offline = LocalOfflineStore.current.takeIf { readOnlyBanner == null }
+        val fill = LocalOfflineFill.current.takeIf { readOnlyBanner == null }
         val store = remember {
             stores.open(row.key to (readOnlyBanner != null)) { life -> ThreadStore(
                 session.appApi { row.spaceId }, row.target, life,
                 onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft?.files, readOnly = readOnlyBanner != null,
                 onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
                 reactions = ServerRoute.REACT in routes && readOnlyBanner == null,
-                chat = ChatApi(session.appTransport { row.spaceId }),
+                chat = ChatApi(session.appTransport { row.spaceId }), kept = offline?.chat(row.offlineKey),
             ) }
         }
         DisposableEffect(store) {
+            fill?.opened(row.offlineKey)
             store.start()
-            onDispose { stores.leave(store) }
+            onDispose {
+                stores.leave(store)
+                fill?.left(row.offlineKey)
+            }
         }
         AppInSight(store::left, store::returned, store::reconnect)
         val pins = remember { if (ServerRoute.PINS in routes) PinsStore(session.appApi { row.spaceId }, row.target) else null }

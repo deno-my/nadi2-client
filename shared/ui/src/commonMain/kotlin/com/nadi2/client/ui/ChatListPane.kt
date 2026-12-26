@@ -548,7 +548,7 @@ fun ChatListPane(
         val shelfOpen = shelf && !snoozedFolded
         val archivedShown = archivedCount > 0
         val footer = (if (shelf) 1 else 0) + (if (shelfOpen) layout.snoozed.size else 0) + (if (archivedShown) 1 else 0) + 1
-        val spinning = state.loading && spaces.isEmpty()
+        val spinning = state.loading && !state.opening && spaces.isEmpty()
         // The mouse moves a bot into another section. A phone has "Move to" in the menu, which the long press opens.
         val drag = remember { SectionDrag() }
         val moveTo = actions.moveTo

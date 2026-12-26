@@ -101,6 +101,10 @@ import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.models.OwnModel
 import com.nadi2.client.data.models.OwnModelsReader
 import com.nadi2.client.data.notify.AppNotifications
+import com.nadi2.client.data.offline.KeptFiles
+import com.nadi2.client.data.offline.KeptList
+import com.nadi2.client.data.offline.OfflineDisk
+import com.nadi2.client.data.offline.OfflineFill
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.onboarding.FirstStep
 import com.nadi2.client.data.onboarding.checklist
@@ -174,6 +178,10 @@ import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.LocalImageViewerHost
 import com.nadi2.client.ui.files.platformFileCacheDisk
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.offline.LocalOfflineFill
+import com.nadi2.client.ui.offline.LocalOfflineStore
+import com.nadi2.client.ui.offline.rememberOfflineDisk
+import com.nadi2.client.ui.offline.rememberOfflineStore
 import com.nadi2.client.ui.pages.CoversNativeViews
 import com.nadi2.client.ui.pages.LayersOverNativeViews
 import com.nadi2.client.ui.pages.LocalAllPagePreviews
@@ -279,8 +287,11 @@ fun HomeScreen(
     purchases: Int = 0,
     /** Google's own sign-in on this device, to link it to the account. */
     social: SocialSignIn = SocialSignIn.None,
+    /** Where chats and files are kept for reading without a connection; null keeps nothing. */
+    offlineDisk: OfflineDisk? = rememberOfflineDisk(),
 ) {
     val scope = rememberCoroutineScope()
+    val offline = rememberOfflineStore(session, signedIn, preferences, offlineDisk)
     val organizations = remember(signedIn) { Organizations(session, preferences, scope) }
     val organization by organizations.state.collectAsStateWithLifecycle()
     LaunchedEffect(organizations) { organizations.load() }
@@ -298,10 +309,12 @@ fun HomeScreen(
     DisposableEffect(drafts) { onDispose { drafts.stores.close() } }
     val switched = organization.turn > 0
     key(organization.turn) {
-        OrganizationHome(
-            session, signedIn, organizations, drafts, settings, if (switched) Destination.CHATS else initialDestination, chatPane, chatPaneHeader, preferences,
-            if (switched) HomeStart(found = organization.target) else start, notifications, commands, sale, purchases, social,
-        )
+        CompositionLocalProvider(LocalOfflineStore provides offline) {
+            OrganizationHome(
+                session, signedIn, organizations, drafts, settings, if (switched) Destination.CHATS else initialDestination, chatPane, chatPaneHeader, preferences,
+                if (switched) HomeStart(found = organization.target) else start, notifications, commands, sale, purchases, social,
+            )
+        }
     }
     SwitchFailed(organizations, organization)
 }
@@ -334,15 +347,20 @@ private fun OrganizationHome(
     DisposableEffect(owner) {
         onDispose { owner.viewModelStore.clear() }
     }
+    val offline = LocalOfflineStore.current
+    val fillScope = rememberCoroutineScope()
+    val fill = remember(offline) { offline?.let { OfflineFill(it, fillScope) { space -> session.appApi { space } } } }
     // Bot photos are read with this session's token, and kept while it lasts.
     val photos = remember(signedIn) {
         val transport = session.appTransport()
-        BotPhotos(transport::bytes)
+        BotPhotos { path ->
+            if (offline == null) transport.bytes(path) else offline.bytes(path, { Nadi2Result.Success(it) }) { transport.bytes(path).let { it to it.getOrNull() } }
+        }
     }
     // Chat files are read with this session's token and kept on disk by id; signing out empties the store.
     val chatFiles = remember(signedIn) {
         val transport = session.appTransport()
-        platformFileCacheDisk()?.let { disk ->
+        platformFileCacheDisk()?.let { KeptFiles(it, offline) }?.let { disk ->
             ChatFiles(
                 ChatFileCache(disk, { id, source, onChunk ->
                     when (source) {
@@ -380,7 +398,7 @@ private fun OrganizationHome(
     val appSettings by settings.settings.collectAsStateWithLifecycle()
     val speechSpeed = remember { SpeechSpeed(preferences) }
     val appLogos = remember(signedIn) {
-        AppLogoPainters(AppLogos(AppsApi(session.appTransport()), platformFileCacheDisk() ?: MemoryFileCacheDisk()))
+        AppLogoPainters(AppLogos(AppsApi(session.appTransport()), KeptFiles(platformFileCacheDisk() ?: MemoryFileCacheDisk(), offline)))
     }
     CompositionLocalProvider(
         LocalViewModelStoreOwner provides owner,
@@ -399,6 +417,7 @@ private fun OrganizationHome(
         LocalChatChoices provides appSettings.chat,
         LocalSpeechSpeed provides speechSpeed,
         LocalThreadStores provides drafts.stores,
+        LocalOfflineFill provides fill,
     ) {
         Box(Modifier.fillMaxSize()) {
             // While the viewer or a menu is open, a screen reader reads only that.
@@ -436,8 +455,11 @@ private fun HomeContent(
     social: SocialSignIn,
 ) {
     val scope = rememberCoroutineScope()
+    val offline = LocalOfflineStore.current
+    val fill = LocalOfflineFill.current
     val store = remember(signedIn) {
-        ChatListStore({ space -> session.appTransport { space } }, scope, onSessionRefused = { session.onSessionRefused(signedIn.token) })
+        val kept = offline?.let { KeptList(it, organizations.state.value.home, fill) }
+        ChatListStore({ space -> session.appTransport { space } }, scope, onSessionRefused = { session.onSessionRefused(signedIn.token) }, kept = kept)
     }
     DisposableEffect(store) {
         store.start()
@@ -1018,7 +1040,7 @@ private fun HomeContent(
         pages?.fullSize = wide && openChat == null
         if (linked.chat != null || wide) pageToOpen = null
     }
-    val pins = if (ServerRoute.SIDEBAR_PINS in routes && canReadPages) viewModel(key = "page-pins") { PagePins({ space -> session.appTransport { space } }) } else null
+    val pins = if (ServerRoute.SIDEBAR_PINS in routes && canReadPages) viewModel(key = "page-pins") { PagePins({ space -> session.appTransport { space } }, offline) } else null
     SideEffect { pages?.pins = pins }
     val openPinned: (PinnedPage, String) -> Unit = { page, spaceId ->
         val row = page.groupId?.let { state.list.row(ChatRow.Kind.GROUP, it) } ?: page.botId?.let { state.list.row(ChatRow.Kind.BOT, it) }

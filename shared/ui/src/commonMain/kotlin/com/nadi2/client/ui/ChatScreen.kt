@@ -778,6 +778,8 @@ fun ChatScreen(
                     val columnWidth = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified
                     val padding = remember(side, density, room) { RoomPadding(side, 14.dp, density, room) }
                     when {
+                        // The device's copy is there in a moment.
+                        state.opening -> Unit
                         state.loading && state.messages.isEmpty() -> Box(Modifier.fillMaxSize().roomBelow(room::covered)) { Spinner() }
                         state.error != null && state.messages.isEmpty() -> Box(Modifier.fillMaxSize().roomBelow(room::covered), contentAlignment = Alignment.TopCenter) { RetryLine(state.error!!.userText(), retry) }
                         transcript.messages.isEmpty() && !state.unreachable && liveKeys.isEmpty() -> if (readOnlyBanner == null) Text(

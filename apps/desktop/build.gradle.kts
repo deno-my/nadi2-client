@@ -43,6 +43,7 @@ val desktopJvmArgs = listOf(
 // src/test holds the screenshot harness and the demo run (renderScreenshots, runDemo), and a few tests of the shell.
 tasks.test {
     failOnNoDiscoveredTests = false
+    systemProperty("nadi2.cacheDir", layout.buildDirectory.dir("tmp/files").get().asFile.path)
 }
 
 // Renders the shared screens and the design-system components offscreen with made-up data, at the
@@ -59,6 +60,8 @@ tasks.register<JavaExec>("renderScreenshots") {
     args(output.get().asFile.path)
     systemProperty("java.awt.headless", "true")
     systemProperty("nadi2.mockups", providers.gradleProperty("nadi2.mockups").getOrElse(""))
+    // Apart from the person's own app.
+    systemProperty("nadi2.cacheDir", layout.buildDirectory.dir("tmp/files").get().asFile.path)
     systemProperty("nadi2.only", providers.gradleProperty("nadi2.only").getOrElse(""))
     outputs.dir(output)
     outputs.upToDateWhen { false }
@@ -73,6 +76,9 @@ tasks.register<JavaExec>("runDemo") {
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("com.nadi2.client.desktop.demo.DemoMainKt")
     jvmArgs(desktopJvmArgs)
+    // Apart from the person's own app.
+    systemProperty("nadi2.cacheDir", layout.buildDirectory.dir("demo/files").get().asFile.path)
+    systemProperty("nadi2.offlineDir", layout.buildDirectory.dir("demo/offline").get().asFile.path)
 }
 
 // The same made-up data on a port of this computer, for the app in the iPhone simulator.

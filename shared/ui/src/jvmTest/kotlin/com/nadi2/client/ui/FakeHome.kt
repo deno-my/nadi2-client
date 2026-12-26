@@ -15,6 +15,7 @@ import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
+import com.nadi2.client.data.offline.OfflineDisk
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
@@ -53,7 +54,15 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         answer("/thread", thread("""{"kind":"text","text":"Here is the plan"}"""))
     }
 
+    /** Whether the server can be reached. */
+    @Volatile
+    var up = true
+
+    lateinit var session: SessionManager
+        private set
+
     private val engine = MockEngine { request ->
+        check(up) { "connection refused" }
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         val path = request.url.encodedPath.removePrefix("/api/app")
         val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
@@ -73,10 +82,10 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
     }
 
     /** Opens the app, and the chat of [chat] in it. [shown] is a text to wait for. */
-    fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+    fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, offlineDisk: OfflineDisk? = null, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
         val config = Nadi2Config("https://example.test")
         val tokens = SessionTokenStore(InMemorySecureStore())
-        val session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
+        session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
         val signedIn = runBlocking {
             tokens.saveToken(config, "t")
             session.restore()
@@ -85,7 +94,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = form, reduceMotion = true) {
                 Box(if (form == Nadi2FormFactor.DESKTOP) Modifier.requiredSize(1000.dp, 700.dp) else Modifier.requiredSize(390.dp, 700.dp)) {
-                    HomeScreen(session, signedIn, initialDestination = destination, start = HomeStart(chatWithBot = chat))
+                    HomeScreen(session, signedIn, initialDestination = destination, start = HomeStart(chatWithBot = chat), offlineDisk = offlineDisk)
                 }
             }
         }

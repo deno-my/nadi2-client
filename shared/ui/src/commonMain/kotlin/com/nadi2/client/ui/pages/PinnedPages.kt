@@ -41,6 +41,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.offline.KeptValue
+import com.nadi2.client.data.offline.OfflineStore
 import com.nadi2.client.data.pages.PinnedPage
 import com.nadi2.client.data.pages.SidebarPinsApi
 import com.nadi2.client.data.pages.SidebarPinsStore
@@ -73,12 +75,12 @@ import org.jetbrains.compose.resources.stringResource
 
 /** The pages pinned over the chats, for each Space that was looked at. */
 @Stable
-internal class PagePins(private val transportIn: (spaceId: String) -> AppApiTransport) : ViewModel() {
+internal class PagePins(private val transportIn: (spaceId: String) -> AppApiTransport, private val offline: OfflineStore? = null) : ViewModel() {
     /** Reads and changes run here, and go on when the list leaves the screen. */
     val scope: CoroutineScope get() = viewModelScope
     private val stores = HashMap<String, SidebarPinsStore>()
 
-    fun of(spaceId: String): SidebarPinsStore = stores.getOrPut(spaceId) { SidebarPinsStore(SidebarPinsApi(transportIn(spaceId))) }
+    fun of(spaceId: String): SidebarPinsStore = stores.getOrPut(spaceId) { SidebarPinsStore(SidebarPinsApi(transportIn(spaceId)), offline?.let { KeptValue(it, "pins:$spaceId") }) }
 }
 
 /** Reads the pins as they come on screen, and again when the window is looked at again. */
@@ -86,7 +88,10 @@ internal class PagePins(private val transportIn: (spaceId: String) -> AppApiTran
 private fun KeepPinsRead(pins: PagePins, store: SidebarPinsStore) {
     val window = LocalWindowInfo.current
     LaunchedEffect(store) {
-        pins.scope.launch { store.load() }
+        pins.scope.launch {
+            store.showKept()
+            store.load()
+        }
         snapshotFlow { window.isWindowFocused }.drop(1).collect { if (it) pins.scope.launch { store.load() } }
     }
 }

@@ -15,9 +15,13 @@ class KeptList(private val store: OfflineStore, private val home: String?, priva
     private val chatsName = "chats:${home.orEmpty()}"
 
     suspend fun open(): Kept? = store.read {
-        val list = OfflineStore.guarded { value(listName)?.let { Nadi2Json.decodeFromJsonElement(SpacesListResponse.serializer(), it) } } ?: return@read null
+        // The first list of all was read before the organization had a name here.
+        val list = list(listName) ?: list("list:")?.takeIf { unnamed -> unnamed.spaces.any { it.id == home } } ?: return@read null
         Kept(list, names(value(ROUTES)), questions = (value(QUESTIONS) as? JsonObject).orEmpty().mapValues { (_, read) -> names(read).let { it.getOrNull(0) to it.getOrNull(1).orEmpty() } })
     }
+
+    private fun AccountFolder.list(name: String): SpacesListResponse? =
+        OfflineStore.guarded { value(name)?.let { Nadi2Json.decodeFromJsonElement(SpacesListResponse.serializer(), it) } }
 
     /** [questions] are the previews of chats the server gives none for, by bot id, each with when it was read at. */
     class Kept(val list: SpacesListResponse, val routes: List<String>, val questions: Map<String, Pair<String?, String>>)

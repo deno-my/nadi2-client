@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Membaca tanpa sambungan, dalam Tetapan. English is in values. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="offline_section">Bacaan luar talian</string>
+    <string name="offline_keep">Simpan chat pada peranti ini</string>
+    <string name="offline_footer">Menyimpan chat anda untuk 30 hari terakhir dan fail yang anda buka, sehingga 500 MB. Kata laluan dan kunci yang dikenali Nadi Bot tidak disimpan. Mematikan tetapan ini memadam semua yang disimpan di sini.</string>
+    <string name="offline_clear">Kosongkan chat dan fail yang disimpan</string>
+    <string name="offline_kept">%1$s pada peranti ini</string>
+    <string name="offline_clear_title">Kosongkan chat dan fail yang disimpan?</string>
+    <string name="offline_clear_body">Ini hanya memadam salinan pada peranti ini. Chat anda kekal dalam Nadi Bot. Chat disimpan di sini semula apabila anda membukanya atau apabila ada mesej baharu.</string>
+    <string name="offline_clear_confirm">Kosongkan</string>
+</resources>
