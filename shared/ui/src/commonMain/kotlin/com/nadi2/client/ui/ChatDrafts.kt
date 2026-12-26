@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.pages.PageCitation
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ComposerFiles
 import com.nadi2.client.data.thread.FileUploader
@@ -29,6 +30,9 @@ class ChatDraft(val files: ComposerFiles? = null) {
     /** The whole message the next one answers. */
     var quote: ReplyQuote? by mutableStateOf(null)
 
+    /** What the message says of the page open beside the chat. */
+    val pages = mutableStateListOf<PageCitation>()
+
     /** The skills picked with `/`, sent before the text. */
     val skills = mutableStateListOf<Skill>()
 
@@ -43,6 +47,7 @@ class ChatDraft(val files: ComposerFiles? = null) {
         text.clearText()
         skills.clear()
         apps.clear()
+        pages.clear()
         quote = null
         largePaste = null
     }

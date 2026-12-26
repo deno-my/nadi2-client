@@ -43,6 +43,7 @@ import com.nadi2.client.ui.quotes.ANSWER_LIMIT
 import com.nadi2.client.ui.quotes.CiteTextField
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_composer_placeholder
+import com.nadi2.client.ui.resources.page_box_whole
 import com.nadi2.client.ui.speech.Dictation
 import com.nadi2.client.ui.speech.DictationBar
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -128,7 +129,7 @@ internal fun ChatComposer(
         dictation = dictation?.takeIf { it.active }?.let { { DictationBar(it) } },
         streaming = state.working,
         onStop = { if (!state.stopping) scope.launch { store.stopReplies() } },
-        hasFiles = filesState.files.isNotEmpty() || draft.skills.isNotEmpty(),
+        hasFiles = filesState.files.isNotEmpty() || draft.skills.isNotEmpty() || draft.pages.any { it.passage != null },
         attachMenu = {
             AttachMenu(
                 attachMenuOpen,
@@ -145,6 +146,7 @@ internal fun ChatComposer(
         above = {
             ComposerSkills(draft.skills, onRemove = { draft.skills.remove(it) })
             draft.quote?.let { ComposerQuote(it.text, onRemove = { draft.quote = null }) }
+            for (cited in draft.pages) ComposerQuote(cited.passage?.text ?: stringResource(Res.string.page_box_whole, cited.title), onRemove = { draft.pages.remove(cited) })
             draft.largePaste?.let { paste ->
                 LargePasteChoice(
                     onAttach = {

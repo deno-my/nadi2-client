@@ -15,7 +15,17 @@ import com.nadi2.client.data.pages.SavedPage
 
 /** A page asked for from a chat: where it is, and the name its card carries. */
 @Immutable
-data class PageRequest(val pageId: String, val title: String, val spaceId: String?)
+data class PageRequest(
+    val pageId: String,
+    val title: String,
+    val spaceId: String?,
+    /** Someone else's page, shared with the person, and their name. */
+    val shared: Boolean = false,
+    val owner: String? = null,
+)
+
+/** What is open from the page's bar. */
+internal enum class PagePanelPart { SHARE, COMMENTS }
 
 /** Holds the page that is open, if any, beside the chat or ([fullSize]) over the whole window. */
 @Stable
@@ -34,23 +44,78 @@ class PageHost(private val reads: PageReads) {
     /** Prints the page that shows; null while none does, and where it cannot be printed. */
     var paper: PagePaper? by mutableStateOf(null)
 
+    /** What more pages can do; null while the server's routes are not known. */
+    internal var desk: PageDesk? by mutableStateOf(null)
+        private set
+
+    /** The open page and what it asks for; null until it is read. */
+    internal var talk: PageTalk? by mutableStateOf(null)
+        private set
+
+    internal var panel: PagePanelPart? by mutableStateOf(null)
+
+    /** Where a quote from the page goes; null with no chat beside it that can be written in. */
+    internal var messageBox: PageMessageBox? by mutableStateOf(null)
+
+    /** Said once the page is there again. */
+    internal var reloadNotice: PageNotice? = null
+
+    /** Another page of its own, such as one in Artifacts, that can go over the whole window. */
+    internal var guest: PageHost? by mutableStateOf(null)
+
     /** Where the open page can be pinned; null where pages are not. */
     internal var pins: PagePins? by mutableStateOf(null)
 
     /** The chat a link opened the page beside, which may still be on its way in. */
     private var chat: Any? = null
 
-    fun open(page: PageRequest, beside: Any? = null) {
+    /** The reply the person is asked about before it becomes a page. */
+    internal var replyAsk: ReplyPageAsk? by mutableStateOf(null)
+
+    /** Opened once the page is there. */
+    private var next: PagePanelPart? = null
+
+    fun open(page: PageRequest, beside: Any? = null) = open(page, beside, then = null)
+
+    internal fun open(page: PageRequest, beside: Any? = null, then: PagePanelPart?) {
         chat = beside
+        next = then
         if (page == request) return
         request = page
-        this.page = null
+        show(null)
+    }
+
+    internal fun meet(desk: PageDesk?) {
+        if (this.desk === desk) return
+        this.desk = desk
+        show(page)
+    }
+
+    /** What was kept of the page is out of date. */
+    internal fun forget(request: PageRequest) = reads.forget(request)
+
+    private fun show(read: Nadi2Result<SavedPage>?) {
+        talk?.close()
+        panel = null
+        page = read
+        val asked = request
+        val desk = desk
+        val saved = (read as? Nadi2Result.Success)?.value
+        talk = if (asked != null && desk != null && saved != null) PageTalk(this, desk, asked, saved) else null
+        if (saved != null) {
+            if (next != PagePanelPart.SHARE || talk?.share != null) panel = next
+            next = null
+        }
+        if (talk != null) reloadNotice?.let {
+            talk?.notice = it
+            reloadNotice = null
+        }
     }
 
     fun close() {
         request = null
         chat = null
-        page = null
+        show(null)
         fullSize = false
     }
 
@@ -63,9 +128,9 @@ class PageHost(private val reads: PageReads) {
     suspend fun load(again: Boolean = false) {
         val asked = request ?: return
         if (!again && page is Nadi2Result.Success) return
-        page = null
+        show(null)
         val result = reads.read(asked, again = again)
-        if (request == asked) page = result
+        if (request == asked) show(result)
     }
 }
 
@@ -82,10 +147,17 @@ expect val pageWebAvailable: Boolean
  * [html], a whole document, in the platform's own web view. A link in it opens in the browser. It
  * has nothing of the app's: no session, no files. A [locked] view goes nowhere at all: it only
  * shows its own document ([com.nadi2.client.ui.artifacts.htmlPreviewAllows]) and opens no link.
+ * With a [bridge] the document is one of its own ([PageBridge.wrap]): the view goes nowhere then
+ * either, and carries what the page and the app say to each other.
  * [onPaper] gets what prints it while it shows, where that can be done, and null after.
  */
 @Composable
-expect fun PageWeb(html: String, modifier: Modifier, locked: Boolean = false, onPaper: (PagePaper?) -> Unit = {})
+expect fun PageWeb(html: String, modifier: Modifier, locked: Boolean = false, bridge: PageBridge? = null, onPaper: (PagePaper?) -> Unit = {})
+
+/** Draws a page in place of [PageWeb], for tests and pictures; null to use the platform's view. */
+val LocalPageWeb = staticCompositionLocalOf<DrawnPage?> { null }
+
+typealias DrawnPage = @Composable (html: String, modifier: Modifier, bridge: PageBridge?, onPaper: (PagePaper?) -> Unit) -> Unit
 
 /** How many layers are open over the app's content. A native view would cover them, so it hides meanwhile. */
 internal object LayersOverNativeViews {

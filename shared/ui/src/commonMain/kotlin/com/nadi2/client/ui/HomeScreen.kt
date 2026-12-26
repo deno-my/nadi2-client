@@ -196,7 +196,9 @@ import com.nadi2.client.ui.pages.CoversNativeViews
 import com.nadi2.client.ui.pages.LayersOverNativeViews
 import com.nadi2.client.ui.pages.LocalAllPagePreviews
 import com.nadi2.client.ui.pages.LocalPageHost
+import com.nadi2.client.ui.pages.PageDesk
 import com.nadi2.client.ui.pages.PageHost
+import com.nadi2.client.ui.pages.PageLayers
 import com.nadi2.client.ui.pages.PagePins
 import com.nadi2.client.ui.pages.PagePreviews
 import com.nadi2.client.ui.pages.PageReads
@@ -393,7 +395,8 @@ private fun OrganizationHome(
     val viewer = remember(signedIn) { ImageViewerHost() }
     val marking = remember(signedIn) { MarkHost() }
     val videos = remember(signedIn) { VideoHost() }
-    val pageReads = remember(signedIn) { PageReads { request -> readPage(session.appTransport { request.spaceId }, request.pageId) } }
+    val language by rememberUpdatedState(LocalAppLanguage.current.substringBefore('-'))
+    val pageReads = remember(signedIn) { PageReads { request -> readPage(session.appTransport { request.spaceId }, request.pageId, language) } }
     val pages = remember(pageReads) { PageHost(pageReads) }
     val previewRenderer = rememberPagePreviewRenderer()
     val pagePreviews = remember(pageReads, previewRenderer) { previewRenderer?.let { PagePreviews(pageReads, it) } }
@@ -444,6 +447,7 @@ private fun OrganizationHome(
             }
             if (pages.fullSize) FullSizePage(pages)
             computers.open?.takeIf { computers.full }?.let { FullComputer(computers, it) }
+            PageLayers(pages)
             ImageViewerLayer(viewer)
             MarkPictureLayer(marking)
             VideoLayer(videos)
@@ -1076,7 +1080,12 @@ private fun HomeContent(
         if (linked.chat != null || wide) pageToOpen = null
     }
     val pins = if (ServerRoute.SIDEBAR_PINS in routes && canReadPages) viewModel(key = "page-pins") { PagePins({ space -> session.appTransport { space } }, offline) } else null
-    SideEffect { pages?.pins = pins }
+    val desk = if (canReadPages) viewModel(key = "page-desk") { PageDesk({ space -> session.appTransport { space } }) } else null
+    SideEffect {
+        pages?.pins = pins
+        desk?.routes = routes
+        pages?.meet(desk)
+    }
     val openPinned: (PinnedPage, String) -> Unit = { page, spaceId ->
         val row = page.groupId?.let { state.list.row(ChatRow.Kind.GROUP, it) } ?: page.botId?.let { state.list.row(ChatRow.Kind.BOT, it) }
         if (row != null) openRow(row) else if (!wide) openChat = null
@@ -1090,6 +1099,8 @@ private fun HomeContent(
     val listFeatures = listOfNotNull(questions?.let { asked ->
         ListFeature("team-chat-questions") { spaceId -> WaitingTeamChatsSection(asked, if (spaceId != null) listOf(spaceId) else spaceIds.filterNotNull(), teamChat) { teamChat = it } }
     }) + features.list + listOfNotNull(pins?.let { kept -> ListFeature("pinned-pages") { spaceId -> if (spaceId != null) PinnedPagesSection(kept, spaceId) { openPinned(it, spaceId) } } })
+    // A page someone shared, opened from Artifacts on a phone, where nothing stands beside its list.
+    val sharedPage = pages?.desk?.takeIf { !wide && it.reviews }?.shared?.host?.takeIf { it.request != null }
     val linkedPageAlone = !wide && pageToOpen?.chat == null && pageToOpen != null && pages?.request == pageToOpen?.page
     fun showPlace(place: AppPlace) {
         uncover()
@@ -1673,6 +1684,7 @@ private fun HomeContent(
                     add(page("artifact ${file.id}") { PhoneArtifactViewer(model, file, artifactBots, onBack = { phoneArtifact = null }, onOpenBot = openBotOfArtifact) })
                 }
                 if (linkedPageAlone && pages != null) add(page("saved page") { PhoneSavedPage(pages) })
+                if (sharedPage != null) add(page("shared page") { PhoneSavedPage(sharedPage) })
                 if (destination == Destination.CONNECT) {
                     add(page("connect") { PhoneAppConnectPage(apps, artifactBots.rows, onBack = leaveConnect) })
                     appsCategory?.let { id -> add(page("connect category $id") { PhoneAppCategoryPage(apps, id, onBack = { apps.showCategory(null) }) }) }
@@ -1684,6 +1696,7 @@ private fun HomeContent(
                 onBack = {
                     when {
                         phoneArtifact != null -> phoneArtifact = null
+                        sharedPage != null -> sharedPage.close()
                         destination == Destination.CONNECT && appsOpen != null -> apps.back()
                         destination == Destination.CONNECT && appsCategory != null -> apps.showCategory(null)
                         destination == Destination.CONNECT -> leaveConnect()
@@ -1707,7 +1720,7 @@ private fun HomeContent(
                 PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
             }
             // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.
-            if (destination == Destination.SETTINGS && phoneArtifact == null) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = { destination = Destination.CHATS })
+            if (destination == Destination.SETTINGS && phoneArtifact == null && sharedPage == null) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = { destination = Destination.CHATS })
         }
     }
 

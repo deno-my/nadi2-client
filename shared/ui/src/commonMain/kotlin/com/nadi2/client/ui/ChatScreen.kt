@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.data.pages.citingMessage
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatMessage
@@ -160,6 +161,7 @@ import com.nadi2.client.ui.pages.LayersOverNativeViews
 import com.nadi2.client.ui.pages.LocalPageHost
 import com.nadi2.client.ui.pages.PageContent
 import com.nadi2.client.ui.pages.PhonePageBar
+import com.nadi2.client.ui.pages.TakesPageQuotes
 import com.nadi2.client.ui.quotes.ANSWER_LIMIT
 import com.nadi2.client.ui.quotes.MAX_CITES
 import com.nadi2.client.ui.quotes.Passage
@@ -420,7 +422,7 @@ fun ChatScreen(
         sideNotice = null
         if (at == null) {
             sideNotice = sideTexts[0]
-        } else if (question.text.isNotEmpty() && (draft.quote != null || draft.cites.chipCount(draft.text.text) > 0 || store.files?.state?.value?.files?.isNotEmpty() == true)) {
+        } else if (question.text.isNotEmpty() && (draft.quote != null || draft.pages.isNotEmpty() || draft.cites.chipCount(draft.text.text) > 0 || store.files?.state?.value?.files?.isNotEmpty() == true)) {
             sideNotice = sideTexts[1]
         } else if (sideChats != null && !sideStarting) {
             sideStarting = true
@@ -447,8 +449,9 @@ fun ChatScreen(
             return@send
         }
         val cited = draft.cites.serialise(draft.text.text)
-        val outgoing = outgoingText(cited.text, draft.skills, draft.apps, cited.quotes.mapNotNull { it.comment })
-        if (store.send(outgoing.text, draft.quote, outgoing.connectionIds, cited.quotes)) {
+        val about = citingMessage(cited.text, draft.pages, store.state.value.messages, draft.quote, quotesPassages = cited.quotes.isNotEmpty())
+        val outgoing = outgoingText(about.text, draft.skills, draft.apps, cited.quotes.mapNotNull { it.comment })
+        if (store.send(outgoing.text, about.reply, outgoing.connectionIds, cited.quotes)) {
             haptics.perform(HapticMoment.IMPACT)
             draft.sent()
         }
@@ -485,6 +488,7 @@ fun ChatScreen(
         }
         composerFocus.requestFocus()
     }
+    if (sidePane == null && readOnlyBanner == null) TakesPageQuotes(draft.text, draft.pages, composerFocus) { quoteNotice = tooManyQuotes }
     val dictate: (() -> Unit)? = dictation?.let {
         {
             readAloud?.stop()
@@ -719,7 +723,7 @@ fun ChatScreen(
             val place = LocalChatPlace.current
             val onBox = if (place == null || readOnlyBanner != null) emptyList() else place.features.mapNotNull { it.onComposer(place) }
             // Something stands on the message box.
-            val crowded = notice != null || onBox.isNotEmpty() || botsPaused || draft.skills.isNotEmpty() || draft.quote != null || draft.largePaste != null || filesState.files.isNotEmpty() || filesState.skipped.isNotEmpty()
+            val crowded = notice != null || onBox.isNotEmpty() || botsPaused || draft.skills.isNotEmpty() || draft.quote != null || draft.pages.isNotEmpty() || draft.largePaste != null || filesState.files.isNotEmpty() || filesState.skipped.isNotEmpty()
             val reading: @Composable ColumnScope.() -> Unit = {
                 if (sidePane != null) {
                     val name = @Composable { Text(stringResource(Res.string.composer_side_chat), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1) }

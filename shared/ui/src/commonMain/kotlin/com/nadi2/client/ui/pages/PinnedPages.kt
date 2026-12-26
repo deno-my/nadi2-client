@@ -64,6 +64,7 @@ import com.nadi2.client.ui.resources.page_pins_remove
 import com.nadi2.client.ui.resources.page_pins_remove_failed
 import com.nadi2.client.ui.resources.page_pins_title
 import com.nadi2.client.ui.resources.page_pins_unpin
+import com.nadi2.client.ui.resources.page_share_menu
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -99,7 +100,8 @@ private fun KeepPinsRead(pins: PagePins, store: SidebarPinsStore) {
 /** Pins the open page, or takes its pin off; null where pages are not pinned. */
 @Composable
 internal fun pagePinAction(host: PageHost, onNotice: (String) -> Unit): PlaceAction? {
-    val request = host.request ?: return null
+    // The server pins a person's own pages.
+    val request = host.request?.takeIf { !it.shared } ?: return null
     val pins = host.pins ?: return null
     val store = pins.of(request.spaceId ?: return null)
     val page = (host.page as? Nadi2Result.Success)?.value ?: return null
@@ -132,6 +134,10 @@ internal fun PinnedPagesSection(pins: PagePins, spaceId: String, onOpen: (Pinned
         }
     }
     val pages = state.pages
+    val host = LocalPageHost.current
+    val desk = host?.desk?.takeIf { it.shares }
+    var sharing by remember(spaceId) { mutableStateOf<PageShareModel?>(null) }
+    sharing?.let { if (Nadi2Theme.isDesktop) PageShareDialog(it) { sharing = null } else PageShareSheet(it, { sharing = null }, onSendCopy = null) }
     if (pages.isEmpty() && state.failed == null) return
     Column {
         SectionHeader(stringResource(Res.string.page_pins_title), collapsible = true, folded = folded, count = pages.size.takeIf { folded }, onClick = { folded = !folded })
@@ -143,7 +149,7 @@ internal fun PinnedPagesSection(pins: PagePins, spaceId: String, onOpen: (Pinned
             )
         }
         if (!folded) for (page in pages) androidx.compose.runtime.key(page.id) {
-            PinnedPageRow(page, onOpen = { onOpen(page) }, onUnpin = { pins.scope.launch { store.setPinned(page, false) } })
+            PinnedPageRow(page, onOpen = { onOpen(page) }, onShare = desk?.let { { sharing = it.shareOf(page.id, page.title, spaceId, onChanged = { host?.forget(PageRequest(page.id, page.title, spaceId)) }) } }, onUnpin = { pins.scope.launch { store.setPinned(page, false) } })
         }
     }
 }
@@ -151,11 +157,13 @@ internal fun PinnedPagesSection(pins: PagePins, spaceId: String, onOpen: (Pinned
 private const val NOTICE_MS = 4_000L
 
 @Composable
-private fun PinnedPageRow(page: PinnedPage, onOpen: () -> Unit, onUnpin: () -> Unit) {
+private fun PinnedPageRow(page: PinnedPage, onOpen: () -> Unit, onShare: (() -> Unit)?, onUnpin: () -> Unit) {
     val menus = LocalMenuHost.current
     val title = stringResource(Res.string.page_pins_menu, page.title)
-    val items = listOf(
+    val share = stringResource(Res.string.page_share_menu)
+    val items = listOfNotNull(
         MenuItem(stringResource(Res.string.page_pins_open), Nadi2Icons.FileText, onClick = onOpen),
+        onShare?.let { MenuItem(share, Nadi2Icons.Share, onClick = it) },
         MenuItem(stringResource(Res.string.page_pins_remove), Nadi2Icons.PinOff, startsGroup = true, onClick = onUnpin),
     )
     val key = "pinned-page-${page.id}"

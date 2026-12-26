@@ -1,32 +1,43 @@
 package com.nadi2.client.ui.pages
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -36,12 +47,17 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.pages.SavedPage
 import com.nadi2.client.ui.RetryLine
 import com.nadi2.client.ui.Spinner
+import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.CountBadge
+import com.nadi2.client.ui.components.DropdownChoice
 import com.nadi2.client.ui.components.LocalMenuHost
 import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.MenuItem
 import com.nadi2.client.ui.components.MenuRequest
 import com.nadi2.client.ui.components.Nadi2Button
+import com.nadi2.client.ui.components.Nadi2Dropdown
+import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.PageIcon
 import com.nadi2.client.ui.components.TopBar
@@ -54,7 +70,13 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.page_browser
 import com.nadi2.client.ui.resources.page_close
+import com.nadi2.client.ui.resources.page_comment
+import com.nadi2.client.ui.resources.page_comments
+import com.nadi2.client.ui.resources.page_comments_count
 import com.nadi2.client.ui.resources.page_download
+import com.nadi2.client.ui.resources.page_draft_back
+import com.nadi2.client.ui.resources.page_draft_publish
+import com.nadi2.client.ui.resources.page_draft_title
 import com.nadi2.client.ui.resources.page_failed
 import com.nadi2.client.ui.resources.page_full_size
 import com.nadi2.client.ui.resources.page_more
@@ -62,8 +84,12 @@ import com.nadi2.client.ui.resources.page_no_view
 import com.nadi2.client.ui.resources.page_pdf
 import com.nadi2.client.ui.resources.page_pdf_failed
 import com.nadi2.client.ui.resources.page_print
+import com.nadi2.client.ui.resources.page_quote
 import com.nadi2.client.ui.resources.page_reload
 import com.nadi2.client.ui.resources.page_share
+import com.nadi2.client.ui.resources.page_share_menu
+import com.nadi2.client.ui.resources.page_share_send_copy
+import com.nadi2.client.ui.resources.page_shared_by
 import com.nadi2.client.ui.resources.page_side_panel
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -77,7 +103,8 @@ internal val PageMinWidth = 320.dp
 
 /** The open page on a computer: beside the chat, or over the whole window at full size. */
 @Composable
-internal fun PagePanel(host: PageHost, onNotice: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun PagePanel(host: PageHost, onNotice: (String) -> Unit, modifier: Modifier = Modifier, closes: Boolean = true) {
+    PageTalkLayer(host, onNotice)
     val request = host.request ?: return
     val colors = Nadi2Theme.colors
     val file = rememberPageFile(host, onNotice)
@@ -91,28 +118,23 @@ internal fun PagePanel(host: PageHost, onNotice: (String) -> Unit, modifier: Mod
             horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs),
         ) {
             PageIcon(14.dp)
-            Text(
-                title, Modifier.weight(1f).padding(start = 6.dp).semantics { heading() },
-                color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.Medium),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            pagePinAction(host, onNotice)?.let { PageButton(it.icon, it.label, onClick = it.onClick) }
-            if (file.canPrint) PageButton(Nadi2Icons.Printer, stringResource(Res.string.page_print), file.ready, onClick = file::print)
-            if (file.makesPdf) PageButton(Nadi2Icons.FileDown, stringResource(Res.string.page_pdf), file.ready && !file.making, onClick = file::savePdf)
-            PageButton(Nadi2Icons.Download, stringResource(Res.string.page_download), file.ready, onClick = file::save)
-            if (file.canShare) {
-                var anchor by remember { mutableStateOf<Rect?>(null) }
-                val density = LocalDensity.current.density
-                PageButton(
-                    Nadi2Icons.Share, stringResource(Res.string.page_share), file.ready && !file.making,
-                    Modifier.onGloballyPositioned { c -> anchor = c.boundsInWindow().let { Rect(it.left / density, it.top / density, it.right / density, it.bottom / density) } },
-                ) { file.share(anchor) }
+            Row(Modifier.weight(1f).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    title, Modifier.weight(1f, fill = false).semantics { heading() },
+                    color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.Medium),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                request.owner?.let { Text(stringResource(Res.string.page_shared_by, it), color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
+            pagePinAction(host, onNotice)?.let { PageButton(it.icon, it.label, onClick = it.onClick) }
+            host.talk?.comments?.let { CommentsButton(host, it) }
+            host.talk?.share?.let { ShareButton(host, it, file) }
+            MoreButton(host, file)
             PageButton(
                 if (host.fullSize) Nadi2Icons.Minimize else Nadi2Icons.Maximize,
                 stringResource(if (host.fullSize) Res.string.page_side_panel else Res.string.page_full_size),
             ) { host.fullSize = !host.fullSize }
-            PageButton(Nadi2Icons.X, stringResource(Res.string.page_close), onClick = host::close)
+            if (closes) PageButton(Nadi2Icons.X, stringResource(Res.string.page_close), onClick = host::close)
         }
     }
     Column(modifier.fillMaxSize().background(colors.background).semantics { paneTitle = title }) {
@@ -125,6 +147,7 @@ internal fun PagePanel(host: PageHost, onNotice: (String) -> Unit, modifier: Mod
 /** The open page's bar on a phone, in place of the chat's. Its content goes where the messages were. */
 @Composable
 internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
+    PageTalkLayer(host, onNotice)
     // A closed page keeps its look while it slides away.
     var kept by remember { mutableStateOf(host.request) }
     host.request?.let { kept = it }
@@ -138,13 +161,20 @@ internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
     val print = stringResource(Res.string.page_print)
     val reload = stringResource(Res.string.page_reload)
     val pin = pagePinAction(host, onNotice)
+    val share = host.talk?.share
+    val comments = host.talk?.comments
+    val shareWord = stringResource(Res.string.page_share_menu)
+    val sendCopy = stringResource(Res.string.page_share_send_copy)
     var anchor by remember { mutableStateOf(Rect.Zero) }
     TopBar(
         hairline = true,
         leading = { Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.page_close), host::close) },
         center = { Box(Modifier.padding(horizontal = 92.dp)) { TopBarTitle((host.page as? Nadi2Result.Success)?.value?.title ?: request.title) } },
         trailing = {
-            if (file.canShare) Nadi2IconButton(Nadi2Icons.Share, stringResource(Res.string.page_share), { file.share(null) }, enabled = file.ready && !file.making)
+            if (comments != null) Box {
+                Nadi2IconButton(Nadi2Icons.MessageSquare, commentsLabel(comments), { host.panel = PagePanelPart.COMMENTS })
+                if (comments.waiting > 0) CountBadge(comments.waiting, Modifier.align(Alignment.TopEnd).clearAndSetSemantics {})
+            }
             Nadi2IconButton(
                 Nadi2Icons.Ellipsis, more,
                 onClick = {
@@ -153,6 +183,9 @@ internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
                             title = more,
                             items = listOfNotNull(
                                 pin?.let { MenuItem(it.label, it.icon, onClick = it.onClick) },
+                                share?.let { MenuItem(shareWord, Nadi2Icons.Share) { host.panel = PagePanelPart.SHARE } },
+                                // With Share, a copy is sent from there.
+                                MenuItem(sendCopy, Nadi2Icons.Share) { file.share(null) }.takeIf { share == null && file.canShare && file.ready && !file.making },
                                 MenuItem(pdf, Nadi2Icons.FileDown, onClick = file::savePdf).takeIf { file.ready && file.makesPdf && !file.making },
                                 MenuItem(print, Nadi2Icons.Printer, onClick = file::print).takeIf { file.ready && file.canPrint },
                                 MenuItem(download, Nadi2Icons.Download, onClick = file::save).takeIf { file.ready },
@@ -166,6 +199,71 @@ internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
             )
         },
     )
+    if (host.panel == PagePanelPart.SHARE && share != null) PageShareSheet(share, { host.panel = null }, { file.share(null) }.takeIf { file.canShare && file.ready && !file.making })
+    if (host.panel == PagePanelPart.COMMENTS && comments != null) PageCommentsSheet(comments, { host.panel = null }, onDraft = { host.panel = null })
+}
+
+@Composable
+private fun commentsLabel(comments: PageCommentsModel): String =
+    if (comments.waiting > 0) stringResource(Res.string.page_comments_count, comments.waiting) else stringResource(Res.string.page_comments)
+
+@Composable
+private fun CommentsButton(host: PageHost, comments: PageCommentsModel) {
+    val colors = Nadi2Theme.colors
+    val open = host.panel == PagePanelPart.COMMENTS
+    val label = commentsLabel(comments)
+    Box {
+        Row(
+            Modifier.height(28.dp).clip(RoundedCornerShape(Nadi2Theme.dimens.controlRadius)).background(if (open) colors.accent else Color.Transparent)
+                .clickable(role = Role.Button) { host.panel = PagePanelPart.COMMENTS }.padding(horizontal = 6.dp).semantics { contentDescription = label },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Nadi2Icon(Nadi2Icons.MessageSquare, 16.dp, colors.mutedForeground)
+            if (comments.waiting > 0) Text("${comments.waiting}", Modifier.clearAndSetSemantics {}, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+        }
+        if (open) PagePopover(COMMENTS_WIDTH, { host.panel = null }) { PageCommentsContent(comments, onDraft = { host.panel = null }) }
+    }
+}
+
+@Composable
+private fun ShareButton(host: PageHost, share: PageShareModel, file: PageFile) {
+    val open = host.panel == PagePanelPart.SHARE
+    var anchor by remember { mutableStateOf<Rect?>(null) }
+    val density = LocalDensity.current.density
+    Box(Modifier.onGloballyPositioned { c -> anchor = c.boundsInWindow().let { Rect(it.left / density, it.top / density, it.right / density, it.bottom / density) } }) {
+        PageButton(Nadi2Icons.Share, stringResource(Res.string.page_share), modifier = if (open) Modifier.background(Nadi2Theme.colors.accent, RoundedCornerShape(Nadi2Theme.dimens.controlRadius)) else Modifier) { host.panel = PagePanelPart.SHARE }
+        if (open) PagePopover(SHARE_WIDTH, { host.panel = null }) {
+            PageShareContent(share, onSendCopy = {
+                host.panel = null
+                file.share(anchor)
+            }.takeIf { file.canShare && file.ready && !file.making })
+        }
+    }
+}
+
+/** What is done with a page now and then, on a computer. */
+@Composable
+private fun MoreButton(host: PageHost, file: PageFile) {
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var anchor by remember { mutableStateOf<Rect?>(null) }
+    val density = LocalDensity.current.density
+    Box(Modifier.onGloballyPositioned { c -> anchor = c.boundsInWindow().let { Rect(it.left / density, it.top / density, it.right / density, it.bottom / density) } }) {
+        PageButton(Nadi2Icons.Ellipsis, stringResource(Res.string.page_more)) { open = true }
+        if (open) CoversNativeViews()
+        Nadi2Dropdown(open, { open = false }) {
+            @Composable
+            fun choice(label: String, icon: ImageVector, startsGroup: Boolean = false, act: () -> Unit) = DropdownChoice(label, icon, startsGroup = startsGroup) {
+                open = false
+                act()
+            }
+            if (file.canPrint && file.ready) choice(stringResource(Res.string.page_print), Nadi2Icons.Printer, act = file::print)
+            if (file.makesPdf && file.ready && !file.making) choice(stringResource(Res.string.page_pdf), Nadi2Icons.FileDown, act = file::savePdf)
+            if (file.ready) choice(stringResource(Res.string.page_download), Nadi2Icons.Download, act = file::save)
+            if (host.talk?.share == null && file.canShare && file.ready && !file.making) choice(stringResource(Res.string.page_share_send_copy), Nadi2Icons.Share) { file.share(anchor) }
+            choice(stringResource(Res.string.page_reload), Nadi2Icons.RefreshCw, startsGroup = file.ready) { scope.launch { host.load(again = true) } }
+        }
+    }
 }
 
 /** What the page says, on white as the page was drawn, or how reading it went. */
@@ -180,12 +278,58 @@ internal fun PageContent(host: PageHost, modifier: Modifier = Modifier) {
         when (val page = shown) {
             null -> Spinner()
             is Nadi2Result.Failure -> RetryLine(stringResource(Res.string.page_failed)) { scope.launch { host.load(again = true) } }
-            is Nadi2Result.Success -> if (pageWebAvailable) {
-                PageWeb(page.value.html, Modifier.fillMaxSize().background(Color.White)) { host.paper = it }
-            } else {
-                InBrowser(host)
+            is Nadi2Result.Success -> {
+                val draft = host.talk?.comments?.draft
+                val web = LocalPageWeb.current
+                when {
+                    draft != null -> DraftedPage(host, host.talk!!.comments!!, draft)
+                    web == null && !pageWebAvailable -> InBrowser(host)
+                    else -> TalkingPage(host, page.value, web)
+                }
             }
         }
+    }
+}
+
+/** The page with all it can do here, or only as it was drawn where it cannot be answered. */
+@Composable
+private fun TalkingPage(host: PageHost, page: SavedPage, web: DrawnPage?) {
+    // Not one kept from a page that has been closed.
+    val talk = host.talk?.takeIf { it.page === page }
+    val quote = stringResource(Res.string.page_quote).takeIf { host.messageBox != null && talk?.request?.shared == false }
+    val comment = stringResource(Res.string.page_comment)
+    val touch = !Nadi2Theme.isDesktop
+    val document = remember(talk, quote, comment, touch) { talk?.document(quote, comment, touch) }
+    val modifier = Modifier.fillMaxSize().background(Color.White)
+    val bridge = talk?.bridge.takeIf { document != null }
+    key(talk, document != null) {
+        if (web != null) web(document ?: page.html, modifier, bridge) { host.paper = it } else PageWeb(document ?: page.html, modifier, bridge = bridge) { host.paper = it }
+    }
+}
+
+/** A new version the bot made, to look at before it takes the page's place. It only shows. */
+@Composable
+private fun DraftedPage(host: PageHost, comments: PageCommentsModel, shown: ShownDraft) {
+    val colors = Nadi2Theme.colors
+    Column(Modifier.fillMaxSize()) {
+        FlowRow(
+            Modifier.fillMaxWidth().background(colors.muted).padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs), itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(Res.string.page_draft_title), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.foreground, style = Nadi2Theme.type.secondary)
+            Nadi2Button(
+                stringResource(Res.string.page_draft_back),
+                {
+                    comments.leaveDraft()
+                    host.panel = PagePanelPart.COMMENTS
+                },
+                variant = ButtonVariant.GHOST, size = ButtonSize.SMALL, enabled = !comments.publishing,
+            )
+            Nadi2Button(stringResource(Res.string.page_draft_publish), comments::publish, size = ButtonSize.SMALL, busy = comments.publishing)
+        }
+        val modifier = Modifier.weight(1f).fillMaxWidth().background(Color.White)
+        val web = LocalPageWeb.current
+        key(shown) { if (web != null) web(shown.draft.html, modifier, null) {} else if (pageWebAvailable) PageWeb(shown.draft.html, modifier, locked = true) }
     }
 }
 
@@ -199,7 +343,7 @@ private fun InBrowser(host: PageHost) {
 }
 
 @Composable
-private fun PageButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun PageButton(icon: ImageVector, label: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Nadi2IconButton(icon, label, onClick, modifier, tint = Nadi2Theme.colors.mutedForeground, iconSize = 16.dp, size = 28.dp, square = true, enabled = enabled)
 }
 

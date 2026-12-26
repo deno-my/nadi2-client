@@ -28,7 +28,7 @@ Thank you for all the hard work on the launch this month. You stayed calm, helpe
 
 Lunch is on me this Friday."""
 
-private const val PAGE = """{"kind":"page","pageId":"page-penang","version":1,"title":"Penang weekend"}"""
+internal const val PAGE = """{"kind":"page","pageId":"page-penang","version":1,"title":"Penang weekend"}"""
 
 private val VIDEO = """{"kind":"file","artifactId":"art_video","name":"Jetty walk.mp4","mimeType":"video/mp4","size":${Showcase.video().size}}"""
 

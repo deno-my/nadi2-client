@@ -21,6 +21,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The computer's menu can keep it awake for some hours, force a restart and restore the last save. The last two ask first, as unsaved work is lost. A picture of its screen can be saved. Shows once the server can.
 - Settings, Computers lists your paired computers, browsers and phones, and the cloud computers of the Space, on a Mac and a phone. Each computer has a page with the bots that may use it: always, after asking, or never. Changes apply with Save. Shows once the server can.
 - Giving a bot its own computer, or moving it to the Team Computer, now asks first and says what happens to its files.
+- Words selected on an open page have a Quote button, which puts them over the message box, and a Comment button. Buttons and ticks on a page work, and its live values stay fresh while it is open. A page can ask the app for these few things only, each after a press, and never has your sign-in. Shows once the server can.
+- A button on a page can run a routine. The app shows which one and asks first. Shows once the server can.
+- An open page has Share: only you, specific people, or anyone with the link, with what each choice means. A page stays yours alone until you change it. A pinned page has Share in its menu too. Print, PDF and download are in the page's "..." menu. Shows once the server can.
+- Comments on a page: write one about a section you choose or about selected words, resolve it, or ask the bot for a new version and look at it before it is published. Shows once the server can.
+- Artifacts has Shared with me, the pages others shared with you. Shows once the server can.
+- A bot's reply can be made into a private page from its menu, ready to share. Shows once the server can.
 - Mark a picture: draw on it, box a part or drop a pin, and write what should change beside each number. It works on a picture you are about to send and, once the server can, on one already in the chat. The original stays as it was.
 - A picture you sent can be left out of what the model reads from then on, from its menu. Shows once the server can.
 - Pages can be pinned over the chats of a Space, from the open page. A pinned page's menu opens or unpins it. Shows once the server can.

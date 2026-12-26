@@ -152,6 +152,9 @@ class AiConsent(private val now: () -> Instant = Clock.System::now) {
         private val SPEECH = setOf("/voice/speak", "/voice/transcribe")
         private val NEW_ROUTINE = Regex("/bots/([^/]+)/routines")
         private val ROUTINE = Regex("/routines/([^/]+)(/run)?")
+        private val PAGE_ASK = Regex("/pages/[^/]+/ask")
+        private val PAGE_ROUTINE = Regex("/pages/[^/]+/routine-action/run")
+        private val PAGE_REVISION = Regex("/page-reviews/[^/]+/comments/[^/]+/ask-revision")
 
         /** What a request sends to outside services; null for one that sends nothing. */
         internal fun needOf(method: String, path: String, body: JsonObject): Need? {
@@ -168,6 +171,10 @@ class AiConsent(private val now: () -> Instant = Clock.System::now) {
                 if ((body["active"] as? JsonPrimitive)?.booleanOrNull == false) return null
                 return Need(runs, mapOf("routineId" to it.groupValues[1]))
             }
+            // The server knows the chat of a page, and names what a question in it reaches.
+            if (PAGE_ASK.matches(path)) return Need(runs)
+            if (PAGE_ROUTINE.matches(path)) return Need(runs, (body["routineId"] as? JsonPrimitive)?.contentOrNull?.let { mapOf("routineId" to it) } ?: emptyMap())
+            if (PAGE_REVISION.matches(path)) return Need(listOf(AiRecipient.MODEL))
             return null
         }
     }

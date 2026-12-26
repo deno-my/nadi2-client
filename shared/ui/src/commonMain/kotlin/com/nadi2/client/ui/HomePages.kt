@@ -50,7 +50,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /** The open page over the whole window. Escape puts it back beside the chat. */
 @Composable
-internal fun FullSizePage(pages: PageHost) {
+internal fun FullSizePage(pages: PageHost, closes: Boolean = true) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     NoticedPage(
@@ -60,12 +60,13 @@ internal fun FullSizePage(pages: PageHost) {
             pages.fullSize = false
             true
         }.focusable(),
+        closes,
     )
 }
 
 /** The open page, with a line under it for how saving it went. */
 @Composable
-internal fun NoticedPage(pages: PageHost, modifier: Modifier) {
+internal fun NoticedPage(pages: PageHost, modifier: Modifier, closes: Boolean = true) {
     var notice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(notice) {
         if (notice == null) return@LaunchedEffect
@@ -73,7 +74,7 @@ internal fun NoticedPage(pages: PageHost, modifier: Modifier) {
         notice = null
     }
     Column(modifier) {
-        PagePanel(pages, { notice = it }, Modifier.weight(1f))
+        PagePanel(pages, { notice = it }, Modifier.weight(1f), closes)
         notice?.let {
             Text(it, Modifier.fillMaxWidth().background(Nadi2Theme.colors.muted).padding(horizontal = 14.dp, vertical = Nadi2Spacing.sm), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.caption)
         }

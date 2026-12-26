@@ -24,6 +24,8 @@ import com.nadi2.client.ui.chat.PictureFeature
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.computers.BotComputers
 import com.nadi2.client.ui.computers.ComputerFeature
+import com.nadi2.client.ui.pages.LocalPageHost
+import com.nadi2.client.ui.pages.ReplyPageFeature
 import com.nadi2.client.ui.theme.Nadi2Theme
 
 /**
@@ -97,10 +99,13 @@ val LocalFeatures = staticCompositionLocalOf { Features() }
 internal fun rememberFeatures(session: SessionManager, routes: Set<ServerRoute>, computers: BotComputers? = null): Features {
     val given = LocalFeatures.current
     val scope = rememberCoroutineScope()
-    return remember(session, routes, given, computers) {
+    val pages = LocalPageHost.current
+    return remember(session, routes, given, computers, pages) {
         val transportIn = { spaceId: String? -> session.appTransport { spaceId } }
         val pictures = PictureFeature(transportIn, routes, scope).takeIf { ServerRoute.SKIP_IMAGE in routes || ServerRoute.MARK_UP_IMAGE in routes }
-        Features(given.chat + listOfNotNull(pictures, computers?.takeIf { it.servedBy(routes) }?.let(::ComputerFeature)), given.list, given.settings)
+        val replyPages = pages?.takeIf { ServerRoute.REPLY_PAGE in routes && ServerRoute.READ_PAGE in routes }?.let(::ReplyPageFeature)
+        val screens = computers?.takeIf { it.servedBy(routes) }?.let(::ComputerFeature)
+        Features(given.chat + listOfNotNull(pictures, replyPages, screens), given.list, given.settings)
     }
 }
 

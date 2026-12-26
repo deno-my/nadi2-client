@@ -107,6 +107,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val chatFiles = FakeChatFiles()
     val computers = FakeComputers()
     val organization = FakeOrganization()
+    val pages = FakePages()
     val threadsServed = AtomicInteger()
     val spacesServed = AtomicInteger()
     val live = AtomicInteger()
@@ -117,6 +118,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         chatFiles.reset()
         computers.reset()
         organization.reset()
+        pages.reset()
         thread = null
         unreadAfterSeq = null
         sideChats = "[]"
@@ -283,6 +285,11 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             }
             computers.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             chatFiles.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            if (Showcase.pageMode == null) {
+                val path = request.url.encodedPath.removePrefix("/api/app/")
+                if (path.startsWith("pages/") && path.endsWith("/source/events")) return@addHandler respond(io.ktor.utils.io.ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                pages.answer(path, request.method.value == "POST", bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            }
             chatFiles.picture(request.url.encodedPath.removePrefix("/api/app/files/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png")) }
             phone.answer(request.url.encodedPath.removePrefix("/api/app"), bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             voice.answer(request.url.encodedPath.removePrefix("/api/app/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
