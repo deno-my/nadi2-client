@@ -92,7 +92,7 @@ class FakeMeetingServer : MeetingServer {
     }
 }
 
-val NADI = MeetingChat("nadi", "Nadi", "#FF6A3D", "home", "thread-nadi", ChatPrivacy.PRIVATE)
+val NADI = MeetingChat("nadi", "Nadi", "#FF6A3D", spaceId = "home", threadId = "thread-nadi", privacy = ChatPrivacy.PRIVATE)
 
 /** The whole recorder on a device in memory. */
 class MeetingBench(val test: TestScope, val disk: MemoryOfflineDisk = MemoryOfflineDisk(), val server: FakeMeetingServer = FakeMeetingServer(), val microphone: FakeMicrophone = FakeMicrophone()) {
