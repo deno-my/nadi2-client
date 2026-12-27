@@ -111,13 +111,14 @@ internal class MeetingFolder(private val disk: OfflineDisk, private val path: St
 
     fun save(words: MeetingWords): Boolean = disk.write("$path/${MeetingPiece.number(words.at)}-${words.count}.txt", words.text.encodeToByteArray())
 
-    /** Makes one sound file of all the pieces and answers its whole path; null when the device cannot. */
-    fun export(): String? {
+    /** Makes one sound file of all the pieces, called [name], and answers its whole path; null when the device cannot. */
+    fun export(name: String): String? {
+        val file = "$path/$EXPORT/$name"
         val pieces = pieces()
         val sizes = pieces.flatMap { MeetingAudio.sizes(read(it) ?: return null) }
         if (sizes.isEmpty()) return null
-        val done = disk.write("$path/$EXPORT", MeetingAudio.m4aHead(sizes)) && pieces.all { piece -> read(piece)?.let { disk.append("$path/$EXPORT", MeetingAudio.body(it)) } == true }
-        if (done) return disk.locate("$path/$EXPORT")
+        val done = disk.write(file, MeetingAudio.m4aHead(sizes)) && pieces.all { piece -> read(piece)?.let { disk.append(file, MeetingAudio.body(it)) } == true }
+        if (done) return disk.locate(file)
         dropExport()
         return null
     }
@@ -128,7 +129,9 @@ internal class MeetingFolder(private val disk: OfflineDisk, private val path: St
 
     private companion object {
         const val RECORD = "meeting.json"
-        const val EXPORT = "export.m4a"
+
+        /** A folder in the recording's own, so that what was made for another app goes when the recording does. */
+        const val EXPORT = "export"
         val WORDS = Regex("(\\d+)-(\\d+)\\.txt")
     }
 }

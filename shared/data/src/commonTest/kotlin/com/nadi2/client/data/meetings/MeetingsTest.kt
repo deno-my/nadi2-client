@@ -397,7 +397,7 @@ class MeetingsTest {
         val meeting = begin()
         speak(3)
         end(meeting)
-        assertNotNull(meeting.export())
+        assertNotNull(meeting.export(EXPORTED))
         meetings.delete(meeting)
         test.runCurrent()
         assertEquals(emptyList(), meetings.saved.value)
@@ -409,9 +409,14 @@ class MeetingsTest {
         val meeting = begin()
         speak(3)
         end(meeting)
-        val path = assertNotNull(meeting.export()).removePrefix("offline:")
+        val path = assertNotNull(meeting.export(EXPORTED)).removePrefix("offline:")
+        assertTrue(path.endsWith("/${meeting.id}/export/$EXPORTED"), "under its own name, so that nobody copies it to hand it on: $path")
         val file = assertNotNull(disk.read(path))
         assertEquals("ftyp", file.decodeToString(4, 8))
         assertEquals(235 * 4 + MeetingAudio.m4aHead(List(235) { 4 }).size, file.size)
+    }
+
+    private companion object {
+        const val EXPORTED = "Meeting 2026-12-27 09.00.m4a"
     }
 }

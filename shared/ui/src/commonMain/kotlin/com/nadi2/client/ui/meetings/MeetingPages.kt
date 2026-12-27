@@ -300,8 +300,8 @@ internal fun EndedMeeting(host: MeetingHost, meeting: Meeting, onNew: (() -> Uni
     val export: () -> Unit = {
         exportFailed = false
         scope.launch {
-            val path = meeting.export()
             val name = exportName(state.record.startedAt)
+            val path = meeting.export(name)
             when {
                 path == null -> exportFailed = true
                 !desktop && files.canShare -> files.share(path, name, null)

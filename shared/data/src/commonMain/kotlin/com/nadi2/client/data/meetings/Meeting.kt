@@ -323,8 +323,8 @@ class Meeting internal constructor(
         changed()
     }
 
-    /** One sound file of it, by its whole path; null when the device cannot make it. */
-    suspend fun export(): String? = withContext(work) { folder.export() }
+    /** One sound file of it called [name], by its whole path; null when the device cannot make it. */
+    suspend fun export(name: String): String? = withContext(work) { folder.export(name) }
 
     /** Nothing more is asked of the server, as when the person signed out. */
     internal fun close() {

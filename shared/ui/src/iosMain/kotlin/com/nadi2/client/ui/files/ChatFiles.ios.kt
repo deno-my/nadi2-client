@@ -155,9 +155,14 @@ private class IosFileCacheDisk(private val folder: String) : FileCacheDisk {
 /** Where a file is copied under its own name for QuickLook, Photos, Files or the share sheet. */
 private val openFolder: String get() = NSTemporaryDirectory().trimEnd('/') + "/nadi2-open"
 
-/** A copy of [path] named [name], in a folder of its own; the original's name is only its id. */
+/**
+ * A copy of [path] named [name], in a folder of its own; the original's name is only its id. One that
+ * is called [name] already, as an exported meeting is, needs no copy, which would outlive it.
+ */
 internal fun namedCopy(path: String, name: String): NSURL? {
-    val folder = "$openFolder/${path.substringAfterLast('/')}"
+    val id = path.substringAfterLast('/')
+    if (id == name) return NSURL.fileURLWithPath(path)
+    val folder = "$openFolder/$id"
     files.createDirectoryAtPath(folder, withIntermediateDirectories = true, attributes = null, error = null)
     val copy = "$folder/$name"
     if (!files.fileExistsAtPath(copy) && !files.copyItemAtPath(path, toPath = copy, error = null)) return null
