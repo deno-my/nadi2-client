@@ -266,7 +266,7 @@ private object IosFileActions : FileActions {
 }
 
 @Composable
-actual fun rememberFileActions(): FileActions = remember { IosFileActions }
+internal actual fun rememberPlatformFileActions(): FileActions = remember { IosFileActions }
 
 /** The window that draws dark for a black screen, and how it drew before. */
 private var darkWindow: Pair<UIWindow, UIUserInterfaceStyle>? = null

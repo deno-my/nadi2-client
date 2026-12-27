@@ -35,6 +35,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A bot's reply can be made into a private page from its menu, ready to share. Shows once the server can.
 - Mark a picture: draw on it, box a part or drop a pin, and write what should change beside each number. Undo takes the newest mark away, and the X beside a note deletes that mark. It works on a picture you are about to send and, once the server can, on one already in the chat. The original stays as it was.
 - A picture you sent can be left out of what the model reads from then on, from its menu. Shows once the server can.
+- A picture in a chat has what a message has: Reply and a menu beside it on a computer, a long press on a phone, reactions, and Pin message. Its menu and the viewer also have Copy image and Download. Copy image copies the whole picture, on Mac, iPhone, Android, Windows, Linux and the web. Pictures two bots sent each other can be copied and downloaded too.
+- A message with several pictures has Download all. A computer asks for a folder once and never replaces a file that is there; an iPhone saves them to Photos.
 - Pages can be pinned over the chats of a Space, from the open page. A pinned page's menu opens or unpins it. Shows once the server can.
 - On an iPhone, several messages can be selected from a message's menu and copied together.
 - On a Mac, files in Artifacts can be selected and deleted together. Shows once the server can.
@@ -213,6 +215,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- A small picture shows at its own size, in the chat and in the viewer, instead of being enlarged. In the viewer 100% is the size of the picture itself.
+- Pictures, videos, tables and files say Download where some said Save.
 - The model button in the message box shows the logo of the company that makes the model, and changes with the model. A model on Nadi Bot Credit or through OpenRouter shows its maker's logo too, such as Claude's or OpenAI's. The model picker has the same logo beside each model, and so have backup models, a Space's default models, an organization's models and usage by model on a phone. A model whose maker is not known, or has no logo, has the chip. The coin stands for Nadi Bot Credit itself.
 - Quiet grey text, such as times and hints, is easier to read in light and dark. So are the words on a tint of their own colour (a plan's status, "Live", credit that runs low), red text, and the time on the open chat in the list. The red of the marks on a picture is a little deeper, so their numbers read, also in the picture that is sent.
 - Your messages are easier to read in every bot's colour. On green, orange, cyan, yellow and grey the text is now near-black, and violet, blue and pink are a little deeper under white text. Red buttons are a little deeper too, and the words on a swiped chat are dark where white was too faint.

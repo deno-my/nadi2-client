@@ -509,15 +509,16 @@ private fun Modifier.onPointerEnter(action: () -> Unit): Modifier {
     }
 }
 
-/** Takes the right-click before what is inside does, such as a text selection with a menu of its own. */
+/** Takes the right-click before what is inside does, such as a text selection with a menu of its own, but not where [leaves] says so. */
 @Composable
-internal fun Modifier.onSecondaryPress(action: (Offset) -> Unit): Modifier {
+internal fun Modifier.onSecondaryPress(leaves: (Offset) -> Boolean = { false }, action: (Offset) -> Unit): Modifier {
     val latest by rememberUpdatedState(action)
+    val left by rememberUpdatedState(leaves)
     return pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed && !left(event.changes.first().position)) {
                     event.changes.forEach { it.consume() }
                     latest(event.changes.first().position)
                 }
@@ -526,14 +527,15 @@ internal fun Modifier.onSecondaryPress(action: (Offset) -> Unit): Modifier {
     }
 }
 
-/** A long press anywhere, also on a link or a button inside, which then does not act on the release. */
+/** A long press anywhere, also on a link or a button inside, which then does not act on the release, but not where [leaves] says so. */
 @Composable
-internal fun Modifier.onLongPress(action: () -> Unit): Modifier {
+internal fun Modifier.onLongPress(leaves: (Offset) -> Boolean = { false }, action: () -> Unit): Modifier {
     val latest by rememberUpdatedState(action)
+    val left by rememberUpdatedState(leaves)
     return pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (awaitLongPressOrCancellation(down.id) != null) {
+            if (!left(down.position) && awaitLongPressOrCancellation(down.id) != null) {
                 latest()
                 do {
                     val event = awaitPointerEvent(PointerEventPass.Initial)

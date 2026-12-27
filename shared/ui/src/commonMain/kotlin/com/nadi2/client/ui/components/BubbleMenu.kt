@@ -258,6 +258,7 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
         onDispose { selections?.remove(quoteSelection) }
     }
     val texts = remember { QuotableTexts() }
+    val own = remember { OwnMenus() }
     var bubbleAt by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // Where the mouse let go of a selection, in the bubble; null until it does, and once the button for it is gone.
     var released by remember { mutableStateOf<Offset?>(null) }
@@ -294,18 +295,19 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     BesideBubble(atEnd, underButtons.coerceAtLeast(0.dp), Modifier.hoverable(interaction), buttons, time = if (showsButtons && time != null) ({ ButtonsTime(time) }) else null) {
         Box(width.testTag(BUBBLE_TAG).onGloballyPositioned {
             bubbleAt = it
+            own.bubble = it
             if (released != null) findLines()
         }.onSelecting { at ->
             released = at?.takeIf { selection.selectedTexts.any { text -> text.isNotBlank() } }
             findLines()
         }.onPreviewKeyEvent { event ->
             (lines != null && event.type == KeyEventType.KeyDown && event.key == Key.Escape).also { if (it) { released = null; lines = null } }
-        }.onSecondaryPress { at ->
+        }.onSecondaryPress(leaves = own::has) { at ->
             readSelection()
             clicked = at.round()
             open = true
         }) {
-            CompositionLocalProvider(LocalQuotableTexts provides texts) { SelectionContainer(selection) { bubble() } }
+            CompositionLocalProvider(LocalQuotableTexts provides texts, LocalOwnMenus provides own) { SelectionContainer(selection) { bubble() } }
             ReplyArrow()
             val onQuote = quote
             val at = lines
@@ -404,6 +406,20 @@ private fun PointerPictures(atEnd: Boolean, width: Modifier, pictures: @Composab
     }
 }
 
+/** The pictures inside a bubble that have a menu of their own: a press on one is not for the bubble's. */
+private class OwnMenus {
+    var bubble: LayoutCoordinates? = null
+    val pictures = mutableMapOf<Any, LayoutCoordinates>()
+
+    /** Whether [at], in the bubble, is on one of them. */
+    fun has(at: Offset): Boolean {
+        val from = bubble?.takeIf { it.isAttached } ?: return false
+        return pictures.values.any { it.isAttached && from.localBoundingBoxOf(it).contains(at) }
+    }
+}
+
+private val LocalOwnMenus = staticCompositionLocalOf<OwnMenus?> { null }
+
 /** Where in a picture the right-click was that opened its menu on a computer; null while that is closed. */
 @Stable
 internal class PictureMenuState {
@@ -418,6 +434,13 @@ internal class PictureMenuState {
 internal fun Modifier.opensPictureMenu(state: PictureMenuState, name: String, choices: PictureChoices, preview: @Composable () -> Unit): Modifier {
     if (!offers(choices)) return this
     val label = stringResource(Res.string.mark_picture_menu, name)
+    val own = LocalOwnMenus.current
+    DisposableEffect(own, state) { onDispose { own?.pictures?.remove(state) } }
+    return onGloballyPositioned { own?.pictures?.set(state, it) }.pictureMenu(state, label, choices, preview)
+}
+
+@Composable
+private fun Modifier.pictureMenu(state: PictureMenuState, label: String, choices: PictureChoices, preview: @Composable () -> Unit): Modifier {
     if (Nadi2Theme.isDesktop) return semantics { onLongClick(label) { state.at = IntOffset.Zero; true } }.onSecondaryPress { state.at = it.round() }
     val actions = LocalMessageActions.current
     val items = menuItems(copyText = null, emptyList(), choices, onSelectText = null)
@@ -450,6 +473,7 @@ private fun TouchBubble(copyText: String, atEnd: Boolean, width: Modifier, bubbl
     val selecting = LocalTextSelecting.current ?: remember { TextSelecting() }
     val message = remember { Any() }
     val haptics = LocalHaptics.current
+    val own = remember { OwnMenus() }
     val options = stringResource(Res.string.chat_message_options)
     DisposableEffect(selecting) { onDispose { selecting.end(message) } }
     if (selecting.isOf(message)) {
@@ -460,12 +484,13 @@ private fun TouchBubble(copyText: String, atEnd: Boolean, width: Modifier, bubbl
         width
             .testTag(BUBBLE_TAG)
             .semantics { onLongClick(options) { open = true; true } }
-            .onLongPress {
+            .onGloballyPositioned { own.bubble = it }
+            .onLongPress(leaves = own::has) {
                 haptics.perform(HapticMoment.IMPACT)
                 open = true
             },
     ) {
-        bubble()
+        CompositionLocalProvider(LocalOwnMenus provides own) { bubble() }
         ReplyArrow()
         // It stays clear of the status bar and the home indicator.
         val position = with(LocalDensity.current) { MenuPosition(IntOffset(0, MENU_GAP.roundToPx()), margin = 48.dp.roundToPx()) }

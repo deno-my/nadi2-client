@@ -23,14 +23,19 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
@@ -51,6 +56,10 @@ import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.components.LocalMenuHost
+import com.nadi2.client.ui.components.MENU_TAG
+import com.nadi2.client.ui.components.MenuHost
+import com.nadi2.client.ui.components.MenuLayer
 import io.ktor.http.HttpStatusCode
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -106,6 +115,7 @@ class PeerChatUiTest {
     }
 
     private val viewer = ImageViewerHost()
+    private val menus = MenuHost()
     private val openedPages = mutableListOf<String>()
 
     private fun files(): ChatFiles {
@@ -119,12 +129,13 @@ class PeerChatUiTest {
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = if (phone) Nadi2FormFactor.TOUCH else Nadi2FormFactor.DESKTOP, reduceMotion = true) {
                 CompositionLocalProvider(
-                    LocalDensity provides Density(LocalDensity.current.density, fontScale), LocalChatFiles provides files, LocalImageViewerHost provides viewer,
+                    LocalDensity provides Density(LocalDensity.current.density, fontScale), LocalChatFiles provides files, LocalImageViewerHost provides viewer, LocalMenuHost provides menus,
                     LocalOpenPage provides { id, _ -> openedPages += id },
                 ) {
                     Box(Modifier.size(size)) {
                         ChatScreen(store, row.header(), wide = !phone, onBack = {}, knownBots = listOf(otto))
                         ImageViewerLayer(viewer)
+                        MenuLayer(menus)
                     }
                 }
             }
@@ -314,6 +325,31 @@ class PeerChatUiTest {
             val all = listOf(hasText("kettles.csv"), hasContentDescription("shelf.png"), hasText("RM 90"), hasText("Prices"), hasText("Small kettle"), hasText("Kettle notes"))
             if (!phone) for (part in all) onAllNodes(inside and part).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty(), part.description) }
         }
+    }
+
+    /** Neither can be answered, so there is nothing else to do with them. */
+    @Test
+    fun aPictureTheBotsSentIsCopiedAndDownloadedOnly() = runComposeUiTest {
+        show(chat(rich), phone = false, size = DpSize(900.dp, 1600.dp))
+        open("2 messages with Otto")
+        wait(inside and hasContentDescription("shelf.png") and hasClickAction())
+        onNode(inside and hasContentDescription("shelf.png")).performMouseInput { rightClick(center) }
+        wait(hasText("Copy image"))
+        val menu = hasClickAction() and hasAnyAncestor(hasTestTag(MENU_TAG))
+        onAllNodes(menu).assertCountEquals(2)
+        onNode(menu and hasText("Download")).assertExists()
+    }
+
+    @Test
+    fun aLongPressOnAPictureTheBotsSentOpensItsOwnMenu() = runComposeUiTest {
+        show(chat(rich), phone = true)
+        open("2 messages with Otto")
+        onAllNodes(inside and hasScrollToIndexAction())[0].performScrollToIndex(1)
+        wait(inside and hasContentDescription("shelf.png") and hasClickAction())
+        onNode(inside and hasContentDescription("shelf.png")).performTouchInput { longClick(center) }
+        wait(hasText("Copy image"))
+        for (other in listOf("Copy", "Select text", "Reply", "Pin message")) onNode(hasText(other)).assertDoesNotExist()
+        onNodeWithText("Download").assertExists()
     }
 
     /** What a text stands on: the first pixel of its box. */

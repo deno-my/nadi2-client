@@ -250,6 +250,8 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
             }
         }
     }
+    val copier = rememberPictureCopier { notice = it }
+    val copy = copier?.let { { images[current].let { image -> it(image.artifactId, image.name, request.source) } } }
     // Where the computer's Share button is, in dp in the window, for the share menu to open below it.
     var shareAnchor by remember { mutableStateOf<Rect?>(null) }
     val share = { withFile { path, image -> actions.share(path, safeFileName(image.name, "picture"), shareAnchor) } }
@@ -338,7 +340,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                     ViewerIconButton(Nadi2Icons.X, stringResource(Res.string.viewer_close), onClose, plain = true)
                     Text(count, Modifier.weight(1f), color = Color.White, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.SemiBold), textAlign = TextAlign.Center, maxLines = 1)
                     for (action in more) ViewerIconButton(action.icon, action.label, action.onClick, plain = true)
-                    if (unsent == null) ViewerIconButton(Nadi2Icons.Copy, stringResource(Res.string.picture_copy), ::copyPicture, plain = true)
+                    if (unsent == null && copy != null) ViewerIconButton(Nadi2Icons.Copy, stringResource(Res.string.picture_copy), copy, plain = true)
                     if (unsent == null) ViewerIconButton(Nadi2Icons.Download, stringResource(Res.string.picture_download), save, plain = true)
                     if (unsent == null && actions.canShare) ViewerIconButton(Nadi2Icons.Share, stringResource(Res.string.viewer_share), share, plain = true)
                 }
@@ -369,8 +371,10 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                     }
                     if (unsent == null) {
                         Spacer(Modifier.width(if (more.isEmpty()) 24.dp else 8.dp))
-                        ViewerPillButton(Nadi2Icons.Copy, stringResource(Res.string.picture_copy), ::copyPicture)
-                        Spacer(Modifier.width(8.dp))
+                        if (copy != null) {
+                            ViewerPillButton(Nadi2Icons.Copy, stringResource(Res.string.picture_copy), copy)
+                            Spacer(Modifier.width(8.dp))
+                        }
                         ViewerPillButton(Nadi2Icons.Download, stringResource(Res.string.picture_download), save)
                         Spacer(Modifier.width(8.dp))
                         // Where the computer has no share menu (Windows,

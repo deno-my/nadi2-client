@@ -93,11 +93,16 @@ class PictureUiTest {
     }
 
     @Test
-    fun aMessageWithTwoPicturesNamesTheOneToSkip() = server(mine = """${picture("beach")},${picture("map")},{"kind":"text","text":"Which of these?"}""", theirs = """{"kind":"text","text":"Yes"}""").open(Nadi2FormFactor.TOUCH) {
+    fun ofTwoPicturesEachIsSkippedFromItsOwnMenuOnly() = server(mine = """${picture("beach")},${picture("map")},{"kind":"text","text":"Which of these?"}""", theirs = """{"kind":"text","text":"Yes"}""").open(Nadi2FormFactor.DESKTOP) {
         waitFor("Which of these?")
-        onNodeWithText("Which of these?").performTouchInput { longClick() }
-        waitFor("Skip beach.png for the model")
-        assertTrue(shows("Skip map.png for the model"))
+        onNodeWithText("Which of these?").performMouseInput { rightClick() }
+        waitFor("Download all")
+        assertFalse(shows("Skip for the model"))
+        // The first click closes the menu.
+        onNodeWithContentDescription("map.png").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("map.png").performMouseInput { rightClick() }
+        waitFor("Skip for the model")
     }
 
     @Test

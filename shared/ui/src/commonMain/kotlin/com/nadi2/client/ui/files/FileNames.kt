@@ -1,5 +1,14 @@
 package com.nadi2.client.ui.files
 
+/** What Apple's systems call the types of pictures. */
+internal val APPLE_PICTURE_TYPES: Map<String, String> = mapOf(
+    "image/png" to "public.png",
+    "image/jpeg" to "public.jpeg",
+    "image/gif" to "com.compuserve.gif",
+    "image/webp" to "org.webmproject.webp",
+    "image/heic" to "public.heic",
+)
+
 /** The endings of the kinds of files the app names, by type, the usual one first. */
 private val ENDINGS: Map<String, List<String>> = mapOf(
     "application/pdf" to listOf("pdf"),
@@ -81,6 +90,7 @@ internal fun typeOfBytes(head: ByteArray): String? {
         at(4, "ftyp") -> "video/mp4"
         at(1, "PNG") -> "image/png"
         at(0, "GIF8") -> "image/gif"
+        at(0, "RIFF") && at(8, "WEBP") -> "image/webp"
         head.size >= 3 && head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte() && head[2] == 0xFF.toByte() -> "image/jpeg"
         else -> null
     }

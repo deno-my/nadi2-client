@@ -16,7 +16,7 @@ import com.nadi2.client.ui.HomeStart
 import kotlin.time.Clock
 
 /**
- * What a message that is a picture offers: its buttons, its menu, its reactions and a reply to it,
+ * What a message that is a picture offers: its buttons, its menu, its reactions and a reply to it, the menu of a picture two bots sent each other,
  * and small pictures at their own size in the chat and in the viewer.
  */
 internal fun pictureShots(
@@ -25,12 +25,13 @@ internal fun pictureShots(
     home: @Composable (HomeStart, Destination) -> Unit,
     shot: (ChatFilesShot) -> Unit,
 ) {
-    fun picture(name: String, thread: String, interact: (ImageComposeScene) -> Unit = {}) = shot(
+    fun picture(name: String, thread: String, peers: String? = null, interact: (ImageComposeScene) -> Unit = {}) = shot(
         ChatFilesShot(
             name, malay = false,
             setup = {
                 server.chatFiles.shown = true
                 server.thread = thread
+                server.peerHistory = peers
             },
             interact = { scene ->
                 scene.settle(millis = 1_800)
@@ -64,6 +65,12 @@ internal fun pictureShots(
         it.settle(millis = 700)
     }
     picture("r5-small-chat", SMALL)
+    picture("r6-two-bots", TWO_BOTS, peers = TWO_BOTS_PICTURE) {
+        it.pressNamed("Messaged Researcher")
+        it.settle(millis = 1_800)
+        it.openMenuAt(it.picture(POSTER).center, touch = phone)
+        it.settle(millis = 500)
+    }
     for ((name, file) in listOf("icon" to "Icon.png", "banner" to "Banner.png", "large" to "Large.png")) picture("r9-viewer-$name", SMALL) {
         it.click(it.picture(file).center)
         it.settle(millis = 1_200)
@@ -89,6 +96,15 @@ private fun chat(vararg messages: Triple<String, List<String>, String?>): String
 private fun by(role: String, vararg blocks: String, answers: String? = null) = Triple(role, blocks.toList(), answers)
 
 private val TWO = chat(by("user", image(FakeChatFiles.PHOTO, JETTY)), by("bot", image(FakeChatFiles.POSTER, POSTER)))
+
+private const val TOLD = """{"kind":"bot_message_sent","toBotId":"${FakeBots.RESEARCHER}","toBotName":"Researcher","text":"Is this poster right?"}"""
+
+private val TWO_BOTS = chat(by("user", said("Ask Researcher about the poster.")), by("bot", TOLD))
+
+private val TWO_BOTS_PICTURE = chat(
+    by("bot", TOLD),
+    by("user", """{"kind":"bot_message_received","fromBotId":"${FakeBots.RESEARCHER}","fromBotName":"Researcher","text":"The date was wrong. This one is right.","intent":"result"}""", image(FakeChatFiles.POSTER, POSTER)),
+)
 
 private val WITH_TEXT = chat(
     by("bot", said("Send me a photo of the place.")),

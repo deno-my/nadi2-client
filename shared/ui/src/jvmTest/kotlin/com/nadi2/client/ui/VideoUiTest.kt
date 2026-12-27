@@ -69,6 +69,7 @@ class VideoUiTest {
         val video = FakeVideo()
         show(video)
         onNodeWithText("0:15").assertExists()
+        onNodeWithText("Download").assertExists()
         onNodeWithText("0:42").assertExists()
         onNodeWithContentDescription("Pause").performClick()
         mainClock.advanceTimeBy(300)

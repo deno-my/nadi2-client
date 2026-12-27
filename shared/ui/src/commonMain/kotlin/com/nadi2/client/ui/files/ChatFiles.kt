@@ -80,6 +80,12 @@ class ChatFiles(val cache: ChatFileCache) {
     /** Where the file is on this device, reading it first when needed. */
     suspend fun path(artifactId: String, source: FileSource?): Nadi2Result<String> = cache.file(artifactId, source)
 
+    /** The whole file as it was sent, reading it first when needed; null when it cannot be read. */
+    suspend fun bytes(artifactId: String, source: FileSource?): ByteArray? {
+        val path = (cache.file(artifactId, source) as? Nadi2Result.Success)?.value ?: return null
+        return withContext(Dispatchers.Default) { cache.read(path) }
+    }
+
     /** The name to open, save or share the file stored at [path] under, see [openFileName]. */
     suspend fun openName(path: String, name: String, mimeType: String): String {
         val head = if (needsBytesToName(name, mimeType)) withContext(Dispatchers.Default) { cache.read(path, FILE_HEAD_BYTES) } else null
@@ -178,6 +184,12 @@ enum class SaveOutcome { SAVED, SAVED_TO_PHOTOS, PHOTOS_DENIED, CANCELLED, FAILE
  */
 data class SaveResult(val outcome: SaveOutcome, val savedAs: String? = null)
 
+/** How saving several files ended, and how many of them were [saved]. */
+data class SaveAllResult(val outcome: SaveOutcome, val saved: Int)
+
+/** A stored file, and the name to give a copy of it. */
+data class NamedFile(val path: String, val name: String)
+
 /** What the platform does with a stored file: open it in its own app, save a copy, share it. */
 @Stable
 interface FileActions {
@@ -194,6 +206,24 @@ interface FileActions {
     fun save(path: String, name: String, picture: Boolean, done: (SaveResult) -> Unit)
 
     /**
+     * Saves copies of several pictures: on a computer into one folder, which it asks for once and where
+     * it replaces no file; on a phone to Photos. One that cannot be saved leaves the others.
+     */
+    fun saveAll(pictures: List<NamedFile>, done: (SaveAllResult) -> Unit) = saveFrom(pictures, 0, 0, done)
+
+    private fun saveFrom(pictures: List<NamedFile>, at: Int, saved: Int, done: (SaveAllResult) -> Unit) {
+        val next = pictures.getOrNull(at) ?: return done(SaveAllResult(if (saved > 0) SaveOutcome.SAVED_TO_PHOTOS else SaveOutcome.FAILED, saved))
+        save(next.path, next.name, picture = true) { result ->
+            when (result.outcome) {
+                SaveOutcome.SAVED, SaveOutcome.SAVED_TO_PHOTOS -> saveFrom(pictures, at + 1, saved + 1, done)
+                SaveOutcome.FAILED -> saveFrom(pictures, at + 1, saved, done)
+                // Neither would go better for the next one.
+                SaveOutcome.PHOTOS_DENIED, SaveOutcome.CANCELLED -> done(SaveAllResult(result.outcome, saved))
+            }
+        }
+    }
+
+    /**
      * Opens the share sheet for the file. On a computer the share menu opens below [anchor]: the
      * Share button, in dp from the top left of the window's content. Null opens it unanchored where
      * the platform allows.
@@ -206,7 +236,13 @@ interface FileActions {
 
 /** The platform's [FileActions]. */
 @Composable
-expect fun rememberFileActions(): FileActions
+fun rememberFileActions(): FileActions = LocalFileActions.current ?: rememberPlatformFileActions()
+
+@Composable
+internal expect fun rememberPlatformFileActions(): FileActions
+
+/** In place of the platform's, for tests. */
+internal val LocalFileActions = staticCompositionLocalOf<FileActions?> { null }
 
 private const val MAX_FILE_NAME = 120
 private const val MAX_FILE_NAME_BYTES = 200

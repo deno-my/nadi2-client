@@ -36,7 +36,6 @@ import com.nadi2.client.data.thread.PeerMessage
 import com.nadi2.client.ui.chat.LocalPictureActions
 import com.nadi2.client.ui.components.MessageSlot
 import com.nadi2.client.ui.components.Nadi2Icon
-import com.nadi2.client.ui.components.PictureChoices
 import com.nadi2.client.ui.components.PictureMenu
 import com.nadi2.client.ui.components.PictureMenuState
 import com.nadi2.client.ui.components.PictureSlot
@@ -47,6 +46,7 @@ import com.nadi2.client.ui.files.LocalChatFileHost
 import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.PictureGrid
 import com.nadi2.client.ui.files.ViewerImage
+import com.nadi2.client.ui.files.pictureChoices
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.card_image_skipped
@@ -137,12 +137,13 @@ internal fun Attachments(parts: List<MessagePart>, alignment: Alignment, alone: 
     }
 }
 
-/** A picture by name alone, which still has the message's menu. */
+/** A picture by name alone, which still has the message's menu, and Copy image where the app can read it for that. */
 @Composable
-private fun NamedPicture(image: MessagePart.Image) {
+internal fun NamedPicture(image: MessagePart.Image) {
     val menu = remember { PictureMenuState() }
-    val choices = PictureChoices(more = LocalPictureActions.current?.invoke(image).orEmpty())
-    Box(if (LocalPictureActions.current == null) Modifier else Modifier.opensPictureMenu(menu, image.name, choices) { FileTile(image) }) {
+    val actionsOf = LocalPictureActions.current
+    val choices = pictureChoices(listOf(image), actionsOf?.invoke(image).orEmpty())
+    Box(if (actionsOf == null) Modifier else Modifier.opensPictureMenu(menu, image.name, choices) { FileTile(image) }) {
         FileTile(image)
         PictureMenu(menu, choices)
     }

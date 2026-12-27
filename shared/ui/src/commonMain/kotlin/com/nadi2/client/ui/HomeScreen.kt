@@ -131,6 +131,7 @@ import com.nadi2.client.data.spaces.InviteLinksApi
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ChatTarget
+import com.nadi2.client.data.thread.FileSource
 import com.nadi2.client.data.thread.MemoryFileCacheDisk
 import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.SlashAction
@@ -204,7 +205,10 @@ import com.nadi2.client.ui.files.ImageViewerHost
 import com.nadi2.client.ui.files.ImageViewerLayer
 import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.LocalImageViewerHost
+import com.nadi2.client.ui.files.LocalPictureReader
+import com.nadi2.client.ui.files.PictureReader
 import com.nadi2.client.ui.files.platformFileCacheDisk
+import com.nadi2.client.ui.files.rememberPictureClipboard
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.meetings.ClosesMeetingPage
 import com.nadi2.client.ui.meetings.LocalMeetings
@@ -400,22 +404,35 @@ private fun OrganizationHome(
         }
     }
     // Chat files are read with this session's token and kept on disk by id; signing out empties the store.
-    val chatFiles = remember(signedIn) {
+    val download = remember(signedIn) {
         val inSpaces = HashMap<String?, AppApiTransport>()
-        platformFileCacheDisk()?.let { KeptFiles(it, offline) }?.let { disk ->
-            ChatFiles(
-                ChatFileCache(disk, { id, source, onChunk ->
-                    when (source) {
-                        is SpaceFiles -> source.api.download(id, onChunk)
-                        is ChatTarget -> inSpaces.getOrPut(source.spaceId) { session.appTransport { source.spaceId } }.downloadFile(id, source.botId, source.groupId, onChunk = onChunk)
-                        null -> Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.FILE_CANNOT_OPEN))
-                    }
-                }),
-            )
+        val read: suspend (String, FileSource?, suspend (ByteArray, Int) -> Unit) -> Nadi2Result<*> = { id, source, onChunk ->
+            when (source) {
+                is SpaceFiles -> source.api.download(id, onChunk)
+                is ChatTarget -> inSpaces.getOrPut(source.spaceId) { session.appTransport { source.spaceId } }.downloadFile(id, source.botId, source.groupId, onChunk = onChunk)
+                null -> Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.FILE_CANNOT_OPEN))
+            }
+        }
+        read
+    }
+    val chatFiles = remember(download) {
+        platformFileCacheDisk()?.let { KeptFiles(it, offline) }?.let { ChatFiles(ChatFileCache(it, download)) }
+    }
+    // Where no file is kept, a picture is read when it is copied.
+    val pictureReader = remember(download) {
+        PictureReader { id, source ->
+            val once = ChatFileCache(MemoryFileCacheDisk(), download)
+            once.file(id, source).map { once.read(it) ?: ByteArray(0) }
         }
     }
-    DisposableEffect(chatFiles) {
-        onDispose { if (session.state.value !is SessionState.SignedIn) chatFiles?.clear() }
+    val pictureClipboard = rememberPictureClipboard()
+    DisposableEffect(chatFiles, pictureClipboard) {
+        onDispose {
+            if (session.state.value !is SessionState.SignedIn) {
+                chatFiles?.clear()
+                pictureClipboard?.forget()
+            }
+        }
     }
     val viewer = remember(signedIn) { ImageViewerHost() }
     val marking = remember(signedIn) { MarkHost() }
@@ -447,6 +464,7 @@ private fun OrganizationHome(
         LocalViewModelStoreOwner provides owner,
         LocalBotPhotos provides photos,
         LocalChatFiles provides chatFiles,
+        LocalPictureReader provides pictureReader,
         LocalImageViewerHost provides viewer,
         LocalMarkHost provides marking,
         LocalVideoHost provides videos,

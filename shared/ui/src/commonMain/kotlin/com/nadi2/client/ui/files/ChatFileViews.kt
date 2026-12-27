@@ -71,13 +71,16 @@ import com.nadi2.client.ui.resources.files_photos_denied
 import com.nadi2.client.ui.resources.files_save_failed
 import com.nadi2.client.ui.resources.files_save_file
 import com.nadi2.client.ui.resources.files_saved
+import com.nadi2.client.ui.resources.files_saved_none
 import com.nadi2.client.ui.resources.files_saved_photos
+import com.nadi2.client.ui.resources.files_saved_pictures
+import com.nadi2.client.ui.resources.files_saved_pictures_photos
+import com.nadi2.client.ui.resources.files_saved_some
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
-import kotlin.coroutines.resume
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
+import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -234,24 +237,30 @@ private fun PictureTile(
 
 /**
  * What a menu offers for [pictures] of one message, all of them or the one it is of, with what features add as [more].
- * Copy and Download are there once a picture has been read, and where the app can read files.
+ * Download is there once a picture has been read, and where the app keeps files. Copy is too, and where the app keeps
+ * none (Android and the web) it reads the picture first.
  */
 @Composable
 internal fun pictureChoices(pictures: List<MessagePart.Image>, more: List<PlaceAction>): PictureChoices {
     val files = LocalChatFiles.current
+    val host = LocalChatFileHost.current
     val save = rememberPictureSaver()
+    val copy = rememberPictureCopier { host?.onNotice?.invoke(it) }
     val sent = pictures.filter { it.artifactId.isNotEmpty() }
     val there = save != null && sent.any { files?.ownSize(it.artifactId) != null }
     val several = pictures.size > 1
-    return remember(sent, there, several, more, save) {
-        PictureChoices(if (there && !several) ::copyPicture else null, if (there && save != null) ({ save(sent) }) else null, all = several, more)
+    return remember(sent, there, several, more, save, copy, host) {
+        val one = sent.singleOrNull()?.takeIf { !several && host != null && (there || files == null) }
+        PictureChoices(
+            onCopy = if (one != null && copy != null) ({ copy(one.artifactId, one.name, host?.target) }) else null,
+            onDownload = if (there && save != null) ({ save(sent) }) else null,
+            all = several,
+            more = more,
+        )
     }
 }
 
-/** Drawn only: putting the picture on the platform's clipboard is not built yet. */
-internal fun copyPicture() = Unit
-
-/** Saves pictures one after another as the viewer does, until one is cancelled or cannot be; null where files cannot be read. */
+/** Saves a picture as the viewer does, or several with one question and one notice; null where files cannot be read. */
 @Composable
 private fun rememberPictureSaver(): ((List<MessagePart.Image>) -> Unit)? {
     val files = LocalChatFiles.current
@@ -261,16 +270,17 @@ private fun rememberPictureSaver(): ((List<MessagePart.Image>) -> Unit)? {
     return remember(files, host, actions, scope) {
         if (files == null || host == null) null else { pictures ->
             scope.launch {
-                for (picture in pictures) {
-                    val path = (files.path(picture.artifactId, host.target) as? Nadi2Result.Success)?.value
-                    if (path == null) {
-                        host.onNotice(getString(Res.string.files_open_failed, picture.name))
-                        break
+                val read = pictures.mapNotNull { picture ->
+                    (files.path(picture.artifactId, host.target) as? Nadi2Result.Success)?.value?.let { NamedFile(it, files.openName(it, picture.name, picture.mimeType)) }
+                }
+                val one = pictures.singleOrNull()
+                when {
+                    one != null && read.isEmpty() -> host.onNotice(getString(Res.string.files_open_failed, one.name))
+                    one != null -> read.single().let { file ->
+                        actions.save(file.path, file.name, picture = true) { result -> scope.launch { saveNotice(result, file.name)?.let(host.onNotice) } }
                     }
-                    val name = files.openName(path, picture.name, picture.mimeType)
-                    val result = suspendCancellableCoroutine { waiting -> actions.save(path, name, picture = true) { if (waiting.isActive) waiting.resume(it) } }
-                    saveNotice(result, name)?.let(host.onNotice)
-                    if (result.outcome != SaveOutcome.SAVED && result.outcome != SaveOutcome.SAVED_TO_PHOTOS) break
+                    read.isEmpty() -> host.onNotice(getString(Res.string.files_saved_none))
+                    else -> actions.saveAll(read) { result -> scope.launch { saveAllNotice(result, pictures.size)?.let(host.onNotice) } }
                 }
             }
         }
@@ -373,6 +383,18 @@ fun FileCard(
                 )
             }
         }
+    }
+}
+
+/** What to say about how saving [asked] pictures at once ended; null when the person cancelled. */
+internal suspend fun saveAllNotice(result: SaveAllResult, asked: Int): String? = when (result.outcome) {
+    SaveOutcome.CANCELLED -> null
+    SaveOutcome.PHOTOS_DENIED -> getString(Res.string.files_photos_denied)
+    SaveOutcome.FAILED -> getString(Res.string.files_saved_none)
+    SaveOutcome.SAVED, SaveOutcome.SAVED_TO_PHOTOS -> when {
+        result.saved < asked -> getString(Res.string.files_saved_some, result.saved, asked)
+        result.outcome == SaveOutcome.SAVED -> getPluralString(Res.plurals.files_saved_pictures, asked, asked)
+        else -> getPluralString(Res.plurals.files_saved_pictures_photos, asked, asked)
     }
 }
 

@@ -44,7 +44,6 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.artifact_download
 import com.nadi2.client.ui.resources.artifact_open_in
-import com.nadi2.client.ui.resources.artifact_save_to_files
 import com.nadi2.client.ui.resources.chat_copied
 import com.nadi2.client.ui.resources.chat_table_close
 import com.nadi2.client.ui.resources.chat_table_copy
@@ -119,7 +118,7 @@ private fun Content(file: TableFile, widths: TableWidths?, onClose: () -> Unit, 
                         clipboard.setText(AnnotatedString(table.rowsText()))
                         notice = copied
                     }, tint = tint, square = true)
-                    Nadi2IconButton(Nadi2Icons.Download, stringResource(if (desktop) Res.string.artifact_download else Res.string.artifact_save_to_files), save, tint = tint, square = true)
+                    Nadi2IconButton(Nadi2Icons.Download, stringResource(Res.string.artifact_download), save, tint = tint, square = true)
                     Nadi2IconButton(Nadi2Icons.ArrowUpRight, stringResource(Res.string.artifact_open_in), open, tint = tint, square = true)
                 }
                 Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.chat_table_close), onClose, tint = tint, square = true)
@@ -127,7 +126,7 @@ private fun Content(file: TableFile, widths: TableWidths?, onClose: () -> Unit, 
             if (table != null && widths != null) FileTableWithNote(table, widths)
             else NoPreview(
                 Nadi2Icons.FileText, file.name, file.size, stringResource(Res.string.table_unreadable), open, save, ready = true,
-                Modifier.padding(top = if (desktop) 28.dp else 130.dp, bottom = if (desktop) 44.dp else 0.dp),
+                Modifier.padding(top = if (desktop) 28.dp else 130.dp, bottom = if (desktop) 44.dp else 0.dp), saveLabel = stringResource(Res.string.artifact_download),
             )
         }
         notice?.let { FileNoticeToast(it, Modifier.padding(bottom = Nadi2Spacing.lg)) }
