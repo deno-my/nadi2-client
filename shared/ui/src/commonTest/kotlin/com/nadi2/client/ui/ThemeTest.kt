@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.chat.MarkRed
 import com.nadi2.client.ui.components.GLASS_PRESSED_ALPHA
+import com.nadi2.client.ui.theme.CurrentDarkBoardLook
+import com.nadi2.client.ui.theme.DarkBoardLook
 import com.nadi2.client.ui.theme.DarkColors
 import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
@@ -18,6 +20,7 @@ import com.nadi2.client.ui.theme.contrastRatio
 import com.nadi2.client.ui.theme.nadi2Colors
 import com.nadi2.client.ui.theme.toColorScheme
 import com.nadi2.client.ui.theme.tokenColor
+import com.nadi2.client.ui.theme.withBoardLook
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -205,6 +208,21 @@ class ThemeTest {
     fun whatIsOnABoardsCardReads() {
         for ((name, colors) in palettes) for (ink in listOf(colors.foreground, colors.mutedForeground, colors.destructive)) {
             assertTrue(contrastRatio(ink, colors.boardCard) >= 4.5, "$name: ${contrastRatio(ink, colors.boardCard)} for $ink")
+        }
+    }
+
+    @Test
+    fun everyLookOfADarkBoardReadsAndLeavesLightModeAlone() {
+        for (light in listOf(LightColors, DesktopLightColors)) {
+            assertEquals(listOf(Color.White, light.muted, light.cardOutline), listOf(light.boardCard, light.boardColumn, light.boardCardOutline))
+            for (look in DarkBoardLook.entries) assertEquals(light, light.withBoardLook(look))
+        }
+        assertEquals(DarkColors, DarkColors.withBoardLook(CurrentDarkBoardLook))
+        for (look in DarkBoardLook.entries) {
+            val colors = DarkColors.withBoardLook(look)
+            for (ink in listOf(colors.foreground, colors.mutedForeground, colors.faintForeground, colors.destructive)) assertTrue(contrastRatio(ink, colors.boardCard) >= 4.5, "$look: $ink")
+            // The outlines of a card that is open or not saved, against the card and its column.
+            for (mark in listOf(colors.ring, colors.destructive)) for (fill in listOf(colors.boardCard, colors.boardColumn)) assertTrue(contrastRatio(mark, fill) >= 3.0, "$look: $mark on $fill")
         }
     }
 

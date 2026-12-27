@@ -13,6 +13,9 @@ import com.nadi2.client.desktop.fake.FakeBoards
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.boards.LocalBoardsClock
+import com.nadi2.client.ui.theme.DarkBoardLook
+import com.nadi2.client.ui.theme.LocalNadi2Colors
+import com.nadi2.client.ui.theme.withBoardLook
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -178,6 +181,51 @@ private fun phonePictures(server: FakeNadi2Server, picture: Picture) {
     }
     phone("15-unavailable", boards = { FakeBoards(missing = true) })
     phone("16-malay", malay = true) { it.tap("Pelanggan") }
+}
+
+/** A Kanban in [look], from the real app: at rest, and each state a card can have. */
+internal fun boardLookShots(server: FakeNadi2Server, phone: Boolean, look: DarkBoardLook, home: @Composable () -> Unit, shot: (BoardsShot) -> Unit) {
+    val now = LocalDateTime(2027, 1, 12, 10, 0).toInstant(TimeZone.currentSystemDefault())
+    fun picture(state: String, interact: (ImageComposeScene) -> Unit) = shot(
+        BoardsShot(
+            "board-look-${if (phone) "phone" else "mac"}-${look.name.lowercase()}-$state", malay = false, setup = { server.boards = FakeBoards() },
+            interact = { scene ->
+                scene.settle(millis = 1_000)
+                interact(scene)
+                scene.settle(millis = 700)
+            },
+            window = 1360 to 820,
+        ) {
+            CompositionLocalProvider(LocalBoardsClock provides { now }, LocalNadi2Colors provides LocalNadi2Colors.current.withBoardLook(look), content = home)
+        },
+    )
+    if (phone) {
+        picture("rest") { it.tap("Customers") }
+        picture("held") {
+            it.tap("Customers")
+            it.openMenuAt(it.awaited("Kavitha Nair").boundsInRoot.center, touch = true)
+        }
+        picture("not-saved") {
+            it.tap("Customers")
+            it.tap("Kavitha Nair")
+            server.boards.refusesItems = true
+            it.typeInto("Phone", "012-000 0199")
+            it.settle(millis = 700)
+            it.tapNamed("Back")
+        }
+    } else {
+        picture("rest") {}
+        picture("dragged") { it.carry("Kavitha Nair", to = "Siti Zulaikha") }
+        picture("selected") { it.tap("Aina Rashid") }
+        picture("not-saved") {
+            it.tap("Aina Rashid")
+            server.boards.refusesItems = true
+            it.tapNamed("Status,")
+            it.tap("Won")
+            it.settle(millis = 700)
+            it.tap("Kavitha Nair")
+        }
+    }
 }
 
 private fun ImageComposeScene.saying(text: String): SemanticsNode = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }

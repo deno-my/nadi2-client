@@ -125,6 +125,7 @@ import com.nadi2.client.ui.PlanOffer
 import com.nadi2.client.ui.PlanSale
 import com.nadi2.client.ui.ProvideAppLanguage
 import com.nadi2.client.ui.SidebarViewModel
+import com.nadi2.client.ui.SplitScreen
 import com.nadi2.client.ui.SignInScreen
 import com.nadi2.client.ui.TwoPlansContent
 import com.nadi2.client.ui.components.BotAvatar
@@ -141,6 +142,7 @@ import com.nadi2.client.ui.speech.LocalSystemSpeech
 import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.speech.SpeechProblem
 import com.nadi2.client.ui.speech.SystemSpeech
+import com.nadi2.client.ui.theme.DarkBoardLook
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -179,6 +181,8 @@ import java.util.Locale
  * boards-mac-1-first-visit to boards-mac-15-malay-item and boards-phone-1-menu to
  * boards-phone-16-malay (Boards, dark, and a Kanban of each in light); boards-mac-list-1-shown to
  * boards-mac-list-4-item-list-brought-back (the list of boards hides, and comes back beside an item);
+ * board-look-mac-* and board-look-phone-* (a dark Kanban in each [DarkBoardLook]), list-width-* (the chat list at
+ * [CHAT_LIST_WIDTHS], in a laptop's window and in the narrowest one with two panes);
  * chat, chatting, composer, newbot (specimens built from the components, until those screens
  * exist); components (every component on one sheet).
  *
@@ -580,6 +584,14 @@ fun main(args: Array<String>) {
             boardsShots(server, phone, dark, home = { destination -> Home(destination) }) { one ->
                 add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 }, one.setup, one.interact, edgeToEdge = phone, window = if (phone) null else one.window) { if (one.malay) InMalay(one.content) else one.content() })
             }
+            if (dark) for (look in DarkBoardLook.entries) boardLookShots(server, phone, look, home = { Home(Destination.BOARDS) }) { one ->
+                add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 }, one.setup, one.interact, edgeToEdge = phone, window = if (phone) null else one.window, content = one.content))
+            }
+            if (!phone) for (width in CHAT_LIST_WIDTHS) for ((name, window) in listOf("laptop" to LAPTOP_WINDOW, "narrowest" to (700 to 800))) add(
+                Shot("list-width-$name-$width", device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = LIST_CHAT.json() }, {}, window = window) {
+                    Home(HomeStart(chatWithBot = FakeBots.TRAVEL), listWidth = width)
+                },
+            )
             if (!phone) for ((screen, chat) in listOf("full-list" to LIST_CHAT, "full-list-rich" to LIST_RICH_CHAT)) add(
                 Shot(screen, device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = chat.json() }, {}, window = LAPTOP_WINDOW) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
             )
@@ -1486,7 +1498,7 @@ private enum class Bot(val id: String, val title: String, val color: String) {
 }
 
 @Composable
-private fun Home(start: HomeStart, commands: AppCommands = AppCommands()) = Home(Destination.CHATS, start = start, commands = commands)
+private fun Home(start: HomeStart, commands: AppCommands = AppCommands(), listWidth: Int? = null) = Home(Destination.CHATS, start = start, commands = commands, listWidth = listWidth)
 
 private val linkCommands = AppCommands()
 
@@ -1514,11 +1526,13 @@ private fun Home(
     commands: AppCommands = remember { AppCommands() },
     sale: PlanSale = PlanSale.Browser,
     offlineDisk: OfflineDisk? = null,
+    /** The chat list as wide as if its line had been dragged there; null for its default width. */
+    listWidth: Int? = null,
     chatPane: (@Composable () -> Unit)? = null,
 ) {
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
-    val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)).also { it.setString(AppSettingsStore.KEY_DENSITY, density.name) } }
+    val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)).also { it.setString(AppSettingsStore.KEY_DENSITY, density.name); if (listWidth != null) it.setString(SplitScreen.BOTS.preferenceKey, "$listWidth") } }
     Box {
         HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = sale, commands = commands, offlineDisk = offlineDisk)
         AiConsentQuestion(session.consent)

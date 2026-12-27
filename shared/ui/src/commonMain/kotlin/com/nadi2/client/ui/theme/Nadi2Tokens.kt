@@ -104,6 +104,9 @@ data class Nadi2Colors(
     val fileCard: Color = card,
     /** An item on the Kanban: white in light mode, and in dark mode lighter than its column, [muted]. */
     val boardCard: Color = glassFill,
+    /** A column of a computer's Kanban, and the outline of a card at rest. A phone has no columns: its cards are on the page. */
+    val boardColumn: Color = muted,
+    val boardCardOutline: Color = cardOutline,
     /** The composer's fill and its hairline: the round buttons' in every palette. Solid on every device. */
     val composerFill: Color = glassFill,
     val composerStroke: Color = glassStroke,
@@ -169,6 +172,28 @@ val LightColors = Nadi2Colors(
     isDark = false,
 )
 
+/**
+ * The looks a Kanban can have in dark mode: its cards' fill and outline, and its columns' fill. Not parsed by
+ * [tokenColor], as [DarkColors] needs a look while this file's values are still being made.
+ */
+enum class DarkBoardLook(val card: Color, val cardOutline: Color, val column: Color) {
+    /** Cards lighter than their column. */
+    LIGHT_CARDS(card = Color(0xFF2C2C2E), cardOutline = Color(0xFF2C2C2E), column = Color(0xFF222326)),
+
+    /** Cards in the bot bubble's shade, on columns darker than the page. */
+    DARK_COLUMNS(card = Color(0xFF1D1E21), cardOutline = Color(0xFF2C2C2E), column = Color(0xFF101113)),
+
+    /** The same cards on the usual columns, told apart by a lighter outline. */
+    OUTLINED_CARDS(card = Color(0xFF1D1E21), cardOutline = Color(0xFF3A3B40), column = Color(0xFF222326)),
+}
+
+/** The look dark mode has. Change it here to switch every device. */
+val CurrentDarkBoardLook: DarkBoardLook = DarkBoardLook.LIGHT_CARDS
+
+/** This palette with its Kanban in [look]; a light palette stays as it is. */
+fun Nadi2Colors.withBoardLook(look: DarkBoardLook): Nadi2Colors =
+    if (isDark) copy(boardCard = look.card, boardCardOutline = look.cardOutline, boardColumn = look.column) else this
+
 /** The dark palette of every device: the phone and the computer look the same in dark mode. */
 val DarkColors = Nadi2Colors(
     background = tokenColor("#17181A"),
@@ -226,10 +251,9 @@ val DarkColors = Nadi2Colors(
     skyTop = tokenColor("#0E1233"),
     isDark = true,
     botBubble = tokenColor("#1D1E21"),
-    boardCard = tokenColor("#2C2C2E"),
     // The same as the accent.
     searchFill = tokenColor("#78788052"),
-)
+).withBoardLook(CurrentDarkBoardLook)
 
 /**
  * The computer's light palette: a soft grey page in a grey window, [Nadi2Colors.rail] `#E5E5E8`, with
@@ -256,6 +280,9 @@ val DesktopLightColors = LightColors.copy(
     botBubble = tokenColor("#FFFFFF"),
     peerBubble = tokenColor("#FFFFFF"),
     fileCard = tokenColor("#FFFFFF"),
+    // Its own muted and cardOutline: a copy keeps the phone's.
+    boardColumn = tokenColor("#E9E9EC"),
+    boardCardOutline = tokenColor("#E2E2E4"),
     searchFill = tokenColor("#FFFFFF"),
 )
 
