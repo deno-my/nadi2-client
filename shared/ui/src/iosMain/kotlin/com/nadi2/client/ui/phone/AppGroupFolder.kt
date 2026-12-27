@@ -42,10 +42,10 @@ internal object AppGroupFolder : SharedFolder {
     }
 }
 
-/** Writes the whole file at once. It has words of the chats in it, and is made again by the app, so no backup takes it. */
+/** Writes the whole file at once. It has words of the chats in it, and is made again by the app, so no backup takes it. True when it is written. */
 @OptIn(ExperimentalForeignApi::class)
 internal fun writeOutOfBackups(bytes: ByteArray, to: String): Boolean =
-    bytes.toNSData().writeToFile(to, atomically = true) && NSURL.fileURLWithPath(to).setResourceValue(true, forKey = NSURLIsExcludedFromBackupKey, error = null)
+    bytes.toNSData().writeToFile(to, atomically = true).also { if (it) NSURL.fileURLWithPath(to).setResourceValue(true, forKey = NSURLIsExcludedFromBackupKey, error = null) }
 
 @OptIn(ExperimentalForeignApi::class)
 private fun NSData.toByteArray(): ByteArray = ByteArray(length.toInt()).also { bytes ->
