@@ -23,7 +23,7 @@ class Arrival(
     val files: List<AttachmentFile> = emptyList(),
     /** Whether the chat opens for it. What does not waits until the app is in front, so that nothing is lost with the app in the background. */
     val opens: Boolean = true,
-    /** The [UnsentWords] these are. */
+    /** The [UnsentWords] or the share these are, which stay until the message box has them. */
     val key: String? = null,
 )
 

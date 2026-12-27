@@ -44,7 +44,7 @@ class PhoneSystem(
     val arrivals: Arrivals = Arrivals(),
     val work: WorkCards? = null,
     val calendar: DeviceCalendar? = null,
-    /** Called with the [Arrival.key] of words that are now in their chat's message box. */
+    /** Called with the [Arrival.key] of what is now in its chat's message box, or has no chat any more. */
     val onWordsKept: (key: String) -> Unit = {},
 )
 
@@ -91,15 +91,13 @@ internal fun PhoneSystemLinks(
                 // In another organization the home starts over, and finds it still waiting.
                 if (row == null && phone.arrivals.seekElsewhere(arrival) && elsewhere(arrival.spaceId, arrival.botId)) return@collect
                 if (!phone.arrivals.take(arrival)) continue
-                arrival.key?.let(phone.onWordsKept)
-                if (row == null) {
-                    arrival.files.forEach { it.discard() }
-                    continue
-                }
-                drafts.of(row).let { draft ->
+                if (row == null) arrival.files.forEach { it.discard() } else drafts.of(row).let { draft ->
                     draft.text.addBelow(arrival.text)
                     if (arrival.files.isNotEmpty()) draft.files?.add(arrival.files)
                 }
+                // Not before, as it stays on the device only until then.
+                arrival.key?.let(phone.onWordsKept)
+                if (row == null) continue
                 if (arrival.opens) show(row)
             }
         }

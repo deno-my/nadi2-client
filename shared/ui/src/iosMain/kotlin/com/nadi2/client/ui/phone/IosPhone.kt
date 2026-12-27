@@ -1,6 +1,5 @@
 package com.nadi2.client.ui.phone
 
-import com.nadi2.client.api.Nadi2Json
 import com.nadi2.client.data.auth.KeychainSecureStore
 import com.nadi2.client.data.auth.SessionTokenStore
 import com.nadi2.client.data.meetings.MeetingChat
@@ -8,11 +7,11 @@ import com.nadi2.client.data.phone.Arrival
 import com.nadi2.client.data.phone.Arrivals
 import com.nadi2.client.data.phone.DeviceCalendar
 import com.nadi2.client.data.phone.LiveCards
-import com.nadi2.client.data.phone.SharedItem
+import com.nadi2.client.data.phone.ShareInbox
+import com.nadi2.client.data.phone.ShareInbox.Companion.SHARED
 import com.nadi2.client.data.phone.UnsentWords
 import com.nadi2.client.data.phone.WorkCard
 import com.nadi2.client.data.phone.WorkCards
-import com.nadi2.client.data.phone.dropUnfinishedShares
 import com.nadi2.client.data.prefs.UserDefaultsLocalPreferences
 import com.nadi2.client.data.siri.SiriSession
 import com.nadi2.client.data.voice.MicrophoneTurn
@@ -26,7 +25,6 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.siri_no_chat
 import com.nadi2.client.ui.resources.siri_signed_out
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,6 +67,7 @@ object IosPhone {
     private val session by lazy { SiriSession(SessionTokenStore(KeychainSecureStore()), defaultConfig(), { null }) }
     private val unsent by lazy { UnsentWords(preferences) }
     private val arrivals = Arrivals()
+    private val shares = ShareInbox(AppGroupFolder, arrivals) { path, name -> AppGroupFolder.root?.let { sharedAttachment("$it/$path", name) } }
     private val shelf = BotShelf(AppGroupFolder, png = { it.png(PICTURE_PIXELS) }, reload = { bridge?.reloadWidgets() })
 
     private val work by lazy {
@@ -119,7 +118,7 @@ object IosPhone {
         }
     }
 
-    internal val system by lazy { PhoneSystem(shelf, arrivals, work, DeviceCalendar(IosCalendars()), onWordsKept = unsent::remove) }
+    internal val system by lazy { PhoneSystem(shelf, arrivals, work, DeviceCalendar(IosCalendars()), onWordsKept = { if (!shares.kept(it)) unsent.remove(it) }) }
 
     /** Call as the app starts, also when iOS starts it in the background. */
     fun start(bridge: PhoneBridge) {
@@ -161,23 +160,10 @@ object IosPhone {
     private fun arrive(words: UnsentWords.Words) =
         arrivals.add(Arrival(words.chat.substringAfter('/'), words.chat.substringBefore('/'), words.text, opens = false, key = words.key))
 
-    /** Takes what the share sheet left for a chat. Its files move out of the shared folder, which keeps nothing of them. */
+    /** Takes what the share sheet left for a chat. */
     internal fun takeShared() {
-        val folder = AppGroupFolder
-        val root = folder.root ?: return
-        if (folder.names(SHARED).isEmpty()) return
-        scope.launch {
-            folder.dropUnfinishedShares(SHARED, Clock.System.now())
-            for (name in folder.names(SHARED).sorted()) {
-                val path = "$SHARED/$name"
-                val shared = folder.read("$path/share.json")?.let { runCatching { Nadi2Json.decodeFromString(SharedItem.serializer(), it.decodeToString()) }.getOrNull() } ?: continue
-                // Files were copied one by one while the share sheet was open. The list of them is written last, so it is whole.
-                val files = shared.files.mapNotNull { sharedAttachment("$root/$path/${it.path}", it.name) }
-                folder.delete(path)
-                val fresh = Clock.System.now().toEpochMilliseconds() - shared.at < SHARE_AGE.inWholeMilliseconds
-                arrivals.add(Arrival(shared.botId, shared.spaceId, shared.text, files, opens = fresh))
-            }
-        }
+        if (AppGroupFolder.names(SHARED).isEmpty()) return
+        scope.launch { shares.take(Clock.System.now()) }
     }
 
     /** Nobody is signed in: nothing of theirs stays outside the app. */
@@ -191,9 +177,5 @@ object IosPhone {
         bridge?.endVoice()
     }
 
-    private const val SHARED = "shared"
     private const val PICTURE_PIXELS = 162
-
-    /** After that, what was shared waits in its message box and does not open over what the person does. */
-    private val SHARE_AGE = 5.minutes
 }
