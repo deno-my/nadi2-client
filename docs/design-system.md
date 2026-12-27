@@ -156,6 +156,8 @@ Cards about skills, tool servers and the bot's computer (`WorkCards.kt`) are `Ca
 
 A link from a chat goes through `LinkPrompt`: the server's own pages, mail and phone links open at once, a trusted site too, and anything else asks first, with the host in full ink and look-alike letters shown as `xn--` names. The button that trusts the site names it and never cuts the name off. Things in a chat open links with `LocalUriHandler`, so they need nothing of their own.
 
+An open picture (`ImageViewer`) closes with Escape, its close button and the system's back. While it is not zoomed, it also closes from the picture's surroundings (`ViewerClosing.kt`). On a computer that is one click on the empty space around the picture, at once; the controls and the gaps between them keep their clicks. On a phone it is a swipe up or down, settled as the finger passes the touch slop: the picture follows, the controls are gone after 240 points and the black after 60% of the height. Letting go 120 points away, or with a flick over 800 points a second, closes; otherwise the picture springs back. With Reduce Motion it is closed or back at once.
+
 A video shows its first picture, its length, name and size, and plays over the window (`VideoStage`). Space plays and pauses, the left and right arrows skip 5 seconds and Escape closes. At full screen the controls go away while it plays. macOS (Apple silicon) and iOS play videos in the app; elsewhere a video is a file card.
 
 ## Tables, diagrams and maths

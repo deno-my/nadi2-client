@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -132,6 +133,18 @@ internal fun chatFilesShots(
     }
     picture("5e-picture-skipped", thread = { mine(""","skipModel":true""") }) { scene, _ -> scene.settle(millis = 900) }
 
+    // A picture over the whole window; on a phone also halfway through the swipe that closes it
+    picture("5f-picture-open", thread = { mine("") }) { scene, _ -> scene.openPicture() }
+    if (phone) picture("5g-picture-swiped-down", thread = { mine("") }) { scene, _ ->
+        scene.openPicture()
+        val from = scene.named("Jetty.png").center
+        scene.sendPointerEvent(PointerEventType.Press, from, type = PointerType.Touch)
+        for (step in 1..20) {
+            scene.sendPointerEvent(PointerEventType.Move, from + Offset(0f, 7f * DENSITY * step), type = PointerType.Touch)
+            scene.settle(millis = 17)
+        }
+    }
+
     // Selecting messages on a phone, and files on a computer
     if (phone) picture("2-select-messages", first = true, thread = { ms ->
         CardScreen(
@@ -199,6 +212,13 @@ internal fun chatFilesShots(
         scene.settle(millis = 700)
         scene.reveal(say("Conversations", "Perbualan"))
     }
+}
+
+/** Opens the picture of [mine] in the viewer. */
+private fun ImageComposeScene.openPicture() {
+    settle(millis = 900)
+    click(named("Jetty.png").center)
+    settle(millis = 900)
 }
 
 private fun mine(more: String) = CardScreen(

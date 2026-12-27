@@ -169,6 +169,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Replying with a quote: Reply beside a message on a computer, or Quote in its menu on a phone, answers the whole message. Select part of its text first to quote only that; on a phone, Select text in the menu comes first. The quote shows over the composer until you send it or remove it.
 - Each chat keeps its own typed text, attached files and quote while you look at other chats, until you sign out or quit.
 - On a Mac, a double-click on the top strip zooms the window, or does what the system's setting for a title bar's double-click says.
+- On a computer, one click on the empty space around an open picture closes it. On a phone, a swipe up or down does: the picture follows your finger and the black fades, and a short swipe springs back. Zoomed in, neither closes it.
 - In the photo viewer, scrolling or a trackpad pinch zooms around the pointer. A zoomed photo fills the window and can be dragged.
 - Tables in replies, with column alignment and formatting in the cells. A wide table scrolls sideways inside its bubble.
 - Spaces as tabs over the chat list, each with the number of its unread chats. Tabs that do not fit scroll sideways and say how many unread chats are out of view. Command 1 to 9 switches on a Mac. The Back button of a chat on a phone shows the unread chats of the other Spaces. The + menu has New bot and New Space.

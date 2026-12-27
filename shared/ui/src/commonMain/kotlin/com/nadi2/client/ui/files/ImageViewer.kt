@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +57,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -65,6 +67,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -114,6 +117,7 @@ import com.nadi2.client.ui.resources.viewer_show_picture
 import com.nadi2.client.ui.resources.viewer_zoom_in
 import com.nadi2.client.ui.resources.viewer_zoom_level
 import com.nadi2.client.ui.resources.viewer_zoom_out
+import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.delay
@@ -166,9 +170,12 @@ fun ImageViewerLayer(host: ImageViewerHost) {
  * sender and time, and a strip of the chat's pictures. On a computer: a dark layer over the window
  * with the name, the count, zoom buttons, Save, Share (or Open), close, side arrows and the strip.
  * Pinch, double tap, the mouse wheel or a trackpad scroll (around the pointer), the buttons and the +
- * and - keys zoom; zoomed in, the
- * picture fills the whole window and moves with a drag; swipes, the arrows and the arrow keys go
- * between pictures; Escape closes. Pictures not sent yet have no Save, Share or Open.
+ * and - keys zoom; zoomed in, the picture fills the whole window and moves with a drag; sideways
+ * swipes, the arrows and the arrow keys go between pictures. Escape, the close button and the
+ * system's back close, and so does, while the picture is not zoomed, on a computer one click on the
+ * empty space around it ([clicksClosed]) and on a phone a swipe up or down, which the picture
+ * follows while the black and the controls fade ([swipesClosed]). Pictures not sent yet have no
+ * Save, Share or Open.
  */
 @Composable
 fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
@@ -195,6 +202,8 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
     val zoomed = transform.zoomed
     var notice by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
+    val swipe = remember(request) { ViewerSwipe(scope) }
+    swipe.still = LocalReduceMotion.current
 
     DarkSystemBars()
     SystemBack(enabled = true, onClose)
@@ -255,7 +264,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(if (touch || zoomed) Color.Black else Color(0xE6141414))
+            .drawBehind { drawRect(if (touch || zoomed) Color.Black else Color(0xE6141414), alpha = swipe.black(size.height)) }
             // Pointer events stop here, so nothing under the viewer reacts; no click semantics, so
             // a screen reader still reads each button on its own.
             // A press anywhere also takes keyboard focus back, for example after Preview had the window.
@@ -298,6 +307,10 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                 onTransform = { transforms[key] = it },
                 onFrame = { frames[key] = it },
                 current = page == current,
+                swipe = swipe,
+                // A page still on its way to its place is the pager's.
+                settled = { !pager.isScrollInProgress },
+                onClose = onClose,
                 insets = PaddingValues(start = sides, end = sides, top = topBar, bottom = bottomBar),
             )
         }
@@ -309,6 +322,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
         Box(
             Modifier
                 .fillMaxWidth()
+                .graphicsLayer { alpha = swipe.controls(this) }
                 .then(if (shade) Modifier.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))) else Modifier)
                 .padding(top = if (touch) insets.calculateTopPadding() else 0.dp)
                 .height(if (touch) 56.dp else 68.dp),
@@ -322,12 +336,12 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                     if (unsent == null && actions.canShare) ViewerIconButton(Nadi2Icons.Share, stringResource(Res.string.viewer_share), share, plain = true)
                 }
             } else {
-                Row(Modifier.align(Alignment.CenterStart).padding(start = 84.dp, end = 520.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.CenterStart).padding(start = 84.dp, end = 520.dp).keepsPresses(), verticalAlignment = Alignment.CenterVertically) {
                     Text(images[current].name, color = Color.White, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(12.dp))
                     Text(count, color = Color.White.copy(alpha = 0.6f), style = Nadi2Theme.type.body, maxLines = 1)
                 }
-                Row(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight().keepsPresses().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     ViewerIconButton(Nadi2Icons.ZoomOut, stringResource(Res.string.viewer_zoom_out), { zoomTo(ViewerFrame.stepOut(transform.zoom)) }, enabled = zoomed)
                     val percent = (transform.zoom * 100).roundToInt()
                     val zoomLabel = stringResource(Res.string.viewer_zoom_level, percent)
@@ -386,6 +400,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .graphicsLayer { alpha = swipe.controls(this) }
                 .then(if (shade) Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))) else Modifier)
                 .padding(bottom = if (touch) insets.calculateBottomPadding() + 12.dp else 14.dp, top = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -395,6 +410,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                     it,
                     Modifier
                         .padding(bottom = 12.dp)
+                        .keepsPresses()
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color(0xE6202124))
                         .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -416,7 +432,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
 /** How much one step of a mouse wheel zooms: the picture grows by this power of e. */
 private const val SCROLL_ZOOM = 0.12f
 
-/** One picture of the viewer, fitted to [insets] and zoomed by [transform]. */
+/** One picture of the viewer, fitted to [insets], zoomed by [transform] and moved by [swipe]. [settled] is false while the pages move. */
 @Composable
 private fun ViewerPage(
     image: ViewerImage,
@@ -425,8 +441,15 @@ private fun ViewerPage(
     onTransform: (ViewerTransform) -> Unit,
     onFrame: (ViewerFrame) -> Unit,
     current: Boolean,
+    swipe: ViewerSwipe,
+    settled: () -> Boolean,
+    onClose: () -> Unit,
     insets: PaddingValues,
 ) {
+    val touch = Nadi2Theme.formFactor == Nadi2FormFactor.TOUCH
+    val zoomed by rememberUpdatedState { transform().zoomed }
+    val close by rememberUpdatedState(onClose)
+    val moved = if (current) Modifier.graphicsLayer { translationY = swipe.offset } else Modifier
     var attempt by remember(image.artifactId) { mutableIntStateOf(0) }
     // A picture that does not load shows a retry in its place.
     var failed by remember(image.artifactId) { mutableStateOf(false) }
@@ -440,12 +463,15 @@ private fun ViewerPage(
     // Read here, not inside BoxWithConstraints, so the page redraws when the picture arrives.
     val picture = bitmap
     val failedNow = failed
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val closing = if (touch) Modifier.swipesClosed(swipe, ready = { settled() && !zoomed() }, onClose = { close() }) else Modifier
+    BoxWithConstraints(Modifier.fillMaxSize().then(closing), contentAlignment = Alignment.Center) {
         if (picture == null) {
-            if (failedNow) {
-                ViewerIconButton(Nadi2Icons.RefreshCw, stringResource(Res.string.files_picture_failed), { attempt++ })
-            } else {
-                CircularProgressIndicator(Modifier.size(28.dp), color = Color.White.copy(alpha = 0.7f), strokeWidth = 2.5.dp)
+            Box(Modifier.fillMaxSize().then(if (touch) moved else Modifier.clicksClosed({ true }) { close() }), contentAlignment = Alignment.Center) {
+                if (failedNow) {
+                    ViewerIconButton(Nadi2Icons.RefreshCw, stringResource(Res.string.files_picture_failed), { attempt++ })
+                } else {
+                    CircularProgressIndicator(Modifier.size(28.dp), color = Color.White.copy(alpha = 0.7f), strokeWidth = 2.5.dp)
+                }
             }
             return@BoxWithConstraints
         }
@@ -529,7 +555,10 @@ private fun ViewerPage(
                             change.consume()
                         }
                     }
-                },
+                }
+                // Innermost, so it sees a press before the tap detector, which waits for a second one.
+                .then(if (touch) Modifier else Modifier.clicksClosed({ at -> latest().let { !it.zoomed && at !in latestFrame.bounds(it) } }) { close() })
+                .then(moved),
         ) {
             val bounds = frame.bounds(transform())
             drawImage(
@@ -554,7 +583,8 @@ private fun ThumbnailStrip(images: List<ViewerImage>, pictures: ViewerPictures?,
     }
     LazyRow(
         state = list,
-        modifier = Modifier.fillMaxWidth(),
+        // Only as wide as its pictures, so the space beside them is empty.
+        modifier = Modifier.keepsPresses(),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
