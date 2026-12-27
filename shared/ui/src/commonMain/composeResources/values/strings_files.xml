@@ -11,6 +11,11 @@
     <string name="files_saved">Saved %1$s</string>
     <string name="files_saved_photos">Saved to Photos</string>
     <string name="files_photos_denied">Allow Nadi Bot to add photos in Settings to save pictures.</string>
+    <!-- In the menu of a picture, and in the viewer. -->
+    <string name="picture_copy">Copy image</string>
+    <string name="picture_download">Download</string>
+    <!-- For a message with several pictures. -->
+    <string name="picture_download_all">Download all</string>
     <string name="files_save_title">Save file</string>
     <string name="table_cut_rows">Showing the first %1$s rows. Open the file in another app to see them all.</string>
     <string name="table_cut_columns">Showing the first %1$s columns. Open the file in another app to see them all.</string>

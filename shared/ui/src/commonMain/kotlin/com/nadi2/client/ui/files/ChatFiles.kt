@@ -2,6 +2,7 @@ package com.nadi2.client.ui.files
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Canvas
@@ -36,6 +37,12 @@ class ChatFiles(val cache: ChatFileCache) {
     private val whole = Lru<String, ImageBitmap>(MAX_WHOLE)
     private val posters = Lru<String, VideoPoster>(MAX_POSTERS)
     private val decodeLock = Mutex()
+
+    /** The pixels of each picture read so far, before it was shrunk. Kept for all of them, so a row that comes back has its size at once. */
+    private val sizes = mutableStateMapOf<String, IntSize>()
+
+    /** The picture's own width and height; null until it has been read once, as the server does not say it with the message. */
+    fun ownSize(artifactId: String): IntSize? = sizes[artifactId]
 
     /** The picture for a chat bubble, at most [THUMBNAIL_EDGE] pixels on its longest edge, if already decoded. */
     fun cachedThumbnail(artifactId: String): ImageBitmap? = small[artifactId]
@@ -87,6 +94,7 @@ class ChatFiles(val cache: ChatFileCache) {
         small.clear()
         whole.clear()
         posters.clear()
+        sizes.clear()
         cache.clear()
     }
 
@@ -95,7 +103,10 @@ class ChatFiles(val cache: ChatFileCache) {
         // One big decode at a time keeps memory steady when a chat opens with many pictures.
         return decodeLock.withLock {
             withContext(Dispatchers.Default) {
-                cache.read(path)?.let(::decodePhoto)?.let { shrink(it, VIEWER_EDGE) }
+                cache.read(path)?.let(::decodePhoto)?.let {
+                    sizes[artifactId] = IntSize(it.width, it.height)
+                    shrink(it, VIEWER_EDGE)
+                }
             }
         }
     }

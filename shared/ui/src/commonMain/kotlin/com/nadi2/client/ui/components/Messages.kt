@@ -211,9 +211,9 @@ fun BotBubble(modifier: Modifier = Modifier, copyText: String? = null, content: 
     }
 }
 
-/** The ring a message jumped to wears for a moment, just outside its bubble. */
+/** The ring a message jumped to wears for a moment, just outside its bubble or its pictures, whose corners are [corner]. */
 @Composable
-private fun Modifier.jumpRing(): Modifier =
+internal fun Modifier.jumpRing(corner: Dp = Nadi2Radius.bubble): Modifier =
     if (!LocalBubbleRing.current) {
         this
     } else {
@@ -221,7 +221,7 @@ private fun Modifier.jumpRing(): Modifier =
         drawBehind {
             val gap = 3.dp.toPx()
             val width = 2.dp.toPx()
-            val radius = Nadi2Radius.bubble.toPx() + gap
+            val radius = corner.toPx() + gap
             drawRoundRect(
                 ring,
                 topLeft = Offset(-gap, -gap),

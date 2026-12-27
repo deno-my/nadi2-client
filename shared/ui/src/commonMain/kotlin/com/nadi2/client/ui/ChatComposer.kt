@@ -152,7 +152,7 @@ internal fun ChatComposer(
         modelMenu = modelMenu,
         above = {
             ComposerSkills(draft.skills, onRemove = { draft.skills.remove(it) })
-            draft.quote?.let { ComposerQuote(it.text, onRemove = { draft.quote = null }) }
+            draft.quote?.let { ComposerQuote(it.line(), it.picture, onRemove = { draft.quote = null }) }
             for (cited in draft.pages) ComposerQuote(cited.passage?.text ?: stringResource(Res.string.page_box_whole, cited.title), onRemove = { draft.pages.remove(cited) })
             draft.largePaste?.let { paste ->
                 LargePasteChoice(

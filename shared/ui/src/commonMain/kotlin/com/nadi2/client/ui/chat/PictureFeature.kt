@@ -41,8 +41,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
-/** What the picture being drawn offers in its menu. */
-internal val LocalPictureActions = compositionLocalOf<@Composable (MessagePart.Image) -> List<PlaceAction>> { { emptyList() } }
+/** What features add to the menu of the picture being drawn; null where pictures have no menu. */
+internal val LocalPictureActions = compositionLocalOf<(@Composable (MessagePart.Image) -> List<PlaceAction>)?> { null }
 
 /** Leaves a picture out of the model's next turns, and marks one that is in the chat. */
 internal class PictureFeature(

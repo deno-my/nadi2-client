@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -104,10 +106,15 @@ import com.nadi2.client.ui.resources.chat_reaction_remove
 import com.nadi2.client.ui.resources.chat_select_stop
 import com.nadi2.client.ui.resources.chat_select_text
 import com.nadi2.client.ui.resources.chat_unpin
+import com.nadi2.client.ui.resources.mark_picture_menu
 import com.nadi2.client.ui.resources.menu_select_all
+import com.nadi2.client.ui.resources.picture_copy
+import com.nadi2.client.ui.resources.picture_download
+import com.nadi2.client.ui.resources.picture_download_all
 import com.nadi2.client.ui.resources.read_aloud
 import com.nadi2.client.ui.resources.read_stop
 import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
@@ -136,9 +143,26 @@ internal class MessageActions(
     val reading: Boolean = false,
     /** Deletes a message that could not be sent; null for any other. */
     val onDelete: (() -> Unit)? = null,
+    /** Starts selecting messages, from this one; null where that is not offered. */
+    val onSelect: PlaceAction? = null,
     /** What features add to the menu. */
     val more: List<PlaceAction> = emptyList(),
+    /** What the message's own menu offers for its pictures; null when it has none that can be read here. */
+    val pictures: PictureChoices? = null,
 )
+
+/** What a menu offers for one picture, or for all of a message's when [all]. */
+internal class PictureChoices(
+    /** Copies the picture itself; null while it is not there to copy, and for several. */
+    val onCopy: (() -> Unit)? = null,
+    val onDownload: (() -> Unit)? = null,
+    val all: Boolean = false,
+    /** What features add for it. */
+    val more: List<PlaceAction> = emptyList(),
+)
+
+/** Of the message being drawn, when it has pictures: the pointer over any part of it, or a picture's open menu, shows its one set of buttons. */
+internal val LocalMessageHover = compositionLocalOf<MutableInteractionSource?> { null }
 
 /** The time of day of the message being drawn, shown beside its buttons on a computer; null where it has none. */
 internal val LocalMessageTime = compositionLocalOf<String?> { null }
@@ -149,6 +173,7 @@ internal val LocalBubbleRing = compositionLocalOf { false }
 internal val LocalMessageActions = compositionLocalOf { MessageActions() }
 
 internal const val BUBBLE_TAG = "bubble"
+internal const val PICTURES_TAG = "message-pictures"
 internal const val REACTION_ROW_TAG = "message-menu-reactions"
 internal const val MENU_TAG = "message-menu"
 internal const val BUTTONS_TIME_TAG = "message-buttons-time"
@@ -164,10 +189,13 @@ private val REACT_MENU_WIDTH = 204.dp
 private val TOUCH_REACT_MENU_WIDTH = 236.dp
 
 @Composable
-private fun menuWidth(): Dp {
-    val wide = LocalMessageActions.current.let { it.onReact != null || it.more.isNotEmpty() }
+private fun menuWidth(ofPicture: Boolean): Dp {
+    val wide = ofPicture || LocalMessageActions.current.let { it.onReact != null || it.onSelect != null || it.more.isNotEmpty() || it.pictures?.all == true }
     return if (Nadi2Theme.isDesktop) (if (wide) REACT_MENU_WIDTH else MENU_WIDTH) else (if (wide) TOUCH_REACT_MENU_WIDTH else TOUCH_MENU_WIDTH)
 }
+
+/** How much of the width of the messages the pictures of one may take; they keep a limit of their own inside. */
+private const val PICTURES_FRACTION = 0.8f
 
 /** Between the menu on touch and the bubble it opens from. */
 private val MENU_GAP = 8.dp
@@ -247,12 +275,9 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     }
     val reply = quote?.let { { it(emptyList()) } }
     var focused by remember { mutableStateOf(false) }
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = LocalMessageHover.current ?: remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val density = LocalDensity.current
-    val position = remember(density, atEnd, clicked) {
-        with(density) { PointerMenuPosition(atEnd, clicked, gap = MENU_BUTTON_GAP.roundToPx(), margin = MENU_MARGIN.roundToPx()) }
-    }
+    val position = rememberPointerMenuPosition(atEnd, clicked)
     // Level with the last line of the message, where whoever has read it is.
     val lineHeight = with(LocalDensity.current) { Nadi2Theme.type.body.lineHeight.toDp() }
     val underButtons = Nadi2Theme.dimens.bubblePadding.calculateBottomPadding() + (lineHeight - Nadi2Layout.controlHeightSm) / 2
@@ -261,24 +286,12 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
     val showsButtons = (hovered || focused || open) && !pulled
     val time = LocalMessageTime.current
     val buttons: @Composable () -> Unit = {
-        Row(
-            Modifier
-                .alpha(if (showsButtons) 1f else 0f)
-                .onFocusChanged { focused = it.hasFocus },
-        ) {
-            if (reply != null) ReplyButton(reply)
-            Box(Modifier.beforePress(readSelection)) {
-                MoreButton(onClick = {
-                    clicked = null
-                    open = true
-                })
-                MessageMenu(open && clicked == null, copyText, selected, position, onDismiss = close)
-            }
-        }
+        MessageButtons(showsButtons, onFocus = { focused = it }, reply, Modifier.beforePress(readSelection), onMore = {
+            clicked = null
+            open = true
+        }) { MessageMenu(open && clicked == null, copyText, selected, position, onDismiss = close) }
     }
-    BesideBubble(atEnd, underButtons.coerceAtLeast(0.dp), Modifier.hoverable(interaction), buttons, time = if (showsButtons && time != null) ({
-        Text(time, Modifier.testTag(BUTTONS_TIME_TAG), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.footnote, maxLines = 1, softWrap = false)
-    }) else null) {
+    BesideBubble(atEnd, underButtons.coerceAtLeast(0.dp), Modifier.hoverable(interaction), buttons, time = if (showsButtons && time != null) ({ ButtonsTime(time) }) else null) {
         Box(width.testTag(BUBBLE_TAG).onGloballyPositioned {
             bubbleAt = it
             if (released != null) findLines()
@@ -308,6 +321,127 @@ private fun PointerBubble(copyText: String, atEnd: Boolean, width: Modifier, bub
             MessageMenu(open && clicked != null, copyText, selected, position, onDismiss = close)
         }
     }
+}
+
+/** Reply and the menu's button beside a message, there but not seen until [shown], with the [menu] that opens from the second. */
+@Composable
+private fun MessageButtons(shown: Boolean, onFocus: (Boolean) -> Unit, reply: (() -> Unit)?, moreModifier: Modifier = Modifier, onMore: () -> Unit, menu: @Composable () -> Unit) {
+    Row(Modifier.alpha(if (shown) 1f else 0f).onFocusChanged { onFocus(it.hasFocus) }) {
+        if (reply != null) ReplyButton(reply)
+        Box(moreModifier) {
+            MoreButton(onMore)
+            menu()
+        }
+    }
+}
+
+@Composable
+private fun ButtonsTime(time: String) =
+    Text(time, Modifier.testTag(BUTTONS_TIME_TAG), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.footnote, maxLines = 1, softWrap = false)
+
+@Composable
+private fun rememberPointerMenuPosition(atEnd: Boolean, clicked: IntOffset?): PointerMenuPosition {
+    val density = LocalDensity.current
+    return remember(density, atEnd, clicked) {
+        with(density) { PointerMenuPosition(atEnd, clicked, gap = MENU_BUTTON_GAP.roundToPx(), margin = MENU_MARGIN.roundToPx()) }
+    }
+}
+
+/** Whether there is anything to do with the message or with [pictures] of it, so a menu is worth opening. */
+@Composable
+private fun offers(pictures: PictureChoices?): Boolean {
+    val actions = LocalMessageActions.current
+    return actions.onReact != null || actions.onPin != null || actions.onDelete != null || LocalOnQuote.current != null ||
+        (pictures != null && (pictures.onCopy != null || pictures.onDownload != null || pictures.more.isNotEmpty()))
+}
+
+/**
+ * The [pictures] of a message, on its side. When they are all of it ([alone]), they have what a bubble
+ * has: on a computer Reply, the menu's button and the time beside them, level with their bottom edge,
+ * and the arrow of a swipe. Otherwise the message's bubble has those, also while the pointer is over the
+ * pictures. The menu of each picture is its own, from [opensPictureMenu].
+ */
+@Composable
+internal fun PictureSlot(atEnd: Boolean, alone: Boolean, pictures: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = if (atEnd) Alignment.CenterEnd else Alignment.CenterStart) {
+        val width = Modifier.widthIn(max = maxWidth * PICTURES_FRACTION)
+        val shared = LocalMessageHover.current
+        when {
+            !alone -> Box(width.then(if (shared != null && Nadi2Theme.isDesktop) Modifier.hoverable(shared) else Modifier)) { pictures() }
+            Nadi2Theme.isDesktop && offers(LocalMessageActions.current.pictures) -> PointerPictures(atEnd, width, pictures)
+            else -> Box(width.testTag(PICTURES_TAG).jumpRing(Nadi2Radius.card)) {
+                pictures()
+                ReplyArrow()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PointerPictures(atEnd: Boolean, width: Modifier, pictures: @Composable () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    val interaction = LocalMessageHover.current ?: remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shown = (hovered || focused || open) && LocalRowSwipe.current?.pulled != true
+    val quote = LocalOnQuote.current
+    val time = LocalMessageTime.current
+    val position = rememberPointerMenuPosition(atEnd, clicked = null)
+    val choices = LocalMessageActions.current.pictures ?: PictureChoices()
+    BesideBubble(
+        atEnd, underButtons = 0.dp, Modifier.hoverable(interaction),
+        buttons = {
+            MessageButtons(shown, onFocus = { focused = it }, quote?.let { { it(emptyList()) } }, onMore = { open = true }) {
+                MessageMenu(open, copyText = null, emptyList(), position, pictures = choices) { open = false }
+            }
+        },
+        time = if (shown && time != null) ({ ButtonsTime(time) }) else null,
+    ) {
+        Box(width.testTag(PICTURES_TAG).jumpRing(Nadi2Radius.card)) {
+            pictures()
+            ReplyArrow()
+        }
+    }
+}
+
+/** Where in a picture the right-click was that opened its menu on a computer; null while that is closed. */
+@Stable
+internal class PictureMenuState {
+    var at by mutableStateOf<IntOffset?>(null)
+}
+
+/**
+ * Opens the menu of a message for one of its pictures: from a right-click on a computer, where
+ * [PictureMenu] draws it at the pointer, and from a long press on touch, under the picture as [preview] draws it.
+ */
+@Composable
+internal fun Modifier.opensPictureMenu(state: PictureMenuState, name: String, choices: PictureChoices, preview: @Composable () -> Unit): Modifier {
+    if (!offers(choices)) return this
+    val label = stringResource(Res.string.mark_picture_menu, name)
+    if (Nadi2Theme.isDesktop) return semantics { onLongClick(label) { state.at = IntOffset.Zero; true } }.onSecondaryPress { state.at = it.round() }
+    val actions = LocalMessageActions.current
+    val items = menuItems(copyText = null, emptyList(), choices, onSelectText = null)
+    val menus = LocalMenuHost.current
+    return opensMenu(label) { anchor, at ->
+        menus.open(
+            MenuRequest(label, items, anchor, at, preview, previewInPlace = true, top = actions.onReact?.let { react ->
+                { close -> ReactionRow(actions.reacted, onReact = { close(); react(it) }) }
+            }),
+        )
+    }
+}
+
+/** The menu [state] says is open, inside the picture it is of. */
+@Composable
+internal fun PictureMenu(state: PictureMenuState, choices: PictureChoices) {
+    val at = state.at ?: return
+    val hover = LocalMessageHover.current
+    DisposableEffect(hover) {
+        val over = HoverInteraction.Enter()
+        hover?.tryEmit(over)
+        onDispose { hover?.tryEmit(HoverInteraction.Exit(over)) }
+    }
+    MessageMenu(true, copyText = null, emptyList(), rememberPointerMenuPosition(atEnd = false, clicked = at), pictures = choices) { state.at = null }
 }
 
 @Composable
@@ -457,19 +591,53 @@ private fun MoreButton(onClick: () -> Unit) {
 }
 
 /**
- * The message menu: Copy, of the text [selected] or else the whole message, and on touch Quote and
- * Select text; a computer has buttons for both. It is as compact as the system's own context menu. Material's dropdown menu
- * cannot be used for it, as its rows are at least 48 points and it pads them by 8 above and below.
+ * What the menu of a message offers, in order. Of its words: Copy, of the text [selected] or else all of [copyText], and
+ * on touch Quote and Select text; a computer has buttons for both. Without [copyText] it is of [pictures]: Copy image and
+ * Download. Beside words, only Download all is offered here for the pictures, which have menus of their own.
  */
 @Suppress("DEPRECATION") // LocalClipboard needs a platform ClipEntry; the text clipboard works on every target.
 @Composable
-private fun MessageMenu(expanded: Boolean, copyText: String, selected: List<AnnotatedString>, position: PopupPositionProvider, onSelectText: (() -> Unit)? = null, onDismiss: () -> Unit) {
-    if (!expanded) return
+private fun menuItems(copyText: String?, selected: List<AnnotatedString>, pictures: PictureChoices?, onSelectText: (() -> Unit)?): List<MenuItem> {
     val clipboard = LocalClipboardManager.current
     val onCopied = LocalOnCopied.current
     val onQuote = LocalOnQuote.current
     val actions = LocalMessageActions.current
-    val width = menuWidth()
+    return buildList {
+        if (copyText != null) add(MenuItem(stringResource(Res.string.chat_copy), Nadi2Icons.Copy) {
+            clipboard.setText(AnnotatedString(selected.asCopied().ifEmpty { copyText }))
+            onCopied()
+        })
+        if (copyText == null) pictures?.onCopy?.let { add(MenuItem(stringResource(Res.string.picture_copy), Nadi2Icons.Copy, onClick = it)) }
+        if (copyText == null || pictures?.all == true) pictures?.onDownload?.let {
+            add(MenuItem(stringResource(if (pictures.all) Res.string.picture_download_all else Res.string.picture_download), Nadi2Icons.Download, onClick = it))
+        }
+        if (onQuote != null && !Nadi2Theme.isDesktop) {
+            add(MenuItem(stringResource(if (copyText == null) Res.string.card_helper_reply else Res.string.chat_quote), Nadi2Icons.Reply) { onQuote(selected) })
+        }
+        actions.onPin?.let { add(MenuItem(stringResource(if (actions.pinned) Res.string.chat_unpin else Res.string.chat_pin), Nadi2Icons.Pin, onClick = it)) }
+        if (copyText != null) actions.onRead?.let {
+            add(MenuItem(stringResource(if (actions.reading) Res.string.read_stop else Res.string.read_aloud), if (actions.reading) Nadi2Icons.Square else Nadi2Icons.Volume, onClick = it))
+        }
+        if (onSelectText != null) add(MenuItem(stringResource(Res.string.chat_select_text), Nadi2Icons.TextSelect, onClick = onSelectText))
+        val features = if (copyText == null) pictures?.more.orEmpty() + listOfNotNull(actions.onSelect) else listOfNotNull(actions.onSelect) + actions.more
+        for (action in features) add(MenuItem(action.label, action.icon, destructive = action.destructive, onClick = action.onClick))
+        actions.onDelete?.let { add(MenuItem(stringResource(Res.string.chat_delete), Nadi2Icons.Trash2, destructive = true, onClick = it)) }
+    }
+}
+
+/**
+ * The message menu, of [menuItems] under the emoji to react with. It is as compact as the system's own context menu. Material's dropdown menu
+ * cannot be used for it, as its rows are at least 48 points and it pads them by 8 above and below.
+ */
+@Composable
+private fun MessageMenu(
+    expanded: Boolean, copyText: String?, selected: List<AnnotatedString>, position: PopupPositionProvider, onSelectText: (() -> Unit)? = null,
+    pictures: PictureChoices? = LocalMessageActions.current.pictures, onDismiss: () -> Unit,
+) {
+    if (!expanded) return
+    val actions = LocalMessageActions.current
+    val items = menuItems(copyText, selected, pictures, onSelectText)
+    val width = menuWidth(ofPicture = copyText == null)
     Popup(popupPositionProvider = position, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         // The menu takes the focus to hear Escape and the arrow keys: Android's Popup has no key handler of its own.
         val focus = LocalFocusManager.current
@@ -494,44 +662,9 @@ private fun MessageMenu(expanded: Boolean, copyText: String, selected: List<Anno
                 .focusable(),
         ) {
             actions.onReact?.let { react -> ReactionRow(actions.reacted, onReact = { onDismiss(); react(it) }) }
-            MenuChoice(Nadi2Icons.Copy, stringResource(Res.string.chat_copy)) {
+            for (item in items) MenuChoice(item.icon, item.label, destructive = item.destructive) {
                 onDismiss()
-                clipboard.setText(AnnotatedString(selected.asCopied().ifEmpty { copyText }))
-                onCopied()
-            }
-            if (onQuote != null && !Nadi2Theme.isDesktop) {
-                MenuChoice(Nadi2Icons.Reply, stringResource(Res.string.chat_quote)) {
-                    onDismiss()
-                    onQuote(selected)
-                }
-            }
-            actions.onPin?.let { pin ->
-                MenuChoice(Nadi2Icons.Pin, stringResource(if (actions.pinned) Res.string.chat_unpin else Res.string.chat_pin)) {
-                    onDismiss()
-                    pin()
-                }
-            }
-            actions.onRead?.let { read ->
-                MenuChoice(if (actions.reading) Nadi2Icons.Square else Nadi2Icons.Volume, stringResource(if (actions.reading) Res.string.read_stop else Res.string.read_aloud)) {
-                    onDismiss()
-                    read()
-                }
-            }
-            if (onSelectText != null) {
-                MenuChoice(Nadi2Icons.TextSelect, stringResource(Res.string.chat_select_text)) {
-                    onDismiss()
-                    onSelectText()
-                }
-            }
-            for (action in actions.more) MenuChoice(action.icon, action.label, destructive = action.destructive) {
-                onDismiss()
-                action.onClick()
-            }
-            actions.onDelete?.let { delete ->
-                MenuChoice(Nadi2Icons.Trash2, stringResource(Res.string.chat_delete), destructive = true) {
-                    onDismiss()
-                    delete()
-                }
+                item.onClick()
             }
         }
     }

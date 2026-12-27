@@ -3,6 +3,7 @@ package com.nadi2.client.ui.files
 import kotlin.test.assertTrue
 import kotlin.test.assertNotEquals
 import kotlin.math.abs
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.ScrollWheel
@@ -23,6 +24,11 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.test.getBoundsInRoot
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ChatTarget
@@ -46,8 +52,9 @@ class ChatFilesUiTest {
         return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
     }
 
-    private fun files(fetched: MutableList<String> = mutableListOf()): ChatFiles {
-        val bytes = png(800, 600)
+    private fun files(fetched: MutableList<String> = mutableListOf(), size: IntSize = IntSize(400, 300)): ChatFiles {
+        // Smaller than the window, so the viewer opens it at 100%.
+        val bytes = png(size.width, size.height)
         return ChatFiles(
             ChatFileCache(MemoryFileCacheDisk(), { id, _, onChunk ->
                 fetched += id
@@ -77,6 +84,45 @@ class ChatFilesUiTest {
         assertEquals(listOf("art_1"), opened)
         // Only the four shown are read.
         assertEquals(setOf("art_1", "art_2", "art_3", "art_4"), fetched.toSet())
+    }
+
+    /** The size is that of the picture as sent: a tile draws a copy of at most 640 pixels. */
+    @Test
+    fun aSmallPictureIsNotStretchedInTheChatAndALargeOneFillsItsTile() {
+        for ((size, shown) in listOf(IntSize(64, 64) to (64f to 64f), IntSize(1200, 800) to (288f to 192f))) runComposeUiTest {
+            val chatFiles = files(size = size)
+            setContent {
+                Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                    CompositionLocalProvider(LocalChatFiles provides chatFiles) { PictureGrid(listOf(MessagePart.Image("art_1", "One.png", "image/png")), target, onOpen = {}) }
+                }
+            }
+            waitUntil(timeoutMillis = 10_000) { onAllNodes(hasContentDescription("One.png") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(size, chatFiles.ownSize("art_1"))
+            val tile = onNodeWithContentDescription("One.png").getBoundsInRoot()
+            assertEquals(shown.first, tile.width.value, 1f)
+            assertEquals(shown.second, tile.height.value, 1f)
+        }
+    }
+
+    @Test
+    fun aLargePictureOpensFittedAndSaysAtWhichPartOfItsSize() = runComposeUiTest {
+        val chatFiles = files(size = IntSize(2000, 1000))
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                CompositionLocalProvider(LocalChatFiles provides chatFiles) {
+                    ImageViewer(ViewerRequest(listOf(ViewerImage("art_1", "IMG_2041.jpg")), 0, target), onClose = {})
+                }
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasContentDescription("IMG_2041.jpg")).fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
+        onNodeWithText("100%").assertDoesNotExist()
+        onNodeWithContentDescription("Zoom out").assertIsNotEnabled()
+        onNodeWithContentDescription("Zoom in").performClick()
+        onNodeWithText("50%").assertExists()
+        onNodeWithContentDescription("Zoom in").performClick()
+        onNodeWithContentDescription("Zoom in").performClick()
+        onNodeWithText("100%").assertExists()
     }
 
     @Test
@@ -115,8 +161,9 @@ class ChatFilesUiTest {
         onNodeWithText("2 of 3").assertExists()
         onNodeWithText("IMG_2041.jpg").assertExists()
         onNodeWithText("100%").assertExists()
-        // The bar has Save and Share, as in the mockup; Open only stands in where there is no share menu.
-        onNodeWithText("Save").assertExists()
+        // The bar has Copy image, Download and Share; Open only stands in where there is no share menu.
+        onNodeWithText("Copy image").assertExists()
+        onNodeWithText("Download").assertExists()
         if (MacSharePicker.available) {
             onNodeWithText("Share").assertExists()
             onNodeWithText("Open").assertDoesNotExist()
@@ -204,7 +251,8 @@ class ChatFilesUiTest {
 
     private fun near(a: Color, b: Color) = assertTrue(abs(a.red - b.red) < 0.02f && abs(a.blue - b.blue) < 0.02f, "$a is not $b")
 
-    private val pointer = Offset(420f, 300f)
+    /** Near enough to the middle that the zoomed picture covers the window without being moved. */
+    private val pointer = Offset(480f, 360f)
 
     @Test
     fun scrollingZoomsAroundThePointerAndADragMovesThePicture() = runComposeUiTest {

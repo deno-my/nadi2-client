@@ -8,21 +8,38 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * How a picture sits in the viewer. At [zoom] 1 it fits [ViewerFrame.area], the space between the
- * toolbar and the thumbnails; above 1 it may fill the whole window, edge to edge. [offset] moves its
- * centre from the area's centre, in window pixels.
+ * How a picture sits in the viewer. At [zoom] 1 it is as it opened: at its own size, or fitted to
+ * [ViewerFrame.area], the space between the toolbar and the thumbnails, when it is larger than that.
+ * Above 1 it may fill the whole window, edge to edge. [offset] moves its centre from the area's
+ * centre, in window pixels.
  */
 @Immutable
 data class ViewerTransform(val zoom: Float = 1f, val offset: Offset = Offset.Zero) {
     val zoomed: Boolean get() = zoom > 1.001f
 }
 
-/** The viewer's window and the part of it a fitted picture uses, for a picture of [image] pixels. */
+/**
+ * The viewer's window and the part of it a fitted picture uses, for a picture of [image] pixels. At
+ * 100% one of those is [point] window pixels: one point, as on the web.
+ */
 @Immutable
-data class ViewerFrame(val window: Size, val area: Rect, val image: Size) {
-    /** Window pixels per picture pixel at zoom 1: the whole picture fits the area. */
+data class ViewerFrame(val window: Size, val area: Rect, val image: Size, val point: Float = 1f) {
+    /** Window pixels per picture pixel at zoom 1: the whole picture fits the area, and none is drawn larger than it is. */
     val fit: Float
-        get() = if (image.width <= 0f || image.height <= 0f) 1f else min(area.width / image.width, area.height / image.height)
+        get() = if (image.width <= 0f || image.height <= 0f) point else min(point, min(area.width / image.width, area.height / image.height)).coerceAtLeast(SMALLEST_FIT)
+
+    /** How large the picture is drawn at [zoom], where 1 is its own size. */
+    fun scale(zoom: Float): Float = zoom * fit / point
+
+    /** The most it zooms in: [MAX_ZOOM] times, and always up to its own size and until it covers the window. */
+    val maxZoom: Float
+        get() = if (image.width <= 0f || image.height <= 0f) MAX_ZOOM else max(max(MAX_ZOOM, point / fit), max(window.width / image.width, window.height / image.height) / fit)
+
+    /** The zoom at the next step above [zoom]. One that is hardly larger is passed over. */
+    fun stepIn(zoom: Float): Float = (STEPS.firstOrNull { it > scale(zoom) * STEP_APART } ?: Float.MAX_VALUE).let { (it * point / fit).coerceAtMost(maxZoom) }
+
+    /** The zoom at the next step below [zoom], down to how the picture opened. */
+    fun stepOut(zoom: Float): Float = (STEPS.lastOrNull { it * STEP_APART < scale(zoom) } ?: 0f).let { (it * point / fit).coerceAtLeast(MIN_ZOOM) }
 
     /** The picture's size on screen at [transform]. */
     fun shown(transform: ViewerTransform): Size = Size(image.width * fit * transform.zoom, image.height * fit * transform.zoom)
@@ -34,12 +51,12 @@ data class ViewerFrame(val window: Size, val area: Rect, val image: Size) {
     fun bounds(transform: ViewerTransform): Rect = Rect(center(transform) - Offset(shown(transform).width / 2, shown(transform).height / 2), shown(transform))
 
     /**
-     * [transform] with its zoom kept within [MIN_ZOOM] and [MAX_ZOOM] and the picture kept on
+     * [transform] with its zoom kept within [MIN_ZOOM] and [maxZoom] and the picture kept on
      * screen: a side wider than the window cannot leave a gap at its edges, and a side that fits
      * stays where the fitted picture was, moved only as far as it takes to stay inside the window.
      */
     fun clamp(transform: ViewerTransform): ViewerTransform {
-        val zoom = transform.zoom.coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val zoom = transform.zoom.coerceIn(MIN_ZOOM, maxZoom)
         if (zoom <= 1.001f) return ViewerTransform()
         val size = shown(transform.copy(zoom = zoom))
         val base = area.center
@@ -59,7 +76,7 @@ data class ViewerFrame(val window: Size, val area: Rect, val image: Size) {
 
     /** As [zoomAt], wherever that puts the picture. */
     internal fun zoomFreely(transform: ViewerTransform, zoom: Float, focus: Offset): ViewerTransform {
-        val target = zoom.coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val target = zoom.coerceIn(MIN_ZOOM, maxZoom)
         val ratio = target / transform.zoom
         val center = center(transform)
         val moved = focus - (focus - center) * ratio
@@ -76,14 +93,13 @@ data class ViewerFrame(val window: Size, val area: Rect, val image: Size) {
         /** Where a double tap or double click zooms to. */
         const val DOUBLE_TAP_ZOOM: Float = 2.5f
 
-        /** The steps the zoom buttons and keys go through. */
-        val STEPS: List<Float> = listOf(1f, 1.5f, 2f, 2.5f, 3f, 4f, 6f, 8f)
+        /** The steps the zoom buttons and keys go through, as parts of the picture's own size. */
+        val STEPS: List<Float> = listOf(0.1f, 0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 2.5f, 3f, 4f, 6f, 8f, 12f, 16f, 24f)
 
-        /** The next step above [zoom]. */
-        fun stepIn(zoom: Float): Float = STEPS.firstOrNull { it > zoom + 0.01f } ?: MAX_ZOOM
+        private const val STEP_APART = 1.03f
 
-        /** The next step below [zoom]. */
-        fun stepOut(zoom: Float): Float = STEPS.lastOrNull { it < zoom - 0.01f } ?: MIN_ZOOM
+        /** A window with no room for the picture still has a size to zoom from. */
+        private const val SMALLEST_FIT = 0.001f
     }
 }
 

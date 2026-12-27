@@ -118,6 +118,10 @@ class MenuRequest(
     val at: Offset = anchor.bottomLeft,
     /** On touch, what was pressed, shown above the menu. */
     val preview: (@Composable () -> Unit)? = null,
+    /** On touch, the [preview] is as large as it is and stays where it was pressed; otherwise it is as wide as the screen. */
+    val previewInPlace: Boolean = false,
+    /** On touch, over the choices, such as the emoji to react with. It gets what closes the menu. */
+    val top: (@Composable (close: () -> Unit) -> Unit)? = null,
     /** On touch, the choice whose [MenuItem.children] show first. */
     val openAt: MenuItem? = null,
     /** Names what the menu is open for, so it can be marked meanwhile. */
@@ -152,6 +156,9 @@ private val MENU_WIDTH = 188.dp
 private val ROOMY_WIDTH = 232.dp
 private val SUBMENU_WIDTH = 178.dp
 private val TOUCH_MENU_WIDTH = 262.dp
+
+/** The height a pressed thing keeps over a long menu. */
+private val PREVIEW_LEAST = 96.dp
 
 /** The card every menu sits on. */
 @Composable
@@ -394,6 +401,7 @@ private fun TouchMenu(request: MenuRequest, origin: Offset, close: () -> Unit) {
             Box(Modifier.keepsMenuOpen().clip(shape).background(colors.dialog)) { request.preview?.invoke() }
             Column(Modifier.width(TOUCH_MENU_WIDTH).testTag(MENU_TAG).keepsMenuOpen().menuSurface().verticalScroll(rememberScrollState())) {
                 val open = submenu
+                if (open == null) request.top?.invoke(close)
                 if (open != null) {
                     val back = stringResource(Res.string.common_back)
                     Row(
@@ -434,6 +442,19 @@ private fun TouchMenu(request: MenuRequest, origin: Offset, close: () -> Unit) {
         // Clear of the status bar and the home indicator.
         val margin = 48.dp.roundToPx()
         val gap = 10.dp.roundToPx()
+        if (request.previewInPlace) {
+            val room = constraints.maxHeight - margin * 2 - gap
+            val menu = measurables[1].measure(Constraints(maxHeight = (room - PREVIEW_LEAST.roundToPx()).coerceAtLeast(0)))
+            val preview = measurables[0].measure(Constraints(maxWidth = (constraints.maxWidth - side * 2).coerceAtLeast(0), maxHeight = (room - menu.height).coerceAtLeast(0)))
+            return@Layout layout(constraints.maxWidth, constraints.maxHeight) {
+                val x = (request.anchor.left - origin.x).roundToInt().coerceAtMost(constraints.maxWidth - side - preview.width).coerceAtLeast(side)
+                val y = (request.anchor.top - origin.y).roundToInt().coerceAtMost(constraints.maxHeight - margin - menu.height - gap - preview.height).coerceAtLeast(margin)
+                preview.place(x, y)
+                // From the picture's left edge, or its right one where there is no room.
+                val fits = x + menu.width <= constraints.maxWidth - side
+                menu.place((if (fits) x else x + preview.width - menu.width).coerceAtLeast(side), y + preview.height + gap)
+            }
+        }
         val preview = measurables[0].measure(Constraints.fixedWidth((constraints.maxWidth - side * 2).coerceAtLeast(0)))
         val menu = measurables[1].measure(Constraints(maxHeight = (constraints.maxHeight - margin * 2 - gap - preview.height).coerceAtLeast(0)))
         layout(constraints.maxWidth, constraints.maxHeight) {

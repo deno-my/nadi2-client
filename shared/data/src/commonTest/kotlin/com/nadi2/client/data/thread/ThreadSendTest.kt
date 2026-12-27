@@ -480,12 +480,19 @@ class ThreadSendTest {
                     reply("m5", 5, """{"role":"bot","text":"Plan","page":true}"""),
                     reply("m6", 6, """{"role":"bot","text":"","attachment":{"kind":"file","artifactId":"a1","mimeType":"application/pdf","name":"Trip.pdf"}}"""),
                     reply("m7", 7, "null"),
+                    reply("m8", 8, """{"role":"user","text":"","attachment":{"kind":"image","artifactId":"a2","mimeType":"image/png","name":"IMG_2.png"}}"""),
+                    reply("m9", 9, """{"role":"user","text":"Look","attachment":{"kind":"image","artifactId":"a2","mimeType":"image/png","name":"IMG_2.png"}}"""),
                 ),
             ),
         )
         val again = ThreadStore(server.api, target, backgroundScope)
         again.load()
-        assertEquals(listOf("Take the early ferry", null, "Trip.pdf", null), again.state.value.messages.map { it.reply?.text })
+        assertEquals(listOf("Take the early ferry", null, "Trip.pdf", null, "", "Look"), again.state.value.messages.map { it.reply?.text })
+        // A picture without words is a picture, and not its file's name.
+        val picture = MessagePart.Image("a2", "IMG_2.png", "image/png")
+        assertEquals(listOf(null, null, null, null, picture, null), again.state.value.messages.map { it.reply?.picture })
+        store.apply(decode(event(12, "thread.message.created", """{"seq":5,"role":"user","messageId":"m10","replyToMessageId":"m2","replyPreview":{"role":"user","text":"","attachment":{"kind":"image","artifactId":"a2","mimeType":"image/png","name":"IMG_2.png"}},"blocks":[{"kind":"text","text":"Nice"}]}""")))
+        assertEquals(ReplyQuote("m2", "", whole = true, picture), store.state.value.messages.last().reply)
     }
 
     @Test

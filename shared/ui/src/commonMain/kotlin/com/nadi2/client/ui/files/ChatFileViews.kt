@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -33,6 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -40,18 +43,22 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.ui.PlaceAction
 import com.nadi2.client.ui.chat.LocalPictureActions
-import com.nadi2.client.ui.components.LocalMenuHost
-import com.nadi2.client.ui.components.MenuItem
-import com.nadi2.client.ui.components.MenuRequest
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.PictureChoices
+import com.nadi2.client.ui.components.PictureMenu
+import com.nadi2.client.ui.components.PictureMenuState
 import com.nadi2.client.ui.components.hairline
-import com.nadi2.client.ui.components.opensMenu
+import com.nadi2.client.ui.components.opensPictureMenu
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.files_loading
@@ -65,11 +72,12 @@ import com.nadi2.client.ui.resources.files_save_failed
 import com.nadi2.client.ui.resources.files_save_file
 import com.nadi2.client.ui.resources.files_saved
 import com.nadi2.client.ui.resources.files_saved_photos
-import com.nadi2.client.ui.resources.mark_picture_menu
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlin.coroutines.resume
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -96,7 +104,7 @@ private val GridMaxWidth = 288.dp
 private val GridGap = 4.dp
 
 /**
- * A message's pictures as one block: one picture at its own shape, two side by side, three as
+ * A message's pictures as one block: one picture at its own shape, and a small one at its own size, two side by side, three as
  * two over one, four or more as a two by two grid whose last tile says how many more there are.
  */
 @Composable
@@ -108,12 +116,20 @@ fun PictureGrid(
 ) {
     if (images.isEmpty()) return
     val shape = RoundedCornerShape(Nadi2Radius.card)
+    images.singleOrNull()?.let { image ->
+        // The size is of the picture as it was sent, and not of the smaller copy the tile draws.
+        val own = LocalChatFiles.current?.ownSize(image.artifactId)
+        BoxWithConstraints(modifier) {
+            val place = singlePlace(own, minOf(maxWidth, GridMaxWidth))
+            PictureTile(image, target, onOpen, Modifier.size(place.tile).clip(shape), drawn = place.picture)
+        }
+        return
+    }
     Column(
         modifier.widthIn(max = GridMaxWidth).fillMaxWidth().clip(shape),
         verticalArrangement = Arrangement.spacedBy(GridGap),
     ) {
         when (images.size) {
-            1 -> PictureTile(images[0], target, onOpen, Modifier.fillMaxWidth(), single = true)
             2 -> PictureRow(images, target, onOpen)
             3 -> {
                 PictureRow(images.take(2), target, onOpen)
@@ -139,8 +155,7 @@ private fun PictureRow(images: List<MessagePart.Image>, target: ChatTarget, onOp
 }
 
 /**
- * One picture, cropped to its tile. [single] lets the tile take the picture's own shape (kept
- * between tall and wide limits). A picture still being sent, or one that cannot load, shows a
+ * One picture, cropped to its tile, or in the middle of it as large as [drawn]. A picture still being sent, or one that cannot load, shows a
  * soft tile with an icon; tapping a failed one tries again.
  */
 @Composable
@@ -149,7 +164,7 @@ private fun PictureTile(
     target: ChatTarget,
     onOpen: (String) -> Unit,
     modifier: Modifier,
-    single: Boolean = false,
+    drawn: DpSize? = null,
     more: Int = 0,
 ) {
     val colors = Nadi2Theme.colors
@@ -167,25 +182,28 @@ private fun PictureTile(
         value = files.thumbnail(id, target)?.let { PictureLoad.Ready(it) } ?: PictureLoad.Failed
     }
     val ready = picture as? PictureLoad.Ready
-    val shape = if (single) Modifier.aspectRatio(ready?.let { (it.image.width.toFloat() / it.image.height).coerceIn(0.6f, 1.8f) } ?: (4f / 3f)) else Modifier
     val openLabel = stringResource(Res.string.files_open_picture, image.name)
-    val offered = LocalPictureActions.current(image)
-    val menus = LocalMenuHost.current
-    val menuLabel = stringResource(Res.string.mark_picture_menu, image.name)
-    val menu = if (ready == null || offered.isEmpty()) Modifier else Modifier
-        .opensMenu(menuLabel) { anchor, at ->
-            menus.open(
-                MenuRequest(menuLabel, offered.map { MenuItem(it.label, it.icon, destructive = it.destructive, onClick = it.onClick) }, anchor, at, preview = {
-                    Image(ready.image, null, Modifier.fillMaxSize().clip(RoundedCornerShape(Nadi2Radius.card)), contentScale = ContentScale.Crop)
-                }),
-            )
+    val pictureSize = if (drawn == null) Modifier.fillMaxSize() else Modifier.size(drawn)
+    var tile by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val actionsOf = LocalPictureActions.current
+    val menuState = remember { PictureMenuState() }
+    // While it loads or has failed there is nothing to copy, save or mark, and the message can still be answered.
+    val offered = if (ready == null) emptyList() else actionsOf?.invoke(image).orEmpty()
+    val choices = if (actionsOf == null) null else pictureChoices(listOf(image), offered)
+    val menu = if (choices == null) Modifier else Modifier
+        .opensPictureMenu(menuState, image.name, choices) {
+            Box(Modifier.size(with(density) { tile.toSize().toDpSize() }).background(colors.muted), contentAlignment = Alignment.Center) {
+                if (ready == null) Nadi2Icon(Nadi2Icons.Image, 22.dp, colors.faintForeground)
+                else Image(ready.image, null, pictureSize, contentScale = ContentScale.Crop)
+            }
         }
         .semantics { customActions = offered.map { CustomAccessibilityAction(it.label) { it.onClick(); true } } }
     val failedLabel = stringResource(Res.string.files_picture_failed)
     val moreLabel = if (more > 0) stringResource(Res.string.files_more_pictures, more) else null
     Box(
         modifier
-            .then(shape)
+            .onSizeChanged { tile = it }
             .background(colors.muted)
             .then(menu)
             .then(
@@ -201,13 +219,59 @@ private fun PictureTile(
         contentAlignment = Alignment.Center,
     ) {
         when (val p = picture) {
-            is PictureLoad.Ready -> Image(p.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            is PictureLoad.Ready -> Image(p.image, null, pictureSize, contentScale = ContentScale.Crop)
             PictureLoad.Failed -> Nadi2Icon(Nadi2Icons.RefreshCw, 20.dp, colors.mutedForeground)
             PictureLoad.Loading -> Nadi2Icon(Nadi2Icons.Image, 22.dp, colors.faintForeground)
         }
         if (more > 0) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f)), contentAlignment = Alignment.Center) {
                 Text("+$more", color = Color.White, style = Nadi2Theme.type.title.copy(fontWeight = FontWeight.SemiBold))
+            }
+        }
+        if (choices != null) PictureMenu(menuState, choices)
+    }
+}
+
+/**
+ * What a menu offers for [pictures] of one message, all of them or the one it is of, with what features add as [more].
+ * Copy and Download are there once a picture has been read, and where the app can read files.
+ */
+@Composable
+internal fun pictureChoices(pictures: List<MessagePart.Image>, more: List<PlaceAction>): PictureChoices {
+    val files = LocalChatFiles.current
+    val save = rememberPictureSaver()
+    val sent = pictures.filter { it.artifactId.isNotEmpty() }
+    val there = save != null && sent.any { files?.ownSize(it.artifactId) != null }
+    val several = pictures.size > 1
+    return remember(sent, there, several, more, save) {
+        PictureChoices(if (there && !several) ::copyPicture else null, if (there && save != null) ({ save(sent) }) else null, all = several, more)
+    }
+}
+
+/** Drawn only: putting the picture on the platform's clipboard is not built yet. */
+internal fun copyPicture() = Unit
+
+/** Saves pictures one after another as the viewer does, until one is cancelled or cannot be; null where files cannot be read. */
+@Composable
+private fun rememberPictureSaver(): ((List<MessagePart.Image>) -> Unit)? {
+    val files = LocalChatFiles.current
+    val host = LocalChatFileHost.current
+    val actions = rememberFileActions()
+    val scope = rememberCoroutineScope()
+    return remember(files, host, actions, scope) {
+        if (files == null || host == null) null else { pictures ->
+            scope.launch {
+                for (picture in pictures) {
+                    val path = (files.path(picture.artifactId, host.target) as? Nadi2Result.Success)?.value
+                    if (path == null) {
+                        host.onNotice(getString(Res.string.files_open_failed, picture.name))
+                        break
+                    }
+                    val name = files.openName(path, picture.name, picture.mimeType)
+                    val result = suspendCancellableCoroutine { waiting -> actions.save(path, name, picture = true) { if (waiting.isActive) waiting.resume(it) } }
+                    saveNotice(result, name)?.let(host.onNotice)
+                    if (result.outcome != SaveOutcome.SAVED && result.outcome != SaveOutcome.SAVED_TO_PHOTOS) break
+                }
             }
         }
     }

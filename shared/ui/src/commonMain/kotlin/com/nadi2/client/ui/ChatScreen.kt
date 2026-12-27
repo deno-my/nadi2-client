@@ -361,7 +361,7 @@ fun ChatScreen(
     val pinsState = pins?.state?.collectAsState()?.value
     val pinnedIds = remember(pinsState?.pins) { pinsState?.pins?.mapTo(HashSet()) { it.messageId }.orEmpty() }
     val onPin: ((ChatMessage) -> Unit)? = if (pins != null && readOnlyBanner == null) ({ message ->
-        scope.launch { pins.setPinned(message.id, message.id !in pinnedIds, message.plainText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(140)) }
+        scope.launch { pins.setPinned(message.id, message.id !in pinnedIds, message.plainText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(140), image = message.parts.any { it is MessagePart.Image }) }
     }) else null
     val pinDetail = chatPinDetail(state.messages, header, now, zone, timeLabels)
     // A pin picked from the list: the message, loaded if need be, ringed for a moment.

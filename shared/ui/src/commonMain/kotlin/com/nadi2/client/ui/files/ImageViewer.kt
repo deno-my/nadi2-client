@@ -66,7 +66,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -111,7 +110,8 @@ import com.nadi2.client.ui.resources.viewer_double_tap_fit
 import com.nadi2.client.ui.resources.viewer_next
 import com.nadi2.client.ui.resources.viewer_open
 import com.nadi2.client.ui.resources.viewer_previous
-import com.nadi2.client.ui.resources.viewer_save
+import com.nadi2.client.ui.resources.picture_copy
+import com.nadi2.client.ui.resources.picture_download
 import com.nadi2.client.ui.resources.viewer_share
 import com.nadi2.client.ui.resources.viewer_show_picture
 import com.nadi2.client.ui.resources.viewer_zoom_in
@@ -166,16 +166,17 @@ fun ImageViewerLayer(host: ImageViewerHost) {
 }
 
 /**
- * The picture viewer of mockup 07. On a phone: black, with close, "2 of 6", save and share, the
+ * The picture viewer of mockup 07. On a phone: black, with close, "2 of 6", copy, download and share, the
  * sender and time, and a strip of the chat's pictures. On a computer: a dark layer over the window
- * with the name, the count, zoom buttons, Save, Share (or Open), close, side arrows and the strip.
+ * with the name, the count, zoom buttons, Copy image, Download, Share (or Open), close, side arrows and the strip.
+ * A picture opens at its own size, one of its pixels to a point, or smaller to fit; 100% is its own size.
  * Pinch, double tap, the mouse wheel or a trackpad scroll (around the pointer), the buttons and the +
  * and - keys zoom; zoomed in, the picture fills the whole window and moves with a drag; sideways
  * swipes, the arrows and the arrow keys go between pictures. Escape, the close button and the
  * system's back close, and so does, while the picture is not zoomed, on a computer one click on the
  * empty space around it ([clicksClosed]) and on a phone a swipe up or down, which the picture
  * follows while the black and the controls fade ([swipesClosed]). Pictures not sent yet have no
- * Save, Share or Open.
+ * Copy image, Download, Share or Open.
  */
 @Composable
 fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
@@ -225,6 +226,10 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
         val frame = frames[shown] ?: return
         transforms[shown] = frame.zoomAt(transform, zoom, frame.area.center)
     }
+
+    fun zoomIn() { frames[shown]?.let { zoomTo(it.stepIn(transform.zoom)) } }
+
+    fun zoomOut() { frames[shown]?.let { zoomTo(it.stepOut(transform.zoom)) } }
 
     /** Reads the current picture's file to this device, then runs [then] with its path. */
     fun withFile(then: (String, ViewerImage) -> Unit) {
@@ -284,8 +289,8 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                     Key.Escape -> onClose()
                     Key.DirectionLeft -> go(current - 1)
                     Key.DirectionRight -> go(current + 1)
-                    Key.Equals, Key.Plus, Key.NumPadAdd, Key.NumPadEquals -> zoomTo(ViewerFrame.stepIn(transform.zoom))
-                    Key.Minus, Key.NumPadSubtract -> zoomTo(ViewerFrame.stepOut(transform.zoom))
+                    Key.Equals, Key.Plus, Key.NumPadAdd, Key.NumPadEquals -> zoomIn()
+                    Key.Minus, Key.NumPadSubtract -> zoomOut()
                     Key.Zero, Key.NumPad0 -> transforms[shown] = ViewerTransform()
                     else -> return@onKeyEvent false
                 }
@@ -328,22 +333,26 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                 .height(if (touch) 56.dp else 68.dp),
         ) {
             if (touch) {
-                ViewerIconButton(Nadi2Icons.X, stringResource(Res.string.viewer_close), onClose, Modifier.align(Alignment.CenterStart).padding(start = 8.dp), plain = true)
-                Text(count, Modifier.align(Alignment.Center), color = Color.White, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.SemiBold))
-                Row(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The count is between the buttons, which leave no room for it in the middle of the screen.
+                Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ViewerIconButton(Nadi2Icons.X, stringResource(Res.string.viewer_close), onClose, plain = true)
+                    Text(count, Modifier.weight(1f), color = Color.White, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.SemiBold), textAlign = TextAlign.Center, maxLines = 1)
                     for (action in more) ViewerIconButton(action.icon, action.label, action.onClick, plain = true)
-                    if (unsent == null) ViewerIconButton(Nadi2Icons.Download, stringResource(Res.string.viewer_save), save, plain = true)
+                    if (unsent == null) ViewerIconButton(Nadi2Icons.Copy, stringResource(Res.string.picture_copy), ::copyPicture, plain = true)
+                    if (unsent == null) ViewerIconButton(Nadi2Icons.Download, stringResource(Res.string.picture_download), save, plain = true)
                     if (unsent == null && actions.canShare) ViewerIconButton(Nadi2Icons.Share, stringResource(Res.string.viewer_share), share, plain = true)
                 }
-            } else {
-                Row(Modifier.align(Alignment.CenterStart).padding(start = 84.dp, end = 520.dp).keepsPresses(), verticalAlignment = Alignment.CenterVertically) {
+            } else Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).padding(start = 84.dp, end = 24.dp)) { Row(Modifier.keepsPresses(), verticalAlignment = Alignment.CenterVertically) {
                     Text(images[current].name, color = Color.White, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(12.dp))
                     Text(count, color = Color.White.copy(alpha = 0.6f), style = Nadi2Theme.type.body, maxLines = 1)
-                }
-                Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight().keepsPresses().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ViewerIconButton(Nadi2Icons.ZoomOut, stringResource(Res.string.viewer_zoom_out), { zoomTo(ViewerFrame.stepOut(transform.zoom)) }, enabled = zoomed)
-                    val percent = (transform.zoom * 100).roundToInt()
+                } }
+                Row(Modifier.fillMaxHeight().keepsPresses().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ViewerIconButton(Nadi2Icons.ZoomOut, stringResource(Res.string.viewer_zoom_out), ::zoomOut, enabled = zoomed)
+                    // Of the picture's own size, also for a large one that opened smaller to fit.
+                    val frame = frames[shown]
+                    val percent = ((frame?.scale(transform.zoom) ?: 1f) * 100).roundToInt()
                     val zoomLabel = stringResource(Res.string.viewer_zoom_level, percent)
                     Text(
                         "$percent%",
@@ -352,7 +361,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                         style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium),
                         textAlign = TextAlign.Center,
                     )
-                    ViewerIconButton(Nadi2Icons.ZoomIn, stringResource(Res.string.viewer_zoom_in), { zoomTo(ViewerFrame.stepIn(transform.zoom)) }, enabled = transform.zoom < ViewerFrame.MAX_ZOOM)
+                    ViewerIconButton(Nadi2Icons.ZoomIn, stringResource(Res.string.viewer_zoom_in), ::zoomIn, enabled = frame == null || transform.zoom < frame.maxZoom)
                     if (more.isNotEmpty()) Spacer(Modifier.width(24.dp))
                     more.forEachIndexed { i, action ->
                         if (i > 0) Spacer(Modifier.width(8.dp))
@@ -360,9 +369,11 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                     }
                     if (unsent == null) {
                         Spacer(Modifier.width(if (more.isEmpty()) 24.dp else 8.dp))
-                        ViewerPillButton(Nadi2Icons.Download, stringResource(Res.string.viewer_save), save)
+                        ViewerPillButton(Nadi2Icons.Copy, stringResource(Res.string.picture_copy), ::copyPicture)
                         Spacer(Modifier.width(8.dp))
-                        // Save and Share, as in the mockup. Where the computer has no share menu (Windows,
+                        ViewerPillButton(Nadi2Icons.Download, stringResource(Res.string.picture_download), save)
+                        Spacer(Modifier.width(8.dp))
+                        // Where the computer has no share menu (Windows,
                         // Linux), Open takes Share's place.
                         if (actions.canShare) {
                             val density = LocalDensity.current.density
@@ -432,7 +443,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
 /** How much one step of a mouse wheel zooms: the picture grows by this power of e. */
 private const val SCROLL_ZOOM = 0.12f
 
-/** One picture of the viewer, fitted to [insets], zoomed by [transform] and moved by [swipe]. [settled] is false while the pages move. */
+/** One picture of the viewer, at its own size or fitted to [insets], zoomed by [transform] and moved by [swipe]. [settled] is false while the pages move. */
 @Composable
 private fun ViewerPage(
     image: ViewerImage,
@@ -483,7 +494,8 @@ private fun ViewerPage(
                 window.width - insets.calculateRightPadding(LayoutDirection.Ltr).toPx(),
                 window.height - insets.calculateBottomPadding().toPx(),
             )
-            ViewerFrame(window, area, Size(picture.width.toFloat(), picture.height.toFloat()))
+            val own = pictures?.ownSize(image.artifactId) ?: IntSize(picture.width, picture.height)
+            ViewerFrame(window, area, Size(own.width.toFloat(), own.height.toFloat()), point = density.density)
         }
         LaunchedEffect(frame) { onFrame(frame) }
         // Read at each event, not once a frame: several steps of a scroll can come between two frames.
