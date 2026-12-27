@@ -206,6 +206,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Your messages are easier to read in every bot's colour. On green, orange, cyan, yellow and grey the text is now near-black, and violet, blue and pink are a little deeper under white text. Red buttons are a little deeper too, and the words on a swiped chat are dark where white was too faint.
 - On a computer in light mode, the page and the chat list are a soft grey, and a bot's messages and the search field are white. The open chat stands out more in the list.
 - On a computer, the chat list is larger: bigger avatars, names and rows, bigger pinned chats and a taller search field. Compact rows and the phone keep their sizes.
 - On a computer in dark mode, a bot's messages and the message box are a little darker, nearer to the page.

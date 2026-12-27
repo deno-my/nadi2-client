@@ -60,3 +60,14 @@ internal val LIST_RICH_CHAT = CardScreen(
     status = null,
     after = """"replyToMessageId":"c2","replyQuotes":[{"messageId":"c2","quote":"Prices are for two people.","comment":"What is it for four?"}],"blocks":[{"kind":"text","text":"What is it for four?"}]""",
 )
+
+/** Your own messages to [bot], in its colour: a long one with an address, and one that quotes it. */
+internal fun ownBubbles(bot: String) = CardScreen(
+    bot, "Plan two calm days in Penang for my parents. They walk slowly, like old houses and need to sit down often, so please keep each stop under an hour and leave the afternoons free. The hotel is https://example.com/areca and they arrive on Friday evening.",
+    listOf(said("Here is a slow plan with plenty of shade. Saturday starts at the Khoo Kongsi at 9:00, and lunch is five minutes away.")),
+    status = null,
+    after = """"replyToMessageId":"c2","replyQuotes":[{"messageId":"c2","quote":"Saturday starts at the Khoo Kongsi at 9:00, and lunch is five minutes away.","comment":"Can we start at 10:00?"}],"blocks":[{"kind":"text","text":"Can we start at 10:00?"}]""",
+)
+
+/** An orange, a cyan and a violet bot, by the names of their pictures. */
+internal val OWN_BUBBLE_BOTS = mapOf("orange" to FakeBots.NADI, "cyan" to "bot-garden-3", "violet" to FakeBots.TRAVEL)

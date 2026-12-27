@@ -44,7 +44,7 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | muted foreground | `#5C616A` | `#A4A8B0` |
 | faint foreground | `#7C818A` | `#7C808A` |
 | accent | `#78788029` | `#78788052` |
-| destructive (text) / fill | `#CE2C31` / `#E5484D` | `#FF9592` / `#E5484D` |
+| destructive (text) / fill | `#CE2C31` / `#D93A40` | `#FF9592` / `#D93A40` |
 | border | `#14141414` | `#FCFCFC14` |
 | input | `#3C3C434A` | `#54545899` |
 | ring | `#6C6C70` | `#3B82F6` |
@@ -89,7 +89,7 @@ The selected segment of a segmented control is `primaryForeground` (white) in li
 
 ## Your message bubbles
 
-In a chat with one bot, your bubbles take the bot's colour, as calm as it is drawn, with white text. A light colour is darkened in small OKLCH lightness steps until white text reaches 3:1 contrast. In a group chat your bubbles are the neutral grey `chatUser`. Bot replies sit on `botBubble`, which is `muted` on a phone, white on a computer in light mode and darker than `muted` there in dark mode.
+In a chat with one bot, your bubbles take the bot's colour, as calm as it is drawn (`userBubbleColors`). The text goes by contrast, not by the colour's name, so custom colours follow it too, in light and dark. Where white has less than 3.5:1 on the avatar's colour, the fill stays that colour and the text is near-black (`DarkInk`, `#0B0B0F`): green, orange, cyan, yellow and grey, all over 5:1. Otherwise the text is white, and the fill is darkened in small OKLCH lightness steps only until white reaches 4.5:1: violet, blue and pink a little, brown and red not at all. Links, quoted passages and their buttons take the text's colour, and what stands behind selected and found words moves the fill away from it. In a group chat, and for a white bot or one with a photo, your bubbles are the neutral grey `chatUser`. Bot replies sit on `botBubble`, which is `muted` on a phone, white on a computer in light mode and darker than `muted` there in dark mode.
 
 ## Radii, spacing, elevation
 

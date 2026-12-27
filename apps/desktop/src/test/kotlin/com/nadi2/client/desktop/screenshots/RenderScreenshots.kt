@@ -572,6 +572,9 @@ fun main(args: Array<String>) {
             if (!phone) for ((screen, chat) in listOf("full-list" to LIST_CHAT, "full-list-rich" to LIST_RICH_CHAT)) add(
                 Shot(screen, device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = chat.json() }, {}, window = LAPTOP_WINDOW) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
             )
+            for ((name, bot) in OWN_BUBBLE_BOTS) add(
+                Shot("own-bubble-$name", device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = ownBubbles(bot).json() }, {}, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = bot)) },
+            )
             spaceOrganizationShots(server, phone, dark, home = { start, destination ->
                 if (phone) Home(destination, start = start) else WithComputer(remember { readyComputer() }) { Home(destination, start = start) }
             }) { one ->

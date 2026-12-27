@@ -25,10 +25,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.nadi2.client.ui.LocalFindTint
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy_code
@@ -98,6 +102,7 @@ fun DateSeparator(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun UnreadDivider(modifier: Modifier = Modifier) {
     val color = Nadi2Theme.colors.unread
+    val ink = Nadi2Theme.colors.link
     val said = stringResource(Res.string.chat_new_messages)
     Row(
         modifier.fillMaxWidth().padding(vertical = 6.dp).clearAndSetSemantics { contentDescription = said },
@@ -107,7 +112,7 @@ fun UnreadDivider(modifier: Modifier = Modifier) {
         HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = color.copy(alpha = 0.5f))
         Text(
             stringResource(Res.string.chat_new).uppercase(),
-            color = color,
+            color = ink,
             style = Nadi2Theme.type.footnote.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp),
         )
         HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = color.copy(alpha = 0.5f))
@@ -122,20 +127,24 @@ fun UnreadDivider(modifier: Modifier = Modifier) {
 @Composable
 fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier, copyText: String? = null, above: (@Composable () -> Unit)? = null) {
     val dimens = Nadi2Theme.dimens
+    val selection = LocalTextSelectionColors.current
+    val selected = remember(colors, selection) { colors.highlight?.let { TextSelectionColors(handleColor = selection.handleColor, backgroundColor = it) } ?: selection }
     BubbleSlot(dimens.userBubbleMaxFraction, atEnd = true, copyText, modifier) {
-        Column(
-            Modifier
-                .jumpRing()
-                .clip(RoundedCornerShape(Nadi2Radius.bubble))
-                .background(colors.background)
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            above?.invoke()
-            if (above == null || text.isNotBlank()) {
-                val words = remember(text, colors) { withWebAddresses(text, colors.foreground).placed(OWN_WORDS) }.findMarked(0)
-                val spot = rememberQuotable(words)
-                Text(words, Modifier.quotable(spot), color = colors.foreground, style = Nadi2Theme.type.body, onTextLayout = { spot?.layout = it })
+        CompositionLocalProvider(LocalTextSelectionColors provides selected, LocalFindTint provides colors.highlight) {
+            Column(
+                Modifier
+                    .jumpRing()
+                    .clip(RoundedCornerShape(Nadi2Radius.bubble))
+                    .background(colors.background)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                above?.invoke()
+                if (above == null || text.isNotBlank()) {
+                    val words = remember(text, colors) { withWebAddresses(text, colors.foreground).placed(OWN_WORDS) }.findMarked(0)
+                    val spot = rememberQuotable(words)
+                    Text(words, Modifier.quotable(spot), color = colors.foreground, style = Nadi2Theme.type.body, onTextLayout = { spot?.layout = it })
+                }
             }
         }
     }

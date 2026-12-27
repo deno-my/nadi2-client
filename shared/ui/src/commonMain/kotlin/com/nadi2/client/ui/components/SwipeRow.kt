@@ -39,6 +39,7 @@ import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.inkOn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
@@ -141,7 +142,8 @@ private fun Tile(action: SwipeAction, width: Dp, onClick: (() -> Unit)? = null) 
         verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Nadi2Icon(action.icon, 20.dp, Color.White)
-        Text(action.label, color = Color.White, style = Nadi2Theme.type.caption, maxLines = 1)
+        val ink = inkOn(action.color)
+        Nadi2Icon(action.icon, 20.dp, ink)
+        Text(action.label, color = ink, style = Nadi2Theme.type.caption, maxLines = 1)
     }
 }

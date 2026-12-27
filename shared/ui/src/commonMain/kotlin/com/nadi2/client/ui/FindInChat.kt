@@ -155,12 +155,16 @@ fun AnnotatedString.withFindMarks(marks: FindMarks?, first: Int, tint: Color, cu
     }
 }
 
-/** [withFindMarks] with the theme's colours: an 18% tint of the text colour, and the primary colour for the current match. */
+/** What stands behind a match in a bubble with a colour of its own; null for the theme's. */
+internal val LocalFindTint = compositionLocalOf<Color?> { null }
+
+/** [withFindMarks] with the theme's colours: an 18% tint of the text colour (or [LocalFindTint]), and the primary colour for the current match. */
 @Composable
 fun AnnotatedString.findMarked(first: Int): AnnotatedString {
     val marks = LocalFindMarks.current ?: return this
     val colors = Nadi2Theme.colors
-    return remember(this, marks, first, colors) { withFindMarks(marks, first, colors.foreground.copy(alpha = 0.18f), colors.primary, colors.primaryForeground) }
+    val tint = LocalFindTint.current ?: colors.foreground.copy(alpha = 0.18f)
+    return remember(this, marks, first, colors, tint) { withFindMarks(marks, first, tint, colors.primary, colors.primaryForeground) }
 }
 
 /** The find bar's state for one open chat. */
