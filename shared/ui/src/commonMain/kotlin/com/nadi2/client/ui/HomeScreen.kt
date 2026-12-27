@@ -178,7 +178,7 @@ import com.nadi2.client.ui.computers.LocalBotComputer
 import com.nadi2.client.ui.computers.LocalBotComputers
 import com.nadi2.client.ui.computers.LocalScreenDrawing
 import com.nadi2.client.ui.computers.PhoneComputerPage
-import com.nadi2.client.ui.computers.listFitsBesideComputer
+import com.nadi2.client.ui.computers.listFitsBesideOpenChat
 import com.nadi2.client.ui.computers.screenWebAvailable
 import com.nadi2.client.ui.drawings.LocalMessageDrawings
 import com.nadi2.client.ui.drawings.MessageDrawings
@@ -1073,8 +1073,9 @@ private fun HomeContent(
     }
     // A saved page a link named: beside its bot's chat once that is open, or on its own.
     var pageToOpen by remember { mutableStateOf<LinkedPage?>(null) }
+    val linkedPage = pageToOpen?.takeIf { it.chat == null || it.chat == openChat?.key }
     LaunchedEffect(openChat?.key, pageToOpen) {
-        val linked = pageToOpen?.takeIf { it.chat == null || it.chat == openChat?.key } ?: return@LaunchedEffect
+        val linked = linkedPage ?: return@LaunchedEffect
         pages?.open(linked.page, beside = linked.chat)
         // With no chat to stand beside, a computer shows it over the window. A phone always does.
         pages?.fullSize = wide && openChat == null
@@ -1421,10 +1422,16 @@ private fun HomeContent(
             // Only collapsing and expanding the chat list animate; another place applies at once.
             val listShown by animateFloatAsState(if (sidebarState.expanded) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "chat list")
             val windowWidth = maxWidth
-            // Asked as the computer opens and as the window changes, not while the list itself is dragged wider.
-            val computerBot = botComputers.beside?.id
-            val listFits = remember(computerBot, windowWidth) { listFitsBesideComputer(windowWidth, splitWidthsState.widthOf(SplitScreen.BOTS)) }
-            LaunchedEffect(computerBot, listFits) { sidebar.besideComputer(computerBot, listFits) }
+            val readingArchived = archivedOpen?.takeIf { showArchived && destination == Destination.CHATS }
+            val shownChat = (readingArchived?.toChatRow() ?: open)?.key?.takeIf { destination == Destination.CHATS }
+            // The chat the page opened beside. Another chat that opens closes the page, and is not taken for its chat until then.
+            // A page a link named opens a moment after the one before it closed, and counts from the start.
+            val page = linkedPage?.page ?: pages?.request
+            val pageChat = remember(page, shownChat == null) { shownChat.takeIf { page != null } }
+            val chatBeside = botComputers.beside?.key ?: pageChat
+            // Asked as something opens beside the chat and as the window changes, not while the list itself is dragged wider.
+            val listFits = remember(chatBeside, windowWidth) { listFitsBesideOpenChat(windowWidth, splitWidthsState.widthOf(SplitScreen.BOTS)) }
+            LaunchedEffect(chatBeside, listFits) { sidebar.besideChat(chatBeside, listFits) }
             val splitScreen = when (destination) {
                 Destination.CHATS -> SplitScreen.BOTS
                 Destination.SETTINGS -> SplitScreen.SETTINGS
@@ -1439,7 +1446,6 @@ private fun HomeContent(
             var lastProfileId by remember { mutableStateOf(profileId) }
             if (profileId != null) lastProfileId = profileId
             val profileShown by animateFloatAsState(if (profileId != null) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "bot profile")
-            val readingArchived = archivedOpen?.takeIf { showArchived && destination == Destination.CHATS }
             val toggleProfile: (() -> Unit)? = if (readingArchived != null) null else open?.takeIf { it.kind == ChatRow.Kind.BOT }?.let { row -> { profileBot = if (profileBot == row.id) null else row.id } }
             Column(Modifier.fillMaxSize().background(colors.rail)) {
                 WindowStrip(

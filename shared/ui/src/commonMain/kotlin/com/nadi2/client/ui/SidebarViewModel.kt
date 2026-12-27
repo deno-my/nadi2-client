@@ -19,16 +19,16 @@ data class SidebarUiState(val expanded: Boolean = true)
  * Holds whether the wide layout's second sidebar is expanded, and keeps the choice in
  * [preferences] so the app opens the same way next time. The phone layout does not use it.
  *
- * While a bot's computer is open ([besideComputer]) the list makes room for it. What the person
- * then chooses counts until that computer closes, and is not kept.
+ * While a bot's computer or a page stands beside the chat ([besideChat]) the list makes room for it.
+ * What the person then chooses counts until nothing stands there or another chat opens, and is not kept.
  */
 class SidebarViewModel(private val preferences: LocalPreferences) : ViewModel() {
     private var kept = preferences.boolean(KEY_EXPANDED) ?: true
-    private var computer: String? = null
-    private var fitsBesideComputer = true
+    private var chat: Any? = null
+    private var fits = true
 
-    /** What the person chose since the open computer opened. */
-    private var chosenBesideComputer: Boolean? = null
+    /** What the person chose while something stands beside [chat]. */
+    private var chosenBesideChat: Boolean? = null
 
     private val mutableState = MutableStateFlow(SidebarUiState(expanded = kept))
 
@@ -37,8 +37,8 @@ class SidebarViewModel(private val preferences: LocalPreferences) : ViewModel() 
     fun toggle() = setExpanded(!mutableState.value.expanded)
 
     fun setExpanded(expanded: Boolean) {
-        if (computer != null) {
-            chosenBesideComputer = expanded
+        if (chat != null) {
+            chosenBesideChat = expanded
         } else {
             if (kept == expanded) return
             kept = expanded
@@ -47,16 +47,19 @@ class SidebarViewModel(private val preferences: LocalPreferences) : ViewModel() 
         settle()
     }
 
-    /** The computer of [botId] is open, and the list [fits] beside it and the chat. Null once none is, which brings back the kept choice. */
-    fun besideComputer(botId: String?, fits: Boolean) {
-        if (botId != computer) chosenBesideComputer = null
-        computer = botId
-        fitsBesideComputer = fits
+    /**
+     * A computer or a page stands beside the chat with the key [chat], and the list [fits] beside the two.
+     * One may take the other's place there. Null once nothing does, which brings back the kept choice.
+     */
+    fun besideChat(chat: Any?, fits: Boolean) {
+        if (chat != this.chat) chosenBesideChat = null
+        this.chat = chat
+        this.fits = fits
         settle()
     }
 
     private fun settle() {
-        val expanded = if (computer == null) kept else chosenBesideComputer ?: (kept && fitsBesideComputer)
+        val expanded = if (chat == null) kept else chosenBesideChat ?: (kept && fits)
         mutableState.update { it.copy(expanded = expanded) }
     }
 

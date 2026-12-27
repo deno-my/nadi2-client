@@ -101,15 +101,15 @@ internal abstract class BotComputerTest {
         }
     }
 
-    protected fun FakeHome.openHome(form: Nadi2FormFactor, live: Boolean = true, size: DpSize = DpSize(1000.dp, 700.dp), preferences: LocalPreferences = InMemoryLocalPreferences(), commands: AppCommands = AppCommands(), malay: Boolean = false, test: ComposeUiTest.() -> Unit) = open(
+    protected fun FakeHome.openHome(form: Nadi2FormFactor, live: Boolean = true, size: DpSize = DpSize(1000.dp, 700.dp), preferences: LocalPreferences = InMemoryLocalPreferences(), commands: AppCommands = AppCommands(), malay: Boolean = false, start: HomeStart? = null, shown: String? = null, around: @Composable (@Composable () -> Unit) -> Unit = { it() }, test: ComposeUiTest.() -> Unit) = open(
         form,
-        start = HomeStart(chatWithBot = "a", profileOfBot = if (form == Nadi2FormFactor.TOUCH) "a" else null),
-        shown = if (form == Nadi2FormFactor.TOUCH) "Bot’s computer" else "Here is the plan",
+        start = start ?: HomeStart(chatWithBot = "a", profileOfBot = if (form == Nadi2FormFactor.TOUCH) "a" else null),
+        shown = shown ?: if (form == Nadi2FormFactor.TOUCH) "Bot’s computer" else "Here is the plan",
         size = size,
         preferences = preferences,
         commands = commands,
         around = { home ->
-            val content: @Composable () -> Unit = { if (malay) ProvideAppLanguage("ms", home) else home() }
+            val content: @Composable () -> Unit = { around { if (malay) ProvideAppLanguage("ms", home) else home() } }
             if (!live) content() else CompositionLocalProvider(
                 LocalScreenDrawing provides { frame, modifier ->
                     LaunchedEffect(frame) { frame.onSay(ScreenPageState.CONNECTED) }

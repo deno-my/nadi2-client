@@ -23,8 +23,12 @@ internal fun computerFitsBesideChat(room: Dp): Boolean = room >= ChatWidthBeside
 /** The chat's width beside the computer, in the [room] the two share. */
 internal fun chatWidthBesideComputer(room: Dp): Dp = (room - Nadi2Layout.hairline - ComputerRoomyWidth).coerceIn(ChatWidthBesidePage, ChatWidthBesideComputer)
 
-/** Whether a chat list that asks for [listWidth] can stay in a window [windowWidth] wide while a computer is open: it takes nothing from the other two. */
-internal fun listFitsBesideComputer(windowWidth: Dp, listWidth: Dp): Boolean {
+/**
+ * Whether a chat list that asks for [listWidth] can stay in a window [windowWidth] wide while a computer or a
+ * page is open: it takes nothing from a computer and its chat. A page goes by the same width, so that the
+ * list does the same for both.
+ */
+internal fun listFitsBesideOpenChat(windowWidth: Dp, listWidth: Dp): Boolean {
     val room = windowWidth - RailWidth - Nadi2Layout.panelGap - SplitPaneWidth.clamp(listWidth, windowWidth) - Nadi2Layout.hairline
     return room >= ChatWidthBesideComputer + Nadi2Layout.hairline + ComputerRoomyWidth
 }

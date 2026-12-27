@@ -214,6 +214,42 @@ internal fun pageShots(
     }
 }
 
+/** The chat list makes room for a page beside the chat: closed, open and with the list brought back, and a window with room for all three. */
+internal fun pageRoomShots(server: FakeNadi2Server, dark: Boolean, home: @Composable (HomeStart) -> Unit, shot: (ComputerPanelShot) -> Unit) {
+    val webs = OffscreenWebs.shared ?: return
+
+    fun picture(name: String, window: Pair<Int, Int> = 1280 to 800, opens: Boolean = true, interact: (ImageComposeScene) -> Unit = {}) {
+        val shown = ShownPage()
+        shot(
+            ComputerPanelShot(
+                "page-room-$name", malay = false, window,
+                setup = { server.thread = chat(ms = false) },
+                interact = { scene ->
+                    scene.settle(millis = 900)
+                    if (opens) {
+                        scene.click(scene.words("Penang weekend").center)
+                        scene.settle(millis = 1_500)
+                    }
+                    interact(scene)
+                    scene.settle(millis = 700)
+                    shown.web?.turn()
+                    scene.settle(millis = 700)
+                },
+            ) {
+                CompositionLocalProvider(LocalPageWeb provides { html, modifier, bridge, onPaper ->
+                    SideEffect { onPaper(Printer) }
+                    webs.Page(html, modifier, bridge) { shown.web = it }
+                }) { home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+            },
+        )
+    }
+    picture("2-open")
+    if (!dark) return
+    picture("1-closed", opens = false)
+    picture("3-list-brought-back") { it.pressNamed("Expand sidebar") }
+    picture("4-wide-window", window = 1920 to 1050)
+}
+
 private fun chat(ms: Boolean) = CardScreen(
     FakeBots.TRAVEL, if (ms) "Letakkan rancangan itu pada halaman." else "Put the plan on a page.",
     listOf(said(if (ms) "Halaman sudah siap. Saya boleh ubah waktunya jika mahu." else "The page is ready. I can change the times if you like."), PAGE), status = null,
