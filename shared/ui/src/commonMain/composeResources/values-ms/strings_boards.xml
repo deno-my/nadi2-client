@@ -87,6 +87,7 @@
     <string name="item_links">Item berkaitan</string>
     <string name="item_links_pick">Pilih item daripada %1$s</string>
     <string name="item_links_done">Selesai</string>
+    <string name="item_links_failed">Item berkaitan tidak dapat dimuatkan.</string>
     <string name="item_links_none">Belum ada apa-apa untuk dikaitkan.</string>
     <string name="item_added_by_on">Ditambah oleh %1$s pada %2$s</string>
     <string name="item_added_on">Ditambah pada %1$s</string>

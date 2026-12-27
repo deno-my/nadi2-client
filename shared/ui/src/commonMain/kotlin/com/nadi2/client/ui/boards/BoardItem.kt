@@ -52,6 +52,7 @@ import com.nadi2.client.core.said
 import com.nadi2.client.data.boards.Board
 import com.nadi2.client.data.boards.BoardColumn
 import com.nadi2.client.data.boards.BoardItem
+import com.nadi2.client.data.boards.BoardItems
 import com.nadi2.client.data.boards.BoardsState
 import com.nadi2.client.data.boards.ColumnType
 import com.nadi2.client.data.boards.ItemChange
@@ -60,6 +61,7 @@ import com.nadi2.client.data.boards.choice
 import com.nadi2.client.data.boards.matches
 import com.nadi2.client.data.boards.text
 import com.nadi2.client.ui.PanelTitleTop
+import com.nadi2.client.ui.RetryLine
 import com.nadi2.client.ui.Spinner
 import com.nadi2.client.ui.artifacts.ArtifactBots
 import com.nadi2.client.ui.artifacts.parseInstant
@@ -83,6 +85,7 @@ import com.nadi2.client.ui.components.dialogTitleStyle
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.boards_items_failed
 import com.nadi2.client.ui.resources.boards_more
 import com.nadi2.client.ui.resources.item_a_bot
 import com.nadi2.client.ui.resources.item_add
@@ -99,6 +102,7 @@ import com.nadi2.client.ui.resources.item_empty
 import com.nadi2.client.ui.resources.item_gone
 import com.nadi2.client.ui.resources.item_links
 import com.nadi2.client.ui.resources.item_links_done
+import com.nadi2.client.ui.resources.item_links_failed
 import com.nadi2.client.ui.resources.item_links_none
 import com.nadi2.client.ui.resources.item_links_pick
 import com.nadi2.client.ui.resources.item_name
@@ -145,8 +149,9 @@ fun BoardItemPane(model: BoardsViewModel, place: ItemPlace, bots: ArtifactBots, 
                     for (column in board.columns) if (column != board.nameColumn) key(column.id) { StoredValue(model, state, board, item, place, column, words, canEdit) }
                     CalendarDate(board, item, words)
                 }
-                val links = linksOf(state, item)
-                if (links.isNotEmpty()) {
+                val links = state.linksOf(item)
+                LinksFailed(model, state, item, place)
+                if (!links.isNullOrEmpty()) {
                     HorizontalDivider(Modifier.padding(top = 10.dp), Nadi2Layout.hairline, colors.paneDivider)
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                         Text(stringResource(Res.string.item_links), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold))
@@ -197,8 +202,9 @@ internal fun PhoneItemPage(model: BoardsViewModel, place: ItemPlace, bots: Artif
                     )
                 }
             }
-            val links = linksOf(state, item)
-            if (links.isNotEmpty()) {
+            val links = state.linksOf(item)
+            LinksFailed(model, state, item, place)
+            if (!links.isNullOrEmpty()) {
                 GroupLabel(stringResource(Res.string.item_links))
                 LinkedItems(links, state.boards) { model.openItem(ItemPlace(it.boardId, it.itemId), over = true) }
             }
@@ -207,7 +213,11 @@ internal fun PhoneItemPage(model: BoardsViewModel, place: ItemPlace, bots: Artif
     }
 }
 
-private fun linksOf(state: BoardsState, item: BoardItem): List<ItemLink> = item.links ?: state.links[item.id].orEmpty()
+/** What the item is linked with is not known, and is not said to be nothing. */
+@Composable
+private fun LinksFailed(model: BoardsViewModel, state: BoardsState, item: BoardItem, place: ItemPlace) {
+    if (state.linksOf(item) == null && item.id in state.linksFailed) RetryLine(stringResource(Res.string.item_links_failed)) { model.loadLinks(place) }
+}
 
 /** The quiet heading over a phone's card of rows. */
 @Composable
@@ -234,9 +244,9 @@ private fun ItemName(model: BoardsViewModel, board: Board, item: BoardItem, plac
 @Composable
 private fun StoredValue(model: BoardsViewModel, state: BoardsState, board: Board, item: BoardItem, place: ItemPlace, column: BoardColumn, words: BoardWords, canEdit: Boolean) {
     var picking by remember { mutableStateOf(false) }
-    val links = linksOf(state, item)
+    val links = state.linksOf(item)
     ItemValue(board, item, column, links, words, canEdit, onValue = { model.change(place, model.changeOf(board, item, column, it)) }, onPickLinks = { picking = true })
-    if (picking) LinkPicker(model, state, column, links.filter { it.outgoing && it.columnId == column.id }, item.id, { picking = false }) { model.change(place, model.linksOf(column, it)) }
+    if (picking && links != null) LinkPicker(model, state, column, links.filter { it.outgoing && it.columnId == column.id }, item.id, { picking = false }) { model.change(place, model.linksOf(column, it)) }
 }
 
 @Composable
@@ -294,11 +304,14 @@ private fun LinkPicker(model: BoardsViewModel, state: BoardsState, column: Board
     val words = boardWords()
     val colors = Nadi2Theme.colors
     val search = rememberTextFieldState()
+    val began = remember { now }
     var picked by remember { mutableStateOf(now) }
     LaunchedEffect(column.linkedBoardId) { column.linkedBoardId?.let(model::loadLinkable) }
     val close = {
         onDismiss()
-        if (picked.map { it.itemId }.toSet() != now.map { it.itemId }.toSet()) onChange(picked)
+        val (before, after) = began.map { it.itemId }.toSet() to picked.map { it.itemId }.toSet()
+        // All of them are saved together, so one that was linked elsewhere meanwhile stays.
+        if (after != before) onChange(picked + now.filter { it.itemId !in before && it.itemId !in after })
     }
     Nadi2Dialog(onDismiss) {
         DialogSurface(width = if (Nadi2Theme.isDesktop) 380.dp else null) {
@@ -307,7 +320,10 @@ private fun LinkPicker(model: BoardsViewModel, state: BoardsState, column: Board
             val all = target?.let { of -> state.itemsOf(of.id).filter { it.id != itemId && state.unsaved(it.id)?.isNew != true } }.orEmpty()
             val shown = target?.let { of -> all.filter { it.matches(search.text.toString(), of) } }.orEmpty()
             if (all.isEmpty()) {
-                if (target != null && state.items[target.id]?.loaded != true && state.items[target.id]?.error == null) Spinner() else Text(stringResource(Res.string.item_links_none), Modifier.padding(vertical = 14.dp), color = colors.mutedForeground, style = Nadi2Theme.type.body)
+                val read = target?.let { state.items[it.id] ?: BoardItems() }
+                if (read?.loaded == false) {
+                    if (read.error == null) Spinner() else RetryLine(stringResource(Res.string.boards_items_failed)) { model.loadLinkable(target.id) }
+                } else Text(stringResource(Res.string.item_links_none), Modifier.padding(vertical = 14.dp), color = colors.mutedForeground, style = Nadi2Theme.type.body)
             } else {
                 SearchField(search, Modifier.padding(vertical = 10.dp))
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
@@ -410,7 +426,7 @@ private fun OptionalValues(model: BoardsViewModel, board: Board, draft: NewItemD
             var picking by remember { mutableStateOf(false) }
             val links = item.links.orEmpty()
             ItemValue(board, item, column, links, words, canEdit = true, onValue = { draft.set(column, it) }, onPickLinks = { picking = true })
-            if (picking) LinkPicker(model, state, column, links.filter { it.columnId == column.id }, null, { picking = false }) { draft.link(column, it) }
+            if (picking && links != null) LinkPicker(model, state, column, links.filter { it.columnId == column.id }, null, { picking = false }) { draft.link(column, it) }
         }
     }
     val more = others.filter { it.id !in draft.open }

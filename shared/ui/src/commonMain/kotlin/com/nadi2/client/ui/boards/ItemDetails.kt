@@ -261,7 +261,8 @@ internal fun ItemValue(
     board: Board,
     item: BoardItem,
     column: BoardColumn,
-    links: List<ItemLink>,
+    /** Null while it is not known what the item is linked with, so nothing can be picked. */
+    links: List<ItemLink>?,
     words: BoardWords,
     canEdit: Boolean,
     onValue: (JsonElement) -> Unit,
@@ -299,11 +300,12 @@ internal fun ItemValue(
         }
         ColumnType.DATE -> ValueRow(column, spread = true) { DateValue(item.text(column.id), column, words, canEdit, empty, onValue) }
         ColumnType.LINKED -> ValueRow(column) {
-            val names = links.filter { it.outgoing && it.columnId == column.id }.joinToString(", ") { it.title }
-            val open = if (canEdit && column.linkedBoardId != null) Modifier.clickable(onClickLabel = column.name, role = Role.Button, onClick = onPickLinks) else Modifier
+            val names = links.orEmpty().filter { it.outgoing && it.columnId == column.id }.joinToString(", ") { it.title }
+            val picks = canEdit && links != null && column.linkedBoardId != null
+            val open = if (picks) Modifier.clickable(onClickLabel = column.name, role = Role.Button, onClick = onPickLinks) else Modifier
             Row(open.weight(1f).heightIn(min = if (desktop) 28.dp else 34.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(names.ifEmpty { empty }, Modifier.weight(1f), color = if (names.isEmpty()) colors.faintForeground else colors.foreground, style = style, maxLines = 3)
-                if (canEdit && column.linkedBoardId != null) Nadi2Icon(Nadi2Icons.ChevronDown, 12.dp, colors.mutedForeground)
+                Text(names.ifEmpty { if (links == null) "…" else empty }, Modifier.weight(1f), color = if (names.isEmpty()) colors.faintForeground else colors.foreground, style = style, maxLines = 3)
+                if (picks) Nadi2Icon(Nadi2Icons.ChevronDown, 12.dp, colors.mutedForeground)
             }
         }
         // A kind this app does not know is only read.

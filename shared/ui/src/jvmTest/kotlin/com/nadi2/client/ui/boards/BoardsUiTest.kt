@@ -223,6 +223,34 @@ class BoardsUiTest {
         }
     }
 
+    private fun linked() = BoardsServer().shop()
+        .board("orders", "Orders", fields = """[{"id":"name","name":"Name","type":"text","primary":true},{"id":"of","name":"Customer","type":"relation","targetCollectionId":"customers"},{"id":"status","name":"Status","type":"select","options":[{"id":"new","label":"New"}]},{"id":"with","name":"Together with","type":"relation","targetCollectionId":"customers"}]""")
+        .item("orders", "cake", "name" to "Cake", "status" to "new")
+
+    private fun link(column: String, id: String, title: String) = """{"fieldId":"$column","direction":"outgoing","recordId":"$id","collectionId":"customers","collectionName":"Customers","title":"$title"}"""
+
+    @Test
+    fun linksThatWereNotReadCannotBeChanged() {
+        val server = linked()
+        server.links["cake"] = { null }
+        boardsApp(server) {
+            press("Orders")
+            press("Cake")
+            sees("Could not load the linked items.")
+            assertEquals(0, count(hasText("Empty") and hasClickAction()), "not read is not empty")
+            server.links["cake"] = { "[${link("of", "aina", "Aina")},${link("with", "siti", "Siti")}]" }
+            press("Try again")
+            press(hasTextExactly("Aina"), "the customers")
+            press("Farid")
+            press("Done")
+            awaits("both are saved") { server.saves("orders").isNotEmpty() }
+            val sent = server.saves("orders").single().body
+            assertTrue("""{"of":["aina","farid"]}""" in sent, sent)
+            // The other column has its own still, also before the links are read again.
+            assertTrue(count(hasText("Siti")) > 0)
+        }
+    }
+
     @Test
     fun aStatusCalledNoneStandsBesideTheItemsWithoutOne() {
         val server = BoardsServer().board("plan", "Plan", fields = """[{"id":"name","name":"Name","type":"text","primary":true},{"id":"status","name":"Status","type":"select","options":[{"id":"none","label":"None yet"}]}]""")

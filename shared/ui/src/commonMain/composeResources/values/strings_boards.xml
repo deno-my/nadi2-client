@@ -87,6 +87,7 @@
     <string name="item_links">Linked items</string>
     <string name="item_links_pick">Choose items from %1$s</string>
     <string name="item_links_done">Done</string>
+    <string name="item_links_failed">Could not load the linked items.</string>
     <string name="item_links_none">There is nothing to link to yet.</string>
     <string name="item_added_by_on">Added by %1$s on %2$s</string>
     <string name="item_added_on">Added on %1$s</string>

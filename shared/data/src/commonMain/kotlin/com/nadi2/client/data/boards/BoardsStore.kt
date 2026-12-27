@@ -50,8 +50,10 @@ data class BoardsState(
     /** Why the boards could not be read the last time. */
     val error: Nadi2Error? = null,
     val items: Map<String, BoardItems> = emptyMap(),
-    /** What each item is linked with, by the item's id, once it was asked for. */
+    /** What each item is linked with, by the item's id, once it was read. */
     val links: Map<String, List<ItemLink>> = emptyMap(),
+    /** The items whose links could not be read the last time. */
+    val linksFailed: Set<String> = emptySet(),
     val unsaved: List<UnsavedItem> = emptyList(),
     /** The boards the server refused this person's changes to. */
     val readOnly: Set<String> = emptySet(),
@@ -66,7 +68,10 @@ data class BoardsState(
         val mine = unsaved.filter { it.boardId == boardId }
         if (mine.isEmpty()) return saved
         val byId = saved.associateBy { it.id }
-        val changed = mine.asReversed().map { it.change.on(byId[it.itemId] ?: it.before ?: BoardItem(it.itemId, boardId)) }
+        val changed = mine.asReversed().map {
+            val item = byId[it.itemId] ?: it.before ?: BoardItem(it.itemId, boardId, links = emptyList())
+            it.change.on(if (it.change.links.isEmpty()) item else item.copy(links = linksOf(item)))
+        }
         val ids = changed.map { it.id }.toSet()
         // The server may have a new one already, when only its answer was lost.
         val keys = mine.mapNotNull { it.key }.toSet()
@@ -74,6 +79,9 @@ data class BoardsState(
     }
 
     fun item(boardId: String, itemId: String): BoardItem? = idOf(itemId).let { id -> itemsOf(boardId).firstOrNull { it.id == id } }
+
+    /** What [item] is linked with; null while that is not known, which is not the same as nothing. */
+    fun linksOf(item: BoardItem): List<ItemLink>? = item.links ?: links[item.id]
 
     /** The id an item has now: the server's, once a new one was saved. */
     fun idOf(itemId: String): String = given[itemId] ?: itemId
@@ -174,7 +182,7 @@ class BoardsStore(private val api: BoardsApi, private val kept: ((name: String) 
         val id = state.value.idOf(itemId)
         if (state.value.unsaved(id)?.isNew == true) return
         val read = api.links(boardId, id)
-        if (read is Nadi2Result.Success) mutableState.update { it.copy(links = it.links + (id to read.value)) }
+        mutableState.update { if (read is Nadi2Result.Success) it.copy(links = it.links + (id to read.value), linksFailed = it.linksFailed - id) else it.copy(linksFailed = it.linksFailed + id) }
     }
 
     suspend fun create(board: NewBoard): Nadi2Result<Board> = lock.withLock {
@@ -289,13 +297,14 @@ class BoardsStore(private val api: BoardsApi, private val kept: ((name: String) 
     private fun saved(sent: UnsavedItem, item: BoardItem) {
         mutableState.update { s ->
             val before = s.items[sent.boardId] ?: BoardItems()
+            val links = item.links ?: (sent.before?.links ?: s.links[item.id] ?: emptyList<ItemLink>().takeIf { sent.isNew })?.let { sent.change.on(BoardItem(item.id, item.boardId, links = it)).links }
             // What was changed while this was on its way is still to be saved, to the item the server now has.
             val rest = s.unsaved.mapNotNull { if (it.itemId != sent.itemId) it else it.copy(itemId = item.id, before = item).takeIf { left -> left.change != sent.change } }
             s.copy(
                 items = s.items + (sent.boardId to before.copy(items = listOf(item) + before.items.filterNot { it.id == item.id })),
                 boards = if (sent.isNew && before.items.none { it.id == item.id }) s.boards.map { if (it.id == sent.boardId) it.copy(count = (it.count ?: 0) + 1) else it } else s.boards,
                 unsaved = rest,
-                links = if (sent.change.links.isEmpty()) s.links else s.links + (item.id to sent.change.on(BoardItem(item.id, item.boardId, links = s.links[item.id])).links.orEmpty()),
+                links = if (links == null) s.links else s.links + (item.id to links),
             ).let { if (sent.isNew) it.gave(sent.itemId, item.id) else it }
         }
         keepItems(sent.boardId)

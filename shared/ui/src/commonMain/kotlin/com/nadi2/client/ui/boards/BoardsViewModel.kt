@@ -294,6 +294,11 @@ class BoardsViewModel(
         work.launch { onDone(store.saveColumns(boardId, draft)) }
     }
 
+    /** Reads again what an item is linked with. */
+    fun loadLinks(place: ItemPlace) {
+        work.launch { store.loadLinks(place.boardId, place.itemId) }
+    }
+
     /** The items of a board to link to. */
     fun loadLinkable(boardId: String) {
         work.launch { store.loadItems(boardId) }

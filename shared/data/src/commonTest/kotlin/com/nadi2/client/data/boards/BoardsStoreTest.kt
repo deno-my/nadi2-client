@@ -128,6 +128,36 @@ class BoardsStoreTest {
         assertTrue(store.state.value.unsaved.isEmpty())
     }
 
+    private fun link(column: String, id: String) = ItemLink(column, itemId = id, boardId = "c2")
+
+    @Test
+    fun linksThatWereNotReadAreNotNone() = runTest {
+        val server = server()
+        val store = store(server)
+        store.loadItems("c1")
+        fun links() = store.state.value.let { it.linksOf(it.item("c1", "r1")!!) }
+        assertNull(links())
+        server.json("$ROOT/collections/c1/records/r1/relations", DOWN, HttpStatusCode.InternalServerError)
+        store.loadLinks("c1", "r1")
+        assertNull(links())
+        assertEquals(setOf("r1"), store.state.value.linksFailed)
+        server.json("$ROOT/collections/c1/records/r1/relations", """[{"fieldId":"a","direction":"outgoing","recordId":"x","collectionId":"c2"},{"fieldId":"b","direction":"outgoing","recordId":"y","collectionId":"c2"}]""")
+        store.loadLinks("c1", "r1")
+        assertEquals(emptySet(), store.state.value.linksFailed)
+        // What another column links to stays known, before the change is saved and after.
+        store.changeItem("c1", "r1", ItemChange(links = mapOf("a" to listOf(link("a", "x"), link("a", "z")))))
+        assertEquals(setOf("x", "y", "z"), links()?.map { it.itemId }?.toSet())
+        server.json("$ROOT/collections/c1/records", record("r1", "Aina"))
+        assertTrue(store.send("r1"))
+        assertEquals(setOf("x", "y", "z"), links()?.map { it.itemId }?.toSet())
+        // A new item is linked to nothing but what it was given.
+        val own = store.addItem("c1", values("name" to "Rahim"))
+        assertEquals(emptyList(), store.state.value.let { it.linksOf(it.item("c1", own)!!) })
+        server.json("$ROOT/collections/c1/records", record("r9", "Rahim"))
+        assertTrue(store.send(own))
+        assertEquals(emptyList(), store.state.value.let { it.linksOf(it.item("c1", own)!!) })
+    }
+
     @Test
     fun aChangeCanBeLetGo() = runTest {
         val server = server()
