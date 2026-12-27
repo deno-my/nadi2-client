@@ -25,7 +25,7 @@ class ChoiceTest {
     private fun part(json: String) = ChatMessage.partOf(Nadi2Json.parseToJsonElement(json))
 
     private fun card(block: String = "$focus}", id: String = "m1", seq: Int = 1) =
-        """{"id":"$id","threadId":"t1","seq":$seq,"role":"bot","blocks":[$block],"botId":"b1","createdAt":"2026-12-09T10:00:00.000Z"}"""
+        """{"id":"$id","threadId":"t1","seq":$seq,"role":"bot","blocks":[$block],"botId":"b1","createdAt":"2026-12-09T10:0$seq:00.000Z"}"""
 
     private suspend fun TestScope.opened(vararg messages: String): Pair<FakeThreadServer, ThreadStore> {
         val server = FakeThreadServer(this)

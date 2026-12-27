@@ -318,17 +318,6 @@ data class ChatMessage(
     val replyToMessageId: String? = null,
     /** What the transcript's rules read from the raw blocks, which [parts] leave out. */
     val blocks: BlockFacts = BlockFacts(),
-    /** For a message of yours: the runs at work when it was sent that have not taken it, by run id. */
-    val sentDuring: Set<String> = emptySet(),
-    /** For a message of yours: the runs that have read it, as it started them, answered them or they took it. What they write next answers it. */
-    val readBy: Set<String> = emptySet(),
-    /** A bot at work has it and has not taken it yet. */
-    val queued: Boolean = false,
-    /**
-     * For a message of yours: the last message a bot wrote while this one waited for it. The server
-     * stores that reply after this message, but it answers what came before, so this one shows under it.
-     */
-    val belowId: String? = null,
 ) {
     /** On its way: the server has not said that it has it. */
     val beingSent: Boolean get() = delivery == Delivery.SENDING && acceptedSeq == null

@@ -20,13 +20,12 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 /**
- * A reply shows under the message it answers. The places, ids and times are those of a chat where it
- * did not: the server makes a run a few milliseconds before the message that starts it.
+ * The chat shows sent messages in the server's order, however the app came to know of them. The
+ * places, ids and times are those of two chats where it did not.
  */
 class ReplyOrderTest {
     private val bot = ChatTarget(botId = "b1")
@@ -53,23 +52,22 @@ class ReplyOrderTest {
     private fun thread(vararg rows: String, cursor: Long, runs: List<String> = emptyList(), older: Long? = null) =
         FakeThreadServer.thread(rows.toList(), cursor = cursor, olderCursor = older, extra = ""","activeRuns":[${runs.joinToString(",")}]""")
 
-    private fun event(seq: Long, type: String, run: String? = "r1", payload: String = "{}", botId: String = "b1") =
-        """{"id":"e$seq","spaceId":"s","threadId":"t1","botId":"$botId","seq":$seq,"type":"$type",${run?.let { "\"runId\":\"$it\"," }.orEmpty()}"createdAt":"$laterAt","payload":$payload}"""
+    private fun event(seq: Long, type: String, run: String? = "r1", payload: String = "{}", botId: String = "b1", at: String = laterAt) =
+        """{"id":"e$seq","spaceId":"s","threadId":"t1","botId":"$botId","seq":$seq,"type":"$type",${run?.let { "\"runId\":\"$it\"," }.orEmpty()}"createdAt":"$at","payload":$payload}"""
 
     /** The server gives a person's message its place, and names every run it went to when it started them or they are a group's. */
-    private fun asked(seq: Long, id: String = "ask", place: Long = 6617, run: String = "r1", runs: List<String>? = null, blocks: String = text(id)) =
-        event(seq, "thread.message.created", run, """{"messageId":"$id","seq":$place,"role":"user","blocks":[$blocks]${runs?.let { r -> ""","runIds":[${r.joinToString(",") { "\"$it\"" }}]""" }.orEmpty()}}""")
+    private fun asked(seq: Long, id: String = "ask", place: Long = 6617, run: String = "r1", runs: List<String>? = null, blocks: String = text(id), at: String = laterAt) =
+        event(seq, "thread.message.created", run, at = at, payload = """{"messageId":"$id","seq":$place,"role":"user","blocks":[$blocks]${runs?.let { r -> ""","runIds":[${r.joinToString(",") { "\"$it\"" }}]""" }.orEmpty()}}""")
 
     /** A bot's message comes without its place. */
-    private fun wrote(seq: Long, id: String = "reply", run: String = "r1", botId: String = "b1") =
-        event(seq, "thread.message.created", run, """{"messageId":"$id","role":"bot","blocks":[${text(id)}]}""", botId)
+    private fun wrote(seq: Long, id: String = "reply", run: String = "r1", botId: String = "b1", at: String = laterAt) =
+        event(seq, "thread.message.created", run, """{"messageId":"$id","role":"bot","blocks":[${text(id)}]}""", botId, at)
 
     private fun started(seq: Long, run: String = "r1", botId: String = "b1") = event(seq, "run.started", run, """{"trigger":"user"}""", botId)
     private fun ended(seq: Long, run: String = "r1") = event(seq, "run.completed", run)
     private fun claimed(seq: Long, before: Long, run: String = "r1") = event(seq, "run.steering.claimed", run, """{"steeringIds":["s1"],"nextMessageSeq":$before}""")
 
     private val ThreadStore.order get() = state.value.messages.map { it.plainText.ifEmpty { it.id } }
-    private val ThreadStore.waiting get() = state.value.messages.filter { it.queued }.map { it.plainText }
 
     private fun ThreadStore.hear(vararg events: String) = events.forEach { apply(decode(it)) }
 
@@ -82,12 +80,290 @@ class ReplyOrderTest {
 
     private suspend fun TestScope.opened(now: String, vararg past: String) = ThreadStore(server(now, *past).api, bot, backgroundScope).also { it.load() }
 
+    private fun TestScope.keptStore() = OfflineStore(
+        MemoryOfflineDisk { Instant.parse(laterAt).toEpochMilliseconds() }, InMemoryLocalPreferences(), "https://example.test", "t", backgroundScope, readUser = { "aina" },
+        now = { Instant.parse(laterAt) }, maxBytes = OfflineStore.MAX_BYTES, work = StandardTestDispatcher(testScheduler),
+    ).also { it.start() }
+
+    // The chat of 26 December: two messages sent while the bot worked on run A, with one from another bot between them.
+
+    private val peer = """{"kind":"bot_message_received","fromBotId":"b9","fromBotName":"Ops","text":"Build 16 is out"}"""
+
+    /** What happened, in the order the server told it. Run B waited behind A, and C answered what came during A. */
+    private val told = listOf(
+        "continue" to asked(901, "continue", 6742, "rA", at = "2026-12-26T15:55:28.561Z"),
+        "from another bot" to asked(902, "from another bot", 6743, "rB", listOf("rB"), peer, at = "2026-12-26T15:56:03.234Z"),
+        "mac app" to asked(903, "mac app", 6744, "rB", at = "2026-12-26T15:56:22.189Z"),
+        "file 1" to wrote(904, "file 1", "rA", at = "2026-12-26T15:56:43.004Z"),
+        "file 2" to wrote(905, "file 2", "rA", at = "2026-12-26T15:56:43.006Z"),
+        "file 3" to wrote(906, "file 3", "rA", at = "2026-12-26T15:56:43.009Z"),
+        "final" to wrote(907, "final", "rA", at = "2026-12-26T15:56:46.511Z"),
+        null to ended(908, "rA"),
+        null to started(909, "rC"),
+        "answer 1" to wrote(910, "answer 1", "rC", at = "2026-12-26T15:57:54.003Z"),
+        "answer 2" to wrote(911, "answer 2", "rC", at = "2026-12-26T15:58:12.004Z"),
+        null to ended(912, "rC"),
+    )
+    private val inOrder = told.mapNotNull { it.first }
+
+    /** As the server stores them. There is no 6750: a message that does not show has it. */
+    private val stored = listOf(
+        row("continue", 6742, "user", "rA", "2026-12-26T15:55:28.559Z"),
+        row("from another bot", 6743, "user", "rB", "2026-12-26T15:56:03.232Z", peer),
+        row("mac app", 6744, "user", "rB", "2026-12-26T15:56:22.187Z"),
+        row("file 1", 6745, "bot", "rA", "2026-12-26T15:56:43.000Z"),
+        row("file 2", 6746, "bot", "rA", "2026-12-26T15:56:43.000Z"),
+        row("file 3", 6747, "bot", "rA", "2026-12-26T15:56:43.000Z"),
+        row("final", 6748, "bot", "rA", "2026-12-26T15:56:46.507Z"),
+        row("answer 1", 6749, "bot", "rC", "2026-12-26T15:57:54.000Z"),
+        row("answer 2", 6751, "bot", "rC", "2026-12-26T15:58:12.000Z"),
+    )
+    private val begun = event(890, "run.started", "rA", """{"trigger":"user"}""")
+
+    /** The chat as the server gives it after the first [count] things in [told]. */
+    private fun chatAfter(count: Int): String {
+        val at = 900L + count
+        val runs = listOfNotNull(
+            run("rA", at = "2026-12-26T15:54:50.000Z").takeIf { count < 8 },
+            run("rB", "queued", at = "2026-12-26T15:56:03.230Z").takeIf { count in 2..7 },
+            run("rC", if (count < 9) "queued" else "running", at = "2026-12-26T15:56:46.528Z").takeIf { count in 8..11 },
+        )
+        return thread(*stored.take(told.take(count).count { it.first != null }).toTypedArray(), cursor = at, runs = runs)
+    }
+
+    private fun pastAfter(count: Int) = listOf(begun) + told.take(count).map { it.second }
+
+    /** The messages shown follow the server's times. */
+    private fun ThreadStore.assertInTimeOrder(how: String) {
+        val times = state.value.messages.map { it.createdAt!! }
+        assertEquals(times.sorted(), times, how)
+    }
+
+    /** Hears the rest of [told], with the order right at each step. */
+    private fun ThreadStore.hearFrom(count: Int, how: String) {
+        for (at in count..<told.size) {
+            hear(told[at].second)
+            assertEquals(inOrder.take(told.take(at + 1).count { it.first != null }), order, "$how, after event ${901 + at}")
+            assertInTimeOrder("$how, after event ${901 + at}")
+        }
+    }
+
+    @Test
+    fun whatIsSentWhileABotWorksStaysWhereItWasSent() = runTest {
+        for (answered in listOf(true, false)) {
+            val server = server(chatAfter(0), begun)
+            val answers = ArrayList<ByteChannel>()
+            val takes = listOf("""{"taskId":"k1","runId":"rA","seq":6742}""", """{"taskId":"k1","runId":"rB","seq":6744}""")
+            server.routes["/api/app/thread/send"] = {
+                if (answered) respond(takes[server.paths("/api/app/thread/send").size - 1], HttpStatusCode.OK, FakeThreadServer.JSON)
+                else respond(ByteChannel().also(answers::add), HttpStatusCode.OK, FakeThreadServer.JSON)
+            }
+            val how = "the sends answered before their events: $answered"
+            val store = ThreadStore(server.api, bot, backgroundScope)
+            store.load()
+            store.send("continue")
+            runCurrent()
+            store.hear(told[0].second, told[1].second)
+            store.send("mac app")
+            runCurrent()
+            assertEquals(inOrder.take(3), store.order, how)
+            store.hearFrom(2, how)
+            answers.zip(takes).forEach { (answer, body) ->
+                answer.writeStringUtf8(body)
+                answer.close()
+            }
+            runCurrent()
+            assertEquals(inOrder, store.order, how)
+
+            server.past = pastAfter(told.size)
+            server.json("/api/app/thread", chatAfter(told.size))
+            store.load()
+            assertEquals(inOrder, store.order, "$how, loaded after")
+            store.assertInTimeOrder("$how, loaded after")
+
+            val reopened = opened(chatAfter(told.size), *pastAfter(told.size).toTypedArray())
+            assertEquals(inOrder, reopened.order, "$how, opened again")
+            assertEquals(stored.size, reopened.state.value.messages.size)
+            reopened.assertInTimeOrder("$how, opened again")
+        }
+    }
+
+    @Test
+    fun theSameFromAnotherDevice() = runTest {
+        opened(chatAfter(0), begun).hearFrom(0, "sent elsewhere")
+    }
+
+    @Test
+    fun theSameOpenedOrLoadedAgainAtAnyMoment() = runTest {
+        for (count in 0..told.size) {
+            val shown = inOrder.take(told.take(count).count { it.first != null })
+            val store = opened(chatAfter(count), *pastAfter(count).toTypedArray())
+            assertEquals(shown, store.order, "opened after $count")
+            store.hearFrom(count, "opened after $count")
+
+            val server = server(chatAfter(0), begun)
+            val again = ThreadStore(server.api, bot, backgroundScope)
+            again.load()
+            told.take(count).forEach { again.hear(it.second) }
+            server.past = pastAfter(count)
+            server.json("/api/app/thread", chatAfter(count))
+            again.load()
+            assertEquals(shown, again.order, "loaded again after $count")
+            again.hearFrom(count, "loaded again after $count")
+        }
+    }
+
+    /** The connection drops after [told] of 3 things. What was missed is in the page, and the stream tells it again. */
+    @Test
+    fun theSameAfterAReconnect() = runTest {
+        for (back in listOf(3, 6, told.size)) {
+            val server = server(chatAfter(0), begun)
+            val store = ThreadStore(server.api, bot, backgroundScope)
+            store.start()
+            runCurrent()
+            told.take(3).forEach { server.send(it.second) }
+            runCurrent()
+            server.past = pastAfter(back)
+            server.json("/api/app/thread", chatAfter(back))
+            server.json("/api/app/thread/head", """{"threadId":"t1","cursor":${900 + back}}""")
+            val old = server.stream
+            server.stream = ByteChannel()
+            old.close()
+            advanceTimeBy(5_000)
+            runCurrent()
+            told.drop(3).forEach { server.send(it.second) }
+            runCurrent()
+            assertEquals(inOrder, store.order, "back after $back")
+            store.stop()
+        }
+    }
+
+    @Test
+    fun theSameFromTheDevicesCopy() = runTest {
+        val kept = keptStore()
+        val first = ThreadStore(server(chatAfter(0), begun).also { it.stream = ByteChannel() }.api, bot, backgroundScope, kept = kept.chat("bot:b1"))
+        first.start()
+        advanceTimeBy(20_000)
+        first.hearFrom(0, "with a copy kept")
+        first.stop()
+        advanceTimeBy(20_000)
+
+        val offline = FakeThreadServer(this)
+        offline.routes["/api/app/thread"] = { throw IOException("offline") }
+        val store = ThreadStore(offline.api, bot, backgroundScope, kept = kept.chat("bot:b1"))
+        store.start()
+        advanceTimeBy(2_000)
+        assertEquals(inOrder, store.order)
+        store.stop()
+    }
+
+    @Test
+    fun theSameWithTheFirstMessagesOnAnOlderPage() = runTest {
+        for (split in 1..<stored.size) {
+            val server = server(thread(*stored.drop(split).toTypedArray(), cursor = 912, older = 6742L + split), *pastAfter(told.size).toTypedArray())
+            server.json("/api/app/thread/messages", """{"threadId":"t1","olderCursor":null,"messages":[${stored.take(split).joinToString(",")}]}""")
+            val store = ThreadStore(server.api, bot, backgroundScope)
+            store.load()
+            store.loadOlder()
+            assertEquals(inOrder, store.order, "split at $split")
+        }
+    }
+
+    /** More was missed than the newest page has. The stream tells of a bot's message without its place, so it waits for its page. */
+    @Test
+    fun aMissedMessageOlderThanTheNewestPageIsNotPutAtTheEnd() = runTest {
+        val server = server(chatAfter(3), *pastAfter(3).toTypedArray())
+        val store = ThreadStore(server.api, bot, backgroundScope)
+        store.load()
+        server.past = pastAfter(told.size)
+        server.json("/api/app/thread", thread(*stored.drop(6).toTypedArray(), cursor = 912, older = 6748))
+        server.json("/api/app/thread/messages", """{"threadId":"t1","olderCursor":null,"messages":[${stored.take(6).joinToString(",")}]}""")
+        store.load()
+        told.drop(3).forEach { store.hear(it.second) }
+        assertEquals("answer 2", store.order.last())
+        store.loadOlder()
+        assertEquals(inOrder, store.order)
+    }
+
+    // Times. The place is given under a lock, the time by the clock of whichever process writes the message.
+
+    private fun at(second: Int) = "2026-12-26T12:58:${second.toString().padStart(2, '0')}.000Z"
+
+    @Test
+    fun theServersTimeDecidesAndThePlaceBetweenEqualTimes() = runTest {
+        val rows = listOf(row("one", 1, "user", "r1", at(10)), row("three", 2, "user", "r1", at(12)), row("two", 3, "bot", "r1", at(11)), row("four", 4, "bot", "r1", at(12)))
+        val shown = listOf("one", "two", "three", "four")
+        assertEquals(shown, opened(thread(*rows.toTypedArray(), cursor = 904)).order)
+
+        // Also across two pages.
+        val server = server(thread(*rows.drop(2).toTypedArray(), cursor = 904, older = 3))
+        server.json("/api/app/thread/messages", """{"threadId":"t1","olderCursor":null,"messages":[${rows.take(2).joinToString(",")}]}""")
+        val store = ThreadStore(server.api, bot, backgroundScope)
+        store.load()
+        store.loadOlder()
+        assertEquals(shown, store.order)
+    }
+
+    /**
+     * An event's time is not its message's. That of a message which starts a run is when the server began on it, and
+     * a reply can have been saved while it waited for its turn. So it stays under the reply, and a load tells the time.
+     */
+    @Test
+    fun aLiveMessageIsNotPutAboveTheOnesBeforeItByTheTimeOfItsEvent() = runTest {
+        for (trueTime in listOf(at(21), at(19))) {
+            val server = server(thread(ask, cursor = 900))
+            val store = ThreadStore(server.api, bot, backgroundScope)
+            store.start()
+            runCurrent()
+            server.send(wrote(901, at = at(20)))
+            server.send(asked(902, "more", 6619, at = at(18)))
+            runCurrent()
+            assertEquals(listOf("ask", "reply", "more"), store.order)
+            server.json("/api/app/thread", thread(ask, row("reply", 6618, "bot", "r1", at(20)), row("more", 6619, "user", "r1", trueTime), cursor = 902))
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(if (trueTime == at(21)) listOf("ask", "reply", "more") else listOf("ask", "more", "reply"), store.order, "really at $trueTime")
+            store.assertInTimeOrder("really at $trueTime")
+            // Told again by the stream it keeps the time the page gave.
+            server.send(asked(902, "more", 6619, at = at(18)))
+            runCurrent()
+            assertEquals(Instant.parse(trueTime), store.state.value.messages.single { it.id == "more" }.createdAt)
+            store.stop()
+        }
+    }
+
+    /** The clock here is years ahead of the server's. */
+    @Test
+    fun theClockOfTheDeviceOrdersNoSentMessage() = runTest {
+        val long = "2020-01-01T00:00:0"
+        val server = server(thread(row("before", 6616, "bot", "r0", "${long}1.000Z"), cursor = 900))
+        val store = ThreadStore(server.api, bot, backgroundScope)
+        store.load()
+        store.send("ask")
+        runCurrent()
+        store.hear(asked(901, runs = listOf("r1"), at = "${long}2.000Z"), wrote(902, at = "${long}3.000Z"))
+        assertEquals(listOf("before", "ask", "reply"), store.order)
+        assertEquals(Instant.parse("${long}2.000Z"), store.state.value.messages[1].createdAt)
+        // One not sent is last, whatever the clock says.
+        server.routes["/api/app/thread/send"] = { throw IOException("offline") }
+        store.send("later")
+        runCurrent()
+        store.hear(wrote(903, "more", at = "${long}4.000Z"))
+        assertEquals(listOf("before", "ask", "reply", "more", "later"), store.order)
+    }
+
+    @Test
+    fun aLoadReadsNoEvents() = runTest {
+        val server = server(chatAfter(3), *pastAfter(3).toTypedArray())
+        ThreadStore(server.api, bot, backgroundScope).load()
+        assertEquals(emptyList(), server.paths("/api/app/thread/events"))
+    }
+
     // The message that starts a run.
 
     @Test
     fun openedDuringTheRunTheReplyIsUnderItsMessage() = runTest {
         val store = opened(thread(before, ask, cursor = 902, runs = listOf(run("r1"))), asked(901, runs = listOf("r1")), started(902))
-        assertEquals(emptyList(), store.waiting, "nothing waits: the bot is on it")
         store.hear(wrote(903))
         assertEquals(listOf("before", "ask", "reply"), store.order)
         store.hear(ended(904))
@@ -97,7 +373,6 @@ class ReplyOrderTest {
     @Test
     fun openedBeforeTheServerHasStartedTheRunToo() = runTest {
         val store = opened(thread(before, ask, cursor = 901, runs = listOf(run("r1", "queued"))), asked(901, runs = listOf("r1")))
-        assertEquals(emptyList(), store.waiting)
         store.hear(started(902), wrote(903), ended(904))
         assertEquals(listOf("before", "ask", "reply"), store.order)
     }
@@ -195,7 +470,6 @@ class ReplyOrderTest {
                     runCurrent()
                     assertEquals(listOf("before", "ask", "reply"), store.order, "$name, the send answered late")
                 }
-                assertEquals(emptyList(), store.waiting, name)
 
                 // From another device.
                 val other = opened(thread(before, cursor = 900))
@@ -225,9 +499,8 @@ class ReplyOrderTest {
         answer.close()
         runCurrent()
         store.hear(asked(901, runs = listOf("r1")), asked(902, "more", 6618), started(903))
-        assertEquals(listOf("more"), store.waiting)
         store.hear(wrote(904))
-        assertEquals(listOf("before", "ask", "reply", "more"), store.order)
+        assertEquals(listOf("before", "ask", "more", "reply"), store.order)
     }
 
     @Test
@@ -250,11 +523,7 @@ class ReplyOrderTest {
 
     @Test
     fun aChatKeptOnTheDevice() = runTest {
-        val disk = MemoryOfflineDisk { Instant.parse(laterAt).toEpochMilliseconds() }
-        val kept = OfflineStore(
-            disk, InMemoryLocalPreferences(), "https://example.test", "t", backgroundScope, readUser = { "aina" },
-            now = { Instant.parse(laterAt) }, maxBytes = OfflineStore.MAX_BYTES, work = StandardTestDispatcher(testScheduler),
-        ).also { it.start() }
+        val kept = keptStore()
         val now = thread(before, ask, cursor = 902, runs = listOf(run("r1")))
         val past = arrayOf(asked(901, runs = listOf("r1")), started(902))
         val first = ThreadStore(server(now, *past).api, bot, backgroundScope, kept = kept.chat("bot:b1"))
@@ -274,14 +543,14 @@ class ReplyOrderTest {
         store.stop()
     }
 
-    /** The app took the message for one sent during the run, with the reply over it. */
+    /** The run was there before the message, as far as the app was told. */
     @Test
-    fun aWrongOrderOnTheScreenIsRightAfterALoad() = runTest {
+    fun aRunHeardOfBeforeItsMessageAndThenALoad() = runTest {
         val server = server(thread(before, cursor = 900))
         val store = ThreadStore(server.api, bot, backgroundScope)
         store.load()
         store.hear(event(901, "run.started"), asked(902), wrote(903), ended(904))
-        assertEquals(listOf("before", "reply", "ask"), store.order)
+        assertEquals(listOf("before", "ask", "reply"), store.order)
         server.past = listOf(asked(901, runs = listOf("r1")), started(902), wrote(903), ended(904))
         server.json("/api/app/thread", thread(before, ask, reply, cursor = 904))
         store.load()
@@ -304,7 +573,6 @@ class ReplyOrderTest {
             if (answerFirst) runCurrent()
             store.hear(asked(905, "this", 6619, runs = listOf("r1")))
             runCurrent()
-            assertEquals(emptyList(), store.waiting)
             store.hear(started(906), wrote(907), ended(908))
             assertEquals(listOf("before", "ask", "which", "this", "reply"), store.order, "the send answered before the event: $answerFirst")
         }
@@ -345,75 +613,46 @@ class ReplyOrderTest {
     }
 
     @Test
-    fun aMessageToTwoBotsAtWorkStaysUnderWhatBothWroteBeforeTheyTookIt() = runTest {
-        val news = arrayOf(asked(901, run = "r0", runs = listOf("r0", "r1")), wrote(902, "one", "r0"), wrote(903, "two", "r1"), claimed(904, 6620, "r0"), wrote(905, "answer", "r0"))
-        val store = ThreadStore(server(thread(cursor = 900, runs = listOf(run("r0"), run("r1")))).api, group, backgroundScope)
+    fun aMessageToTwoBotsAtWorkStaysAboveWhatBothWrite() = runTest {
+        val news = arrayOf(asked(901, run = "r0", runs = listOf("r0", "r1")), wrote(902, "one", "r0"), wrote(903, "two", "r1", "b2"), claimed(904, 6620, "r0"), wrote(905, "answer", "r0"), wrote(906, "three", "r1", "b2"))
+        val at = listOf(run("r0"), run("r1", botId = "b2"))
+        val store = ThreadStore(server(thread(cursor = 900, runs = at)).api, group, backgroundScope)
         store.load()
         store.hear(*news)
-        assertEquals(listOf("one", "two", "ask", "answer"), store.order)
-        assertEquals(emptyList(), store.waiting, "one of them has it")
-        store.hear(wrote(906, "three", "r1"))
-        assertEquals(listOf("one", "two", "ask", "answer", "three"), store.order, "its answer stays under it")
+        val shown = listOf("ask", "one", "two", "answer", "three")
+        assertEquals(shown, store.order)
+
+        val rows = shown.mapIndexed { i, id -> if (i == 0) row(id, 6617, "user", "r0", askedAt) else row(id, 6617L + i, "bot", if (i % 2 == 1) "r0" else "r1", laterAt) }
+        val again = ThreadStore(server(thread(*rows.toTypedArray(), cursor = 906, runs = at), started(890, "r0"), started(891, "r1", "b2"), *news).api, group, backgroundScope)
+        again.load()
+        assertEquals(shown, again.order)
     }
 
-    // A message really sent while the bot works.
+    // A message sent while the bot works, or before a run that no message starts.
 
     private val more = row("more", 6618, "user", "r1", laterAt)
 
     @Test
-    fun sentWhileTheBotWorksItGoesUnderTheReplyAlsoAfterALoad() = runTest {
+    fun severalSentDuringOneReplyStayAboveItAlsoAfterALoad() = runTest {
         val past = arrayOf(asked(901, runs = listOf("r1")), started(902), asked(903, "more", 6618), asked(904, "last", 6619))
-        val store = opened(thread(before, ask, more, row("last", 6619, "user", "r1", laterAt), cursor = 904, runs = listOf(run("r1"))), *past)
-        assertEquals(listOf("more", "last"), store.waiting)
+        val last = row("last", 6619, "user", "r1", laterAt)
+        val shown = listOf("before", "ask", "more", "last", "reply")
+        val store = opened(thread(before, ask, more, last, cursor = 904, runs = listOf(run("r1"))), *past)
         store.hear(wrote(905))
-        assertEquals(listOf("before", "ask", "reply", "more", "last"), store.order)
+        assertEquals(shown, store.order)
         store.hear(ended(906))
-        assertEquals(emptyList(), store.waiting)
+        assertEquals(shown, store.order)
 
-        val again = opened(thread(before, ask, more, row("last", 6619, "user", "r1", laterAt), row("reply", 6620, "bot", "r1", laterAt), cursor = 906), *past, wrote(905), ended(906))
-        assertEquals(listOf("before", "ask", "reply", "more", "last"), again.order)
+        val again = opened(thread(before, ask, more, last, row("reply", 6620, "bot", "r1", laterAt), cursor = 906), *past, wrote(905), ended(906))
+        assertEquals(shown, again.order)
     }
 
-    /** The message that started the run is on an older page, so the one sent during it is the first that names it. */
+    /** A new bot's introduction is started by no message. */
     @Test
-    fun sentWhileTheBotWorksWithTheFirstMessageOnAnOlderPage() = runTest {
-        val server = server(thread(more, cursor = 903, runs = listOf(run("r1")), older = 6618), asked(901, runs = listOf("r1")), started(902), asked(903, "more", 6618))
-        server.json("/api/app/thread/messages", """{"threadId":"t1","olderCursor":null,"messages":[$before,$ask]}""")
-        val store = ThreadStore(server.api, bot, backgroundScope)
-        store.load()
-        assertEquals(listOf("more"), store.waiting)
-        store.hear(wrote(904))
-        store.loadOlder()
-        assertEquals(listOf("before", "ask", "reply", "more"), store.order)
-    }
-
-    /** A new bot's introduction, and a reply tried again, are started by no message, so one sent before they begin came during them. */
-    @Test
-    fun sentBeforeARunBeginsThatNoMessageStarted() = runTest {
+    fun sentBeforeABotIntroducesItself() = runTest {
         val intro = run("r1", "queued").replace(""""trigger":"user"""", """"trigger":"created"""")
         val store = opened(thread(ask, cursor = 901, runs = listOf(intro)), asked(901))
-        assertEquals(listOf("ask"), store.waiting)
-        val begun = event(902, "run.started", payload = """{"trigger":"created"}""")
-        store.hear(begun, wrote(903), ended(904))
-        assertEquals(listOf("reply", "ask"), store.order)
-
-        val server = server(thread(before, cursor = 900))
-        server.json("/api/app/thread/retry", """{"runId":"r1"}""")
-        val again = ThreadStore(server.api, bot, backgroundScope)
-        again.load()
-        again.hear(event(901, "run.failed", "r0", """{"error":"Connection error.","retryable":true}"""))
-        again.retry("r0")
-        again.hear(asked(902))
-        assertEquals(listOf("ask"), again.waiting)
-    }
-
-    /** What the server still tells begins with the message: nothing says whether the run was there before it. */
-    @Test
-    fun withNothingToTellByItKeepsTheServersOrder() = runTest {
-        val store = opened(thread(more, cursor = 1005, runs = listOf(run("r1")), older = 6618), asked(1000, "more", 6618), event(1005, "agent.tool.called", payload = """{"name":"web"}"""))
-        assertEquals(emptyList(), store.waiting)
-        store.hear(wrote(1006))
-        assertEquals(listOf("more", "reply"), store.order)
-        assertFalse(store.state.value.messages.any { it.belowId != null })
+        store.hear(event(902, "run.started", payload = """{"trigger":"created"}"""), wrote(903), ended(904))
+        assertEquals(listOf("ask", "reply"), store.order)
     }
 }

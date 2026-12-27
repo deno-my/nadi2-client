@@ -158,6 +158,10 @@ without data as a dropped connection, drop heartbeats, and stop on 401 or 403. T
 after the last `seq` seen. Each connection reports `LiveUpdate.Connected`; after a reconnect, read
 once with the plain routes to catch up.
 
+A chat shows sent messages by the server's `createdAt`, then by `seq` (`ThreadStore`). An event's
+`createdAt` is its own, a little off its message's, so a live message is never put above one with a
+lower `seq` until a page has told its time. The device's clock orders nothing the server has.
+
 ## REST API v1 client
 
 `Nadi2Api` is a small hand-written client for the REST API (`/api/v1`). It reads `info.version`
