@@ -61,6 +61,9 @@ import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.meetings.AllMeetings
+import com.nadi2.client.ui.meetings.LocalMeetings
+import com.nadi2.client.ui.meetings.MeetingInSettings
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.coming_soon_body
 import com.nadi2.client.ui.resources.coming_soon_title
@@ -69,6 +72,8 @@ import com.nadi2.client.ui.resources.common_close
 import com.nadi2.client.ui.resources.home_profile
 import com.nadi2.client.ui.resources.home_spaces
 import com.nadi2.client.ui.resources.invite_open
+import com.nadi2.client.ui.resources.meeting_settings
+import com.nadi2.client.ui.resources.meeting_title
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.rail_usage
@@ -163,6 +168,7 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
             else -> Unit
         }
     }
+    val meetings = LocalMeetings.current
     val area = models.areas[state.openPage]
     LaunchedEffect(area) { area?.open() }
     DisposableEffect(state.openPage) {
@@ -185,7 +191,7 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
                     SettingsPage.BILLING -> models.usage.back() || models.billing.back()
                     SettingsPage.USAGE -> models.usage.back()
                     SettingsPage.ACCOUNT -> models.account.close()
-                    SettingsPage.GENERAL -> viewModel.closeGeneral()
+                    SettingsPage.GENERAL -> meetings?.backInSettings() == true || viewModel.closeGeneral()
                     else -> area?.back() == true
                 }
                 if (!within) viewModel.closePage()
@@ -211,6 +217,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
     val accountState by account.state.collectAsStateWithLifecycle()
     val usage = models.usage
     val usageState by usage.state.collectAsStateWithLifecycle()
+    val meetings = LocalMeetings.current
     val areaPages = models.areas[state.openPage]?.let { area -> key(area) { area.pages() } }
     // Over Usage, and over Billing, which leads to it.
     val creditPage = PhonePage(UsagePage.CREDIT) { SheetPage(stringResource(Res.string.usage_credit), onBack = back, onClose = close) { CreditContent(usage, usageState) } }
@@ -260,6 +267,10 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
                     },
                 )
                 null -> Unit
+            }
+            if (meetings?.listInSettings == true) {
+                add(PhonePage("meetings") { SheetPage(stringResource(Res.string.meeting_settings), onBack = back, onClose = close) { AllMeetings(meetings) } })
+                meetings.meetingInSettings?.let { add(PhonePage(it) { SheetPage(stringResource(Res.string.meeting_title), onBack = back, onClose = close) { MeetingInSettings(meetings) } }) }
             }
         }
         state.openPage == SettingsPage.ACCOUNT -> {

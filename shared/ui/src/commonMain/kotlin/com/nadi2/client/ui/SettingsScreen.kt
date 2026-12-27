@@ -82,11 +82,18 @@ import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.meetings.AllMeetings
+import com.nadi2.client.ui.meetings.LocalMeetings
+import com.nadi2.client.ui.meetings.MeetingInSettings
+import com.nadi2.client.ui.meetings.MeetingSettings
 import com.nadi2.client.ui.offline.OfflineSettings
 import com.nadi2.client.ui.phone.LiveCardSettings
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.home_search
+import com.nadi2.client.ui.resources.meeting_settings
+import com.nadi2.client.ui.resources.meeting_sign_out
+import com.nadi2.client.ui.resources.meeting_sign_out_live
 import com.nadi2.client.ui.resources.settings_appearance
 import com.nadi2.client.ui.resources.settings_chat
 import com.nadi2.client.ui.resources.settings_chat_enter
@@ -243,12 +250,15 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, onClose: () -> Unit
 /** "Sign out?", asked from Settings. */
 @Composable
 fun SignOutQuestion(viewModel: SettingsViewModel, state: SettingsUiState) {
+    val meetings = LocalMeetings.current?.meetings
     if (state.confirmingSignOut) {
         ConfirmDialog(
             title = stringResource(Res.string.settings_sign_out_confirm_title),
-            message = stringResource(
-                if (Nadi2Theme.isDesktop) Res.string.settings_sign_out_confirm_computer else Res.string.settings_sign_out_confirm_device,
-            ),
+            message = listOfNotNull(
+                stringResource(Res.string.meeting_sign_out_live).takeIf { meetings?.recording == true },
+                stringResource(if (Nadi2Theme.isDesktop) Res.string.settings_sign_out_confirm_computer else Res.string.settings_sign_out_confirm_device),
+                stringResource(Res.string.meeting_sign_out).takeIf { meetings?.recording == true || meetings?.saved?.value?.isNotEmpty() == true },
+            ).joinToString(" "),
             confirmLabel = stringResource(Res.string.settings_sign_out),
             destructive = true,
             onConfirm = viewModel::confirmSignOut,
@@ -286,8 +296,11 @@ fun SettingsContent(
     val accountState by account.state.collectAsStateWithLifecycle()
     val sharingTitle = stringResource(Res.string.sharing_title)
     val sharing = account.sharing?.takeIf { accountState.step == AccountStep.Sharing }?.let { SettingsPages(sharingTitle, AccountStep.Sharing, { account.close() }) { AiSharingPage(it) } }
+    val meetings = LocalMeetings.current
     when (val shown = state.shownPage) {
-        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> if (sharing != null) ownPages(sharing) else DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onOpenLinksChange, onShortRepliesChange, onDensityChange, onUnifiedInboxChange, onCustomStyle) }
+        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> if (sharing != null) ownPages(sharing) else if (meetings?.listInSettings == true) ownPages(
+            SettingsPages(stringResource(Res.string.meeting_settings), meetings.meetingInSettings ?: meetings, { meetings.backInSettings() }) { if (meetings.meetingInSettings != null) MeetingInSettings(meetings) else AllMeetings(meetings) },
+        ) else DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onOpenLinksChange, onShortRepliesChange, onDensityChange, onUnifiedInboxChange, onCustomStyle) }
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
         // A place of its own here, outside Settings.
@@ -471,6 +484,7 @@ private fun GeneralSettings(
     InboxSettings(state, onUnifiedInboxChange)
     ChatSwitches(state, onChatChange, onOpenLinksChange, onShortRepliesChange)
     OfflineSettings()
+    MeetingSettings()
     NotificationSettings(state, onSoundsChange)
     LiveCardSettings()
     SecuritySection(account, accountState)
@@ -536,6 +550,7 @@ internal fun PhoneGeneral(state: SettingsUiState, viewModel: SettingsViewModel) 
     InboxSettings(state, viewModel::setUnifiedInbox)
     ChatSwitches(state, viewModel::setChat, viewModel::setOpenLinks, viewModel::setShortReplies)
     OfflineSettings()
+    MeetingSettings()
     NotificationSettings(state, viewModel::setSounds)
     LiveCardSettings()
 }

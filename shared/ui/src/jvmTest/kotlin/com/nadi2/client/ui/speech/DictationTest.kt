@@ -19,6 +19,8 @@ import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.ThreadState
+import com.nadi2.client.data.voice.MicrophoneTurn
+import com.nadi2.client.data.voice.MicrophoneUser
 import com.nadi2.client.data.voice.VoiceRecording
 import com.nadi2.client.ui.ChatScreen
 import com.nadi2.client.ui.FakeChat
@@ -124,6 +126,27 @@ class DictationTest {
         refused.start { words += it }
         assertEquals(DictationProblem.NotAllowed, refused.problem)
         assertTrue(words.isEmpty())
+    }
+
+    @Test
+    fun aMeetingKeepsTheMicrophoneAndDictationGivesItBack() {
+        val turn = MicrophoneTurn()
+        val recorder = FakeRecorder()
+        val dictation = Dictation(scope, { Nadi2Result.Success(true) }, { null }, { Nadi2Result.Success("Hello there.") }, recorder, turn = turn)
+        turn.take(MicrophoneUser.MEETING)
+        dictation.start { words += it }
+        assertEquals(DictationProblem.InUse, dictation.problem)
+        assertFalse(dictation.active || recorder.open)
+        assertEquals(MicrophoneUser.MEETING, turn.user.value)
+        turn.giveBack(MicrophoneUser.MEETING)
+        dictation.start { words += it }
+        assertEquals(MicrophoneUser.DICTATION, turn.user.value)
+        dictation.cancel()
+        assertNull(turn.user.value)
+        dictation.start { words += it }
+        dictation.finish()
+        assertEquals(listOf("Hello there."), words)
+        assertNull(turn.user.value)
     }
 
     @Test

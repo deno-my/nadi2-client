@@ -40,7 +40,7 @@ class MacRecordingTest {
         assumeTrue(onMac)
         val sounds = mutableListOf<MeetingSound>()
         assertNotNull(AacEncoder.create()).use { encoder ->
-            val packed = PackedSound(encoder, sounds::add)
+            val packed = PackedSound(encoder::encode, sounds::add)
             // In lengths that have nothing to do with a packet's.
             val all = tone(20)
             for (at in all.indices step 3_002) packed.add(all.copyOfRange(at, minOf(all.size, at + 3_002)), minOf(3_002, all.size - at))

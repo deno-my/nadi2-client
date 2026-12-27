@@ -14,8 +14,6 @@ import javax.sound.sampled.AudioInputStream
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.LineUnavailableException
 import javax.sound.sampled.TargetDataLine
-import kotlin.math.log10
-import kotlin.math.sqrt
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -108,16 +106,4 @@ private object MacRecorder : VoiceRecorder {
             small.delete()
         }
     }
-}
-
-/** How loud [size] bytes of [FORMAT] are, 0 being the loudest. */
-internal fun decibels(samples: ByteArray, size: Int): Float {
-    var sum = 0.0
-    val count = size / 2
-    for (i in 0 until count) {
-        val sample = (samples[i * 2 + 1].toInt() shl 8) or (samples[i * 2].toInt() and 0xff)
-        sum += sample.toDouble() * sample
-    }
-    val loud = sqrt(sum / count.coerceAtLeast(1)) / Short.MAX_VALUE
-    return if (loud <= 0.0) -160f else (20 * log10(loud)).toFloat()
 }

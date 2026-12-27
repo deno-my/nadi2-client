@@ -306,8 +306,9 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     destructive: Boolean = false,
+    dismissLabel: String = stringResource(Res.string.common_cancel),
 ) {
-    Nadi2Dialog(onDismiss) { ConfirmContent(title, message, confirmLabel, onConfirm, onDismiss, destructive) }
+    Nadi2Dialog(onDismiss) { ConfirmContent(title, message, confirmLabel, onConfirm, onDismiss, destructive, dismissLabel = dismissLabel) }
 }
 
 /** The close button of a desktop dialog or inspector. */

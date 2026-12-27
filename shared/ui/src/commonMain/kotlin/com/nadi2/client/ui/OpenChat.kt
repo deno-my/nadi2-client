@@ -52,6 +52,8 @@ import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ThreadStores
 import com.nadi2.client.data.thread.sideChatStart
+import com.nadi2.client.data.voice.MicrophoneTurn
+import com.nadi2.client.data.voice.MicrophoneUser
 import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.apps.LocalAppCards
 import com.nadi2.client.ui.apps.LocalChatBot
@@ -203,7 +205,7 @@ internal fun OpenChat(
         val dictation = if (readOnlyBanner != null) null else rememberDictation(session, routes, scope, row)
         val botId = row.target.botId
         if (readAloud != null && botId != null && bots != null && readOnlyBanner == null) {
-            ReadNewReplies(store.state, readAloud, botId, { dictation?.active == true }) { bots.profile(botId).getOrNull()?.settings?.autoSpeak == true }
+            ReadNewReplies(store.state, readAloud, botId, { dictation?.active == true || MicrophoneTurn.device.user.value == MicrophoneUser.MEETING }) { bots.profile(botId).getOrNull()?.settings?.autoSpeak == true }
         }
         var openHelper by remember { mutableStateOf<OpenHelper?>(null) }
         // The computer of the chat's bot, which opens in the same place as a page.

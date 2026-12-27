@@ -5,8 +5,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +26,8 @@ import com.nadi2.client.ui.chat.PictureFeature
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.computers.BotComputers
 import com.nadi2.client.ui.computers.ComputerFeature
+import com.nadi2.client.ui.meetings.LocalMeetings
+import com.nadi2.client.ui.meetings.MeetingFeature
 import com.nadi2.client.ui.pages.LocalPageHost
 import com.nadi2.client.ui.pages.ReplyPageFeature
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -96,16 +100,19 @@ val LocalFeatures = staticCompositionLocalOf { Features() }
 
 /** The features of this session: each adds itself here, where [routes] has what it needs. */
 @Composable
-internal fun rememberFeatures(session: SessionManager, routes: Set<ServerRoute>, computers: BotComputers? = null): Features {
+internal fun rememberFeatures(session: SessionManager, routes: Set<ServerRoute>, computers: BotComputers? = null, /** The space that shows, for a chat that does not name its own. */ spaceId: String? = null): Features {
     val given = LocalFeatures.current
     val scope = rememberCoroutineScope()
     val pages = LocalPageHost.current
-    return remember(session, routes, given, computers, pages) {
+    val meetings = LocalMeetings.current
+    val latestSpace by rememberUpdatedState(spaceId)
+    return remember(session, routes, given, computers, pages, meetings) {
         val transportIn = { spaceId: String? -> session.appTransport { spaceId } }
         val pictures = PictureFeature(transportIn, routes, scope).takeIf { ServerRoute.SKIP_IMAGE in routes || ServerRoute.MARK_UP_IMAGE in routes }
         val replyPages = pages?.takeIf { ServerRoute.REPLY_PAGE in routes && ServerRoute.READ_PAGE in routes }?.let(::ReplyPageFeature)
         val screens = computers?.takeIf { it.servedBy(routes) }?.let(::ComputerFeature)
-        Features(given.chat + listOfNotNull(pictures, replyPages, screens), given.list, given.settings)
+        val recorder = meetings?.takeIf { ServerRoute.TRANSCRIBE in routes && ServerRoute.SEND_TRANSCRIPT in routes }?.let { MeetingFeature(it) { row -> row.spaceId ?: latestSpace } }
+        Features(given.chat + listOfNotNull(pictures, replyPages, screens, recorder), given.list, given.settings)
     }
 }
 
