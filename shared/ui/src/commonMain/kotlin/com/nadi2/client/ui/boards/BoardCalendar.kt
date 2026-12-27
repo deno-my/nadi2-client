@@ -96,7 +96,7 @@ internal fun monthWeeks(first: LocalDate, weekStart: DayOfWeek): List<List<Local
 
 /** The name of the shown month with what leads to another. */
 @Composable
-internal fun MonthBar(month: LocalDate, words: BoardWords, onMonth: (LocalDate) -> Unit, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) {
+internal fun MonthBar(month: LocalDate, words: BoardWords, onMonth: (LocalDate) -> Unit, modifier: Modifier = Modifier, narrow: Boolean = false, end: @Composable RowScope.() -> Unit = {}) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val before = stringResource(Res.string.board_month_before)
@@ -105,8 +105,11 @@ internal fun MonthBar(month: LocalDate, words: BoardWords, onMonth: (LocalDate) 
     val back = { onMonth(month.minus(1, DateTimeUnit.MONTH)) }
     val on = { onMonth(month.plus(1, DateTimeUnit.MONTH)) }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (desktop) Nadi2Spacing.xs else 0.dp)) {
-        Text(words.month(month), (if (desktop) Modifier else Modifier.weight(1f)).semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.headline, maxLines = 1)
-        if (desktop) {
+        Text(words.month(month), (if (desktop && !narrow) Modifier else Modifier.weight(1f)).semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.headline, maxLines = 1)
+        if (narrow) {
+            Nadi2IconButton(Nadi2Icons.ChevronLeft, before, back, tint = colors.mutedForeground, square = desktop)
+            Nadi2IconButton(Nadi2Icons.ChevronRight, next, on, tint = colors.mutedForeground, square = desktop)
+        } else if (desktop) {
             Spacer(Modifier.width(Nadi2Spacing.sm))
             Nadi2IconButton(Nadi2Icons.ChevronLeft, before, back, tint = colors.mutedForeground, square = true)
             Nadi2IconButton(Nadi2Icons.ChevronRight, next, on, tint = colors.mutedForeground, square = true)

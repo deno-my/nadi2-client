@@ -86,6 +86,7 @@ import com.nadi2.client.ui.components.PlainTextField
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.board_today
 import com.nadi2.client.ui.resources.item_call
 import com.nadi2.client.ui.resources.item_call_this
 import com.nadi2.client.ui.resources.item_clear_date
@@ -449,9 +450,12 @@ internal fun DayPicker(chosen: LocalDate?, words: BoardWords, onClear: (() -> Un
     var month by remember { mutableStateOf((chosen ?: words.today).firstOfMonth) }
     val weekStart = remember { localeFirstDayOfWeek() }
     Column(modifier) {
-        MonthBar(month, words, { month = it.firstOfMonth }, Modifier.padding(start = 6.dp, bottom = 4.dp))
+        MonthBar(month, words, { month = it.firstOfMonth }, Modifier.padding(start = 6.dp, bottom = 4.dp), narrow = true)
         MonthDays(remember(month, weekStart) { monthWeeks(month, weekStart) }, month, chosen, words, onChoose = onPick)
-        if (onClear != null) Nadi2Button(stringResource(Res.string.item_clear_date), onClear, Modifier.padding(top = 6.dp), variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Nadi2Button(stringResource(Res.string.board_today), { month = words.today.firstOfMonth }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL, enabled = month != words.today.firstOfMonth)
+            if (onClear != null) Nadi2Button(stringResource(Res.string.item_clear_date), onClear, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+        }
     }
 }
 

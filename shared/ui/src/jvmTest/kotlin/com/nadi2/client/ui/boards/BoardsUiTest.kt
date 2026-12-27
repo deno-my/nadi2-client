@@ -2,6 +2,7 @@ package com.nadi2.client.ui.boards
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTextExactly
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.text.TextLayoutResult
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.SPACE_KEY
@@ -480,6 +483,25 @@ class BoardsUiTest {
         press("Aina")
         sees("Resize the item. Double-click to reset its width.")
         assertEquals(0, count(hasContentDescription("bot profile", substring = true)))
+    }
+
+    /** The longest month of each size, with the way back to today beside or below it. */
+    @Test
+    fun theMonthADayIsPickedFromIsNeverCut() {
+        for (phone in listOf(false, true)) boardsApp(BoardsServer().shop().item("customers", "devi", "name" to "Devi", "status" to "lead", "next" to "2026-09-10"), phone) {
+            if (phone) press("Customers")
+            press("Devi")
+            pressNamed("Next follow-up")
+            sees("September 2026")
+            for ((text, node) in listOf("September 2026" to hasText("September 2026"), "Today" to (hasTextExactly("Today") and hasClickAction()))) {
+                val found = mutableListOf<TextLayoutResult>()
+                onAllNodes(node).onLast().fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(found)
+                val line = found.single()
+                assertTrue(line.getLineEnd(0, visibleEnd = true) == text.length && line.getLineRight(0) <= line.size.width + 1, "“$text” is cut, phone: $phone: ${line.size}")
+            }
+            press("Today")
+            sees("January 2027")
+        }
     }
 
     @Test
