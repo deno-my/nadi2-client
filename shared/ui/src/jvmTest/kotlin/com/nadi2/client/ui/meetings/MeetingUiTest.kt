@@ -5,6 +5,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -247,6 +249,23 @@ class MeetingUiTest {
         waitUntil("it says so", 10_000) { onAllNodes(hasText("Recording interrupted.", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         waitFor("Export audio")
         waitFor("Send transcript")
+    }
+
+    @Test
+    fun aLongTranscriptFoldsSoThatSendingStaysInReach() {
+        val long = (1..400).joinToString(" ") { "Point $it was about the parking behind the office." }
+        home.answer("/voice/transcribe", """{"text":"$long"}""")
+        open {
+            record()
+            waitUntil("words are there", 10_000) { onAllNodesWithText("Point 400 ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithText("Stop and save").performClick()
+            waitFor("Send transcript")
+            waitFor("Show more")
+            onNodeWithText("Send transcript").assertIsDisplayed()
+            onNodeWithText("Show more").performClick()
+            waitFor("Show less")
+            onNodeWithText("Send transcript").assertIsNotDisplayed()
+        }
     }
 
     @Test

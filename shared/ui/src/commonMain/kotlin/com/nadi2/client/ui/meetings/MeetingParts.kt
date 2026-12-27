@@ -1,6 +1,7 @@
 package com.nadi2.client.ui.meetings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,10 +18,15 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -41,8 +47,11 @@ import com.nadi2.client.ui.chatTimeLabels
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.FOLDED_LINES
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.card_show_less
+import com.nadi2.client.ui.resources.chat_show_more
 import com.nadi2.client.ui.resources.meeting_bar_ended
 import com.nadi2.client.ui.resources.meeting_bar_not_sent
 import com.nadi2.client.ui.resources.meeting_bar_open
@@ -168,13 +177,28 @@ internal fun Waveform(levels: List<Float>, modifier: Modifier = Modifier, height
     }
 }
 
-/** The transcript on a card of its own; [note] is what still happens to it. */
+/** The transcript on a card of its own; [note] is what still happens to it. A long one folds, so that the buttons under it stay in reach. */
 @Composable
 internal fun TranscriptCard(text: String, note: String?) = Column(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(Nadi2Radius.group)).background(Nadi2Theme.colors.card).padding(Nadi2Spacing.lg),
     verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
 ) {
-    if (text.isNotBlank()) SelectionContainer { Text(text, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.body) }
+    if (text.isNotBlank()) {
+        var all by rememberSaveable { mutableStateOf(false) }
+        var folds by remember(text) { mutableStateOf(false) }
+        SelectionContainer {
+            Text(
+                text, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.body,
+                maxLines = if (all) Int.MAX_VALUE else FOLDED_LINES, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (!all) folds = it.hasVisualOverflow },
+            )
+        }
+        if (folds || all) Text(
+            stringResource(if (all) Res.string.card_show_less else Res.string.chat_show_more),
+            Modifier.clip(RoundedCornerShape(Nadi2Radius.mark)).clickable(role = Role.Button) { all = !all }.padding(vertical = Nadi2Spacing.xs),
+            color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold),
+        )
+    }
     if (note != null) Text(note, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
 }
 
