@@ -36,6 +36,21 @@ class MacRecordingTest {
     }
 
     @Test
+    fun recordingsStayOutOfTimeMachine() {
+        assumeTrue(onMac)
+        val home = Files.createTempDirectory(File("build/tmp").apply { mkdirs() }.toPath(), "backup").toFile()
+        try {
+            val folder = File(home, "Nadi Bot/meetings")
+            assertTrue(meetingDisk(folder).write("a/b.json", byteArrayOf(1)))
+            // Its own mark, as a folder of a build can be left out with all that is around it.
+            assertTrue("com_apple_backup_excludeItem" in run("/usr/bin/xattr", folder.path).second)
+            assertTrue("[Excluded]" in run("/usr/bin/tmutil", "isexcluded", folder.path).second)
+        } finally {
+            home.deleteRecursively()
+        }
+    }
+
+    @Test
     fun soundBecomesAFileThatMacOsPlays() {
         assumeTrue(onMac)
         val sounds = mutableListOf<MeetingSound>()

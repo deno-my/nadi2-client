@@ -30,7 +30,7 @@ internal fun offlineFolder(property: (String) -> String?): File? {
 internal const val OFFLINE_DIR_PROPERTY = "nadi2.offlineDir"
 
 /** An [OfflineDisk] in [root]. Files are written beside their place and moved in when whole. */
-internal class FolderOfflineDisk(private val root: File) : OfflineDisk {
+internal class FolderOfflineDisk(private val root: File, private val onMade: () -> Unit = {}) : OfflineDisk {
     private fun at(path: String) = if (path.isEmpty()) root else File(root, path)
 
     override fun list(folder: String): List<OfflineEntry> =
@@ -76,6 +76,7 @@ internal class FolderOfflineDisk(private val root: File) : OfflineDisk {
         } catch (e: UnsupportedOperationException) {
             root.mkdirs()
         }
+        onMade()
     }
 
     override fun delete(path: String) {

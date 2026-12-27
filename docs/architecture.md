@@ -153,7 +153,7 @@ To update a script, copy the web's version over the file and change the version 
 | Platform | Folder | Protected by |
 | --- | --- | --- |
 | iPhone | `nadi2-meetings` in the app's Application Support, out of backups | File protection until the first unlock after a start, as it writes while the phone is locked |
-| Mac | `~/Library/Application Support/Nadi Bot/meetings` | A folder only the person's own user can open, and FileVault when it is on |
+| Mac | `~/Library/Application Support/Nadi Bot/meetings`, out of Time Machine | A folder only the person's own user can open, and FileVault when it is on |
 
 On an iPhone the background mode `audio` keeps the app running, and a Live Activity shows the time and Stop, which runs `StopMeetingIntent` in the app. On a Mac `caffeinate` keeps the computer awake while it records. Android, Windows, Linux and the web have no `meetingDevice()`, and so no menu item.
 

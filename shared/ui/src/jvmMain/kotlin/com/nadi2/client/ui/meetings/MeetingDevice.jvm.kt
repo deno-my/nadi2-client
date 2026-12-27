@@ -10,6 +10,7 @@ import com.nadi2.client.ui.speech.openMicrophone
 import com.nadi2.client.ui.speech.systemRecorder
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -18,7 +19,18 @@ import kotlinx.coroutines.withContext
 actual fun meetingDevice(): MeetingDevice? {
     if (!onMac || !AacEncoder.available) return null
     val folder = meetingFolder(System::getProperty) ?: return null
-    return MeetingDevice(MacMeetingMicrophone, FolderOfflineDisk(folder), ::keepMacAwake)
+    return MeetingDevice(MacMeetingMicrophone, meetingDisk(folder), ::keepMacAwake)
+}
+
+/** Backups leave the folder out, so that a deleted recording is gone. */
+internal fun meetingDisk(folder: File) = FolderOfflineDisk(folder, onMade = { keepOutOfTimeMachine(folder) })
+
+private fun keepOutOfTimeMachine(folder: File) {
+    try {
+        ProcessBuilder("/usr/bin/tmutil", "addexclusion", folder.path).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor(5, TimeUnit.SECONDS)
+    } catch (_: IOException) {
+        // The recording matters more.
+    }
 }
 
 /** Names the folder for recordings. */
