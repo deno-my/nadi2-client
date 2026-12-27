@@ -71,7 +71,7 @@
     <string name="routine_trigger_git_add">Git event</string>
     <string name="routine_trigger_creator_only">Only the bot's creator can add these.</string>
     <string name="routine_trigger_watch_note">Change watches are set up by asking %1$s in the chat.</string>
-    <string name="routine_email_none">This bot has no email address yet. Give it one in the web app.</string>
+    <string name="routine_email_none">This bot has no email address yet. Ask it in chat to set one up.</string>
     <string name="routine_email_who">Who can start it</string>
     <string name="routine_email_only_me">Only me</string>
     <string name="routine_email_domain">Anyone at @%1$s</string>
