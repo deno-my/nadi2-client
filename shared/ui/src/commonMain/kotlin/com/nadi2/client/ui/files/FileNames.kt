@@ -17,6 +17,7 @@ private val ENDINGS: Map<String, List<String>> = mapOf(
     "text/plain" to listOf("txt", "log"),
     "text/markdown" to listOf("md", "markdown"),
     "text/csv" to listOf("csv"),
+    "text/tab-separated-values" to listOf("tsv"),
     "text/html" to listOf("html", "htm"),
     "image/jpeg" to listOf("jpg", "jpeg"),
     "image/png" to listOf("png"),
@@ -51,6 +52,17 @@ private fun plainType(mimeType: String): String = mimeType.substringBefore(';').
 /** Whether a file is a video, by its type or, where the type says nothing, by its name. */
 internal fun isVideoFile(name: String, mimeType: String): Boolean =
     plainType(mimeType).let { it.startsWith("video/") || (it == GENERIC_TYPE && endingOf(name) in VIDEO_ENDINGS) }
+
+/** Whether tabs part the cells of a file that is a table, which they do in a TSV and not in a CSV. Null for any other file. Its name says more than its type. */
+internal fun tableTabs(name: String, mimeType: String): Boolean? = when (endingOf(name)) {
+    "tsv" -> true
+    "csv" -> false
+    else -> when (plainType(mimeType)) {
+        "text/tab-separated-values" -> true
+        "text/csv", "application/csv" -> false
+        else -> null
+    }
+}
 
 private const val GENERIC_TYPE = "application/octet-stream"
 

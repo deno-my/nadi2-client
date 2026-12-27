@@ -151,6 +151,8 @@ import com.nadi2.client.ui.files.ImageViewerHost
 import com.nadi2.client.ui.files.ImageViewerLayer
 import com.nadi2.client.ui.files.LocalChatFileHost
 import com.nadi2.client.ui.files.LocalImageViewerHost
+import com.nadi2.client.ui.files.TableFile
+import com.nadi2.client.ui.files.TableFileViewer
 import com.nadi2.client.ui.files.ViewerImage
 import com.nadi2.client.ui.files.ViewerRequest
 import com.nadi2.client.ui.files.openUnsent
@@ -569,6 +571,8 @@ fun ChatScreen(
             if (place == null || message == null || picture == null) emptyList() else place.features.flatMap { it.pictureActions(place, message, picture, inViewer = true) }
         }
     }
+    // Opened from here, as a table of a message is.
+    var tableFile by remember(store) { mutableStateOf<TableFile?>(null) }
     val fileHost = remember(store.target, viewer, you, captionFormat) {
         ChatFileHost(
             target = store.target,
@@ -577,6 +581,7 @@ fun ChatScreen(
                 viewer.open(ViewerRequest(pictures, pictures.indexOfFirst { it.artifactId == id }.coerceAtLeast(0), store.target, more = onPicture))
             },
             onNotice = { fileNotice = it },
+            onOpenTable = { tableFile = it },
         )
     }
     val canAttach = files != null && readOnlyBanner == null && picker.sources.isNotEmpty()
@@ -926,9 +931,10 @@ fun ChatScreen(
             )
             // A picture or a video fills the window. A sheet would lie over it, so it makes way and is back after.
             val covered = viewer.request != null || LocalVideoHost.current?.request != null
-            if (wide || Nadi2Theme.isDesktop) PeerChatPane(host, wide, covered || table != null) else if (!covered) PeerChatSheet(host)
+            if (wide || Nadi2Theme.isDesktop) PeerChatPane(host, wide, covered || table != null || tableFile != null) else if (!covered) PeerChatSheet(host)
         }
         table?.let { TableViewer(it, onClose = { table = null }) }
+        tableFile?.let { TableFileViewer(it, onClose = { tableFile = null }) }
         if (dragging) DropTargetOverlay(filesState.limits)
         if (peerChat == null) fileNotice?.let { FileNoticeToast(it, Modifier.align(Alignment.BottomCenter).roomBelow(room::covered).padding(bottom = 18.dp)) }
         if (windowViewer == null) ImageViewerLayer(paneViewer)

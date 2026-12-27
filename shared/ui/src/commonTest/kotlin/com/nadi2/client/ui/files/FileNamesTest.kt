@@ -62,4 +62,14 @@ class FileNamesTest {
             assertFalse('\uFFFD' in name.encodeToByteArray().decodeToString())
         }
     }
+
+    @Test
+    fun aTablesNameSaysWhatPartsItsCellsAndItsTypeWhereTheNameDoesNot() {
+        assertEquals(false, tableTabs("sales.CSV", "text/plain"))
+        assertEquals(true, tableTabs("sales.tsv", "text/csv"))
+        assertEquals(false, tableTabs("sales", "text/csv; charset=utf-8"))
+        assertEquals(true, tableTabs("sales", "text/tab-separated-values"))
+        assertNull(tableTabs("sales.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+        assertEquals("sales.tsv", openFileName("sales", "text/tab-separated-values", null))
+    }
 }
