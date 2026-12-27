@@ -134,6 +134,32 @@ struct VoiceMessageAttributes: ActivityAttributes {
     var botName: String
 }
 
+/// What the Lock Screen shows while an in-person meeting is recorded. The clock runs by itself, so nothing updates it.
+struct MeetingAttributes: ActivityAttributes {
+    struct ContentState: Codable, Hashable {
+        var startedAt: Date
+    }
+
+    var botId: String
+    var spaceId: String
+    var botName: String
+}
+
+/// The meeting's Stop button. It runs in the app, which sets `stop`: the recording ends and stays on the phone.
+struct StopMeetingIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Stop Recording"
+    static let isDiscoverable = false
+    @MainActor static var stop: (() async -> Void)?
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        await Self.stop?()
+        // Also one that an earlier run of the app left.
+        for shown in Activity<MeetingAttributes>.activities { await shown.end(nil, dismissalPolicy: .immediate) }
+        return .result()
+    }
+}
+
 /// The recording's send button. It runs in the app, which sets `send`.
 struct SendVoiceMessageIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Send Voice Message"

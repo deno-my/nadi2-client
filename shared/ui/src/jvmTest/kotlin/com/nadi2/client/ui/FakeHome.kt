@@ -81,7 +81,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         val answer = answers[path]
         when {
             path == "/openapi.json" -> respond(
-                (ServerRoute.entries - without).groupBy({ it.path }, { it.method.lowercase() }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (route, methods) -> methods.joinToString(",", "\"$route\":{", "}") { "\"$it\":{}" } },
+                (ServerRoute.entries - without).groupBy({ it.path }, { it.method.lowercase() }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (route, methods) -> methods.joinToString(",", "\"$route\":{", "}") { "\"$it\":${described(route, it)}" } },
                 HttpStatusCode.OK, json,
             )
             "/files/" in path -> respond(files[path.substringAfterLast('/')] ?: ByteArray(0), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
@@ -126,6 +126,12 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         fun message(id: String, seq: Int, role: String, blocks: String) =
             """{"id":"$id","threadId":"t","seq":$seq,"role":"$role",${if (role == "bot") "\"botId\":\"a\",\"runId\":\"r\"," else ""}"createdAt":"2026-12-24T01:1$seq:00.000Z","blocks":[$blocks]}"""
     }
+}
+
+/** What the server's description says of a route: only that it is there, or also the field the app looks for. */
+internal fun described(path: String, method: String): String {
+    val field = ServerRoute.entries.firstOrNull { it.path == path && it.method.lowercase() == method }?.field ?: return "{}"
+    return """{"requestBody":{"content":{"application/json":{"schema":{"properties":{"$field":{}}}}}}}"""
 }
 
 @OptIn(ExperimentalTestApi::class)

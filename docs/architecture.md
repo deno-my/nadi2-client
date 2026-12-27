@@ -139,6 +139,22 @@ To update a script, copy the web's version over the file and change the version 
 
 `Dictation` writes what the person says into the message box. Where the app has a `SystemSpeech` (a Mac), the system's own recognition listens first, and nothing goes to our server, so no consent is asked. For a language it has no model of on the Mac, macOS sends the sound to Apple. `MacSpeech` starts the program `nadi2-speech` (`shared/computer/mac/speech`) each time, which holds the microphone and ends with it. When the recognition is refused or not there, what is said is recorded instead, after the words understood until then. The recording asks in this order: whether the server can transcribe, whether the voice service may have the recording, and only then for the microphone. `VoiceRecorder` is the platform's: `AVAudioRecorder` on an iPhone, and Java's sound on a Mac, packed by macOS's `afconvert`. Recordings stay in a temporary file that is deleted at once. Android and the browser have no recorder yet, so their message box has no microphone. A new reason for a system permission goes in `Info.plist` and `InfoPlist.xcstrings` for the iPhone, and in `build.gradle.kts` and `entitlements.plist` for the Mac.
 
+### In-person meetings
+
+`Meetings` (`shared/data`, `meetings`) records one meeting at a time. It lives as long as the app, in no chat and no page, so opening another chat or Settings ends nothing. `MeetingHost` (`shared/ui`) holds its open pages and the questions before something would stop it, and `meetingBar` is what stands on every chat's message box.
+
+- **On the disk.** Every 5 seconds of sound, 78 AAC packets at about 48 kbps, are one file, so a crash or a full disk loses seconds. What was not ended is found at the next start and listed as interrupted. Each server and account has a folder of its own, named by hashes. Signing out hides the recordings, and deleting the account deletes them. Clearing the offline cache does not touch them.
+- **The words.** The pieces go to `/voice/transcribe` in their order, and the words are written beside them. A failure pauses the words and never the recording; Retry goes on with the first piece that has none.
+- **Sending.** The chat's thread is read from `/thread/head` when the recording starts, and every part goes with it as `expectedThreadId`, so a transcript reaches that chat or none. A long one goes in ordered parts, cut the same way each time, each with a nonce that stays the same. After a 409 `CHAT_MOVED` nothing more is sent. The server looks at the thread before the nonce, so the app does not claim that an earlier try sent nothing. The menu item needs a server whose description has that field.
+- **The microphone.** `MicrophoneTurn` lets one thing listen at a time: a meeting, dictation or a message spoken to Siri. An iPhone uses an audio queue and a Mac Java's sound, both with the system's own AAC encoder. A phone call or a lost microphone ends the recording and keeps it.
+
+| Platform | Folder | Protected by |
+| --- | --- | --- |
+| iPhone | `nadi2-meetings` in the app's Application Support, out of backups | File protection until the first unlock after a start, as it writes while the phone is locked |
+| Mac | `~/Library/Application Support/Nadi Bot/meetings` | A folder only the person's own user can open, and FileVault when it is on |
+
+On an iPhone the background mode `audio` keeps the app running, and a Live Activity shows the time and Stop, which runs `StopMeetingIntent` in the app. On a Mac `caffeinate` keeps the computer awake while it records. Android, Windows, Linux and the web have no `meetingDevice()`, and so no menu item.
+
 ### shared/computer
 
 Lets the person's bots use this Mac, for the packaged Mac app only: the terminal, files, and one window of the screen at a time. Settings has one switch for all of it, for each account on this device. Nothing runs until the person allows it, there or in the question a bot opens.

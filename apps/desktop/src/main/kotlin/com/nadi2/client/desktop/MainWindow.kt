@@ -57,6 +57,9 @@ class MainWindow(private val preferences: LocalPreferences, private val commands
     /** Ends the app; set once there is one. */
     var onQuit: () -> Unit = {}
 
+    /** Whether quitting has to wait for the person, who is asked in the window; what it is given then quits. */
+    var asksBeforeQuit: (quit: () -> Unit) -> Boolean = { false }
+
     private val zoom = WindowZoom(preferences)
     private var scale by mutableStateOf(zoom.scale)
     private var shown by mutableStateOf(true)
@@ -126,8 +129,13 @@ class MainWindow(private val preferences: LocalPreferences, private val commands
             commands.send(AppCommand.Settings)
         }
         if (desktop.isSupported(Desktop.Action.APP_QUIT_HANDLER)) desktop.setQuitHandler { _, response ->
-            save()
-            response.performQuit()
+            if (asksBeforeQuit(::end)) {
+                show()
+                response.cancelQuit()
+            } else {
+                save()
+                response.performQuit()
+            }
         }
     }
 
@@ -208,6 +216,10 @@ class MainWindow(private val preferences: LocalPreferences, private val commands
     }
 
     override fun quit() {
+        if (asksBeforeQuit(::end)) show() else end()
+    }
+
+    private fun end() {
         save()
         onQuit()
     }

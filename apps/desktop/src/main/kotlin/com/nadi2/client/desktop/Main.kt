@@ -30,6 +30,7 @@ import com.nadi2.client.data.prefs.JavaLocalPreferences
 import com.nadi2.client.ui.Nadi2App
 import com.nadi2.client.ui.Nadi2Environment
 import com.nadi2.client.ui.PlanSale
+import com.nadi2.client.ui.meetings.MeetingHost
 import com.nadi2.client.ui.signin.DesktopSocialSignIn
 import com.nadi2.client.ui.speech.LocalSystemSpeech
 import java.awt.Desktop
@@ -67,7 +68,8 @@ fun main() {
         System.err.println("Nadi Bot: no OS keyring found; your sign-in is kept only until the app quits.")
     }
     var computer: MacBotComputer? = null
-    val updates = macUpdates(preferences, busy = { shell.busy || computer?.working == true }, quit = window::quit)
+    var meetings: MeetingHost? = null
+    val updates = macUpdates(preferences, busy = { shell.busy || computer?.working == true || meetings?.meetings?.recording == true }, quit = window::quit)
     val environment = Nadi2Environment(
         secureStore = secrets,
         // Sign-in returns to a loopback port, so it works the same in the packaged app, in
@@ -84,7 +86,9 @@ fun main() {
         shell = shell,
         updates = updates,
         computer = { session -> macComputer(session, secrets, preferences, onQuestion = window::attend).also { computer = it } },
+        meetings = { session -> MeetingHost.create(session).also { meetings = it } },
     )
+    window.asksBeforeQuit = { quit -> meetings?.asksBefore(quit) == true }
 
     onLinks { link -> if (commands.openLink(link)) window.show() }
 

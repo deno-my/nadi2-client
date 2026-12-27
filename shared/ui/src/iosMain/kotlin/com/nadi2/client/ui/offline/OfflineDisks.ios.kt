@@ -15,10 +15,12 @@ import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSData
 import platform.Foundation.NSDataWritingAtomic
 import platform.Foundation.NSDataWritingFileProtectionComplete
+import platform.Foundation.NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication
 import platform.Foundation.NSDate
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileModificationDate
 import platform.Foundation.NSFileProtectionComplete
+import platform.Foundation.NSFileProtectionCompleteUntilFirstUserAuthentication
 import platform.Foundation.NSFileProtectionKey
 import platform.Foundation.NSFileSize
 import platform.Foundation.NSFileType
@@ -35,6 +37,7 @@ import platform.Foundation.writeToFile
 import platform.posix.fclose
 import platform.posix.fopen
 import platform.posix.fread
+import platform.posix.fwrite
 import platform.posix.memcpy
 
 /**
@@ -42,13 +45,17 @@ import platform.posix.memcpy
  * left out of iCloud and computer backups, and its files cannot be read while the phone is locked.
  */
 @Composable
-internal actual fun rememberOfflineDisk(): OfflineDisk? = remember {
-    (NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true).firstOrNull() as? String)?.let { IosOfflineDisk(it.trimEnd('/') + "/nadi2-offline") }
-}
+internal actual fun rememberOfflineDisk(): OfflineDisk? = remember { supportFolder("nadi2-offline")?.let(::IosOfflineDisk) }
+
+/** The app's own folder [name], which iOS does not empty by itself. */
+internal fun supportFolder(name: String): String? = (NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true).firstOrNull() as? String)?.let { it.trimEnd('/') + "/" + name }
 
 private val files: NSFileManager get() = NSFileManager.defaultManager
 
-internal class IosOfflineDisk(private val root: String) : OfflineDisk {
+/** With [whenLocked] its files can be written and read while the phone is locked, once it was unlocked after it started. */
+internal class IosOfflineDisk(private val root: String, private val whenLocked: Boolean = false) : OfflineDisk {
+    private val protection = if (whenLocked) NSFileProtectionCompleteUntilFirstUserAuthentication else NSFileProtectionComplete
+
     private fun at(path: String) = if (path.isEmpty()) root else "$root/$path"
 
     override fun list(folder: String): List<OfflineEntry> = files.contentsOfDirectoryAtPath(at(folder), null).orEmpty().map { it as String }.filter { !it.endsWith(PART) }.mapNotNull { name ->
@@ -81,7 +88,15 @@ internal class IosOfflineDisk(private val root: String) : OfflineDisk {
     override fun write(path: String, bytes: ByteArray): Boolean {
         makeFolder(path)
         val data = if (bytes.isEmpty()) NSData() else bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.convert()) }
-        return data.writeToFile(at(path), options = NSDataWritingAtomic or NSDataWritingFileProtectionComplete, error = null)
+        return data.writeToFile(at(path), options = NSDataWritingAtomic or if (whenLocked) NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication else NSDataWritingFileProtectionComplete, error = null)
+    }
+
+    override fun append(path: String, bytes: ByteArray): Boolean {
+        if (!has(path)) return false
+        if (bytes.isEmpty()) return true
+        val handle = fopen(at(path), "ab") ?: return false
+        val written = bytes.usePinned { fwrite(it.addressOf(0), 1.convert(), bytes.size.convert(), handle) }.toInt()
+        return (fclose(handle) == 0) && written == bytes.size
     }
 
     override fun copyIn(from: String, path: String): Boolean {
@@ -89,7 +104,7 @@ internal class IosOfflineDisk(private val root: String) : OfflineDisk {
         val part = at(path) + PART
         files.removeItemAtPath(part, null)
         // The copy brings the original's protection with it.
-        val copied = files.copyItemAtPath(from, toPath = part, error = null) && files.setAttributes(mapOf(NSFileProtectionKey to NSFileProtectionComplete, NSFileModificationDate to NSDate()), ofItemAtPath = part, error = null)
+        val copied = files.copyItemAtPath(from, toPath = part, error = null) && files.setAttributes(mapOf(NSFileProtectionKey to protection, NSFileModificationDate to NSDate()), ofItemAtPath = part, error = null)
         if (copied) files.removeItemAtPath(at(path), null)
         val placed = copied && files.moveItemAtPath(part, toPath = at(path), error = null)
         if (!placed) files.removeItemAtPath(part, null)
@@ -98,12 +113,12 @@ internal class IosOfflineDisk(private val root: String) : OfflineDisk {
 
     /** A folder made here protects what is made in it. The one at the top keeps everything out of backups. */
     private fun makeFolder(path: String) {
-        val protection = mapOf<Any?, Any?>(NSFileProtectionKey to NSFileProtectionComplete)
+        val attributes = mapOf<Any?, Any?>(NSFileProtectionKey to protection)
         if (!files.fileExistsAtPath(root)) {
-            files.createDirectoryAtPath(root, withIntermediateDirectories = true, attributes = protection, error = null)
+            files.createDirectoryAtPath(root, withIntermediateDirectories = true, attributes = attributes, error = null)
             NSURL.fileURLWithPath(root, isDirectory = true).setResourceValue(true, forKey = NSURLIsExcludedFromBackupKey, error = null)
         }
-        if ('/' in path) files.createDirectoryAtPath(at(path.substringBeforeLast('/')), withIntermediateDirectories = true, attributes = protection, error = null)
+        if ('/' in path) files.createDirectoryAtPath(at(path.substringBeforeLast('/')), withIntermediateDirectories = true, attributes = attributes, error = null)
     }
 
     override fun delete(path: String) {

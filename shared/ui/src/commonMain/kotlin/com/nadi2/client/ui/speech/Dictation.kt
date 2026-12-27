@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.AiConsent
+import com.nadi2.client.data.voice.MicrophoneTurn
+import com.nadi2.client.data.voice.MicrophoneUser
 import com.nadi2.client.data.voice.VoiceRecording
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -38,6 +40,7 @@ import com.nadi2.client.ui.resources.dictate_writing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -46,6 +49,9 @@ import org.jetbrains.compose.resources.stringResource
 sealed interface DictationProblem {
     /** Nothing on the server transcribes yet. */
     data object NoVoice : DictationProblem
+
+    /** A meeting is being recorded. */
+    data object InUse : DictationProblem
 
     data object NotAllowed : DictationProblem
 
@@ -77,6 +83,7 @@ class Dictation(
     private val system: SystemSpeech? = null,
     /** What the person speaks to the [system]. */
     private val language: () -> String = { "en" },
+    private val turn: MicrophoneTurn = MicrophoneTurn.device,
 ) {
     enum class Status { IDLE, STARTING, LISTENING, TRANSCRIBING }
 
@@ -99,17 +106,25 @@ class Dictation(
     fun start(onWords: (String) -> Unit) {
         if (active) return
         problem = null
+        // It may still be closing after the last time, which is no reason to wait.
+        if (!turn.take(MicrophoneUser.DICTATION) && turn.user.value != MicrophoneUser.DICTATION) {
+            problem = DictationProblem.InUse
+            return
+        }
         then = null
         levels.clear()
         val stopped = CompletableDeferred<Unit>().also { stop = it }
         status = Status.STARTING
-        work = scope.launch {
+        val listening = scope.launch(start = CoroutineStart.LAZY) {
             val failure = listen(stopped, onWords)
             val next = then
             end()
             problem = failure.takeUnless { ((it as? DictationProblem.Refused)?.error as? Nadi2Error.Http)?.code == AiConsent.CODE }
             if (failure == null) next?.invoke()
         }
+        work = listening
+        listening.invokeOnCompletion { if (work == null || work === listening) turn.giveBack(MicrophoneUser.DICTATION) }
+        listening.start()
     }
 
     private suspend fun listen(stopped: CompletableDeferred<Unit>, onWords: (String) -> Unit): DictationProblem? {

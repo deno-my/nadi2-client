@@ -72,8 +72,6 @@
     <string name="data_import_yours">Import data anda</string>
     <string name="data_agent">Ejen daripada aplikasi lain</string>
     <string name="data_agent_import">Import ejen daripada aplikasi lain</string>
-    <string name="data_recordings">Rakaman mesyuarat</string>
-    <string name="data_manage">Urus</string>
     <string name="data_working">Sedang berjalan</string>
     <string name="data_imported">Sudah diimport</string>
     <string name="data_not_export">Pilih fail zip yang dimuat turun oleh eksport.</string>

@@ -579,6 +579,9 @@ fun main(args: Array<String>) {
             }) { one ->
                 shot(one.name, ready = { server.spacesServed.get() > 0 }, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
             }
+            meetingShots(server, phone, dark, home = { start, destination, disk -> Home(destination, start = start, offlineDisk = disk) }) { one ->
+                shot(one.name, ready = loaded, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
+            }
             pageShots(server, phone, dark, home = { start, destination -> Home(destination, start = start) }) { one ->
                 shot(one.name, ready = loaded, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
             }
@@ -1335,7 +1338,7 @@ fun main(args: Array<String>) {
     for (shot in shots) {
         if (only != null && only.split(',').none(shot.fileName::startsWith)) continue
         // One that fails leaves the others to be drawn, and fails the run at its end.
-        val png = runCatching { render(out, shot) }.onFailure { failed += shot.fileName }.getOrNull()
+        val png = runCatching { render(out, shot) }.onFailure { it.printStackTrace(); failed += shot.fileName }.getOrNull()
         val reference = mockups?.let { File(it, "${if (shot.screen in CARD_SCREENS) "04-" else ""}${shot.screen.removePrefix("steps-")}-${shot.device.label}-${if (shot.dark) "dark" else "light"}.png") }
         if (png != null && reference != null && reference.isFile) {
             compare(reference, png, File(out, "compare/${shot.fileName}"))

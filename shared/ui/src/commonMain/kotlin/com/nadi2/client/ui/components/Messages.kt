@@ -29,7 +29,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +42,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import com.nadi2.client.ui.LocalFindMarks
 import com.nadi2.client.ui.findMarked
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -77,6 +82,8 @@ import com.nadi2.client.ui.quotes.isAddressBracket
 import com.nadi2.client.ui.quotes.isEscape
 import com.nadi2.client.ui.quotes.linkAt
 import com.nadi2.client.ui.quotes.placed
+import com.nadi2.client.ui.resources.card_show_less
+import com.nadi2.client.ui.resources.chat_show_more
 import com.nadi2.client.ui.theme.BubbleColors
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2Colors
@@ -135,11 +142,30 @@ fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier
             if (above == null || text.isNotBlank()) {
                 val words = remember(text, colors) { withWebAddresses(text, colors.foreground).placed(OWN_WORDS) }.findMarked(0)
                 val spot = rememberQuotable(words)
-                Text(words, Modifier.quotable(spot), color = colors.foreground, style = Nadi2Theme.type.body, onTextLayout = { spot?.layout = it })
+                // A long one folds, such as a meeting's transcript. What is searched for in the chat must be seen.
+                var all by rememberSaveable(text) { mutableStateOf(false) }
+                var folds by remember(text) { mutableStateOf(false) }
+                val open = all || LocalFindMarks.current != null
+                Text(
+                    words, Modifier.quotable(spot), color = colors.foreground, style = Nadi2Theme.type.body,
+                    maxLines = if (open) Int.MAX_VALUE else FOLDED_LINES, overflow = TextOverflow.Ellipsis,
+                    onTextLayout = {
+                        spot?.layout = it
+                        if (!open) folds = it.hasVisualOverflow
+                    },
+                )
+                if (folds) Text(
+                    stringResource(if (all) Res.string.card_show_less else Res.string.chat_show_more),
+                    Modifier.clip(RoundedCornerShape(Nadi2Radius.mark)).clickable(role = Role.Button) { all = !all }.padding(vertical = Nadi2Spacing.xs),
+                    color = colors.foreground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                )
             }
         }
     }
 }
+
+/** The lines of a message of yours that show before "Show more". */
+internal const val FOLDED_LINES = 12
 
 /** Your own words in a message of yours, after the comments on what it quotes. */
 private val OWN_WORDS = TextPlace(0, MAX_CITES)

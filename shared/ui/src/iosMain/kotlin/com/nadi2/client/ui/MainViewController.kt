@@ -9,6 +9,7 @@ import com.nadi2.client.data.auth.IosSocialSignIn
 import com.nadi2.client.data.auth.KeychainSecureStore
 import com.nadi2.client.data.auth.WebAuthSessionLauncher
 import com.nadi2.client.data.prefs.UserDefaultsLocalPreferences
+import com.nadi2.client.ui.meetings.MeetingHost
 import com.nadi2.client.ui.phone.IosPhone
 import com.nadi2.client.ui.phone.LocalPhoneSystem
 import platform.Foundation.NSProcessInfo
@@ -33,6 +34,7 @@ private fun environment(shop: StoreKitBridge): Nadi2Environment {
         // The framework is built as the app is: Debug in Xcode gives a debug binary, Release does not.
         browserSignInAvailable = Platform.isDebugBinary,
         canChangeServer = Platform.isDebugBinary,
+        meetings = { session -> MeetingHost.create(session).also { IosPhone.meetings = it } },
     )
 }
 

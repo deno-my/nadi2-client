@@ -9,6 +9,7 @@ import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
 import com.nadi2.client.ui.files.namedCopy
 import com.nadi2.client.ui.photo.decodePhoto
+import com.nadi2.client.ui.speech.playbackBegins
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.readValue
@@ -17,8 +18,6 @@ import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
-import platform.AVFAudio.AVAudioSession
-import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFoundation.AVAssetImageGenerator
 import platform.AVFoundation.AVLayerVideoGravityResizeAspect
 import platform.AVFoundation.AVPlayer
@@ -85,8 +84,7 @@ private class IosVideoPlayer(url: NSURL) : VideoPlayer {
     private val view = PlayerView(player)
 
     init {
-        // Sound plays with the phone's switch on silent, as in other video players.
-        AVAudioSession.sharedInstance().setCategory(AVAudioSessionCategoryPlayback, null)
+        playbackBegins()
     }
 
     override val durationMillis: Long get() = player.currentItem?.duration?.let(::millis) ?: 0

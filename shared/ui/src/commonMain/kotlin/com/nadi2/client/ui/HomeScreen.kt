@@ -193,6 +193,10 @@ import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.LocalImageViewerHost
 import com.nadi2.client.ui.files.platformFileCacheDisk
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.meetings.ClosesMeetingPage
+import com.nadi2.client.ui.meetings.LocalMeetings
+import com.nadi2.client.ui.meetings.LocalOpenMeeting
+import com.nadi2.client.ui.meetings.MeetingScreen
 import com.nadi2.client.ui.offline.LocalOfflineFill
 import com.nadi2.client.ui.offline.LocalOfflineStore
 import com.nadi2.client.ui.offline.rememberOfflineDisk
@@ -501,6 +505,7 @@ private fun HomeContent(
     // What opens the bot that draws the others, once the rest of the home is there to open it in.
     val openDesigner = remember(signedIn) { arrayOfNulls<suspend (String) -> Boolean>(1) }
     val shownSpaceId = { preferences.string(SPACE_KEY) }
+    val recorder = LocalMeetings.current
     val settingsModel = viewModel {
         SettingsViewModel(
             settings,
@@ -510,7 +515,11 @@ private fun HomeContent(
                 val newer = NewerChatSwitches(session.appTransport()).read()
                 (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, id = it.userId, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies, chat.notificationSounds, chat.unifiedInbox.takeIf { inSeveral }, newer.openLinks, newer.shortReplies) }) }
             },
-            signOut = { session.signOut() },
+            // What is recorded is saved while the app is still theirs.
+            signOut = {
+                recorder?.signedOut()
+                session.signOut()
+            },
             saveZone = { zone ->
                 val saved = session.appApi().preferencesUpdate(PreferencesUpdateRequest(timezone = zone)) is Nadi2Result.Success
                 if (saved) HomeNoticesViewModel.keep(preferences, TimeZone.currentSystemDefault().id, zone)
@@ -545,7 +554,10 @@ private fun HomeContent(
             },
             onNameChanged = settingsModel::readAccount,
             onPasswordChanged = session::onPasswordChanged,
-            onDeleted = { session.onAccountDeleted(signedIn.token) },
+            onDeleted = {
+                recorder?.accountDeleted()
+                session.onAccountDeleted(signedIn.token)
+            },
             passwordChanged = signedIn.passwordChanged,
             access = AppApiAccountAccess(session.appTransport()),
             devicePasskeys = social.passkeys,
@@ -619,6 +631,7 @@ private fun HomeContent(
     // The team chat whose questions stand in the chat's place, on a computer.
     var teamChat by remember { mutableStateOf<WaitingTeamChat?>(null) }
     val openRow: (ChatRow) -> Unit = { row ->
+        recorder?.close()
         teamChat = null
         showSpace(row.spaceId)
         openChat = row
@@ -868,7 +881,7 @@ private fun HomeContent(
         pages?.close()
         profileBot = null
     }
-    val features = rememberFeatures(session, routes, botComputers)
+    val features = rememberFeatures(session, routes, botComputers, spaceId = space?.spaceId)
     // The open chat's pinned messages: on a computer their button is in the window's top strip.
     var chatPins by remember { mutableStateOf<PinsStore?>(null) }
     val canReadPages = ServerRoute.READ_PAGE in routes
@@ -889,8 +902,11 @@ private fun HomeContent(
     val askingLinks: @Composable (@Composable () -> Unit) -> Unit = { content ->
         CompositionLocalProvider(LocalChatLinks provides links, LocalOpenVoiceSettings provides openVoice, LocalTextSelecting provides selecting) { LinkPrompt(content) }
     }
+    // Set further down, where all it closes is known.
+    val meetingOpener = remember { arrayOf({}) }
+    val openMeetingFromChat = remember { { meetingOpener[0]() } }
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
-        askingLinks { key(cleared) { OpenChat(
+        askingLinks { CompositionLocalProvider(LocalOpenMeeting provides openMeetingFromChat) { key(cleared) { OpenChat(
             session, signedIn, row, wide,
             unreadElsewhere = unreadElsewhere,
             canReadPages = canReadPages,
@@ -952,8 +968,9 @@ private fun HomeContent(
             commands = commands,
             jumpRequest = jumpToMessage?.takeIf { it.first == row.key }?.second,
             onJumpHandled = { jumpToMessage = null },
-        ) } }
+        ) } } }
     }
+    val meetingPage: @Composable (Boolean) -> Unit = { wide -> recorder?.page?.let { MeetingScreen(recorder, it, wide) } }
     val onArchived: (String) -> Unit = { botId ->
         if (profileBot == botId) profileBot = null
         if (openChat?.kind == ChatRow.Kind.BOT && openChat?.id == botId) openChat = null
@@ -1049,7 +1066,7 @@ private fun HomeContent(
     SideEffect { shell.busy = openChat?.let { open -> state.list.spaces.any { space -> space.rows.any { it.key == open.key && it.working } } } == true }
     // Chat news becomes a system notification, but for the chat the person is looking at.
     LaunchedEffect(store, notifications) {
-        notifications.deliver(store.alerts, isOpen = { destination == Destination.CHATS && openChat?.isOf(it) == true }) { settingsModel.state.value.account.chat?.sounds ?: true }
+        notifications.deliver(store.alerts, isOpen = { destination == Destination.CHATS && recorder?.page == null && openChat?.isOf(it) == true }) { settingsModel.state.value.account.chat?.sounds ?: true }
     }
     // The app icon counts the unread chats of every space. A snoozed chat joins them as it comes back.
     LaunchedEffect(store, notifications) {
@@ -1076,6 +1093,41 @@ private fun HomeContent(
         uncover()
         openFoundRow(found, row)
     }
+    // Back to what is recorded: its own chat opens first, in another organization too, and its page over it.
+    val openMeeting: () -> Unit = {
+        recorder?.meetings?.current?.value?.let { meeting ->
+            val of = meeting.state.value.record.chat
+            val row = state.list.botRow(of.botId)
+            uncover()
+            closeArchived()
+            destination = Destination.CHATS
+            if (row != null) openRow(row)
+            val away = of.spaceId?.takeIf { id -> row == null && state.list.spaces.none { it.spaceId == id } }
+            if (away == null) recorder.show(meeting)
+            else scope.launch {
+                if (organizations.has(away)) {
+                    recorder.returning = meeting
+                    organizations.enter(away, SearchTarget(away, of.botId))
+                } else {
+                    recorder.show(meeting)
+                }
+            }
+        }
+    }
+    SideEffect { meetingOpener[0] = openMeeting }
+    LaunchedEffect(state.list, state.loaded, openChat?.key, recorder?.returning) {
+        val meeting = recorder?.returning ?: return@LaunchedEffect
+        val of = meeting.state.value.record.chat
+        val open = openChat?.let { it.kind == ChatRow.Kind.BOT && it.id == of.botId } == true
+        // A bot that is archived or gone has no chat to open, but its recording still has a page.
+        val gone = state.loaded && state.list.spaces.any { it.spaceId == of.spaceId } && state.list.botRow(of.botId) == null
+        if (open || gone) recorder.show(meeting)
+    }
+    ClosesMeetingPage(recorder, openChat?.key, destination, teamChat, archivedOpen, pages?.request, botComputers.beside?.id) { page ->
+        destination == Destination.CHATS && teamChat == null && archivedOpen == null && pages?.request == null && botComputers.beside == null &&
+            openChat.let { it == null || it.kind == ChatRow.Kind.BOT && it.id == page.chat.botId }
+    }
+    LaunchedEffect(settingsState.openPage, destination) { recorder?.closeInSettings() }
     // A saved page a link named: beside its bot's chat once that is open, or on its own.
     var pageToOpen by remember { mutableStateOf<LinkedPage?>(null) }
     val linkedPage = pageToOpen?.takeIf { it.chat == null || it.chat == openChat?.key }
@@ -1172,7 +1224,8 @@ private fun HomeContent(
     val history = remember { HomeHistory() }
     val here = HomePlace(destination, openChat?.takeIf { destination == Destination.CHATS }?.let { it.kind to it.id }, settingsState.openPage.takeIf { destination == Destination.SETTINGS })
     LaunchedEffect(here) { history.show(here) }
-    val goBack: (Int) -> Unit = { step ->
+    val goBack: (Int) -> Unit = goBack@{ step ->
+        if (step < 0 && recorder?.back() == true) return@goBack
         fun row(place: HomePlace) = place.chat?.let { (kind, id) -> store.state.value.list.row(kind, id) }
         history.go(step) { it.chat == null || row(it) != null }?.let { place ->
             if (place.destination == Destination.CHATS) row(place)?.let(openRow) ?: run { openChat = null }
@@ -1592,7 +1645,8 @@ private fun HomeContent(
                             {
                                 val listOffline = if (state.offline) ListOffline(state.trying) { scope.launch { store.refresh(userInitiated = true) } } else null
                                 CompositionLocalProvider(LocalListOffline provides listOffline) { when {
-                                    readingArchived != null -> askingLinks { OpenChat(
+                                    recorder?.page != null -> meetingPage(true)
+                                    readingArchived != null -> askingLinks { CompositionLocalProvider(LocalOpenMeeting provides openMeeting) { OpenChat(
                                         session, signedIn, readingArchived.toChatRow(), wide = true,
                                         onBack = { archivedOpen = null },
                                         onOpenProfile = null,
@@ -1606,7 +1660,7 @@ private fun HomeContent(
                                                 onDelete = { deleting = readingArchived.toChatRow() },
                                             )
                                         },
-                                    ) }
+                                    ) } }
                                     questions != null && teamChat != null -> TeamChatQuestionsPane(questions, teamChat!!)
                                     open != null -> chat(open, true)
                                     chatPane != null -> chatPane()
@@ -1632,6 +1686,7 @@ private fun HomeContent(
                             null,
                             {
                                 SettingsSectionsSidebar(settingsState.pages, settingsState.shownPage, onSelect = {
+                                    recorder?.closeInSettings()
                                     // Models, pressed while one of its pages is open, goes back to its list.
                                     if (it == SettingsPage.MODELS && settingsState.shownPage == it) providers.toRoot()
                                     if (it == SettingsPage.BILLING) billing.back()
@@ -1689,6 +1744,7 @@ private fun HomeContent(
                 if (showArchived) add(page("archived") { ArchivedPane(archived, wide = false, onBack = closeArchived, onRestored = onRestored, spaceId = space?.spaceId) })
                 // A chat reaches the end of the screen, behind its message box, and keeps clear of the keyboard by itself.
                 if (open != null) add(PhonePage(open.key) { Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) { chat(open, false) } })
+                if (recorder?.page != null) add(page("meeting") { meetingPage(false) })
                 if (questions != null) teamChat?.let { asked -> add(page("team chat ${asked.chat.id}") { TeamChatQuestionsPage(questions, asked, onBack = { teamChat = null }) }) }
                 profileBot?.let { id -> add(page("profile $id") { profile(id, false, Modifier) }) }
                 botComputers.open?.takeUnless { botComputers.full }?.let { bot -> add(page("computer ${bot.id}") { PhoneComputerPage(botComputers, state.list.botRow(bot.id) ?: bot) }) }
@@ -1725,6 +1781,7 @@ private fun HomeContent(
                         botComputers.open != null -> botComputers.close()
                         profileBot != null -> profileBot = null
                         teamChat != null -> teamChat = null
+                        recorder?.back() == true -> Unit
                         openChat != null -> openChat = null
                         else -> closeArchived()
                     }
