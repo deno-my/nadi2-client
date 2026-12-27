@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -41,6 +42,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -439,8 +442,9 @@ private fun OrganizationHome(
         LocalOfflineFill provides fill,
     ) {
         val shows = LocalScreenDrawing.current != null || screenWebAvailable
-        val computers = viewModel(key = "bot-computers") { BotComputers(shows) { space -> ComputersApi(session.appTransport { space }) } }
-        CompositionLocalProvider(LocalBotComputers provides computers) { Box(Modifier.fillMaxSize()) {
+        val computers = viewModel(key = "bot-computers") { BotComputers(shows, preferences) { space -> ComputersApi(session.appTransport { space }) } }
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalBotComputers provides computers) { Box(Modifier.fillMaxSize().onSizeChanged { computers.windowWidth = with(density) { it.width.toDp() } }) {
             // While the viewer or a menu is open, a screen reader reads only that.
             val covered = viewer.request != null || marking.request != null || videos.request != null || menus.request != null
             Box(if (covered) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
@@ -1431,7 +1435,9 @@ private fun HomeContent(
                 Destination.USAGE -> SplitScreen.USAGE
                 else -> null
             }
-            val leftShown = if (splitScreen == SplitScreen.BOTS) listShown else 1f
+            // In the full window the chat stands beside the computer. It stays the same one here, and all else makes way.
+            val besideFull = botComputers.chatShown
+            val leftShown = if (besideFull) 0f else if (splitScreen == SplitScreen.BOTS) listShown else 1f
             val leftWidth = splitScreen?.let { splitWidthsState.widthOf(it) } ?: 0.dp
             val rightPaneStart = if (splitScreen == null) 0.dp else splitRightPaneStart(leftWidth, windowWidth, leftShown)
             // The bot profile joins the chat's panel at its right. It keeps drawing the last bot while it closes.
@@ -1467,7 +1473,7 @@ private fun HomeContent(
                     }
                 }
                 Row(Modifier.weight(1f).fillMaxWidth().padding(end = gap, bottom = gap)) {
-                    AppRail(
+                    if (besideFull) Spacer(Modifier.width(gap)) else AppRail(
                         selected = destination,
                         account = account,
                         onSelect = {
@@ -1522,7 +1528,7 @@ private fun HomeContent(
                         destination == Destination.CHATS -> split(
                             SplitScreen.BOTS,
                             page,
-                            lastProfileId?.takeIf { profileShown > 0f }?.let { id ->
+                            lastProfileId?.takeIf { profileShown > 0f && !besideFull }?.let { id ->
                                 SplitEnd(
                                     width = splitWidthsState.endWidthOf(SplitScreen.BOTS),
                                     shown = profileShown,

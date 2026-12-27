@@ -283,9 +283,10 @@ internal fun OpenChat(
                 val computerBeside = wide && !pageBeside && !sideBeside && !helperBeside && computerOpen
                 // A live page lies over all the app draws, also over a computer that has the whole window.
                 val overWindow = computers?.full == true
-                val beside = pageBeside || sideBeside || helperBeside || computerBeside
-                val fits = if (computerBeside) computerFitsBesideChat(maxWidth) else maxWidth >= ChatWidthBesidePage + PageMinWidth
-                val chatWidth = if (computerBeside) chatWidthBesideComputer(maxWidth) else ChatWidthBesidePage
+                val besideFull = computers?.chatShown == true
+                val beside = pageBeside || sideBeside || helperBeside || computerBeside || besideFull
+                val fits = if (besideFull) true else if (computerBeside) computerFitsBesideChat(maxWidth) else maxWidth >= ChatWidthBesidePage + PageMinWidth
+                val chatWidth = if (computerBeside && !besideFull) chatWidthBesideComputer(maxWidth) else ChatWidthBesidePage
                 val place = remember(row, store, features) { if (readOnlyBanner != null || features.isEmpty()) null else ChatPlace(row, store, features) }
                 val main: @Composable () -> Unit = {
                     CompositionLocalProvider(LocalChatPlace provides place) {
@@ -327,12 +328,12 @@ internal fun OpenChat(
                 if (wide) {
                     Row(Modifier.fillMaxSize()) {
                         // On a computer the window's top strip shows the chat's name.
-                        Box(if ((pageBeside || computerBeside) && fits) Modifier.width(chatWidth) else Modifier.weight(1f)) { main() }
+                        Box(if ((pageBeside || computerBeside || besideFull) && fits) Modifier.width(chatWidth) else Modifier.weight(1f)) { main() }
                         if (beside && fits) {
                             Box(Modifier.width(Nadi2Layout.hairline).fillMaxHeight().background(Nadi2Theme.colors.paneDivider))
                             if (sideBeside) Box(Modifier.width(ChatWidthBesidePage)) { sideChat(sideOpen!!, true) }
                             else if (helperBeside) Box(Modifier.width(ChatWidthBesidePage)) { helperPane(helper!!, openHelper!!) }
-                            else if (computerBeside) Spacer(Modifier.weight(1f))
+                            else if (computerBeside || besideFull) Spacer(Modifier.weight(1f))
                             else if (!pages!!.fullSize && !overWindow) NoticedPage(pages, Modifier.weight(1f))
                             else Spacer(Modifier.weight(1f))
                         }

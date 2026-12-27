@@ -101,10 +101,10 @@ internal abstract class BotComputerTest {
         }
     }
 
-    protected fun FakeHome.openHome(form: Nadi2FormFactor, live: Boolean = true, size: DpSize = DpSize(1000.dp, 700.dp), preferences: LocalPreferences = InMemoryLocalPreferences(), commands: AppCommands = AppCommands(), malay: Boolean = false, test: ComposeUiTest.() -> Unit) = open(
+    protected fun FakeHome.openHome(form: Nadi2FormFactor, live: Boolean = true, size: DpSize = DpSize(1000.dp, 700.dp), preferences: LocalPreferences = InMemoryLocalPreferences(), commands: AppCommands = AppCommands(), malay: Boolean = false, shown: String = if (form == Nadi2FormFactor.TOUCH) "Bot’s computer" else "Here is the plan", test: ComposeUiTest.() -> Unit) = open(
         form,
         start = HomeStart(chatWithBot = "a", profileOfBot = if (form == Nadi2FormFactor.TOUCH) "a" else null),
-        shown = if (form == Nadi2FormFactor.TOUCH) "Bot’s computer" else "Here is the plan",
+        shown = shown,
         size = size,
         preferences = preferences,
         commands = commands,

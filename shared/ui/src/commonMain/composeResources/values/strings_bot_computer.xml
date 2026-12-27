@@ -65,6 +65,8 @@
     <string name="botpc_failed_awake">Could not change when it sleeps. Try again.</string>
     <string name="botpc_failed_restart">Could not restart the computer. Try again.</string>
     <string name="botpc_failed_restore">Could not restore the last save. Try again.</string>
+    <string name="botpc_show_chat">Show chat</string>
+    <string name="botpc_hide_chat">Hide chat</string>
     <string name="botpc_erase">Erase computer</string>
     <string name="botpc_erase_menu">Erase computer…</string>
     <string name="botpc_erase_title">Erase the computer?</string>
