@@ -256,6 +256,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On a Mac, calendars start the week as the Mac's region and first day of week settings say, such as on Monday with the region set to Malaysia.
+- On an iPhone, the keyboard opens by itself when a name is asked for, and its Return confirms.
 - A bot's reply shows under the message it answers. It could show above it when the chat loaded while the bot was working, when you typed an answer to a bot's question, or in a group while another bot was writing.
 - On an iPhone in light mode, the clock, signal and battery are white over every black screen: a picture, marking a picture, a video and now also the crop of a bot's photo. They stay white until the last one closes, and the app no longer turns dark for a moment as it does.
 - On Linux and Windows, the app keeps the files it has read in your own cache folder, not in the computer's shared temporary folder. On a Linux computer with more than one person, others could read them, and their own app could not open files.
