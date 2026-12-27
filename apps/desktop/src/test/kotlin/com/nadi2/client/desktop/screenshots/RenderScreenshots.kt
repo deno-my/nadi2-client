@@ -569,6 +569,9 @@ fun main(args: Array<String>) {
             if (!phone) computerPanelShots(server, dark, home = { start -> WithComputer(remember { readyComputer() }) { Home(start = start) } }) { one ->
                 add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 }, one.setup, one.interact, reduceMotion = true, window = one.window) { if (one.malay) InMalay(one.content) else one.content() })
             }
+            syncMockShots(server, phone, dark, home = { start -> if (phone) Home(start) else WithComputer(remember { readyComputer() }) { Home(start) } }) { one ->
+                add(Shot(one.name, device, dark, { true }, one.setup, one.interact, reduceMotion = true, edgeToEdge = phone, window = one.window, content = one.content))
+            }
             spaceOrganizationShots(server, phone, dark, home = { start, destination ->
                 if (phone) Home(destination, start = start) else WithComputer(remember { readyComputer() }) { Home(destination, start = start) }
             }) { one ->

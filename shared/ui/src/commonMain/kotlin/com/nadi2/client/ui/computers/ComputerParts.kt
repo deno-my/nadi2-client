@@ -205,7 +205,7 @@ internal fun NoScreen(shows: Shows, state: BotComputerState, store: BotComputerS
 }
 
 @Composable
-private fun Says(title: String, detail: String?, busy: Boolean = false, action: (@Composable () -> Unit)? = null) {
+internal fun Says(title: String, detail: String?, busy: Boolean = false, action: (@Composable () -> Unit)? = null) {
     val colors = Nadi2Theme.colors
     Column(Modifier.widthIn(max = 300.dp).padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
         if (busy) Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { BusyIcon(24.dp, colors.mutedForeground) } else Nadi2Icon(Nadi2Icons.Monitor, 28.dp, colors.mutedForeground)

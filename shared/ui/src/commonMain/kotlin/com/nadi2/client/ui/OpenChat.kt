@@ -424,7 +424,7 @@ private fun SideChatPane(
  * opens. A group, or a chat that can only be read ([bots] null), gets none.
  */
 @Composable
-private fun WithBotModels(
+internal fun WithBotModels(
     row: ChatRow,
     bots: BotRepository?,
     commands: AppCommands?,
@@ -459,7 +459,7 @@ private fun WithBotModels(
 
 /** Types what the person says in the chat, where the system writes it down, or the server does and this device records. */
 @Composable
-private fun rememberDictation(session: SessionManager, routes: Set<ServerRoute>, scope: CoroutineScope, row: ChatRow): Dictation? {
+internal fun rememberDictation(session: SessionManager, routes: Set<ServerRoute>, scope: CoroutineScope, row: ChatRow): Dictation? {
     val speech = LocalSystemSpeech.current
     val transcribes = recordingAvailable && ServerRoute.TRANSCRIBE in routes
     if (speech == null && !transcribes) return null

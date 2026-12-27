@@ -134,14 +134,14 @@ private val BotComputerState.shape: Float get() = status?.screenShape ?: Compute
 
 /** How a change or a save went, at the bottom of the panel. */
 @Composable
-private fun NoticeLine(text: String) = Text(
+internal fun NoticeLine(text: String) = Text(
     text, Modifier.fillMaxWidth().background(Nadi2Theme.colors.muted).padding(horizontal = 14.dp, vertical = Nadi2Spacing.sm).semantics { liveRegion = LiveRegionMode.Polite },
     color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.caption,
 )
 
 /** The one bar of the open computer: its name, how it stands, who controls it, and what can be done with it. */
 @Composable
-private fun ComputerBar(computers: BotComputers, bot: ChatRow, state: BotComputerState, name: String, choices: ComputerChoices) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+internal fun ComputerBar(computers: BotComputers, bot: ChatRow, state: BotComputerState, name: String, choices: ComputerChoices) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val store = computers.of(bot)
     val on = state.shows(computers.live) in ON
     val shot = rememberScreenshot(store) { computers.notice = it }

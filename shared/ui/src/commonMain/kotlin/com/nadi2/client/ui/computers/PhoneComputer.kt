@@ -208,7 +208,7 @@ private fun PhoneLook(computers: BotComputers, bot: ChatRow, state: BotComputerS
 }
 
 @Composable
-private fun AwakeRow(awake: Awake, onAwake: (Int) -> Unit) {
+internal fun AwakeRow(awake: Awake, onAwake: (Int) -> Unit) {
     val menus = LocalMenuHost.current
     val title = stringResource(Res.string.botpc_awake)
     val value = awakeText(awake)
