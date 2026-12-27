@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.nadi2.client.ui.haptics.HapticMoment
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -86,6 +88,7 @@ import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.menuShadow
+import com.nadi2.client.ui.theme.nadi2DialogProperties
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 
@@ -259,6 +262,17 @@ fun MenuLayer(host: MenuHost) {
     ) {
         if (Nadi2Theme.isDesktop) PointerMenu(request, origin, keys, host::close) else TouchMenu(request, origin, host::close)
     }
+}
+
+/**
+ * Gives a bottom sheet's [content] menus of its own, over the sheet. The app's [MenuLayer] is under
+ * every sheet, so a menu opened there from inside one would not be seen.
+ */
+@Composable
+internal fun SheetMenus(content: @Composable () -> Unit) {
+    val menus = remember { MenuHost() }
+    CompositionLocalProvider(LocalMenuHost provides menus, content = content)
+    if (menus.request != null) Dialog(onDismissRequest = menus::close, properties = nadi2DialogProperties()) { MenuLayer(menus) }
 }
 
 /** Which row the keys or the pointer are on, and whether the submenu is open. */

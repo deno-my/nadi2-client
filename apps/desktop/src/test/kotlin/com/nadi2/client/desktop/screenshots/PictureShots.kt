@@ -99,9 +99,9 @@ private val TWO = chat(by("user", image(FakeChatFiles.PHOTO, JETTY)), by("bot", 
 
 private const val TOLD = """{"kind":"bot_message_sent","toBotId":"${FakeBots.RESEARCHER}","toBotName":"Researcher","text":"Is this poster right?"}"""
 
-private val TWO_BOTS = chat(by("user", said("Ask Researcher about the poster.")), by("bot", TOLD))
+internal val TWO_BOTS = chat(by("user", said("Ask Researcher about the poster.")), by("bot", TOLD))
 
-private val TWO_BOTS_PICTURE = chat(
+internal val TWO_BOTS_PICTURE = chat(
     by("bot", TOLD),
     by("user", """{"kind":"bot_message_received","fromBotId":"${FakeBots.RESEARCHER}","fromBotName":"Researcher","text":"The date was wrong. This one is right.","intent":"result"}""", image(FakeChatFiles.POSTER, POSTER)),
 )

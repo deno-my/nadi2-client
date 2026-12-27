@@ -89,6 +89,7 @@ import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.SheetMenus
 import com.nadi2.client.ui.components.TextSelecting
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.WindowChrome
@@ -205,7 +206,7 @@ internal fun PeerChatSheet(host: PeerChatHost) {
                     PeerPill(host, name, Modifier.align(Alignment.Center).padding(horizontal = 52.dp))
                     SheetButton(Nadi2Icons.X, stringResource(Res.string.common_close), 19.dp, Modifier.align(Alignment.TopEnd), close)
                 }
-                PeerChatBody(host, name, onOpenedPage = close, side = Nadi2Spacing.lg, bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                SheetMenus { PeerChatBody(host, name, onOpenedPage = close, side = Nadi2Spacing.lg, bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) }
             }
         }
     }

@@ -8,6 +8,8 @@ import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
 import com.nadi2.client.desktop.screenshots.LONG_CHAT
 import com.nadi2.client.desktop.screenshots.LONG_QUESTION
 import com.nadi2.client.desktop.screenshots.RICH_CHAT
+import com.nadi2.client.desktop.screenshots.TWO_BOTS
+import com.nadi2.client.desktop.screenshots.TWO_BOTS_PICTURE
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.ktor.client.HttpClient
@@ -35,6 +37,7 @@ import java.util.concurrent.Executors
  * `thread=long` opens every chat with more than fits the screen and `thread=cards` with a long question and a permission that wait, and `thread=rich` with a table, pictures, a chart and other wide things, until `thread=usual`.
  *
  * `peers=none` leaves what two bots said to each other empty `peers=fail` refuses it and `peers=slow` takes a minute, until `peers=usual`.
+ * `peers=picture` opens every chat with a line to Researcher, who answered with a picture, until `peers=usual&thread=usual`.
  *
  * `ask=Hello&bot=<id>` has that bot answer in its chat, open in the app, `routine=<name>` as a routine's run, and `pace=2500` has each thing it does first take that many milliseconds.
  *
@@ -96,6 +99,12 @@ private fun change(fake: FakeNadi2Server, exchange: HttpExchange) {
         fake.peerHistoryFails = it == "fail"
         fake.peerHistorySlow = it == "slow"
         fake.peerHistory = """{"threadId":"t","olderCursor":null,"messages":[]}""".takeIf { _ -> it == "none" }
+        fake.chatFiles.shown = it == "picture"
+        if (it == "picture") {
+            fake.thread = TWO_BOTS
+            fake.oneThread = true
+            fake.peerHistory = TWO_BOTS_PICTURE
+        }
     }
     asked["quotes"]?.let { fake.findsQuotes = it != "drop" }
     asked["uploads"]?.let { fake.holdsUploads = it == "hold" }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -47,16 +49,25 @@ import com.nadi2.client.data.thread.MemoryFileCacheDisk
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.ui.files.ChatFiles
+import com.nadi2.client.ui.files.FakeFileActions
+import com.nadi2.client.ui.files.FakePictureClipboard
+import com.nadi2.client.ui.files.FileActions
 import com.nadi2.client.ui.files.ImageViewerHost
 import com.nadi2.client.ui.files.ImageViewerLayer
 import com.nadi2.client.ui.files.LocalChatFiles
+import com.nadi2.client.ui.files.LocalFileActions
 import com.nadi2.client.ui.files.LocalImageViewerHost
+import com.nadi2.client.ui.files.LocalPictureClipboard
+import com.nadi2.client.ui.files.PictureClipboard
+import com.nadi2.client.ui.files.SaveOutcome
+import com.nadi2.client.ui.files.rememberPlatformPictureClipboard
 import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.components.LocalMenuHost
+import com.nadi2.client.ui.components.MENU_LAYER_TAG
 import com.nadi2.client.ui.components.MENU_TAG
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
@@ -123,7 +134,7 @@ class PeerChatUiTest {
         return ChatFiles(ChatFileCache(MemoryFileCacheDisk(), { _, _, onChunk -> onChunk(bytes, bytes.size); Nadi2Result.Success("image/png") }))
     }
 
-    private fun ComposeUiTest.show(fake: FakeChat, phone: Boolean, size: DpSize = if (phone) DpSize(390.dp, 760.dp) else DpSize(900.dp, 700.dp), fontScale: Float = 1f): ThreadStore {
+    private fun ComposeUiTest.show(fake: FakeChat, phone: Boolean, size: DpSize = if (phone) DpSize(390.dp, 760.dp) else DpSize(900.dp, 700.dp), fontScale: Float = 1f, clipboard: PictureClipboard? = null, saves: FileActions? = null): ThreadStore {
         val store = fake.store(scope).also { it.start() }
         val files = files()
         setContent {
@@ -131,6 +142,7 @@ class PeerChatUiTest {
                 CompositionLocalProvider(
                     LocalDensity provides Density(LocalDensity.current.density, fontScale), LocalChatFiles provides files, LocalImageViewerHost provides viewer, LocalMenuHost provides menus,
                     LocalOpenPage provides { id, _ -> openedPages += id },
+                    LocalPictureClipboard provides { clipboard ?: rememberPlatformPictureClipboard() }, LocalFileActions provides saves,
                 ) {
                     Box(Modifier.size(size)) {
                         ChatScreen(store, row.header(), wide = !phone, onBack = {}, knownBots = listOf(otto))
@@ -340,16 +352,38 @@ class PeerChatUiTest {
         onNode(menu and hasText("Download")).assertExists()
     }
 
+    private fun ComposeUiTest.longPressThePicture() {
+        onNode(inside and hasContentDescription("shelf.png")).performTouchInput { longClick(center) }
+        wait(hasText("Copy image"))
+    }
+
+    /** The presses go where a finger would: they reach nothing while the sheet lies over the menu. */
     @Test
-    fun aLongPressOnAPictureTheBotsSentOpensItsOwnMenu() = runComposeUiTest {
-        show(chat(rich), phone = true)
+    fun aLongPressOnAPictureInTheSheetOpensItsMenuOverTheSheet() = runComposeUiTest {
+        val clipboard = FakePictureClipboard(scope)
+        val saves = FakeFileActions(SaveOutcome.SAVED)
+        show(chat(rich), phone = true, clipboard = clipboard, saves = saves)
         open("2 messages with Otto")
         onAllNodes(inside and hasScrollToIndexAction())[0].performScrollToIndex(1)
         wait(inside and hasContentDescription("shelf.png") and hasClickAction())
-        onNode(inside and hasContentDescription("shelf.png")).performTouchInput { longClick(center) }
-        wait(hasText("Copy image"))
-        for (other in listOf("Copy", "Select text", "Reply", "Pin message")) onNode(hasText(other)).assertDoesNotExist()
-        onNodeWithText("Download").assertExists()
+        longPressThePicture()
+        onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(MENU_TAG))).assertCountEquals(2)
+        onNodeWithText("Copy image").assertIsDisplayed()
+        onNodeWithText("Download").assertIsDisplayed()
+
+        onNodeWithText("Copy image").performClick()
+        waitUntil("the picture is copied", 5_000) { clipboard.copied?.name == "shelf.png" }
+        waitUntil("the menu closed", 5_000) { onAllNodesWithTag(MENU_TAG).fetchSemanticsNodes().isEmpty() }
+
+        longPressThePicture()
+        onNodeWithText("Download").performClick()
+        waitUntil("the picture is saved", 5_000) { saves.saved == listOf("shelf.png") }
+
+        // A press beside the menu closes it alone.
+        longPressThePicture()
+        onNodeWithTag(MENU_LAYER_TAG).performTouchInput { click(Offset(4f, 4f)) }
+        waitUntil("the menu closed", 5_000) { onAllNodesWithTag(MENU_TAG).fetchSemanticsNodes().isEmpty() }
+        onNodeWithTag(PEER_CHAT_TAG).assertExists()
     }
 
     /** What a text stands on: the first pixel of its box. */
