@@ -340,7 +340,7 @@ internal fun PhoneKanban(shown: ShownBoard, modifier: Modifier = Modifier) {
             val peek = if (groups.size > 1) 24.dp else Nadi2Spacing.lg
             HorizontalPager(
                 pager, Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Nadi2Spacing.lg, end = peek), pageSpacing = 10.dp,
-                pageSize = PageSize.Fill, beyondViewportPageCount = 1, key = { groups.getOrNull(it)?.choice?.id ?: "none" }, verticalAlignment = Alignment.Top,
+                pageSize = PageSize.Fill, beyondViewportPageCount = 1, key = { at -> groups.getOrNull(at)?.choice?.let { "choice ${it.id}" } ?: "none" }, verticalAlignment = Alignment.Top,
             ) { at -> groups.getOrNull(at)?.let { StatusPage(shown, it) } }
         }
     }

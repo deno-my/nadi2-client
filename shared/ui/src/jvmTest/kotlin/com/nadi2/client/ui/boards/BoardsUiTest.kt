@@ -224,6 +224,17 @@ class BoardsUiTest {
     }
 
     @Test
+    fun aStatusCalledNoneStandsBesideTheItemsWithoutOne() {
+        val server = BoardsServer().board("plan", "Plan", fields = """[{"id":"name","name":"Name","type":"text","primary":true},{"id":"status","name":"Status","type":"select","options":[{"id":"none","label":"None yet"}]}]""")
+            .item("plan", "a", "name" to "Paint", "status" to "none").item("plan", "b", "name" to "Tiles")
+        boardsApp(server, phone = true) {
+            press("Plan")
+            sees("Paint")
+            sees("Tiles")
+        }
+    }
+
+    @Test
     fun aRenamedColumnKeepsItsIdAndTheItemsTheirValues() {
         val server = BoardsServer().shop()
         boardsApp(server) {
