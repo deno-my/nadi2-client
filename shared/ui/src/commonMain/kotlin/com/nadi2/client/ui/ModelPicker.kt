@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -115,6 +116,7 @@ import com.nadi2.client.ui.resources.models_results
 import com.nadi2.client.ui.resources.models_saved_for
 import com.nadi2.client.ui.resources.models_search
 import com.nadi2.client.ui.resources.models_shortcuts
+import com.nadi2.client.ui.theme.Nadi2Colors
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -504,20 +506,34 @@ private fun AccountItem(
     }
 }
 
-/** The mark of an account: Nadi Bot Credit's coin, the provider's own, or the first letter of its [name]. */
+/** An account's logo and its colour: Nadi Bot Credit's coin or the provider's own mark. Null when there is no artwork for it. */
+internal fun accountLogo(accountId: String, colors: Nadi2Colors): Pair<ImageVector, Color>? {
+    if (accountId == ModelAccount.CREDIT) return Nadi2Icons.CircleDollarSign to colors.success
+    val mark = ModelMarks.ofProvider(accountId) ?: return null
+    return mark.icon to if (mark.tinted) colors.foreground else Color.Unspecified
+}
+
+/** The logo of the account a model runs on, or a chip where there is none or it is not known yet. Both take the same room. */
+@Composable
+internal fun ModelLogo(accountId: String?, size: Dp, modifier: Modifier = Modifier) {
+    val colors = Nadi2Theme.colors
+    val (icon, ink) = accountId?.let { accountLogo(it, colors) } ?: (Nadi2Icons.Cpu to colors.mutedForeground)
+    Nadi2Icon(icon, size, ink, modifier)
+}
+
+/** The mark of an account: its logo, or the first letter of its [name]. */
 @Composable
 internal fun AccountMark(accountId: String, name: String, size: Dp, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
-    if (accountId == ModelAccount.CREDIT) return Nadi2Icon(Nadi2Icons.CircleDollarSign, size, colors.success, modifier)
-    val mark = ModelMarks.ofProvider(accountId)
-    if (mark == null) {
+    val logo = accountLogo(accountId, colors)
+    if (logo == null) {
         Box(modifier.size(size).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
             val letter = with(LocalDensity.current) { (size * 0.9f).toSp() }
             Text(name.take(1).uppercase(), color = colors.foreground, style = Nadi2Theme.type.body.copy(fontSize = letter, lineHeight = letter, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
         }
         return
     }
-    Nadi2Icon(mark.icon, size, if (mark.tinted) colors.foreground else Color.Unspecified, modifier)
+    Nadi2Icon(logo.first, size, logo.second, modifier)
 }
 
 @Composable
@@ -717,9 +733,9 @@ private fun PickerFoot(state: ModelPickerState, onThinking: (String) -> Unit) {
 @Composable
 internal fun sized(size: Int, line: Int): TextStyle = Nadi2Theme.type.body.copy(fontSize = size.sp, lineHeight = line.sp)
 
-/** The model button of the message box: which model the bot runs on, and the picker when pressed. */
+/** The model button of the message box: which model the bot runs on, with its account's logo, and the picker when pressed. */
 @Composable
-internal fun ModelChip(name: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ModelChip(name: String, accountId: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val label = stringResource(Res.string.bot_model_now, name)
@@ -736,7 +752,7 @@ internal fun ModelChip(name: String, onClick: () -> Unit, modifier: Modifier = M
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (desktop) 4.dp else 3.dp),
     ) {
-        Nadi2Icon(Nadi2Icons.Cpu, if (desktop) 13.dp else 14.dp, colors.mutedForeground)
+        ModelLogo(accountId, if (desktop) 14.dp else 16.dp)
         Text(
             // A phone has little room beside the buttons, so the maker's word goes: "Sonnet 5.5".
             if (desktop) name else name.removePrefix("Claude "),

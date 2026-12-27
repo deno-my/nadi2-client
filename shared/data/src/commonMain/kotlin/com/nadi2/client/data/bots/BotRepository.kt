@@ -256,16 +256,19 @@ data class ModelCatalog(
             ?: accounts.firstOrNull { it.credentialId == null && it.provider == canonicalProvider(connection.provider) }
     }
 
-    fun accountOf(provider: String, id: String): ModelAccount? {
-        val account = find(provider, id)?.accountId ?: canonicalProvider(provider)
-        return accounts.firstOrNull { it.id == account }
-    }
+    fun accountOf(provider: String, id: String): ModelAccount? = accountIdOf(provider, id).let { account -> accounts.firstOrNull { it.id == account } }
+
+    /** The id of the [ModelAccount] a model belongs to, also when it is not one of [models]. */
+    fun accountIdOf(provider: String, id: String): String = find(provider, id)?.accountId ?: canonicalProvider(provider)
 
     /** The model a bot that follows the default runs on, when the account names one. */
     val default: ModelChoice? get() = find(defaultProvider, defaultModel)
 
     /** What to call that model, also when it is not one of [models]. Null when the account names none. */
     val defaultName: String? get() = defaultModel?.let { nameOf(defaultProvider, it) }
+
+    /** The id of that model's account. Null when the account names no default, or not whose it is. */
+    val defaultAccountId: String? get() = defaultModel?.let { id -> defaultProvider?.let { accountIdOf(it, id) } }
 
     /** Labels that more than one provider offers, which a list must tell apart by provider. */
     val sharedLabels: Set<String> by lazy { models.groupingBy { it.label }.eachCount().filterValues { it > 1 }.keys }

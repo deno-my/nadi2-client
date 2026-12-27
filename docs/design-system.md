@@ -129,6 +129,8 @@ The last row of an open chat is always as high as the row for the bots at work (
 
 A quoted passage in the composer (`CiteTextField`) is a chip in the bot's colour at 15%, 22 high on a computer and 26 on touch, its label on the words' own line. A press opens the passage over it, with Show in chat and Remove. In a sent bubble each passage is one line with the quote mark, opened by a press, and its comment stands under it.
 
+The model button (`ModelChip`) starts with the logo of the account the bot's model runs on, 14 on a computer and 16 on touch. `accountLogo` picks it and its colour for the button, the model picker and every other row that names a model: Nadi Bot Credit's coin, or the provider's mark from `ModelMarks`, in its own colours or in `foreground` when it has none. Where there is no logo, or the model is not known yet, the `Cpu` icon stands in the same room, so the button does not get wider when the logo comes.
+
 The list for `/` and `@` (`ComposerPicker`) lies over the composer and is as wide. It never takes the focus. On a computer the row the keys or the pointer are on is white on blue; a phone lights none.
 
 ## Dictating

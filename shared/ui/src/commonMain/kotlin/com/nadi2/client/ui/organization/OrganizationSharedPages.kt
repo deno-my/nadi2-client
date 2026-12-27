@@ -30,6 +30,7 @@ import com.nadi2.client.ui.RetryLine
 import com.nadi2.client.ui.SelectField
 import com.nadi2.client.ui.SelectOption
 import com.nadi2.client.ui.Spinner
+import com.nadi2.client.ui.accountLogo
 import com.nadi2.client.ui.apps.words
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonSize
@@ -111,6 +112,7 @@ internal fun ModelsPage(model: OrganizationSettings, state: OrganizationUi, orga
     val none = stringResource(Res.string.org_models_none)
     val remove = stringResource(Res.string.org_model_remove)
     val compatible = stringResource(Res.string.org_model_compatible)
+    val colors = Nadi2Theme.colors
     SettingsSection(stringResource(Res.string.org_models_title), footer = stringResource(Res.string.org_models_footer, organization)) {
         if (connections.isEmpty()) row(none)
         for (one in connections) {
@@ -118,7 +120,8 @@ internal fun ModelsPage(model: OrganizationSettings, state: OrganizationUi, orga
             val offer = state.offers?.firstOrNull { it.provider == one.provider }
             val provider = if (one.provider == OPENAI_COMPATIBLE) compatible else offer?.name ?: one.provider
             val what = offer?.models?.firstOrNull { it.id == one.modelId }?.label ?: one.modelId
-            row(name, icon = Nadi2Icons.Cpu, subtitle = "$provider, $what", trailing = SettingsTrailing.Custom {
+            val logo = accountLogo(one.provider, colors)
+            row(name, icon = logo?.first ?: Nadi2Icons.Cpu, iconTint = logo?.second, subtitle = "$provider, $what", trailing = SettingsTrailing.Custom {
                 RowMenu(name, listOf(MenuItem(remove, Nadi2Icons.Trash2, destructive = true) { model.ask(OrganizationQuestion.RemoveModel(one)) }))
             })
         }

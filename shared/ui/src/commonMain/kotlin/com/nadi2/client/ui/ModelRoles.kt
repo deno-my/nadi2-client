@@ -238,7 +238,9 @@ private fun RoleModel(state: SpaceModelsUiState, role: ModelRole, onClick: () ->
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
     ) {
         if (model == null) {
-            Nadi2Icon(if (role == ModelRole.COMPUTER) Nadi2Icons.Monitor else Nadi2Icons.Cpu, 20.dp, colors.mutedForeground)
+            val default = state.roles[role]?.models?.serverDefault
+            if (role == ModelRole.COMPUTER) Nadi2Icon(Nadi2Icons.Monitor, 20.dp, colors.mutedForeground)
+            else ModelLogo(default?.let { state.catalogOf(role, it).sourceOf(it).id }, 20.dp)
             Text(state.unchosen(role), Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.body)
             if (!runs) Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
             trailing()
