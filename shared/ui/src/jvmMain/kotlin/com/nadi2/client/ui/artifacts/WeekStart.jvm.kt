@@ -1,7 +1,6 @@
 package com.nadi2.client.ui.artifacts
 
-import java.time.temporal.WeekFields
-import java.util.Locale
+import com.nadi2.client.ui.lastSystemDates
 import kotlinx.datetime.DayOfWeek
 
-internal actual fun localeFirstDayOfWeek(): DayOfWeek = DayOfWeek(WeekFields.of(Locale.getDefault()).firstDayOfWeek.value)
+internal actual fun localeFirstDayOfWeek(): DayOfWeek = lastSystemDates().firstDayOfWeek

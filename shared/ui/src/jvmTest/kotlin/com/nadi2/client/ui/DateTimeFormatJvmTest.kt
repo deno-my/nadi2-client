@@ -1,5 +1,7 @@
 package com.nadi2.client.ui
 
+import com.nadi2.client.ui.artifacts.localeFirstDayOfWeek
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlin.test.Test
@@ -29,6 +31,15 @@ class DateTimeFormatJvmTest {
         assertEquals("16:05", written(mac("AppleLocale" to "en_US", "AppleICUForce24HourTime" to "1")).first())
         assertEquals("4:05 pm", written(mac("AppleLocale" to "en_GB", "AppleICUForce12HourTime" to "1")).first())
         assertEquals("16:05", written(mac("AppleLocale" to "en_US@hours=h23")).first())
+    }
+
+    @Test
+    fun theWeekStartsAsTheMacsRegionAndSettingsSay() {
+        assertEquals(DayOfWeek.SUNDAY, mac("AppleLocale" to "en_US").firstDayOfWeek)
+        assertEquals(DayOfWeek.MONDAY, mac("AppleLocale" to "en_US@rg=myzzzz").firstDayOfWeek)
+        assertEquals(DayOfWeek.SATURDAY, mac("AppleLocale" to "en_US@rg=myzzzz", "AppleFirstWeekday" to "{\n    gregorian = 7;\n}").firstDayOfWeek)
+        withSystemDates("en-US-u-rg-myzzzz") { assertEquals(DayOfWeek.MONDAY, localeFirstDayOfWeek()) }
+        withSystemDates("en-US") { assertEquals(DayOfWeek.SUNDAY, localeFirstDayOfWeek()) }
     }
 
     @Test

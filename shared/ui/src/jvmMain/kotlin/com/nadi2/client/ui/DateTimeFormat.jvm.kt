@@ -8,16 +8,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalWindowInfo
 import java.time.format.DateTimeFormatter
+import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toJavaLocalTime
 
-/** The computer's settings for dates: its locale, and the clock when it is set apart from it. */
-internal data class SystemDates(val localeTag: String, val hour24: Boolean?)
+/** The computer's settings for dates: its locale, and the clock and the week's first day when they are set apart from it. */
+internal data class SystemDates(val localeTag: String, val hour24: Boolean?, val weekStart: DayOfWeek? = null) {
+    val firstDayOfWeek: DayOfWeek get() = weekStart ?: DayOfWeek(WeekFields.of(Locale.forLanguageTag(localeTag)).firstDayOfWeek.value)
+}
 
 /** The format locale from before the app set its own default. */
 private val startLocale: String = Locale.getDefault(Locale.Category.FORMAT).toLanguageTag()
@@ -30,8 +34,12 @@ internal fun systemDates(setting: (String) -> String? = ::macSetting): SystemDat
         setting("AppleICUForce12HourTime") == "1" -> false
         else -> hours
     }
-    return SystemDates(tag ?: startLocale, hour24)
+    return SystemDates(tag ?: startLocale, hour24, setting("AppleFirstWeekday")?.let(::appleWeekStart))
 }
+
+/** `{ gregorian = 2; }` as Monday: Apple counts the days from Sunday, 1, to Saturday, 7. */
+private fun appleWeekStart(value: String): DayOfWeek? =
+    Regex("gregorian\\s*=\\s*\"?([1-7])").find(value)?.let { DayOfWeek((it.groupValues[1].toInt() + 5) % 7 + 1) }
 
 /** `en_US@rg=myzzzz` as `en-US-u-rg-myzzzz`, with the clock when the value names one (`hours=h23`). */
 private fun appleLocale(value: String?): Pair<String?, Boolean?> {
@@ -56,9 +64,12 @@ internal data class JavaDateTimeFormat(val localeTag: String, val hour24: Boolea
 
 private var lastRead: SystemDates? = null
 
+/** The settings as last read, or read now. */
+internal fun lastSystemDates(): SystemDates = lastRead ?: systemDates().also { lastRead = it }
+
 @Composable
 internal actual fun rememberDateTimeFormat(language: String): DateTimeFormat {
-    var dates by remember { mutableStateOf(lastRead ?: systemDates().also { lastRead = it }) }
+    var dates by remember { mutableStateOf(lastSystemDates()) }
     val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(focused) {
         if (focused) dates = withContext(Dispatchers.IO) { systemDates() }.also { lastRead = it }
