@@ -86,7 +86,7 @@ class MacRecordingTest {
     @Test
     fun recordingsAreInTheirOwnFolderThatOnlyThePersonOpens() {
         val home = mapOf("user.home" to "/Users/a")
-        assertEquals(File("/Users/a/Library/Application Support/Nadi2/meetings"), meetingFolder(home::get))
+        assertEquals(File("/Users/a/Library/Application Support/Nadi Bot/meetings"), meetingFolder(home::get))
         assertNull(meetingFolder((home + ("nadi2.cacheDir" to "x"))::get), "a test run keeps none by itself")
         assumeTrue(onMac)
         val root = File(Files.createTempDirectory(File("build/tmp").apply { mkdirs() }.toPath(), "own").toFile(), "meetings")

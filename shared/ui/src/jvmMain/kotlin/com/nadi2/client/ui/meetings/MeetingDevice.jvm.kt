@@ -31,7 +31,7 @@ internal const val MEETINGS_DIR_PROPERTY = "nadi2.meetingsDir"
 internal fun meetingFolder(property: (String) -> String?): File? {
     property(MEETINGS_DIR_PROPERTY)?.takeIf { it.isNotBlank() }?.let { return File(it) }
     if (!property(CACHE_DIR_PROPERTY).isNullOrBlank()) return null
-    return File(property("user.home") ?: return null, "Library/Application Support/Nadi2/meetings")
+    return File(property("user.home") ?: return null, "Library/Application Support/Nadi Bot/meetings")
 }
 
 /** A Mac left alone goes to sleep in the middle of a meeting. macOS's own tool prevents that for as long as it runs, and ends with this app at the latest. */
