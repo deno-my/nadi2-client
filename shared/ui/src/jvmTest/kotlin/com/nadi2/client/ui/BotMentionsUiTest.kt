@@ -5,11 +5,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -21,19 +25,26 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.height
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.MentionApp
+import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.quotes.Passage
 import com.nadi2.client.ui.quotes.citeInto
+import com.nadi2.client.ui.theme.DarkColors
+import com.nadi2.client.ui.theme.LightColors
+import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.contrastRatio
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -76,12 +87,13 @@ class BotMentionsUiTest {
         known: List<ChatMember> = bots,
         header: ChatHeader = row.header(),
         form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP,
+        dark: Boolean = false,
         block: ComposeUiTest.(ChatDraft) -> Unit,
     ) = runComposeUiTest {
         val draft = ChatDraft()
         val store = fake.store(scope).also { it.start() }
         setContent {
-            Nadi2Theme(darkTheme = false, formFactor = form) {
+            Nadi2Theme(darkTheme = dark, formFactor = form) {
                 ChatScreen(store, header, wide = form == Nadi2FormFactor.DESKTOP, onBack = {}, draft = draft, offers = offers, knownBots = known, onOpenBot = { opened += it })
             }
         }
@@ -204,6 +216,48 @@ class BotMentionsUiTest {
             sent(fake)
             assertNull(fake.mentions())
         }
+    }
+
+    /** The colour each of [picked]'s names has in the message box, and the box's own colour, as drawn. */
+    private fun namesInTheBox(picked: List<ChatMember>, form: Nadi2FormFactor, dark: Boolean): Pair<List<Color>, Color> {
+        var drawn = emptyList<Color>() to Color.Unspecified
+        chat(known = picked, form = form, dark = dark) { draft ->
+            for (bot in picked) {
+                type("@${bot.name}")
+                onNode(hasText(bot.name) and inMenu).performClick()
+            }
+            waitForIdle()
+            assertEquals(picked, draft.bots.tags.map { it.bot })
+            val box = onNode(hasSetTextAction())
+            val layouts = mutableListOf<TextLayoutResult>()
+            box.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val spans = layouts.single().layoutInput.text.spanStyles
+            val colors = draft.bots.tags.map { tag -> spans.single { it.start == tag.start && it.end == tag.end }.item.color }
+            drawn = colors to box.captureToImage().toPixelMap()[0, 0]
+        }
+        return drawn
+    }
+
+    /** One bot of each colour, and two of a dark colour that is not on the list. */
+    private val ofEveryColour = (Nadi2Brand.botColorValues + "#1B2A6B" + "#101014").mapIndexed { i, hex -> ChatMember("c$i", "Bot${'a' + i}", hex) }
+
+    @Test
+    fun inDarkModeANameInEveryBotsColourIsEasyToReadInTheBox() {
+        for (form in Nadi2FormFactor.entries) {
+            val (names, box) = namesInTheBox(ofEveryColour, form, dark = true)
+            assertEquals(DarkColors.glassFill, box)
+            val faint = ofEveryColour.zip(names).filter { (_, name) -> contrastRatio(name, box) < 4.5 }
+            assertEquals(emptyList(), faint.map { (bot, name) -> "$form ${bot.color} ${contrastRatio(name, box)}" })
+        }
+    }
+
+    @Test
+    fun aBotsColourThatReadsAsItIsStaysAndLightModeDoesNotChange() {
+        fun own(bot: ChatMember) = botLook(bot.color, bot.botId).color
+        val (dark, box) = namesInTheBox(ofEveryColour, Nadi2FormFactor.DESKTOP, dark = true)
+        for ((bot, name) in ofEveryColour.zip(dark)) if (contrastRatio(own(bot), box) >= 4.5) assertEquals(own(bot), name, bot.color)
+        val (light, _) = namesInTheBox(ofEveryColour, Nadi2FormFactor.DESKTOP, dark = false)
+        assertEquals(ofEveryColour.map { if (it.color == "#FFFFFF") LightColors.foreground else own(it) }, light)
     }
 
     @Test

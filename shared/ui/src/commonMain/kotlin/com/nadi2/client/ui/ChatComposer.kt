@@ -50,6 +50,7 @@ import com.nadi2.client.ui.speech.Dictation
 import com.nadi2.client.ui.speech.DictationBar
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.contrastRatio
+import com.nadi2.client.ui.theme.readableOn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -179,12 +180,17 @@ internal fun ChatComposer(
     ) }
 }
 
-/** A picked bot's name is in the bot's colour on a computer, unless that has no contrast with the page. */
+/**
+ * A picked bot's name is in the bot's colour on a computer. In dark mode it is as much lighter as the
+ * box needs to be easy to read; in light mode one with no contrast with the page is in the text's colour.
+ */
 @Composable
 private fun mentionColor(bot: ChatMember): Color {
     val colors = Nadi2Theme.colors
     if (isBotPhoto(bot.color)) return colors.link
-    return botLook(bot.color, bot.botId, bot.logoAvatar).color.takeIf { contrastRatio(it, colors.background) >= 1.8 } ?: colors.foreground
+    val own = botLook(bot.color, bot.botId, bot.logoAvatar).color
+    if (colors.isDark) return readableOn(own, surface = colors.glassFill, fallback = colors.foreground)
+    return own.takeIf { contrastRatio(it, colors.background) >= 1.8 } ?: colors.foreground
 }
 
 /** What marks a quoted passage in the composer: the bot's own colour, or the link colour in a group. */

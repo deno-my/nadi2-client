@@ -123,7 +123,7 @@ A quoted passage in the composer (`CiteTextField`) is a chip in the bot's colour
 
 The list for `/` and `@` (`ComposerPicker`) lies over the composer and is as wide. It never takes the focus. On a computer the row the keys or the pointer are on is white on blue; a phone lights none. `@` lists the bots of the chat's space with their avatars, and then the apps.
 
-A picked bot's name is in its own colour in the composer on a computer, and in the link colour on a phone. In the sent message (`namedBots`) it is a pill in the bubble's text colour at 15%, with the avatar at 15 and the name in medium weight; a phone leaves out the "@".
+A picked bot's name is in its own colour in the composer on a computer, lighter in dark mode until it has 4.5:1 with the box (`readableOn`), and in the link colour on a phone. In the sent message (`namedBots`) it is a pill in the bubble's text colour at 15%, with the avatar at 15 and the name in medium weight; a phone leaves out the "@".
 
 ## Dictating
 
