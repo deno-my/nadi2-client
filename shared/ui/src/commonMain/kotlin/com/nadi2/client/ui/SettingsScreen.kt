@@ -160,6 +160,7 @@ class SettingsModels(
     val organizations: Organizations? = null,
     /** Opens App Connect from a phone's Settings. */
     val onAppConnect: () -> Unit = {},
+    val onBoards: () -> Unit = {},
     /** Where a phone's first page is scrolled to, for as long as Settings is open or a page it led to is. */
     val homeScroll: ScrollState? = null,
     /** A phone's Artifacts page, in the sheet. */

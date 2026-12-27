@@ -118,6 +118,9 @@
     <string name="columns_delete_text">Kandungan item dalam lajur ini akan hilang apabila anda menyimpan.</string>
     <string name="columns_add_choice">Tambah pilihan</string>
     <string name="columns_choice_name">Pilihan</string>
+    <string name="columns_choice_menu">Tindakan untuk %1$s</string>
+    <string name="columns_choice_before">Alih lebih awal</string>
+    <string name="columns_choice_after">Alih lebih akhir</string>
     <string name="columns_choice_delete">Buang %1$s</string>
     <string name="columns_link_to">Pilih papan</string>
     <string name="columns_save">Simpan</string>

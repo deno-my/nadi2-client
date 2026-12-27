@@ -52,6 +52,9 @@ enum class SplitScreen(val preferenceKey: String, val defaultWidth: Dp, val endP
     /** The chat list beside the chat, and the bot profile at the right. */
     BOTS("split.bots.leftWidth", SidebarWidth, "split.bots.profileWidth"),
 
+    /** Every board beside the open one, and its open item at the right. */
+    BOARDS("split.boards.leftWidth", BoardsSidebarWidth, "split.boards.itemWidth"),
+
     /** The Settings sections beside the section's page. */
     SETTINGS("split.settings.leftWidth", SectionsSidebarWidth),
 

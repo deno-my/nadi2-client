@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -41,6 +42,23 @@ import kotlinx.serialization.json.JsonPrimitive
 /** An item that is open. The id may be the app's own for one that is not saved yet. */
 @Immutable
 data class ItemPlace(val boardId: String, val itemId: String)
+
+/** What a dialog or a sheet asks over the boards. */
+@Immutable
+sealed interface BoardsQuestion {
+    data object BlankBoard : BoardsQuestion
+
+    data class Rename(val boardId: String) : BoardsQuestion
+
+    data class EditColumns(val boardId: String) : BoardsQuestion
+
+    data class DeleteBoard(val boardId: String) : BoardsQuestion
+
+    /** A new item, with this status and on this day when they are given. */
+    data class NewItem(val boardId: String, val statusId: String? = null, val day: LocalDate? = null) : BoardsQuestion
+
+    data class DeleteItem(val place: ItemPlace) : BoardsQuestion
+}
 
 /** What did not work, said for a moment. */
 enum class BoardsNotice { PIN, DELETE_BOARD, DELETE_ITEM, CREATE }
@@ -80,29 +98,39 @@ class BoardsViewModel(
 
     var notice: BoardsNotice? by mutableStateOf(null)
 
+    var question: BoardsQuestion? by mutableStateOf(null)
+
     /** The server takes changes to boards. */
     var takesChanges: Boolean by mutableStateOf(true)
 
     private val views = mutableStateMapOf<String, BoardView>()
-    private var started = false
+    private var kept = false
+
+    /** The page is on screen; away from it nothing is read, as coming back reads everything. */
+    private var shown = false
 
     init {
         work.launch {
             changes.collectLatest {
                 // Several signals come with one change.
                 delay(CHANGE_PAUSE_MS)
-                if (started) read()
+                if (shown) read()
             }
         }
     }
 
     /** The page came on screen. */
     fun start() {
+        shown = true
         work.launch {
-            if (!started) store.showKept()
-            started = true
+            if (!kept) store.showKept()
+            kept = true
             read()
         }
+    }
+
+    fun stop() {
+        shown = false
     }
 
     fun refresh() {
@@ -133,6 +161,17 @@ class BoardsViewModel(
         boardId = id
         preferences.setString(lastKey, id)
         work.launch { store.loadItems(id) }
+    }
+
+    /** One step back on a phone: from an item, a board or the ways to begin one. False at the boards themselves. */
+    fun back(): Boolean {
+        when {
+            openItems.isNotEmpty() -> closeItem()
+            boardId != null -> leave()
+            making -> making = false
+            else -> return false
+        }
+        return true
     }
 
     fun leave() {

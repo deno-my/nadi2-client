@@ -25,11 +25,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.boards.Board
 import com.nadi2.client.data.boards.BoardColumn
@@ -105,6 +108,21 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import org.jetbrains.compose.resources.stringResource
 
+/** The fields that are open to type in, so that what adds or saves takes in what they hold first. */
+@Stable
+internal class OpenFields {
+    private val fields = LinkedHashSet<() -> Boolean>()
+
+    fun add(commit: () -> Boolean) = fields.add(commit)
+
+    fun remove(commit: () -> Boolean) = fields.remove(commit)
+
+    /** Takes in all of them; false when one holds what does not fit. */
+    fun commit(): Boolean = fields.toList().map { it() }.all { it }
+}
+
+internal val LocalOpenFields = staticCompositionLocalOf<OpenFields?> { null }
+
 /**
  * Words that are changed where they stand. They are given to [onSave] when the field is left, on
  * Enter, or when it goes from the screen, and only when they changed; false keeps them in the field
@@ -133,9 +151,16 @@ internal fun EditedText(
     var refused by remember { mutableStateOf(false) }
     val latest by rememberUpdatedState(value)
     val save by rememberUpdatedState(onSave)
-    fun commit() {
+    fun commit(): Boolean {
         val typed = field.text.toString()
         refused = typed.trim() != latest.trim() && !save(typed.trim())
+        return !refused
+    }
+    val open = LocalOpenFields.current
+    if (open != null && enabled) DisposableEffect(open) {
+        val taken = { commit() }
+        open.add(taken)
+        onDispose { open.remove(taken) }
     }
     // What a bot or another device writes shows, but never under the person's own typing.
     LaunchedEffect(value) { if (!focused && !refused && field.text.toString() != value) field.setTextAndPlaceCursorAtEnd(value) }
@@ -224,7 +249,11 @@ internal fun ItemValue(
     when (column.type) {
         // Its words go under the name of the column, where they have room.
         ColumnType.TEXT -> ValueRow(column) { EditedText(written, column.name, style, save, Modifier.weight(1f), empty, long = true, enabled = canEdit) }
-        ColumnType.NUMBER -> ValueRow(column) { EditedText(written, column.name, style, save, Modifier.weight(1f), empty, column.type, enabled = canEdit, wrong = wrong) }
+        ColumnType.NUMBER -> ValueRow(column, spread = true) {
+            // At the end of a phone's row; on a computer it has the room of the others.
+            val room = if (desktop) Modifier.weight(1f) else Modifier.width(150.dp)
+            EditedText(written, column.name, if (desktop) style else style.copy(textAlign = TextAlign.End), save, room, empty, column.type, enabled = canEdit, wrong = wrong)
+        }
         ColumnType.PHONE, ColumnType.EMAIL, ColumnType.LINK -> ValueRow(column) {
             EditedText(written, column.name, style, save, Modifier.weight(1f), empty, column.type, enabled = canEdit)
             LinkButton(column.type, written)
@@ -232,11 +261,11 @@ internal fun ItemValue(
         ColumnType.YES_NO -> ValueRow(column, spread = true) {
             Nadi2Switch(item.yes(column.id), { onValue(JsonPrimitive(it)) }, Modifier.semantics { contentDescription = column.name }, enabled = canEdit)
         }
-        ColumnType.CHOICE -> ValueRow(column) { ChoiceValue(board, item, column, canEdit, empty, onValue) }
+        ColumnType.CHOICE -> ValueRow(column, spread = true) { ChoiceValue(board, item, column, canEdit, empty, onValue) }
         ColumnType.CHOICES -> ValueRow(column) {
             if (column.choices.isNullOrEmpty()) EditedText(written, column.name, style, save, Modifier.weight(1f), empty, enabled = canEdit) else ChoicesValue(item, column, canEdit, empty, onValue)
         }
-        ColumnType.DATE -> ValueRow(column) { DateValue(item.text(column.id), column, words, canEdit, empty, onValue) }
+        ColumnType.DATE -> ValueRow(column, spread = true) { DateValue(item.text(column.id), column, words, canEdit, empty, onValue) }
         ColumnType.LINKED -> ValueRow(column) {
             val names = links.filter { it.outgoing && it.columnId == column.id }.joinToString(", ") { it.title }
             val open = if (canEdit && column.linkedBoardId != null) Modifier.clickable(onClickLabel = column.name, role = Role.Button, onClick = onPickLinks) else Modifier
@@ -256,7 +285,7 @@ internal fun CalendarDate(board: Board, item: BoardItem, words: BoardWords) {
     val start = item.startsAt ?: return
     if (board.dateColumn?.let { item.text(it.id).isNotBlank() } == true) return
     val day = if (item.allDay) dayOf(start, words.zone)?.toString() ?: start else start
-    ValueRow(BoardColumn("startsAt", stringResource(Res.string.item_date), ColumnType.DATE)) {
+    ValueRow(BoardColumn("startsAt", stringResource(Res.string.item_date), ColumnType.DATE), spread = true) {
         Line(words.date(day), if (Nadi2Theme.isDesktop) Nadi2Theme.type.control else Nadi2Theme.type.body, Nadi2Theme.colors.foreground)
     }
 }

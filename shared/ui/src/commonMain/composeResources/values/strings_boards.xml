@@ -118,6 +118,9 @@
     <string name="columns_delete_text">What the items have in it goes away when you save.</string>
     <string name="columns_add_choice">Add choice</string>
     <string name="columns_choice_name">Choice</string>
+    <string name="columns_choice_menu">Actions for %1$s</string>
+    <string name="columns_choice_before">Move earlier</string>
+    <string name="columns_choice_after">Move later</string>
     <string name="columns_choice_delete">Remove %1$s</string>
     <string name="columns_link_to">Choose a board</string>
     <string name="columns_save">Save</string>
