@@ -73,7 +73,7 @@ Brand: accent `#3DDC97`, ink `#0B0B0F`, New bot colours, the web app's eleven: `
 
 The composer is one solid colour on every device, light and dark: nothing under it shows through, and it has no blur. It has the fill and hairline of the round buttons and of the Search pill under the phone's chat list (`glassFill`, `glassStroke`), and no palette sets its own. A computer's window under 700 wide has the phone's chat list, so it has them too. In dark mode these and the bot's bubble are a little darker than cards, nearer to the page. A pressed round button dims its icon to 60%. The iOS share sheet draws its search field as `searchFill` looks on a dialog, `#3B3B3E` in dark mode, from its own copy of the colours.
 
-The icon in a Mac's menu bar is the logo's line, without its tile, in a rounded square of a hairline (`drawIcon` in the desktop app's `TrayNotifier.kt`). It is 18 points, drawn for screens of one and two pixels a point, and the menu bar colours it. The tray on Windows and Linux has the same icon in the brand's violet, `#6366F1`, which shows on a light and a dark taskbar. Turning `outline` off leaves the line alone, as large as in the web app's Mac version.
+The icon in a Mac's menu bar is the logo's line, without its tile (`drawIcon` in the desktop app's `TrayNotifier.kt`), as large and as heavy as in the current Mac app. It is 18 points, drawn for screens of one and two pixels a point, and the menu bar colours it. The tray on Windows and Linux has the same icon in the brand's violet, `#6366F1`, which shows on a light and a dark taskbar.
 
 ## The computer's light palette
 

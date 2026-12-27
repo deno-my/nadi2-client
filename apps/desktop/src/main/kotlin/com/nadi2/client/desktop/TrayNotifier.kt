@@ -18,13 +18,11 @@ import java.awt.Toolkit
 import java.awt.TrayIcon
 import java.awt.geom.Area
 import java.awt.geom.Path2D
-import java.awt.geom.RoundRectangle2D
 import java.awt.image.BaseMultiResolutionImage
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
 import javax.swing.SwingUtilities
-import kotlin.math.roundToInt
 
 /**
  * Shows chat alerts as system notifications through the desktop's tray: the notification area on
@@ -77,38 +75,26 @@ private val MAC_PIXELS = listOf(ICON_POINTS, ICON_POINTS * 2)
 private val TRAY_PIXELS = listOf(16, 20, 22, 24, 28, 32, 36, 40, 44, 48, 64)
 
 /**
- * The Nadi Bot logo's line, the two loops and the pulse tail, on nothing, [pixels] a side. With
- * [outline] it stands in a rounded square of a hairline and is a little smaller; without, it is as
- * large as the canvas allows. Its weight is the same in both. On macOS only the shape counts: it is
- * a template image, which the menu bar colours (see `main`).
+ * The Nadi Bot logo's line, the two loops and the pulse tail, on nothing, [pixels] a side and as
+ * wide as that allows. On macOS only the shape counts: it is a template image, which the menu bar
+ * colours (see `main`).
  */
-internal fun drawIcon(pixels: Int, color: Color = Color.BLACK, outline: Boolean = true): BufferedImage {
+internal fun drawIcon(pixels: Int, color: Color = Color.BLACK): BufferedImage {
     val point = pixels / ICON_POINTS.toDouble()
     return BufferedImage(pixels, pixels, BufferedImage.TYPE_INT_ARGB).apply {
         val g = createGraphics()
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
         g.color = color
-        if (outline) {
-            // Whole pixels, on the pixel grid, so it is sharp. Where half a point is less than a pixel it is
-            // one pixel, that much fainter, or it would look heavier than the logo.
-            val hairline = (point * HAIRLINE).roundToInt().coerceAtLeast(1).toDouble()
-            g.color = Color(color.red, color.green, color.blue, (255 * (point * HAIRLINE).coerceAtMost(1.0)).roundToInt())
-            val round = OUTLINE_RADIUS * 2 * point
-            g.stroke = BasicStroke(hairline.toFloat())
-            g.draw(RoundRectangle2D.Double(hairline / 2, hairline / 2, pixels - hairline, pixels - hairline, round, round))
-            g.color = color
-        }
-        // The weight goes past the drawn path at its ends, and is the same at both widths.
-        val unit = ((if (outline) LINE_IN_OUTLINE else LINE_ALONE) - LINE_WEIGHT) / (BRAND_WIDTH - BrandLine.WEIGHT) * point
-        val weight = (LINE_WEIGHT * point / unit).toFloat()
+        // The brand files' units are scaled to the canvas, the line's weight with them.
+        val unit = LINE_WIDTH / BRAND_WIDTH * point
         g.translate(pixels / 2.0, BASE * point)
         g.scale(unit, unit)
         g.translate(-BRAND_CENTER_X, -BRAND_BASE)
         val tail = shape(BrandLine.tail)
-        val line = Area(BasicStroke(weight, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND).createStrokedShape(shape(BrandLine.loops)))
+        val line = Area(BasicStroke(BrandLine.WEIGHT, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND).createStrokedShape(shape(BrandLine.loops)))
         line.add(Area(tail))
-        line.add(Area(BasicStroke(weight - BrandLine.WEIGHT + BrandLine.TAIL_EDGE, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND).createStrokedShape(tail)))
+        line.add(Area(BasicStroke(BrandLine.TAIL_EDGE, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND).createStrokedShape(tail)))
         g.fill(line)
         g.dispose()
     }
@@ -125,12 +111,8 @@ private fun shape(nodes: List<PathNode>): Shape = Path2D.Double().apply {
     }
 }
 
-/** In points. The weight and [LINE_ALONE] are the other Nadi Bot Mac app's. */
-private const val LINE_ALONE = 17.8
-private const val LINE_IN_OUTLINE = 15.0
-private const val LINE_WEIGHT = 12 / 9.0
-private const val OUTLINE_RADIUS = 5.0
-private const val HAIRLINE = 0.5
+/** How wide the line is, in points: as in the other Nadi Bot Mac app, which makes it 1.33 points thick. */
+private const val LINE_WIDTH = 17.8
 
 /** Where the line's foot lies, in points from the top: in the middle of a row of pixels on a screen of one pixel a point. */
 private const val BASE = 11.5
