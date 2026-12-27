@@ -155,15 +155,23 @@ private class ColumnsEditing(board: Board) {
         return (moved != draft).also { draft = moved }
     }
 
-    /** Swaps the dragged column with the one it was pulled past the middle of. */
+    /**
+     * Swaps the dragged column with its neighbour once its edge is past the middle of that one. Its own height does not count:
+     * a column with choices is tall and is held at its top.
+     */
     fun settle() {
         val id = dragged ?: return
         val (top, height) = tops[id] ?: return
         val at = draft.columns.indexOfFirst { it.id == id }
-        val middle = top + pulled + height / 2f
-        val before = draft.columns.getOrNull(at - 1)?.let { tops[it.id] }
-        val after = draft.columns.getOrNull(at + 1)?.let { tops[it.id] }
-        if (before != null && middle < before.first + before.second / 2f) step(id, -1) else if (after != null && middle > after.first + after.second / 2f) step(id, 1)
+        val before = draft.columns.getOrNull(at - 1)
+        val after = draft.columns.getOrNull(at + 1)
+        val passed = when {
+            before != null && tops[before.id]?.let { top + pulled < it.first + it.second / 2f } == true && step(id, -1) -> before
+            after != null && tops[after.id]?.let { top + pulled + height > it.first + it.second / 2f } == true && step(id, 1) -> after
+            else -> return
+        }
+        // Both stand elsewhere now; nothing is measured against their old places before they are laid out again.
+        tops -= listOf(id, passed.id)
     }
 
     fun save(model: BoardsViewModel, boardId: String, onDone: () -> Unit) {

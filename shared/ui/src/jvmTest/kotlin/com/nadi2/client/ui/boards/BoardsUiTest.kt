@@ -232,6 +232,34 @@ class BoardsUiTest {
         }
     }
 
+    /** A column with choices is tall, and is held at its top. It moves when it reaches its neighbour, not half its own height later. */
+    @Test
+    fun aColumnWithChoicesMovesAsSoonAsItReachesTheNext() {
+        val server = BoardsServer().shop()
+        boardsApp(server) {
+            pressNamed("More")
+            press("Edit columns")
+            awaits("the grips show") { count(hasContentDescription("Move Status")) > 0 }
+            fun order() = listOf("Status", "Phone").sortedBy { onNodeWithContentDescription("Move $it").fetchSemanticsNode().positionInRoot.y }
+            onNodeWithContentDescription("Move Status").performMouseInput {
+                moveTo(center)
+                press()
+                for (step in 1..9) moveBy(Offset(0f, 4f))
+                release()
+            }
+            waitForIdle()
+            assertEquals(listOf("Phone", "Status"), order())
+            onNodeWithContentDescription("Move Status").performMouseInput {
+                moveTo(center)
+                press()
+                for (step in 1..9) moveBy(Offset(0f, -4f))
+                release()
+            }
+            waitForIdle()
+            assertEquals(listOf("Status", "Phone"), order())
+        }
+    }
+
     @Test
     fun deletingAColumnAsksFirst() {
         val server = BoardsServer().shop()
