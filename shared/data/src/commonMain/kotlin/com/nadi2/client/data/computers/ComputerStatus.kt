@@ -62,7 +62,7 @@ data class ComputerStatus(
 ) {
     val canRestart: Boolean get() = computerId != null && !personsOwn && !controlledByOther && !restartUnavailable && state != ComputerState.STOPPED
 
-    val canRestore: Boolean get() = computerId != null && !personsOwn && !controlledByOther && !restoreBlocked && busyBot == null
+    val canRestore: Boolean get() = computerId != null && !personsOwn && !controlledByOther && !restoreBlocked && busyBot == null && !(state == ComputerState.FAILED && empty)
 
     val canErase: Boolean get() = computerId != null && mayErase && !personsOwn && !controlledByOther
 

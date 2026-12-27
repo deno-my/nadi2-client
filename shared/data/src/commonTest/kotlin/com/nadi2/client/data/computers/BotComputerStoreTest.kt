@@ -344,6 +344,53 @@ class BotComputerStoreTest {
         }
     }
 
+    /** An answer of [status] and [code], after which the computer stands as [then]. */
+    private fun FakeThreadServer.failsLeaving(then: String, status: HttpStatusCode, code: String) {
+        routes["$base/erase"] = {
+            json(base, then)
+            respond("""{"defined":false,"code":"$code","status":${status.value},"message":"No"}""", status, FakeThreadServer.JSON)
+        }
+    }
+
+    @Test
+    fun inUseIsNotSaidOfOneTheServerHadBegunWith() = runTest {
+        val erased = FakeThreadServer(this).also { it.failsLeaving(erasable(saved = false), HttpStatusCode.Conflict, "COMPUTER_BUSY") }
+        with(erasing(erased).state.value) {
+            assertNull(doing)
+            assertNull(failed, "its files are gone")
+        }
+
+        // What it says only shows later, as nothing tells of the end of an erase.
+        for (state in listOf("error", "stopped")) {
+            val server = FakeThreadServer(this).also { it.failsLeaving(erasable(more = blocked), HttpStatusCode.Conflict, "COMPUTER_BUSY") }
+            val store = erasing(server)
+            assertTrue(store.state.value.failed!!.inUse)
+            server.json(base, erasable(state, saved = state == "error"))
+            advanceTimeBy(9_000)
+            assertNull(store.state.value.failed)
+            assertEquals(state == "error", store.state.value.halfErased)
+            assertEquals(1, server.erases())
+        }
+    }
+
+    @Test
+    fun whatBecameOfAnEarlierComputerIsNotClaimed() = runTest {
+        val server = FakeThreadServer(this).also { it.failsLeaving(erasable(id = "c2"), HttpStatusCode.ServiceUnavailable, "SERVICE_UNAVAILABLE") }
+        with(erasing(server).state.value) {
+            assertEquals("c2", status?.computerId)
+            assertNull(doing)
+            assertNull(failed)
+            assertFalse(halfErased)
+        }
+    }
+
+    @Test
+    fun oneThatFailedWithNothingSavedHasNothingToRestore() {
+        val saved = ComputerStatus("a", "c1", state = ComputerState.FAILED)
+        assertTrue(saved.canRestore)
+        assertFalse(saved.copy(empty = true).canRestore)
+    }
+
     @Test
     fun aRefusalOfAnotherKindSaysThatItWasNotErased() = runTest {
         for (state in listOf("running", "error")) {

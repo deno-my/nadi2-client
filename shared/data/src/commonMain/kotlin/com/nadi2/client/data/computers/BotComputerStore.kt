@@ -246,7 +246,8 @@ class BotComputerStore(
             }
             unread = 0
             take(now)
-            if (now.computerId != before.computerId) return failed.takeIf { !lost }
+            // What became of the one before is known only where the server refused, for this very reason or another.
+            if (now.computerId != before.computerId) return failed.takeIf { refused || code == "CONFLICT" }
             if (now.state == ComputerState.FAILED) {
                 // It stood so before, and the server says it did not begin.
                 if (refused && before.state == ComputerState.FAILED) {
@@ -255,9 +256,12 @@ class BotComputerStore(
                 }
                 return null
             }
-            if (busy || code == "CONFLICT" && now.controlledByOther) return failed.copy(inUse = true)
             if (refused) return failed
-            if (now.state == ComputerState.STARTING || now.state == ComputerState.RUNNING && now.restoreBlocked && now.busyBot == null) {
+            val underWay = now.state == ComputerState.STARTING || now.state == ComputerState.RUNNING && now.restoreBlocked && now.busyBot == null
+            // "In use" can, rarely, also come after the server began. Then its files are gone.
+            val inUse = busy || code == "CONFLICT" && now.controlledByOther
+            if (inUse && (underWay || !now.empty || before.empty)) return failed.copy(inUse = true)
+            if (underWay) {
                 started = started || now.state == ComputerState.STARTING && before.state != ComputerState.STARTING
                 same = 0
             } else {
@@ -326,7 +330,10 @@ class BotComputerStore(
         // It runs or rests again, so an erase that was asked for before has nothing more to say.
         val settled = status.computerId != erasing || status.state != ComputerState.FAILED && status.state != ComputerState.STARTING && !status.restoreBlocked
         if (settled && had.doing != ComputerAction.ERASE) erasing = null
-        mutableState.update { it.copy(status = status, unreachable = false, halfErased = erasing != null && status.state == ComputerState.FAILED) }
+        val halfErased = erasing != null && status.state == ComputerState.FAILED
+        // "In use, so it was not erased" is not true of one that the server had begun with after all.
+        val untrue = had.doing == null && had.failed?.inUse == true && (halfErased || status.empty && had.status?.empty == false)
+        mutableState.update { it.copy(status = status, unreachable = false, halfErased = halfErased, failed = it.failed.takeUnless { untrue }) }
         // Control ended elsewhere: it ran out, the bot has it again, or another screen took it.
         if (had.lease != null && had.doing == null && (status.state != ComputerState.RUNNING || !status.personInControl || status.controlledByOther)) controlEnded()
         if (!status.showsScreen) dropScreen()
