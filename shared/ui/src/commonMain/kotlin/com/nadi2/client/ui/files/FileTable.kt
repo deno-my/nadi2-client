@@ -234,7 +234,7 @@ private fun TableRow(cells: List<String>, number: Int?, shown: IntRange, place: 
                     drawContent()
                     // The cells go under the numbers here.
                     if (place.scroll.offset > 0f) Nadi2Layout.hairline.toPx().let { line -> drawRect(colors.border, Offset(size.width - line, 0f), Size(line, size.height)) }
-                }.padding(horizontal = Nadi2Spacing.md, vertical = Nadi2Spacing.sm),
+                }.padding(horizontal = Nadi2Spacing.md, vertical = Nadi2Spacing.sm).padding(top = if (number == null) 0.dp else Nadi2Layout.hairline),
                 contentAlignment = Alignment.TopEnd,
             ) { Text(number?.toString().orEmpty(), color = colors.mutedForeground, style = cellStyle(), maxLines = 1, softWrap = false) }
         }
@@ -251,9 +251,11 @@ private fun TableRow(cells: List<String>, number: Int?, shown: IntRange, place: 
             modifier = Modifier.weight(1f).clipToBounds(),
         ) { measurables, constraints ->
             val side = Nadi2Spacing.md.roundToPx()
-            val above = Nadi2Spacing.sm.roundToPx()
+            // The line between two rows takes its own room.
+            val line = if (number == null) 0 else Nadi2Layout.hairline.roundToPx()
+            val above = Nadi2Spacing.sm.roundToPx() + line
             val texts = measurables.mapIndexed { i, text -> text.measure(Constraints(maxWidth = (place.columns[drawn[i]] - side * 2).coerceAtLeast(0))) }
-            layout(constraints.maxWidth, (texts.maxOfOrNull { it.height } ?: 0) + above * 2) {
+            layout(constraints.maxWidth, (texts.maxOfOrNull { it.height } ?: 0) + above * 2 - line) {
                 val from = place.scroll.offset.toInt()
                 texts.forEachIndexed { i, text ->
                     val column = drawn[i]

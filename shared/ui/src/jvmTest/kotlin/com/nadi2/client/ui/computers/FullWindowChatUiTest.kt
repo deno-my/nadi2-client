@@ -133,6 +133,7 @@ internal class FullWindowChatUiTest : BotComputerTest() {
             press("Show chat")
             waitFor("Hide chat")
             assertTrue(shows("screen to use"))
+            assertFalse(shows("Take control"), "the card in the chat does not offer what the person has")
             assertEquals(1, server.sentTo("$base/takeover").size)
             assertEquals(0, server.sentTo("$base/release").size, "control stays where it is")
             press("I’m done")

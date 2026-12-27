@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -230,7 +231,9 @@ internal fun ComputerCard(part: MessagePart.Computer, message: ChatMessage, botI
             val bot = LocalChatPlace.current?.row?.takeIf { it.id == botId }
             val desktop = Nadi2Theme.isDesktop
             if (bot != null && computers != null && computers.available && computers.canControl && computers.live) {
-                CardButton(stringResource(Res.string.botpc_take), ButtonVariant.PRIMARY, enabled = !work.busy) { computers.show(bot, control = true, overWindow = desktop) }
+                // The chat can stand beside the computer the person already controls.
+                val controls = computers.open?.id == bot.id && computers.of(bot).state.collectAsState().value.controls
+                if (!controls) CardButton(stringResource(Res.string.botpc_take), ButtonVariant.PRIMARY, enabled = !work.busy) { computers.show(bot, control = true, overWindow = desktop) }
             } else cards.onOpenWeb?.let { open -> CardButton(stringResource(Res.string.computer_control), ButtonVariant.PRIMARY, enabled = !work.busy) { open(botId) } }
             CardButton(stringResource(Res.string.computer_answer_done), ButtonVariant.OUTLINE, enabled = !work.busy) { cards.answerComputer(message, botId, skipped = false) }
             CardButton(stringResource(Res.string.computer_answer_skip), ButtonVariant.OUTLINE, enabled = !work.busy) { cards.answerComputer(message, botId, skipped = true) }
