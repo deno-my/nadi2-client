@@ -167,7 +167,7 @@ fun ChatRowItem(
                     Box(Modifier.height(with(LocalDensity.current) { nameStyle.lineHeight.toDp() }).wrapContentHeight(unbounded = true)) { hoverAction() }
                 } else if (time.isNotEmpty() && !compact) {
                     Spacer(Modifier.width(Nadi2Spacing.sm))
-                    Text(time, color = colors.faintForeground, style = timeStyle, maxLines = 1, softWrap = false)
+                    Text(time, color = if (selected || menuOpen) colors.sidebarAccentFaint else colors.faintForeground, style = timeStyle, maxLines = 1, softWrap = false)
                 }
                 if (showUnread) {
                     Spacer(Modifier.width(Nadi2Spacing.sm))

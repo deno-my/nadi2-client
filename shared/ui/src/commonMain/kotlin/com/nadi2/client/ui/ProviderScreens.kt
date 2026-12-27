@@ -551,7 +551,7 @@ private fun SignInStep(number: Int, state: SignInStepState, title: String, note:
     val desktop = Nadi2Theme.isDesktop
     val mark = if (desktop) 22.dp else 26.dp
     val (fill, ink) = when (state) {
-        SignInStepState.DONE -> colors.success to Color.White
+        SignInStepState.DONE -> colors.successFill to Color.White
         SignInStepState.NOW -> colors.primary to colors.primaryForeground
         else -> colors.secondary to colors.mutedForeground
     }
@@ -586,7 +586,7 @@ private fun ColumnScope.SignInDone(viewModel: ProvidersViewModel, connection: Pr
         Box(Modifier.padding(bottom = 12.dp)) {
             ProviderTile(provider, connection?.providerName ?: provider, 72.dp)
             Box(
-                Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(28.dp).clip(CircleShape).background(if (desktop) colors.background else colors.dialog).padding(3.dp).clip(CircleShape).background(colors.success),
+                Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(28.dp).clip(CircleShape).background(if (desktop) colors.background else colors.dialog).padding(3.dp).clip(CircleShape).background(colors.successFill),
                 contentAlignment = Alignment.Center,
             ) { Nadi2Icon(Nadi2Icons.Check, 14.dp, Color.White) }
         }

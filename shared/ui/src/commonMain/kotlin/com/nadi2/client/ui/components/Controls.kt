@@ -63,7 +63,7 @@ fun Nadi2Switch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: 
     val colors = Nadi2Theme.colors
     val dimens = Nadi2Theme.dimens
     val inset = 2.dp
-    val track by animateColorAsState(if (checked) colors.success else colors.input, tween(Nadi2Motion.COLOR_MS))
+    val track by animateColorAsState(if (checked) colors.successFill else colors.input, tween(Nadi2Motion.COLOR_MS))
     val travel = dimens.switchWidth - dimens.switchThumb - inset * 2
     val x by animateDpAsState(if (checked) travel else 0.dp, tween(Nadi2Motion.PANEL_MS))
     Box(

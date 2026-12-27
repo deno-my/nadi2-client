@@ -207,6 +207,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - The model button in the message box shows the logo of what the model runs on, the same one as in the model picker, and changes with the model. A model with no logo keeps the chip. A Space's default model and an organization's models show theirs too.
+- Quiet grey text, such as times and hints, is easier to read in light and dark. So are the words on a tint of their own colour (a plan's status, "Live", credit that runs low), red text, and the time on the open chat in the list. The red of the marks on a picture is a little deeper, so their numbers read, also in the picture that is sent.
 - Your messages are easier to read in every bot's colour. On green, orange, cyan, yellow and grey the text is now near-black, and violet, blue and pink are a little deeper under white text. Red buttons are a little deeper too, and the words on a swiped chat are dark where white was too faint.
 - On a computer in light mode, the page and the chat list are a soft grey, and a bot's messages and the search field are white. The open chat stands out more in the list.
 - On a computer, the chat list is larger: bigger avatars, names and rows, bigger pinned chats and a taller search field. Compact rows and the phone keep their sizes.

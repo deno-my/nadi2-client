@@ -97,9 +97,9 @@ class BubbleColorsTest {
             assertTrue(contrastRatio(colors.primary, colors.primaryForeground) >= 4.5)
             assertTrue(contrastRatio(colors.link, colors.background) >= 4.5)
             // A tick, not words.
-            assertTrue(contrastRatio(colors.success, Color.White) >= 3)
+            assertTrue(contrastRatio(colors.successFill, Color.White) >= 3)
             // What a chat's row shows when it is swiped.
-            for (fill in listOf(colors.success, colors.unread) + listOf("#F5A03C", "#6A6BF5", "#7C818A").map(::tokenColor)) assertTrue(contrastRatio(fill, inkOn(fill)) >= 4.5, "$fill")
+            for (fill in listOf(colors.successFill, colors.unread, colors.destructive, colors.mutedForeground) + listOf("#F5A03C", "#6A6BF5", "#7C818A").map(::tokenColor)) assertTrue(contrastRatio(fill, inkOn(fill)) >= 4.5, "$fill")
         }
     }
 

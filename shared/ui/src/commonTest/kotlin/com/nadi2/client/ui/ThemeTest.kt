@@ -3,6 +3,7 @@ package com.nadi2.client.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.ui.chat.MarkRed
 import com.nadi2.client.ui.theme.DarkColors
 import com.nadi2.client.ui.theme.DesktopDarkColors
 import com.nadi2.client.ui.theme.DesktopLightColors
@@ -76,18 +77,61 @@ class ThemeTest {
             assertTrue(contrastRatio(it, page) > 1.03, "$it is lost on the page")
         }
         assertTrue(contrastRatio(DesktopLightColors.sidebarHover, page) < contrastRatio(DesktopLightColors.sidebarAccent, page))
-        // Text keeps its contrast: body over 13:1, secondary over 5:1, faint over 3.5:1.
+        // Text keeps its contrast: body over 13:1, secondary over 5:1.
         assertTrue(contrastRatio(DesktopLightColors.foreground, page) > 13)
         assertTrue(contrastRatio(DesktopLightColors.mutedForeground, page) > 5)
-        assertTrue(contrastRatio(DesktopLightColors.faintForeground, page) > 3.5)
         assertTrue(contrastRatio(DesktopLightColors.foreground, DesktopLightColors.muted) > 12)
         // And on the selected row, where the time, the last message and "Working…" stand.
         val selected = DesktopLightColors.sidebarAccent
         assertTrue(contrastRatio(DesktopLightColors.mutedForeground, selected) > 4.5)
         assertTrue(contrastRatio(DesktopLightColors.statusWorking, selected) > 4.5)
-        assertTrue(contrastRatio(DesktopLightColors.faintForeground, selected) > 3.3)
         for (dot in listOf(DesktopLightColors.workingDot, DesktopLightColors.unread)) assertTrue(contrastRatio(dot, selected) > 3, "$dot on the selected row")
     }
+
+    /** What words stand on straight: the page, cards, a bot's bubble, dialogs, the message box and a row under the pointer. */
+    private fun Nadi2Colors.surfaces(): List<Color> = listOf(background, card, muted, botBubble, dialog, popover, composerFill, sidebarHover.compositeOver(background))
+
+    private fun Nadi2Colors.selectedRow(): Color = sidebarAccent.compositeOver(background)
+
+    @Test
+    fun faintWordsReadAndStayQuieterThanMutedOnes() {
+        for ((name, colors) in palettes) {
+            // On a phone no pointer is over a row, and its fill there is the pressed one.
+            val surfaces = if (name.startsWith("computer")) colors.surfaces() else colors.surfaces().dropLast(1)
+            for (surface in surfaces) {
+                val faint = contrastRatio(colors.faintForeground, surface)
+                assertTrue(faint >= 4.5, "$name: $faint on $surface")
+                assertTrue(contrastRatio(colors.mutedForeground, surface) >= faint * 1.25, "$name: as strong as muted on $surface")
+            }
+            // The time on the open chat's row, beside the last message.
+            val time = contrastRatio(colors.sidebarAccentFaint, colors.selectedRow())
+            assertTrue(time >= 4.5, "$name: $time on the open chat's row")
+            assertTrue(contrastRatio(colors.mutedForeground, colors.selectedRow()) >= time * 1.1, "$name: as strong as muted on the open chat's row")
+        }
+        // Only a computer's light row is too dark for the faint grey itself.
+        assertEquals(listOf("computer, light"), palettes.filterValues { it.sidebarAccentFaint != it.faintForeground }.keys.toList())
+    }
+
+    /** With the lightest and the strongest tint each is drawn on. */
+    @Test
+    fun statusWordsReadOnATintOfTheirOwn() {
+        for ((name, colors) in palettes) for ((ink, tints) in listOf(colors.destructive to listOf(0.1f, 0.12f), colors.warning to listOf(0.1f, 0.13f), colors.success to listOf(0.12f, 0.14f))) {
+            for (surface in listOf(colors.background, colors.card, colors.botBubble, colors.dialog, colors.popover)) for (tint in tints) {
+                val contrast = contrastRatio(ink, ink.copy(alpha = tint).compositeOver(surface))
+                assertTrue(contrast >= 4.5, "$name: $contrast for $ink at $tint on $surface")
+            }
+            assertTrue(contrastRatio(ink, colors.selectedRow()) >= 4.5, "$name: $ink on the open chat's row")
+        }
+        // A plain tag is grey on the grey of a button.
+        for ((name, colors) in palettes) for (surface in listOf(colors.background, colors.card)) assertTrue(contrastRatio(colors.mutedForeground, colors.secondary.compositeOver(surface)) >= 4.5, name)
+    }
+
+    @Test
+    fun theNumberOnAPictureMarkReads() {
+        assertTrue(contrastRatio(MarkRed, Color.White) >= 4.5)
+    }
+
+    private val palettes = mapOf("phone, light" to LightColors, "phone, dark" to DarkColors, "computer, light" to DesktopLightColors, "computer, dark" to DesktopDarkColors)
 
     @Test
     fun darkOutlinesAreAsVisibleAsLightOnes() {

@@ -140,7 +140,7 @@ internal fun ProviderField(
     val hidden = secret && !shown
     FieldBox(modifier, focused, failed, enabled) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (empty && placeholder.isNotEmpty()) Text(placeholder, color = colors.faintForeground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (empty && placeholder.isNotEmpty()) Text(placeholder, color = if (desktop) colors.faintForeground else colors.mutedForeground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val input = Modifier.fillMaxWidth().focusRequester(focus).semantics {
                 contentDescription = label
                 if (hidden) {

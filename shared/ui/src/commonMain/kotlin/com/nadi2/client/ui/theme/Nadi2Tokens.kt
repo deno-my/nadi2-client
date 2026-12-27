@@ -40,7 +40,7 @@ data class Nadi2Colors(
     /** Tracks and inset tiles. */
     val muted: Color,
     val mutedForeground: Color,
-    /** Tertiary text: placeholders, timestamps. */
+    /** Tertiary text: placeholders, timestamps. Quieter than [mutedForeground], and still 4.5:1 on the page, a card and a row under the pointer. */
     val faintForeground: Color,
     /** Hover, pressed and the highlighted menu item. */
     val accent: Color,
@@ -73,7 +73,10 @@ data class Nadi2Colors(
     val link: Color,
     /** The fill of the lit menu row on a computer, under white words. */
     val menuHighlight: Color,
+    /** What went well, as words and icons, also on a tint of itself. */
     val success: Color,
+    /** Behind a white thumb or tick, where [success] is too light in dark mode. */
+    val successFill: Color,
     val warning: Color,
     /** "Working…" in the chat list, a running step, and the "Writing" sparkle. */
     val statusWorking: Color,
@@ -97,6 +100,8 @@ data class Nadi2Colors(
     val composerStroke: Color = glassStroke,
     /** A search field on the page: [secondary] on a phone, [accent] on a computer in dark mode, white in light. */
     val searchFill: Color = secondary,
+    /** [faintForeground] on the selected row, whose fill on a computer in light mode is too dark for it. */
+    val sidebarAccentFaint: Color = faintForeground,
 )
 
 val LightColors = Nadi2Colors(
@@ -117,11 +122,11 @@ val LightColors = Nadi2Colors(
     chatUser = tokenColor("#EBEDF1"),
     chatUserForeground = tokenColor("#26282C"),
     muted = tokenColor("#F1F1F3"),
-    mutedForeground = tokenColor("#5C616A"),
-    faintForeground = tokenColor("#7C818A"),
+    mutedForeground = tokenColor("#555A63"),
+    faintForeground = tokenColor("#676C75"),
     accent = tokenColor("#78788029"),
     accentForeground = tokenColor("#26282C"),
-    destructive = tokenColor("#CE2C31"),
+    destructive = tokenColor("#B51721"),
     destructiveFill = tokenColor("#D93A40"),
     destructiveForeground = tokenColor("#FFFFFF"),
     border = tokenColor("#14141414"),
@@ -139,8 +144,9 @@ val LightColors = Nadi2Colors(
     cardOutline = tokenColor("#14141414"),
     link = tokenColor("#0C64C1"),
     menuHighlight = tokenColor("#0C64C1"),
-    success = tokenColor("#007041"),
-    warning = tokenColor("#885A07"),
+    success = tokenColor("#006A3C"),
+    successFill = tokenColor("#007041"),
+    warning = tokenColor("#7F5303"),
     statusWorking = tokenColor("#0C64C1"),
     unread = tokenColor("#006CEB"),
     workingDot = tokenColor("#3FA266"),
@@ -171,7 +177,7 @@ val DarkColors = Nadi2Colors(
     chatUserForeground = tokenColor("#FFFFFF"),
     muted = tokenColor("#222326"),
     mutedForeground = tokenColor("#A4A8B0"),
-    faintForeground = tokenColor("#7C808A"),
+    faintForeground = tokenColor("#8E939D"),
     accent = tokenColor("#78788052"),
     accentForeground = tokenColor("#E3E5E8"),
     destructive = tokenColor("#FF9592"),
@@ -192,7 +198,8 @@ val DarkColors = Nadi2Colors(
     cardOutline = tokenColor("#FCFCFC14"),
     link = tokenColor("#459FFE"),
     menuHighlight = tokenColor("#0C64C1"),
-    success = tokenColor("#3FA266"),
+    success = tokenColor("#4BAD70"),
+    successFill = tokenColor("#3FA266"),
     warning = tokenColor("#DB941E"),
     statusWorking = tokenColor("#459FFE"),
     unread = tokenColor("#006CEB"),
@@ -214,10 +221,11 @@ val DesktopLightColors = LightColors.copy(
     background = tokenColor("#F3F3F5"),
     card = tokenColor("#E9E9EC"),
     muted = tokenColor("#E9E9EC"),
-    mutedForeground = tokenColor("#595E67"),
-    faintForeground = tokenColor("#6F747D"),
+    mutedForeground = tokenColor("#52575F"),
+    faintForeground = tokenColor("#646972"),
     chatUser = tokenColor("#DFE1E7"),
     sidebarAccent = tokenColor("#DADADB"),
+    sidebarAccentFaint = tokenColor("#5B6069"),
     sidebarHover = tokenColor("#E8E8EA"),
     rail = tokenColor("#E5E5E8"),
     railAccent = tokenColor("#D9D9DC"),

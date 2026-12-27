@@ -280,7 +280,7 @@ fun OpenWorkListContent(viewModel: OpenWorkViewModel, nav: OpenWorkNav, botName:
                         val leading = if (item.status == ItemStatus.PARKED) {
                             SwipeAction(reopen, Nadi2Icons.Undo2, colors.mutedForeground) { viewModel.setStatus(item.id, ItemStatus.OPEN) }
                         } else {
-                            SwipeAction(done, Nadi2Icons.Check, colors.success) { viewModel.setStatus(item.id, ItemStatus.DONE) }
+                            SwipeAction(done, Nadi2Icons.Check, colors.successFill) { viewModel.setStatus(item.id, ItemStatus.DONE) }
                         }
                         val trailing = listOf(SwipeAction(remove, Nadi2Icons.Trash2, colors.destructive) { viewModel.remove(item.id) })
                         SwipeRow(key = item.id, openSwipe = openSwipe, leading = leading, trailing = trailing) {

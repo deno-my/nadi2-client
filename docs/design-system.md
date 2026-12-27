@@ -22,7 +22,7 @@ Touch: body 17/22, rows 52 tall with 52 avatars, 44-point targets, 51×31 switch
 
 The design tokens have a phone palette and a Mac palette. The apps start from one set for both, in light and dark; the computer then swaps in a grey window (below). Each token takes the phone's value unless the Mac's reads better on both:
 
-- **Text is a soft near-black**, not black: foreground `#26282C` on light and a soft near-white `#E3E5E8` on dark. The greys come from the Mac: muted foreground `#5C616A` / `#A4A8B0` and faint `#7C818A` / `#7C808A`. They are solid colours with more contrast than the phone's translucent labels, and the same on every background.
+- **Text is a soft near-black**, not black: foreground `#26282C` on light and a soft near-white `#E3E5E8` on dark. The quieter greys are muted foreground `#555A63` / `#A4A8B0` and faint `#676C75` / `#8E939D`. They are solid colours, the same on every background. Faint has 4.5:1 on the page, cards, bubbles, dialogs and the open chat's row, and muted has about 1.3 times the contrast of faint, so the two stay apart. A placeholder on a `secondary` or `accent` fill takes muted.
 - **Primary fills stay strong**: `#111214` on light, `#F2F3F5` on dark, as on the Mac.
 - **The page is off-white**, `#FAFAFB`, and `#17181A` on dark; a computer's light page is greyer (below). The light selected-row fill is the text colour at 6%, which still shows on it.
 - **Fills, separators, fields and status colours come from the phone**: secondary, accent, input, overlay, the system blues, greens and reds.
@@ -41,10 +41,10 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | secondary | `#7676801F` | `#7676803D` |
 | chat user (groups) / text | `#EBEDF1` / `#26282C` | `#5C5C5C` / `#FFFFFF` |
 | muted | `#F1F1F3` | `#222326` |
-| muted foreground | `#5C616A` | `#A4A8B0` |
-| faint foreground | `#7C818A` | `#7C808A` |
+| muted foreground | `#555A63` | `#A4A8B0` |
+| faint foreground | `#676C75` | `#8E939D` |
 | accent | `#78788029` | `#78788052` |
-| destructive (text) / fill | `#CE2C31` / `#D93A40` | `#FF9592` / `#D93A40` |
+| destructive (text) / fill | `#B51721` / `#D93A40` | `#FF9592` / `#D93A40` |
 | border | `#14141414` | `#FCFCFC14` |
 | input | `#3C3C434A` | `#54545899` |
 | ring | `#6C6C70` | `#3B82F6` |
@@ -54,12 +54,14 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | card outline (computer groups) | `#14141414` | `#FCFCFC14` |
 | link, working status | `#0C64C1` | `#459FFE` |
 | menu highlight (computer) | `#0C64C1` | `#0C64C1` |
-| success | `#007041` | `#3FA266` |
-| warning | `#885A07` | `#DB941E` |
+| success (text) / fill | `#006A3C` / `#007041` | `#4BAD70` / `#3FA266` |
+| warning | `#7F5303` | `#DB941E` |
 | unread dot | `#006CEB` | `#006CEB` |
 | working dot | `#3FA266` | `#3FA266` |
 | overlay | `rgba(0,0,0,0.19)` | `rgba(0,0,0,0.28)` |
 | page tile / edge / line | `#ECECEE` / `#DADADD` / `#A1A1A6` | `#343434` / `#414141` / `#626262` |
+
+Status words (`success`, `warning`, `destructive`) stand on the page or on a tint of themselves of at most 14% (12% for red), and have 4.5:1 on both in every palette; a test holds them to it. A white thumb or tick stands on `successFill` or `destructiveFill`. The marks on a picture are one red in both themes, `MarkRed` `#E91D19`, on the screen and in the picture that is sent, and their white numbers have 4.5:1.
 
 Brand: accent `#3DDC97`, ink `#0B0B0F`, New bot colours, the web app's eleven: `#FFFFFF #A97EFE #00C972 #FF781C #1CC3B0 #2A92FE #FFAF38 #A27952 #FF3E51 #FF5EB1 #94A3B8`. The server stores these values; the apps draw every bot colour calmer (`softBotColor`): the same hue with 83% of its strength and a little darker, so violet `#A97EFE` shows as `#8F6FD6`. White stays white.
 
@@ -73,11 +75,11 @@ On a computer (`Nadi2FormFactor.DESKTOP`) `Nadi2Theme` uses `DesktopLightColors`
 | rail (the window) | `#E5E5E8` | `#0F0F0F` |
 | rail accent (the chosen icon) | `#D9D9DC` | `#2B2B2E` |
 | card, muted | `#E9E9EC` | `#222326` |
-| muted foreground / faint foreground | `#595E67` / `#6F747D` | `#A4A8B0` / `#7C808A` |
+| muted foreground / faint foreground | `#52575F` / `#646972` | `#A4A8B0` / `#8E939D` |
 | working status / dot | `#0A5AB0` / `#2F8A54` | `#459FFE` / `#3FA266` |
 | pane divider | `#DEDEE0` | `#262628` |
 | card outline (settings and bot profile groups, and the lines between their rows) | `#E2E2E4` | `#2C2C2E` |
-| sidebar accent (selected row) | `#DADADB` | `#2B2B2E` |
+| sidebar accent (selected row) / the time on it | `#DADADB` / `#5B6069` | `#2B2B2E` / `#8E939D` |
 | sidebar hover | `#E8E8EA` | `#232325` |
 | chat user (groups) | `#DFE1E7` | `#5C5C5C` |
 | page tile | `#E3E3E6` | `#343434` |

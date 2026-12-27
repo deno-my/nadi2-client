@@ -524,9 +524,9 @@ private struct VoiceCardView: View {
 private enum Paint {
     static let widget = pair(0xFFFFFF, 0x1E1E1E)
     static let ink = pair(0x26282C, 0xE3E5E8)
-    static let muted = pair(0x5C616A, 0xA4A8B0)
-    static let success = pair(0x007041, 0x3FA266)
-    static let warning = pair(0x885A07, 0xDB941E)
+    static let muted = pair(0x555A63, 0xA4A8B0)
+    static let success = pair(0x006A3C, 0x4BAD70)
+    static let warning = pair(0x7F5303, 0xDB941E)
     static let link = pair(0x0C64C1, 0x459FFE)
     static let unread = pair(0x006CEB, 0x006CEB)
     static let dot = pair(0x3FA266, 0x3FA266)
