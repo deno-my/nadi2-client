@@ -17,8 +17,7 @@ data class ColumnsDraft(val before: List<BoardColumn>, val nameId: String?, val 
 
     fun add(name: String, type: ColumnType = ColumnType.TEXT): ColumnsDraft {
         if (!canAdd) return this
-        val taken = columns.map { it.id } + before.map { it.id }
-        return copy(columns = columns + BoardColumn(freshId(name.ifBlank { "column" }, taken), name.take(MAX_NAME), type, choices = emptyList<BoardChoice>().takeIf { type.hasChoices }))
+        return copy(columns = columns + BoardColumn(freshId(name.ifBlank { "column" }, columns.map { it.id }), name.take(MAX_NAME), type, choices = emptyList<BoardChoice>().takeIf { type.hasChoices }))
     }
 
     fun rename(id: String, name: String) = change(id) { it.copy(name = name.take(MAX_NAME)) }
@@ -47,9 +46,7 @@ data class ColumnsDraft(val before: List<BoardColumn>, val nameId: String?, val 
     fun addChoice(id: String, label: String) = change(id) { column ->
         val choices = column.choices.orEmpty()
         if (choices.size >= MAX_CHOICES) return@change column
-        // The id of a choice that was taken away is not used again: items may still have it.
-        val taken = choices.map { it.id } + before.firstOrNull { it.id == id }?.choices.orEmpty().map { it.id }
-        column.copy(choices = choices + BoardChoice(freshId(label.ifBlank { "choice" }, taken), label.take(MAX_NAME)))
+        column.copy(choices = choices + BoardChoice(freshId(label.ifBlank { "choice" }, choices.map { it.id }), label.take(MAX_NAME)))
     }
 
     fun renameChoice(id: String, choiceId: String, label: String) = change(id) { column ->
@@ -91,19 +88,22 @@ data class ColumnsDraft(val before: List<BoardColumn>, val nameId: String?, val 
         const val MAX_COLUMNS = 60
         const val MAX_CHOICES = 50
         const val MAX_NAME = 80
+        private const val ID_END = 6
+        private val ID_LETTERS = ('a'..'z') + ('0'..'9')
 
         fun of(board: Board): ColumnsDraft {
             val name = board.nameColumn
             return ColumnsDraft(board.columns, name?.id, listOfNotNull(name) + board.columns.filter { it != name })
         }
 
-        /** An id like `next_step` for [name] that is not among [taken]. */
+        /**
+         * An id like `next_step_k3v9qa` for [name] that is not among [taken]. Its end is random: the server keeps what items had
+         * in a column after it is deleted, so a later one with the same id would show it.
+         */
         internal fun freshId(name: String, taken: Collection<String>): String {
             val words = name.lowercase().map { if (it in 'a'..'z' || it in '0'..'9') it else '_' }.joinToString("").split('_').filter { it.isNotEmpty() }.joinToString("_")
             val base = words.take(60).trim('_').ifEmpty { "column" }
-            // Names of the item's own calendar dates, which the server does not take as a column's.
-            val held = taken + setOf("startsAt", "endsAt", "allDay")
-            return if (base !in held) base else generateSequence(2) { it + 1 }.map { "${base}_$it" }.first { it !in held }
+            return generateSequence { base + "_" + List(ID_END) { ID_LETTERS.random() }.joinToString("") }.first { it !in taken }
         }
     }
 }

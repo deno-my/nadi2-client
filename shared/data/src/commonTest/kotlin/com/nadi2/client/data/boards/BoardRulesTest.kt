@@ -176,13 +176,23 @@ class ColumnsDraftTest {
         assertEquals("name", later.columns.first().id)
     }
 
+    /** The server keeps what items had in a column that was deleted, and under a choice. The app cannot see it, so no id comes twice. */
     @Test
-    fun anAddedColumnNeverTakesAnIdItemsMayHaveValuesUnder() {
-        val again = draft.remove("next").add("Next", ColumnType.TEXT)
-        assertNotEquals("next", again.columns.last().id)
-        assertEquals("next_2", again.columns.last().id)
-        assertEquals("column", draft.add("价格").columns.last().id)
-        assertEquals("lead_2", draft.removeChoice("status", "lead").addChoice("status", "Lead").columns[1].choices!!.last().id)
+    fun anAddedColumnOrChoiceNeverTakesAnIdItemsMayHaveValuesUnder() {
+        val first = draft.add("", ColumnType.DATE)
+        val saved = ColumnsDraft.of(CUSTOMERS.copy(columns = first.remove(first.columns.last().id).toSave()))
+        assertNotEquals(first.columns.last().id, saved.add("", ColumnType.TEXT).columns.last().id)
+        val choice = draft.addChoice("status", "")
+        val gone = choice.columns[1].choices!!.last().id
+        val without = ColumnsDraft.of(CUSTOMERS.copy(columns = choice.removeChoice("status", gone).columns))
+        assertNotEquals(gone, without.addChoice("status", "").columns[1].choices!!.last().id)
+    }
+
+    @Test
+    fun anAddedColumnsIdIsReadableAndFits() {
+        assertTrue(Regex("next_step_[a-z0-9]{6}").matches(draft.add("Next step!").columns.last().id))
+        assertTrue(Regex("column_[a-z0-9]{6}").matches(draft.add("价格").columns.last().id))
+        assertTrue(draft.add("a".repeat(80)).columns.last().id.length <= 80)
     }
 
     @Test
