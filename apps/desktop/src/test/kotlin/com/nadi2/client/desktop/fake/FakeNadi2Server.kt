@@ -120,6 +120,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         organization.reset()
         pages.reset()
         thread = null
+        peerHistory = null
         unreadAfterSeq = null
         sideChats = "[]"
         today = false

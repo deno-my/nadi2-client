@@ -572,6 +572,20 @@ fun main(args: Array<String>) {
             if (!phone) for ((screen, chat) in listOf("full-list" to LIST_CHAT, "full-list-rich" to LIST_RICH_CHAT)) add(
                 Shot(screen, device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = chat.json() }, {}, window = LAPTOP_WINDOW) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
             )
+            add(
+                Shot("model-logo", device, dark, { loaded() && server.threadsServed.get() > 0 }, {
+                    server.fullList()
+                    server.thread = LIST_CHAT.json()
+                    server.bots.computeIfPresent(FakeBots.TRAVEL) { _, bot -> bot.copy(modelProvider = "deepseek", modelId = "deepseek-v4") }
+                }, {}, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
+            )
+            add(
+                Shot("two-bots", device, dark, { loaded() && server.threadsServed.get() > 0 }, {
+                    server.fullList()
+                    server.thread = TWO_BOTS_CHAT.json()
+                    server.peerHistory = TWO_BOTS_HISTORY
+                }, { it.pressNamed("Messaged Researcher") }, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
+            )
             for ((name, bot) in OWN_BUBBLE_BOTS) add(
                 Shot("own-bubble-$name", device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = ownBubbles(bot).json() }, {}, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = bot)) },
             )

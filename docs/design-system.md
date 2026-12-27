@@ -67,7 +67,7 @@ Brand: accent `#3DDC97`, ink `#0B0B0F`, New bot colours, the web app's eleven: `
 
 ## The computer's palette
 
-On a computer (`Nadi2FormFactor.DESKTOP`) `Nadi2Theme` uses `DesktopLightColors` and `DesktopDarkColors`: the set above with these changes, measured from screens we like. In light mode the page is a soft grey and what is read or typed in stands on it in white: the bot's bubble, the search field and the composer, with no outline round the bubble. Dialogs, menus and popovers are white too, so a search field in one takes `accent` (`searchFillInDialog`). The fills, outlines and quieter greys are a step darker than the phone's, to show as well on the darker page and on the selected row.
+On a computer (`Nadi2FormFactor.DESKTOP`) `Nadi2Theme` uses `DesktopLightColors` and `DesktopDarkColors`: the set above with these changes, measured from screens we like. In light mode the page is a soft grey and what is read or typed in stands on it in white: the bot's bubble, a bubble between two bots (`peerBubble`), a file's card (`fileCard`), the search field and the composer, with no outline round the bubbles. Inside a bubble between two bots a card has the page's colour, so it stands out from the white. Dialogs, menus and popovers are white too, so a search field in one takes `accent` (`searchFillInDialog`). The fills, outlines and quieter greys are a step darker than the phone's, to show as well on the darker page and on the selected row.
 
 | Token | Light | Dark |
 | --- | --- | --- |
@@ -84,6 +84,7 @@ On a computer (`Nadi2FormFactor.DESKTOP`) `Nadi2Theme` uses `DesktopLightColors`
 | chat user (groups) | `#DFE1E7` | `#5C5C5C` |
 | page tile | `#E3E3E6` | `#343434` |
 | bot bubble | `#FFFFFF` | `#1D1E21` |
+| peer bubble, file card | `#FFFFFF` | `#222326` |
 | search fill | `#FFFFFF` | `#78788052` |
 | composer fill / stroke | `#FFFFFF` / `#14141416` | `#202124` / `#FCFCFC1F` |
 

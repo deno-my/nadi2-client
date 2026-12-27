@@ -95,6 +95,9 @@ data class Nadi2Colors(
     val isDark: Boolean,
     /** The bot's message bubble: [muted], but white on a computer in light mode and darker there in dark mode. */
     val botBubble: Color = muted,
+    /** A bubble in the conversation between two bots, and a file's card on the page: white on a computer in light mode, as [botBubble] is. */
+    val peerBubble: Color = muted,
+    val fileCard: Color = card,
     /** The composer's fill and its hairline: the glass, but darker on a computer in dark mode. */
     val composerFill: Color = glassFill,
     val composerStroke: Color = glassStroke,
@@ -214,7 +217,7 @@ val DarkColors = Nadi2Colors(
 
 /**
  * The computer's light palette: a soft grey page in a grey window, [Nadi2Colors.rail] `#E5E5E8`, with
- * white bubbles, search and composer on it. The fills, outlines and quieter greys that stand on the
+ * white bubbles, file cards, search and composer on it. The fills, outlines and quieter greys that stand on the
  * page are a step darker than in [LightColors], so they show on it as well as they do on the phone's.
  */
 val DesktopLightColors = LightColors.copy(
@@ -235,6 +238,8 @@ val DesktopLightColors = LightColors.copy(
     workingDot = tokenColor("#2F8A54"),
     pageTile = tokenColor("#E3E3E6"),
     botBubble = tokenColor("#FFFFFF"),
+    peerBubble = tokenColor("#FFFFFF"),
+    fileCard = tokenColor("#FFFFFF"),
     searchFill = tokenColor("#FFFFFF"),
 )
 

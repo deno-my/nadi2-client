@@ -166,6 +166,14 @@ class ThemeTest {
     }
 
     @Test
+    fun twoBotsBubblesAndFileCardsAreWhiteOnALightComputerOnly() {
+        assertEquals(listOf(Color.White, Color.White), listOf(DesktopLightColors.peerBubble, DesktopLightColors.fileCard))
+        for (colors in listOf(LightColors, DarkColors, DesktopDarkColors)) assertEquals(listOf(colors.muted, colors.card), listOf(colors.peerBubble, colors.fileCard))
+        // A card in a bubble has the page's colour, and stands out from the bubble as the bubble does from the page.
+        assertTrue(contrastRatio(DesktopLightColors.background, DesktopLightColors.peerBubble) > 1.1)
+    }
+
+    @Test
     fun theSearchFieldKeepsItsFillElsewhere() {
         assertEquals(LightColors.secondary, LightColors.searchFill)
         assertEquals(DarkColors.secondary, DarkColors.searchFill)

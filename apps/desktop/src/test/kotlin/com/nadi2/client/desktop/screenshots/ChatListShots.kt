@@ -71,3 +71,20 @@ internal fun ownBubbles(bot: String) = CardScreen(
 
 /** An orange, a cyan and a violet bot, by the names of their pictures. */
 internal val OWN_BUBBLE_BOTS = mapOf("orange" to FakeBots.NADI, "cyan" to "bot-garden-3", "violet" to FakeBots.TRAVEL)
+
+/** A chat that asked another bot, and what the two said, with a file. */
+internal val TWO_BOTS_CHAT = CardScreen(
+    FakeBots.TRAVEL, "Which ferry should we take on Sunday?",
+    listOf("""{"kind":"bot_message_sent","toBotId":"${FakeBots.RESEARCHER}","toBotName":"Researcher","text":"Which ferries run on Sunday?"}""", said("The 9:20 is the calmest one.")),
+    status = null,
+)
+
+internal val TWO_BOTS_HISTORY = listOf(
+    "bot" to listOf("""{"kind":"bot_message_sent","toBotId":"${FakeBots.RESEARCHER}","toBotName":"Researcher","text":"Which ferries run on Sunday, and which is the least busy?"}"""),
+    "user" to listOf(
+        """{"kind":"bot_message_received","fromBotId":"${FakeBots.RESEARCHER}","fromBotName":"Researcher","text":"Every 20 minutes from 5:20. The **9:20** is the quietest. The whole timetable is in the file.","intent":"result"}""",
+        """{"kind":"file","artifactId":"art_2","name":"ferry-times.csv","mimeType":"text/csv","size":4096}""",
+    ),
+    "bot" to listOf("""{"kind":"bot_message_sent","toBotId":"${FakeBots.RESEARCHER}","toBotName":"Researcher","text":"Thank you. I will suggest that one."}"""),
+).mapIndexed { i, (role, blocks) -> """{"id":"q${i + 1}","threadId":"t","seq":${i + 1},"role":"$role","runId":"q${i + 1}","createdAt":"${Clock.System.now()}","blocks":[${blocks.joinToString(",")}]}""" }
+    .joinToString(",", """{"threadId":"t","olderCursor":null,"messages":[""", "]}")

@@ -170,7 +170,7 @@ fun AttachmentTile(name: String, detail: String, image: Boolean, modifier: Modif
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(Nadi2Radius.card)
     Row(
-        modifier.clip(shape).background(colors.card).hairline(colors.border, shape).padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier.clip(shape).background(colors.fileCard).hairline(colors.border, shape).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
     ) {
