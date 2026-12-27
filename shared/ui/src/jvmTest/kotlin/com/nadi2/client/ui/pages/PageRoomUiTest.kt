@@ -26,6 +26,7 @@ import com.nadi2.client.ui.FakeHome
 import com.nadi2.client.ui.HomeStart
 import com.nadi2.client.ui.SidebarViewModel
 import com.nadi2.client.ui.computers.BotComputerTest
+import com.nadi2.client.ui.computers.BotComputers
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.waitFor
@@ -258,6 +259,32 @@ internal class PageRoomUiTest : BotComputerTest() {
                 listStays(broughtBack, "page one") { onAllNodes(hasContentDescription("Close the computer") and hasClickAction()).onLast().performClick() }
                 waitGone("Writer’s computer")
                 assertTrue(shows("page one"), "the page is there as before")
+                waitForList(broughtBack)
+            }
+        }
+    }
+
+    @Test
+    fun theChatBesideAComputerOverAPageLeavesThePageAndTheListAsTheyWere() {
+        for (broughtBack in listOf(false, true)) {
+            held = false
+            val server = pages()
+            server.asksInChat()
+            server.answers["/thread"]!!("").let { (_, body) -> server.answer("/thread", body.replace("""{"kind":"text","text":"Here is the plan"}""", cards)) }
+            server.home(preferences = InMemoryLocalPreferences(mapOf(BotComputers.KEY_CHAT to true))) {
+                openFirst()
+                waitForList(false)
+                if (broughtBack) press(EXPAND)
+                waitForList(broughtBack)
+                onAllNodes(hasText("Take control") and hasClickAction()).onFirst().performClick()
+                waitFor("screen to use")
+                waitFor("Hide chat")
+                waitForList(false)
+                assertTrue(shows("Penang weekend"), "the chat stands beside the computer")
+                assertFalse(shows("page one"), "the page is not drawn over it")
+                onAllNodes(hasContentDescription("Close the computer") and hasClickAction()).onLast().performClick()
+                waitGone("Writer’s computer")
+                waitFor("page one")
                 waitForList(broughtBack)
             }
         }
