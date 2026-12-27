@@ -52,8 +52,8 @@ class ComposerMenuTest {
 
     @Test
     fun aNameThatStartsWithTheWordComesFirst() {
-        assertEquals(listOf(outlook, notion, drive), mentionOptions(listOf(notion, drive, outlook), "o"))
-        assertEquals(emptyList(), mentionOptions(listOf(notion), "x"))
+        assertEquals(listOf(outlook, notion, drive), mentionOptions(listOf(notion, drive, outlook), "o") { it.name })
+        assertEquals(emptyList(), mentionOptions(listOf(notion), "x") { it.name })
     }
 
     @Test

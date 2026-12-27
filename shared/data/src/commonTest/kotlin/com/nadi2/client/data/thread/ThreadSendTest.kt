@@ -51,6 +51,24 @@ class ThreadSendTest {
         assertEquals(Delivery.SENT, message.delivery)
     }
 
+    @Test
+    fun aMessageKeepsTheBotsItNamesWhenItIsSentAgain() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/send", """{"defined":false,"code":"BAD_REQUEST","status":400,"message":"Not now."}""", HttpStatusCode.BadRequest)
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.send("Ask @Writer", connectionIds = listOf("c1"), botIds = listOf("w2"))
+        runCurrent()
+        server.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
+        store.resend(store.state.value.messages.single { it.delivery == Delivery.FAILED }.id)
+        runCurrent()
+        val sent = server.bodies.filter { "Ask @Writer" in it }.map { body(it)["mentions"].toString() }
+        assertEquals(List(2) { """[{"kind":"connector","id":"c1"},{"kind":"bot","id":"w2"}]""" }, sent)
+        // The next message names nobody.
+        store.send("Thanks")
+        runCurrent()
+        assertNull(body(server.bodies.last { "Thanks" in it })["mentions"])
+    }
+
     private fun helper(status: String) =
         """{"id":"h1","threadId":"t1","seq":3,"role":"bot","botId":"b1","blocks":[{"kind":"subagent","agentId":"a","name":"Hotel prices","task":"Compare","status":"$status"}],"createdAt":"2026-12-07T10:00:00.000Z"}"""
 

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `@` in the message box lists the bots of the chat's Space, and then your connected apps. A picked bot is named in the message, and a press on its name in the sent message opens it.
 - Chats and files you opened can be read without a connection, on iPhone, Mac, Android, Windows and Linux. The app keeps the chat list, the last 30 days of each chat and the files you opened on the device, up to 500 MB, and shows them at once when it starts. Passwords and keys it recognises are left out. Settings > General has a switch and a way to clear them, and signing out deletes them. The web keeps nothing.
 - On a Mac, bots can use Calendar, Reminders, Notes, Contacts, Mail and your location, with the switch that lets bots use this computer. You are asked each time, and see all of what would be added or sent. A bot can write an email as a draft that opens in Mail, and only you can send it there. Messages has a switch of its own in Settings, Computers, which starts off. A bot you keep from this computer gets none of these. Shows once the server can.
 - On a Mac, dictating uses the Mac's own speech recognition, so it works without a voice service. Where the Mac cannot, it records and the server writes the words down as before.

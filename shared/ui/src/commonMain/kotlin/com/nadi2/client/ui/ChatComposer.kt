@@ -7,6 +7,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.bots.isBotPhoto
+import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ComposerFilesState
 import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
@@ -47,6 +49,7 @@ import com.nadi2.client.ui.resources.page_box_whole
 import com.nadi2.client.ui.speech.Dictation
 import com.nadi2.client.ui.speech.DictationBar
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.contrastRatio
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -89,6 +92,9 @@ internal fun ChatComposer(
     val more = LocalChatPlace.current?.let { place -> place.features.flatMap { it.composerActions(place) } }.orEmpty()
     var attachMenuOpen by remember { mutableStateOf(false) }
     val picked = draft.apps.map { it.name }
+    LaunchedEffect(draft) { draft.bots.follow() }
+    val taggedBots = draft.bots.tags.map { it.bot }.distinct()
+    val botColors = taggedBots.associate { it.botId to if (wide) mentionColor(it) else colors.link }
     WithComposerPicker(picker, Modifier.testTag(MESSAGE_BOX_TAG).keepsTouches().widthIn(max = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified)) { Composer(
         draft.text,
         placeholder = stringResource(Res.string.chat_composer_placeholder, header.title),
@@ -98,7 +104,7 @@ internal fun ChatComposer(
                 draft.text, draft.cites, stringResource(Res.string.chat_composer_placeholder, header.title), modifier,
                 tint = quoteTint(header), onShowInChat = { onShowInChat(it.messageId) }, onTooLong = onTooLong,
                 inputTransformation = pasteWatch,
-                outputTransformation = if (picked.isEmpty()) null else MentionColors(picked, colors.link),
+                outputTransformation = if (picked.isEmpty() && taggedBots.isEmpty()) null else MentionColors(picked, colors.link, draft.bots, botColors),
                 // The on-screen keyboard's return key sends.
                 keyboardOptions = if (enterSends && !wide) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
                 onKeyboardAction = if (enterSends && !wide) KeyboardActionHandler { onSend() } else null,
@@ -171,6 +177,14 @@ internal fun ChatComposer(
             }
         },
     ) }
+}
+
+/** A picked bot's name is in the bot's colour on a computer, unless that has no contrast with the page. */
+@Composable
+private fun mentionColor(bot: ChatMember): Color {
+    val colors = Nadi2Theme.colors
+    if (isBotPhoto(bot.color)) return colors.link
+    return botLook(bot.color, bot.botId, bot.logoAvatar).color.takeIf { contrastRatio(it, colors.background) >= 1.8 } ?: colors.foreground
 }
 
 /** What marks a quoted passage in the composer: the bot's own colour, or the link colour in a group. */

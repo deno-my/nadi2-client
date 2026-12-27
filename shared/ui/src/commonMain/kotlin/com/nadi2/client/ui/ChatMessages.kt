@@ -46,6 +46,7 @@ import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.data.thread.copyText
 import com.nadi2.client.data.thread.LiveHelper
 import com.nadi2.client.data.thread.isPeerReceipt
+import com.nadi2.client.data.thread.namedBots
 import com.nadi2.client.data.thread.speech
 import com.nadi2.client.ui.apps.LocalChatBot
 import com.nadi2.client.ui.cards.ChannelMessageRow
@@ -57,6 +58,7 @@ import com.nadi2.client.ui.chat.LocalMessagePicking
 import com.nadi2.client.ui.chat.LocalPictureActions
 import com.nadi2.client.ui.chat.pickedText
 import com.nadi2.client.ui.components.BotAvatar
+import com.nadi2.client.ui.cards.LocalRichCardHost
 import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
@@ -221,7 +223,7 @@ private fun MessageBody(
     val message = item.message
     when (message.role) {
         MessageRole.USER -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-            UserMessage(message, header, onShowInChat)
+            UserMessage(message, header, members.values, onShowInChat)
             if (message.delivery == Delivery.FAILED) NotSent(message, onResend, onDiscard) else SendingLine(message.beingSent)
         }
         MessageRole.BOT -> BotMessage(message, header, members[message.botId], item.showAuthor)
@@ -275,7 +277,7 @@ private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard:
 }
 
 @Composable
-internal fun UserMessage(message: ChatMessage, header: ChatHeader, onShowInChat: ((String) -> Unit)? = null) {
+internal fun UserMessage(message: ChatMessage, header: ChatHeader, bots: Collection<ChatMember>, onShowInChat: ((String) -> Unit)? = null) {
     val bubble = userBubbleColors(Nadi2Theme.colors, header.botColor, header.group)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         message.reply?.let { AnsweredQuote(it.text, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End).widthIn(max = Nadi2Theme.dimens.bubbleMaxWidth)) }
@@ -289,8 +291,10 @@ internal fun UserMessage(message: ChatMessage, header: ChatHeader, onShowInChat:
         }
         Attachments(message.parts, Alignment.CenterEnd, arrow = text.isBlank() && message.quotes.isEmpty())
         val quotes = message.quotes
-        if (quotes.isNotEmpty()) UserBubble(text, bubble, copyText = message.copyText, above = { QuotedPassages(quotes, bubble.foreground, onShowInChat) })
-        else if (text.isNotBlank()) UserBubble(text, bubble, copyText = text)
+        val tags = remember(text, bots, header.group) { namedBots(text, bots, header.group) }
+        val openBot = LocalRichCardHost.current.onOpenBot
+        if (quotes.isNotEmpty()) UserBubble(text, bubble, copyText = message.copyText, tags = tags, onOpenBot = openBot, above = { QuotedPassages(quotes, bubble.foreground, onShowInChat) })
+        else if (text.isNotBlank()) UserBubble(text, bubble, copyText = text, tags = tags, onOpenBot = openBot)
     }
 }
 

@@ -405,7 +405,7 @@ private fun SideChatPane(
     LaunchedEffect(store) {
         open.question?.let {
             host.asked()
-            store.send(it.text, connectionIds = it.connectionIds)
+            store.send(it.text, connectionIds = it.connectionIds, botIds = it.botIds)
         }
         // Its line under the message shows the first question, once the server has that.
         store.state.first { it.sideChatStart() != null }

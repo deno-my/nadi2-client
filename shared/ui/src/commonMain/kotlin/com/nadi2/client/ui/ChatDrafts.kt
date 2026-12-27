@@ -39,6 +39,9 @@ class ChatDraft(val files: ComposerFiles? = null) {
     /** The apps picked with `@`; one whose name is deleted from the text is left out when it is sent. */
     val apps = mutableStateListOf<MentionApp>()
 
+    /** The bots picked with `@`, each with the place of its name in [text]. */
+    internal val bots = BotTags(text)
+
     /** The long text pasted last, until the text changes again. */
     internal var largePaste: LargePaste? by mutableStateOf(null)
 
@@ -47,6 +50,7 @@ class ChatDraft(val files: ComposerFiles? = null) {
         text.clearText()
         skills.clear()
         apps.clear()
+        bots.clear()
         pages.clear()
         quote = null
         largePaste = null

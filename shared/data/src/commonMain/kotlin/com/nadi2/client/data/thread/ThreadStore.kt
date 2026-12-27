@@ -283,8 +283,8 @@ class ThreadStore(
     private val takenBefore = HashMap<String, Long>()
     /** The files of messages being sent, by message id, until the server has the message. */
     private val outgoingFiles = HashMap<String, List<OutgoingFile>>()
-    /** The connections messages being sent name, by message id, until the server has the message. */
-    private val outgoingConnections = HashMap<String, List<String>>()
+    /** The connections and bots messages being sent name, by message id, until the server has the message. */
+    private val outgoingMentions = HashMap<String, List<JsonObject>>()
     /** The messages being sent that are for a helper at work, by id. They never go to the bot instead. */
     private val toHelpers = HashSet<String>()
     /** The messages to send again, by id, in the order they were written. One goes out after the other. */
@@ -923,19 +923,26 @@ class ThreadStore(
      * Sends [text] as your message, with the composer's [files]. It shows at once as being sent;
      * the server's copy replaces it when it arrives. While a bot works it is queued until the bot
      * takes it, between two steps of its turn or after it. Files still uploading are waited for, and
-     * a failed one is tried once more. [connectionIds] are the connections the message names with
-     * `@`, and [quotes] the passages it answers one by one, in place of [reply]. Returns false when there is
+     * a failed one is tried once more. [connectionIds] and [botIds] are the connections and bots the
+     * message names with `@`, and [quotes] the passages it answers one by one, in place of [reply]. Returns false when there is
      * neither text, a file nor a quote.
      */
-    fun send(text: String, reply: ReplyQuote? = null, connectionIds: List<String> = emptyList(), quotes: List<QuotedPassage> = emptyList()): Boolean =
-        send(text, reply, connectionIds, quotes, withFiles = true)
+    fun send(
+        text: String,
+        reply: ReplyQuote? = null,
+        connectionIds: List<String> = emptyList(),
+        quotes: List<QuotedPassage> = emptyList(),
+        botIds: List<String> = emptyList(),
+    ): Boolean = send(text, reply, connectionIds.map { mention("connector", it) } + botIds.map { mention("bot", it) }, quotes, withFiles = true)
+
+    private fun mention(kind: String, id: String) = JsonObject(mapOf("kind" to JsonPrimitive(kind), "id" to JsonPrimitive(id)))
 
     /** Has the bot sum up the chat so far. What is in the composer stays there. */
     fun compact() {
         send(COMPACT_COMMAND, null, emptyList(), emptyList(), withFiles = false)
     }
 
-    private fun send(text: String, reply: ReplyQuote?, connectionIds: List<String>, quotes: List<QuotedPassage>, withFiles: Boolean): Boolean {
+    private fun send(text: String, reply: ReplyQuote?, mentions: List<JsonObject>, quotes: List<QuotedPassage>, withFiles: Boolean): Boolean {
         // What the person wrote on the pictures they marked goes under what they wrote here.
         val notes = if (withFiles) files?.notes().orEmpty() else ""
         val body = listOf(text.trim(), notes).filter { it.isNotEmpty() }.joinToString("\n\n")
@@ -960,7 +967,7 @@ class ThreadStore(
             queued = busy.isNotEmpty(),
         )
         if (attached.isNotEmpty()) outgoingFiles[message.id] = attached
-        if (connectionIds.isNotEmpty()) outgoingConnections[message.id] = connectionIds
+        if (mentions.isNotEmpty()) outgoingMentions[message.id] = mentions
         if (toHelper) toHelpers += message.id
         caughtUp()
         // After the messages that wait for the server, if any do.
@@ -1054,7 +1061,7 @@ class ThreadStore(
     fun discard(messageId: String) {
         if (state.value.messages.any { it.id == messageId && it.delivery == Delivery.FAILED }) {
             outgoingFiles.remove(messageId)?.forEach { it.discard() }
-            outgoingConnections.remove(messageId)
+            outgoingMentions.remove(messageId)
             toHelpers -= messageId
         }
         mutableState.update { s -> s.copy(messages = s.messages.filterNot { it.id == messageId && it.delivery == Delivery.FAILED }) }
@@ -1076,7 +1083,7 @@ class ThreadStore(
             groupId = target.groupId,
             text = message.plainText.takeIf { it.isNotBlank() },
             artifactIds = fileIds.takeIf { it.isNotEmpty() },
-            mentions = outgoingConnections[message.id]?.map { id -> JsonObject(mapOf("kind" to JsonPrimitive("connector"), "id" to JsonPrimitive(id))) },
+            mentions = outgoingMentions[message.id],
             replyToMessageId = message.reply?.messageId,
             replyQuote = message.reply?.sent,
             replyQuotes = message.quotes.mapNotNull { q -> q.sent?.let { ThreadsSendRequest.ReplyQuotesItem(q.messageId, it, q.comment?.ifBlank { null }) } }.ifEmpty { null },
@@ -1087,7 +1094,7 @@ class ThreadStore(
             is Nadi2Result.Success -> {
                 missed = 0
                 outgoingFiles.remove(message.id)?.forEach { it.discard() }
-                outgoingConnections.remove(message.id)
+                outgoingMentions.remove(message.id)
                 if (toHelper) {
                     // The helper works on, and the bot has nothing to do for it. The server's copy comes with the events.
                     toHelpers -= message.id
