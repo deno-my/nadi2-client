@@ -250,7 +250,7 @@ compose.desktop {
                 val linkScheme = if (bundle == "com.nadi2.desktop") "nadi2" else "nadi2dev"
                 // What macOS says when it asks for the microphone, the first time someone dictates a message.
                 infoPlist {
-                    extraKeysRawXml = "<key>NSMicrophoneUsageDescription</key><string>Hear what you say when you dictate a message.</string>" +
+                    extraKeysRawXml = "<key>NSMicrophoneUsageDescription</key><string>Hear what you say when you dictate a message or record a meeting.</string>" +
                         // Why it asks for the rest, for its bots and for dictation.
                         macReasons.entries.joinToString("") { (key, words) -> "<key>$key</key><string>${words.first}</string>" } +
                         // The app takes updates of its own release line only (MacUpdateSource).
