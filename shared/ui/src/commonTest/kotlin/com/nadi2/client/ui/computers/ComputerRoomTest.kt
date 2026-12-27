@@ -42,4 +42,10 @@ class ComputerRoomTest {
         assertEquals(420.dp, computer(801.dp))
         assertFalse(computerFitsBesideChat(800.dp))
     }
+
+    @Test
+    fun theFullWindowHasRoomForTheChatFromItsNarrowestAndTheComputersOn() {
+        assertTrue(chatFitsFullWindow(817.dp))
+        assertFalse(chatFitsFullWindow(816.dp))
+    }
 }

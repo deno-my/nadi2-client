@@ -766,7 +766,7 @@ val ChatRow.key: ChatKey get() = ChatKey(kind, id)
 
 /** The chat a row opens. */
 val ChatRow.target: ChatTarget
-    get() = if (kind == ChatRow.Kind.BOT) ChatTarget(botId = id) else ChatTarget(groupId = id)
+    get() = if (kind == ChatRow.Kind.BOT) ChatTarget(botId = id, spaceId = spaceId) else ChatTarget(groupId = id, spaceId = spaceId)
 
 /** The open chat's header, drawn as the row draws it. */
 fun ChatRow.header(): ChatHeader = ChatHeader(

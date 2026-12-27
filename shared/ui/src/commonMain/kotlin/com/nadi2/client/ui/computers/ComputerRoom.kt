@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.RailWidth
 import com.nadi2.client.ui.SplitPaneWidth
+import com.nadi2.client.ui.WindowWidthClass
 import com.nadi2.client.ui.pages.ChatWidthBesidePage
 import com.nadi2.client.ui.theme.Nadi2Layout
 
@@ -19,6 +20,10 @@ internal val ComputerRoomyWidth = 840.dp
 
 /** Whether the computer fits beside the chat, in the [room] the two share. */
 internal fun computerFitsBesideChat(room: Dp): Boolean = room >= ChatWidthBesidePage + Nadi2Layout.hairline + ComputerMinWidth
+
+/** Whether the chat fits beside a computer that has the whole window, [windowWidth] wide. */
+internal fun chatFitsFullWindow(windowWidth: Dp): Boolean =
+    WindowWidthClass.of(windowWidth) == WindowWidthClass.EXPANDED && computerFitsBesideChat(windowWidth - Nadi2Layout.panelGap * 2)
 
 /** The chat's width beside the computer, in the [room] the two share. */
 internal fun chatWidthBesideComputer(room: Dp): Dp = (room - Nadi2Layout.hairline - ComputerRoomyWidth).coerceIn(ChatWidthBesidePage, ChatWidthBesideComputer)

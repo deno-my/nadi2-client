@@ -84,6 +84,7 @@ import com.nadi2.client.ui.resources.botpc_awake
 import com.nadi2.client.ui.resources.botpc_awake_auto
 import com.nadi2.client.ui.resources.botpc_awake_footer
 import com.nadi2.client.ui.resources.botpc_awake_hours
+import com.nadi2.client.ui.resources.botpc_erase
 import com.nadi2.client.ui.resources.botpc_error
 import com.nadi2.client.ui.resources.botpc_hand_back
 import com.nadi2.client.ui.resources.botpc_in_control
@@ -175,6 +176,7 @@ private fun PhoneLook(computers: BotComputers, bot: ChatRow, state: BotComputerS
     }
     val shot = rememberScreenshot(store) { notice = it }
     val shows = state.shows(computers.live)
+    val choices = computerChoices(computers, bot, state) { change, id -> asked = change to id }
     TopBar(
         hairline = true,
         leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), computers::close, iconSize = 26.dp) },
@@ -186,12 +188,13 @@ private fun PhoneLook(computers: BotComputers, bot: ChatRow, state: BotComputerS
         if (shows == Shows.SCREEN) {
             BotScreen(computers, bot, state, Modifier.fillMaxWidth().aspectRatio(state.status?.screenShape ?: ComputerStatus.DEFAULT_SHAPE).clip(shape).border(1.dp, colors.border, shape))
         } else {
-            Box(Modifier.fillMaxWidth().height(260.dp).clip(shape).background(colors.muted), contentAlignment = Alignment.Center) { NoScreen(shows, state, store, computers) }
+            Box(Modifier.fillMaxWidth().height(260.dp).clip(shape).background(colors.muted), contentAlignment = Alignment.Center) { NoScreen(shows, state, store, computers, choices.erase) }
         }
         (notice ?: failedText(state))?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.foreground, style = Nadi2Theme.type.secondary) }
+        // Nothing can be done with it until the erase is over.
+        if (shows == Shows.ERASING) return@Column
         if (state.status?.state == ComputerState.RUNNING) BotAtWork(bot, state, botWork(computers, bot), Modifier.fillMaxWidth())
         if (computers.canTake(state)) Row { ControlButtons(computers, bot, state, Modifier.weight(1f), height = 50.dp) }
-        val choices = computerChoices(computers, bot, state) { change, id -> asked = change to id }
         choices.awake?.let { AwakeRow(it, store::keepAwake) }
         if (choices.stop != null || choices.restart != null || choices.restore != null) {
             val stop = stringResource(Res.string.botpc_stop)
@@ -202,6 +205,10 @@ private fun PhoneLook(computers: BotComputers, bot: ChatRow, state: BotComputerS
                 choices.restart?.let { row(restart, icon = Nadi2Icons.RotateCcw, onClick = it) }
                 choices.restore?.let { row(restore, icon = Nadi2Icons.History, onClick = it) }
             }
+        }
+        choices.erase?.let { ask ->
+            val erase = stringResource(Res.string.botpc_erase)
+            SettingsSection(null) { row(erase, icon = Nadi2Icons.Eraser, titleColor = colors.destructive, iconTint = colors.destructive, onClick = ask) }
         }
     }
     RiskyQuestion(asked, state, store) { asked = null }

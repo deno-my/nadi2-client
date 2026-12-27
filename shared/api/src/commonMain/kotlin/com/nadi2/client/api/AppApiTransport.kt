@@ -8,6 +8,7 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareRequest
@@ -103,6 +104,18 @@ private class StreamedBody(private val body: UploadBody, override val contentTyp
     }
 }
 
+/** [text] as a JSON body that can be read only once, so no HTTP client sends it a second time after a connection drops. */
+private class OnceBody(text: String) : OutgoingContent.WriteChannelContent() {
+    private val bytes = text.encodeToByteArray()
+    override val contentType: ContentType = ContentType.Application.Json
+    override val contentLength: Long = bytes.size.toLong()
+
+    override suspend fun writeTo(channel: ByteWriteChannel) {
+        channel.writeFully(bytes)
+        channel.flush()
+    }
+}
+
 /** A GET answer that may be unchanged since the tag the client sent. */
 sealed interface Tagged<out T> {
     data class Fresh<out T>(val value: T, val etag: String?) : Tagged<T>
@@ -160,7 +173,11 @@ class AppApiTransport(
         target(path, query + always)
     }
 
-    /** Sends a request with a JSON body and decodes the JSON answer. */
+    /**
+     * Sends a request with a JSON body and decodes the JSON answer. [once] is for a change that must not
+     * happen twice and can take minutes: the HTTP client never sends it again by itself, and waits
+     * [ONCE_WAIT_MILLIS] for the answer.
+     */
     suspend fun <B, T> send(
         method: String,
         path: String,
@@ -168,15 +185,20 @@ class AppApiTransport(
         body: B,
         bodySerializer: SerializationStrategy<B>,
         deserializer: DeserializationStrategy<T>,
+        once: Boolean = false,
     ): Nadi2Result<T> = stopped(method, path, body, bodySerializer)?.let { Nadi2Result.Failure(it) } ?: call(deserializer) {
         this.method = HttpMethod.parse(method)
         target(path, query)
-        contentType(ContentType.Application.Json)
         val added = always + alsoTo(path)
-        setBody(
-            if (added.isEmpty()) Nadi2Json.encodeToString(bodySerializer, body)
-            else JsonObject((Nadi2Json.encodeToJsonElement(bodySerializer, body) as JsonObject) + added.map { (name, value) -> name to JsonPrimitive(value) }).toString(),
-        )
+        val text = if (added.isEmpty()) Nadi2Json.encodeToString(bodySerializer, body)
+        else JsonObject((Nadi2Json.encodeToJsonElement(bodySerializer, body) as JsonObject) + added.map { (name, value) -> name to JsonPrimitive(value) }).toString()
+        if (once) {
+            setBody(OnceBody(text))
+            timeout { socketTimeoutMillis = ONCE_WAIT_MILLIS }
+        } else {
+            contentType(ContentType.Application.Json)
+            setBody(text)
+        }
     }
 
     /**
@@ -434,6 +456,7 @@ class AppApiTransport(
         const val SPACE_HEADER: String = "x-nadi2-space-id"
         const val DEFAULT_IDLE_TIMEOUT_MILLIS: Long = 45_000
         private const val DOWNLOAD_CHUNK = 64 * 1024
+        private const val ONCE_WAIT_MILLIS = 5L * 60 * 1000
 
         /** Where [bytes] may read: the bot photos the roster links to, and the logos of the apps catalog. */
         val FILE_PATHS: List<String> = listOf("/api/v1/bot-avatars/", "/api/app/apps/logos/", "/api/app/apps/more/logos/")

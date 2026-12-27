@@ -81,15 +81,26 @@ import com.nadi2.client.ui.resources.botpc_disk_clean
 import com.nadi2.client.ui.resources.botpc_disk_detail
 import com.nadi2.client.ui.resources.botpc_disk_dismiss
 import com.nadi2.client.ui.resources.botpc_disk_message
+import com.nadi2.client.ui.resources.botpc_erase_again
+import com.nadi2.client.ui.resources.botpc_erase_confirm
+import com.nadi2.client.ui.resources.botpc_erase_in_use
+import com.nadi2.client.ui.resources.botpc_erase_menu
+import com.nadi2.client.ui.resources.botpc_erase_text
+import com.nadi2.client.ui.resources.botpc_erase_title
+import com.nadi2.client.ui.resources.botpc_erasing
+import com.nadi2.client.ui.resources.botpc_erasing_detail
 import com.nadi2.client.ui.resources.botpc_error
 import com.nadi2.client.ui.resources.botpc_error_detail
 import com.nadi2.client.ui.resources.botpc_failed_awake
 import com.nadi2.client.ui.resources.botpc_failed_back
+import com.nadi2.client.ui.resources.botpc_failed_erase
 import com.nadi2.client.ui.resources.botpc_failed_restart
 import com.nadi2.client.ui.resources.botpc_failed_restore
 import com.nadi2.client.ui.resources.botpc_failed_start
 import com.nadi2.client.ui.resources.botpc_failed_stop
 import com.nadi2.client.ui.resources.botpc_failed_take
+import com.nadi2.client.ui.resources.botpc_half_erased
+import com.nadi2.client.ui.resources.botpc_half_erased_detail
 import com.nadi2.client.ui.resources.botpc_hand_back
 import com.nadi2.client.ui.resources.botpc_in_control
 import com.nadi2.client.ui.resources.botpc_load_failed
@@ -139,16 +150,17 @@ import org.jetbrains.compose.resources.stringResource
 internal val ScreenSurround = tokenColor("#17191C")
 
 /** What the computer shows, as the state of it has it. Anything but the screen itself is said by [NoScreen]. */
-internal enum class Shows { SCREEN, READING, UNREACHABLE, PERSONS_OWN, STARTING, STOPPING, STOPPED, FAILED, CONNECTING, AGAIN, LOST }
+internal enum class Shows { SCREEN, READING, UNREACHABLE, PERSONS_OWN, STARTING, STOPPING, STOPPED, FAILED, ERASING, HALF_ERASED, CONNECTING, AGAIN, LOST }
 
 internal fun BotComputerState.shows(live: Boolean): Shows {
-    val status = status ?: return if (unreachable) Shows.UNREACHABLE else Shows.READING
+    val status = status ?: return if (doing == ComputerAction.ERASE) Shows.ERASING else if (unreachable) Shows.UNREACHABLE else Shows.READING
     return when {
         status.personsOwn -> Shows.PERSONS_OWN
+        doing == ComputerAction.ERASE -> Shows.ERASING
         doing == ComputerAction.STOP -> Shows.STOPPING
         doing == ComputerAction.START || doing == ComputerAction.RESTART || doing == ComputerAction.TAKE_CONTROL && status.state != ComputerState.RUNNING -> Shows.STARTING
         status.state == ComputerState.STARTING -> Shows.STARTING
-        status.state == ComputerState.FAILED -> Shows.FAILED
+        status.state == ComputerState.FAILED -> if (halfErased) Shows.HALF_ERASED else Shows.FAILED
         status.state != ComputerState.RUNNING -> Shows.STOPPED
         !live && status.showsScreen -> Shows.SCREEN
         connection == ScreenConnection.LOST -> Shows.LOST
@@ -178,9 +190,9 @@ internal fun BotScreen(computers: BotComputers, bot: ChatRow, state: BotComputer
     if (picture != null) Image(picture, label, modifier, contentScale = ContentScale.Fit) else Box(described, contentAlignment = Alignment.Center) { Spinner() }
 }
 
-/** In place of the screen: why there is none, and what can be done about it. */
+/** In place of the screen: why there is none, and what can be done about it. [onErase] asks before it erases; null where that cannot be done. */
 @Composable
-internal fun NoScreen(shows: Shows, state: BotComputerState, store: BotComputerStore, computers: BotComputers) {
+internal fun NoScreen(shows: Shows, state: BotComputerState, store: BotComputerStore, computers: BotComputers, onErase: (() -> Unit)? = null) {
     val desktop = Nadi2Theme.isDesktop
     val pill = !desktop
     when (shows) {
@@ -196,6 +208,10 @@ internal fun NoScreen(shows: Shows, state: BotComputerState, store: BotComputerS
         Shows.FAILED -> Says(stringResource(Res.string.botpc_error), stringResource(Res.string.botpc_error_detail)) {
             Nadi2Button(stringResource(Res.string.botpc_try_again), store::start, icon = Nadi2Icons.Play, pill = pill, enabled = state.doing == null)
         }
+        Shows.ERASING -> Says(stringResource(Res.string.botpc_erasing), stringResource(Res.string.botpc_erasing_detail), busy = true)
+        Shows.HALF_ERASED -> Says(stringResource(Res.string.botpc_half_erased), stringResource(Res.string.botpc_half_erased_detail), action = onErase?.let { erase ->
+            { Nadi2Button(stringResource(Res.string.botpc_erase_again), erase, icon = Nadi2Icons.Eraser, pill = pill) }
+        })
         Shows.CONNECTING -> Says(stringResource(Res.string.botpc_connecting), null, busy = true)
         Shows.AGAIN -> Says(stringResource(Res.string.botpc_again), null, busy = true)
         Shows.LOST -> Says(stringResource(Res.string.botpc_lost), stringResource(Res.string.botpc_lost_detail)) {
@@ -344,17 +360,18 @@ internal fun failedText(state: BotComputerState): String? {
             ComputerAction.KEEP_AWAKE -> Res.string.botpc_failed_awake
             ComputerAction.RESTART -> Res.string.botpc_failed_restart
             ComputerAction.RESTORE -> Res.string.botpc_failed_restore
+            ComputerAction.ERASE -> if (failed.inUse) Res.string.botpc_erase_in_use else Res.string.botpc_failed_erase
         },
     )
 }
 
 /** What the computer's menu can do now. Null parts are not offered. */
-internal class ComputerChoices(val awake: Awake?, val stop: (() -> Unit)?, val restart: (() -> Unit)?, val restore: (() -> Unit)?) {
-    val any: Boolean get() = awake != null || stop != null || restart != null || restore != null
+internal class ComputerChoices(val awake: Awake?, val stop: (() -> Unit)?, val restart: (() -> Unit)?, val restore: (() -> Unit)?, val erase: (() -> Unit)? = null) {
+    val any: Boolean get() = awake != null || stop != null || restart != null || restore != null || erase != null
 }
 
-/** The question before something that loses unsaved work, about the computer it was asked of. */
-internal enum class RiskyChange { RESTART, RESTORE }
+/** The question before something that loses work, about the computer it was asked of. */
+internal enum class RiskyChange { RESTART, RESTORE, ERASE }
 
 @Composable
 internal fun computerChoices(computers: BotComputers, bot: ChatRow, state: BotComputerState, onAsk: (RiskyChange, computerId: String) -> Unit): ComputerChoices {
@@ -367,7 +384,9 @@ internal fun computerChoices(computers: BotComputers, bot: ChatRow, state: BotCo
         awake = status?.awake?.takeIf { ServerRoute.COMPUTER_KEEP_AWAKE in routes && it != Awake.Unavailable && id != null && !status.personsOwn && free },
         stop = if (free && status != null && !status.personsOwn && !status.controlledByOther && status.state == ComputerState.RUNNING) store::stop else null,
         restart = if (free && id != null && status.canRestart && ServerRoute.COMPUTER_RESTART in routes) ({ onAsk(RiskyChange.RESTART, id) }) else null,
-        restore = if (free && id != null && status.canRestore && ServerRoute.COMPUTER_RESTORE in routes) ({ onAsk(RiskyChange.RESTORE, id) }) else null,
+        // After an erase that stopped part way the save may be gone.
+        restore = if (free && id != null && status.canRestore && !state.halfErased && ServerRoute.COMPUTER_RESTORE in routes) ({ onAsk(RiskyChange.RESTORE, id) }) else null,
+        erase = if (free && id != null && status.canErase && ServerRoute.ERASE_COMPUTER in routes) ({ onAsk(RiskyChange.ERASE, id) }) else null,
     )
 }
 
@@ -385,6 +404,7 @@ internal fun computerMenu(choices: ComputerChoices, first: List<MenuItem> = empt
     choices.stop?.let { items += MenuItem(stringResource(Res.string.botpc_stop), Nadi2Icons.Square, startsGroup = items.isNotEmpty(), onClick = it) }
     choices.restart?.let { items += MenuItem(stringResource(Res.string.botpc_restart_menu), Nadi2Icons.RotateCcw, startsGroup = choices.stop == null && items.isNotEmpty(), onClick = it) }
     choices.restore?.let { items += MenuItem(stringResource(Res.string.botpc_restore_menu), Nadi2Icons.History, startsGroup = choices.stop == null && choices.restart == null && items.isNotEmpty(), onClick = it) }
+    choices.erase?.let { items += MenuItem(stringResource(Res.string.botpc_erase_menu), Nadi2Icons.Eraser, startsGroup = items.isNotEmpty(), destructive = true, onClick = it) }
     return items
 }
 
@@ -404,20 +424,28 @@ private fun untilText(at: Instant): String {
     return if (then.date == today) labels.time(then.time) else "${labels.weekdayShort(then.date.dayOfWeek)} ${labels.time(then.time)}"
 }
 
-/** Restart and Restore ask first. The answer counts only for the computer the question was about. */
+/** Restart, Restore and Erase ask first. The answer counts only for the computer the question was about. */
 @Composable
 internal fun RiskyQuestion(asked: Pair<RiskyChange, String>?, state: BotComputerState, store: BotComputerStore, onDone: () -> Unit) {
     val (change, computerId) = asked ?: return
-    // It has another computer by now.
-    if (state.status?.computerId != computerId) return LaunchedEffect(Unit) { onDone() }
-    val restart = change == RiskyChange.RESTART
+    // It has another computer by now, or this one may no longer be erased.
+    if (state.status?.computerId != computerId || change == RiskyChange.ERASE && state.status?.canErase != true) return LaunchedEffect(Unit) { onDone() }
+    val (title, text, confirm) = when (change) {
+        RiskyChange.RESTART -> Triple(Res.string.botpc_restart_title, Res.string.botpc_restart_text, Res.string.botpc_restart)
+        RiskyChange.RESTORE -> Triple(Res.string.botpc_restore_title, Res.string.botpc_restore_text, Res.string.botpc_restore_confirm)
+        RiskyChange.ERASE -> Triple(Res.string.botpc_erase_title, Res.string.botpc_erase_text, Res.string.botpc_erase_confirm)
+    }
     ConfirmDialog(
-        title = stringResource(if (restart) Res.string.botpc_restart_title else Res.string.botpc_restore_title),
-        message = stringResource(if (restart) Res.string.botpc_restart_text else Res.string.botpc_restore_text),
-        confirmLabel = stringResource(if (restart) Res.string.botpc_restart else Res.string.botpc_restore_confirm),
+        title = stringResource(title),
+        message = stringResource(text),
+        confirmLabel = stringResource(confirm),
         onConfirm = {
             onDone()
-            if (restart) store.restart(computerId) else store.restore(computerId)
+            when (change) {
+                RiskyChange.RESTART -> store.restart(computerId)
+                RiskyChange.RESTORE -> store.restore(computerId)
+                RiskyChange.ERASE -> store.erase(computerId)
+            }
         },
         onDismiss = onDone,
         destructive = true,

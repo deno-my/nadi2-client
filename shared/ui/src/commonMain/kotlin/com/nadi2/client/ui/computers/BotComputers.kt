@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewModelScope
@@ -16,6 +18,7 @@ import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.computers.BotComputerStore
 import com.nadi2.client.data.computers.ComputersApi
 import com.nadi2.client.data.computers.ComputerState
+import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.ui.photo.decodePhoto
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +31,7 @@ import kotlinx.coroutines.launch
 internal class BotComputers(
     /** The app can show a live screen here. */
     val live: Boolean,
+    private val preferences: LocalPreferences,
     private val apiIn: (spaceId: String?) -> ComputersApi,
 ) : ViewModel() {
     val scope: CoroutineScope get() = viewModelScope
@@ -42,6 +46,23 @@ internal class BotComputers(
     /** On a computer: over the whole window, not beside the chat. */
     var full: Boolean by mutableStateOf(false)
         private set
+
+    /** How wide the app's window is, for what fits in it. */
+    var windowWidth: Dp by mutableStateOf(0.dp)
+
+    private var chatChosen: Boolean by mutableStateOf(preferences.boolean(KEY_CHAT) ?: false)
+
+    /** The full window can show the chat beside the computer: the bot's own chat is the open one, and there is room. */
+    val chatFits: Boolean get() = full && open?.let { chatOf(it) } != null && chatFitsFullWindow(windowWidth)
+
+    /** The full window shows the open chat beside the computer. The chat stays where it is, and the rest of the window makes way for the two. */
+    val chatShown: Boolean get() = chatFits && chatChosen
+
+    /** The person shows or hides the chat in the full window. The app keeps the choice. */
+    fun toggleChat() {
+        chatChosen = !chatChosen
+        preferences.setBoolean(KEY_CHAT, chatChosen)
+    }
 
     /** What to go back to from the full window that Take control in the chat opened; null when the person chose the full window. */
     private var before: Before? by mutableStateOf(null)
@@ -165,9 +186,10 @@ internal class BotComputers(
         }
     }
 
-    private companion object {
-        const val PICTURE_MS = 5_000L
-        const val WAIT_MS = 500L
+    companion object {
+        const val KEY_CHAT: String = "computer.chatInFullWindow"
+        private const val PICTURE_MS = 5_000L
+        private const val WAIT_MS = 500L
     }
 }
 

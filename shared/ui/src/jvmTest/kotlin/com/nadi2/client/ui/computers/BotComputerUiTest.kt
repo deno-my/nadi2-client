@@ -1,5 +1,6 @@
 package com.nadi2.client.ui.computers
 
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onAllNodesWithText
@@ -14,11 +15,15 @@ import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.waitFor
 import com.nadi2.client.ui.waitGone
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+
+private const val ERASABLE = ""","canErase":true"""
 
 /** A bot's computer beside its chat, over the whole window, and as a page on a phone. */
 @OptIn(ExperimentalTestApi::class)
@@ -159,6 +164,126 @@ internal class BotComputerUiTest : BotComputerTest() {
                 waitUntil(timeoutMillis = 10_000) { server.sentTo(path).isNotEmpty() }
                 assertContains(server.sentTo(path).single(), "c1")
                 waitFor("screen to see")
+            }
+        }
+    }
+
+    private fun ComposeUiTest.askToErase() {
+        onNodeWithContentDescription("More for this computer").performClick()
+        waitFor("Erase computer…")
+        onNodeWithText("Erase computer…").performClick()
+        waitFor("Erase the computer?")
+    }
+
+    @Test
+    fun erasingAsksFirstAndNamesTheComputer() {
+        more = ERASABLE
+        val server = server()
+        server.openHome(Nadi2FormFactor.DESKTOP) {
+            openPanel()
+            waitFor("screen to see")
+            askToErase()
+            assertTrue(shows("This deletes everything on it for good: files, installed tools and website sign-ins, for every bot that uses it. Its saves are deleted too, so nothing can be restored. Chats, memory and files already sent to you stay."))
+            onNodeWithText("Cancel").performClick()
+            waitGone("Erase the computer?")
+            assertEquals(emptyList(), server.sentTo("$base/erase"))
+
+            val answered = CountDownLatch(1)
+            server.answers["$base/erase"] = {
+                answered.await(10, TimeUnit.SECONDS)
+                200 to status()
+            }
+            askToErase()
+            onNodeWithText("Erase").performClick()
+            waitFor("Erasing the computer…")
+            assertFalse(shows("More for this computer") || shows("Take control") || shows("Full window"), "nothing can be done with it until that is over")
+            answered.countDown()
+            waitFor("screen to see")
+            assertEquals(listOf("""{"expectedComputerId":"c1"}"""), server.sentTo("$base/erase"))
+        }
+    }
+
+    @Test
+    fun aQuestionAboutAComputerTheBotNoLongerHasGoesAway() {
+        more = ERASABLE
+        val server = server()
+        server.openHome(Nadi2FormFactor.DESKTOP) {
+            openPanel()
+            waitFor("screen to see")
+            askToErase()
+            server.answers[base] = { 200 to status().replace("\"c1\"", "\"c2\"") }
+            waitUntil(timeoutMillis = 20_000) { !shows("Erase the computer?") }
+            assertEquals(emptyList(), server.sentTo("$base/erase"))
+        }
+    }
+
+    @Test
+    fun aComputerInUseSaysThatItWasNotErased() {
+        more = ERASABLE
+        val server = server()
+        server.answers["$base/erase"] = { 409 to """{"defined":false,"code":"COMPUTER_BUSY","status":409,"message":"Computer is busy"}""" }
+        server.openHome(Nadi2FormFactor.DESKTOP) {
+            openPanel()
+            waitFor("screen to see")
+            askToErase()
+            onNodeWithText("Erase").performClick()
+            waitFor("The computer is in use, so it was not erased.")
+            waitFor("screen to see")
+        }
+    }
+
+    @Test
+    fun oneThatStoppedPartWayOffersToEraseAgain() {
+        more = ERASABLE
+        val server = server()
+        server.answers["$base/erase"] = {
+            state = "error"
+            500 to """{"defined":false,"code":"INTERNAL_SERVER_ERROR","status":500,"message":"Internal server error"}"""
+        }
+        server.openHome(Nadi2FormFactor.DESKTOP) {
+            openPanel()
+            waitFor("screen to see")
+            askToErase()
+            onNodeWithText("Erase").performClick()
+            waitFor("Could not finish erasing the computer")
+            assertFalse(shows("Try again"))
+            onNodeWithText("Erase again…").performClick()
+            waitFor("Erase the computer?")
+            onNodeWithText("Cancel").performClick()
+            waitGone("Erase the computer?")
+            assertEquals(1, server.sentTo("$base/erase").size, "it asks each time")
+            onNodeWithContentDescription("More for this computer").performClick()
+            waitFor("Force restart…")
+            assertFalse(shows("Restore last save…"), "the saves may be gone")
+        }
+    }
+
+    @Test
+    fun aPhoneErasesFromARowOfItsOwn() {
+        more = ERASABLE
+        val server = server()
+        server.answers["$base/erase"] = { 200 to status() }
+        server.openHome(Nadi2FormFactor.TOUCH) {
+            onNodeWithText("Bot’s computer").performScrollTo().performClick()
+            waitFor("screen to see")
+            onNodeWithText("Erase computer").performScrollTo().performClick()
+            waitFor("Erase the computer?")
+            assertEquals(emptyList(), server.sentTo("$base/erase"))
+            onNodeWithText("Erase").performClick()
+            waitUntil(timeoutMillis = 10_000) { server.sentTo("$base/erase").size == 1 }
+        }
+    }
+
+    @Test
+    fun eraseShowsOnlyWhereTheServerCanAndLetsThePerson() {
+        for ((without, may) in listOf(setOf(ServerRoute.ERASE_COMPUTER) to ERASABLE, emptySet<ServerRoute>() to "", emptySet<ServerRoute>() to ""","canErase":false""")) {
+            more = may
+            server(without).openHome(Nadi2FormFactor.DESKTOP) {
+                openPanel()
+                waitFor("screen to see")
+                onNodeWithContentDescription("More for this computer").performClick()
+                waitFor("Restore last save…")
+                assertFalse(shows("Erase computer…"), "$without $may")
             }
         }
     }

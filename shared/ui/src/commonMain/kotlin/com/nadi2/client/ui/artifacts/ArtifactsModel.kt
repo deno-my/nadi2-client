@@ -12,6 +12,7 @@ import com.nadi2.client.data.artifacts.ArtifactsStore
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.ui.ChatTimeLabels
 import com.nadi2.client.ui.chatTimeLabels
+import com.nadi2.client.ui.files.tableTabs
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.artifact_day_time
@@ -100,9 +101,9 @@ class ArtifactsViewModel(
 }
 
 /** How a file can be shown in the app. */
-enum class ArtifactKind { MARKDOWN, TEXT, HTML, IMAGE, VIDEO, PDF, OTHER }
+enum class ArtifactKind { MARKDOWN, TEXT, TABLE, HTML, IMAGE, VIDEO, PDF, OTHER }
 
-private val TEXT_TYPES = setOf("json", "csv", "xml", "yaml", "yml", "txt", "log", "tsv", "js", "ts", "kt", "py", "sql", "css", "sh")
+private val TEXT_TYPES = setOf("json", "xml", "yaml", "yml", "txt", "log", "js", "ts", "kt", "py", "sql", "css", "sh")
 
 fun artifactKind(mimeType: String, name: String): ArtifactKind {
     val mime = mimeType.substringBefore(';').trim().lowercase()
@@ -113,6 +114,7 @@ fun artifactKind(mimeType: String, name: String): ArtifactKind {
         mime == "application/pdf" || ext == "pdf" -> ArtifactKind.PDF
         mime in setOf("image/png", "image/jpeg", "image/gif", "image/webp") -> ArtifactKind.IMAGE
         mime.startsWith("video/") -> ArtifactKind.VIDEO
+        tableTabs(name, mimeType) != null -> ArtifactKind.TABLE
         mime.startsWith("text/") || mime == "application/json" || mime == "application/xml" || ext in TEXT_TYPES -> ArtifactKind.TEXT
         else -> ArtifactKind.OTHER
     }
@@ -121,7 +123,7 @@ fun artifactKind(mimeType: String, name: String): ArtifactKind {
 val Artifact.kind: ArtifactKind get() = artifactKind(mimeType, name)
 
 /** Kinds whose words can be copied. */
-val ArtifactKind.copies: Boolean get() = this == ArtifactKind.MARKDOWN || this == ArtifactKind.TEXT
+val ArtifactKind.copies: Boolean get() = this == ArtifactKind.MARKDOWN || this == ArtifactKind.TEXT || this == ArtifactKind.TABLE
 
 /** The short type on a row's badge: `MD`, `PDF`, `HTML`, from the name's ending or else the type. */
 fun typeBadge(mimeType: String, name: String): String {

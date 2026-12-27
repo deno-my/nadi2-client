@@ -117,6 +117,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     fun reset() {
         chatFiles.reset()
         computers.reset()
+        FakeTables.listed = false
         organization.reset()
         pages.reset()
         thread = null
@@ -283,7 +284,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             apps.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { (status, answer) ->
                 return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
             }
+            computers.refusal(request.url.encodedPath)?.let { (status, answer) -> return@addHandler respond(answer, HttpStatusCode.fromValue(status), json) }
             computers.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            FakeTables.file(request.url.encodedPath.removePrefix("/api/app/files/"))?.let { return@addHandler respond(it.bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, it.mimeType)) }
+            if (request.url.encodedPath == "/api/app/artifacts") FakeTables.page()?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             chatFiles.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             if (Showcase.pageMode == null) {
                 val path = request.url.encodedPath.removePrefix("/api/app/")

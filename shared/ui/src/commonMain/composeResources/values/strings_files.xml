@@ -12,6 +12,11 @@
     <string name="files_saved_photos">Saved to Photos</string>
     <string name="files_photos_denied">Allow Nadi Bot to add photos in Settings to save pictures.</string>
     <string name="files_save_title">Save file</string>
+    <string name="table_cut_rows">Showing the first %1$s rows. Open the file in another app to see them all.</string>
+    <string name="table_cut_columns">Showing the first %1$s columns. Open the file in another app to see them all.</string>
+    <string name="table_cut_both">Showing the first %1$s rows and %2$s columns. Open the file in another app to see them all.</string>
+    <string name="table_cut_start">Showing the start of the file. Open it in another app to see it all.</string>
+    <string name="table_unreadable">This file cannot be shown as a table. Open it in another app.</string>
     <string name="viewer_count">%1$d of %2$d</string>
     <string name="viewer_close">Close</string>
     <string name="viewer_save">Save</string>

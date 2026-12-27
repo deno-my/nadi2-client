@@ -55,10 +55,16 @@ data class ComputerStatus(
     val canRebuild: Boolean = false,
     val restoreBlocked: Boolean = false,
     val restartUnavailable: Boolean = false,
+    /** The server lets this person erase it, though not at every moment. */
+    val mayErase: Boolean = false,
+    /** Nothing is saved of it: it was never saved, or it was erased. */
+    val empty: Boolean = false,
 ) {
     val canRestart: Boolean get() = computerId != null && !personsOwn && !controlledByOther && !restartUnavailable && state != ComputerState.STOPPED
 
-    val canRestore: Boolean get() = computerId != null && !personsOwn && !controlledByOther && !restoreBlocked && busyBot == null
+    val canRestore: Boolean get() = computerId != null && !personsOwn && !controlledByOther && !restoreBlocked && busyBot == null && !(state == ComputerState.FAILED && empty)
+
+    val canErase: Boolean get() = computerId != null && mayErase && !personsOwn && !controlledByOther
 
     /** Its screen can be looked at now. */
     val showsScreen: Boolean get() = state == ComputerState.RUNNING && screenAvailable && !personsOwn

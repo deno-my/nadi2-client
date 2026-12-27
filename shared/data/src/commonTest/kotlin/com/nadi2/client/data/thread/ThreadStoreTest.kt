@@ -8,8 +8,10 @@ import com.nadi2.client.core.Nadi2Config
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
@@ -44,6 +46,7 @@ class FakeThreadServer(private val scope: TestScope) {
         addHandler { request ->
             requests += request
             (request.body as? OutgoingContent.ByteArrayContent)?.let { bodies += it.bytes().decodeToString() }
+            (request.body as? OutgoingContent.WriteChannelContent)?.takeIf { it.contentType == ContentType.Application.Json }?.let { bodies += it.toByteArray().decodeToString() }
             if (request.url.encodedPath == "/api/app/thread/events") {
                 if (!streamUp) throw IllegalStateException("connection refused")
                 if (past.isNotEmpty() && request.url.parameters["cursor"]!!.toLong() < 10) {

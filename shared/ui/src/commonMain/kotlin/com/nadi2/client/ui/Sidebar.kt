@@ -109,6 +109,10 @@ fun secondSidebarWidth(destination: Destination): Dp = when (destination) {
 @Composable
 fun Modifier.panel(): Modifier = clip(RoundedCornerShape(Nadi2Radius.panel)).background(Nadi2Theme.colors.background)
 
+/** Where the first button of the window's top strip starts: after a Mac's traffic lights. */
+@Composable
+internal fun windowButtonStart(): Dp = LocalWindowChrome.current.titleBarInset.let { if (it > 0.dp) it + Nadi2Spacing.xs else Nadi2Spacing.sm + Nadi2Spacing.xxs }
+
 /**
  * The strip across the top of the computer's window, in the window's own colour. On a Mac it
  * takes the title bar's place: the traffic lights sit at its start, and the window is dragged by
@@ -126,7 +130,7 @@ fun WindowStrip(
     title: @Composable () -> Unit = {},
 ) {
     val chrome = LocalWindowChrome.current
-    val buttonStart = if (chrome.titleBarInset > 0.dp) chrome.titleBarInset + Nadi2Spacing.xs else Nadi2Spacing.sm + Nadi2Spacing.xxs
+    val buttonStart = windowButtonStart()
     val afterButton = if (onToggleSidebar != null) buttonStart + Nadi2Theme.dimens.iconButton + Nadi2Spacing.sm else buttonStart
     chrome.dragArea(modifier.fillMaxWidth().height(Nadi2Layout.windowStripHeight)) {
         Box(Modifier.fillMaxSize()) {

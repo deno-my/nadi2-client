@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the person asked of a computer. */
-enum class ComputerAction { START, STOP, TAKE_CONTROL, HAND_BACK, KEEP_AWAKE, RESTART, RESTORE }
+enum class ComputerAction { START, STOP, TAKE_CONTROL, HAND_BACK, KEEP_AWAKE, RESTART, RESTORE, ERASE }
 
 /** How the live screen is coming along. */
 enum class ScreenConnection {
@@ -51,8 +51,11 @@ data class BotComputerState(
     /** Goes up each time [screen] is to be loaded afresh. */
     val load: Int = 0,
     val connection: ScreenConnection = ScreenConnection.LOADING,
+    /** An erase stopped part way: some of the computer or its saves may be gone. */
+    val halfErased: Boolean = false,
 ) {
-    data class Failed(val action: ComputerAction, val error: Nadi2Error)
+    /** [inUse] says that an erase was refused as something or someone else is on the computer. */
+    data class Failed(val action: ComputerAction, val error: Nadi2Error, val inUse: Boolean = false)
 
     val controls: Boolean get() = lease != null
 }
@@ -78,6 +81,9 @@ class BotComputerStore(
     private var reconnect = ScreenReconnect(control = false)
     private var touched = false
     private var withScreen = false
+
+    /** The computer the person had erased, until its state says that this is over. */
+    private var erasing: String? = null
 
     /** Goes up when the person changes something, so that an answer from before it is not believed. */
     private var turn = 0
@@ -114,7 +120,8 @@ class BotComputerStore(
         val lease = state.value.lease
         turn++
         closings++
-        mutableState.update { BotComputerState(status = it.status) }
+        // An erase goes on at the server, whether it is looked at or not.
+        mutableState.update { BotComputerState(status = it.status, doing = it.doing.takeIf { doing -> doing == ComputerAction.ERASE }, halfErased = it.halfErased) }
         if (lease != null) scope.launch { api.handBack(botId, lease) }
     }
 
@@ -181,6 +188,93 @@ class BotComputerStore(
         if (state.value.status?.canRebuild == true) api.rebuild(botId, computerId) else api.restore(botId, computerId).map(::take)
     }
 
+    /**
+     * Deletes [computerId], the one the person was asked about, with its files and saves; an empty one takes
+     * its place. It is asked of the server once. Without a clear answer the computer's own state tells how it went.
+     */
+    fun erase(computerId: String) {
+        val before = state.value.status ?: return
+        if (state.value.doing != null || before.computerId != computerId || !before.canErase) return
+        turn++
+        val halfErased = state.value.halfErased
+        erasing = computerId
+        mutableState.update { it.copy(doing = ComputerAction.ERASE, failed = null) }
+        dropScreen()
+        beats?.cancel()
+        scope.launch {
+            val failed = when (val answer = api.erase(botId, computerId)) {
+                is Nadi2Result.Success -> {
+                    take(answer.value)
+                    null
+                }
+                is Nadi2Result.Failure -> howItWent(before, halfErased, answer.error)
+            }
+            turn++
+            mutableState.update { it.copy(doing = null, failed = failed, halfErased = erasing != null && it.status?.state == ComputerState.FAILED) }
+            refresh()
+            showScreen()
+            beat()
+        }
+    }
+
+    /**
+     * Reads after an erase of [before] that ended with [error] until the computer's state tells what is true. The
+     * answer is null when there is nothing to say but that state itself.
+     */
+    private suspend fun howItWent(before: ComputerStatus, halfErased: Boolean, error: Nadi2Error): BotComputerState.Failed? {
+        val failed = BotComputerState.Failed(ComputerAction.ERASE, error)
+        val code = (error as? Nadi2Error.Http)?.code
+        // Nobody said how it went: the server may still be at it.
+        val lost = error !is Nadi2Error.Unauthorized && code == null
+        val refused = error is Nadi2Error.Unauthorized || code in REFUSALS
+        val busy = code == "COMPUTER_BUSY"
+        val until = elapsed() + ERASE_LIMIT.inWholeMilliseconds
+        var started = false
+        var same = 0
+        var unread = 0
+        while (elapsed() < until) {
+            val now = when (val read = api.status(botId)) {
+                is Nadi2Result.Success -> read.value
+                is Nadi2Result.Failure -> {
+                    if (++unread == UNREAD_LIMIT) {
+                        mutableState.update { it.copy(status = null, unreachable = true) }
+                        return null
+                    }
+                    delay(POLL_ERASING)
+                    continue
+                }
+            }
+            unread = 0
+            take(now)
+            // What became of the one before is known only where the server refused, for this very reason or another.
+            if (now.computerId != before.computerId) return failed.takeIf { refused || code == "CONFLICT" }
+            if (now.state == ComputerState.FAILED) {
+                // It stood so before, and the server says it did not begin.
+                if (refused && before.state == ComputerState.FAILED) {
+                    if (!halfErased) erasing = null
+                    return failed
+                }
+                return null
+            }
+            if (refused) return failed
+            val underWay = now.state == ComputerState.STARTING || now.state == ComputerState.RUNNING && now.restoreBlocked && now.busyBot == null
+            // "In use" can, rarely, also come after the server began. Then its files are gone.
+            val inUse = busy || code == "CONFLICT" && now.controlledByOther
+            if (inUse && (underWay || !now.empty || before.empty)) return failed.copy(inUse = true)
+            if (underWay) {
+                started = started || now.state == ComputerState.STARTING && before.state != ComputerState.STARTING
+                same = 0
+            } else {
+                val erased = now.empty && (!before.empty || started || now.state == ComputerState.STOPPED && before.state != ComputerState.STOPPED)
+                if (erased) return null
+                // Once is not enough without an answer: the server may not have begun yet.
+                if (!lost || ++same == 2) return failed
+            }
+            delay(POLL_ERASING)
+        }
+        return null
+    }
+
     fun dismissDiskWarning() {
         turn++
         mutableState.update { it.copy(status = it.status?.copy(diskFullPercent = null)) }
@@ -233,7 +327,13 @@ class BotComputerStore(
 
     private fun take(status: ComputerStatus) {
         val had = state.value
-        mutableState.update { it.copy(status = status, unreachable = false) }
+        // It runs or rests again, so an erase that was asked for before has nothing more to say.
+        val settled = status.computerId != erasing || status.state != ComputerState.FAILED && status.state != ComputerState.STARTING && !status.restoreBlocked
+        if (settled && had.doing != ComputerAction.ERASE) erasing = null
+        val halfErased = erasing != null && status.state == ComputerState.FAILED
+        // "In use, so it was not erased" is not true of one that the server had begun with after all.
+        val untrue = had.doing == null && had.failed?.inUse == true && (halfErased || status.empty && had.status?.empty == false)
+        mutableState.update { it.copy(status = status, unreachable = false, halfErased = halfErased, failed = it.failed.takeUnless { untrue }) }
         // Control ended elsewhere: it ran out, the bot has it again, or another screen took it.
         if (had.lease != null && had.doing == null && (status.state != ComputerState.RUNNING || !status.personInControl || status.controlledByOther)) controlEnded()
         if (!status.showsScreen) dropScreen()
@@ -257,7 +357,7 @@ class BotComputerStore(
     /** Says while the screen is looked at that someone is there: often while they control it. */
     private fun beat() {
         beats?.cancel()
-        if (watch?.isActive != true || !withScreen) return
+        if (watch?.isActive != true || !withScreen || state.value.doing == ComputerAction.ERASE) return
         beats = scope.launch {
             state.first { it.status?.state == ComputerState.RUNNING }
             var failures = 0
@@ -284,7 +384,7 @@ class BotComputerStore(
 
     private fun showScreen() {
         val s = state.value
-        if (watch?.isActive != true || !withScreen || s.status?.showsScreen != true || s.screen != null || reading?.isActive == true || s.connection == ScreenConnection.LOST) return
+        if (watch?.isActive != true || !withScreen || s.doing == ComputerAction.ERASE || s.status?.showsScreen != true || s.screen != null || reading?.isActive == true || s.connection == ScreenConnection.LOST) return
         readScreen()
     }
 
@@ -355,7 +455,17 @@ class BotComputerStore(
     private companion object {
         val POLL = 8.seconds
         val POLL_STARTING = 2.seconds
+        val POLL_ERASING = 3.seconds
         val START_LIMIT = 2.minutes
+
+        /** After this the state is shown as it is, whatever it says. */
+        val ERASE_LIMIT = 10.minutes
+
+        /** So many reads in a row that fail, and the computer counts as out of reach. */
+        const val UNREAD_LIMIT = 10
+
+        /** What the server says before it begins to erase. "In use" is not here, as it can also come later. */
+        val REFUSALS = setOf("FORBIDDEN", "SPACE_PAUSED", "NOT_FOUND", "BAD_REQUEST", "UNAUTHORIZED", "SUBSCRIPTION_REQUIRED")
         val BEAT = 60.seconds
         val BEAT_CONTROL = 15.seconds
         val BEAT_RETRY = 2.seconds

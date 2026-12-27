@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.computers.BotComputerState
 import com.nadi2.client.data.computers.ComputerStatus
+import com.nadi2.client.ui.ChatTitle
 import com.nadi2.client.ui.components.HoverLabel
 import com.nadi2.client.ui.components.HoverLabelPlace
 import com.nadi2.client.ui.components.LocalMenuHost
@@ -64,17 +66,23 @@ import com.nadi2.client.ui.components.MenuRequest
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.header
+import com.nadi2.client.ui.pages.ChatWidthBesidePage
 import com.nadi2.client.ui.panel
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.botpc_beside
 import com.nadi2.client.ui.resources.botpc_close
 import com.nadi2.client.ui.resources.botpc_full
+import com.nadi2.client.ui.resources.botpc_hide_chat
 import com.nadi2.client.ui.resources.botpc_more
 import com.nadi2.client.ui.resources.botpc_name
 import com.nadi2.client.ui.resources.botpc_screenshot
+import com.nadi2.client.ui.resources.botpc_show_chat
 import com.nadi2.client.ui.theme.Nadi2Layout
+import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.windowButtonStart
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
@@ -96,10 +104,23 @@ internal fun ComputerPane(computers: BotComputers, bot: ChatRow, modifier: Modif
     val shows = state.shows(computers.live)
     val colors = Nadi2Theme.colors
     val gap = Nadi2Layout.panelGap
-    Column(modifier.fillMaxSize().background(if (full) colors.rail else colors.background).semantics { paneTitle = name }) {
+    // The open chat shows where this leaves room: nothing is drawn over it.
+    val chat = computers.chatShown
+    val around = when {
+        !full -> Modifier.background(colors.background)
+        chat -> Modifier
+        else -> Modifier.background(colors.rail)
+    }
+    val panel = when {
+        !full -> Modifier
+        chat -> Modifier.padding(start = gap + ChatWidthBesidePage + Nadi2Layout.hairline, end = gap, bottom = gap)
+            .clip(RoundedCornerShape(topEnd = Nadi2Radius.panel, bottomEnd = Nadi2Radius.panel)).background(colors.background)
+        else -> Modifier.padding(start = gap, end = gap, bottom = gap).panel()
+    }
+    Column(modifier.fillMaxSize().then(around).semantics { paneTitle = name }) {
         // The window's top strip keeps its place, so no button moves between the two.
-        if (full) LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.windowStripHeight)) {}
-        Column(if (full) Modifier.weight(1f).padding(start = gap, end = gap, bottom = gap).panel() else Modifier.weight(1f)) {
+        if (full) LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.windowStripHeight).background(colors.rail)) { ChatSwitch(computers, bot) }
+        Column(Modifier.weight(1f).then(panel)) {
             ComputerBar(computers, bot, state, name, choices)
             HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.paneDivider)
             if (full && shows == Shows.SCREEN) {
@@ -117,7 +138,7 @@ internal fun ComputerPane(computers: BotComputers, bot: ChatRow, modifier: Modif
                             BotScreen(computers, bot, state, Modifier.aspectRatio(state.shape).clip(shape).border(1.dp, colors.border, shape))
                         }
                     } else {
-                        NoScreen(shows, state, store, computers)
+                        NoScreen(shows, state, store, computers, choices.erase)
                     }
                 }
             }
@@ -125,6 +146,24 @@ internal fun ComputerPane(computers: BotComputers, bot: ChatRow, modifier: Modif
         }
     }
     RiskyQuestion(asked, state, store) { asked = null }
+}
+
+/** Shows and hides the chat in the full window, where the chat list's button is in the window. The chat's name stands beside it. */
+@Composable
+private fun ChatSwitch(computers: BotComputers, bot: ChatRow) {
+    if (!computers.chatFits) return
+    val colors = Nadi2Theme.colors
+    val shown = computers.chatShown
+    val label = stringResource(if (shown) Res.string.botpc_hide_chat else Res.string.botpc_show_chat)
+    Row(Modifier.fillMaxHeight().padding(start = windowButtonStart()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+        HoverLabel(label, if (shown) HoverLabelPlace.BELOW else HoverLabelPlace.END) {
+            Nadi2IconButton(
+                Nadi2Icons.PanelLeft, label, computers::toggleChat, if (shown) Modifier.clip(RoundedCornerShape(8.dp)).background(colors.railAccent) else Modifier,
+                tint = if (shown) colors.foreground else colors.mutedForeground, square = true,
+            )
+        }
+        if (shown) ChatTitle(bot.header(), 24.dp, null)
+    }
 }
 
 /** What shows of a computer that runs. */
@@ -233,7 +272,8 @@ private fun PanelButton(icon: ImageVector, label: String, modifier: Modifier = M
 @Composable
 internal fun FullComputer(computers: BotComputers, bot: ChatRow) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // Also as the chat is hidden, so that no key goes to a message box out of sight.
+    LaunchedEffect(computers.chatShown) { if (!computers.chatShown) focus.requestFocus() }
     ComputerPane(
         computers, bot,
         Modifier.focusRequester(focus).onKeyEvent {
