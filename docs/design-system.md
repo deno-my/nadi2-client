@@ -16,7 +16,7 @@ The look of every graphical app comes from one Compose theme and one set of comp
 
 `Nadi2Theme(formFactor = ...)` picks one of two sets of type and component sizes: `TOUCH` on Android and iOS (iPad included), `DESKTOP` on macOS, Windows, Linux and the web. The default comes from the platform. The form factor also picks the palette: the phone keeps the merged set below, the computer uses it with a grey window (see [The computer's palette](#the-computers-palette)).
 
-Touch: body 17/22, rows 52 tall with 52 avatars, 44-point targets, 51×31 switches, pill buttons 48 tall. Desktop: body 14/22, words in controls 13/18, rows with 34 avatars on a 300-wide sidebar, 28-tall buttons, fields and icon buttons with 6-point corners (24 for a small button or a menu row), 32×18 switches. Dialogs on a computer have 12-point corners and 16 of padding. Text is not tracked in, but for large titles.
+Touch: body 17/22, rows 52 tall with 52 avatars, 44-point targets, 51×31 switches, pill buttons 48 tall. Desktop: body 14/22, words in controls 13/18, rows 62 tall with 44 avatars on a 300-wide sidebar (34 tall with 26 when compact), pinned chats with 48 avatars, search fields 34 tall with 10-point corners, 28-tall buttons, fields and icon buttons with 6-point corners (24 for a small button or a menu row), 32×18 switches. Dialogs on a computer have 12-point corners and 16 of padding. Text is not tracked in, but for large titles.
 
 ## Colours: one merged set
 
@@ -24,7 +24,7 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 
 - **Text is a soft near-black**, not black: foreground `#26282C` on light and a soft near-white `#E3E5E8` on dark. The greys come from the Mac: muted foreground `#5C616A` / `#A4A8B0` and faint `#7C818A` / `#7C808A`. They are solid colours with more contrast than the phone's translucent labels, and the same on every background.
 - **Primary fills stay strong**: `#111214` on light, `#F2F3F5` on dark, as on the Mac.
-- **The page is off-white**, `#FAFAFB`, and `#17181A` on dark, the same on phones and computers. The light selected-row fill is the text colour at 6%, which still shows on it.
+- **The page is off-white**, `#FAFAFB`, and `#17181A` on dark; a computer's light page is greyer (below). The light selected-row fill is the text colour at 6%, which still shows on it.
 - **Fills, separators, fields and status colours come from the phone**: secondary, accent, input, overlay, the system blues, greens and reds.
 - **Your bubble in a group chat is neutral grey**: `#EBEDF1` on light (Mac) and `#5C5C5C` on dark (phone).
 
@@ -65,25 +65,31 @@ Brand: accent `#3DDC97`, ink `#0B0B0F`, New bot colours, the web app's eleven: `
 
 ## The computer's palette
 
-On a computer (`Nadi2FormFactor.DESKTOP`) `Nadi2Theme` uses `DesktopLightColors` and `DesktopDarkColors`: the set above with these changes, measured from a settings screen we like. Dialogs, menus, popovers and the composer stay white, so they stand out on the grey page.
+On a computer (`Nadi2FormFactor.DESKTOP`) `Nadi2Theme` uses `DesktopLightColors` and `DesktopDarkColors`: the set above with these changes, measured from screens we like. In light mode the page is a soft grey and what is read or typed in stands on it in white: the bot's bubble, the search field and the composer, with no outline round the bubble. Dialogs, menus and popovers are white too, so a search field in one takes `accent` (`searchFillInDialog`). The fills, outlines and quieter greys are a step darker than the phone's, to show as well on the darker page and on the selected row.
 
 | Token | Light | Dark |
 | --- | --- | --- |
-| rail (the window) | `#E8E8EB` | `#0F0F0F` |
-| pane divider | `#E5E5E6` | `#262628` |
-| card outline (settings and bot profile groups, and the lines between their rows) | `#E9E9EA` | `#2C2C2E` |
-| sidebar accent (selected row) | `#EEEEF0` | `#2B2B2E` |
-| sidebar hover | `#F4F4F6` | `#232325` |
-| chat user (groups) | `#E6E8ED` | `#5C5C5C` |
-| page tile | `#EAEAEC` | `#343434` |
-| bot bubble | `#F1F1F3` | `#1D1E21` |
+| background (the page and the chat list) | `#F3F3F5` | `#17181A` |
+| rail (the window) | `#E5E5E8` | `#0F0F0F` |
+| rail accent (the chosen icon) | `#D9D9DC` | `#2B2B2E` |
+| card, muted | `#E9E9EC` | `#222326` |
+| muted foreground / faint foreground | `#595E67` / `#6F747D` | `#A4A8B0` / `#7C808A` |
+| working status / dot | `#0A5AB0` / `#2F8A54` | `#459FFE` / `#3FA266` |
+| pane divider | `#DEDEE0` | `#262628` |
+| card outline (settings and bot profile groups, and the lines between their rows) | `#E2E2E4` | `#2C2C2E` |
+| sidebar accent (selected row) | `#DADADB` | `#2B2B2E` |
+| sidebar hover | `#E8E8EA` | `#232325` |
+| chat user (groups) | `#DFE1E7` | `#5C5C5C` |
+| page tile | `#E3E3E6` | `#343434` |
+| bot bubble | `#FFFFFF` | `#1D1E21` |
+| search fill | `#FFFFFF` | `#78788052` |
 | composer fill / stroke | `#FFFFFF` / `#14141416` | `#202124` / `#FCFCFC1F` |
 
 The selected segment of a segmented control is `primaryForeground` (white) in light mode, so it stays white on the grey page.
 
 ## Your message bubbles
 
-In a chat with one bot, your bubbles take the bot's colour, as calm as it is drawn, with white text. A light colour is darkened in small OKLCH lightness steps until white text reaches 3:1 contrast. In a group chat your bubbles are the neutral grey `chatUser`. Bot replies sit on `botBubble`, which is `muted` except on a computer in dark mode.
+In a chat with one bot, your bubbles take the bot's colour, as calm as it is drawn, with white text. A light colour is darkened in small OKLCH lightness steps until white text reaches 3:1 contrast. In a group chat your bubbles are the neutral grey `chatUser`. Bot replies sit on `botBubble`, which is `muted` on a phone, white on a computer in light mode and darker than `muted` there in dark mode.
 
 ## Radii, spacing, elevation
 
@@ -91,7 +97,7 @@ Radii: 6 marks, 8 controls, 10 insets, 12 rows, 14 cards, 16 grouped settings, 1
 
 ## The computer's window
 
-The window is `rail` grey (`#E8E8EB` / `#0F0F0F`). Chats and Settings are each one split panel on it (`SplitPanel`): the left pane (the chat list, or the Settings sections), a 1 point line in `paneDivider` (`#E5E5E6` / `#262628`), and the right pane (the chat, or the section's page). The line can be dragged to resize the left pane from 220 to 420 points, never past 45% of the window; a double-click puts back the default (300 for the chat list, 290 for the sections), and Chats and Settings each remember their width. Collapsing the chat list leaves the right pane filling the panel; the Bots icon always brings it back. Each Settings section has its icon (`SettingsPage.icon`) before its name, 16 with a gap of 10, in the name's colour, starting under the panel's title. A Settings page is left-aligned in its pane (`SettingsPageWidth`): 990 wide, starting 128 from the line, when there is room; as the window narrows the space before it shrinks to 32, then the page shrinks to 480, and a narrower pane scrolls sideways. Its groups are outlined in `cardOutline` with no fill, rows parted by the same line. Panels (the split panel, a Coming soon page, the inspector) are `background` colour (`#F5F5F6` on a computer in light mode), 12 radius, no outline, 8 apart and 8 from the window's right and bottom edges (`Modifier.panel()`, `Nadi2Radius.panel`, `Nadi2Layout.panelGap`). The strip across the top is 44 tall (`WindowStrip`) and the icon bar 52 wide, icons only, each named in a tooltip.
+The window is `rail` grey (`#E5E5E8` / `#0F0F0F`). Chats and Settings are each one split panel on it (`SplitPanel`): the left pane (the chat list, or the Settings sections), a 1 point line in `paneDivider` (`#DEDEE0` / `#262628`), and the right pane (the chat, or the section's page). The line can be dragged to resize the left pane from 220 to 420 points, never past 45% of the window; a double-click puts back the default (300 for the chat list, 290 for the sections), and Chats and Settings each remember their width. Collapsing the chat list leaves the right pane filling the panel; the Bots icon always brings it back. Each Settings section has its icon (`SettingsPage.icon`) before its name, 16 with a gap of 10, in the name's colour, starting under the panel's title. A Settings page is left-aligned in its pane (`SettingsPageWidth`): 990 wide, starting 128 from the line, when there is room; as the window narrows the space before it shrinks to 32, then the page shrinks to 480, and a narrower pane scrolls sideways. Its groups are outlined in `cardOutline` with no fill, rows parted by the same line. Panels (the split panel, a Coming soon page, the inspector) are `background` colour (`#F3F3F5` on a computer in light mode), 12 radius, no outline, 8 apart and 8 from the window's right and bottom edges (`Modifier.panel()`, `Nadi2Radius.panel`, `Nadi2Layout.panelGap`). The strip across the top is 44 tall (`WindowStrip`) and the icon bar 52 wide, icons only, each named in a tooltip.
 
 ## Spaces and sections
 

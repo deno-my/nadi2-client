@@ -88,6 +88,7 @@ import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.SearchField
+import com.nadi2.client.ui.components.searchFillInDialog
 import com.nadi2.client.ui.components.Segment
 import com.nadi2.client.ui.components.SegmentedControl
 import com.nadi2.client.ui.components.hairline
@@ -379,7 +380,7 @@ internal fun ModelPickerContent(state: ModelPickerState, actions: ModelPickerAct
                     },
                     onDone = onDone,
                 )
-                SearchField(query, Modifier.padding(bottom = if (desktop) 6.dp else 8.dp).focusRequester(search), placeholder = stringResource(Res.string.models_search), onClear = { query.clearText() })
+                SearchField(query, Modifier.padding(bottom = if (desktop) 6.dp else 8.dp).focusRequester(search), placeholder = stringResource(Res.string.models_search), onClear = { query.clearText() }, fill = searchFillInDialog)
                 when {
                     catalog === ModelCatalog.EMPTY -> if (state.problem == null) Spinner()
                     catalog.models.isEmpty() -> PickerNote(stringResource(Res.string.bot_models_none))

@@ -30,6 +30,7 @@ import com.nadi2.client.ui.components.ChatRowItem
 import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.components.WorkingSpinner
 import com.nadi2.client.ui.components.WorkingWord
+import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.test.AfterTest
@@ -298,7 +299,7 @@ class AvatarMotionUiTest {
         fun row(working: Boolean) = ChatRow(NADI, ChatRow.Kind.BOT, "", "", null, "#FF781C", emptyList(), pinned = true, unread = false, working = working)
         var working by mutableStateOf(false)
         show { PinnedChats(listOf(row(working)), selected = null, onOpenChat = {}) }
-        val green = { picture().count { it == Color(0xFF3FA266).hashCode() } }
+        val green = { picture().count { it == DesktopLightColors.workingDot.hashCode() } }
         assertEquals(0, green())
         val resting = picture()
         pointAt(WIDTH / 2f + 20, 20f)

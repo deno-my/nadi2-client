@@ -48,6 +48,7 @@ import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.WorkingWord
 import com.nadi2.client.ui.photo.BotPhotos
 import com.nadi2.client.ui.photo.LocalBotPhotos
+import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -142,7 +143,7 @@ class WorkingMarkerUiTest {
         return {
             waitForIdle()
             val pixels = onNodeWithTag("shown").captureToImage().toPixelMap()
-            (0 until pixels.height).sumOf { y -> (0 until pixels.width).count { x -> pixels[x, y] == Color(0xFF3FA266) } }
+            (0 until pixels.height).sumOf { y -> (0 until pixels.width).count { x -> pixels[x, y] == DesktopLightColors.workingDot } }
         }
     }
 

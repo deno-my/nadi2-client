@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -40,11 +41,12 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The search field at the top of a list: a magnifier and "Search" on a quiet fill. 40 points tall
- * with row corners on touch, 28 with control corners on desktop.
+ * The search field at the top of a list: a magnifier and "Search". 40 points tall
+ * with row corners on touch, 34 with inset corners on desktop. [fill] is for a field on the page; one in a dialog
+ * or a menu, which is white too, takes [searchFillInDialog].
  */
 @Composable
-fun SearchField(state: TextFieldState, modifier: Modifier = Modifier, placeholder: String = stringResource(Res.string.home_search), /** Shows a button that clears the field while it has text. */ onClear: (() -> Unit)? = null) {
+fun SearchField(state: TextFieldState, modifier: Modifier = Modifier, placeholder: String = stringResource(Res.string.home_search), /** Shows a button that clears the field while it has text. */ onClear: (() -> Unit)? = null, fill: Color = Nadi2Theme.colors.searchFill) {
     val colors = Nadi2Theme.colors
     val dimens = Nadi2Theme.dimens
     val desktop = Nadi2Theme.isDesktop
@@ -53,7 +55,7 @@ fun SearchField(state: TextFieldState, modifier: Modifier = Modifier, placeholde
             .fillMaxWidth()
             .height(dimens.searchHeight)
             .clip(RoundedCornerShape(dimens.searchRadius))
-            .background(if (desktop) colors.accent else colors.secondary)
+            .background(fill)
             .padding(horizontal = if (desktop) 10.dp else Nadi2Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
@@ -68,6 +70,10 @@ fun SearchField(state: TextFieldState, modifier: Modifier = Modifier, placeholde
         }
     }
 }
+
+/** What a [SearchField] in a dialog or a menu is filled with, so that it shows on their white. */
+internal val searchFillInDialog: Color
+    @Composable get() = if (Nadi2Theme.isDesktop) Nadi2Theme.colors.accent else Nadi2Theme.colors.searchFill
 
 /**
  * A text field. On touch it is a filled box with card corners (the phone style); on desktop a

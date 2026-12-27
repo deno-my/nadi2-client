@@ -90,11 +90,13 @@ data class Nadi2Colors(
     /** The top of the sky behind sign-in; it fades into [background]. */
     val skyTop: Color,
     val isDark: Boolean,
-    /** The bot's message bubble: [muted], but darker on a computer in dark mode. */
+    /** The bot's message bubble: [muted], but white on a computer in light mode and darker there in dark mode. */
     val botBubble: Color = muted,
     /** The composer's fill and its hairline: the glass, but darker on a computer in dark mode. */
     val composerFill: Color = glassFill,
     val composerStroke: Color = glassStroke,
+    /** A search field on the page: [secondary] on a phone, [accent] on a computer in dark mode, white in light. */
+    val searchFill: Color = secondary,
 )
 
 val LightColors = Nadi2Colors(
@@ -204,18 +206,28 @@ val DarkColors = Nadi2Colors(
 )
 
 /**
- * The computer's light palette: [LightColors] with a grey window, [Nadi2Colors.rail] `#E8E8EB`, behind
- * its panels, and a selected row, a group's own bubble and the outlines a step darker. The page,
- * the bot's bubble and the text are the phone's.
+ * The computer's light palette: a soft grey page in a grey window, [Nadi2Colors.rail] `#E5E5E8`, with
+ * white bubbles, search and composer on it. The fills, outlines and quieter greys that stand on the
+ * page are a step darker than in [LightColors], so they show on it as well as they do on the phone's.
  */
 val DesktopLightColors = LightColors.copy(
-    chatUser = tokenColor("#E6E8ED"),
-    sidebarAccent = tokenColor("#EEEEF0"),
-    sidebarHover = tokenColor("#F4F4F6"),
-    rail = tokenColor("#E8E8EB"),
-    paneDivider = tokenColor("#E5E5E6"),
-    cardOutline = tokenColor("#E9E9EA"),
-    pageTile = tokenColor("#EAEAEC"),
+    background = tokenColor("#F3F3F5"),
+    card = tokenColor("#E9E9EC"),
+    muted = tokenColor("#E9E9EC"),
+    mutedForeground = tokenColor("#595E67"),
+    faintForeground = tokenColor("#6F747D"),
+    chatUser = tokenColor("#DFE1E7"),
+    sidebarAccent = tokenColor("#DADADB"),
+    sidebarHover = tokenColor("#E8E8EA"),
+    rail = tokenColor("#E5E5E8"),
+    railAccent = tokenColor("#D9D9DC"),
+    paneDivider = tokenColor("#DEDEE0"),
+    cardOutline = tokenColor("#E2E2E4"),
+    statusWorking = tokenColor("#0A5AB0"),
+    workingDot = tokenColor("#2F8A54"),
+    pageTile = tokenColor("#E3E3E6"),
+    botBubble = tokenColor("#FFFFFF"),
+    searchFill = tokenColor("#FFFFFF"),
 )
 
 /**
@@ -229,6 +241,7 @@ val DesktopDarkColors = DarkColors.copy(
     botBubble = tokenColor("#1D1E21"),
     composerFill = tokenColor("#202124"),
     composerStroke = tokenColor("#FCFCFC1F"),
+    searchFill = DarkColors.accent,
 )
 
 /** The palette for [dark] or light on [formFactor]: the computer has a window behind its panels. */

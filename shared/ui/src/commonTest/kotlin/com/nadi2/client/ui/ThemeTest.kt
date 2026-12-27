@@ -2,12 +2,14 @@ package com.nadi2.client.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.theme.DarkColors
 import com.nadi2.client.ui.theme.DesktopDarkColors
 import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2Colors
+import com.nadi2.client.ui.theme.Nadi2DimensSets
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2TextStyle
 import com.nadi2.client.ui.theme.Nadi2Type
@@ -33,10 +35,10 @@ class ThemeTest {
 
     @Test
     fun thePagesAndTextAreSoft() {
-        // Approved in round 1, mockup 08-09: the same on a phone and a computer.
+        assertEquals(tokenColor("#FAFAFB"), LightColors.background)
+        assertEquals(tokenColor("#F1F1F3"), LightColors.muted)
+        assertEquals(tokenColor("#F3F3F5"), DesktopLightColors.background)
         for (light in listOf(LightColors, DesktopLightColors)) {
-            assertEquals(tokenColor("#FAFAFB"), light.background)
-            assertEquals(tokenColor("#F1F1F3"), light.muted)
             assertEquals(tokenColor("#26282C"), light.foreground)
             // Dialogs, menus and the composer stay white on the soft page.
             assertEquals(tokenColor("#FFFFFF"), light.dialog)
@@ -68,9 +70,9 @@ class ThemeTest {
     @Test
     fun fillsStillShowOnTheGreyPage() {
         val page = DesktopLightColors.background
-        // The bot's bubble, your bubble in a group and a selected row are each darker than the page,
+        // Cards and tiles, your bubble in a group and a selected row are each darker than the page,
         // and the hover is lighter than the selected row.
-        listOf(DesktopLightColors.muted, DesktopLightColors.chatUser, DesktopLightColors.sidebarAccent, DesktopLightColors.cardOutline).forEach {
+        listOf(DesktopLightColors.muted, DesktopLightColors.card, DesktopLightColors.chatUser, DesktopLightColors.sidebarAccent, DesktopLightColors.cardOutline).forEach {
             assertTrue(contrastRatio(it, page) > 1.03, "$it is lost on the page")
         }
         assertTrue(contrastRatio(DesktopLightColors.sidebarHover, page) < contrastRatio(DesktopLightColors.sidebarAccent, page))
@@ -79,6 +81,12 @@ class ThemeTest {
         assertTrue(contrastRatio(DesktopLightColors.mutedForeground, page) > 5)
         assertTrue(contrastRatio(DesktopLightColors.faintForeground, page) > 3.5)
         assertTrue(contrastRatio(DesktopLightColors.foreground, DesktopLightColors.muted) > 12)
+        // And on the selected row, where the time, the last message and "Working…" stand.
+        val selected = DesktopLightColors.sidebarAccent
+        assertTrue(contrastRatio(DesktopLightColors.mutedForeground, selected) > 4.5)
+        assertTrue(contrastRatio(DesktopLightColors.statusWorking, selected) > 4.5)
+        assertTrue(contrastRatio(DesktopLightColors.faintForeground, selected) > 3.3)
+        for (dot in listOf(DesktopLightColors.workingDot, DesktopLightColors.unread)) assertTrue(contrastRatio(dot, selected) > 3, "$dot on the selected row")
     }
 
     @Test
@@ -92,13 +100,40 @@ class ThemeTest {
     private fun Nadi2Colors.bubbleAndComposer() = listOf(botBubble, composerFill, composerStroke)
 
     @Test
-    fun theBotsBubbleAndTheComposerAreDarkerOnlyOnADarkComputer() {
+    fun theBotsBubbleAndTheComposerOnEachPalette() {
         fun colors(vararg values: String) = values.map(::tokenColor)
         fun palette(dark: Boolean, form: Nadi2FormFactor) = nadi2Colors(dark, form).bubbleAndComposer()
         assertEquals(colors("#1D1E21", "#202124", "#FCFCFC1F"), palette(dark = true, Nadi2FormFactor.DESKTOP))
-        assertEquals(colors("#F1F1F3", "#FFFFFF", "#14141416"), palette(dark = false, Nadi2FormFactor.DESKTOP))
+        assertEquals(colors("#FFFFFF", "#FFFFFF", "#14141416"), palette(dark = false, Nadi2FormFactor.DESKTOP))
         assertEquals(colors("#222326", "#2C2C2E", "#FCFCFC26"), palette(dark = true, Nadi2FormFactor.TOUCH))
         assertEquals(colors("#F1F1F3", "#FFFFFF", "#14141416"), palette(dark = false, Nadi2FormFactor.TOUCH))
+    }
+
+    @Test
+    fun aLightComputerIsWhiteOnSoftGrey() {
+        val c = DesktopLightColors
+        assertEquals(
+            listOf("#E5E5E8", "#F3F3F5", "#FFFFFF", "#FFFFFF", "#DADADB").map(::tokenColor),
+            listOf(c.rail, c.background, c.botBubble, c.searchFill, c.sidebarAccent),
+        )
+        // No outline and no shadow, so the fill alone sets the bubble apart, more than the grey one was.
+        assertTrue(contrastRatio(c.botBubble, c.background) > 1.1)
+        for (ink in listOf(c.foreground, c.mutedForeground, c.link, c.success, c.destructive)) assertTrue(contrastRatio(ink, c.botBubble) > 4.5, "$ink on the bubble")
+    }
+
+    @Test
+    fun theSearchFieldKeepsItsFillElsewhere() {
+        assertEquals(LightColors.secondary, LightColors.searchFill)
+        assertEquals(DarkColors.secondary, DarkColors.searchFill)
+        assertEquals(DarkColors.accent, DesktopDarkColors.searchFill)
+    }
+
+    @Test
+    fun theChatListIsLargerOnAComputerOnly() {
+        val desktop = Nadi2DimensSets.Desktop
+        assertEquals(listOf(44.dp, 48.dp, 12.dp, 34.dp), listOf(desktop.chatAvatar, desktop.pinnedAvatar, desktop.chatRowGap, desktop.searchHeight))
+        val touch = Nadi2DimensSets.Touch
+        assertEquals(listOf(52.dp, 76.dp, 12.dp, 40.dp), listOf(touch.chatAvatar, touch.pinnedAvatar, touch.chatRowGap, touch.searchHeight))
     }
 
     @Test

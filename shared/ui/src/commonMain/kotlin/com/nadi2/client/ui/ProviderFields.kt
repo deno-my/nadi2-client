@@ -70,6 +70,7 @@ import com.nadi2.client.core.currentClientKind
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.SearchField
+import com.nadi2.client.ui.components.searchFillInDialog
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
@@ -267,7 +268,7 @@ internal fun SelectMenu(open: Boolean, query: TextFieldState, options: List<Sele
     val colors = Nadi2Theme.colors
     DropdownMenu(open, onDismissRequest = onClose, Modifier.widthIn(min = 260.dp).heightIn(max = 360.dp), containerColor = colors.dialog) {
         val searchable = options.size > SEARCHABLE
-        if (searchable) SearchField(query, Modifier.padding(horizontal = 10.dp, vertical = 4.dp).widthIn(max = 320.dp), placeholder = search, onClear = { query.clearText() })
+        if (searchable) SearchField(query, Modifier.padding(horizontal = 10.dp, vertical = 4.dp).widthIn(max = 320.dp), placeholder = search, onClear = { query.clearText() }, fill = searchFillInDialog)
         val words = query.text.toString()
         // The chosen one stays in sight at the top of a menu cut short.
         val matches = (if (searchable) options.sortedByDescending { it.value == value } else options).filter { it.words.contains(words.trim(), ignoreCase = true) || it.value.contains(words.trim(), ignoreCase = true) }

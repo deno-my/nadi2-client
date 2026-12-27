@@ -569,6 +569,9 @@ fun main(args: Array<String>) {
             if (!phone) computerPanelShots(server, dark, home = { start -> WithComputer(remember { readyComputer() }) { Home(start = start) } }) { one ->
                 add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 }, one.setup, one.interact, reduceMotion = true, window = one.window) { if (one.malay) InMalay(one.content) else one.content() })
             }
+            if (!phone) for ((screen, chat) in listOf("full-list" to LIST_CHAT, "full-list-rich" to LIST_RICH_CHAT)) add(
+                Shot(screen, device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = chat.json() }, {}, window = LAPTOP_WINDOW) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
+            )
             spaceOrganizationShots(server, phone, dark, home = { start, destination ->
                 if (phone) Home(destination, start = start) else WithComputer(remember { readyComputer() }) { Home(destination, start = start) }
             }) { one ->

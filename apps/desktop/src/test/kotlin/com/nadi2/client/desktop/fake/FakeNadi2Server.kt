@@ -889,7 +889,7 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
     fun name(id: String, fallback: String) = byId[id]?.name ?: fallback
     fun color(id: String, fallback: String) = byId[id]?.color ?: fallback
     val made = profiles.filter { it.createdAt != null }.map {
-        bot(it.id, "personal", it.name, it.color, "", now - it.createdAt!!)
+        bot(it.id, "personal", it.name, it.color, it.preview, now - it.createdAt!!)
     }
     val personalBots = listOf(
         bot(FakeBots.NADI, "personal", name(FakeBots.NADI, "Nadi"), color(FakeBots.NADI, nadi), "I saved your weekly plan as a page.", 12.minutes),

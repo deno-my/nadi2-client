@@ -206,6 +206,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- On a computer in light mode, the page and the chat list are a soft grey, and a bot's messages and the search field are white. The open chat stands out more in the list.
+- On a computer, the chat list is larger: bigger avatars, names and rows, bigger pinned chats and a taller search field. Compact rows and the phone keep their sizes.
 - On a computer in dark mode, a bot's messages and the message box are a little darker, nearer to the page.
 - On a Mac, an open computer has one bar, at its top: its name, how it stands, Take control and the other buttons. They stand in the same place in the full window. What a bot asks for is there too, in full when the pointer rests on it. Stop is in the "..." menu, and in a narrow panel the screenshot and the full window are as well.
 - On a Mac, the chat list makes room while a bot's computer is open beside the chat, unless the window is wide enough for all three, and comes back when it closes. The sidebar button, its shortcut, search, a new bot and the Bots icon bring it back before that. The Bots icon now always shows the chat list.
