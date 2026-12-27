@@ -230,6 +230,7 @@ import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_close
 import com.nadi2.client.ui.resources.settings_style_request
 import com.nadi2.client.ui.resources.settings_title
+import com.nadi2.client.ui.resources.split_resize_item
 import com.nadi2.client.ui.resources.team_asks_close
 import com.nadi2.client.ui.spaces.JoinQuestion
 import com.nadi2.client.ui.spaces.Organizations
@@ -1663,6 +1664,7 @@ private fun HomeContent(
                                     onDrag = { splitWidths.dragEnd(SplitScreen.BOARDS, it) },
                                     onDragEnd = { splitWidths.commitEnd(SplitScreen.BOARDS) },
                                     onReset = { splitWidths.resetEnd(SplitScreen.BOARDS) },
+                                    label = Res.string.split_resize_item,
                                 ) { BoardItemPane(boards, item, artifactBots, account.id) }
                             },
                             { BoardsSidebar(boards) },

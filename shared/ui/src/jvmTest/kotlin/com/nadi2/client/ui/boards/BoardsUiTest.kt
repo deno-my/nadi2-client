@@ -476,6 +476,13 @@ class BoardsUiTest {
     }
 
     @Test
+    fun theLineBesideAnItemIsNamedForTheItem() = boardsApp(BoardsServer().shop()) {
+        press("Aina")
+        sees("Resize the item. Double-click to reset its width.")
+        assertEquals(0, count(hasContentDescription("bot profile", substring = true)))
+    }
+
+    @Test
     fun aPhonesFirstVisitOffersTheReadyBoards() {
         val server = BoardsServer()
         boardsApp(server, phone = true) {

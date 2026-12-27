@@ -179,10 +179,11 @@ class SplitWidthsViewModel(private val preferences: LocalPreferences) : ViewMode
 }
 
 /**
- * A pane at a split panel's right, after the middle pane and a 1 point line: the bot profile.
+ * A pane at a split panel's right, after the middle pane and a 1 point line: the bot profile, or an item of a board.
  * [width] is the width asked for; [onDrag] gets the new one while its line is dragged,
  * [onDragEnd] is called when the drag ends and [onReset] on a double-click. [shown] runs from 1
- * (it shows) to 0 (it is closed and the middle pane fills to the panel's edge).
+ * (it shows) to 0 (it is closed and the middle pane fills to the panel's edge). [label] says
+ * what its line is for.
  */
 class SplitEnd(
     val width: Dp,
@@ -190,6 +191,7 @@ class SplitEnd(
     val onDrag: (Dp) -> Unit,
     val onDragEnd: () -> Unit,
     val onReset: () -> Unit,
+    val label: StringResource = Res.string.split_resize_profile,
     val content: @Composable () -> Unit,
 )
 
@@ -270,7 +272,7 @@ fun SplitPanel(
                 width = endWidth,
                 fromEnd = true,
                 clamp = { SplitEndPaneWidth.clamp(it, room) },
-                label = Res.string.split_resize_profile,
+                label = end.label,
                 onDrag = end.onDrag,
                 onDragEnd = end.onDragEnd,
                 onReset = end.onReset,
