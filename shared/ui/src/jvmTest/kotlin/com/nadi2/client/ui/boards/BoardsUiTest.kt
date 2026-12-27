@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
@@ -501,6 +502,17 @@ class BoardsUiTest {
             }
             press("Today")
             sees("January 2027")
+        }
+    }
+
+    @Test
+    fun returnOnAPhonesKeyboardMakesTheBlankBoard() {
+        val server = BoardsServer()
+        boardsApp(server, phone = true) {
+            press("Blank board")
+            type("Board name", "Ideas")
+            onAllNodes(hasContentDescription("Board name") and hasSetTextAction()).onLast().performImeAction()
+            awaits("the board is made") { server.has("made-1") }
         }
     }
 

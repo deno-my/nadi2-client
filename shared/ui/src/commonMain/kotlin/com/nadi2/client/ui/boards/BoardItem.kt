@@ -67,6 +67,7 @@ import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.DialogButtons
 import com.nadi2.client.ui.components.DialogSurface
+import com.nadi2.client.ui.components.FocusOnOpen
 import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dialog
@@ -341,9 +342,9 @@ internal fun NewItem(model: BoardsViewModel, board: Board, asked: BoardsQuestion
             onDismiss()
         }
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
     val title = stringResource(Res.string.item_new)
     val body: @Composable ColumnScope.() -> Unit = {
+        FocusOnOpen(focus)
         val label = board.nameColumn?.name ?: stringResource(Res.string.item_name)
         val shape = RoundedCornerShape(if (desktop) Nadi2Radius.inset else Nadi2Radius.card)
         Text(label, Modifier.padding(start = if (desktop) 0.dp else 4.dp, bottom = 6.dp), color = colors.mutedForeground, style = Nadi2Theme.type.caption)

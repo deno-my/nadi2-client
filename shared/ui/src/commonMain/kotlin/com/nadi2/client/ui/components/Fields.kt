@@ -88,6 +88,8 @@ fun Nadi2TextField(
     label: String? = null,
     /** How many lines of a longer text it grows to before it scrolls. */
     maxLines: Int = FIELD_LINES,
+    /** What Return on the keyboard of a phone does, when it is not to close the keyboard only. */
+    onKeyboardAction: KeyboardActionHandler? = null,
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -101,7 +103,7 @@ fun Nadi2TextField(
             .padding(Nadi2Theme.dimens.fieldPadding)
             .alpha(if (enabled) 1f else 0.6f),
     ) {
-        PlainTextField(state, placeholder, textStyle, Modifier.fillMaxWidth(), enabled, singleLine, keyboardOptions, inputTransformation = inputTransformation, label = label, maxLines = maxLines)
+        PlainTextField(state, placeholder, textStyle, Modifier.fillMaxWidth(), enabled, singleLine, keyboardOptions, inputTransformation = inputTransformation, label = label, onKeyboardAction = onKeyboardAction, maxLines = maxLines)
     }
 }
 
