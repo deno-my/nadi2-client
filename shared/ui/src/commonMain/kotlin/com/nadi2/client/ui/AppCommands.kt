@@ -25,7 +25,7 @@ sealed interface AppCommand {
     /** Open the find bar of the open chat; with no chat open, the same as [Search]. */
     data object FindInChat : AppCommand
 
-    /** Collapse the Mac sidebar to icons, or expand it. */
+    /** Hide or show the list beside the icon bar: the boards on Boards, and elsewhere the chat list. */
     data object ToggleSidebar : AppCommand
 
     data object Settings : AppCommand

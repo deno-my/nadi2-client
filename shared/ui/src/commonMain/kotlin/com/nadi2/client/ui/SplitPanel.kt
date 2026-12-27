@@ -290,6 +290,10 @@ private fun EndPane(width: Dp, shown: Float, content: @Composable () -> Unit) {
     }
 }
 
+/** What a split panel has beside its left pane, which asks for [leftWidth], and their line, in a window [windowWidth] wide. */
+internal fun splitRoomBesideLeft(windowWidth: Dp, leftWidth: Dp): Dp =
+    windowWidth - RailWidth - Nadi2Layout.panelGap - splitRightPaneStart(leftWidth, windowWidth, 1f)
+
 /** The left edge of a split panel's right pane, from the panel's start: where a title over that pane begins. */
 fun splitRightPaneStart(leftWidth: Dp, windowWidth: Dp, leftShown: Float): Dp =
     (SplitPaneWidth.clamp(leftWidth, windowWidth) + Nadi2Layout.hairline) * leftShown

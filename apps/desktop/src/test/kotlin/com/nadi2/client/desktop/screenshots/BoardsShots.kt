@@ -17,8 +17,8 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 
-/** One picture of Boards: what the server has, and what is pressed before it is taken. */
-internal class BoardsShot(val name: String, val malay: Boolean, val setup: () -> Unit, val interact: (ImageComposeScene) -> Unit, val content: @Composable () -> Unit)
+/** One picture of Boards: what the server has, and what is pressed before it is taken. [window] is a computer's window. */
+internal class BoardsShot(val name: String, val malay: Boolean, val setup: () -> Unit, val interact: (ImageComposeScene) -> Unit, val window: Pair<Int, Int>, val content: @Composable () -> Unit)
 
 /** Boards from the real app, on the 12th of January 2027. */
 internal fun boardsShots(server: FakeNadi2Server, phone: Boolean, dark: Boolean, home: @Composable (Destination) -> Unit, shot: (BoardsShot) -> Unit) {
@@ -26,7 +26,7 @@ internal fun boardsShots(server: FakeNadi2Server, phone: Boolean, dark: Boolean,
 
     fun picture(
         name: String, light: Boolean = false, malay: Boolean = false, destination: Destination = Destination.BOARDS,
-        boards: () -> FakeBoards = { FakeBoards(malay) }, interact: (ImageComposeScene) -> Unit = {},
+        boards: () -> FakeBoards = { FakeBoards(malay) }, window: Pair<Int, Int> = 1360 to 820, interact: (ImageComposeScene) -> Unit = {},
     ) {
         if (!dark && !light) return
         shot(
@@ -37,10 +37,28 @@ internal fun boardsShots(server: FakeNadi2Server, phone: Boolean, dark: Boolean,
                     interact(scene)
                     scene.settle(millis = 700)
                 },
+                window = window,
             ) { CompositionLocalProvider(LocalBoardsClock provides { now }) { home(destination) } },
         )
     }
-    if (phone) phonePictures(server, ::picture) else macPictures(server, ::picture)
+    if (phone) {
+        phonePictures(server) { name, light, malay, destination, boards, interact -> picture(name, light, malay, destination, boards, interact = interact) }
+    } else {
+        macPictures(server) { name, light, malay, destination, boards, interact -> picture(name, light, malay, destination, boards, interact = interact) }
+        listPictures { name, interact -> picture(name, light = true, window = 1470 to 922, interact = interact) }
+    }
+}
+
+/** The list of boards hides with the button, and by itself beside an open item. */
+private fun listPictures(picture: (String, (ImageComposeScene) -> Unit) -> Unit) {
+    picture("list-1-shown") {}
+    picture("list-2-hidden") { it.pressNamed("Collapse sidebar") }
+    picture("list-3-item-open") { it.tap("Aina Rashid") }
+    picture("list-4-item-list-brought-back") {
+        it.tap("Aina Rashid")
+        it.settle(millis = 700)
+        it.pressNamed("Expand sidebar")
+    }
 }
 
 private typealias Picture = (String, Boolean, Boolean, Destination, () -> FakeBoards, (ImageComposeScene) -> Unit) -> Unit

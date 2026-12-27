@@ -177,7 +177,8 @@ import java.util.Locale
  * the snoozed and the archived chats); list-delete, list-delete-groups, list-deleted, and on Mac
  * archived-delete (deleting a bot);
  * boards-mac-1-first-visit to boards-mac-15-malay-item and boards-phone-1-menu to
- * boards-phone-16-malay (Boards, dark, and a Kanban of each in light);
+ * boards-phone-16-malay (Boards, dark, and a Kanban of each in light); boards-mac-list-1-shown to
+ * boards-mac-list-4-item-list-brought-back (the list of boards hides, and comes back beside an item);
  * chat, chatting, composer, newbot (specimens built from the components, until those screens
  * exist); components (every component on one sheet).
  *
@@ -577,7 +578,7 @@ fun main(args: Array<String>) {
                 add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 }, one.setup, one.interact, edgeToEdge = phone, reduceMotion = one.window != null, window = one.window) { if (one.malay) InMalay(one.content) else one.content() })
             }
             boardsShots(server, phone, dark, home = { destination -> Home(destination) }) { one ->
-                add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 }, one.setup, one.interact, edgeToEdge = phone, window = if (phone) null else 1360 to 820) { if (one.malay) InMalay(one.content) else one.content() })
+                add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 }, one.setup, one.interact, edgeToEdge = phone, window = if (phone) null else one.window) { if (one.malay) InMalay(one.content) else one.content() })
             }
             spaceOrganizationShots(server, phone, dark, home = { start, destination ->
                 if (phone) Home(destination, start = start) else WithComputer(remember { readyComputer() }) { Home(destination, start = start) }

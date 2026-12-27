@@ -9,21 +9,22 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * The wide layout's second sidebar, beside the icon bar: the chat list or the Settings sections.
+ * A list that can collapse in the wide layout, beside the icon bar: the chat list, or the boards.
  * Expanded it shows; collapsed it is gone, and the icon bar stays.
  */
 @Immutable
 data class SidebarUiState(val expanded: Boolean = true)
 
 /**
- * Holds whether the wide layout's second sidebar is expanded, and keeps the choice in
- * [preferences] so the app opens the same way next time. The phone layout does not use it.
+ * Holds whether one such list is expanded, and keeps the choice in [preferences] under [key], so
+ * the app opens the same way next time. Each list has its own. The phone layout does not use it.
  *
- * While a bot's computer or a page stands beside the chat ([besideChat]) the list makes room for it.
- * What the person then chooses counts until nothing stands there or another chat opens, and is not kept.
+ * While a bot's computer or a page stands beside the chat, or an item beside its board ([besideChat]), the
+ * list makes room for it. What the person then chooses counts until nothing stands there or another chat
+ * or board opens, and is not kept.
  */
-class SidebarViewModel(private val preferences: LocalPreferences) : ViewModel() {
-    private var kept = preferences.boolean(KEY_EXPANDED) ?: true
+class SidebarViewModel(private val preferences: LocalPreferences, private val key: String = KEY_EXPANDED) : ViewModel() {
+    private var kept = preferences.boolean(key) ?: true
     private var chat: Any? = null
     private var fits = true
 
@@ -42,7 +43,7 @@ class SidebarViewModel(private val preferences: LocalPreferences) : ViewModel() 
         } else {
             if (kept == expanded) return
             kept = expanded
-            preferences.setBoolean(KEY_EXPANDED, expanded)
+            preferences.setBoolean(key, expanded)
         }
         settle()
     }
@@ -50,6 +51,7 @@ class SidebarViewModel(private val preferences: LocalPreferences) : ViewModel() 
     /**
      * A computer or a page stands beside the chat with the key [chat], and the list [fits] beside the two.
      * One may take the other's place there. Null once nothing does, which brings back the kept choice.
+     * For the boards it is the open board's key, while one of its items is open.
      */
     fun besideChat(chat: Any?, fits: Boolean) {
         if (chat != this.chat) chosenBesideChat = null
@@ -66,5 +68,8 @@ class SidebarViewModel(private val preferences: LocalPreferences) : ViewModel() 
     companion object {
         /** Unchanged from the first sidebar, so a choice saved then still applies. */
         const val KEY_EXPANDED: String = "sidebar.listOpen"
+
+        /** The same for the boards. */
+        const val KEY_BOARDS_EXPANDED: String = "sidebar.boardsOpen"
     }
 }
