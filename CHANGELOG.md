@@ -206,6 +206,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- On a computer in dark mode, a bot's messages and the message box are a little darker, nearer to the page.
 - On a Mac, an open computer has one bar, at its top: its name, how it stands, Take control and the other buttons. They stand in the same place in the full window. What a bot asks for is there too, in full when the pointer rests on it. Stop is in the "..." menu, and in a narrow panel the screenshot and the full window are as well.
 - On a Mac, the chat list makes room while a bot's computer or a page is open beside the chat, unless the window is wide enough for all three, and comes back when it closes. Going from a page to the computer or to another page in the same chat leaves the list as it is. The sidebar button, its shortcut, search, a new bot and the Bots icon bring it back before that. The Bots icon now always shows the chat list.
 - On a Mac, Take control in a chat opens the bot's computer over the whole window at once. Closing it, Skip or I'm done leads back to what was there before.

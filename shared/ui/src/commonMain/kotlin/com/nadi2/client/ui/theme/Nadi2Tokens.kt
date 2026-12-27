@@ -23,7 +23,7 @@ data class Nadi2Colors(
     val cardForeground: Color,
     /** Menus and popovers. */
     val popover: Color,
-    /** The composer's fill and its hairline. */
+    /** A round button floating over the page: its fill and its hairline. */
     val glassFill: Color,
     val glassStroke: Color,
     val primary: Color,
@@ -37,7 +37,7 @@ data class Nadi2Colors(
     /** Your own messages in a group chat; in a bot's chat they take the bot's colour. */
     val chatUser: Color,
     val chatUserForeground: Color,
-    /** The bot's message bubble, tracks and inset tiles. */
+    /** Tracks and inset tiles. */
     val muted: Color,
     val mutedForeground: Color,
     /** Tertiary text: placeholders, timestamps. */
@@ -93,6 +93,11 @@ data class Nadi2Colors(
     /** The top of the sky behind sign-in; it fades into [background]. */
     val skyTop: Color,
     val isDark: Boolean,
+    /** The bot's message bubble: [muted], but darker on a computer in dark mode. */
+    val botBubble: Color = muted,
+    /** The composer's fill and its hairline: the glass, but darker on a computer in dark mode. */
+    val composerFill: Color = glassFill,
+    val composerStroke: Color = glassStroke,
 )
 
 val LightColors = Nadi2Colors(
@@ -222,11 +227,15 @@ val DesktopLightColors = LightColors.copy(
 
 /**
  * The computer's dark palette: [DarkColors] with a solid group outline as easy to see on the
- * dark page as `#E9E9EA` is on the light one. The phone keeps [DarkColors].
+ * dark page as `#E9E9EA` is on the light one, and a darker bot's bubble and composer. The phone
+ * keeps [DarkColors].
  */
 val DesktopDarkColors = DarkColors.copy(
     sidebarHover = tokenColor("#232325"),
     cardOutline = tokenColor("#2C2C2E"),
+    botBubble = tokenColor("#1D1E21"),
+    composerFill = tokenColor("#202124"),
+    composerStroke = tokenColor("#FCFCFC1F"),
 )
 
 /** The palette for [dark] or light on [formFactor]: the computer has a window behind its panels. */
