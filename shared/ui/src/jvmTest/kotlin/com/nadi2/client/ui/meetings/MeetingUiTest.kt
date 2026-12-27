@@ -27,6 +27,7 @@ import com.nadi2.client.data.meetings.SessionMeetingServer
 import com.nadi2.client.data.offline.MemoryOfflineDisk
 import com.nadi2.client.data.voice.MicrophoneTurn
 import com.nadi2.client.data.voice.MicrophoneUser
+import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.FakeHome
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.theme.Nadi2FormFactor
@@ -354,6 +355,44 @@ class MeetingUiTest {
         onAllNodesWithContentDescription("Back").onLast().performClick()
         waitGone("Export audio")
     }
+
+    @Test
+    fun aComputersSettingsNameMeetingRecordingsOnce() {
+        val home = withAccountData()
+        home.openSettings(Nadi2FormFactor.DESKTOP, shown = "Sign out") {
+            waitFor("Saved on this device")
+            waitFor("Delete account")
+            waitFor("Agent from another app")
+            assertEquals(1, entries())
+        }
+    }
+
+    @Test
+    fun aPhonesSettingsNameMeetingRecordingsOnce() {
+        val home = withAccountData()
+        home.openSettings(Nadi2FormFactor.TOUCH, shown = "General") {
+            onNodeWithText("General").performClick()
+            waitFor("Saved on this device")
+            val inGeneral = entries()
+            onAllNodesWithContentDescription("Back").onLast().performClick()
+            waitGone("Saved on this device")
+            // A phone keeps Data with the account.
+            onAllNodesWithText("Aina Rahman").onFirst().performClick()
+            waitFor("Import an agent from another app")
+            assertEquals(1, inGeneral + entries())
+        }
+    }
+
+    /** A server with the account's data, so that Settings has all of its Data rows. */
+    private fun withAccountData() = home.apply {
+        answer("/api-keys", "[]")
+        answer("/account/security", """{"hasPassword":true,"passwordChangeEnabled":true,"linkedProviderIds":["credential"],"emailDeletion":true}""")
+    }
+
+    private fun FakeHome.openSettings(form: Nadi2FormFactor, shown: String, test: ComposeUiTest.() -> Unit) =
+        open(form, chat = null, shown = shown, destination = Destination.SETTINGS, around = { content -> WithRecorder(this, content) }, test = test)
+
+    private fun ComposeUiTest.entries() = onAllNodesWithText("Meeting recordings").fetchSemanticsNodes().size
 
     @Test
     fun withLiveActivitiesOffThePersonIsToldBeforeStarting() {

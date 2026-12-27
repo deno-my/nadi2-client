@@ -75,9 +75,7 @@ import com.nadi2.client.ui.resources.data_export_yours
 import com.nadi2.client.ui.resources.data_import
 import com.nadi2.client.ui.resources.data_import_yours
 import com.nadi2.client.ui.resources.data_imported
-import com.nadi2.client.ui.resources.data_manage
 import com.nadi2.client.ui.resources.data_not_export
-import com.nadi2.client.ui.resources.data_recordings
 import com.nadi2.client.ui.resources.data_working
 import com.nadi2.client.ui.resources.data_yours
 import com.nadi2.client.ui.resources.identity_send_code
@@ -138,15 +136,15 @@ internal fun ApiKeysSection(viewModel: AccountDataViewModel) {
 @Composable
 private fun ago(at: Instant): String = artifactTime(at, Clock.System.now(), TimeZone.currentSystemDefault(), chatTimeLabels(), agoWords())
 
-/** What a press of each row does. The last two are pages of the web. */
-private class DataMoves(val export: () -> Unit, val import: () -> Unit, val importAgent: () -> Unit, val recordings: () -> Unit)
+/** What a press of each row does. The last is a page of the web. */
+private class DataMoves(val export: () -> Unit, val import: () -> Unit, val importAgent: () -> Unit)
 
 @Composable
 private fun dataMoves(viewModel: AccountDataViewModel): DataMoves {
     val browser = LocalUriHandler.current
     val picker = rememberAttachmentPicker { files -> files.firstOrNull()?.let { viewModel.import(it.name, it.body, it.discard) } }
     val web = viewModel.webUrl
-    return DataMoves(viewModel::export, { picker.pick(AttachSource.FILES, 1) }, { runCatching { browser.openUri("$web/app?import") } }, { runCatching { browser.openUri("$web/app?settings=general") } })
+    return DataMoves(viewModel::export, { picker.pick(AttachSource.FILES, 1) }, { runCatching { browser.openUri("$web/app?import") } })
 }
 
 /** A phone's Data, with deleting the account at its end. */
@@ -165,7 +163,6 @@ internal fun PhoneData(viewModel: AccountDataViewModel?, onSharing: (() -> Unit)
         Triple(stringResource(Res.string.data_export_yours), moves.export, state.moving == DataWork.EXPORT),
         Triple(stringResource(Res.string.data_import_yours), moves.import, state.moving == DataWork.IMPORT),
         Triple(stringResource(Res.string.data_agent_import), moves.importAgent, false),
-        Triple(stringResource(Res.string.data_recordings), moves.recordings, false),
     )
     val working = stringResource(Res.string.data_working)
     Column {
@@ -186,9 +183,7 @@ internal fun dataRows(viewModel: AccountDataViewModel): (SettingsSectionScope.()
     val moves = dataMoves(viewModel)
     val yours = stringResource(Res.string.data_yours)
     val agent = stringResource(Res.string.data_agent)
-    val recordings = stringResource(Res.string.data_recordings)
     val import = stringResource(Res.string.data_import)
-    val manage = stringResource(Res.string.data_manage)
     val moving = state.moving.takeIf { state.busy }
     return {
         row(yours, trailing = SettingsTrailing.Custom {
@@ -198,7 +193,6 @@ internal fun dataRows(viewModel: AccountDataViewModel): (SettingsSectionScope.()
             }
         })
         row(agent, trailing = SettingsTrailing.Button(import, moves.importAgent))
-        row(recordings, trailing = SettingsTrailing.Button(manage, moves.recordings))
     }
 }
 

@@ -73,8 +73,6 @@
     <string name="data_import_yours">Import your data</string>
     <string name="data_agent">Agent from another app</string>
     <string name="data_agent_import">Import an agent from another app</string>
-    <string name="data_recordings">Meeting recordings</string>
-    <string name="data_manage">Manage</string>
     <string name="data_working">Working</string>
     <string name="data_imported">Imported</string>
     <string name="data_not_export">Choose the zip file that an export downloaded.</string>
