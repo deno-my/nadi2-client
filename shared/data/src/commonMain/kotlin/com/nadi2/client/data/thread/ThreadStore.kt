@@ -674,13 +674,13 @@ class ThreadStore(
         val page = answered { api.threadsMessages(botId = target.botId, groupId = target.groupId, before = before) }
         val blocks = page.getOrNull()?.messages?.firstOrNull { it.id == id }?.let { (Nadi2Json.encodeToJsonElement(it) as JsonObject)["blocks"] as? JsonArray }
         // The whole chat has it too, and is read again when the connection is back.
-        if (blocks == null) load() else apply(event.copy(payload = JsonObject(event.payload + ("blocks" to blocks))))
+        if (blocks == null) load() else apply(event.copy(payload = JsonObject(event.payload + ("blocks" to blocks))), read = true)
     }
 
     /** Applies one live event to the state. Internal so tests can feed events directly. */
-    internal fun apply(event: ThreadsSubscribeEvent) {
+    internal fun apply(event: ThreadsSubscribeEvent, read: Boolean = false) {
         val payload = event.payload
-        if (event.type == "thread.message.created" && MeetingTranscript.marked(payload)) {
+        if (!read && event.type == "thread.message.created" && MeetingTranscript.marked(payload)) {
             scope.launch { readTranscript(event) }
             return
         }
